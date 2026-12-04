@@ -1,0 +1,448 @@
+{
+  "renderer": "@excalidraw/excalidraw 0.18.1",
+  "capture": "Actual browser-editor conversion and official restore with repairBindings: true, refreshDimensions: true; LM17 revision 2 browser acceptance, 2026-10-10.",
+  "skeleton": [
+    {
+      "strokeColor": "#64748b",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:flow:sample",
+      "type": "arrow",
+      "x": 328,
+      "y": -11,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          26,
+          0
+        ]
+      ],
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:flow:group"
+      ]
+    },
+    {
+      "strokeColor": "#334155",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:flow:label",
+      "type": "text",
+      "x": 364,
+      "y": -19,
+      "text": "Call / dependency / flow",
+      "fontSize": 13,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:flow:group"
+      ]
+    },
+    {
+      "strokeColor": "#2563eb",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:data:sample",
+      "type": "arrow",
+      "x": 580,
+      "y": -11,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          26,
+          0
+        ]
+      ],
+      "startArrowhead": null,
+      "endArrowhead": "triangle",
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:data:group"
+      ]
+    },
+    {
+      "strokeColor": "#334155",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:data:label",
+      "type": "text",
+      "x": 616,
+      "y": -19,
+      "text": "Data transfer",
+      "fontSize": 13,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:data:group"
+      ]
+    }
+  ],
+  "before": [
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:flow:sample",
+      "type": "arrow",
+      "x": 328,
+      "y": -11,
+      "width": 26,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#64748b",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1547659984,
+      "version": 1,
+      "versionNonce": 1470346754,
+      "index": "aB",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:flow:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": null,
+      "points": [
+        [
+          0.5,
+          0
+        ],
+        [
+          25.5,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "startBinding": null,
+      "endBinding": null
+    },
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:flow:label",
+      "type": "text",
+      "x": 364,
+      "y": -19,
+      "width": 138.0234375,
+      "height": 14.95,
+      "angle": 0,
+      "strokeColor": "#334155",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 231624576,
+      "version": 1,
+      "versionNonce": 1673747570,
+      "index": "aC",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:flow:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": null,
+      "text": "Call / dependency / flow",
+      "originalText": "Call / dependency / flow",
+      "fontSize": 13,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.15
+    },
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:data:sample",
+      "type": "arrow",
+      "x": 580,
+      "y": -11,
+      "width": 26,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#2563eb",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1829140896,
+      "version": 1,
+      "versionNonce": 1701425554,
+      "index": "aD",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:data:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": null,
+      "points": [
+        [
+          0.5,
+          0
+        ],
+        [
+          25.5,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startArrowhead": null,
+      "endArrowhead": "triangle",
+      "elbowed": false,
+      "startBinding": null,
+      "endBinding": null
+    },
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:data:label",
+      "type": "text",
+      "x": 616,
+      "y": -19,
+      "width": 75.1435546875,
+      "height": 14.95,
+      "angle": 0,
+      "strokeColor": "#334155",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 596050608,
+      "version": 1,
+      "versionNonce": 113599842,
+      "index": "aE",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:data:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": null,
+      "text": "Data transfer",
+      "originalText": "Data transfer",
+      "fontSize": 13,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.15
+    }
+  ],
+  "restored": [
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:flow:sample",
+      "type": "arrow",
+      "x": 328.5,
+      "y": -11,
+      "width": 25,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#64748b",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1547659984,
+      "version": 1,
+      "versionNonce": 1470346754,
+      "index": "aB",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:flow:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": [],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          25,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false,
+      "startBinding": null,
+      "endBinding": null
+    },
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:flow:label",
+      "type": "text",
+      "x": 364,
+      "y": -19,
+      "width": 138.0234375,
+      "height": 14.95,
+      "angle": 0,
+      "strokeColor": "#334155",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 231624576,
+      "version": 1,
+      "versionNonce": 1673747570,
+      "index": "aC",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:flow:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": [],
+      "text": "Call / dependency / flow",
+      "originalText": "Call / dependency / flow",
+      "fontSize": 13,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.15
+    },
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:data:sample",
+      "type": "arrow",
+      "x": 580.5,
+      "y": -11,
+      "width": 25,
+      "height": 0,
+      "angle": 0,
+      "strokeColor": "#2563eb",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 1829140896,
+      "version": 1,
+      "versionNonce": 1701425554,
+      "index": "aD",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:data:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": [],
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          25,
+          0
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startArrowhead": null,
+      "endArrowhead": "triangle",
+      "elbowed": false,
+      "startBinding": null,
+      "endBinding": null
+    },
+    {
+      "id": "lm:guide:locus-browser-editor-ru:key:relation:data:label",
+      "type": "text",
+      "x": 616,
+      "y": -19,
+      "width": 75.1435546875,
+      "height": 14.95,
+      "angle": 0,
+      "strokeColor": "#334155",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1.5,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 596050608,
+      "version": 1,
+      "versionNonce": 113599842,
+      "index": "aE",
+      "isDeleted": false,
+      "groupIds": [
+        "lm:guide:locus-browser-editor-ru:key:relation:data:group"
+      ],
+      "frameId": null,
+      "updated": 1,
+      "locked": false,
+      "link": null,
+      "roundness": null,
+      "boundElements": [],
+      "text": "Data transfer",
+      "originalText": "Data transfer",
+      "fontSize": 13,
+      "fontFamily": 2,
+      "textAlign": "left",
+      "verticalAlign": "top",
+      "containerId": null,
+      "autoResize": true,
+      "lineHeight": 1.15
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+// Synthetic explanation used only to exercise the public text and display contract.
+export const relationshipBody = [
+  '## What is stored',
+  '- Writes one part to the configured directory.',
+  '- Leaves unrelated input untouched.',
+  '',
+  '## Default storage',
+  'This is a configuration example, not an observed directory.',
+  '```text',
+  'data/raw/',
+  '└── messages.parquet/',
+  '    ├── manifest.json',
+  '    └── data/all.parquet',
+  '```',
+  '',
+  '## Separate command',
+  '```sh',
+  'python -m example --stage export',
+  '```',
+].join('\n');

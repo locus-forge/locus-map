@@ -1,0 +1,115 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Explicit layout integration</title><body><pre id="result">pending</pre><main id="previews"></main><script type="module">
+import { createScene, createSceneSkeleton, initLayoutEngines, inspectSemanticDrift, inspectLayout, semanticElementId } from '/src/adapter/index.js';
+import { saveBundle, loadBundle } from '/src/bundle/index.js';
+import { canonicalJson } from '/src/bundle/safety.js';
+import { restore, exportToSvg, exportToBlob } from '@excalidraw/excalidraw';
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+const simplify = points => points.filter((point, index) => {
+  if (index === 0 || index === points.length - 1) return true;
+  const previous = points[index - 1], next = points[index + 1];
+  return Math.abs((point[0] - previous[0]) * (next[1] - point[1]) - (point[1] - previous[1]) * (next[0] - point[0])) > 1e-6;
+});
+const assertLinearFields = (arrow, id) => {
+  const xs = arrow.points.map(point => point[0]), ys = arrow.points.map(point => point[1]);
+  const width = Math.max(...xs) - Math.min(...xs), height = Math.max(...ys) - Math.min(...ys);
+  assert(Math.abs(arrow.width - width) <= 1e-6 && Math.abs(arrow.height - height) <= 1e-6,
+    `${id}: width/height disagree with the restored point bounds`);
+  assert(arrow.lastCommittedPoint === null, `${id}: completed arrow retained a lastCommittedPoint`);
+  for (const [side, binding] of [['start', arrow.startBinding], ['end', arrow.endBinding]]) {
+    assert(binding && Number.isFinite(binding.focus) && Number.isFinite(binding.gap), `${id}: ${side} binding focus/gap are invalid`);
+  }
+};
+import model from '../fixtures/explicit-layout/minimal.json';
+const beforeModel = structuredClone(model); beforeModel.layout.positions.c = { x: 600, y: 0 };
+const checks = [];
+try {
+  const before = await createScene(beforeModel), scene = await createScene(model);
+  const quality = { before: inspectLayout(before), after: inspectLayout(scene) };
+  window.layoutResult = { model, scene, quality };
+  assert(JSON.stringify({ ...model, layout: null }) === JSON.stringify({ ...beforeModel, layout: null }), 'Layout example changed semantics');
+  assert(JSON.stringify(scene) === JSON.stringify(await createScene(model)), 'Conversion is not deterministic');
+  assert(quality.before.complete && quality.after.complete, 'Diagnostics incomplete');
+  for (const kind of ['edgeNodeIntersections', 'edgeTextIntersections', 'nodeOverlaps', 'textOverlaps']) assert(quality.after.counts[kind] === 0, `Unclear layout: ${kind} ${JSON.stringify(quality.after)}`);
+  assert(quality.before.counts.edgeNodeIntersections > quality.after.counts.edgeNodeIntersections, 'No measured card crossing improvement');
+  checks.push('Semantic facts and evidence unchanged; actual converted geometry improves card clearance');
+  const c = scene.elements.find(e => e.id === semanticElementId('node', 'c'));
+  const a = scene.elements.find(e => e.id === semanticElementId('node', 'a'));
+  assert(c.y > a.y + a.height, 'Карточка C должна быть ниже A');
+  const restored = restore(JSON.parse(JSON.stringify(scene)), null, null, { repairBindings: true, refreshDimensions: true });
+  assert(inspectSemanticDrift(model, restored.elements).valid, 'Official restore lost semantics');
+  for (const candidate of [scene, restored]) {
+    for (const [id, route] of Object.entries(model.layout.routes)) {
+      const arrow = candidate.elements.find(e => e.id === semanticElementId('edge', id, 'arrow'));
+      assertLinearFields(arrow, id);
+      const semanticPoints = simplify(arrow.points);
+      assert(semanticPoints.length === (route.waypoints?.length || 0) + 2, `${id}: semantic waypoint count changed`);
+      for (const [index, point] of (route.waypoints || []).entries()) {
+        assert(Math.abs(arrow.x + semanticPoints[index + 1][0] - point.x) <= 1 && Math.abs(arrow.y + semanticPoints[index + 1][1] - point.y) <= 1, `${id}: authored waypoint moved`);
+      }
+      assert(arrow.points.length % 2 === 1 && arrow.points.length <= 17, `${id}: balanced label path was not preserved`);
+      const planned = arrow.points[Math.floor(arrow.points.length / 2)];
+      const label = candidate.elements.find(e => e.id === semanticElementId('edge', id, 'label'));
+      assert(label?.containerId === arrow.id, `${id}: official label binding changed`);
+      assert(Math.abs(label.x + label.width / 2 - arrow.x - planned[0]) <= 1
+        && Math.abs(label.y + label.height / 2 - arrow.y - planned[1]) <= 1,
+      `${id}: official bound label did not land on the planned collinear middle point`);
+    }
+    for (const [id, point] of Object.entries(model.layout.positions)) {
+      const node = candidate.elements.find(e => e.id === semanticElementId('node', id));
+      assert(Math.abs(node.x - point.x) <= 1 && Math.abs(node.y - point.y) <= 1, `${id}: authored node position moved`);
+    }
+  }
+  checks.push('Нижняя карточка; официальные преобразование и открытие сохраняют позиции подписей, идентичности и привязки');
+  const automaticModel = structuredClone(beforeModel);
+  automaticModel.layout = {
+    family: 'semantic', direction: 'TB',
+    hints: [
+      { row: ['a', 'b'] },
+      { node: 'c', below: 'a' },
+    ],
+  };
+  const as = await initLayoutEngines();
+  const plannedSkeleton = createSceneSkeleton(automaticModel, as);
+  const automaticScene = await createScene(automaticModel);
+  const automaticRestored = restore(JSON.parse(JSON.stringify(automaticScene)), null, null, { repairBindings: true, refreshDimensions: true });
+  for (const edge of automaticModel.edges) {
+    const id = semanticElementId('edge', edge.id, 'arrow');
+    const plannedArrow = plannedSkeleton.find(element => element.id === id);
+    const plannedPoints = plannedArrow.points.map(point => [plannedArrow.x + point[0], plannedArrow.y + point[1]]);
+    const plannedCenter = plannedPoints[Math.floor(plannedPoints.length / 2)];
+    for (const candidate of [automaticScene, automaticRestored]) {
+      const arrow = candidate.elements.find(element => element.id === id);
+      assertLinearFields(arrow, edge.id);
+      const actualPoints = arrow.points.map(point => [arrow.x + point[0], arrow.y + point[1]]);
+      assert(actualPoints.length === plannedPoints.length, `${edge.id}: automatic collinear point count changed`);
+      plannedPoints.forEach((point, index) => assert(Math.abs(actualPoints[index][0] - point[0]) <= 1
+        && Math.abs(actualPoints[index][1] - point[1]) <= 1, `${edge.id}: automatic planned point moved`));
+      const label = candidate.elements.find(element => element.id === semanticElementId('edge', edge.id, 'label'));
+      assert(Math.abs(label.x + label.width / 2 - plannedCenter[0]) <= 1
+        && Math.abs(label.y + label.height / 2 - plannedCenter[1]) <= 1,
+      `${edge.id}: automatic label moved away from the skeleton's planned centre`);
+    }
+  }
+  checks.push('Official conversion and restore preserve automatic route points, linear bounds/bindings and the skeleton-planned label centre');
+  const edited = structuredClone(scene);
+  // Real renderer output, with a presentation-only native group translation.
+  const nodeGroup = 'lm:node-group:c';
+  for (const element of edited.elements.filter(e => e.groupIds.includes(nodeGroup))) { element.x += 24; element.y += 30; }
+  const route = edited.elements.find(e => e.id === semanticElementId('edge', 'cb', 'arrow'));
+  route.points[1][0] += 18;
+  assert(inspectSemanticDrift(model, edited).valid, 'Presentation edits blocked');
+  const opened = await loadBundle(await saveBundle({ model, scene: edited }));
+  assert(canonicalJson(opened.model.layout) === canonicalJson(model.layout), 'Layout lost on bundle round-trip');
+  assert(canonicalJson(opened.scene.elements) === canonicalJson(edited.elements), 'Saved native edits were replaced');
+  checks.push('Bundle preserves explicit model layout and separately edited scene without reflow');
+  for (const [name, value] of [['Before', before], ['After', scene]]) {
+    const svg = await exportToSvg({ elements: value.elements, appState: value.appState, files: {} });
+    const section = document.createElement('section'), heading = document.createElement('h2'), image = document.createElement('img');
+    heading.textContent = name; image.alt = name + ' official export'; image.style.width = '100%'; image.src = URL.createObjectURL(new Blob([svg.outerHTML], { type: 'image/svg+xml' })); section.append(heading, image); document.querySelector('#previews').append(section); await image.decode();
+  }
+  const png = await exportToBlob({ elements: scene.elements, appState: scene.appState, files: {}, mimeType: 'image/png' });
+  assert(png.size > 100, 'Empty PNG');
+  checks.push('Official SVG and PNG exports render the authored layout');
+  document.querySelector('#result').textContent = JSON.stringify({ ok: true, checks, quality, pngBytes: png.size });
+} catch (error) { document.querySelector('#result').textContent = JSON.stringify({ ok: false, checks, error: error.stack, diagnostics: error.diagnostics, quality: window.layoutResult?.quality }); }
+</script></body></html>

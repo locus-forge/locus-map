@@ -1,0 +1,114 @@
+import React from 'react';
+import { newElementWith } from '@excalidraw/excalidraw';
+import { createRoot } from 'react-dom/client';
+import { ProjectViewChainViewer } from '../../src/viewer/ProjectViewChainViewer.jsx';
+import { ViewChainViewer } from '../../src/viewer/ViewChainViewer.jsx';
+import { generateInstallation } from '../../src/viewer/chainInstallation.js';
+import { createChainBundle, loadChainBundle } from '../../src/bundle/chain.js';
+
+const output = document.querySelector('#result'), root = createRoot(document.querySelector('#root'));
+const mode = name => [...document.querySelectorAll('.lm-mode button')].find(b => b.textContent === name);
+const item = (api, id) => api.getSceneElements().find(el => el.id === id);
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+const wait = async (test, message) => {
+  const deadline = performance.now() + 15000;
+  while (!test()) {
+    if (performance.now() > deadline) throw new Error(message);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+};
+try {
+  const { model, chain } = await (await fetch('/__garden-tree')).json();
+  const installation = await generateInstallation(model, chain, {});
+  const original = await createChainBundle({ model, chain, scenes: installation.scenes });
+  installation.dispose();
+  let api, saved, revision = 1;
+  const client = { canWrite: true,
+    read: async () => ({bundle: saved ?? original, revision: String(revision), path: 'garden.locus-map.json'}),
+    save: async ({text}) => { saved = JSON.parse(text); return {revision: String(++revision)}; },
+  };
+  root.render(<ViewChainViewer documentClient={client} onReady={editor => { api = editor; }} />);
+  const fold = () => document.querySelector('button[aria-label="Collapse Beds"]');
+  const cardId = 'lm:node:beds:shape', leafId = 'lm:node:herbs:shape';
+  await wait(() => api && item(api, cardId) && !mode('Edit').disabled, 'Missing tree');
+  const branch = item(api, cardId);
+  function centerBranch(zoom) {
+    const {width, height} = api.getAppState();
+    api.updateScene({appState: {zoom: {value: zoom}, scrollX: width / (2 * zoom) - branch.x - branch.width / 2,
+      scrollY: height / (2 * zoom) - branch.y - branch.height / 2}});
+  }
+  centerBranch(0.28);
+  await wait(() => api.getAppState().zoom.value === 0.28 && !document.querySelector('.lm-tree-fold'), 'Fit-sized markers remained at overview zoom');
+  for (const [zoom, size] of [[0.5, 12], [0.68, 13], [1, 16], [2, 16]]) {
+    centerBranch(zoom);
+    await wait(() => fold()?.firstElementChild?.getBoundingClientRect().width === size, 'Unexpected marker size at ' + zoom);
+    assert(fold().getBoundingClientRect().width === 24, 'The click target shrank with the visible marker');
+  }
+  centerBranch(0.68);
+  await wait(() => fold()?.firstElementChild?.getBoundingClientRect().width === 13, 'Reading zoom did not restore the marker');
+  const oldPosition = () => { const {x,y} = item(api,cardId); return [x,y]; };
+  const camera = () => { const s = api.getAppState(); return [s.scrollX,s.scrollY,s.zoom.value]; };
+  const before = JSON.stringify([oldPosition(),camera()]);
+  fold().focus(); fold().click();
+  await wait(() => !item(api,leafId), 'Folding left descendants on the canvas');
+  assert(JSON.stringify([oldPosition(),camera()]) === before, 'Anchor or camera moved');
+  assert(document.activeElement?.getAttribute('aria-expanded') === 'false', 'Fold lost keyboard focus');
+  document.querySelector('[aria-label="Save chain file"]').click();
+  await wait(() => saved, 'Save did not complete');
+  const read = async () => loadChainBundle(JSON.stringify(saved));
+  const loaded = await read();
+  const elements = bundle => bundle.scenes[chain.rootViewId].elements;
+  assert(elements(loaded).some(e => e.id === leafId), 'Hidden leaf was absent after reopen');
+  mode('Edit').click();
+  await wait(() => item(api,leafId), 'Edit did not restore the full drawing');
+  const prompt = () => document.querySelector('.lm-edit-prompt');
+  assert(prompt() && !prompt().open, 'Edit needs a collapsed prompt below the editor');
+  assert(!document.querySelector('.lm-viewer-stage .lm-edit-prompt'), 'The prompt overlaps the canvas');
+  prompt().querySelector('summary').click();
+  await wait(() => prompt()?.textContent.includes('No element changes in this view.'), 'Folding or zoom created a false edit');
+  const fullScene = structuredClone(api.getSceneElements());
+  const name = fullScene.find(el => el.customData?.locusMap?.semanticId === 'herbs' && el.customData.locusMap.role === 'name');
+  const revise = api.getSceneElements().map(el => el.id === name.id
+    ? newElementWith(el, { text: 'Fresh herbs', originalText: 'Fresh herbs', x: el.x + 24 }) : el);
+  api.updateScene({ elements: revise });
+  const preview = () => prompt()?.querySelector('textarea')?.value;
+  await wait(() => preview()?.includes('Fresh herbs'), 'The changed label did not reach the prompt');
+  assert(preview().includes('garden.locus-map.json') && preview().includes('"delta":{"x":24,"y":0}'), 'Missing target or exact displacement');
+  assert(prompt().classList.contains('lm-drift') && !document.querySelector('.lm-viewer-stage .lm-drift'), 'Drift should appear in the bottom disclosure');
+  let copied;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
+  prompt().querySelector('button').click();
+  await wait(() => copied && prompt().textContent.includes('Prompt copied.'), 'Copy did not confirm success');
+  assert(copied === preview() && item(api, name.id).text === 'Fresh herbs', 'Copy changed the draft or copied stale text');
+  api.updateScene({ elements: fullScene });
+  await wait(() => !prompt()?.querySelector('textarea') && !prompt()?.classList.contains('lm-drift'), 'Reverting edits did not clear the proposal');
+  assert(!prompt().textContent.includes('Prompt copied.'), 'A previous copy receipt remained after undo');
+  prompt().querySelector('summary').click();
+  const old = item(api,leafId);
+  api.updateScene({elements: api.getSceneElementsIncludingDeleted().map(el => el.id === leafId ? {...el, roughness: 1} : el)});
+  mode('View').click();
+  await wait(fold, 'View did not return after a full-scene edit');
+  fold().click(); await wait(() => !item(api,leafId),'Second fold failed');
+  saved = null; document.querySelector('[aria-label="Save chain file"]').click();
+  await wait(() => saved, 'Edited save did not complete');
+  const edited = elements(await read()).find(e => e.id === old.id);
+  assert(edited.roughness === 1, 'Save lost the edit of a hidden card');
+  const entry = { map: 'garden', view: chain.rootViewId };
+  history.replaceState(null, '', '?project=garden&map=garden&view=' + entry.view + '&node=herbs');
+  const projectClient = { id: 'garden', canWrite: false, document: () => client, readCatalog: async () => ({
+    project: 'garden', entry, links: [], documents: [{ id: 'garden', modelId: model.id, title: model.title, status: 'available',
+      views: chain.views.map(view => ({ id: view.id, title: view.title, family: view.family, depth: 0 })) }],
+  }) };
+  root.render(<ProjectViewChainViewer projectClient={projectClient} onReady={editor => { api = editor; }} />);
+  const inspectLeaf = () => [...document.querySelectorAll('.lm-route-context button')].find(b => b.textContent === 'Inspect card');
+  await wait(() => inspectLeaf() && !inspectLeaf().disabled, 'Project did not locate the garden leaf');
+  centerBranch(.68);
+  await wait(fold, 'Project did not show fold control');
+  fold().click();
+  await wait(() => !item(api, leafId) && !document.querySelector('.lm-highlights'), 'A folded leaf kept its neighbours highlighted');
+  inspectLeaf().click();
+  await wait(() => item(api, leafId) && document.querySelector('.lm-inspector')?.dataset.semanticId === 'herbs', 'Explicit inspection did not reveal the folded leaf');
+  output.textContent = JSON.stringify({ok: true, markerSizing: true, anchorStable: true, fullSave: true, editOfHiddenLeaf: true, copiedDraftDelta: true});
+} catch (error) {
+  output.textContent = JSON.stringify({ok: false, error: error.stack ?? String(error)});
+}

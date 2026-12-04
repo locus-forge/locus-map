@@ -1,0 +1,82 @@
+# Diagram folder and source checkout
+
+When the user names a tab, resolve its folder using “Deliver an agent-authored map” in `docs/VIEWER-LAUNCH.md`. A folder supplied by the user is also a destination. The conventional project folder is `<target-project>/.locus-map/<diagram>/`.
+When work runs in a temporary worktree, use the selected library or the project's permanent checkout so the only copies do not
+disappear with the worktree. Name the folder, the `.puml` and its `@startuml` ID alike, so the build writes
+`<diagram>.locus-map.json`.
+
+```text
+<diagram>/
+  <diagram>.puml             final source: meaning, details, sources and placement
+  <diagram>.locus-map.json   viewer document built from it; viewer Save writes here
+  <diagram>.feedback.md      optional user remarks on this map and outcomes
+  README.md                  question, source, delivered document and verified open command
+  artifacts/
+    locus-map.puml           preview stub, included as artifacts/locus-map.puml
+    handoff.md, facts.md     continuation record and source facts
+    citations.json           optional --citation-bindings input
+    builds/<n>/              one directory per build attempt, as build-map writes it
+```
+
+The research route has no `.puml`: it keeps the same feedback location, its `.mjs` stays
+with each revision in `artifacts/result/<revision>/`, and incomplete runs go to `artifacts/work/<run>/`
+(`docs/LOCAL-DOCUMENT.md`). Pi's native run directory, with its logs, stays outside the diagram folder; `handoff.md`
+links it.
+
+## Feedback and preferences
+
+Feedback lives beside the delivered document. Follow [Revise a diagram from feedback](revise.md) for the editing workflow and older handoffs.
+
+## Deliver project pages
+
+When the reader requests separate maps, use `skills/locus-map-primitives/SKILL.md` for the project catalog, trigger and target addresses. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the catalog, its member folders and the verified launch command. Test edits on a copy of the catalog and member files together.
+
+## What stays out
+
+Task reports, tracker drafts, roadmaps, screenshots, HTML index pages, viewer logs and process lists belong to the
+task or a temporary directory. A preflight build goes to a temporary directory. Never store a viewer address: its
+`#write=` fragment grants Save.
+
+## Updates
+
+An update rebuilds the layout from the source; it never preserves an old arrangement by patching the saved scene.
+
+1. Edit the original `.puml`, authored schema-v1 `.map.json`, or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
+   first build, because the build refuses a missing parent directory. Those builds are the revision history: add no
+   snapshot folders, stage dumps or second copies of the map. Never edit the saved scene or document with scripts.
+2. Declare the main path. For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
+   entry/result rows fail), remove every `LM_Cell` and `LM_Position`, because one of them keeps the whole source in
+   grid or explicit mode, where the engine does not place the path; remove the `LM_Row` that held the path too. Then
+   the engine places the path from `LM_MainPath` and the other cards by their relations. Stop on a failed
+   `MAIN_PATH_MISSING` unless `handoff.md` records `Main path and roles: none — <reason>`.
+   If a source doubles back to fit a viewport, restore one reading direction
+   and let the sequence continue across screens. Use grid or explicit placement
+   where alignment explains the relationships.
+   Inspect actual forks at reading zoom. Automatic placement can put a side branch beside its parent even when both
+   children represent the next stage. When that hides the fork, compare the automatic result with one sibling
+   alignment (a row for top-down reading, a column for left-to-right). Keep the same nodes, directed
+   relations and main path. If the dense view still fails at reading size, compare a source-authored placement
+   with the branches beside their consumers. Check the resulting picture and build diagnostics before choosing.
+   A single traceable crossing within the existing limits can stay. For an ambiguous label, try a line break
+   or a label position on its own relation before moving cards. Describe an isolated dependency in its card
+   when its actual consumer is outside the view.
+3. Decide whether the root document may be replaced. `handoff.md` names the build it was copied from
+   (`Current document: artifacts/builds/<n>`). Replace it automatically only when it is byte-identical to that
+   build's document (`cmp <diagram>.locus-map.json artifacts/builds/<n>/<diagram>.locus-map.json`). Any difference,
+   including a viewer Save without visible edits, or a missing `Current document` line, is a change of unknown
+   origin (`docs/LOCAL-DOCUMENT.md`): leave the new build as a candidate in its build directory, show the user the
+   current and new images, and replace the root only on the user's explicit choice. To keep saved edits instead,
+   carry them into `LM_Cell`, `LM_Ports` or `LM_Route` and rebuild.
+4. After a replacement, set both `Current document` and `Latest build` to the new build. A kept candidate changes
+   only `Latest build`, which names the newest build whether or not it was copied to the root.
+
+Viewer edits live only in the root document, because there is no build back into the `.puml`. Run the
+move/Save/reopen check on a copy outside the folder root, so the check itself never makes the root differ from its
+build.
+
+## Source checkout
+
+Read code only in the checkout where the work started; for another repository the question names, read its main
+checkout. Use any other worktree or checkout only when the user asks for it. If the needed revision is missing
+there, or the checkout has unrelated uncommitted changes, report that and ask instead of switching trees.
+Citation bindings name that checkout as `root`; record its revision in `handoff.md` and the footer.

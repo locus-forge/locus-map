@@ -1,0 +1,32 @@
+@startuml auto-branching-area
+!include <C4/C4_Component>
+!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
+LM_Question("Do mixed hard hints preserve a labelled branching story inside one area?")
+LM_Profile("c4-reference-v1")
+LM_Language("en")
+title Automatic branching placement
+skinparam linetype ortho
+Boundary(core, "Processing core", $tags="dashed") {
+  System_Ext(entry, "Entry", $descr="Receives work.")
+  Component(router, "Router", $techn="Rules", $descr="Chooses a path.")
+  Component(fast, "Fast path", $techn="Memory", $descr="Handles common work.")
+  Component(slow, "Slow path", $techn="Queue", $descr="Handles deferred work.")
+  ContainerDb(store, "Store", $techn="SQL", $descr="Keeps results.")
+}
+Rel(entry, router, "request")
+Rel(router, fast, "common")
+Rel(router, slow, "deferred")
+Rel(fast, store, "write")
+Rel(slow, store, "append")
+LM_Tag(entry, "")
+LM_Technology(entry, "HTTP")
+LM_Tag(router, "")
+LM_Tag(fast, "")
+LM_Tag(slow, "")
+LM_Tag(store, "")
+LM_Column("entry router")
+LM_Row("fast slow")
+LM_Lane("router store")
+LM_Legend($position="bottom", $mode="auto")
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,183 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { CaptureUpdateAction, getCommonBounds, sceneCoordsToViewportCoords, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw';
+import { createScene, inspectSemanticDrift, inspectSavedSemanticScene, resolveSavedSemanticSelection, isGuideElement } from '../../src/adapter/index.js';
+import { parseAndValidate } from '../../src/contract/index.js';
+import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
+import { readableZoomFloor } from '../../src/viewer/camera.js';
+import { saveBundle, loadBundle } from '../../src/bundle/index.js';
+import { exportSceneBlob } from '../../src/bundle/browser.js';
+
+// Exercise the actual official editor. Camera state is observed through its
+// public API; no renderer, camera, or persistence implementation is mocked.
+const root = createRoot(document.querySelector('#root')), output = document.querySelector('#result');
+const results = [], callbacks = [];
+let api;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const assert = (value, message) => { if (!value) throw new Error(message); };
+async function until(predicate, message, timeout = 8000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) { if (predicate()) return; await sleep(25); }
+  throw new Error(message);
+}
+const button = label => document.querySelector(`.lm-camera [aria-label="${label}"]`);
+const action = label => [...document.querySelectorAll('.lm-camera button')].find(item => item.textContent === label);
+const camera = () => { const state = api.getAppState(); return { zoom: state.zoom.value, scrollX: state.scrollX, scrollY: state.scrollY }; };
+const centre = () => {
+  const state = api.getAppState();
+  return viewportCoordsToSceneCoords({ clientX: state.width / 2 + state.offsetLeft, clientY: state.height / 2 + state.offsetTop }, state);
+};
+async function synchronized() {
+  await until(() => document.querySelector('.lm-camera output').textContent === `${Math.round(api.getAppState().zoom.value * 100)}%`, 'Zoom output did not synchronize with official camera');
+}
+
+try {
+  if (document.hidden) await new Promise(resolve => { const visible = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', visible); resolve(); } }; document.addEventListener('visibilitychange', visible); });
+  await document.fonts.ready;
+  const input = await (await fetch('/tests/fixtures/contract/semantic.json')).json();
+  const model = parseAndValidate(input), scene = await createScene(model), original = JSON.stringify(scene);
+  root.render(<DiagramViewer model={model} scene={scene} onReady={value => { api = value; }} onSceneChange={value => callbacks.push(value)} />);
+  await until(() => api && !button('Zoom in')?.disabled, 'Viewer did not install');
+  await sleep(150); await synchronized();
+  const minimap = document.querySelector('.lm-minimap-surface');
+  await until(() => minimap?.querySelector('canvas') && minimap.querySelector('.lm-minimap-viewport'), 'Minimap did not render the installed scene');
+  const initialCamera = camera(), originalCallbacks = callbacks.length;
+  const raster = minimap.querySelector('canvas'), beforeOutline = minimap.querySelector('.lm-minimap-viewport').style.cssText;
+  minimap.focus();
+  minimap.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  await until(() => camera().scrollY < initialCamera.scrollY && minimap.querySelector('.lm-minimap-viewport').style.cssText !== beforeOutline,
+    'Minimap keyboard navigation did not pan and synchronize the outline');
+  assert(camera().zoom === initialCamera.zoom && callbacks.length === originalCallbacks, 'Minimap changed zoom or the saved scene');
+  assert(minimap.querySelector('canvas') === raster, 'Camera navigation rebuilt the thumbnail');
+  action('Fit').click(); await synchronized();
+  await sleep(50);
+  const relativeWidth = () => raster.getBoundingClientRect().width / minimap.querySelector('.lm-minimap-viewport').getBoundingClientRect().width;
+  const fittedRatio = relativeWidth();
+  for (let step = 0; step < 2; step++) {
+    const previous = relativeWidth();
+    button('Zoom out').click();
+    await until(() => relativeWidth() < previous - 0.001, 'The minimap did not zoom out beyond Fit');
+  }
+  action('Fit').click();
+  await until(() => Math.abs(relativeWidth() - fittedRatio) < 0.001, 'Fit did not restore the minimap scale');
+  assert(minimap.querySelector('canvas') === raster && callbacks.length === originalCallbacks, 'Zoom rebuilt the raster or changed the scene');
+  results.push({ minimapPan: true, minimapOutline: true, minimapBelowFit: true, minimapPreservesZoomAndScene: true });
+  const guide = document.querySelector('.lm-diagram-guide'), stage = document.querySelector('.lm-viewer-stage');
+  assert(!guide.open && stage.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING, 'Retained-profile HTML guide is not collapsed after canvas');
+  assert(stage.getBoundingClientRect().bottom <= guide.getBoundingClientRect().top + 1, 'HTML guide overlaps canvas');
+  assert(stage.getBoundingClientRect().height >= window.innerHeight * 0.6, 'Canvas is less than 60% of viewport height');
+  const graph = () => api.getSceneElements().filter(element => !isGuideElement(model, element));
+  assert(!scene.elements.some(element => isGuideElement(model, element)), 'Fresh scene duplicates the HTML guide on the canvas');
+  guide.open = true;
+  assert(guide.textContent.includes(model.title) && guide.querySelector('.lm-diagram-key'), 'Reading context is missing below the retained-profile canvas');
+  guide.open = false;
+  const callbackCount = callbacks.length, initialElements = JSON.stringify(api.getSceneElements());
+  const firstCentre = centre(), firstZoom = camera().zoom;
+  button('Zoom in').click(); await until(() => camera().zoom > firstZoom, 'Zoom in did not enlarge canvas'); await synchronized();
+  assert(Math.abs(centre().x - firstCentre.x) < 1e-6 && Math.abs(centre().y - firstCentre.y) < 1e-6, 'Zoom in moved viewport centre');
+  button('Zoom out').click(); await until(() => Math.abs(camera().zoom - firstZoom) < 1e-6, 'Zoom out did not recover scale'); await synchronized();
+  results.push({ bottomCollapsedGuide: true, stageHeight: stage.getBoundingClientRect().height, viewportHeight: window.innerHeight, noDuplicateCanvasGuide: true, centreAnchoredSteps: true });
+
+  const canvas = document.querySelector('.lm-editor canvas.interactive') || [...document.querySelectorAll('.lm-editor canvas')].at(-1);
+  const rect = canvas.getBoundingClientRect(), beforeWheel = camera().zoom;
+  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+  await until(() => camera().zoom !== beforeWheel, 'Native ctrl-wheel did not change scale'); await synchronized();
+  // Safari's trackpad pinch route is a document gesture event. Synthetic touch
+  // pointers cannot establish native setPointerCapture ownership in a browser.
+  const pinch = (type, scale) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'scale', { value: scale });
+    document.dispatchEvent(event);
+  };
+  const beforePinch = camera().zoom;
+  pinch('gesturestart', 1); pinch('gesturechange', 1.5);
+  await until(() => camera().zoom !== beforePinch, 'Native Safari trackpad gesture did not change scale'); await synchronized();
+  pinch('gestureend', 1.5); await sleep(30);
+  // Public camera updates also model changes from native gestures/actions.
+  api.updateScene({ appState: { zoom: { value: 1.2345 } }, captureUpdate: CaptureUpdateAction.NEVER });
+  await until(() => camera().zoom === 1.2345, 'Fractional public camera update did not settle');
+  await synchronized();
+  assert(document.querySelector('.lm-camera output').textContent === '123%', 'Fractional native zoom lost displayed value');
+  for (const [value, disabledLabel] of [[0.1, 'Zoom out'], [30, 'Zoom in']]) {
+    api.updateScene({ appState: { zoom: { value } }, captureUpdate: CaptureUpdateAction.NEVER });
+    await until(() => camera().zoom === value, 'Public bound update did not settle');
+    await synchronized(); await until(() => button(disabledLabel).disabled, `${disabledLabel}: bound did not disable action`);
+    button(disabledLabel).click(); await sleep(30); assert(camera().zoom === value, 'Disabled bound changed camera');
+  }
+  action('Fit').click(); await until(() => camera().zoom < 30, 'Fit did not recover from maximum zoom'); await synchronized(); await sleep(30);
+  const state = api.getAppState(), bounds = getCommonBounds(graph());
+  const tl = sceneCoordsToViewportCoords({ sceneX: bounds[0], sceneY: bounds[1] }, state), br = sceneCoordsToViewportCoords({ sceneX: bounds[2], sceneY: bounds[3] }, state);
+  assert(tl.x >= state.offsetLeft && tl.y >= state.offsetTop && br.x <= state.offsetLeft + state.width && br.y <= state.offsetTop + state.height, 'Fit cropped graph elements');
+  action('Readable').click(); await until(() => camera().zoom + 1e-6 >= readableZoomFloor(graph()), 'Readable did not recover a readable scale'); await synchronized(); await sleep(30);
+  const names = graph().filter(element => element.type === 'text' && element.customData?.locusMap.kind === 'node' && ['name', 'label'].includes(element.customData.locusMap.role));
+  assert(names.every(element => element.fontSize * camera().zoom >= 14), 'Readable has a primary node label below 14 CSS pixels');
+  assert(JSON.stringify(api.getSceneElements()) === initialElements && JSON.stringify(scene) === original, 'Camera changed scene elements/input');
+  assert(callbacks.length === callbackCount, 'Camera-only action emitted persistent scene');
+  results.push({ nativeWheelSync: true, nativeTrackpadGestureSync: true, nativeFractionalSync: true, boundsGuarded: true, fitContainsGraph: true, readableFloor: true, cameraSessionOnly: true });
+
+  const beforeCard = camera(), select = document.querySelector('[aria-label="Inspect a diagram item"]');
+  select.value = `node:${model.nodes[0].id}`; select.dispatchEvent(new Event('change', { bubbles: true }));
+  await until(() => document.querySelector('.lm-inspector'), 'Card did not open');
+  document.querySelector('[aria-label="Close details"]').click();
+  await until(() => !document.querySelector('.lm-inspector'), 'Card did not close');
+  assert(JSON.stringify(camera()) === JSON.stringify(beforeCard), 'Closing card changed camera');
+  guide.querySelector('summary').click(); await sleep(30);
+  assert(guide.open && guide.querySelector('.lm-diagram-key'), 'About disclosure lost model-backed key');
+  assert(stage.getBoundingClientRect().bottom <= guide.getBoundingClientRect().top + 1, 'Expanded guide covers canvas');
+  guide.querySelector('summary').click();
+  const loaded = await loadBundle(await saveBundle({ model, scene }));
+  assert(inspectSemanticDrift(model, loaded.scene).valid, 'Bottom guide introduced drift');
+  const exportedGuides = JSON.parse(await (await exportSceneBlob(loaded)).text()).elements.filter(element => isGuideElement(model, element));
+  assert(exportedGuides.length === 0, 'Bundle/export reintroduced the duplicate native guide');
+  results.push({ cardClosePreservesCamera: true, expandedGuideReachable: true, guideFreeBundleExport: true });
+  for (const name of ['e2','pre-e2']) {
+    const retained=await (await fetch(`/tests/fixtures/native-v4/${name}.json`)).json();
+    const reopened=await loadBundle(await saveBundle(retained));
+    api=null;
+    root.render(<DiagramViewer key={name} model={reopened.model} scene={reopened.scene} onReady={value=>{api=value;}} />);
+    await until(()=>api && !button('Zoom in')?.disabled, `Retained ${name} viewer did not install`);
+    assert(inspectSemanticDrift(reopened.model,api.getSceneElements()).valid, `Retained ${name} drifted in official editor`);
+    assert(api.getSceneElements().filter(e=>e.customData?.locusMap?.role==='shape').every(e=>e.customData.locusMapPresentation===(name==='e2'?'e2':undefined)), `Retained ${name} silently migrated`);
+    results.push({retainedScene:name,saveReopenOfficialInstall:true,templatePreserved:true});
+  }
+  // CQ-F-001 / PR-002: one installed consumer, no key reset between attempts.
+  const contextModel = question => parseAndValidate({ schemaVersion: 2, id: 'context-view', title: 'Context view', description: question, presentationProfile: 'archimate-application-v1',
+    nodes: [{ id: 'app', label: 'Application', body: 'Synthetic application', kind: 'component', status: 'current', evidence: [], technical: { presentation: 'explained-v4', type: 'Component', responsibility: 'Serves synthetic requests' }, notation: { type: 'application-component' } }],
+    edges: [], assets: {}, evidence: {}, layout: { family: 'semantic', positions: { app: { x: 0, y: 0 } } } });
+  const oldModel = contextModel('Old question'), nextModel = contextModel('New question');
+  const oldScene = await createScene(oldModel, { sourceDescription: 'Old source context' });
+  const nextScene = await createScene(nextModel, { sourceDescription: 'New source context' });
+  const installContext = (model, scene, sourceDescription) => {
+    root.render(<DiagramViewer key="context-lifecycle" model={model} scene={scene} sourceDescription={sourceDescription}
+      inspectScene={(value, candidate) => inspectSavedSemanticScene(value, candidate, { sourceDescription })}
+      resolveSelection={(value, candidate, ids) => resolveSavedSemanticSelection(value, candidate, ids, { sourceDescription })}
+      onReady={value => { api = value; }} />);
+  };
+  api = null;
+  installContext(oldModel, oldScene, 'Old source context');
+  await until(() => api && !button('Zoom in')?.disabled, 'Old context did not install');
+  const scopeText = () => document.querySelector('.lm-diagram-scope')?.textContent;
+  const nativeScope = () => api.getSceneElements().find(e => e.id.endsWith(':scope'))?.originalText;
+  assert(scopeText() === 'Old question\nOld source context', 'Initial HTML context missing');
+  assert(nativeScope() === 'Old question\nOld source context', 'Initial native context missing');
+  const oldElements = JSON.stringify(api.getSceneElements());
+  const invalidScene = structuredClone(nextScene);
+  const invalidScope = invalidScene.elements.find(e => e.id.endsWith(':scope'));
+  invalidScope.text = invalidScope.originalText = 'Tampered incoming context';
+  installContext(nextModel, invalidScene, 'New source context');
+  await until(() => document.querySelector('[role="alert"]'), 'Invalid replacement did not report refusal');
+  assert(scopeText() === 'Old question\nOld source context', 'Incoming context leaked into retained HTML');
+  assert(nativeScope() === 'Old question\nOld source context', 'Incoming context leaked into retained native scene');
+  assert(JSON.stringify(api.getSceneElements()) === oldElements, 'Refused replacement changed old scene');
+  assert(!document.querySelector('.lm-diagram-guide').textContent.includes('New source context'), 'Refused context became visible');
+  installContext(nextModel, nextScene, 'New source context');
+  await until(() => scopeText() === 'New question\nNew source context' && nativeScope() === 'New question\nNew source context' && !button('Zoom in')?.disabled, 'Successful replacement did not install scene and both context texts together');
+  assert(!document.querySelector('.lm-diagram-guide').textContent.includes('Old source context'), 'Old context survived successful installation');
+  results.push({ installedContextLifecycle: true, refusedReplacementRetainsSceneAndBothTexts: true, successfulReplacementChangesBothTexts: true });
+  output.textContent = JSON.stringify({ ok: true, results }, null, 2);
+} catch (error) {
+  output.textContent = JSON.stringify({ ok: false, error: error.stack, results }, null, 2);
+}
+
+// Opt-in loopback receipt for native-browser verification; never product data.
+if (new URLSearchParams(location.search).has('receipt')) fetch('http://127.0.0.1:4190/camera', { method:'POST', headers:{'Content-Type':'application/json'}, body:output.textContent }).catch(() => {});

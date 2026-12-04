@@ -1,0 +1,742 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Descriptive inventory of existing Map capabilities for agents and developers. Runtime admission stays with the linked owners; this file adds no language, renderer or extension mechanism.",
+  "pathBase": "product-root",
+  "pathResolution": "Every path is relative to an explicitly selected Map product/repository root containing docs/, src/ and tests/, not the working directory or this JSON file. The registry is a Map-owned resource at docs/capabilities.json. No installed skill consumer is claimed here.",
+  "statusMeaning": {
+    "supported": "The bounded behavior described in this entry is implemented and has applicable deterministic coverage. It does not imply support for a complete external notation, verified source claims or reader acceptance.",
+    "limited": "An existing family can explain the requested content while losing the explicitly named formal guarantees.",
+    "unsupported": "The requested formal notation or quantitative encoding has no admitted contract and consumer. A limited explanatory alternative may still answer the reader's question."
+  },
+  "evidenceMeaning": {
+    "nodeTests": "Applicable deterministic test cases, including fixtures and test doubles. A reference records available coverage; execution=not-recorded makes no claim about a run in this registry.",
+    "browser": "Applicable cases that launch a real browser and use official Excalidraw. Available coverage and observed execution are different facts; execution=not-recorded supplies no run receipt.",
+    "nativeRun": "Observed native model-backed/Pi execution with inspectable inputs, role identities and receipts. Node compilation, a packet's R7 shape or a prompt is insufficient.",
+    "readerTrial": "Observed independent reader answers for a stated question, map and delivery surface. Rendering or a PNG alone is insufficient.",
+    "emptyLists": "No portable result is recorded here for that evidence level. Empty does not prove that the behavior is impossible or that no historical local run exists."
+  },
+  "routes": [
+    {
+      "id": "source",
+      "entry": {
+        "path": "scripts/build-map.mjs",
+        "arguments": "--source <diagram.puml|diagram.map.json> --out-dir <new-directory>"
+      },
+      "families": ["semantic"],
+      "description": "Ordinary packet-free Draw source build. PlantUML is the text input; schema-v1 .map.json is the compatibility input. Both use the same Map compiler.",
+      "limits": [
+        "Draw bounds actual label placement work. A label-search refusal identifies the exhausted resource, the relationship being processed and diagram-wide label counts; see the source guide linked below.",
+        "The optional --details-files index assigns local Markdown and static HTML to nodes or relations. The document packages reading text, tables and raster figures with the associated view. A {sourcePath} item links a repository original without packaging its content. Optional sourcePaths record the origins of embedded files. With --source-root, the bound local viewer opens an available original in Zed and assigned HTML on an isolated read-only report origin. The optional authored note precedes the first assigned document. Markdown renders pipe tables and hides leading YAML metadata in the reader.",
+        "Handwritten text and optional hatched card fill are independent of the semantics and relationship strokes.",
+        "Draw owns the source language, source profiles and examples. Resolve @locus-forge/locus-draw/skill using the linked PlantUML guide rather than copying its catalog.",
+        "Title-first editorial-v4 and c4-modern-v2 cards admit decision nodes, as do editorial-v3 and c4-modern-v1. These profiles and editorial-v2 support per-node catalog icons, shapes and badges. The viewer hydrates installed Draw artwork by full file ID, including the role ink of architecture icons, after v4 admission and exports standalone images.",
+        "In editorial-v2 an author can omit the accent and repeat negative, caution or positive tones. Native legend samples follow the corresponding cards.",
+        "The opt-in task-card-v1 profile displays header metadata, a complete title, description and optional expected outcome. These are authored source fields, not verified completion claims or inferred dependencies.",
+        "An optional readingTree declares ordered ownership edges for a foldable View projection. Edit and Save retain the full admitted drawing.",
+        "The compiler creates one semantic view. C4 Component notation selects vocabulary and appearance; source areas are reading areas, not canonical contains ownership.",
+        "The source subset has flow/data/call/dependency relations, without canonical contains or sequence/order. Do not infer a different family from a profile name.",
+        "Successful output remains draft with unverified claims. Optional citation bindings check source identity and ranges, never meaning. A real browser is required for a complete build; no R7 packet is required."
+      ],
+      "docs": [
+        { "path": "docs/DIAGRAM-SOURCE.md" },
+        { "path": "docs/PLANTUML-SOURCE.md" }
+      ],
+      "implementation": [
+        { "path": "src/authoring/diagramSource.js", "line": 31 },
+        { "path": "src/authoring/buildDiagram.mjs", "line": 62 }
+      ],
+      "examples": [
+        { "path": "tests/fixtures/authoring/plantuml/c4.puml" },
+        { "path": "tests/fixtures/authoring/diagram-source-c4.map.json" },
+        { "path": "tests/fixtures/authoring/plantuml/auto-branching-area.puml" }
+      ]
+    },
+    {
+      "id": "research",
+      "entry": {
+        "path": "scripts/build-map.mjs",
+        "arguments": "--single-diagram --author <map.mjs> --research <accepted-packet.json> --source-bindings <bindings.json> --out-dir <new-directory>"
+      },
+      "families": ["semantic", "component", "sequence", "decision"],
+      "description": "Trusted local .mjs declarations or map.fromPacket preserve an accepted R0–R7 projection. The builder admits research and materializes explicit source bindings before layout.",
+      "limits": [
+        "Author declarations must preserve accepted identities, directions, guards, claims, coverage and budgets. Fixing meaning requires research and independent acceptance again.",
+        "semantic/decision require deferred synchronous arrange; component/sequence omit arrange and retain their family-owned placement. Profile/family combinations remain subject to Map admission.",
+        "--single-diagram requires exactly one view with empty links. The low-level build without that flag retains explicitly requested multi-view integration.",
+        "A full build requires a real browser. The separate Pi workflow still requires its explicit chromiumPath. Packet validation or deterministic author-worker execution does not prove a native model run, actual source reading or reader acceptance."
+      ],
+      "docs": [
+        { "path": "docs/DSL-AUTHORING.md" },
+        { "path": "docs/PI-WORKFLOW.md" }
+      ],
+      "implementation": [
+        { "path": "src/authoring/mapAuthoring.js", "line": 152 },
+        { "path": "src/authoring/buildMap.mjs" },
+        { "path": "skills/locus-map-research/references/stages.json", "line": 23 }
+      ]
+    },
+    {
+      "id": "canonical-model",
+      "entry": {
+        "path": "src/authoring/excalidrawDsl.js",
+        "api": "composeDslModel(model, arrange); composeDslChain(model, definition) in src/authoring/viewTree.js"
+      },
+      "families": ["semantic", "component", "sequence", "decision"],
+      "description": "Existing low-level integration accepts a caller-supplied canonical model and optionally a view tree. It is not the complete researched build route and implies no R7 acceptance.",
+      "limits": [
+        "Model/chain versions and presentation markers must already be admissible; existing documents are read without silent migration.",
+        "General graphs need a synchronous composition callback. component/sequence omit it; scene rendering and portable delivery keep their existing owners."
+      ],
+      "docs": [
+        { "path": "docs/DSL-AUTHORING.md" },
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/VIEW-CHAIN.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/index.js" },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 28 },
+        { "path": "src/authoring/viewTree.js" }
+      ]
+    }
+  ],
+  "sharedLimits": [
+    {
+      "text": "The floating Inspector can move partially or fully beyond any canvas edge. Return Inspector brings back the same open card and its reading state.",
+      "implementation": [{ "path": "src/viewer/useInspectorPosition.js" }],
+      "docs": [{ "path": "docs/VIEWER.md" }]
+    },
+    {
+      "text": "In Edit, Prompt copies per-view element changes and scene-coordinate deltas for source reconciliation. Semantic drift still blocks invalid saves.",
+      "implementation": [{ "path": "src/viewer/SceneEditPrompt.jsx" }, { "path": "src/viewer/sceneEditPrompt.js" }],
+      "docs": [{ "path": "docs/VIEWER.md" }]
+    },
+    {
+      "text": "The viewer minimap uses the official scene export with a live camera outline. The overview includes both the scene and the visible canvas as the camera pans or zooms beyond Fit. Pointer and keyboard navigation change the viewport while preserving zoom and document contents.",
+      "implementation": [{ "path": "src/viewer/Minimap.jsx" }],
+      "docs": [{ "path": "docs/VIEWER.md" }]
+    },
+    {
+      "text": "The workspace listens on port 8181 by default and opens named library folders from the user's TOML registry, with JSON v1 compatibility. Without configuration it shows Personal and any library in the launch directory. Libraries discover portable maps and native Excalidraw drawings. Refresh discovers arrivals while keeping the editor mounted. The first drawing save creates an exclusive file and later saves check its revision. An isolated launch opens the current project's .locus-map library. The location bar opens the declared source folder or registered map in Zed. A deep route reveals its row in Contents.",
+      "implementation": [
+        { "path": "scripts/lib/project-catalog.mjs" },
+        { "path": "scripts/lib/map-viewer-server.mjs" },
+        { "path": "src/viewer/ProjectRail.jsx" }
+      ],
+      "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }, { "path": "docs/LOCAL-DOCUMENT.md" }]
+    },
+    {
+      "text": "The operator can switch between Maps and Tasks when a library has configured task sources. JSON v1 tabs retain the Tasks switch. locus-map build --tasks-dir evaluates the project-owned .mjs and publishes a sibling portable document. Tasks and locus-map view restore the same saved scene. The task index binds its native cards to current local originals. The skill example arranges working and selected archived tasks on a single vertical canvas.",
+      "implementation": [{ "path": "scripts/lib/project-tasks.mjs" }, { "path": "scripts/lib/task-map-build.mjs" }, { "path": "scripts/build-map.mjs" }, { "path": "src/authoring/buildDiagram.mjs" }, { "path": "src/viewer/chainInstallation.js" }, { "path": "src/viewer/ProjectTasks.jsx" }],
+      "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }]
+    },
+    {
+      "text": "A local project addresses saved canvases by project, document and view ID. Contents and card addresses locate a named node at the remembered view zoom, starting in Fit. Inspecting the node is explicit. Each registered Map file retains its own model, internal view chain and save boundary. Standalone Excalidraw scenes lack this binding.",
+      "implementation": [
+        { "path": "scripts/lib/map-viewer-server.mjs" },
+        { "path": "src/viewer/ViewChainViewer.jsx" }
+      ],
+      "docs": [{ "path": "docs/LOCAL-DOCUMENT.md" }]
+    },
+    {
+      "text": "Explicit positions and routes are admitted only for semantic/decision. component/sequence retain family placement; presentation areas do not create contains relations.",
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 204 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 19 }
+      ],
+      "docs": [
+        { "path": "docs/EXPLICIT-LAYOUT.md" }
+      ]
+    },
+    {
+      "text": "Family, source subset and presentation profile are different dimensions. Draw owns source profiles; Map owns canonical/research admission. The scenario profile admits semantic/decision; the ArchiMate application subset admits semantic only. Not every profile/family combination is available.",
+      "implementation": [
+        { "path": "src/contract/presentationProfile.js", "line": 10 },
+        { "path": "src/contract/presentationProfile.js", "line": 28 },
+        { "path": "src/contract/archimateNotation.js", "line": 38 }
+      ],
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/LANGUAGE-COMPATIBILITY.md" },
+        { "path": "docs/PLANTUML-SOURCE.md" }
+      ]
+    },
+    {
+      "text": "Process, workflow, branching, qualitative data flow, parallel steps and the meaning of a barrier can be explained with admitted nodes, edges, conditions and text. Text and proximity add no typed concurrency, full-barrier invariant or process execution semantics. State the lost guarantee; do not rename a general graph as an unsupported standard.",
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ],
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/DIAGRAM-COMMUNICATION.md" }
+      ]
+    },
+    {
+      "text": "Model validation never fetches sources or establishes truth. Citation-range checks, source identity/freshness, packet admission, scene reconciliation, actual source review and reader understanding are distinct. Unchanged bytes and a successful render do not prove architectural claims.",
+      "implementation": [
+        { "path": "src/authoring/citationChecks.mjs" },
+        { "path": "src/authoring/sourceEvidence.mjs" },
+        { "path": "src/freshness/index.js" }
+      ],
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/DIAGRAM-SOURCE.md" },
+        { "path": "docs/FRESHNESS.md" }
+      ]
+    }
+  ],
+  "families": [
+    {
+      "id": "semantic",
+      "status": "supported",
+      "summary": "Directed explanatory graph of entities and their admitted relations, with conditions and evidence. It can explain structure, a process or qualitative data flow within the chosen source/profile subset.",
+      "routes": ["source", "research", "canonical-model"],
+      "limits": [
+        "The ordinary source route exposes its narrower Draw subset; research and canonical models retain their own admitted relation kinds.",
+        "For research/composition, arrange places every supplied node exactly once. Positions/routes and reading areas are presentation; neither placement nor array order establishes execution order.",
+        "An explanatory process or barrier node does not implement BPMN/UML activity execution, typed parallel fragments or synchronization."
+      ],
+      "contractFixture": { "path": "tests/fixtures/contract/semantic.json" },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/DIAGRAM-SOURCE.md" },
+        { "path": "docs/DSL-AUTHORING.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 23 },
+        { "path": "src/authoring/diagramSource.js", "line": 102 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 28 }
+      ],
+      "evidence": {
+        "nodeTests": [
+          {
+            "path": "tests/contract/model.test.mjs",
+            "cases": ["semantic fixture uses the reusable contract"],
+            "proves": "Admits and round-trips the canonical semantic fixture.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/contract/semantic.json" }
+            ]
+          },
+          {
+            "path": "tests/authoring/diagram-source.test.mjs",
+            "cases": ["tracked C4 and editorial fixtures compile exact graph counts with explicit transcription positions"],
+            "proves": "Compiles admitted source graphs and retains exact explicit positions; source-family coverage is tied to the real compiler by the registry contract test.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/authoring/diagram-source-c4.map.json" },
+              { "path": "tests/fixtures/authoring/diagram-source-editorial.map.json" }
+            ]
+          },
+          {
+            "path": "tests/authoring/map-authoring.test.mjs",
+            "cases": ["one Map author source compiles accepted packet semantics before any layout callback"],
+            "proves": "Compiles a deterministic accepted semantic packet before deferred arrangement. This is not native Pi execution.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/research/fixtures.mjs" }
+            ]
+          }
+        ],
+        "browser": [
+          {
+            "path": "tests/acceptance/families.test.mjs",
+            "cases": [
+              "acceptance: semantic-basic"
+            ],
+            "proves": "Opt-in browser coverage for semantic fixtures through the existing build CLI, node card, UI Save, disk readback and read-only cold open, with semantic comparison and scene admission. Research packets are deterministic fixtures; this does not establish native model execution or reader understanding.",
+            "execution": "not-recorded",
+            "fixtures": [
+              {
+                "path": "tests/acceptance/cases.json"
+              },
+              {
+                "path": "tests/acceptance/fixtures/semantic-basic.puml"
+              },
+              {
+                "path": "tests/acceptance/fixtures/semantic-basic.txt"
+              }
+            ]
+          },
+          {
+            "path": "tests/adapter/browser.test.js",
+            "cases": ["official Excalidraw 0.18.1 converts, restores, exports and preserves semantic IDs in Chromium"],
+            "proves": "The semantic layout fixture reaches official scene conversion, restore and SVG export with semantic IDs and label clearance. This case does not test every profile or reader understanding; it also checks a nonempty PNG.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/adapter/browser.html" },
+              { "path": "tests/fixtures/layouts/semantic.json" }
+            ]
+          }
+        ],
+        "nativeRun": [],
+        "readerTrial": []
+      }
+    },
+    {
+      "id": "component",
+      "status": "supported",
+      "summary": "Physical component hierarchy with contains ownership and ordinary relations; family geometry nests children in their declared parent.",
+      "routes": ["research", "canonical-model"],
+      "limits": [
+        "contains is directed parent-to-child, permits at most one parent and forbids cycles in every family; only component geometry gives it physical nesting.",
+        "Omit arrange. direction LR/TB and nodeHints lane/order select family packing; explicit positions/routes are refused. rank is ineffective and refused by new author composition.",
+        "C4 Component source notation and reading-area boundaries do not expose this family through --source."
+      ],
+      "contractFixture": { "path": "tests/fixtures/contract/component.json" },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/DSL-AUTHORING.md" },
+        { "path": "docs/DIAGRAM-SOURCE.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 423 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 19 },
+        { "path": "src/adapter/layout.js", "line": 10 }
+      ],
+      "evidence": {
+        "nodeTests": [
+          {
+            "path": "tests/authoring/family-authoring.test.mjs",
+            "cases": ["component: real .mjs phases preserve semantics and reach family scene geometry"],
+            "proves": "Runs real bounded author-module phases from a deterministic packet, checks contains nesting, preserves semantics and reopens the bundle.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/authoring/component.mjs" },
+              { "path": "tests/fixtures/authoring/families.mjs" }
+            ]
+          },
+          {
+            "path": "tests/adapter/shared-layout.test.js",
+            "cases": [
+              "Map owns component hierarchy and order while shared geometry supplies LR boxes and paths",
+              "Map owns component hierarchy and order while shared geometry supplies TB boxes and paths"
+            ],
+            "proves": "Compares component boxes, containment and bound relation geometry with the installed Draw consumer in both directions.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/layouts/component.json" }
+            ]
+          },
+          {
+            "path": "tests/contract/model.test.mjs",
+            "cases": ["sequence order, containment and decision guards are semantic invariants, not hints"],
+            "proves": "Rejects duplicate sequence order, non-sequence messages in sequence, invalid containment and a decision edge without its condition.",
+            "execution": "not-recorded"
+          }
+        ],
+        "browser": [
+          {
+            "path": "tests/acceptance/families.test.mjs",
+            "cases": [
+              "acceptance: component-basic",
+              "acceptance: component-large"
+            ],
+            "proves": "Opt-in browser coverage for component fixtures through the existing build CLI, node card, UI Save, disk readback and read-only cold open, with semantic comparison and scene admission. Research packets are deterministic fixtures; this does not establish native model execution or reader understanding.",
+            "execution": "not-recorded",
+            "fixtures": [
+              {
+                "path": "tests/acceptance/cases.json"
+              },
+              {
+                "path": "tests/acceptance/fixtures/component-basic.mjs"
+              },
+              {
+                "path": "tests/acceptance/fixtures/component-basic.txt"
+              },
+              {
+                "path": "tests/acceptance/fixtures/component-basic.json"
+              },
+              {
+                "path": "tests/acceptance/fixtures/component-large.mjs"
+              },
+              {
+                "path": "tests/acceptance/fixtures/component-large.txt"
+              },
+              {
+                "path": "tests/acceptance/fixtures/component-large.json"
+              }
+            ]
+          },
+          {
+            "path": "tests/adapter/browser.test.js",
+            "cases": ["official Excalidraw 0.18.1 converts, restores, exports and preserves semantic IDs in Chromium"],
+            "proves": "The component layout fixture reaches official scene conversion, restore and SVG export with semantic IDs and label clearance. This case does not test every profile or reader understanding; PNG export in this shared case is checked only for semantic.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/adapter/browser.html" },
+              { "path": "tests/fixtures/layouts/component.json" }
+            ]
+          }
+        ],
+        "nativeRun": [],
+        "readerTrial": []
+      }
+    },
+    {
+      "id": "sequence",
+      "status": "supported",
+      "summary": "Participants with lifelines and an explicitly ordered message list. Message order is a semantic fact independent of array order and participant placement.",
+      "routes": ["research", "canonical-model"],
+      "limits": [
+        "Every relation in a sequence model must be kind sequence with positive integer order unique among all sequence messages in the model; gaps are allowed. This is a total ordered list.",
+        "Omit arrange. nodeHints lane/order position participants; they do not order messages. Explicit positions/routes are refused. direction and rank are ineffective; new author composition refuses them and retained documents can report warnings.",
+        "No typed synchronous/asynchronous message semantics, concurrent UML fragments, fork/join or full-barrier invariant follows from message text or adjacency."
+      ],
+      "contractFixture": { "path": "tests/fixtures/contract/sequence.json" },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/DSL-AUTHORING.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 193 },
+        { "path": "src/contract/validation.js", "line": 418 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 19 },
+        { "path": "src/adapter/layout.js", "line": 10 }
+      ],
+      "evidence": {
+        "nodeTests": [
+          {
+            "path": "tests/authoring/family-authoring.test.mjs",
+            "cases": [
+              "sequence: real .mjs phases preserve semantics and reach family scene geometry",
+              "rank and sequence direction remain readable, warn through scene callback and survive old bundles"
+            ],
+            "proves": "Runs deterministic .mjs phases, checks message order and participant placement, preserves family geometry and the retained warning behavior.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/authoring/sequence.mjs" },
+              { "path": "tests/fixtures/authoring/families.mjs" }
+            ]
+          },
+          {
+            "path": "tests/adapter/shared-layout.test.js",
+            "cases": ["Map retains sequence execution order and presentation choice for c4-2b"],
+            "proves": "Compares ordered messages, lifelines, label conditions and bound scene geometry with the installed Draw sequence consumer.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/layouts/sequence.json" }
+            ]
+          },
+          {
+            "path": "tests/contract/model.test.mjs",
+            "cases": ["sequence order, containment and decision guards are semantic invariants, not hints"],
+            "proves": "Rejects duplicate sequence order, non-sequence messages in sequence, invalid containment and a decision edge without its condition.",
+            "execution": "not-recorded"
+          }
+        ],
+        "browser": [
+          {
+            "path": "tests/acceptance/families.test.mjs",
+            "cases": [
+              "acceptance: sequence-basic",
+              "acceptance: sequence-large"
+            ],
+            "proves": "Opt-in browser coverage for sequence fixtures through the existing build CLI, node card, UI Save, disk readback and read-only cold open, with semantic comparison and scene admission. Research packets are deterministic fixtures; this does not establish native model execution or reader understanding.",
+            "execution": "not-recorded",
+            "fixtures": [
+              {
+                "path": "tests/acceptance/cases.json"
+              },
+              {
+                "path": "tests/acceptance/fixtures/sequence-basic.mjs"
+              },
+              {
+                "path": "tests/acceptance/fixtures/sequence-basic.txt"
+              },
+              {
+                "path": "tests/acceptance/fixtures/sequence-basic.json"
+              },
+              {
+                "path": "tests/acceptance/fixtures/sequence-large.mjs"
+              },
+              {
+                "path": "tests/acceptance/fixtures/sequence-large.txt"
+              },
+              {
+                "path": "tests/acceptance/fixtures/sequence-large.json"
+              }
+            ]
+          },
+          {
+            "path": "tests/adapter/browser.test.js",
+            "cases": ["official Excalidraw 0.18.1 converts, restores, exports and preserves semantic IDs in Chromium"],
+            "proves": "The sequence layout fixture reaches official scene conversion, restore and SVG export with semantic IDs and label clearance. This case does not test every profile or reader understanding; PNG export in this shared case is checked only for semantic.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/adapter/browser.html" },
+              { "path": "tests/fixtures/layouts/sequence.json" }
+            ]
+          }
+        ],
+        "nativeRun": [],
+        "readerTrial": []
+      }
+    },
+    {
+      "id": "decision",
+      "status": "supported",
+      "summary": "An explanatory directed graph for choices, guards and outcomes. A relation of kind decision requires its explicit condition.",
+      "routes": ["research", "canonical-model"],
+      "limits": [
+        "The required condition belongs to kind decision, not to every relation merely because the family is decision.",
+        "Research/composition requires synchronous arrange with every supplied node exactly once. Explicit positions/routes are supported.",
+        "Conditions are explanatory semantic data; no token-based gateway execution, exhaustive choice proof or formal process engine is provided."
+      ],
+      "contractFixture": { "path": "tests/fixtures/contract/decision.json" },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" },
+        { "path": "docs/DSL-AUTHORING.md" },
+        { "path": "docs/EXPLICIT-LAYOUT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 192 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 28 }
+      ],
+      "evidence": {
+        "nodeTests": [
+          {
+            "path": "tests/contract/model.test.mjs",
+            "cases": [
+              "decision fixture uses the reusable contract",
+              "sequence order, containment and decision guards are semantic invariants, not hints"
+            ],
+            "proves": "Admits the canonical decision fixture and rejects a decision edge without a condition.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/contract/decision.json" }
+            ]
+          },
+          {
+            "path": "tests/adapter/shared-layout.test.js",
+            "cases": ["Map compiles measured geometry and exact decision labels while retaining its full semantic document"],
+            "proves": "Preserves exact guards, semantic evidence and decision geometry in the shared layout request.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/layouts/decision.json" }
+            ]
+          },
+          {
+            "path": "tests/adapter/explicit-layout.test.js",
+            "cases": ["decision positions/routes supported, component/sequence explicit geometry fail closed"],
+            "proves": "Checks explicit geometry on the minimal layout fixture changed to decision, and refusal for component/sequence.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/fixtures/explicit-layout/minimal.json" }
+            ]
+          }
+        ],
+        "browser": [
+          {
+            "path": "tests/acceptance/families.test.mjs",
+            "cases": [
+              "acceptance: decision-basic"
+            ],
+            "proves": "Opt-in browser coverage for decision fixtures through the existing build CLI, node card, UI Save, disk readback and read-only cold open, with semantic comparison and scene admission. Research packets are deterministic fixtures; this does not establish native model execution or reader understanding.",
+            "execution": "not-recorded",
+            "fixtures": [
+              {
+                "path": "tests/acceptance/cases.json"
+              },
+              {
+                "path": "tests/acceptance/fixtures/decision-basic.mjs"
+              },
+              {
+                "path": "tests/acceptance/fixtures/decision-basic.txt"
+              },
+              {
+                "path": "tests/acceptance/fixtures/decision-basic.json"
+              }
+            ]
+          },
+          {
+            "path": "tests/adapter/browser.test.js",
+            "cases": ["official Excalidraw 0.18.1 converts, restores, exports and preserves semantic IDs in Chromium"],
+            "proves": "The decision layout fixture reaches official scene conversion, restore and SVG export with semantic IDs and label clearance. This case does not test every profile or reader understanding; PNG export in this shared case is checked only for semantic.",
+            "execution": "not-recorded",
+            "fixtures": [
+              { "path": "tests/adapter/browser.html" },
+              { "path": "tests/fixtures/layouts/decision.json" }
+            ]
+          }
+        ],
+        "nativeRun": [],
+        "readerTrial": []
+      }
+    }
+  ],
+  "unsupported": [
+    {
+      "id": "bpmn",
+      "notation": "BPMN",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic", "decision"],
+        "content": "Explain workflow steps, actors, conditions and outcomes.",
+        "loss": "No BPMN pools, event model, gateway/token semantics or execution guarantees."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "state-machine",
+      "notation": "Formal state machine",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain states and labelled transitions as a directed graph.",
+        "loss": "No typed event/action transition semantics or executable state-machine contract."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "activity",
+      "notation": "UML activity",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic", "decision"],
+        "content": "Explain actions, branches, parallel work and the intended barrier in text and conditions.",
+        "loss": "No formal activity tokens, fork/join or checked full-barrier semantics."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "dfd",
+      "notation": "Formal data-flow diagram (DFD)",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain qualitative data movement between processes, stores and systems.",
+        "loss": "No DFD level/balancing contract; a data relation alone is not formal DFD support."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "er",
+      "notation": "Entity-relationship notation (ER)",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain data entities and their relationships.",
+        "loss": "No ER keys, cardinalities or referential-constraint semantics."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "gantt",
+      "notation": "Gantt",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain task dependencies and milestone relationships.",
+        "loss": "No time axis, duration encoding, scheduling or calendar semantics."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "sankey",
+      "notation": "Sankey",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain qualitative flows and their stated quantities in text.",
+        "loss": "No conserved weighted-flow model or proportional-width encoding."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "mind-map",
+      "notation": "Mind-map notation",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain a tree of concepts as a directed graph.",
+        "loss": "No dedicated radial mind-map layout or mind-map-specific contract."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    },
+    {
+      "id": "quantitative",
+      "notation": "Quantitative charts",
+      "status": "unsupported",
+      "alternative": {
+        "status": "limited",
+        "families": ["semantic"],
+        "content": "Explain relationships around reported values using labels and cards.",
+        "loss": "No numeric axes, scales, chart marks or quantitative comparison engine; values in labels are not quantitative visual encodings."
+      },
+      "docs": [
+        { "path": "docs/MODEL-CONTRACT.md" }
+      ],
+      "implementation": [
+        { "path": "src/contract/validation.js", "line": 160 },
+        { "path": "src/contract/validation.js", "line": 178 },
+        { "path": "src/adapter/drawProjection.js" }
+      ]
+    }
+  ]
+}

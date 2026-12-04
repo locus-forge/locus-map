@@ -1,0 +1,173 @@
+import { isPortablePath, isReservedKey } from '../contract/safety.js';
+import { isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
+import { canonicalJson } from './safety.js';
+import { confirmDocumentSave, failure, originalMaterialOpener, validRevision } from './localDocumentClient.js';
+
+const validId = value => typeof value === 'string' && value.length <= 128
+  && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
+const validPath = path => isPortablePath(path) && path.endsWith('.locus-map.json');
+export const validProjectMapId = value => validId(value) || validPath(value);
+export const validProjectDocumentId = value => validProjectMapId(value) || isSketchPath(value);
+const validAddress = (address, mapId = validProjectMapId) => mapId(address?.map) && validId(address?.view) && (address.node === undefined || validId(address.node));
+const invalid = () => failure('INVALID_RESPONSE', 'Could not confirm the project viewer response.');
+
+/** The launch capability is captured in memory; the viewer owns browser history. */
+export function createProjectClient({ url, fetcher = globalThis.fetch }) {
+  const address = new URL(url);
+  const [id, ...otherIds] = address.searchParams.getAll('project');
+  if (!validId(id) || otherIds.length) throw failure('INVALID_PROJECT', 'The address does not specify one project.', 'rejected');
+  const [token, ...otherTokens] = new URLSearchParams(address.hash.slice(1)).getAll('write');
+  const capability = otherTokens.length ? null : token;
+  const bindings = new Map();
+  let catalogRequest = 0;
+  const endpoint = (suffix = '', map) => {
+    const search = new URLSearchParams({ project: id });
+    if (map !== undefined) search.set('map', map);
+    return `${address.origin}/api/project${suffix}?${search}`;
+  };
+  const request = (url, options) => fetcher(url, { cache: 'no-store', redirect: 'error', ...options });
+  const auth = capability ? { 'X-Locus-Write': capability } : {};
+
+  async function readResponse(response, write = false) {
+    const body = await response.json();
+    if (!response.ok) throw failure(body.code ?? 'OPEN_FAILED', body.message ?? 'Could not read the project document.',
+      body.outcome === 'unknown' || (write && body.outcome !== 'rejected') ? 'unknown' : 'rejected');
+    return body;
+  }
+
+  const validateSketch = (value, map) => {
+    if (value?.project !== id || value.map !== map || !isSketchPath(map) || value.relativePath !== map
+      || value.kind !== 'sketch' || value.bundle?.type !== 'excalidraw' || value.bundle?.version !== 2
+      || !Array.isArray(value.bundle.elements) || !validRevision(value.revision) || typeof value.readOnly !== 'boolean'
+      || (!capability && !value.readOnly)) throw invalid();
+    return { ...value, path: map };
+  };
+
+  const unconfirmedCreate = () => failure('SKETCH_CREATE_UNCONFIRMED',
+    'The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
+  async function readSketch(map) {
+    return validateSketch(await readResponse(await request(capability ? endpoint('/open', map) : endpoint('/document', map),
+      capability ? { method: 'POST', headers: auth } : undefined)), map);
+  }
+
+  return {
+    id, canWrite: Boolean(capability),
+    async readCatalog({ refresh = false, signal } = {}) {
+      const current = ++catalogRequest;
+      const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), { signal }));
+      signal?.throwIfAborted();
+      const library = catalog?.library;
+      if (catalog?.project !== id || !(validAddress(catalog.entry, library?.sketches === true ? validProjectDocumentId : validProjectMapId)
+        || (library && catalog.entry === null))
+        || !Array.isArray(catalog.documents) || !Array.isArray(catalog.links)
+        || (library !== undefined && (typeof library?.name !== 'string' || typeof library.zedAvailable !== 'boolean'))) throw invalid();
+      const documents = new Map();
+      for (const item of catalog.documents) {
+        const sketch = library?.sketches === true && item?.kind === 'sketch';
+        const validMemberPath = sketch ? isSketchPath : validPath;
+        const mapIdValid = library ? validMemberPath(item?.id) && item.id === item.relativePath : validId(item?.id);
+        const modelIdValid = sketch ? item?.modelId === undefined
+          : validId(item?.modelId) || (library && item?.status === 'unavailable' && item.modelId === undefined);
+        if (sketch && Array.isArray(item?.views) && (item.views.length > 1 || item.views.some(view => view?.id !== sketchView))) throw invalid();
+        if (!mapIdValid || !modelIdValid || documents.has(item.id)
+          || (item.relativePath !== undefined && !validMemberPath(item.relativePath))
+          || typeof item.title !== 'string' || !['available', 'unavailable'].includes(item.status)
+          || !Array.isArray(item.views) || item.views.some(view => !validId(view?.id) || typeof view.title !== 'string'
+            || typeof view.family !== 'string' || !Number.isInteger(view.depth) || view.depth < 0)) throw invalid();
+        const bound = bindings.get(item.id);
+        if (bound && ((!library && bound.modelId && bound.modelId !== item.modelId)
+          || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
+        documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path });
+      }
+      if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validAddress(link.to)
+        || [link.sourceNodeLabel, link.targetNodeLabel].some(label => label !== undefined && typeof label !== 'string'))) throw invalid();
+      if (current === catalogRequest) {
+        bindings.clear();
+        for (const [map, binding] of documents) bindings.set(map, binding);
+      }
+      return catalog;
+    },
+    async openInZed(map) {
+      const response = await readResponse(await request(endpoint('/zed', map), {
+        method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
+      }));
+      if (response?.opened !== true) throw invalid();
+    },
+    async createSketch(name, text) {
+      const map = sketchFilename(name);
+      if (!map) throw failure('INVALID_DOCUMENT', sketchNameError, 'rejected');
+      const expected = canonicalJson(JSON.parse(text));
+      const url = endpoint('/sketch') + '&' + new URLSearchParams({ name });
+      try {
+        const response = await request(url, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: text });
+        const result = await readResponse(response, true);
+        const confirmed = validateSketch(result, map);
+        if (response.status !== 201 || confirmed.readOnly || confirmed.outcome !== 'confirmed'
+          || canonicalJson(confirmed.bundle) !== expected) throw invalid();
+        return confirmed;
+      } catch (error) {
+        if (error.outcome === 'rejected') throw error;
+        throw unconfirmedCreate();
+      }
+    },
+    async recoverSketch(name, text) {
+      const map = sketchFilename(name);
+      if (!map) throw failure('INVALID_DOCUMENT', sketchNameError, 'rejected');
+      try {
+        await this.readCatalog({ refresh: true });
+        const actual = await readSketch(map);
+        if (actual.readOnly || canonicalJson(actual.bundle) !== canonicalJson(JSON.parse(text))) throw invalid();
+        return actual;
+      } catch {
+        throw failure('SKETCH_CREATE_UNCONFIRMED',
+          'A writable drawing with the same contents could not be confirmed. Your edits are still open.');
+      }
+    },
+    sketch(map) {
+      if (!isSketchPath(map)) throw invalid();
+      const documentEndpoint = endpoint('/document', map);
+      return {
+        read: () => readSketch(map),
+        save: ({ revision, text }) => confirmDocumentSave({
+          text, read: () => readSketch(map), validateResponse: value => validateSketch(value, map),
+          send: () => request(documentEndpoint, { method: 'POST', headers: {
+            ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
+          }, body: text }),
+        }),
+      };
+    },
+    document(map) {
+      if (!validProjectMapId(map)) throw failure('INVALID_PROJECT', 'The address does not specify a valid project document ID.', 'rejected');
+      const documentEndpoint = endpoint('/document', map);
+      const registered = bindings.get(map);
+      let bound = registered;
+      const validateResponse = value => {
+        const modelId = value?.bundle?.model?.id;
+        if (value?.kind === 'sketch' || value?.project !== id || value.map !== map || !validPath(value.relativePath)
+          || (bound?.path && value.relativePath !== bound.path) || !validRevision(value.revision)
+          || typeof value.readOnly !== 'boolean' || (!capability && !value.readOnly)
+          || !validId(modelId) || (bound?.modelId && modelId !== bound.modelId)) throw invalid();
+        return { ...value, path: value.relativePath };
+      };
+      async function readWith(options, url = documentEndpoint) {
+        const result = validateResponse(await readResponse(await request(url, options)));
+        bound = { modelId: result.bundle.model.id, path: result.path };
+        if (bindings.get(map) === registered) bindings.set(map, bound);
+        return result;
+      }
+      return {
+        openOriginal: originalMaterialOpener(documentEndpoint, fetcher),
+        read: () => capability ? readWith({ method: 'POST', headers: auth }, endpoint('/open', map)) : readWith(),
+        save({ revision, text }) {
+          return confirmDocumentSave({
+            text, validateResponse,
+            read: () => readWith({ headers: auth }),
+            send: () => request(documentEndpoint, { method: 'POST', headers: {
+              ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
+            }, body: text }),
+          });
+        },
+      };
+    },
+  };
+}

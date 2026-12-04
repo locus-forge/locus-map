@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "id": "explicit-contract",
+  "title": "Явная геометрия",
+  "nodes": [
+    {
+      "id": "a",
+      "label": "Карточка A",
+      "body": "Малые данные проверки явной геометрии.",
+      "kind": "component",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Сохраняет назначенный маршрут."
+      }
+    },
+    {
+      "id": "b",
+      "label": "Карточка B",
+      "body": "Малые данные проверки явной геометрии.",
+      "kind": "component",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Сохраняет назначенный маршрут."
+      }
+    },
+    {
+      "id": "c",
+      "label": "Карточка C",
+      "body": "Малые данные проверки явной геометрии.",
+      "kind": "component",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Сохраняет назначенный маршрут."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "ab",
+      "from": "a",
+      "to": "b",
+      "label": "Передаёт",
+      "kind": "data",
+      "status": "current",
+      "evidence": []
+    },
+    {
+      "id": "ac",
+      "from": "a",
+      "to": "c",
+      "label": "Передаёт",
+      "kind": "data",
+      "status": "current",
+      "evidence": []
+    },
+    {
+      "id": "cb",
+      "from": "c",
+      "to": "b",
+      "label": "Передаёт",
+      "kind": "data",
+      "status": "current",
+      "evidence": []
+    }
+  ],
+  "evidence": {},
+  "assets": {},
+  "layout": {
+    "family": "semantic",
+    "positions": {
+      "a": {
+        "x": 0,
+        "y": 0
+      },
+      "b": {
+        "x": 1500,
+        "y": 0
+      },
+      "c": {
+        "x": 0,
+        "y": 1400
+      }
+    },
+    "routes": {
+      "ab": {
+        "sourceSide": "right",
+        "targetSide": "left"
+      },
+      "ac": {
+        "sourceSide": "bottom",
+        "targetSide": "left",
+        "waypoints": [
+          {
+            "x": -500,
+            "y": 900
+          },
+          {
+            "x": -500,
+            "y": 1500
+          }
+        ]
+      },
+      "cb": {
+        "sourceSide": "bottom",
+        "targetSide": "right",
+        "waypoints": [
+          {
+            "x": 1500,
+            "y": 2200
+          },
+          {
+            "x": 2500,
+            "y": 2200
+          },
+          {
+            "x": 2500,
+            "y": 100
+          }
+        ]
+      }
+    }
+  }
+}

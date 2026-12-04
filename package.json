@@ -1,0 +1,93 @@
+{
+  "name": "@locus-forge/locus-map",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": "Locus Forge contributors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/check-layout-wasm-assets.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4181",
+    "dev": "vite --host 127.0.0.1 --port 4180",
+    "measure:traceability": "node scripts/measure-traceability.mjs",
+    "test": "node scripts/check-installed-draw.mjs && LOCUS_MAP_ACCEPTANCE=0 node --import ./tests/setup.mjs --test",
+    "test:browser": "LOCUS_MAP_BROWSER_TESTS=1 npm test",
+    "validate": "LOCUS_MAP_LOCAL_DRAW=0 node scripts/check-installed-draw.mjs && LOCUS_MAP_LOCAL_DRAW=0 npm run check:workflow && LOCUS_MAP_LOCAL_DRAW=0 LOCUS_MAP_BROWSER_TESTS=0 LOCUS_MAP_ACCEPTANCE=0 npm test && npm run build",
+    "build:map": "node scripts/build-map.mjs",
+    "open:map": "node scripts/open-map.mjs",
+    "build:workflow": "node scripts/build-locus-map-workflow.mjs",
+    "check:workflow": "node scripts/build-locus-map-workflow.mjs --check",
+    "check:workflow:pi": "node scripts/check-locus-map-workflow-pi.mjs",
+    "test:acceptance": "node tests/acceptance/run.mjs",
+    "pack:npm": "node scripts/pack-npm.mjs",
+    "check:npm": "node scripts/check-npm-package.mjs",
+    "security:secrets": "gitleaks git --redact --no-banner .",
+    "check:secrets": "node scripts/check-secrets.mjs"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "@hpcc-js/wasm-graphviz": "1.29.2",
+    "@locus-forge/locus-draw": "git+ssh://git@github.com/locus-forge/locus-draw.git#25c55d69e8e586cde6372c7fe1a12c3974b9de1f",
+    "commonmark": "0.31.2",
+    "js-yaml": "4.3.2",
+    "libavoid-js": "0.5.0-beta.5",
+    "markdown-it": "15.0.3",
+    "parse5": "7.2.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "smol-toml": "1.9.1",
+    "vite": "7.3.8",
+    "yaml": "2.9.1"
+  },
+  "description": "Evidence-backed editable architecture maps on the official Excalidraw renderer.",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/locus-forge/locus-map.git"
+  },
+  "bugs": {
+    "url": "https://github.com/locus-forge/locus-map/issues"
+  },
+  "homepage": "https://github.com/locus-forge/locus-map#readme",
+  "bin": {
+    "locus-map": "scripts/locus-map.mjs"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./skill": "./skills/locus-map/SKILL.md",
+    "./primitives-skill": "./skills/locus-map-primitives/SKILL.md",
+    "./research-skill": "./skills/locus-map-research/SKILL.md"
+  },
+  "files": [
+    "dist/",
+    "src/",
+    "scripts/locus-map.mjs",
+    "scripts/build-map.mjs",
+    "scripts/open-map.mjs",
+    "scripts/convert-map-source.mjs",
+    "scripts/prepare-assets.mjs",
+    "scripts/vite-cache.mjs",
+    "scripts/vite-browser-dependencies.mjs",
+    "scripts/check-installed-draw.mjs",
+    "scripts/measure-traceability.mjs",
+    "scripts/prepare-locus-map-run.mjs",
+    "scripts/verify-locus-map-workflow-run.mjs",
+    "scripts/check-locus-map-workflow-pi.mjs",
+    "scripts/build-locus-map-workflow.mjs",
+    "scripts/lib/",
+    "scripts/traceability/",
+    "skills/",
+    "docs/",
+    "licenses/",
+    ".locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs",
+    "index.html",
+    "vite.config.js",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ]
+}

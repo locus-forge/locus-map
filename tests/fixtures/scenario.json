@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 2,
+  "id": "scenario-contract",
+  "title": "Проверка договора",
+  "presentationProfile": "compact-b-scenario-candidate-v1",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "action",
+      "label": "Тестовый вход",
+      "body": "Значение передаётся на проверку.",
+      "status": "current",
+      "technical": {
+        "presentation": "scenario-candidate-v1",
+        "language": "ru",
+        "responsibility": "Значение передаётся на проверку."
+      },
+      "evidence": []
+    },
+    {
+      "id": "gate",
+      "kind": "decision",
+      "label": "Условие",
+      "body": "Условие выбирает один из двух исходов.",
+      "status": "current",
+      "technical": {
+        "presentation": "scenario-candidate-v1",
+        "language": "ru",
+        "responsibility": "Условие выбирает один из двух исходов."
+      },
+      "evidence": []
+    },
+    {
+      "id": "yes",
+      "kind": "outcome",
+      "label": "Принято",
+      "body": "Разрешённый исход.",
+      "status": "current",
+      "technical": {
+        "presentation": "scenario-candidate-v1",
+        "language": "ru",
+        "responsibility": "Разрешённый исход."
+      },
+      "evidence": []
+    },
+    {
+      "id": "no",
+      "kind": "outcome",
+      "label": "Отклонено",
+      "body": "Отклонённый исход.",
+      "status": "current",
+      "technical": {
+        "presentation": "scenario-candidate-v1",
+        "language": "ru",
+        "responsibility": "Отклонённый исход."
+      },
+      "evidence": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-gate",
+      "from": "input",
+      "to": "gate",
+      "kind": "data",
+      "status": "current",
+      "label": "передаёт значение",
+      "evidence": []
+    },
+    {
+      "id": "gate-yes",
+      "from": "gate",
+      "to": "yes",
+      "kind": "decision",
+      "condition": "условие выполнено",
+      "status": "current",
+      "label": "условие выполнено",
+      "evidence": []
+    },
+    {
+      "id": "gate-no",
+      "from": "gate",
+      "to": "no",
+      "kind": "decision",
+      "condition": "условие не выполнено",
+      "status": "current",
+      "label": "условие не выполнено",
+      "evidence": []
+    }
+  ],
+  "layout": {
+    "family": "semantic"
+  },
+  "assets": {},
+  "evidence": {}
+}

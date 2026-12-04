@@ -1,0 +1,102 @@
+{
+  "id": "sequence-basic",
+  "family": "sequence",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Visitor",
+      "body": "The visitor requests equipment and confirms its return.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The visitor requests equipment and confirms its return."
+      }
+    },
+    {
+      "id": "n1",
+      "label": "Desk clerk",
+      "body": "The desk clerk records loans and requests stock from the store keeper.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The desk clerk records loans and requests stock from the store keeper."
+      }
+    },
+    {
+      "id": "n2",
+      "label": "Store keeper",
+      "body": "The store keeper reserves equipment and releases it after inspection.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The store keeper reserves equipment and releases it after inspection."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "to": "n2",
+      "action": "Request reserved equipment",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1",
+      "order": 2
+    },
+    {
+      "id": "e3",
+      "to": "n1",
+      "action": "Confirm that all borrowed equipment has been returned and the detailed inventory record is complete",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0",
+      "order": 4
+    },
+    {
+      "id": "e0",
+      "to": "n1",
+      "action": "Request equipment loan",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0",
+      "order": 1
+    },
+    {
+      "id": "e2",
+      "to": "n0",
+      "action": "Return equipment receipt",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2",
+      "condition": "if returned intact",
+      "order": 3
+    }
+  ]
+}

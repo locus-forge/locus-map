@@ -1,0 +1,140 @@
+{
+  "id": "decision-basic",
+  "family": "decision",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Room request",
+      "body": "The request states whether the planned activity needs quiet or group space.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The request states whether the planned activity needs quiet or group space."
+      }
+    },
+    {
+      "id": "n1",
+      "label": "Choose room",
+      "body": "The room coordinator selects a room according to the activity.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The room coordinator selects a room according to the activity."
+      }
+    },
+    {
+      "id": "n2",
+      "label": "Quiet room",
+      "body": "The quiet room hosts individual reading without group discussion.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The quiet room hosts individual reading without group discussion."
+      }
+    },
+    {
+      "id": "n3",
+      "label": "Group room",
+      "body": "The group room hosts collaborative activities with conversation.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The group room hosts collaborative activities with conversation."
+      }
+    },
+    {
+      "id": "n4",
+      "label": "Booking recorded",
+      "body": "The booking register records the selected room and confirms the reservation.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The booking register records the selected room and confirms the reservation."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "to": "n1",
+      "action": "Assess activity needs",
+      "kind": "flow",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0"
+    },
+    {
+      "id": "e1",
+      "to": "n2",
+      "action": "Select quiet room",
+      "kind": "flow",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1",
+      "condition": "quiet activity"
+    },
+    {
+      "id": "e2",
+      "to": "n3",
+      "action": "Select group room",
+      "kind": "flow",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1",
+      "condition": "group activity"
+    },
+    {
+      "id": "e3",
+      "to": "n4",
+      "action": "Record quiet room reservation",
+      "kind": "flow",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2"
+    },
+    {
+      "id": "e4",
+      "to": "n4",
+      "action": "Record group room reservation",
+      "kind": "flow",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n3"
+    }
+  ]
+}

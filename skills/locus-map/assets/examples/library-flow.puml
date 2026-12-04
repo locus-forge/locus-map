@@ -1,0 +1,16 @@
+@startuml library-flow
+!include <C4/C4_Component>
+!include locus-map.puml
+LM_Language("ru")
+LM_Profile("editorial-v2")
+title Выдача книги
+LM_Question("Как запрос читателя превращается в квитанцию?")
+Person(reader, "Читатель", "Запрашивает книгу")
+Component(desk, "Выдача", "Библиотека", "Регистрирует выдачу", $tags="accent")
+Component(receipt, "Квитанция", "Запись", "Подтверждает выдачу")
+Rel(reader, desk, "запрашивает книгу")
+Rel(desk, receipt, "записывает выдачу")
+LM_MainPath("reader desk receipt")
+LAYOUT_TOP_DOWN()
+footer Вымышленный учебный пример; утверждения не проверены.
+@enduml

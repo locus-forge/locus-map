@@ -1,0 +1,26 @@
+@startuml club-requests
+!include <C4/C4_Component>
+!include locus-map.puml
+LM_Language(en)
+LM_Profile("c4-reference-v1")
+title Club requests
+LM_Question("How does the invented club issue or decline a ticket?")
+LM_LineShape(orthogonal)
+Component(n0, "Club request", "Component", "A visitor submits a club request.")
+Component(n1, "Club desk", "Component", "The desk receives the request.")
+Component(n2, "Membership check", "Component", "The desk checks membership.")
+Component(n3, "Issue ticket", "Component", "A member receives a ticket.")
+Component(n4, "Request declined", "Component", "An expired membership results in refusal.")
+LM_Cell(n0, 0, 0)
+LM_Cell(n1, 0, 1)
+LM_Cell(n2, 0, 2)
+LM_Cell(n3, 0, 3)
+LM_Cell(n4, 1, 2)
+LM_Rel("e0", n0, n1, "Submit request", "", "flow")
+LM_Rel("e1", n1, n2, "Check membership", "", "flow")
+LM_Rel("e2", n2, n3, "Issue ticket", "active membership", "flow")
+LM_Rel("e3", n2, n4, "Decline request", "expired membership", "flow")
+LM_Condition("e2", "active membership")
+LM_Condition("e3", "expired membership")
+LM_GridGap(160, 140)
+@enduml

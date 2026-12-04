@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Locus Map browser checks</title>
+<style>body{margin:0;font:14px system-ui;background:#fff;color:#1d1f20}header{padding:10px 16px;position:sticky;top:0;background:#fff;z-index:1;border-bottom:1px solid #ddd}iframe{display:block;border:0;width:1440px;height:1000px}pre{white-space:pre-wrap;padding:16px}</style>
+<header><strong>Production browser checks</strong> · <span id="status">Starting</span> · <a href="/">Open Locus Map</a></header>
+<nav id="review" hidden style="padding:8px 16px;display:flex;gap:8px;flex-wrap:wrap">
+<button id="size-narrow">1024 × 768</button><button id="size-wide">1440 × 1000</button><button id="overview">Overview · Fit</button><button id="readable">Readable</button><button id="node">Node details · 3b</button><button id="edge">Relationship details · 4a</button><button id="target">Drilldown tooltip · focus</button><button id="hover">Drilldown tooltip · pointer</button>
+</nav><iframe title="Production browser check"></iframe><pre id="results"></pre>
+<script type="module">
+const cases=[
+ ['catalogue','/tests/viewer/card-catalogue.html?receipt'],
+ ['inspector','/tests/viewer/inspector-browser.html?receipt'],
+ ['camera','/tests/viewer/camera-browser.html?receipt'],
+ ['page-note-repair','/tests/viewer/page-note-repair-browser.html?receipt'],
+ ['file','/tests/app/chain-file-browser.html?receipt'],
+ ['chain','/tests/app/view-chain-browser.html?receipt&images'],
+ ['chain-narrow','/tests/app/view-chain-browser.html?narrow'],
+];
+const frame=document.querySelector('iframe'),status=document.querySelector('#status'),output=document.querySelector('#results'),results=[];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const visible=()=>document.hidden?new Promise(resolve=>{const changed=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',changed);resolve();}};document.addEventListener('visibilitychange',changed);}):Promise.resolve();
+const preview=new URLSearchParams(location.search).has('preview');
+if(!preview)for(const [name,url] of cases){
+ await visible();
+ status.textContent=`Running ${name}`;frame.style.width=name==='chain-narrow'?'1024px':'1440px';frame.style.height=name==='chain-narrow'?'768px':'1000px';frame.src=url;let deadline=Date.now()+150000,result;
+ while(true){
+  await sleep(200);
+  // Hidden WebKit pages pause drawing. Restart this check when it is visible,
+  // instead of saving an installation timeout as a product failure.
+  if(document.hidden){await visible();frame.src=url;deadline=Date.now()+150000;continue;}
+  if(Date.now()>=deadline)break;
+  try{if(frame.contentWindow.location.pathname!==new URL(url,location.href).pathname)continue;const text=frame.contentDocument.querySelector('#result,body > pre[role="status"]')?.textContent;const value=JSON.parse(text);if(typeof value.ok==='boolean'){result=value;break;}}catch{}
+ }
+ results.push({name,...(result||{ok:false,error:'Browser check did not return a result'})});
+ output.textContent=JSON.stringify(results,null,2);
+}
+if(!preview){
+status.textContent=results.every(r=>r.ok)?'All checks passed':'Checks have findings';
+await fetch('http://127.0.0.1:4190/suite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ok:results.every(r=>r.ok),results},null,2)});
+}
+frame.style.width=preview?'1024px':'100%';frame.style.height=preview?'768px':'1000px';frame.src='/';
+document.querySelector('#review').hidden=false;
+if(preview)status.textContent='Visual review · 1024 × 768';
+
+const until=async(test,message)=>{const deadline=Date.now()+12000;while(Date.now()<deadline){if(test())return;await sleep(40);}throw new Error(message);};
+const doc=()=>frame.contentDocument;
+async function ready(){await until(()=>doc()?.querySelector('.lm-camera button:not(:disabled)'),'Application did not install');await frame.contentDocument.fonts.ready;}
+function action(name){return [...doc().querySelectorAll('.lm-camera button')].find(b=>b.textContent.trim()===name);}
+async function diagram(id){await ready();const toggle=doc().querySelector('[aria-label="Toggle diagram navigation"]');if(doc().querySelector('.lm-view-chain').dataset.viewId!==id){if(toggle.getAttribute('aria-expanded')!=='true')toggle.click();await until(()=>doc().querySelector(`[data-target-view-id="${id}"]`),'Diagram navigation missing');doc().querySelector(`[data-target-view-id="${id}"]`).click();await until(()=>doc().querySelector('.lm-view-chain')?.dataset.viewId===id && doc().querySelector('.lm-camera button:not(:disabled)'),'Diagram did not install');}if(toggle.getAttribute('aria-expanded')==='true')toggle.click();}
+async function select(value){doc().querySelector('.lm-settings').open=true;const picker=doc().querySelector('[aria-label="Inspect a diagram item"]');picker.value=value;picker.dispatchEvent(new frame.contentWindow.Event('change',{bubbles:true}));await until(()=>doc().querySelector('.lm-inspector')?.dataset.semanticId===value.split(':')[1],'Details did not open');doc().querySelector('.lm-settings').open=false;}
+function report(name){
+ const d=doc(),stage=d.querySelector('.lm-viewer-stage').getBoundingClientRect(),box=element=>{const r=element.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+ const popup=d.querySelector('.lm-inspector'),tooltip=d.querySelector('[role="tooltip"]');
+ const bounds=element=>!element||(()=>{const r=element.getBoundingClientRect();return r.left>=stage.left-1&&r.right<=stage.right+1&&r.top>=stage.top-1&&r.bottom<=stage.bottom+1;})();
+ const result={name,viewport:{width:frame.contentWindow.innerWidth,height:frame.contentWindow.innerHeight},stage:box(d.querySelector('.lm-viewer-stage')),viewId:d.querySelector('.lm-view-chain').dataset.viewId,zoom:d.querySelector('.lm-camera output').textContent,bodyOverflow:d.documentElement.scrollWidth>frame.contentWindow.innerWidth,popup:popup?{bounds:box(popup),inside:bounds(popup),horizontalOverflow:popup.scrollWidth>popup.clientWidth+1,title:popup.querySelector('h2').textContent,sections:[...popup.querySelectorAll('[data-card-section]')].map(s=>s.dataset.cardSection)}:null,tooltip:tooltip?{bounds:box(tooltip),inside:bounds(tooltip),text:tooltip.textContent}:null};
+ output.textContent=JSON.stringify(result,null,2);status.textContent=`Visual review · ${name}`;
+ fetch('http://127.0.0.1:4190/visual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result,null,2)}).catch(()=>{});
+}
+const commands={
+ 'size-narrow':async()=>{frame.style.width='1024px';frame.style.height='768px';await ready();},
+ 'size-wide':async()=>{frame.style.width='1440px';frame.style.height='1000px';await ready();},
+ overview:async()=>{await diagram('locus-map-overview');action('Fit').click();},
+ readable:async()=>{await ready();action('Readable').click();},
+ node:async()=>{await diagram('locus-map-overview');action('Readable').click();await select('node:source-backed-authoring');},
+ edge:async()=>{await diagram('authoring-workflow');action('Fit').click();await select('edge:review-returns-correction');},
+ target:async()=>{await diagram('locus-map-overview');action('Fit').click();await until(()=>doc().querySelector('.lm-drilldown button'),'Drilldown missing');doc().querySelector('.lm-drilldown button').focus();await until(()=>doc().querySelector('[role="tooltip"]'),'Focus tooltip missing');},
+ hover:async()=>{await diagram('locus-map-overview');action('Fit').click();await until(()=>doc().querySelector('.lm-drilldown button'),'Drilldown missing');doc().activeElement?.blur();doc().querySelector('.lm-drilldown button').dispatchEvent(new frame.contentWindow.PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));await until(()=>doc().querySelector('[role="tooltip"]'),'Pointer tooltip missing');},
+};
+for(const [id,command] of Object.entries(commands))document.getElementById(id).onclick=async()=>{try{await command();await sleep(150);report(id);}catch(error){status.textContent=error.message;}};
+</script></html>

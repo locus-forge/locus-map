@@ -1,0 +1,901 @@
+import { isModernProfile, isTitleFirstProfile } from '@locus-forge/locus-draw/source';
+import { mappingVersionForView } from '../contract/documentVersions.js';
+import { handwrittenElement, hasHandwrittenText } from '@locus-forge/locus-draw/scene';
+import { inspectPresentation } from '@locus-forge/locus-draw/geometry';
+import { toDrawInput,decodeDrawSnapshot } from './drawProjection.js';
+import { ARCHIMATE_PROFILE, archimateModelDiagnostics } from '../contract/archimateNotation.js';
+import { STRUCTURE_PROFILE, SCENARIO_PROFILE, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
+import { isDiagramPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
+import { sceneCardTemplate, contextualCardTemplate } from './cards/template.js';
+import { edgeLabel, semanticElementId } from './identity.js';
+import { hasEdgeCues, matchesCueReflow, requireCueAdmission, resolveEdgeAuthoredText, resolveEdgeDisplay } from './edgeCues.js';
+import { sameCardGlyphPart, sameGlyphPart, sameKeyLabelAnchor } from './glyphDrift.js';
+import {
+  matchesNativeText,
+  nativeCardGlyphs,
+  nativeCardBody,
+  nativeCardDecorations,
+  nativeCardLayout,
+  nativeEdgeStyle,
+  nativeNodeStyle,
+} from './nativePresentation.js';
+import { layoutModel, legacyCe6cadaGuideWidth, nodeSize } from './layout.js';
+import { containsBox, firstPointY, inspectCueLayout } from './layoutDiagnostics.js';
+import { createGuideSkeleton, guideTextSource, isGuideElement, legacyCe6cadaOriginalText, nodeGroupId, nodeShape, presentationStyle } from './presentation.js';
+import { parseAndValidate } from '../contract/index.js';
+import { areaSceneParts, areaStyle } from './areas.js';
+import { legendReferencedNodeIds, legendReferencedRelationIds, protectedSceneParts, sceneCardHatches, verifiedNodeGroupTranslation } from './page.js';
+import { edgeGroupId, relationLabelText } from './relationLabels.js';
+import { routeEntersBox } from './routeGeometry.js';
+import {
+  inspectCanonicalGuide,
+  inspectPortableUnmappedElement,
+  PORTABLE_ANNOTATION_TYPES,
+} from './annotationPolicy.js';
+
+export { SEMANTIC_MAPPING_VERSION } from '../contract/documentVersions.js';
+
+const MAPPING_KEYS = ['kind', 'modelId', 'role', 'semanticId', 'version'];
+const NODE_ROLES = new Set(['shape', 'lifeline', 'name', 'type', 'tag', 'technology', 'responsibility', 'badge', 'outcome', 'outcome-rule', 'claim', 'icon-body', 'icon-detail', 'icon-tab', 'card-fold', 'badge-shape', 'icon-image', 'icon-badge', 'card-outline', 'card-cap', 'tag-shape', 'external']);
+const EDGE_ROLES = new Set(['arrow', 'label', 'label-mask']);
+const TIER_ROLES = ['type', 'tag', 'name', 'technology', 'responsibility', 'badge', 'outcome', 'claim', 'external'];
+const ICON_ROLES = ['icon-body', 'icon-detail', 'icon-tab', 'card-fold', 'badge-shape', 'icon-image', 'icon-badge', 'card-outline', 'card-cap', 'tag-shape', 'outcome-rule'];
+const active = element => element && !element.isDeleted;
+const elementsOf = scene => Array.isArray(scene) ? scene : scene?.elements;
+const mappingKey = mapping => `${mapping.kind}\u0000${mapping.semanticId}\u0000${mapping.role}`;
+const compact = value => typeof value === 'string' ? value.replace(/\s/gu, '') : '';
+const validBoundElement = value => value && typeof value === 'object' && !Array.isArray(value)
+  && typeof value.id === 'string' && (value.type === 'arrow' || value.type === 'text');
+
+function colorAlpha(value) {
+  if (value === 'transparent' || typeof value !== 'string') return 0;
+  if (/^#[\da-f]{3}$/iu.test(value) || /^#[\da-f]{6}$/iu.test(value)) return 1;
+  if (/^#[\da-f]{4}$/iu.test(value)) return parseInt(value.at(-1).repeat(2), 16) / 255;
+  if (/^#[\da-f]{8}$/iu.test(value)) return parseInt(value.slice(-2), 16) / 255;
+  return 0;
+}
+
+function colorRgb(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/iu);
+  if (!match) return null;
+  const hex = match[1].length <= 4 ? [...match[1].slice(0, 3)].map(value => value.repeat(2)).join('') : match[1].slice(0, 6);
+  return [0, 2, 4].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
+}
+
+const luminance = value => {
+  const rgb = colorRgb(value);
+  if (!rgb) return null;
+  const channels = rgb.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+};
+
+function textContrasts(element, background) {
+  if (element?.opacity !== 100 || colorAlpha(element.strokeColor) !== 1 || colorAlpha(background) !== 1) return false;
+  const foregroundLuminance = luminance(element.strokeColor), backgroundLuminance = luminance(background);
+  if (foregroundLuminance == null || backgroundLuminance == null) return false;
+  return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05)
+    / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05) >= 2;
+}
+
+const visibleStroke = element => element?.opacity > 0 && colorAlpha(element.strokeColor) > 0 && element.strokeWidth !== 0;
+const visibleFill = element => element?.opacity > 0 && colorAlpha(element.backgroundColor) > 0;
+const opaqueFill = element => element?.opacity === 100 && element.fillStyle === 'solid' && colorAlpha(element.backgroundColor) === 1;
+const effectiveAlpha = (color, opacity) => colorAlpha(color) * (Number.isFinite(opacity) ? opacity / 100 : 0);
+const pathIsLoop = element => {
+  if (!Array.isArray(element?.points) || element.points.length < 3) return false;
+  const first = element.points[0], last = element.points.at(-1);
+  return Array.isArray(first) && first.length === 2 && first.every(Number.isFinite)
+    && Array.isArray(last) && last.length === 2 && last.every(Number.isFinite)
+    && Math.hypot(last[0] - first[0], last[1] - first[1]) <= 8;
+};
+const paintedOpaqueFill = element => opaqueFill(element)
+  && (!['line', 'freedraw'].includes(element.type) || pathIsLoop(element));
+const paintedObscuringFill = element => element?.fillStyle === 'solid' && effectiveAlpha(element.backgroundColor, element.opacity) >= 0.9
+  && (!['line', 'freedraw'].includes(element.type) || pathIsLoop(element));
+const pointSegmentDistance = (point, start, end) => {
+  const dx = end[0] - start[0], dy = end[1] - start[1], lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(point[0] - start[0], point[1] - start[1]);
+  const ratio = Math.max(0, Math.min(1, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / lengthSquared));
+  return Math.hypot(point[0] - start[0] - ratio * dx, point[1] - start[1] - ratio * dy);
+};
+const strokeCoversLinearSample = (element, target, points) => {
+  if (!['line', 'arrow'].includes(target.type) || !Array.isArray(target.points) || target.points.length < 2
+    || element.strokeWidth < Math.max(1, target.strokeWidth ?? 1)) return false;
+  const targetPoints = target.points.map(point => [target.x + point[0], target.y + point[1]]);
+  if (targetPoints.some(point => !point.every(Number.isFinite))) return false;
+  const samples = [];
+  for (let index = 1; index < targetPoints.length; index += 1) {
+    const start = targetPoints[index - 1], end = targetPoints[index];
+    for (const ratio of [0, 0.25, 0.5, 0.75, 1]) samples.push([
+      start[0] + (end[0] - start[0]) * ratio,
+      start[1] + (end[1] - start[1]) * ratio,
+    ]);
+  }
+  const radius = element.strokeWidth / 2;
+  return samples.filter(sample => points.slice(1).some((end, index) =>
+    pointSegmentDistance(sample, points[index], end) <= radius)).length >= Math.min(2, samples.length);
+};
+const strokeCoversBox = (element, target) => {
+  if (!['line', 'freedraw', 'arrow'].includes(element?.type) || effectiveAlpha(element.strokeColor, element.opacity) < 0.9
+    || !Number.isFinite(element.strokeWidth) || element.strokeWidth <= 0
+    || !Array.isArray(element.points) || element.points.length < 2) return false;
+  const points = element.points.map(point => [element.x + point[0], element.y + point[1]]);
+  if (points.some(point => !point.every(Number.isFinite))) return false;
+  if (strokeCoversLinearSample(element, target, points)) return true;
+  const targetBox = { left: target.x, top: target.y, right: target.x + target.width, bottom: target.y + target.height };
+  return element.strokeWidth >= Math.min(target.width, target.height) / 2
+    && points.slice(1).some((end, index) => routeEntersBox([points[index], end], targetBox));
+};
+const visibleTextBox = element => {
+  const lines = String(element.text ?? '').split('\n'), width = Math.min(element.width,
+    Math.max(1, ...lines.map(line => [...line].length)) * element.fontSize * 0.62);
+  const x = element.textAlign === 'center' ? element.x + (element.width - width) / 2
+    : element.textAlign === 'right' ? element.x + element.width - width : element.x;
+  return { left: x, top: element.y, right: x + width, bottom: element.y + element.height };
+};
+const strokeObscuresText = (element, text) => {
+  if (!['line', 'freedraw', 'arrow'].includes(element?.type) || effectiveAlpha(element.strokeColor, element.opacity) < 0.9
+    || !Number.isFinite(element.strokeWidth) || element.strokeWidth < text.fontSize
+    || !Array.isArray(element.points) || element.points.length < 2) return false;
+  const points = element.points.map(point => [element.x + point[0], element.y + point[1]]), box = visibleTextBox(text);
+  return points.every(point => point.every(Number.isFinite)) && points.slice(1).some((end, index) => {
+    const expanded = { left: box.left - element.strokeWidth / 2, top: box.top - element.strokeWidth / 2,
+      right: box.right + element.strokeWidth / 2, bottom: box.bottom + element.strokeWidth / 2 };
+    return routeEntersBox([points[index], end], expanded);
+  });
+};
+const effectivelyVisible = element => element?.type === 'text' || element?.type === 'arrow'
+  ? visibleStroke(element) : visibleStroke(element) || visibleFill(element);
+
+function hasExactBindings(element, expected) {
+  const actual = element?.boundElements ?? [];
+  if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+  const wanted = new Set(expected.map(value => `${value.type}\u0000${value.id}`));
+  return wanted.size === expected.length
+    && actual.every(value => validBoundElement(value) && wanted.delete(`${value.type}\u0000${value.id}`))
+    && wanted.size === 0;
+}
+
+function expectedNodeParts(node, family, template) {
+  const parts = new Map([['shape', nodeShape(node, family, { template })]]);
+  for (const tier of nativeCardLayout(node, {}, undefined, { template }).tiers) parts.set(tier.role, 'text');
+  const box = { x: 0, y: 0, ...nodeSize(node, family, false, template) };
+  for (const part of [...nativeCardGlyphs(node, box, false, { template }), ...nativeCardBody(node, box, { template }), ...nativeCardDecorations(node, box, { template })]) parts.set(part.role, part.type);
+  if (['c4-2b', STRUCTURE_PROFILE, SCENARIO_PROFILE].includes(template.id) && node.technical?.external) parts.set('external', 'text');
+  if (family === 'sequence') parts.set('lifeline', 'rectangle');
+  return parts;
+}
+
+function validGeometry(element) {
+  return ['x', 'y', 'width', 'height', 'angle'].every(key => Number.isFinite(element?.[key]))
+    && element.width >= 0 && element.height >= 0;
+}
+
+function mappingIndex(elements) {
+  const result = new Map();
+  for (const element of elements || []) {
+    const mapping = element?.customData?.locusMap;
+    if (mapping && !result.has(mappingKey(mapping))) result.set(mappingKey(mapping), element);
+  }
+  return result;
+}
+
+function localTierY(owner, tier) {
+  const dx = tier.x + tier.width / 2 - owner.x - owner.width / 2;
+  const dy = tier.y + tier.height / 2 - owner.y - owner.height / 2;
+  return -dx * Math.sin(owner.angle || 0) + dy * Math.cos(owner.angle || 0);
+}
+
+function localTierBounds(owner, tier) {
+  const center = localTierY(owner, tier);
+  const angle = tier.angle - owner.angle;
+  const radius = (Math.abs(Math.cos(angle)) * tier.height + Math.abs(Math.sin(angle)) * tier.width) / 2;
+  return { top: center - radius, bottom: center + radius };
+}
+
+function textMatches(element, expected, { uppercase = false, bracket = false, cueModel, edge, legacyOriginalText } = {}) {
+  if (typeof expected !== 'string' || element?.type !== 'text') return false;
+  const authored = element.originalText === expected
+    || typeof legacyOriginalText === 'string' && element.originalText === legacyOriginalText;
+  if (cueModel) return authored && matchesCueReflow(cueModel, edge, element.text);
+  const visible = bracket ? `[${expected}]` : uppercase ? expected.toUpperCase() : expected;
+  return authored && matchesNativeText(element.text, visible);
+}
+
+function hasFiniteRoute(element) {
+  return Array.isArray(element?.points) && element.points.length >= 2
+    && element.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite));
+}
+
+function edgeTextDiagnostic(edge, element) {
+  const authored = `${element?.originalText ?? ''}\n${element?.text ?? ''}`;
+  const labelPrefix = edgeLabel({ ...edge, condition: undefined }, edge.order === undefined ? 'semantic' : 'sequence');
+  return edge.condition && compact(authored).includes(compact(labelPrefix))
+    ? 'CONDITION_CHANGED'
+    : 'EDGE_LABEL_CHANGED';
+}
+
+/** Admit a saved scene against one projected model while retaining its layout
+ * and comparing family glyph topology independently of scene position. */
+export function inspectSavedSemanticScene(model, sceneOrElements, {
+  baselineScene,
+  includeGeometry = false,
+  sourceDescription,
+  guideLanguage,
+  guidePlacement,
+  minimumFontSize,
+  guideBoxes,
+  guideGraphElements,
+} = {}) {
+  if (typeof model === 'string') {
+    try { model = parseAndValidate(model); }
+    catch (error) { return { valid: false, diagnostics: error.diagnostics ?? [{ code: 'INVALID_MODEL', path: '$.model', message: error.message }] }; }
+  }
+  requireCueAdmission(model);
+  if (!Array.isArray(model?.nodes) || !Array.isArray(model?.edges)) {
+    return { valid: false, diagnostics: [{ code: 'INVALID_MODEL', path: '$.model', message: 'Expected a canonical semantic model.' }] };
+  }
+  const profileDiagnostics = [...structureRoleDiagnostics(model), ...scenarioRoleDiagnostics(model), ...archimateModelDiagnostics(model)];
+  if (profileDiagnostics.length) return { valid: false, diagnostics: profileDiagnostics };
+  const elements = elementsOf(sceneOrElements);
+  if (!Array.isArray(elements)) return { valid: false, diagnostics: [{ code: 'INVALID_SCENE', path: '$.elements', message: 'Expected an Excalidraw elements array or scene.' }] };
+  const sceneBackground = colorAlpha(sceneOrElements?.appState?.viewBackgroundColor) === 1
+    ? sceneOrElements.appState.viewBackgroundColor : '#ffffff';
+  // Presentation belongs to the saved scene, never to semantic facts. Absence
+  // identifies pre-E2 v4 documents; opening them must not regenerate their cards.
+  const mappingVersion = mappingVersionForView(model);
+  let template;
+  try {
+    const savedTemplate = sceneCardTemplate(elements);
+    // Wrapped handwritten body text changes the canonical C4 cylinder height.
+    const handwritten = (savedTemplate.id === 'c4-reference-v1' || mappingVersion === 2) &&
+      hasHandwrittenText(elements.filter(element => element.customData?.locusMap));
+    template = contextualCardTemplate(handwritten ? { ...model, handwritten } : model, savedTemplate);
+    if (model.schemaVersion === 2 && template.id !== model.presentationProfile) throw new Error('The saved marker differs from the model presentationProfile.');
+    if (model.schemaVersion !== 2 && [STRUCTURE_PROFILE, SCENARIO_PROFILE, ARCHIMATE_PROFILE].includes(template.id)) throw new Error('The compact profile requires model schemaVersion 2.');
+  }
+  catch (error) { return { valid: false, diagnostics: [{ code: 'SCENE_PRESENTATION_CHANGED', path: '$.elements', message: error.message }] }; }
+  const legacy = template.id === undefined;
+  const diagnostics = [];
+  const report = (code, element, message) => diagnostics.push({
+    code,
+    path: element?.id ? `$.elements[${JSON.stringify(element.id)}]` : '$.elements',
+    message,
+  });
+  const nodes = new Map(model.nodes.map(node => [node.id, node]));
+  const edges = new Map(model.edges.map(edge => [edge.id, edge]));
+  const nodeParts = new Map(model.nodes.map(node => [node.id, expectedNodeParts(node, model.layout?.family, template)]));
+  const family = model.layout?.family;
+  // Component/sequence presets are pure family geometry; no engines are used.
+  const layout = ['semantic', 'decision'].includes(family)
+    ? { boxes: new Map(model.nodes.map(node => [node.id, { ...nodeSize(node, family, legacy, template), x: 0, y: 0 }])), containers: new Set() }
+    : layoutModel(model, undefined, { legacy, template });
+  const glyphReferences = new Map(model.nodes.map(node => {
+    const owner = layout.boxes.get(node.id);
+    const parts = new Map([...nativeCardGlyphs(node, template.id === 'c4-2b' && layout.containers.has(node.id) ? { ...owner, width: nativeCardLayout(node, {}, undefined, { template }).width } : owner, layout.containers.has(node.id), { template }), ...nativeCardBody(node, owner, { template }), ...nativeCardDecorations(node, owner, { template })].map(part => [part.role, part]));
+    return [node.id, { owner, parts }];
+  }));
+  // Fresh 2B scenes keep reading context in the HTML guide. Older saved 2B
+  // scenes may still carry the complete native key. Any presence, including
+  // deleted elements, keeps the entire original guide contract mandatory.
+  const hasGuide = elements.some(element => typeof element?.id === 'string' && isGuideElement(model, element));
+  const guideReferences = (['c4-2b', STRUCTURE_PROFILE, SCENARIO_PROFILE].includes(template.id) || isDiagramPresentationProfile(template.id)) && !hasGuide ? []
+    : createGuideSkeleton(model, guideBoxes ?? layout.boxes, guideGraphElements ?? [], {
+      legacy, template, sourceDescription, guideLanguage, guidePlacement, minimumFontSize,
+    });
+  const guideById = new Map(guideReferences.map(element => [element.id, element]));
+  const guideGroups = new Set(guideReferences.flatMap(element => element.groupIds || []));
+  const guideWidth = ['semantic', 'decision'].includes(family)
+    ? legacyCe6cadaGuideWidth(model)
+    : Math.max(380, Math.min(1100,
+      Math.max(...[...layout.boxes.values()].map(box => box.x + box.width))
+        - Math.min(...[...layout.boxes.values()].map(box => box.x))));
+  const canonicalGroups = new Map(model.nodes.map(node => [nodeGroupId(node), node.id]));
+  const canonicalEdgeGroups = new Map(model.edges.map(edge => [edgeGroupId(edge), edge.id]));
+  const cardHatches = sceneCardHatches(elementsOf(baselineScene) ?? elements, template.id);
+  const expectedCardPaint = (node, paint) => cardHatches.has(node.id) && template.id !== ARCHIMATE_PROFILE
+    ? handwrittenElement({ type: 'rectangle', ...paint }, cardHatches.get(node.id)) : paint;
+  const areaParts = areaSceneParts(model), protectedParts = protectedSceneParts(model, cardHatches);
+  const annotationPolicy = {
+    guideElements: guideById,
+    guideGroupIds: guideGroups,
+    guideWidth,
+    template,
+    sourceDescription,
+    guideLanguage,
+    areaParts,
+    protectedParts,
+    partStyles: new Map([...areaParts]
+      .filter(([, part]) => part.mapped && part.role === 'area-shape')
+      .map(([id, part]) => [id, areaStyle(model, part.area)])),
+    nodeGroups: canonicalGroups,
+    edgeGroups: canonicalEdgeGroups,
+  };
+  const decoded = decodeDrawSnapshot(model,elements,protectedParts);
+  const baseline = baselineScene ? decodeDrawSnapshot(model,elementsOf(baselineScene),protectedParts) : null;
+  const geometryInspection = inspectPresentation(toDrawInput(model,{template,sourceDescription}),decoded.snapshot,{
+    ...(baseline ? {baseline:baseline.snapshot} : {}),
+    ...(model.page?.geometry?.version === 1 ? {persistedGroups:model.page.geometry.parts} : {}),
+  });
+  diagnostics.push(...decoded.diagnostics,...geometryInspection.diagnostics);
+  if (baselineScene) {
+    const baselineById = new Map((elementsOf(baselineScene) ?? []).map(element => [element.id, element]));
+    for (const [id, part] of protectedParts) if (part.mapped) {
+      const actual = elements.find(element => element.id === id), baseline = baselineById.get(id);
+      const graphNote = model.layout?.mode === 'auto' && part.role === 'note'
+        ? (model.page?.notes ?? []).find(note => note.below && part.semanticId === `note:${note.id}`) : null;
+      const graphAnchoredNote = graphNote && verifiedNodeGroupTranslation(elementsOf(baselineScene) ?? [], elements, graphNote.below)
+        && actual?.originalText === graphNote.text && matchesNativeText(actual?.text, graphNote.text);
+      const keys = ['version', 'dx', 'dy', 'width', 'height'];
+      if (!graphAnchoredNote && active(actual) && active(baseline) && keys.some(key =>
+        actual.customData?.locusMapGroupGeometry?.[key] !== baseline.customData?.locusMapGroupGeometry?.[key])) {
+        report('PAGE_PART_POSITION_CHANGED', actual, 'Protected group-relative geometry metadata cannot change during save.');
+      }
+    }
+  }
+  const legendNodes = legendReferencedNodeIds(model);
+  const byId = new Map();
+  const mappedByKey = new Map();
+  const mappingByElementId = new Map();
+
+  for (const element of elements) {
+    if (!element || typeof element !== 'object' || typeof element.id !== 'string') {
+      report('INVALID_ELEMENT', null, 'Every scene element must have an ID.');
+      continue;
+    }
+    if (byId.has(element.id)) report('DUPLICATE_ELEMENT_ID', element, 'Scene element IDs must be unique, including deleted elements.');
+    byId.set(element.id, element);
+    const mapping = element.customData?.locusMap;
+    const policy = inspectPortableUnmappedElement(model, element, annotationPolicy);
+    if (policy.frameChanged) report('FRAME_CHANGED', element,
+      'Saved semantic scenes cannot contain frames or frame membership.');
+    if (element.type === 'image' && (mapping?.kind !== 'node' || mapping.role !== 'icon-image' || !active(element))) {
+      report('UNKNOWN_MAPPING', element, 'An image must occupy an active canonical node icon slot.');
+    }
+    if (mapping?.kind === 'page' && !active(element) && !protectedParts.has(element.id)) continue;
+    if (policy.presentationChanged) {
+      report('SCENE_PRESENTATION_CHANGED', element, 'The native presentation marker belongs only to a node shape.');
+    }
+    for (const groupId of Array.isArray(element.groupIds) ? element.groupIds : []) {
+      if (guideGroups.has(groupId) && !guideById.get(element.id)?.groupIds?.includes(groupId)) {
+        report('GUIDE_GROUP_CHANGED', element, 'A canonical reading-guide group contains an unrelated element.');
+      }
+      const ownerId = canonicalGroups.get(groupId);
+      if (ownerId !== undefined && (!mapping || mapping.kind !== 'node' || mapping.semanticId !== ownerId)) {
+        report('NODE_GROUP_CHANGED', element, 'A canonical node group contains an element that does not belong to that node.');
+      }
+      const edgeId = canonicalEdgeGroups.get(groupId);
+      if (edgeId !== undefined && (!mapping || mapping.kind !== 'edge' || mapping.semanticId !== edgeId)) {
+        report('EDGE_GROUP_CHANGED', element, 'A canonical relation group contains an element that does not belong to that relation.');
+      }
+    }
+    if (policy.malformedBinding) {
+      report('MALFORMED_BINDING', element, 'Bound elements must contain only valid text or arrow references.');
+    }
+    if (!mapping) {
+      if (!active(element)) continue;
+      const guide = policy.canonicalGuide;
+      const protectedPart = protectedParts.get(element.id);
+      if (protectedPart?.mapped) report('PAGE_MAPPING_CHANGED', element, `Protected ${protectedPart.role} must retain its exact canonical mapping.`);
+      if (policy.canonicalPart) continue;
+      if (policy.unknownGuide) {
+        report('UNKNOWN_GUIDE_ELEMENT', element, 'The saved scene contains an element outside the canonical reading guide.');
+      }
+      if (policy.bound) {
+        report(guide ? 'GUIDE_BINDING_CHANGED' : 'UNSUPPORTED_SEMANTIC_ELEMENT', element,
+          guide ? 'Decorative reading-guide elements must remain unbound.' : 'An unmapped annotation cannot bind to canonical semantic elements.');
+      }
+      if (!guide && !policy.portableType) {
+        report('UNSUPPORTED_SEMANTIC_ELEMENT', element, 'Unmapped shapes and arrows are not portable annotations; add canonical mapping or use unbound text, line, or free draw.');
+      }
+      continue;
+    }
+    const pagePart = mapping.kind === 'page' ? protectedParts.get(element.id) : null;
+    const allowedRoles = mapping.kind === 'node' ? NODE_ROLES : mapping.kind === 'edge' ? EDGE_ROLES
+      : mapping.kind === 'page' && pagePart ? new Set([pagePart.role]) : null;
+    const target = mapping.kind === 'node' ? nodes.get(mapping.semanticId) : mapping.kind === 'edge' ? edges.get(mapping.semanticId) : pagePart;
+    const expectedRole = mapping.kind === 'node' ? nodeParts.get(mapping.semanticId)?.has(mapping.role)
+      : mapping.kind === 'page' ? pagePart?.semanticId === mapping.semanticId && pagePart.role === mapping.role : allowedRoles?.has(mapping.role);
+    const exact = mapping && typeof mapping === 'object' && !Array.isArray(mapping)
+      && Object.keys(mapping).sort().join(',') === MAPPING_KEYS.join(',')
+      && mapping.version === mappingVersion && mapping.modelId === model.id;
+    if (!exact || !target || !allowedRoles?.has(mapping.role) || !expectedRole) {
+      report('UNKNOWN_MAPPING', element, 'The element has an unknown, incomplete, or cross-view semantic mapping. Evidence and semantic roles must come from the canonical model.');
+      continue;
+    }
+    if (mapping.kind !== 'page' && element.id !== semanticElementId(mapping.kind, mapping.semanticId, mapping.role)) {
+      report('IDENTITY_CHANGED', element, 'A mapped primitive must retain the canonical ID for its semantic object and role.');
+    }
+    const key = mappingKey(mapping);
+    if (mappedByKey.has(key)) report('DUPLICATE_MAPPING', element, `Semantic mapping ${mapping.kind}:${mapping.semanticId}:${mapping.role} occurs more than once.`);
+    else mappedByKey.set(key, element);
+    mappingByElementId.set(element.id, mapping);
+    if (!active(element)) report('DELETED_MAPPING', element, 'Mapped semantic elements must remain active.');
+  }
+
+  for (const expected of guideReferences) {
+    const actual = byId.get(expected.id);
+    if (!active(actual)) {
+      report('MISSING_GUIDE_ELEMENT', actual, 'A canonical reading-guide element was removed.');
+      continue;
+    }
+    const guideAdmission = inspectCanonicalGuide(model, actual, expected, {
+      template,
+      guideWidth,
+      sourceDescription,
+      guideLanguage,
+      actualElements: byId,
+      guideElements: guideById,
+    });
+    if (guideAdmission.mappingChanged || guideAdmission.typeChanged) {
+      report('GUIDE_TYPE_CHANGED', actual, 'A canonical reading-guide element changed type or acquired semantic mapping.');
+      continue;
+    }
+    if (!validGeometry(actual)) {
+      report('INVALID_GEOMETRY', actual, 'Reading-guide geometry must include finite coordinates, dimensions, and angle.');
+    }
+    if (guideAdmission.groupChanged) report('GUIDE_GROUP_CHANGED', actual, 'A canonical reading-guide element left its group.');
+    if (guideAdmission.bound) {
+      report('GUIDE_BINDING_CHANGED', actual, 'Reading-guide elements must remain unbound from the semantic graph.');
+    }
+    if (guideAdmission.archimatePaintChanged) report('GUIDE_SYMBOL_CHANGED', actual, 'The notation key must retain its visible native styling.');
+    if (guideAdmission.archimateRoundnessChanged) report('GUIDE_SYMBOL_CHANGED', actual, 'The notation key must retain its square or rounded corner mode.');
+    if (guideAdmission.textChanged) report('GUIDE_TEXT_CHANGED', actual, 'The canonical reading-guide text differs from the model.');
+    if (expected.type === 'arrow') {
+      if (!hasFiniteRoute(actual)) {
+        report('INVALID_SCENE', actual, 'Reading-guide arrows require at least two finite two-dimensional route points.');
+      } else if (guideAdmission.arrowSymbolChanged || guideAdmission.routeChanged) {
+        report('GUIDE_SYMBOL_CHANGED', actual, 'The reading guide must retain its declared relation symbol and route.');
+      }
+    }
+    if (guideAdmission.associationChanged) report('GUIDE_ASSOCIATION_CHANGED', actual, 'A reading-guide label must stay beside its own sample.');
+    if (guideAdmission.glyphChanged) report('GUIDE_SYMBOL_CHANGED', actual, 'A reading-guide glyph must retain its grouped topology.');
+  }
+
+  const mapped = (kind, id, role) => mappedByKey.get(`${kind}\u0000${id}\u0000${role}`);
+  const paintOrder = new Map(elements.map((element, index) => [element.id, index]));
+  const boxesOverlap = (left, right, minimum = 1) => Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x) > minimum
+    && Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y) > minimum;
+  const nodeTextBackground = text => elements.filter(element => {
+    return active(element) && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type)
+      && paintOrder.get(element.id) < paintOrder.get(text.id) && paintedOpaqueFill(element) && containsBox(element, text);
+  }).at(-1)?.backgroundColor ?? sceneBackground;
+  if (isDiagramPresentationProfile(template.id)) {
+    const opaqueCovers = elements.filter(element => active(element) && paintedOpaqueFill(element)
+      && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type));
+    for (const element of elements) {
+      const owner = element?.customData?.locusMap;
+      if (!active(element) || !owner || owner.kind === 'page' && !protectedParts.has(element.id)
+        || owner.kind !== 'page' && ![...NODE_ROLES, ...EDGE_ROLES].includes(owner.role)) continue;
+      const cover = opaqueCovers.find(candidate => candidate.id !== element.id
+        && !(owner.kind === 'node' && owner.role === 'shape' && candidate.customData?.locusMap?.role === 'card-outline'
+          && candidate.customData.locusMap.semanticId === owner.semanticId)
+        && paintOrder.get(candidate.id) > paintOrder.get(element.id)
+        && (owner.kind === 'page' && element.type === 'text'
+          ? boxesOverlap(candidate, { ...element, width: Math.max(1, element.width), height: Math.max(1, element.height) }, 0)
+          : containsBox(candidate, element)));
+      if (!cover) continue;
+      report(owner.kind === 'node' ? 'NODE_PART_HIDDEN' : owner.kind === 'page' ? 'PAGE_PART_HIDDEN'
+        : owner.role === 'arrow' ? 'EDGE_HIDDEN' : 'EDGE_LABEL_HIDDEN', element,
+      `Protected ${owner.kind} role ${owner.role} is fully painted behind opaque shape ${cover.id}.`);
+    }
+    for (const [id, part] of protectedParts) {
+      if (!part.mapped) continue;
+      const element = elements.find(candidate => candidate.id === id);
+      if (!active(element)) continue;
+      if (element.opacity !== 100 || !effectivelyVisible(element)) report('PAGE_PART_HIDDEN', element, `Protected page role ${part.role} must remain effectively visible.`);
+      if (element.type === 'text' && !textContrasts(element, nodeTextBackground(element))) report('PAGE_PART_HIDDEN', element, `Protected page role ${part.role} must visibly contrast with its painted background.`);
+      const cover = elements.find(candidate => active(candidate) && candidate.id !== element.id
+        && paintOrder.get(candidate.id) > paintOrder.get(element.id)
+        && ((paintedObscuringFill(candidate) && (element.type === 'text' ? boxesOverlap(candidate, element) : containsBox(candidate, element)))
+          || (element.type === 'text' ? strokeObscuresText(candidate, element) : strokeCoversBox(candidate, element))));
+      if (cover) report('PAGE_PART_HIDDEN', element, `Protected page role ${part.role} is painted behind opaque shape or stroke ${cover.id}.`);
+    }
+  }
+  for (const node of model.nodes) {
+    const expectedParts = nodeParts.get(node.id);
+    const expectedTiers = nativeCardLayout(node, {}, undefined, { template }).tiers;
+    const shape = mapped('node', node.id, 'shape');
+    const expectedBox = { x: 0, y: 0, ...nodeSize(node, family, false, template) };
+    const expectedPaintParts = new Map([...nativeCardGlyphs(node, expectedBox, false, { template }),
+      ...nativeCardBody(node, expectedBox, { template }), ...nativeCardDecorations(node, expectedBox, { template })]
+      .map(part => [part.role, part]));
+    if (template.id === ARCHIMATE_PROFILE && active(shape) && shape.roundness?.type !== nativeNodeStyle(node, { template }).roundness?.type) report('NODE_SYMBOL_CHANGED', shape, 'Application notation must retain its square or rounded corner mode.');
+    if (!active(shape)) report('MISSING_NODE_OCCURRENCE', shape, `Node ${node.id} needs exactly one active canonical shape occurrence.`);
+    if (active(shape) && isDiagramPresentationProfile(template.id) && legendNodes.has(node.id)) {
+      const expectedStyle = expectedCardPaint(node, { ...presentationStyle(node.status), ...nativeNodeStyle(node, { template }) });
+      if (['strokeColor', 'backgroundColor', 'strokeStyle', 'strokeWidth', 'fillStyle'].some(key => shape[key] !== expectedStyle[key])
+        || shape.opacity !== 100) report('LEGEND_OWNER_STYLE_CHANGED', shape, 'A node referenced by the legend must retain the painted treatment represented by its sample.');
+    }
+    for (const [role, type] of expectedParts) {
+      const element = mapped('node', node.id, role);
+      if (!active(element)) {
+        if (role !== 'shape') report('MISSING_NODE_PART', element, `Node ${node.id} needs one canonical ${role} mapping.`);
+        continue;
+      }
+      if (template.id === ARCHIMATE_PROFILE && type === 'text') {
+        const expectedTier = expectedTiers.find(tier => tier.role === role);
+        if (element.opacity !== 100 || element.strokeColor !== expectedTier?.color) report('NODE_TEXT_VISIBILITY_CHANGED', element, 'Notation text and claim status must retain visible canonical styling.');
+      }
+      if (element.type !== type) report('NODE_TYPE_CHANGED', element, `Node ${node.id} ${role} must remain an Excalidraw ${type}.`);
+      if (isDiagramPresentationProfile(template.id)) {
+        const expectedPaintPart = legendNodes.has(node.id) && ['card-outline', 'card-cap', 'card-fold'].includes(role)
+          ? expectedPaintParts.get(role) : null;
+        const expectedPaint = expectedPaintPart ? expectedCardPaint(node, { ...presentationStyle(node.status), ...expectedPaintPart }) : null;
+        if (expectedPaint && (['strokeColor', 'backgroundColor', 'strokeStyle', 'strokeWidth', 'fillStyle']
+          .some(key => (element[key] ?? null) !== (expectedPaint[key] ?? null)) || element.opacity !== 100)) {
+          report('LEGEND_OWNER_STYLE_CHANGED', element, 'Every painted native part of a node referenced by the legend must retain the represented treatment.');
+        }
+        const expectedInvisibleShape = role === 'shape' && (() => {
+          const style = nativeNodeStyle(node, { template });
+          return colorAlpha(style.strokeColor) === 0 && colorAlpha(style.backgroundColor) === 0;
+        })();
+        if (mappingVersion === 2 && expectedInvisibleShape && (colorAlpha(element.strokeColor) !== 0 || colorAlpha(element.backgroundColor) !== 0)) {
+          report('NODE_SYMBOL_CHANGED', element, 'A composite card must keep its rectangular binding owner transparent.');
+        }
+        if (element.opacity !== 100 || !expectedInvisibleShape && type !== 'image' && !effectivelyVisible(element)) report('NODE_PART_HIDDEN', element, `Node ${node.id} ${role} must remain effectively visible.`);
+        if (type === 'text' && !textContrasts(element, nodeTextBackground(element))) report('NODE_PART_HIDDEN', element, `Node ${node.id} ${role} must remain opaque and visibly contrast with its painted background.`);
+        if (role !== 'shape' && active(shape) && opaqueFill(shape) && paintOrder.get(element.id) < paintOrder.get(shape.id) && containsBox(shape, element)) {
+          report('NODE_PART_HIDDEN', element, `Node ${node.id} ${role} is painted behind its opaque card shape.`);
+        }
+      }
+      if (!validGeometry(element) || type === 'text' && (!Number.isFinite(element.fontSize) || element.fontSize <= 0)) {
+        report('INVALID_GEOMETRY', element, 'Mapped node geometry and text size must be finite and nonnegative.');
+      }
+    }
+    const labelRole = 'name';
+    const label = mapped('node', node.id, labelRole);
+    if (!active(label)) report('MISSING_NODE_LABEL', label, `Node ${node.id} needs one canonical ${labelRole} mapping.`);
+    else if (!textMatches(label, node.label)) report('NODE_LABEL_CHANGED', label, 'The saved node label differs from the canonical model.');
+    for (const role of TIER_ROLES.filter(role => role !== 'name')) {
+      const element = mapped('node', node.id, role);
+      const expected = role === 'external' && !['c4-2b', STRUCTURE_PROFILE, SCENARIO_PROFILE].includes(template.id) ? undefined : expectedTiers.find(tier => tier.role === role)?.originalText;
+      if (expected !== undefined && !active(element)) report('MISSING_NODE_TEXT', element, `Node ${node.id} is missing its canonical ${role} text.`);
+      else if (active(element) && !textMatches(element, expected, { uppercase: legacy && role === 'type', bracket: ((template.id === 'c4-2b' || isTitleFirstProfile(template.id)) && role === 'type') || (template.id === 'c4-reference-v1' && role === 'technology') })) {
+        report(role === 'claim' ? 'CLAIM_TEXT_CHANGED' : `NODE_${role.toUpperCase()}_CHANGED`, element, `The saved node ${role} differs from the canonical model.`);
+      }
+    }
+    const groupId = nodeGroupId(node);
+    for (const role of expectedParts.keys()) {
+      const element = mapped('node', node.id, role);
+      if (!active(element)) continue;
+      if (!Array.isArray(element.groupIds) || !element.groupIds.includes(groupId)
+        || (node.kind !== 'decision' && (element.groupIds.length !== 1 || element.groupIds[0] !== groupId))) {
+        report('NODE_GROUP_CHANGED', element, 'Native node parts must retain their canonical semantic node group.');
+      }
+    }
+    for (const role of TIER_ROLES) {
+      const tier = mapped('node', node.id, role);
+      if (!active(tier)) continue;
+      if (tier.containerId || tier.startBinding || tier.endBinding || tier.boundElements?.length) {
+        report('NODE_TEXT_BINDING_CHANGED', tier, 'Native node text must remain unbound inside its canonical node group.');
+      }
+      if (active(shape) && !containsBox(shape, tier)) {
+        report('TEXT_OWNERSHIP_CHANGED', tier, 'A native text tier is outside its canonical node owner.');
+      }
+    }
+    if (isTitleFirstProfile(template.id) && active(shape)) {
+      // A short badge can share the title line. All metadata rows follow the title.
+      const rows = expectedTiers.filter(tier => tier.role !== 'badge')
+        .map(tier => mapped('node', node.id, tier.role)).filter(active).map(tier => localTierBounds(shape, tier));
+      if (rows.some((row, index) => index > 0 && rows[index - 1].bottom > row.top + 0.01)) {
+        report('NATIVE_ANATOMY_CHANGED', shape, 'The title and metadata rows must remain separate and retain their profile order.');
+      }
+    }
+    if ([STRUCTURE_PROFILE, SCENARIO_PROFILE].includes(template.id) && active(shape)) {
+      const tiers = expectedTiers.map(tier => mapped('node', node.id, tier.role));
+      if (tiers.every(active) && (tiers.some((tier, index) => index > 0 && localTierY(shape, tiers[index - 1]) >= localTierY(shape, tier))
+        || tiers.slice(1).some(tier => tier.fontSize >= tiers[0].fontSize))) {
+        report('NATIVE_ANATOMY_CHANGED', shape, 'The compact card requires a stronger name above responsibility and optional type/status rows.');
+      }
+    }
+    const anatomy = (legacy ? ['type', 'name', 'responsibility'] : template.id === 'c4-2b' ? ['name', 'type', 'responsibility'] : ['name', 'responsibility', 'type']).map(role => mapped('node', node.id, role));
+    if (![STRUCTURE_PROFILE, SCENARIO_PROFILE].includes(template.id) && !isDiagramPresentationProfile(template.id) && active(shape) && anatomy.every(active)
+      && (!(localTierY(shape, anatomy[0]) < localTierY(shape, anatomy[1])
+        && localTierY(shape, anatomy[1]) < localTierY(shape, anatomy[2]))
+        || mapped('node', node.id, 'name').fontSize <= mapped('node', node.id, 'type').fontSize)) {
+      report('NATIVE_ANATOMY_CHANGED', shape, legacy
+        ? 'The saved pre-E2 card must retain type eyebrow → stronger name → responsibility.'
+        : 'The saved card must retain its template-specific name, type and responsibility order.');
+    }
+    for (const role of ICON_ROLES) {
+      const icon = mapped('node', node.id, role);
+      if (active(icon)) {
+        if (icon.containerId || icon.startBinding || icon.endBinding || icon.boundElements?.length
+          || icon.startArrowhead || icon.endArrowhead) {
+          report('ICON_BINDING_CHANGED', icon, 'Native role glyph parts must remain unbound node-group primitives.');
+        }
+        const reference = glyphReferences.get(node.id);
+        const wanted = reference?.parts.get(role);
+        if (template.id === ARCHIMATE_PROFILE && (icon.opacity !== 100 || icon.strokeStyle !== 'solid' || icon.strokeColor !== wanted?.strokeColor || icon.backgroundColor !== wanted?.backgroundColor || icon.strokeWidth !== wanted?.strokeWidth || icon.roundness?.type !== wanted?.roundness?.type)) report('ICON_SYMBOL_CHANGED', icon, 'Notation glyph parts must retain visible native styling.');
+        if (role === 'icon-image' && (icon.fileId !== wanted?.fileId || icon.groupIds?.length !== 1
+          || icon.status !== 'saved' || icon.crop != null || icon.scale?.[0] !== 1 || icon.scale?.[1] !== 1)) {
+          report('ICON_CHANGED', icon, 'The image must preserve its canonical catalog reference and orientation.');
+        }
+        if (!sameCardGlyphPart(icon, wanted, shape, reference?.owner)) {
+          report('ICON_GEOMETRY_CHANGED', icon, 'Native role glyph parts must retain their family topology and position inside the card icon slot. Move or proportionally resize the whole node group.');
+        }
+      }
+    }
+    if (active(shape) && shape.boundElements?.some(item => validBoundElement(item) && item.type === 'text')) {
+      report('NODE_TEXT_BINDING_CHANGED', shape, 'Tiered native nodes do not use a bound node label.');
+    }
+    const endpointRole = model.layout?.family === 'sequence' ? 'lifeline' : 'shape';
+    const endpoint = mapped('node', node.id, endpointRole);
+    const expectedArrows = [...new Set(model.edges.filter(edge => edge.from === node.id || edge.to === node.id)
+      .map(edge => mapped('edge', edge.id, 'arrow')).filter(active).map(arrow => arrow.id))]
+      .map(id => ({ id, type: 'arrow' }));
+    if (active(endpoint)) {
+      if (!hasExactBindings(endpoint, expectedArrows) || endpoint.containerId || endpoint.startBinding || endpoint.endBinding) {
+        report('NODE_BINDING_CHANGED', endpoint, 'A canonical node endpoint must contain exactly its model-defined label and relation bindings.');
+      }
+    }
+    if (endpointRole === 'lifeline' && active(shape)) {
+      if (!hasExactBindings(shape, []) || shape.containerId || shape.startBinding || shape.endBinding) {
+        report('NODE_BINDING_CHANGED', shape, 'A sequence participant shape must remain separate from its lifeline relation bindings.');
+      }
+    }
+  }
+
+  for (const edge of model.edges) {
+    const arrow = mapped('edge', edge.id, 'arrow');
+    const label = mapped('edge', edge.id, 'label');
+    const labelMask = mapped('edge', edge.id, 'label-mask');
+    const diagramProfile = isDiagramPresentationProfile(model.presentationProfile);
+    if (!active(arrow)) {
+      report('MISSING_EDGE_OCCURRENCE', arrow, `Edge ${edge.id} needs exactly one active canonical arrow occurrence.`);
+      continue;
+    }
+    if (arrow.type !== 'arrow') report('EDGE_TYPE_CHANGED', arrow, 'A canonical relation occurrence must remain an arrow.');
+    if (!validGeometry(arrow) || !Array.isArray(arrow.points) || arrow.points.length < 2
+      || diagramProfile && arrow.points.length > 256
+      || arrow.points.some(point => !Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite))) {
+      report('INVALID_GEOMETRY', arrow, 'Mapped arrows need finite Excalidraw geometry and at least two route points.');
+    }
+    const start = mappingByElementId.get(arrow.startBinding?.elementId);
+    const end = mappingByElementId.get(arrow.endBinding?.elementId);
+    const endpointRole = model.layout?.family === 'sequence' ? 'lifeline' : 'shape';
+    if (start?.kind !== 'node' || start.semanticId !== edge.from || start.role !== endpointRole
+      || end?.kind !== 'node' || end.semanticId !== edge.to || end.role !== endpointRole) {
+      report('EDGE_BINDING_CHANGED', arrow, 'The saved arrow bindings no longer run from the canonical source to the canonical target.');
+    } else {
+      for (const endpointId of [arrow.startBinding.elementId, arrow.endBinding.elementId]) {
+        const endpoint = byId.get(endpointId);
+        if (!active(endpoint) || !endpoint.boundElements?.some(item => validBoundElement(item) && item.type === 'arrow' && item.id === arrow.id)) {
+          report('EDGE_BINDING_CHANGED', arrow, 'A canonical endpoint no longer contains the reciprocal arrow binding.');
+          break;
+        }
+      }
+    }
+    const expectedStyle = nativeEdgeStyle(edge, model);
+    const expectedArrowhead = expectedStyle.endArrowhead;
+    if (model.presentationProfile === ARCHIMATE_PROFILE && (arrow.strokeStyle !== expectedStyle.strokeStyle || arrow.opacity !== 100 || arrow.strokeWidth !== expectedStyle.strokeWidth || arrow.strokeColor !== expectedStyle.strokeColor)) report('RELATION_SYMBOL_CHANGED', arrow, 'The relationship stroke pattern differs from its explicit notation.');
+    if (arrow.startArrowhead != null || arrow.endArrowhead !== expectedArrowhead) {
+      report(arrow.startArrowhead == null && arrow.endArrowhead != null ? 'RELATION_SYMBOL_CHANGED' : 'EDGE_DIRECTION_CHANGED', arrow,
+        `A relation must retain exactly one ${expectedArrowhead} arrowhead at its canonical target.`);
+    }
+    if (diagramProfile) {
+      if ((isModernProfile(model.presentationProfile) || legendReferencedRelationIds(model).has(edge.id))
+        && (['strokeStyle', 'strokeColor', 'strokeWidth'].some(key => arrow[key] !== expectedStyle[key]) || arrow.opacity !== 100)) {
+        report('LEGEND_OWNER_STYLE_CHANGED', arrow, 'The relation must retain its authored stroke treatment.');
+      }
+      if (arrow.opacity !== 100 || !visibleStroke(arrow)) report('EDGE_HIDDEN', arrow, 'A diagram relation arrow must remain effectively visible.');
+      if (arrow.angle !== 0) report('EDGE_DIRECTION_CHANGED', arrow, 'Diagram relation arrows must remain unrotated so painted direction matches semantic direction.');
+      // Draw admission owns the declared shape and all painted-path measurements.
+      const groupId = edgeGroupId(edge), expected = relationLabelText(model, edge), visible = Boolean(expected);
+      if (!Array.isArray(arrow.groupIds) || arrow.groupIds.length !== 1 || arrow.groupIds[0] !== groupId) report('EDGE_GROUP_CHANGED', arrow, 'The relation arrow must retain its canonical relation group.');
+      if (hasFiniteRoute(arrow) && arrow.points.length <= 256 && arrow.angle === 0) {
+        const sourceShape = mapped('node', edge.from, endpointRole), targetShape = mapped('node', edge.to, endpointRole);
+        if (active(sourceShape) && active(targetShape) && sourceShape.angle === 0 && targetShape.angle === 0) {
+        } else report('EDGE_DIRECTION_CHANGED', arrow, 'Diagram relation endpoint association requires active unrotated endpoint cards.');
+      }
+      const anchor = arrow.customData?.locusMapLabelAnchor;
+      const validAnchor = anchor && Number.isFinite(anchor.at) && anchor.at >= 0.1 && anchor.at <= 0.9
+        && ['above', 'below', 'left', 'right'].includes(anchor.side) && Number.isFinite(anchor.gap) && anchor.gap >= 8 && anchor.gap <= 24;
+      if (visible && !validAnchor) {
+        report('EDGE_LABEL_ANCHOR_CHANGED', arrow, 'A visible diagram relation needs a valid persisted label anchor.');
+      }
+      if (!visible) {
+        if (active(label) || active(labelMask)) report('UNEXPECTED_EDGE_LABEL', active(label) ? label : labelMask, 'A hidden-label relation must not contain label or label-mask mappings.');
+      } else if (!active(label) || !active(labelMask)) {
+        report('MISSING_EDGE_LABEL', active(label) ? labelMask : label, `Edge ${edge.id} needs canonical label and label-mask mappings.`);
+      } else {
+        if (label.type !== 'text' || labelMask.type !== 'rectangle') report('EDGE_LABEL_TYPE_CHANGED', label, 'A diagram relation label needs text over its rectangle mask.');
+        if (!validGeometry(label) || !validGeometry(labelMask) || !Number.isFinite(label.fontSize) || label.fontSize <= 0) report('INVALID_GEOMETRY', label, 'Mapped relation-label geometry and text size must be finite.');
+        const wrappedCopy = typeof label.text === 'string' && !expected.includes('\n')
+          && label.text.split('\n').length <= 3 && label.text.replaceAll('\n', ' ') === expected;
+        if (!textMatches(label, expected) && !(wrappedCopy && label.originalText === label.text)) report('EDGE_LABEL_CHANGED', label, 'The saved relation label differs from the canonical canvas copy.');
+        if (!textContrasts(label, labelMask.backgroundColor)) report('EDGE_LABEL_HIDDEN', label, 'Visible relation label text must remain opaque and visibly contrast with its mask.');
+        if (labelMask.opacity !== 100 || labelMask.angle !== 0 || !opaqueFill(labelMask)) report('EDGE_LABEL_MASK_CHANGED', labelMask, 'The relation label mask must remain unrotated with an opaque solid fill.');
+        for (const part of [arrow, labelMask, label]) if (!Array.isArray(part.groupIds) || part.groupIds.length !== 1 || part.groupIds[0] !== groupId) report('EDGE_GROUP_CHANGED', part, 'Relation arrow, mask and label must retain one canonical group.');
+        if (label.containerId || label.startBinding || label.endBinding || label.boundElements?.length
+          || labelMask.containerId || labelMask.startBinding || labelMask.endBinding || labelMask.boundElements?.length
+          || arrow.boundElements?.some(item => item.type === 'text')) report('EDGE_LABEL_BINDING_CHANGED', label, 'Diagram relation labels are grouped and unbound.');
+        if (label.angle !== 0 || !(labelMask.x <= label.x - 3 && labelMask.y <= label.y - 3
+          && labelMask.x + labelMask.width >= label.x + label.width + 3
+          && labelMask.y + labelMask.height >= label.y + label.height + 3)) report('EDGE_LABEL_MASK_CHANGED', labelMask, 'The relation label mask must cover its label with the required clearance.');
+        if (paintOrder.get(labelMask.id) >= paintOrder.get(label.id)) report('EDGE_LABEL_HIDDEN', label, 'The opaque relation label mask must be painted before its label text.');
+        for (const node of model.nodes) {
+          const cover = mapped('node', node.id, 'shape');
+          if (active(cover) && opaqueFill(cover) && paintOrder.get(cover.id) > paintOrder.get(label.id) && containsBox(cover, label)) report('EDGE_LABEL_HIDDEN', label, `The relation label is painted behind opaque node ${node.id}.`);
+        }
+
+      }
+    } else if (!active(label)) report('MISSING_EDGE_LABEL', label, `Edge ${edge.id} needs one canonical label mapping.`);
+    else {
+      if (template.id === ARCHIMATE_PROFILE && (label.opacity !== 100 || label.strokeColor !== expectedStyle.strokeColor)) report('EDGE_TEXT_VISIBILITY_CHANGED', label, 'The action, guard and status label must retain visible canonical styling.');
+      if (label.type !== 'text') report('EDGE_LABEL_TYPE_CHANGED', label, 'A canonical relation label must remain Excalidraw text.');
+      if (!validGeometry(label) || !Number.isFinite(label.fontSize) || label.fontSize <= 0) {
+        report('INVALID_GEOMETRY', label, 'Mapped relation-label geometry and text size must be finite.');
+      }
+      const expected = resolveEdgeAuthoredText(model, edge);
+      const legacyEdge = hasEdgeCues(model)
+        ? { ...edge, condition: model.layout.edgeCues.entries[edge.id]?.cue ?? edge.condition }
+        : edge;
+      const legacyOriginalText = legacyCe6cadaOriginalText(
+        edgeLabel(legacyEdge, family), family === 'sequence' ? 42 : 28,
+      );
+      const matches = textMatches(label, expected, {
+        legacyOriginalText,
+        ...(hasEdgeCues(model) ? { cueModel: model, edge } : {}),
+      });
+      if (!matches) report(edgeTextDiagnostic(edge, label), label, 'The saved relation label, condition, or sequence number differs from the canonical model.');
+      if (label.containerId !== arrow.id || !hasExactBindings(arrow, [{ id: label.id, type: 'text' }])
+        || label.boundElements?.length || label.startBinding || label.endBinding) {
+        report('EDGE_LABEL_BINDING_CHANGED', label, 'The canonical relation label is no longer bound to its arrow.');
+      }
+    }
+  }
+
+  if (model.layout?.family === 'component') {
+    for (const edge of model.edges.filter(candidate => candidate.kind === 'contains')) {
+      const parent = mapped('node', edge.from, 'shape');
+      const child = mapped('node', edge.to, 'shape');
+      if (active(parent) && active(child) && !containsBox(parent, child)) report('CONTAINMENT_CHANGED', child, 'The component is outside its model-defined owner boundary.');
+    }
+  }
+  if (model.layout?.family === 'sequence') {
+    let previous = -Infinity;
+    for (const edge of [...model.edges].sort((left, right) => left.order - right.order)) {
+      const arrow = mapped('edge', edge.id, 'arrow');
+      if (!active(arrow)) continue;
+      if (arrow.angle !== 0) {
+        report('SEQUENCE_ROTATION_UNSUPPORTED', arrow, 'Sequence messages must remain unrotated so execution order is unambiguous.');
+        continue;
+      }
+      const y = firstPointY(arrow);
+      if (!Number.isFinite(y) || y <= previous) report('SEQUENCE_ORDER_CHANGED', arrow, 'Message rows must preserve canonical execution order.');
+      previous = y;
+    }
+  }
+
+  const baselineElements = baselineScene === undefined ? null : elementsOf(baselineScene);
+  if (baselineScene !== undefined && !Array.isArray(baselineElements)) {
+    report('INVALID_BASELINE_SCENE', null, 'The admitted live-edit baseline is not an Excalidraw scene.');
+  } else if (baselineElements) {
+    const baseline = mappingIndex(baselineElements);
+    const baselineById = new Map(baselineElements.map(element => [element.id, element]));
+    const baselineGuides = baselineElements.filter(element => active(element) && isGuideElement(model, element));
+    const guideGroups = new Set(baselineGuides.flatMap(element => element.groupIds || []));
+    for (const element of elements.filter(active)) {
+      for (const groupId of Array.isArray(element.groupIds) ? element.groupIds : []) {
+        if (guideGroups.has(groupId) && !baselineById.get(element.id)?.groupIds?.includes(groupId)) {
+          report('GUIDE_GROUP_CHANGED', element, 'An admitted reading-guide group contains an unrelated element.');
+        }
+      }
+      if (isGuideElement(model, element) && !baselineById.has(element.id) && !PORTABLE_ANNOTATION_TYPES.has(element.type)) {
+        report('UNSUPPORTED_SEMANTIC_ELEMENT', element, 'Live edits cannot add structural reading-guide shapes outside the admitted guide.');
+      }
+    }
+    for (const previous of baselineGuides) {
+      const actual = byId.get(previous.id);
+      if (!active(actual)) {
+        report('MISSING_GUIDE_ELEMENT', actual, 'An admitted reading-guide element was removed.');
+        continue;
+      }
+      if (actual.customData?.locusMap || actual.type !== previous.type) {
+        report('GUIDE_TYPE_CHANGED', actual, 'An admitted reading-guide element changed type or acquired semantic mapping.');
+      }
+      for (const groupId of previous.groupIds || []) {
+        if (!actual.groupIds?.includes(groupId)) report('GUIDE_GROUP_CHANGED', actual, 'An admitted reading-guide element left its guide group.');
+      }
+      if (actual.containerId || actual.startBinding || actual.endBinding || actual.boundElements?.length) {
+        report('GUIDE_BINDING_CHANGED', actual, 'Reading-guide elements must remain unbound from the semantic graph.');
+      }
+      if (previous.type === 'text'
+        && (actual.originalText !== previous.originalText || compact(actual.text) !== compact(previous.text))) {
+        report('GUIDE_TEXT_CHANGED', actual, 'Live edits must preserve the admitted reading-guide text; native line reflow may vary.');
+      }
+      if (previous.type === 'arrow'
+        && (actual.startArrowhead !== previous.startArrowhead || actual.endArrowhead !== previous.endArrowhead)) {
+        report('GUIDE_SYMBOL_CHANGED', actual, 'Live edits must preserve the admitted reading-guide relation symbol.');
+      }
+      if (previous.type === 'text' && previous.id.endsWith(':label')) {
+        const sampleId = `${previous.id.slice(0, -':label'.length)}:sample`;
+        if (!sameKeyLabelAnchor(actual, previous, byId.get(sampleId), baselineById.get(sampleId))) {
+          report('GUIDE_ASSOCIATION_CHANGED', actual, 'A reading-guide label must stay with its admitted sample.');
+        }
+      }
+      if (ICON_ROLES.includes(previous.id.split(':').at(-1))) {
+        const ownerId = `${previous.id.slice(0, previous.id.lastIndexOf(':'))}:sample`;
+        if (!sameGlyphPart(actual, previous, byId.get(ownerId), baselineById.get(ownerId))) {
+          report('GUIDE_SYMBOL_CHANGED', actual, 'An admitted reading-guide glyph must preserve its grouped topology.');
+        }
+      }
+    }
+    for (const node of model.nodes) {
+      const owner = mapped('node', node.id, 'shape');
+      const previousOwner = baseline.get(`node\u0000${node.id}\u0000shape`);
+      for (const role of ICON_ROLES) {
+        const actual = mapped('node', node.id, role);
+        const previous = baseline.get(`node\u0000${node.id}\u0000${role}`);
+        if (!active(actual) || !active(previous) || !active(owner) || !active(previousOwner)) continue;
+        if (!sameCardGlyphPart(actual, previous, owner, previousOwner)) {
+          report('ICON_GEOMETRY_CHANGED', actual, 'Live edits must preserve the admitted role glyph topology and its position under whole-node movement or proportional scaling.');
+        }
+      }
+      const tiers = TIER_ROLES.map(role => [role, mapped('node', node.id, role), baseline.get(`node\u0000${node.id}\u0000${role}`)])
+        .filter(([, actual, previous]) => active(actual) && active(previous) && active(owner) && active(previousOwner));
+      for (let left = 0; left < tiers.length; left++) {
+        for (let right = left + 1; right < tiers.length; right++) {
+          const [, actualLeft, previousLeft] = tiers[left];
+          const [, actualRight, previousRight] = tiers[right];
+          const before = Math.sign(localTierY(previousOwner, previousLeft) - localTierY(previousOwner, previousRight));
+          const after = Math.sign(localTierY(owner, actualLeft) - localTierY(owner, actualRight));
+          if (before !== after) report('NATIVE_ANATOMY_CHANGED', owner, 'Live edits must preserve the admitted order of native text tiers.');
+        }
+      }
+      const actualType = mapped('node', node.id, 'type'), actualName = mapped('node', node.id, 'name');
+      const previousType = baseline.get(`node\u0000${node.id}\u0000type`), previousName = baseline.get(`node\u0000${node.id}\u0000name`);
+      if ([actualType, actualName, previousType, previousName].every(active)
+        && Math.sign(actualName.fontSize - actualType.fontSize) !== Math.sign(previousName.fontSize - previousType.fontSize)) {
+        report('NATIVE_ANATOMY_CHANGED', owner, 'Live edits must preserve the admitted native text-size hierarchy.');
+      }
+    }
+  }
+  if (hasEdgeCues(model)) diagnostics.push(...inspectCueLayout(model, sceneOrElements).diagnostics);
+  const valid = diagnostics.every(diagnostic => diagnostic.severity === 'warning');
+  return { valid, diagnostics, ...(includeGeometry && valid ? {presentationGeometry:geometryInspection.verifiedGeometry,saveGeometry:geometryInspection.saveGeometry} : {}) };
+}
+
+/** Rewrite only already-admitted authored text to the current canonical form.
+ * The caller owns a detached save snapshot; element geometry is untouched. */
+export function normalizeSavedAuthoredText(model, scene, { sourceDescription } = {}) {
+  requireCueAdmission(model);
+  const template = sceneCardTemplate(scene);
+  const edges = new Map(model.edges.map(edge => [edge.id, edge]));
+  for (const element of elementsOf(scene) || []) {
+    const mapping = element?.customData?.locusMap;
+    if (element?.type === 'text' && mapping?.kind === 'edge' && mapping.role === 'label') {
+      const edge = edges.get(mapping.semanticId);
+      // Native reflow reads originalText. Preserve admitted diagram line breaks in the scene.
+      if (edge) element.originalText = isDiagramPresentationProfile(model.presentationProfile)
+        ? element.text : resolveEdgeDisplay(model, edge);
+    } else if (element?.type === 'text' && mapping?.kind === 'page') {
+      const part = protectedSceneParts(model).get(element.id);
+      if (part?.text !== undefined) element.originalText = part.text;
+    } else if (element?.type === 'text' && !mapping && isGuideElement(model, element)) {
+      const source = guideTextSource(model, element.id, { template, sourceDescription });
+      if (source !== undefined) element.originalText = source;
+    }
+  }
+  return scene;
+}
+
+/** Resolve cards only after the saved-scene semantic gate succeeds. */
+export function resolveSavedSemanticSelection(model, sceneOrElements, selectedIds, options) {
+  const result = inspectSavedSemanticScene(model, sceneOrElements, options);
+  if (!result.valid) return { ...result, nodeIds: [], edgeIds: [] };
+  const ids = new Set(Array.isArray(selectedIds) || selectedIds instanceof Set
+    ? selectedIds
+    : Object.keys(selectedIds || {}).filter(id => selectedIds[id]));
+  const nodeIds = new Set(), edgeIds = new Set();
+  for (const element of elementsOf(sceneOrElements)) {
+    if (!active(element) || !ids.has(element.id)) continue;
+    const mapping = element.customData?.locusMap;
+    if (mapping?.kind === 'node') nodeIds.add(mapping.semanticId);
+    if (mapping?.kind === 'edge') edgeIds.add(mapping.semanticId);
+  }
+  return { ...result, nodeIds: [...nodeIds].sort(), edgeIds: [...edgeIds].sort() };
+}

@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Locus Map real bundle acceptance</title><style>body{font:14px system-ui;margin:24px}pre{white-space:pre-wrap}img{max-width:90vw;border:1px solid #ddd}section{margin:24px 0}</style><script>window.EXCALIDRAW_ASSET_PATH='/';</script><body><h1>Real bundle acceptance</h1><pre id="result">pending</pre><main id="previews"></main><script type="module">
+import { createScene, inspectSemanticDrift } from '/src/adapter/index.js';
+import { saveBundle, loadBundle } from '/src/bundle/index.js';
+import { prepareBundle, exportSceneBlob, exportImageBlob } from '/src/bundle/browser.js';
+import { restore } from '@excalidraw/excalidraw';
+const output=document.querySelector('#result'),results=[];
+let activeFamily=null,bindingDiagnostics=[];
+const assert=(value,message)=>{if(!value)throw new Error(message)};
+const decode=async(blob)=>{const url=URL.createObjectURL(blob);try{const image=new Image();image.src=url;await image.decode();return {width:image.naturalWidth,height:image.naturalHeight}}finally{URL.revokeObjectURL(url)}};
+try {
+ for(const family of ['semantic','component','sequence','decision']) {
+  activeFamily=family;bindingDiagnostics=[];
+  const model=await(await fetch(`/tests/fixtures/contract/${family}.json`)).json();
+  model.nodes[0].technical={...(model.nodes[0].technical||{}),privateMetadata:'LM_PRIVATE_EXPORT_SENTINEL'};
+  const assets=new Map();
+  for(const [id,asset]of Object.entries(model.assets||{}))assets.set(id,new Uint8Array(await(await fetch(`/tests/fixtures/contract/${asset.path}`)).arrayBuffer()));
+  const scene=await createScene(model),input={model,scene,assets};
+  bindingDiagnostics=scene.elements.filter(element=>element.type==='arrow').map(({id,x,y,width,height,points,startBinding,endBinding})=>({id,x,y,width,height,points,startBinding,endBinding,focusText:[String(startBinding?.focus),String(endBinding?.focus)]}));
+  const serialized=await saveBundle(input), staged=await prepareBundle(new Blob([serialized],{type:'application/json'}));
+  try {
+   assert(await saveBundle(staged)===serialized,`${family}: portable roundtrip changed bytes`);
+   const restored=restore(structuredClone(staged.scene),null,null,{repairBindings:true,refreshDimensions:true});
+   assert(inspectSemanticDrift(staged.model,restored.elements).valid,`${family}: official reopen changed semantics`);
+   for(const url of staged.assetUrls.values()){const image=new Image();image.src=url;await image.decode();assert(image.naturalWidth>0,`${family}: local image failed`)}
+   const native=JSON.parse(await(await exportSceneBlob(staged)).text());
+   assert(inspectSemanticDrift(staged.model,native).valid,`${family}: native scene lost mapping`);
+   const svgBlob=await exportImageBlob(staged,{format:'svg',embedScene:false}),svg=await svgBlob.text();
+   // Official 0.18.1 always includes an empty metadata element. Embedded scene
+   // data adds payload comments/text; the empty format element is harmless.
+   const svgDocument=new DOMParser().parseFromString(svg,'image/svg+xml');
+   const forbidden=svg.match(/LM_PRIVATE_EXPORT_SENTINEL|customData|payload-type:|payload-start|<a\s|<script|foreignObject/);
+   const populatedMetadata=[...svgDocument.querySelectorAll('metadata')].some(element=>element.childNodes.length>0);
+   assert(!forbidden&&!populatedMetadata&&!svgDocument.querySelector('parsererror'),`${family}: basic SVG leaked metadata or active navigation (${forbidden?.[0]||'populated metadata or invalid XML'})`);
+   const png=await exportImageBlob(staged,{format:'png',embedScene:false}),dimensions=await decode(png);
+   const pngBytes=new Uint8Array(await png.arrayBuffer());
+   assert(pngBytes[0]===137&&String.fromCharCode(...pngBytes.slice(1,4))==='PNG',`${family}: invalid PNG signature`);
+   assert(dimensions.width>0&&dimensions.height>0,`${family}: PNG could not decode`);
+   let failed=false; const forged=JSON.parse(serialized);forged.manifest.version=99;
+   try{await prepareBundle(JSON.stringify(forged))}catch{failed=true}
+   assert(failed,`${family}: invalid package was accepted`);
+   const section=document.createElement('section'),heading=document.createElement('h2');heading.textContent=family;section.append(heading);
+   const preview=new Image();preview.alt=`Official ${family} PNG`;preview.src=URL.createObjectURL(png);section.append(preview);document.querySelector('#previews').append(section);
+   results.push({family,bundleBytes:new Blob([serialized]).size,officialRestore:true,nativeScene:true,svgBytes:svgBlob.size,pngBytes:png.size,pngDimensions:dimensions,realAssetDecode:true,invalidImportRejected:true,privateSvgMetadataAbsent:true});
+  }finally{staged.dispose()}
+ }
+ output.textContent=JSON.stringify({ok:true,results},null,2);
+}catch(error){output.textContent=JSON.stringify({ok:false,error:error.stack,family:activeFamily,bindingDiagnostics,diagnostics:error.diagnostics,results},null,2)}
+</script></body></html>

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "slice-a-unreadable",
+  "profile": "c4-reference-v1",
+  "title": "Unreadable draft",
+  "question": "Does the fixed Fit lower bound reject a spread-out scene?",
+  "nodes": [
+    {
+      "id": "left",
+      "label": "Left card",
+      "body": "Starts at the origin."
+    },
+    {
+      "id": "right",
+      "label": "Right card",
+      "body": "Sits far outside a readable Fit."
+    }
+  ],
+  "layout": {
+    "mode": "explicit",
+    "positions": {
+      "left": {"x": 0, "y": 0},
+      "right": {"x": 5000, "y": 0}
+    }
+  }
+}

@@ -1,0 +1,132 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  source:
+    name: Source and secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install pinned check tools
+        shell: bash
+        run: |
+          CI_TOOL_DIR="$RUNNER_TEMP/ci-tools"
+          mkdir -p "$CI_TOOL_DIR"
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tgz"
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$CI_TOOL_DIR" actionlint
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tgz"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$CI_TOOL_DIR" gitleaks
+          echo "$CI_TOOL_DIR" >> "$GITHUB_PATH"
+      - name: Actions and source syntax
+        run: |
+          actionlint -shellcheck=
+          node --check scripts/locus-map.mjs
+          node --check scripts/build-map.mjs
+          node --check scripts/pack-npm.mjs
+          node --check scripts/check-npm-package.mjs
+          node --check scripts/lib/workflow/source-bodies.mjs
+      - name: Full history and current tree
+        run: |
+          test "$(git rev-parse --is-shallow-repository)" = false
+          gitleaks git --redact --no-banner .
+          gitleaks dir --redact --no-banner .
+      - name: Verify narrow fixture exceptions
+        run: node scripts/check-secrets.mjs
+      - name: Explain PR coverage
+        if: github.event_name == 'pull_request'
+        run: echo '::notice::Full dependency/build/archive checks run on push to dev; these source checks do not establish package readiness.'
+  package:
+    name: Build and archive consumer
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify credentialless Draw access
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          if ! git ls-remote --exit-code https://github.com/locus-forge/locus-draw.git HEAD > /dev/null; then
+            echo '::error::Full Map checks are blocked: pinned Draw is private or unavailable. No extra credentials are configured.'
+            exit 1
+          fi
+          git config --global --add url.https://github.com/.insteadOf ssh://git@github.com/
+          git config --global --add url.https://github.com/.insteadOf git@github.com:
+      - name: Prepare the pinned Draw archive
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          DRAW_REVISION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"].split("#")[1]')
+          [[ "$DRAW_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git clone https://github.com/locus-forge/locus-draw.git "$RUNNER_TEMP/draw"
+          git -C "$RUNNER_TEMP/draw" checkout --detach "$DRAW_REVISION"
+          cd "$RUNNER_TEMP/draw"
+          npm ci --no-audit --no-fund
+          DRAW_VERSION=$(node -p 'require("./package.json").version')
+          npm run pack:npm -- --version "$DRAW_VERSION" --out-dir "$RUNNER_TEMP/draw-archive"
+      - name: Validate source and build a fresh Map archive
+        run: |
+          npm ci --no-audit --no-fund
+          npm run validate
+          DRAW_VERSION=$(node -p 'require(process.env.RUNNER_TEMP + "/draw/package.json").version')
+          npm run pack:npm -- --draw-tarball "$RUNNER_TEMP/draw-archive/locus-forge-locus-draw-$DRAW_VERSION.tgz" --draw-version "$DRAW_VERSION" --out-dir "$RUNNER_TEMP/map-archive"
+          MAP_VERSION=$(node -p 'require("./package.json").version')
+          npm run check:npm -- --draw-tarball "$RUNNER_TEMP/draw-archive/locus-forge-locus-draw-$DRAW_VERSION.tgz" --map-tarball "$RUNNER_TEMP/map-archive/locus-forge-locus-map-$MAP_VERSION.tgz" --out-dir "$RUNNER_TEMP/consumer-check"
+      - name: Scan real unpacked archives
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-tools" "$RUNNER_TEMP/archive-scan/draw" "$RUNNER_TEMP/archive-scan/map"
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tgz"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP/ci-tools" gitleaks
+          for item in "$RUNNER_TEMP"/draw-archive/*.tgz; do tar -xzf "$item" -C "$RUNNER_TEMP/archive-scan/draw"; done
+          for item in "$RUNNER_TEMP"/map-archive/*.tgz; do tar -xzf "$item" -C "$RUNNER_TEMP/archive-scan/map"; done
+          (cd "$RUNNER_TEMP/archive-scan/draw/package" && "$RUNNER_TEMP/ci-tools/gitleaks" dir --redact --no-banner --config "$RUNNER_TEMP/draw/.gitleaks.toml" .)
+          (cd "$RUNNER_TEMP/archive-scan/map/package" && "$RUNNER_TEMP/ci-tools/gitleaks" dir --redact --no-banner --config "$GITHUB_WORKSPACE/.gitleaks.toml" .)
+      - name: Record dependency advisories
+        if: always()
+        run: |
+          if test -f node_modules/.package-lock.json; then
+            audit_exit=0
+            npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit.json" || audit_exit=$?
+            node - "$RUNNER_TEMP/npm-audit.json" "$audit_exit" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const code = Number(process.argv[3]);
+          if (report.error || !report.metadata?.vulnerabilities || ![0, 1].includes(code)) {
+            console.error('::error::npm audit could not produce a valid advisory report; inspect the retained JSON.');
+            process.exit(2);
+          }
+          console.log('Audit counts: ' + JSON.stringify(report.metadata.vulnerabilities));
+          if (code === 1) console.log('::warning::Dependency advisories remain; inspect the npm-audit artifact and SECURITY.md before release.');
+          NODE
+          else
+            echo '::notice::Audit not run: dependency installation did not complete.'
+          fi
+      - name: Retain full audit JSON
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-audit
+          path: ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: ignore

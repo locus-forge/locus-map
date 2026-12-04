@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "id": "message-service",
+  "title": "Message service responsibilities",
+  "layout": {
+    "family": "component",
+    "direction": "LR",
+    "nodeHints": {
+      "api": {
+        "rank": 0
+      },
+      "worker": {
+        "rank": 1
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "service",
+      "label": "Message service",
+      "body": "Owns request intake and asynchronous processing.",
+      "kind": "system",
+      "category": "Messaging",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Software System",
+        "responsibility": "Owns request intake and asynchronous delivery work."
+      },
+      "status": "proposed",
+      "evidence": [
+        "design-intent"
+      ]
+    },
+    {
+      "id": "api",
+      "label": "Intake API",
+      "body": "Accepts an incoming message and enqueues work.",
+      "kind": "service",
+      "category": "Application",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Accepts messages and queues delivery work.",
+        "runtime": "Node.js",
+        "inputs": [
+          "message"
+        ],
+        "outputs": [
+          "queued work"
+        ]
+      },
+      "status": "current",
+      "evidence": [
+        "api-source"
+      ],
+      "imageRef": "request-flow"
+    },
+    {
+      "id": "worker",
+      "label": "Delivery worker",
+      "body": "Proposed consumer; delivery behavior has not been implemented.",
+      "kind": "worker",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Consumes queued work and performs delivery."
+      },
+      "status": "proposed",
+      "evidence": [
+        "design-intent"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "owns-api",
+      "from": "service",
+      "to": "api",
+      "label": "contains",
+      "kind": "contains",
+      "status": "proposed",
+      "evidence": [
+        "design-intent"
+      ]
+    },
+    {
+      "id": "owns-worker",
+      "from": "service",
+      "to": "worker",
+      "label": "contains",
+      "kind": "contains",
+      "status": "proposed",
+      "evidence": [
+        "design-intent"
+      ]
+    },
+    {
+      "id": "queues-work",
+      "from": "api",
+      "to": "worker",
+      "label": "queues work",
+      "kind": "data",
+      "status": "proposed",
+      "condition": "message accepted",
+      "evidence": [
+        "design-intent"
+      ]
+    }
+  ],
+  "evidence": {
+    "api-source": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://example.com/example/message-service",
+        "revision": "1111111111111111111111111111111111111111",
+        "path": "src/api.js",
+        "lineRange": {
+          "start": 12,
+          "end": 24
+        },
+        "contentHash": "git-sha1:2222222222222222222222222222222222222222"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "note": "Illustrative fixture only. These identifiers are synthetic, not verified source claims."
+    },
+    "design-intent": {
+      "state": "missing",
+      "reason": "Proposed design; no implementation evidence is available."
+    }
+  },
+  "assets": {
+    "request-flow": {
+      "path": "assets/request-flow.png",
+      "mimeType": "image/png",
+      "alt": "Small local image used to exercise the portable asset contract",
+      "caption": "Fixture image, not evidence of runtime behavior.",
+      "byteLength": 69,
+      "width": 1,
+      "height": 1,
+      "contentHash": "sha256:677abfc29a9e50d8ad7d450459d0c3e32e9cde69fab4dbc595ac129901a6a2f2"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+@startuml auto-lr-hints
+!include <C4/C4_Component>
+!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
+LM_Question("Do direction and hard alignment hints remain predictable?")
+LM_Profile("c4-reference-v1")
+LM_Language("en")
+title Automatic LR placement
+skinparam linetype ortho
+Component(entry, "Entry", $techn="HTTP", $descr="Receives a request.")
+Component(api, "API", $techn="Node.js", $descr="Validates input.")
+Component(worker, "Worker", $techn="Queue", $descr="Processes work.")
+ContainerDb(store, "Store", $techn="SQL", $descr="Keeps results.")
+Rel(entry, api, "", $tags="nolabel")
+LAYOUT_LEFT_RIGHT()
+LM_Row("entry api")
+LM_Column("api worker")
+LM_Lane("worker store")
+LM_Legend($position="bottom", $mode="auto")
+SHOW_LEGEND()
+@enduml

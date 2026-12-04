@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "batch-library",
+  "entry": {
+    "map": "intake",
+    "view": "intake"
+  },
+  "documents": [
+    {
+      "id": "intake",
+      "modelId": "intake",
+      "path": "intake/intake.locus-map.json"
+    },
+    {
+      "id": "rules",
+      "modelId": "rules",
+      "path": "rules/rules.locus-map.json"
+    }
+  ],
+  "links": [
+    {
+      "from": {
+        "map": "intake",
+        "view": "intake",
+        "trigger": "check"
+      },
+      "to": {
+        "map": "rules",
+        "view": "rules",
+        "node": "context"
+      }
+    },
+    {
+      "from": {
+        "map": "intake",
+        "view": "intake",
+        "trigger": "store"
+      },
+      "to": {
+        "map": "rules",
+        "view": "rules",
+        "node": "unique"
+      }
+    },
+    {
+      "from": {
+        "map": "rules",
+        "view": "rules",
+        "trigger": "context"
+      },
+      "to": {
+        "map": "intake",
+        "view": "intake",
+        "node": "check"
+      }
+    }
+  ]
+}

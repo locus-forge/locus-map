@@ -1,0 +1,26 @@
+@startuml legend-distinct
+!include <C4/C4_Component>
+!include locus-map.puml
+LM_Language(ru)
+LM_Profile("c4-reference-v1")
+title Locus Map: различимые обозначения
+LM_Question("Как Map использует Draw и браузер для сборки карты?")
+LM_LineShape(orthogonal)
+Component(map, "Locus Map", "Сборщик", "Проверяет и сохраняет карту")
+Component(draw, "Locus Draw", "Библиотека", "Рассчитывает геометрию", $tags="library")
+Container_Ext(browser, "Браузер сборки", "Chromium", "Рисует и восстанавливает сцену")
+LM_Cell(map, 0, 0)
+LM_Cell(draw, 0, 1)
+LM_Cell(browser, 1, 0)
+LM_Rel("call", map, draw, "Вызывает Draw", "", "call")
+LM_Rel("optional", draw, browser, "Проверяет по запросу", "", "call+dashed")
+LM_Rel("data", browser, map, "Возвращает ресурсы", "", "data+dotted+api")
+LM_GridGap(120, 100)
+LM_Legend("Условные обозначения")
+LM_LegendItem("module", "Компонент: модуль Map или библиотека", "node:map")
+LM_LegendItem("browser", "Внешний участник: браузер сборки", "node:browser")
+LM_LegendItem("call", "Направленный вызов", "relation:call")
+LM_LegendItem("optional", "Только по запросу", "relation:optional")
+LM_LegendItem("data", "Передача ресурсов", "relation:data")
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,45 @@
+# Short Map handoff
+
+Keep one `handoff.md` in `<target-project>/.locus-map/<diagram>/artifacts/`. It retains
+continuation context, not another source or acceptance record. The shared
+reader contract is `docs/DIAGRAM-COMMUNICATION.md` relative to the Map checkout.
+
+```text
+Request (verbatim):
+reader-question:
+audience:
+outputLanguage:
+Must show:                each item the request names -> where the reader sees it; or omitted, and who decided
+View choice:              type/profile and composition, and why; each rejected real alternative and what it hides
+Orientation:              TB | LR; prefer TB for directed graphs with no required orientation; reason
+Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
+                          or none — <reason> when the view has no ordered stages and no single flow
+Source repository and revision:
+Current route:            Draw source draft | accepted Map research route
+Draw skill:               resolved file URL and installed package version
+Current source:           <diagram>.puml (stub in artifacts/), or the research .mjs
+Current document:         artifacts/builds/<n> — the build the root document was copied from
+Latest build:             artifacts/builds/<n>/ (check.json status, Fit, inspected PNG); copied to root: yes | no
+Evidence/review:           artifacts/facts.md; accepted research packet/review when applicable
+Open problems:             observed issue and affected IDs
+Unknowns kept visible:
+Claims:                   unverified | accepted research evidence: <link>
+Open/edit/save/reopen:     actual result, or not checked
+Reader understanding:     first answers and separate assessment, or untested
+- Reopen: `locus-map view DIAGRAM_FILE` from the target project. For a development checkout, record the working directory and the exact `node scripts/open-map.mjs --document ABSOLUTE_FILE` invocation.
+Next action:
+```
+
+Keep user remarks in the [diagram’s feedback file](../references/revise.md).
+
+`Must show` stays empty when the request names nothing specific. `View choice` is one line only when the form
+is obvious, with or without `Must show`; an open choice compares the real alternatives and what each hides
+or loses. Do not invent alternatives or render every option. An explicitly requested unsupported type
+requires a user decision before substitution.
+Keep builds in separate `artifacts/builds/<n>/` directories; the root document is the delivered one.
+Record deliberate omissions and why. Changes in source meaning require renewed
+source/evidence reconciliation; geometry checks cannot accept those changes.
+A new build never replaces the user's edited document without authorization. `Current document` names the build
+the root document was copied from; `Latest build` names the newest build, which may be an uncopied candidate. The
+root is replaced automatically only while it is byte-identical to the `Current document` build
+([updates](../references/folder.md#updates)). `none` in `Main path and roles` always carries its reason.

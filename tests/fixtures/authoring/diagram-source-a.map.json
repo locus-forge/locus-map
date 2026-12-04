@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "slice-a-draft",
+  "profile": "c4-reference-v1",
+  "language": "en",
+  "title": "Packet-free draft",
+  "question": "Which responsibilities are admitted before profile and page compilation?",
+  "nodes": [
+    {
+      "id": "entry",
+      "label": "Request entry",
+      "body": "Accepts the bounded reader question."
+    },
+    {
+      "id": "model",
+      "label": "Semantic model",
+      "body": "Keeps identities and responsibilities explicit."
+    },
+    {
+      "id": "delivery",
+      "label": "Draft delivery",
+      "body": "Publishes editable output with unverified claims."
+    }
+  ],
+  "layout": {
+    "mode": "auto"
+  }
+}

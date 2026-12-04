@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Engine-free component and sequence geometry</title>
+<body><pre id="result">pending</pre><main id="previews"></main>
+<script type="module">
+// Install the guard before importing the real application consumer.
+window.familyWasmCalls = [];
+for (const method of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming']) {
+  WebAssembly[method] = () => {
+    window.familyWasmCalls.push(method);
+    throw new Error(`Engine-free families used WebAssembly.${method}`);
+  };
+}
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+const results = [];
+try {
+  const { createScene, inspectSemanticDrift, semanticElementId } = await import('/src/adapter/index.js');
+  const { layoutModel } = await import('/src/adapter/layout.js');
+  const { saveBundle, loadBundle } = await import('/src/bundle/index.js');
+  const { canonicalJson } = await import('/src/bundle/safety.js');
+  const { restore, exportToSvg, exportToBlob } = await import('@excalidraw/excalidraw');
+  for (const family of ['component', 'sequence']) {
+    const model = await (await fetch(`/tests/fixtures/layouts/${family}.json`)).json();
+    const original = structuredClone(model);
+    const layout = layoutModel(model);
+    const scene = await createScene(model);
+    assert(canonicalJson(model) === canonicalJson(original), `${family}: semantic input changed`);
+    assert(canonicalJson(scene) === canonicalJson(await createScene(model)), `${family}: nondeterministic conversion`);
+    assert(inspectSemanticDrift(model, scene).valid, `${family}: conversion drift`);
+    for (const edge of model.edges) {
+      const arrow = scene.elements.find(element => element.id === semanticElementId('edge', edge.id));
+      const expected = layout.edgeGeometry.get(edge.id);
+      assert(canonicalJson({ x: arrow.x, y: arrow.y, points: arrow.points }) === canonicalJson(expected), `${family}: geometry changed in conversion`);
+      const role = family === 'sequence' ? 'lifeline' : 'shape';
+      assert(arrow.startBinding.elementId === semanticElementId('node', edge.from, role), `${family}: source binding changed`);
+      assert(arrow.endBinding.elementId === semanticElementId('node', edge.to, role), `${family}: target binding changed`);
+    }
+    const restored = restore(JSON.parse(JSON.stringify(scene)), null, null, { repairBindings: true, refreshDimensions: true });
+    assert(inspectSemanticDrift(model, restored.elements).valid, `${family}: official restore drift`);
+    const edited = structuredClone(scene);
+    for (const element of edited.elements) { element.x += 24; element.y += 18; }
+    assert(inspectSemanticDrift(model, edited).valid, `${family}: presentation-only translation rejected`);
+    const opened = await loadBundle(await saveBundle({ model, scene: edited }));
+    assert(canonicalJson(opened.model) === canonicalJson(model), `${family}: bundle changed semantics`);
+    assert(canonicalJson(opened.scene.elements) === canonicalJson(edited.elements), `${family}: saved edits were regenerated`);
+    const legacy = await (await fetch(`/tests/fixtures/legacy-ce6cada/bundle-v1-${family}-uniform-card-move.json`)).json();
+    const legacyOpened = await loadBundle(JSON.stringify(legacy));
+    assert(canonicalJson(legacyOpened.scene.elements) === canonicalJson(legacy.scene.elements), `${family}: legacy saved geometry changed`);
+    const svg = await exportToSvg({ elements: scene.elements, appState: scene.appState, files: scene.files });
+    const png = await exportToBlob({ elements: scene.elements, appState: scene.appState, files: scene.files, mimeType: 'image/png' });
+    assert(svg.tagName.toLowerCase() === 'svg' && svg.querySelectorAll('path, rect, text').length > 0, `${family}: empty SVG`);
+    assert(png.size > 100, `${family}: empty PNG`);
+    const section = document.createElement('section'), heading = document.createElement('h2'), image = document.createElement('img');
+    heading.textContent = family; image.alt = `${family} engine-free official SVG`;
+    const url = URL.createObjectURL(new Blob([svg.outerHTML], { type: 'image/svg+xml' }));
+    image.src = url; section.append(heading, image); document.querySelector('#previews').append(section);
+    await image.decode(); URL.revokeObjectURL(url);
+    results.push({ family, nodes: model.nodes.length, edges: model.edges.length, pngBytes: png.size,
+      exactSharedGeometry: true, nativeBindings: true, officialRestore: true,
+      savedEditsPreserved: true, legacyEditsPreserved: true, officialSvg: true });
+  }
+  assert(window.familyWasmCalls.length === 0, 'Unexpected WebAssembly calls');
+  document.querySelector('#result').textContent = JSON.stringify({ ok: true, wasmCalls: window.familyWasmCalls, results });
+} catch (error) {
+  document.querySelector('#result').textContent = JSON.stringify({ ok: false, error: error.stack, diagnostics: error.diagnostics,
+    wasmCalls: window.familyWasmCalls, results });
+}
+</script></body></html>

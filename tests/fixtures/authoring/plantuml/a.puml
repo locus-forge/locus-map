@@ -1,0 +1,14 @@
+@startuml slice-a-draft
+!include <C4/C4_Component>
+!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
+LM_Question("Which responsibilities are admitted before profile and page compilation?")
+LM_Profile("c4-reference-v1")
+LM_Language("en")
+title Packet-free draft
+skinparam linetype ortho
+Component(entry, "Request entry", $descr="Accepts the bounded reader question.")
+Component(model, "Semantic model", $descr="Keeps identities and responsibilities explicit.")
+Component(delivery, "Draft delivery", $descr="Publishes editable output with unverified claims.")
+LM_Legend($position="bottom", $mode="auto")
+SHOW_LEGEND()
+@enduml

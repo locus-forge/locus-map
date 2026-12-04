@@ -1,0 +1,3978 @@
+{
+  "note": "Deterministic scene double captured before any product edits; not official browser rendering.",
+  "model": {
+    "schemaVersion": 1,
+    "id": "native-person-fixture",
+    "title": "Person and native role vocabulary",
+    "description": "Synthetic visual contract fixture. System Boundary semantics are outside this check.",
+    "layout": {
+      "family": "semantic",
+      "direction": "LR",
+      "positions": {
+        "operator": {
+          "x": 0,
+          "y": 0
+        },
+        "app": {
+          "x": 650,
+          "y": 0
+        },
+        "artifact": {
+          "x": 650,
+          "y": 300
+        },
+        "external": {
+          "x": 0,
+          "y": 300
+        },
+        "system": {
+          "x": 1300,
+          "y": 0
+        },
+        "component": {
+          "x": 1300,
+          "y": 300
+        },
+        "store": {
+          "x": 1300,
+          "y": 600
+        }
+      }
+    },
+    "nodes": [
+      {
+        "id": "operator",
+        "label": "Publication operator",
+        "kind": "actor",
+        "category": "other",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Person",
+          "responsibility": "Publishes a saved run and starts serving.",
+          "external": true
+        }
+      },
+      {
+        "id": "app",
+        "label": "Web application",
+        "kind": "application",
+        "category": "internal-software",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Container",
+          "responsibility": "Handles requests and publishes runs."
+        }
+      },
+      {
+        "id": "artifact",
+        "label": "Saved run",
+        "kind": "artifact",
+        "category": "artifact-data",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Artifact",
+          "responsibility": "Stores a versioned run for publication."
+        }
+      },
+      {
+        "id": "external",
+        "label": "Tracking service",
+        "kind": "external-system",
+        "category": "external-system",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Software System",
+          "responsibility": "Retains execution history and evidence.",
+          "external": true
+        }
+      },
+      {
+        "id": "system",
+        "label": "Notification system",
+        "kind": "system",
+        "category": "internal-software",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Software System",
+          "responsibility": "Owns notification delivery responsibilities."
+        }
+      },
+      {
+        "id": "component",
+        "label": "Delivery component",
+        "kind": "module",
+        "category": "internal-software",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Component",
+          "responsibility": "Performs one delivery responsibility."
+        }
+      },
+      {
+        "id": "store",
+        "label": "Delivery store",
+        "kind": "database",
+        "category": "artifact-data",
+        "status": "current",
+        "body": "",
+        "evidence": [
+          "fixture"
+        ],
+        "technical": {
+          "presentation": "explained-v4",
+          "type": "Data Store",
+          "responsibility": "Persists delivery attempts and receipts."
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "publish",
+        "from": "operator",
+        "to": "app",
+        "kind": "call",
+        "label": "publishes a run",
+        "status": "current",
+        "evidence": [
+          "fixture"
+        ]
+      },
+      {
+        "id": "persist",
+        "from": "app",
+        "to": "artifact",
+        "kind": "data",
+        "label": "stores a saved run",
+        "status": "current",
+        "evidence": [
+          "fixture"
+        ]
+      }
+    ],
+    "evidence": {
+      "fixture": {
+        "state": "missing",
+        "reason": "Synthetic test fixture; no source-backed architecture claim."
+      }
+    },
+    "assets": {}
+  },
+  "scene": {
+    "type": "excalidraw",
+    "version": 2,
+    "source": "locus-map",
+    "elements": [
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 30,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:title",
+        "type": "text",
+        "x": 0,
+        "y": 837,
+        "text": "Person and native role vocabulary",
+        "originalText": "Person and native role vocabulary",
+        "fontSize": 24,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 17.5,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:scope",
+        "type": "text",
+        "x": 0,
+        "y": 877,
+        "text": "Synthetic visual contract fixture. System Boundary semantics are outside this check.",
+        "originalText": "Synthetic visual contract fixture. System Boundary semantics are outside this check.",
+        "fontSize": 14,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-0:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-0:sample",
+        "type": "rectangle",
+        "x": 0,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 14.285714285714286,
+        "height": 17.142857142857142,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-0:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#80631C",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-0:icon-body",
+        "x": 6.857142857142858,
+        "y": 908.9285714285714,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            9.285714285714286,
+            0
+          ],
+          [
+            14.285714285714286,
+            5
+          ],
+          [
+            14.285714285714286,
+            17.142857142857142
+          ],
+          [
+            0,
+            17.142857142857142
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 5,
+        "height": 5,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-0:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#80631C",
+        "backgroundColor": "#80631C",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-0:icon-detail",
+        "x": 16.142857142857142,
+        "y": 908.9285714285714,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            5
+          ],
+          [
+            5,
+            5
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-0:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-0:label",
+        "type": "text",
+        "x": 36,
+        "y": 909.5,
+        "text": "Artifact",
+        "originalText": "Artifact",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-1:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-1:sample",
+        "type": "rectangle",
+        "x": 124,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 17.142857142857142,
+        "height": 18.571428571428573,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-1:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#0F646B",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-1:icon-body",
+        "x": 138,
+        "y": 908.2142857142857,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            8.571428571428571,
+            4.642857142857143
+          ],
+          [
+            8.571428571428571,
+            13.928571428571429
+          ],
+          [
+            0,
+            18.571428571428573
+          ],
+          [
+            -8.571428571428571,
+            13.928571428571429
+          ],
+          [
+            -8.571428571428571,
+            4.642857142857143
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 17.142857142857142,
+        "height": 4.642857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-1:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#0F646B",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-1:icon-detail",
+        "x": 129.42857142857142,
+        "y": 912.8571428571429,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            8.571428571428571,
+            4.642857142857143
+          ],
+          [
+            17.142857142857142,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 0,
+        "height": 9.285714285714286,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-1:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#0F646B",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-1:icon-tab",
+        "x": 138,
+        "y": 917.5,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            9.285714285714286
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-1:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-1:label",
+        "type": "text",
+        "x": 160,
+        "y": 909.5,
+        "text": "Component",
+        "originalText": "Component",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-2:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-2:sample",
+        "type": "rectangle",
+        "x": 256,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 17.142857142857142,
+        "height": 15.714285714285715,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-2:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#1168BD",
+        "backgroundColor": "#1168BD",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-2:icon-body",
+        "x": 261.42857142857144,
+        "y": 909.6428571428571,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 11.428571428571429,
+        "height": 7.142857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-2:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#1168BD",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-2:icon-detail",
+        "x": 264.2857142857143,
+        "y": 915.3571428571429,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-2:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-2:label",
+        "type": "text",
+        "x": 292,
+        "y": 909.5,
+        "text": "Container",
+        "originalText": "Container",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-3:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-3:sample",
+        "type": "rectangle",
+        "x": 388,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 15.714285714285715,
+        "height": 14.285714285714286,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-3:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#80631C",
+        "backgroundColor": "#80631C",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-3:icon-body",
+        "x": 394.14285714285717,
+        "y": 911.7857142857143,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            10.714285714285715
+          ],
+          [
+            2.142857142857143,
+            12.857142857142858
+          ],
+          [
+            7.857142857142858,
+            14.285714285714286
+          ],
+          [
+            13.571428571428571,
+            12.857142857142858
+          ],
+          [
+            15.714285714285715,
+            10.714285714285715
+          ],
+          [
+            15.714285714285715,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 15.714285714285715,
+        "height": 5.714285714285714,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-3:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#80631C",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "ellipse",
+        "id": "lm:guide:native-person-fixture:key:role:role-3:icon-detail",
+        "x": 394.14285714285717,
+        "y": 908.9285714285714,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-3:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-3:label",
+        "type": "text",
+        "x": 424,
+        "y": 909.5,
+        "text": "Data Store",
+        "originalText": "Data Store",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-4:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-4:sample",
+        "type": "rectangle",
+        "x": 528,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 17.142857142857142,
+        "height": 15.714285714285715,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-4:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#08427B",
+        "backgroundColor": "#08427B",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-4:icon-body",
+        "x": 533.4285714285714,
+        "y": 909.6428571428571,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 4.285714285714286,
+        "height": 8.571428571428571,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-4:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#08427B",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-4:icon-detail",
+        "x": 536.2857142857143,
+        "y": 913.2142857142857,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 4.285714285714286,
+        "height": 8.571428571428571,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-4:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#08427B",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-4:icon-tab",
+        "x": 543.4285714285714,
+        "y": 913.2142857142857,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-4:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-4:label",
+        "type": "text",
+        "x": 564,
+        "y": 909.5,
+        "text": "Software System",
+        "originalText": "Software System",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-5:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#8D99A7",
+        "backgroundColor": "#F1F3F5",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-5:sample",
+        "type": "rectangle",
+        "x": 708,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 20,
+        "height": 20,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-5:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#596574",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "ellipse",
+        "id": "lm:guide:native-person-fixture:key:role:role-5:icon-body",
+        "x": 712,
+        "y": 907.5,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 6.000000000000001,
+        "height": 6.000000000000001,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-5:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#596574",
+        "backgroundColor": "#596574",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "ellipse",
+        "id": "lm:guide:native-person-fixture:key:role:role-5:icon-detail",
+        "x": 719,
+        "y": 911.5,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 12.000000000000002,
+        "height": 6.000000000000001,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-5:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#596574",
+        "backgroundColor": "#596574",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "line",
+        "id": "lm:guide:native-person-fixture:key:role:role-5:icon-tab",
+        "x": 716,
+        "y": 924.5,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            -3.0000000000000004
+          ],
+          [
+            3.0000000000000004,
+            -5
+          ],
+          [
+            6.000000000000001,
+            -6.000000000000001
+          ],
+          [
+            9,
+            -5
+          ],
+          [
+            11,
+            -3.0000000000000004
+          ],
+          [
+            12.000000000000002,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-5:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-5:label",
+        "type": "text",
+        "x": 744,
+        "y": 909.5,
+        "text": "Person",
+        "originalText": "Person",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 28,
+        "height": 26,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-6:group"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 4
+        },
+        "link": null,
+        "locked": false,
+        "strokeColor": "#8D99A7",
+        "backgroundColor": "#F1F3F5",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-6:sample",
+        "type": "rectangle",
+        "x": 816,
+        "y": 904.5
+      },
+      {
+        "angle": 0,
+        "width": 17.142857142857142,
+        "height": 15.714285714285715,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-6:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#596574",
+        "backgroundColor": "#596574",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-6:icon-body",
+        "x": 821.4285714285714,
+        "y": 909.6428571428571,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 4.285714285714286,
+        "height": 8.571428571428571,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-6:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#596574",
+        "backgroundColor": "#F1F3F5",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-6:icon-detail",
+        "x": 824.2857142857143,
+        "y": 913.2142857142857,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 4.285714285714286,
+        "height": 8.571428571428571,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-6:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#596574",
+        "backgroundColor": "#F1F3F5",
+        "fillStyle": "solid",
+        "strokeWidth": 2.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "type": "rectangle",
+        "id": "lm:guide:native-person-fixture:key:role:role-6:icon-tab",
+        "x": 831.4285714285714,
+        "y": 913.2142857142857,
+        "startArrowhead": null,
+        "endArrowhead": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:role:role-6:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:role:role-6:label",
+        "type": "text",
+        "x": 852,
+        "y": 909.5,
+        "text": "Software System",
+        "originalText": "Software System",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 26,
+        "height": 0,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:relation:flow:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#64748b",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:relation:flow:sample",
+        "type": "arrow",
+        "x": 0,
+        "y": 951.5,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            26,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": "arrow"
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:relation:flow:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:relation:flow:label",
+        "type": "text",
+        "x": 36,
+        "y": 943.5,
+        "text": "Call / dependency / flow",
+        "originalText": "Call / dependency / flow",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 26,
+        "height": 0,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:relation:data:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#2563eb",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:relation:data:sample",
+        "type": "arrow",
+        "x": 252,
+        "y": 951.5,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            26,
+            0
+          ]
+        ],
+        "startArrowhead": null,
+        "endArrowhead": "triangle"
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 16.25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:guide:native-person-fixture:key:relation:data:group"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key:relation:data:label",
+        "type": "text",
+        "x": 288,
+        "y": 943.5,
+        "text": "Data transfer",
+        "originalText": "Data transfer",
+        "fontSize": 13,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 600,
+        "height": 30,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "strokeColor": "#334155",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1.5,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "id": "lm:guide:native-person-fixture:key",
+        "type": "text",
+        "x": 0,
+        "y": 976.5,
+        "text": "Default appearance. Solid = current claim. Claim status is separate from source freshness.\nArrows: source → target; action / guard on the edge.",
+        "originalText": "Default appearance. Solid = current claim. Claim status is separate from source freshness.\nArrows: source → target; action / guard on the edge.",
+        "fontSize": 12,
+        "fontFamily": 2,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 197,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:shape",
+        "seed": 862177474,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 0,
+        "y": 300,
+        "strokeColor": "#8D99A7",
+        "backgroundColor": "#F1F3F5",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 30.85714285714286,
+        "height": 28.28571428571429,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:icon-body",
+        "seed": 820384779,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "icon-body"
+          }
+        },
+        "type": "rectangle",
+        "x": 22.571428571428573,
+        "y": 323.85714285714283,
+        "strokeColor": "#596574",
+        "backgroundColor": "#596574",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 7.714285714285715,
+        "height": 15.42857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:icon-detail",
+        "seed": 1599467890,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "icon-detail"
+          }
+        },
+        "type": "rectangle",
+        "x": 27.714285714285715,
+        "y": 330.2857142857143,
+        "strokeColor": "#596574",
+        "backgroundColor": "#F1F3F5",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 7.714285714285715,
+        "height": 15.42857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:icon-tab",
+        "seed": 703301466,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "icon-tab"
+          }
+        },
+        "type": "rectangle",
+        "x": 40.57142857142857,
+        "y": 330.2857142857143,
+        "strokeColor": "#596574",
+        "backgroundColor": "#F1F3F5",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 340,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:name",
+        "seed": 367907050,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 70,
+        "y": 320,
+        "text": "Tracking service",
+        "fontSize": 36,
+        "originalText": "Tracking service",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 55,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:responsibility",
+        "seed": 1164428143,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 20,
+        "y": 379,
+        "text": "Retains execution history and\nevidence.",
+        "fontSize": 22,
+        "originalText": "Retains execution history and evidence.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:external"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:external:type",
+        "seed": 1738180121,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "external",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 20,
+        "y": 452,
+        "text": "Software System",
+        "fontSize": 20,
+        "originalText": "Software System",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 197,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [
+          {
+            "id": "lm:edge:publish:arrow",
+            "type": "arrow"
+          }
+        ],
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:shape",
+        "seed": 567538085,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 0,
+        "y": 0,
+        "strokeColor": "#8D99A7",
+        "backgroundColor": "#F1F3F5",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 44,
+        "height": 44,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:icon-body",
+        "seed": 1358249744,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "icon-body"
+          }
+        },
+        "type": "ellipse",
+        "x": 20,
+        "y": 20,
+        "strokeColor": "#596574",
+        "backgroundColor": "transparent",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 13.200000000000001,
+        "height": 13.200000000000001,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:icon-detail",
+        "seed": 118633605,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "icon-detail"
+          }
+        },
+        "type": "ellipse",
+        "x": 35.4,
+        "y": 28.8,
+        "strokeColor": "#596574",
+        "backgroundColor": "#596574",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 26.400000000000002,
+        "height": 13.200000000000001,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:icon-tab",
+        "seed": 95411107,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "icon-tab"
+          }
+        },
+        "type": "line",
+        "x": 28.8,
+        "y": 57.400000000000006,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            2.2,
+            -6.6000000000000005
+          ],
+          [
+            6.6000000000000005,
+            -11
+          ],
+          [
+            13.200000000000001,
+            -13.200000000000001
+          ],
+          [
+            19.8,
+            -11
+          ],
+          [
+            24.200000000000003,
+            -6.6000000000000005
+          ],
+          [
+            26.400000000000002,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "strokeColor": "#596574",
+        "backgroundColor": "#596574",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 332,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:name",
+        "seed": 263618931,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 78,
+        "y": 20,
+        "text": "Publication operator",
+        "fontSize": 36,
+        "originalText": "Publication operator",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 55,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:responsibility",
+        "seed": 98277742,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 20,
+        "y": 79,
+        "text": "Publishes a saved run and starts\nserving.",
+        "fontSize": 22,
+        "originalText": "Publishes a saved run and starts serving.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:operator"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:operator:type",
+        "seed": 1680779256,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "operator",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 20,
+        "y": 152,
+        "text": "Person",
+        "fontSize": 20,
+        "originalText": "Person",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 197,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:store"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:store:shape",
+        "seed": 2114196700,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "store",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 1300,
+        "y": 600,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 28.28571428571429,
+        "height": 25.714285714285715,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:store"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:store:icon-body",
+        "seed": 1192953821,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "store",
+            "role": "icon-body"
+          }
+        },
+        "type": "line",
+        "x": 1323.857142857143,
+        "y": 627.7142857142857,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            19.28571428571429
+          ],
+          [
+            3.8571428571428577,
+            23.142857142857146
+          ],
+          [
+            14.142857142857144,
+            25.714285714285715
+          ],
+          [
+            24.42857142857143,
+            23.142857142857146
+          ],
+          [
+            28.28571428571429,
+            19.28571428571429
+          ],
+          [
+            28.28571428571429,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "strokeColor": "#80631C",
+        "backgroundColor": "#80631C",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 28.28571428571429,
+        "height": 10.285714285714286,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:store"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:store:icon-detail",
+        "seed": 1412991420,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "store",
+            "role": "icon-detail"
+          }
+        },
+        "type": "ellipse",
+        "x": 1323.857142857143,
+        "y": 622.5714285714286,
+        "strokeColor": "#80631C",
+        "backgroundColor": "#FFFFFF",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 340,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:store"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:store:name",
+        "seed": 52309784,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "store",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 1370,
+        "y": 620,
+        "text": "Delivery store",
+        "fontSize": 36,
+        "originalText": "Delivery store",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 55,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:store"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:store:responsibility",
+        "seed": 1240020425,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "store",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 1320,
+        "y": 679,
+        "text": "Persists delivery attempts and\nreceipts.",
+        "fontSize": 22,
+        "originalText": "Persists delivery attempts and receipts.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:store"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:store:type",
+        "seed": 195248043,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "store",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 1320,
+        "y": 752,
+        "text": "Data Store",
+        "fontSize": 20,
+        "originalText": "Data Store",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 197,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:shape",
+        "seed": 902386884,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 1300,
+        "y": 0,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 30.85714285714286,
+        "height": 28.28571428571429,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:icon-body",
+        "seed": 1217709909,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "icon-body"
+          }
+        },
+        "type": "rectangle",
+        "x": 1322.5714285714287,
+        "y": 23.857142857142858,
+        "strokeColor": "#08427B",
+        "backgroundColor": "#08427B",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 7.714285714285715,
+        "height": 15.42857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:icon-detail",
+        "seed": 1372194932,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "icon-detail"
+          }
+        },
+        "type": "rectangle",
+        "x": 1327.7142857142858,
+        "y": 30.285714285714285,
+        "strokeColor": "#08427B",
+        "backgroundColor": "#FFFFFF",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 7.714285714285715,
+        "height": 15.42857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:icon-tab",
+        "seed": 470013100,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "icon-tab"
+          }
+        },
+        "type": "rectangle",
+        "x": 1340.5714285714287,
+        "y": 30.285714285714285,
+        "strokeColor": "#08427B",
+        "backgroundColor": "#FFFFFF",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 340,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:name",
+        "seed": 620537984,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 1370,
+        "y": 20,
+        "text": "Notification system",
+        "fontSize": 36,
+        "originalText": "Notification system",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 55,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:responsibility",
+        "seed": 1452065473,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 1320,
+        "y": 79,
+        "text": "Owns notification delivery\nresponsibilities.",
+        "fontSize": 22,
+        "originalText": "Owns notification delivery responsibilities.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:system"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:system:type",
+        "seed": 868185603,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "system",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 1320,
+        "y": 152,
+        "text": "Software System",
+        "fontSize": 20,
+        "originalText": "Software System",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 190,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [
+          {
+            "id": "lm:edge:persist:arrow",
+            "type": "arrow"
+          },
+          {
+            "id": "lm:edge:publish:arrow",
+            "type": "arrow"
+          }
+        ],
+        "groupIds": [
+          "lm:node-group:app"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:app:shape",
+        "seed": 1955184154,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "app",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 650,
+        "y": 0,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 30.85714285714286,
+        "height": 28.28571428571429,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:app"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:app:icon-body",
+        "seed": 942683891,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "app",
+            "role": "icon-body"
+          }
+        },
+        "type": "rectangle",
+        "x": 672.5714285714286,
+        "y": 23.857142857142858,
+        "strokeColor": "#1168BD",
+        "backgroundColor": "#1168BD",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 20.571428571428573,
+        "height": 12.857142857142858,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:app"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:app:icon-detail",
+        "seed": 723402010,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "app",
+            "role": "icon-detail"
+          }
+        },
+        "type": "rectangle",
+        "x": 677.7142857142857,
+        "y": 34.142857142857146,
+        "strokeColor": "#1168BD",
+        "backgroundColor": "#FFFFFF",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 340,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:app"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:app:name",
+        "seed": 1017974722,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "app",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 720,
+        "y": 20,
+        "text": "Web application",
+        "fontSize": 36,
+        "originalText": "Web application",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 27.5,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:app"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:app:responsibility",
+        "seed": 925527767,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "app",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 670,
+        "y": 79,
+        "text": "Handles requests and publishes runs.",
+        "fontSize": 22,
+        "originalText": "Handles requests and publishes runs.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:app"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:app:type",
+        "seed": 1214358849,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "app",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 670,
+        "y": 124.5,
+        "text": "Container",
+        "fontSize": 20,
+        "originalText": "Container",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 190,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [
+          {
+            "id": "lm:edge:persist:arrow",
+            "type": "arrow"
+          }
+        ],
+        "groupIds": [
+          "lm:node-group:artifact"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:artifact:shape",
+        "seed": 1665058091,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "artifact",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 650,
+        "y": 300,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 25.714285714285715,
+        "height": 30.85714285714286,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:artifact"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:artifact:icon-body",
+        "seed": 1872007734,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "artifact",
+            "role": "icon-body"
+          }
+        },
+        "type": "line",
+        "x": 675.1428571428571,
+        "y": 322.57142857142856,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            16.714285714285715,
+            0
+          ],
+          [
+            25.714285714285715,
+            9
+          ],
+          [
+            25.714285714285715,
+            30.85714285714286
+          ],
+          [
+            0,
+            30.85714285714286
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "strokeColor": "#80631C",
+        "backgroundColor": "#FFFFFF",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 9,
+        "height": 9,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:artifact"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:artifact:icon-detail",
+        "seed": 2043232739,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "artifact",
+            "role": "icon-detail"
+          }
+        },
+        "type": "line",
+        "x": 691.8571428571429,
+        "y": 322.57142857142856,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            9
+          ],
+          [
+            9,
+            9
+          ]
+        ],
+        "strokeColor": "#80631C",
+        "backgroundColor": "#80631C",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 340,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:artifact"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:artifact:name",
+        "seed": 447482989,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "artifact",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 720,
+        "y": 320,
+        "text": "Saved run",
+        "fontSize": 36,
+        "originalText": "Saved run",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 27.5,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:artifact"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:artifact:responsibility",
+        "seed": 584793092,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "artifact",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 670,
+        "y": 379,
+        "text": "Stores a versioned run for publication.",
+        "fontSize": 22,
+        "originalText": "Stores a versioned run for publication.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:artifact"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:artifact:type",
+        "seed": 600409006,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "artifact",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 670,
+        "y": 424.5,
+        "text": "Artifact",
+        "fontSize": 20,
+        "originalText": "Artifact",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 430,
+        "height": 190,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": {
+          "type": 3,
+          "value": 12
+        },
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:shape",
+        "seed": 1204460746,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "shape"
+          },
+          "locusMapPresentation": "e2"
+        },
+        "type": "rectangle",
+        "x": 1300,
+        "y": 300,
+        "strokeColor": "#CBD2D9",
+        "backgroundColor": "#FFFFFF",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.5,
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 30.85714285714286,
+        "height": 33.42857142857143,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:icon-body",
+        "seed": 1173534403,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "icon-body"
+          }
+        },
+        "type": "line",
+        "x": 1338,
+        "y": 321.2857142857143,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            15.42857142857143,
+            8.357142857142858
+          ],
+          [
+            15.42857142857143,
+            25.071428571428573
+          ],
+          [
+            0,
+            33.42857142857143
+          ],
+          [
+            -15.42857142857143,
+            25.071428571428573
+          ],
+          [
+            -15.42857142857143,
+            8.357142857142858
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "strokeColor": "#0F646B",
+        "backgroundColor": "transparent",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 30.85714285714286,
+        "height": 8.357142857142858,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:icon-detail",
+        "seed": 2030570474,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "icon-detail"
+          }
+        },
+        "type": "line",
+        "x": 1322.5714285714287,
+        "y": 329.64285714285717,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            15.42857142857143,
+            8.357142857142858
+          ],
+          [
+            30.85714285714286,
+            0
+          ]
+        ],
+        "strokeColor": "#0F646B",
+        "backgroundColor": "transparent",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 0,
+        "height": 16.714285714285715,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [],
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:icon-tab",
+        "seed": 1143077026,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "icon-tab"
+          }
+        },
+        "type": "line",
+        "x": 1338,
+        "y": 338,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            16.714285714285715
+          ]
+        ],
+        "strokeColor": "#0F646B",
+        "backgroundColor": "transparent",
+        "strokeWidth": 2.5,
+        "startArrowhead": null,
+        "endArrowhead": null,
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100
+      },
+      {
+        "angle": 0,
+        "width": 340,
+        "height": 45,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:name",
+        "seed": 2057192018,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "name"
+          }
+        },
+        "type": "text",
+        "x": 1370,
+        "y": 320,
+        "text": "Delivery component",
+        "fontSize": 36,
+        "originalText": "Delivery component",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 27.5,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:responsibility",
+        "seed": 1940177575,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "responsibility"
+          }
+        },
+        "type": "text",
+        "x": 1320,
+        "y": 379,
+        "text": "Performs one delivery responsibility.",
+        "fontSize": 22,
+        "originalText": "Performs one delivery responsibility.",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#172D45",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 390,
+        "height": 25,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": null,
+        "groupIds": [
+          "lm:node-group:component"
+        ],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:node:component:type",
+        "seed": 1374245041,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "node",
+            "semanticId": "component",
+            "role": "type"
+          }
+        },
+        "type": "text",
+        "x": 1320,
+        "y": 424.5,
+        "text": "Component",
+        "fontSize": 20,
+        "originalText": "Component",
+        "fontFamily": 2,
+        "lineHeight": 1.25,
+        "textAlign": "left",
+        "verticalAlign": "top",
+        "strokeColor": "#53627A",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeWidth": 1,
+        "strokeStyle": "solid",
+        "roughness": 0,
+        "opacity": 100,
+        "containerId": null
+      },
+      {
+        "angle": 0,
+        "width": 0,
+        "height": 110,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [
+          {
+            "id": "lm:edge:persist:label",
+            "type": "text"
+          }
+        ],
+        "groupIds": [],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:edge:persist:arrow",
+        "seed": 1849258656,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "edge",
+            "semanticId": "persist",
+            "role": "arrow"
+          }
+        },
+        "type": "arrow",
+        "x": 865,
+        "y": 190,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            56
+          ],
+          [
+            0,
+            110
+          ]
+        ],
+        "strokeColor": "#2563eb",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.75,
+        "roughness": 0,
+        "opacity": 100,
+        "startArrowhead": null,
+        "endArrowhead": "triangle",
+        "startBinding": {
+          "elementId": "lm:node:app:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "endBinding": {
+          "elementId": "lm:node:artifact:shape",
+          "focus": 0,
+          "gap": 1
+        }
+      },
+      {
+        "id": "lm:edge:persist:label",
+        "seed": 595840931,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "edge",
+            "semanticId": "persist",
+            "role": "label"
+          }
+        },
+        "text": "stores a saved run",
+        "originalText": "stores a saved run",
+        "fontSize": 18,
+        "fontFamily": 2,
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "type": "text",
+        "x": 875,
+        "y": 200,
+        "width": 100,
+        "height": 25,
+        "angle": 0,
+        "isDeleted": false,
+        "containerId": "lm:edge:persist:arrow",
+        "groupIds": [],
+        "frameId": null,
+        "boundElements": null
+      },
+      {
+        "angle": 0,
+        "width": 220,
+        "height": 3.4999999999999716,
+        "version": 1,
+        "versionNonce": 1,
+        "updated": 1,
+        "isDeleted": false,
+        "boundElements": [
+          {
+            "id": "lm:edge:publish:label",
+            "type": "text"
+          }
+        ],
+        "groupIds": [],
+        "frameId": null,
+        "roundness": null,
+        "link": null,
+        "locked": false,
+        "id": "lm:edge:publish:arrow",
+        "seed": 76346763,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "edge",
+            "semanticId": "publish",
+            "role": "arrow"
+          }
+        },
+        "type": "arrow",
+        "x": 430,
+        "y": 95.00000000000001,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            55,
+            0
+          ],
+          [
+            110,
+            0
+          ],
+          [
+            110,
+            3.4999999999999716
+          ],
+          [
+            220,
+            3.4999999999999716
+          ]
+        ],
+        "strokeColor": "#64748b",
+        "backgroundColor": "transparent",
+        "fillStyle": "solid",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.75,
+        "roughness": 0,
+        "opacity": 100,
+        "startArrowhead": null,
+        "endArrowhead": "arrow",
+        "startBinding": {
+          "elementId": "lm:node:operator:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "endBinding": {
+          "elementId": "lm:node:app:shape",
+          "focus": 0,
+          "gap": 1
+        }
+      },
+      {
+        "id": "lm:edge:publish:label",
+        "seed": 804402572,
+        "customData": {
+          "locusMap": {
+            "version": 1,
+            "modelId": "native-person-fixture",
+            "kind": "edge",
+            "semanticId": "publish",
+            "role": "label"
+          }
+        },
+        "text": "publishes a run",
+        "originalText": "publishes a run",
+        "fontSize": 18,
+        "fontFamily": 2,
+        "textAlign": "center",
+        "verticalAlign": "middle",
+        "type": "text",
+        "x": 440,
+        "y": 105.00000000000001,
+        "width": 100,
+        "height": 25,
+        "angle": 0,
+        "isDeleted": false,
+        "containerId": "lm:edge:publish:arrow",
+        "groupIds": [],
+        "frameId": null,
+        "boundElements": null
+      }
+    ],
+    "appState": {
+      "exportEmbedScene": false,
+      "viewBackgroundColor": "#ffffff"
+    },
+    "files": {}
+  }
+}

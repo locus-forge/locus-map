@@ -1,0 +1,34 @@
+.lm-project-sections { display: flex; flex: none; gap: 1px; padding: 1px; border: 1px solid var(--lm-border); border-radius: 8px; }
+.lm-project-sections button { padding: 2px 8px; font: inherit; }
+.lm-view-chain:has(.lm-project-sections) .lm-project-tabs select, .lm-view-chain:has(.lm-project-sections) .lm-project-strip button { min-height: 30px; }
+.lm-document-location .lm-project-sections button, .lm-document-location .lm-project-strip button { background: transparent; border: 0; border-radius: 6px; color: var(--lm-text); cursor: pointer; }
+.lm-project-sections button[aria-pressed="true"], .lm-task-rail [aria-pressed="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); font-weight: 650; }
+.lm-task-source, .lm-task-rail-heading { display: flex; align-items: center; gap: 12px; }
+.lm-task-source { padding: 6px 16px; border-bottom: 1px solid var(--lm-border); font-size: 12px; }
+.lm-task-source code, .lm-task-rail nav span { color: var(--lm-muted); }
+.lm-task-workspace { display: flex; flex: 1; min-height: 0; }
+.lm-task-rail { flex: 0 0 min(270px, 28%); padding: 14px; overflow: auto; background: var(--lm-surface); border-right: 1px solid var(--lm-border); }
+.lm-task-rail h2 { margin: 0; font-size: 17px; }
+.lm-task-rail button { color: var(--lm-text); cursor: pointer; font: inherit; }
+.lm-task-rail-heading { justify-content: space-between; }
+.lm-task-rail-heading button { background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 6px; padding: 4px 9px; }
+.lm-task-rail nav, .lm-task-list { display: grid; gap: 2px; margin-top: 12px; }
+.lm-task-rail nav button, .lm-task-list button { border: 0; border-radius: 6px; background: transparent; padding: 7px 8px; text-align: left; overflow-wrap: anywhere; }
+.lm-task-rail nav button { display: flex; justify-content: space-between; gap: 6px; }
+.lm-task-rail nav button:hover, .lm-task-list button:hover, .lm-task-rail nav button[aria-pressed="true"] { background: var(--lm-accent-soft); }
+.lm-task-list { padding-top: 8px; border-top: 1px solid var(--lm-border); }
+.lm-task-list button { font-size: 13px; }
+.lm-task-list strong { display: block; color: var(--lm-accent); }
+.lm-task-row-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
+.lm-task-status { min-width: 0; max-width: 60%; padding: 1px 6px; border-radius: 4px; color: var(--lm-text); font-size: 11px; text-align: right; }
+.lm-task-main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.lm-task-message { margin: auto; padding: 24px; color: var(--lm-muted); }
+.lm-task-canvas { min-height: 0; flex: 1; }
+.lm-task-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .lm-task-workspace { flex-direction: column; }
+  .lm-task-rail { flex: 0 1 auto; max-height: 27%; border-right: none; border-bottom: 1px solid var(--lm-border); }
+  .lm-task-rail nav { display: flex; flex-wrap: wrap; }
+}
+
+.lm-task-layout-notice { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--lm-border); font-size: 13px; }

@@ -1,0 +1,21 @@
+@startuml intake
+!include <C4/C4_Component>
+!include artifacts/locus-map.puml
+LM_Profile("c4-reference-v1")
+title Batch intake
+LM_Question("Which rows reach storage?")
+Component(receive, "Incoming batch")
+Component(check, "Validate batch")
+Component(store, "Store unique rows")
+LM_Rel("receive-check", receive, check, "submits rows")
+LM_Rel("accept", check, store, "accepts batch")
+LM_Details(check, "A missing date does not reserve the row ID.")
+LM_Details("accept", "Storage receives eligible rows in input order, once per ID.")
+LM_Sources(receive, "validation/run-batch.mjs")
+LM_Sources("receive-check", "validation/run-batch.mjs")
+LM_Sources(store, "validation/run-batch.mjs")
+LM_Sources(check, "validation/accept-batch.mjs")
+LM_Sources("accept", "validation/accept-batch.mjs")
+LM_MainPath("receive check store")
+LAYOUT_TOP_DOWN()
+@enduml

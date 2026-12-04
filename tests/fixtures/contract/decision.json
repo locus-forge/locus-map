@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "request-decision",
+  "title": "Request validation decision",
+  "layout": { "family": "decision", "direction": "TB" },
+  "nodes": [
+    { "id": "valid-request", "label": "Request valid?", "body": "Inspect the request before accepting work.", "kind": "decision", "technical": { "presentation": "explained-v4", "responsibility": "Checks whether required request fields are valid." }, "status": "proposed", "evidence": ["design-snapshot"] },
+    { "id": "accepted", "label": "Accept", "body": "Queue the valid request.", "kind": "action", "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Queues a request that passed validation." }, "status": "proposed", "evidence": ["design-snapshot"] },
+    { "id": "rejected", "label": "Reject", "body": "Return a validation error.", "kind": "action", "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Returns an error for an invalid request." }, "status": "proposed", "evidence": ["design-snapshot"] }
+  ],
+  "edges": [
+    { "id": "accept-valid", "from": "valid-request", "to": "accepted", "label": "accept", "kind": "decision", "condition": "required fields are valid", "status": "proposed", "evidence": ["design-snapshot"] },
+    { "id": "reject-invalid", "from": "valid-request", "to": "rejected", "label": "reject", "kind": "decision", "condition": "one or more required fields are invalid", "status": "proposed", "evidence": ["design-snapshot"] }
+  ],
+  "evidence": {
+    "design-snapshot": {
+      "state": "available",
+      "source": { "type": "document", "path": "design/request-validation.txt", "contentHash": "sha256:3333333333333333333333333333333333333333333333333333333333333333" },
+      "freshness": { "status": "unknown" },
+      "note": "Synthetic snapshot identifier for contract demonstration, not a real document digest."
+    }
+  }
+}

@@ -1,0 +1,980 @@
+[
+  {
+    "id": "semantic-basic",
+    "family": "semantic",
+    "route": "source",
+    "source": "fixtures/semantic-basic.puml",
+    "story": "fixtures/semantic-basic.txt",
+    "expected": {
+      "nodeCount": 5,
+      "edgeCount": 4,
+      "labels": [
+        "Club request",
+        "Club desk",
+        "Membership check",
+        "Issue ticket",
+        "Request declined"
+      ],
+      "conditions": [
+        "active membership",
+        "expired membership"
+      ],
+      "contains": [],
+      "orders": [],
+      "nodeFacts": [
+        {
+          "id": "n0",
+          "kind": "component",
+          "body": "A visitor submits a club request.",
+          "technical": {
+            "presentation": "diagram-card-v1",
+            "type": "Component",
+            "responsibility": "A visitor submits a club request.",
+            "language": "en",
+            "tag": "\u00abcomponent\u00bb",
+            "technology": "Component"
+          }
+        },
+        {
+          "id": "n1",
+          "kind": "component",
+          "body": "The desk receives the request.",
+          "technical": {
+            "presentation": "diagram-card-v1",
+            "type": "Component",
+            "responsibility": "The desk receives the request.",
+            "language": "en",
+            "tag": "\u00abcomponent\u00bb",
+            "technology": "Component"
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "component",
+          "body": "The desk checks membership.",
+          "technical": {
+            "presentation": "diagram-card-v1",
+            "type": "Component",
+            "responsibility": "The desk checks membership.",
+            "language": "en",
+            "tag": "\u00abcomponent\u00bb",
+            "technology": "Component"
+          }
+        },
+        {
+          "id": "n3",
+          "kind": "component",
+          "body": "A member receives a ticket.",
+          "technical": {
+            "presentation": "diagram-card-v1",
+            "type": "Component",
+            "responsibility": "A member receives a ticket.",
+            "language": "en",
+            "tag": "\u00abcomponent\u00bb",
+            "technology": "Component"
+          }
+        },
+        {
+          "id": "n4",
+          "kind": "component",
+          "body": "An expired membership results in refusal.",
+          "technical": {
+            "presentation": "diagram-card-v1",
+            "type": "Component",
+            "responsibility": "An expired membership results in refusal.",
+            "language": "en",
+            "tag": "\u00abcomponent\u00bb",
+            "technology": "Component"
+          }
+        }
+      ],
+      "edgeFacts": [
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n1",
+          "label": "Submit request",
+          "kind": "flow"
+        },
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "label": "Check membership",
+          "kind": "flow"
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "label": "Issue ticket",
+          "kind": "flow",
+          "condition": "active membership"
+        },
+        {
+          "id": "e3",
+          "from": "n2",
+          "to": "n4",
+          "label": "Decline request",
+          "kind": "flow",
+          "condition": "expired membership"
+        }
+      ]
+    }
+  },
+  {
+    "id": "component-basic",
+    "family": "component",
+    "route": "research",
+    "source": "fixtures/component-basic.mjs",
+    "story": "fixtures/component-basic.txt",
+    "declaration": "fixtures/component-basic.json",
+    "expected": {
+      "nodeCount": 6,
+      "edgeCount": 5,
+      "labels": [
+        "Wood workshop",
+        "Cloth workshop",
+        "Cutting bench",
+        "Finishing bench",
+        "Pattern table",
+        "Sewing table"
+      ],
+      "conditions": [],
+      "contains": [
+        [
+          "n0",
+          "n2"
+        ],
+        [
+          "n0",
+          "n3"
+        ],
+        [
+          "n1",
+          "n4"
+        ],
+        [
+          "n1",
+          "n5"
+        ]
+      ],
+      "orders": [],
+      "nodeFacts": [
+        {
+          "id": "n0",
+          "kind": "component",
+          "body": "The wood workshop owns cutting and finishing of wooden frames.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The wood workshop owns cutting and finishing of wooden frames."
+          }
+        },
+        {
+          "id": "n1",
+          "kind": "component",
+          "body": "The cloth workshop owns patterns, sewing and packing of covers.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The cloth workshop owns patterns, sewing and packing of covers."
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "component",
+          "body": "The cutting bench cuts frame parts and keeps its tools nearby.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The cutting bench cuts frame parts and keeps its tools nearby."
+          }
+        },
+        {
+          "id": "n3",
+          "kind": "component",
+          "body": "The finishing bench smooths cut frame parts before sending them for covers.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The finishing bench smooths cut frame parts before sending them for covers."
+          }
+        },
+        {
+          "id": "n4",
+          "kind": "component",
+          "body": "The pattern table measures covers and stores matching thread.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The pattern table measures covers and stores matching thread."
+          }
+        },
+        {
+          "id": "n5",
+          "kind": "component",
+          "body": "The sewing table stitches covers around finished frame parts.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The sewing table stitches covers around finished frame parts."
+          }
+        }
+      ],
+      "edgeFacts": [
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n2",
+          "kind": "contains",
+          "label": "Owns cutting bench"
+        },
+        {
+          "id": "e1",
+          "from": "n0",
+          "to": "n3",
+          "kind": "contains",
+          "label": "Owns finishing bench"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n4",
+          "kind": "contains",
+          "label": "Owns pattern table"
+        },
+        {
+          "id": "e3",
+          "from": "n1",
+          "to": "n5",
+          "kind": "contains",
+          "label": "Owns sewing table"
+        },
+        {
+          "id": "e4",
+          "from": "n3",
+          "to": "n5",
+          "kind": "data",
+          "label": "Send the completed parts and the detailed handwritten handover note to the other workshop"
+        }
+      ]
+    }
+  },
+  {
+    "id": "sequence-basic",
+    "family": "sequence",
+    "route": "research",
+    "source": "fixtures/sequence-basic.mjs",
+    "story": "fixtures/sequence-basic.txt",
+    "declaration": "fixtures/sequence-basic.json",
+    "expected": {
+      "nodeCount": 3,
+      "edgeCount": 4,
+      "labels": [
+        "Visitor",
+        "Desk clerk",
+        "Store keeper"
+      ],
+      "conditions": [
+        "if returned intact"
+      ],
+      "contains": [],
+      "orders": [
+        2,
+        4,
+        1,
+        3
+      ],
+      "nodeFacts": [
+        {
+          "id": "n0",
+          "kind": "component",
+          "body": "The visitor requests equipment and confirms its return.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The visitor requests equipment and confirms its return."
+          }
+        },
+        {
+          "id": "n1",
+          "kind": "component",
+          "body": "The desk clerk records loans and requests stock from the store keeper.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The desk clerk records loans and requests stock from the store keeper."
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "component",
+          "body": "The store keeper reserves equipment and releases it after inspection.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The store keeper reserves equipment and releases it after inspection."
+          }
+        }
+      ],
+      "edgeFacts": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "sequence",
+          "label": "Request reserved equipment",
+          "order": 2
+        },
+        {
+          "id": "e3",
+          "from": "n0",
+          "to": "n1",
+          "kind": "sequence",
+          "label": "Confirm that all borrowed equipment has been returned and the detailed inventory record is complete",
+          "order": 4
+        },
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n1",
+          "kind": "sequence",
+          "label": "Request equipment loan",
+          "order": 1
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n0",
+          "kind": "sequence",
+          "label": "Return equipment receipt",
+          "condition": "if returned intact",
+          "order": 3
+        }
+      ]
+    }
+  },
+  {
+    "id": "decision-basic",
+    "family": "decision",
+    "route": "research",
+    "source": "fixtures/decision-basic.mjs",
+    "story": "fixtures/decision-basic.txt",
+    "declaration": "fixtures/decision-basic.json",
+    "expected": {
+      "nodeCount": 5,
+      "edgeCount": 5,
+      "labels": [
+        "Room request",
+        "Choose room",
+        "Quiet room",
+        "Group room",
+        "Booking recorded"
+      ],
+      "conditions": [
+        "quiet activity",
+        "group activity"
+      ],
+      "contains": [],
+      "orders": [],
+      "nodeFacts": [
+        {
+          "id": "n0",
+          "kind": "component",
+          "body": "The request states whether the planned activity needs quiet or group space.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The request states whether the planned activity needs quiet or group space."
+          }
+        },
+        {
+          "id": "n1",
+          "kind": "component",
+          "body": "The room coordinator selects a room according to the activity.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The room coordinator selects a room according to the activity."
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "component",
+          "body": "The quiet room hosts individual reading without group discussion.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The quiet room hosts individual reading without group discussion."
+          }
+        },
+        {
+          "id": "n3",
+          "kind": "component",
+          "body": "The group room hosts collaborative activities with conversation.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The group room hosts collaborative activities with conversation."
+          }
+        },
+        {
+          "id": "n4",
+          "kind": "component",
+          "body": "The booking register records the selected room and confirms the reservation.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The booking register records the selected room and confirms the reservation."
+          }
+        }
+      ],
+      "edgeFacts": [
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n1",
+          "kind": "flow",
+          "label": "Assess activity needs"
+        },
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "flow",
+          "label": "Select quiet room",
+          "condition": "quiet activity"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "kind": "flow",
+          "label": "Select group room",
+          "condition": "group activity"
+        },
+        {
+          "id": "e3",
+          "from": "n2",
+          "to": "n4",
+          "kind": "flow",
+          "label": "Record quiet room reservation"
+        },
+        {
+          "id": "e4",
+          "from": "n3",
+          "to": "n4",
+          "kind": "flow",
+          "label": "Record group room reservation"
+        }
+      ]
+    }
+  },
+  {
+    "id": "component-large",
+    "family": "component",
+    "route": "research",
+    "source": "fixtures/component-large.mjs",
+    "story": "fixtures/component-large.txt",
+    "declaration": "fixtures/component-large.json",
+    "expected": {
+      "nodeCount": 12,
+      "edgeCount": 11,
+      "labels": [
+        "Wood workshop",
+        "Cloth workshop",
+        "Cutting bench",
+        "Finishing bench",
+        "Pattern table",
+        "Sewing table",
+        "Tool cupboard",
+        "Blade shelf",
+        "Thread shelf",
+        "Packing desk",
+        "Delivery shelf",
+        "Material register"
+      ],
+      "conditions": [],
+      "contains": [
+        [
+          "n0",
+          "n2"
+        ],
+        [
+          "n0",
+          "n3"
+        ],
+        [
+          "n1",
+          "n4"
+        ],
+        [
+          "n1",
+          "n5"
+        ],
+        [
+          "n2",
+          "n6"
+        ],
+        [
+          "n2",
+          "n7"
+        ],
+        [
+          "n4",
+          "n8"
+        ],
+        [
+          "n1",
+          "n9"
+        ],
+        [
+          "n9",
+          "n10"
+        ],
+        [
+          "n0",
+          "n11"
+        ]
+      ],
+      "orders": [],
+      "nodeFacts": [
+        {
+          "id": "n0",
+          "kind": "component",
+          "body": "The wood workshop owns cutting and finishing of wooden frames.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The wood workshop owns cutting and finishing of wooden frames."
+          }
+        },
+        {
+          "id": "n1",
+          "kind": "component",
+          "body": "The cloth workshop owns patterns, sewing and packing of covers.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The cloth workshop owns patterns, sewing and packing of covers."
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "component",
+          "body": "The cutting bench cuts frame parts and keeps its tools nearby.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The cutting bench cuts frame parts and keeps its tools nearby."
+          }
+        },
+        {
+          "id": "n3",
+          "kind": "component",
+          "body": "The finishing bench smooths cut frame parts before sending them for covers.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The finishing bench smooths cut frame parts before sending them for covers."
+          }
+        },
+        {
+          "id": "n4",
+          "kind": "component",
+          "body": "The pattern table measures covers and stores matching thread.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The pattern table measures covers and stores matching thread."
+          }
+        },
+        {
+          "id": "n5",
+          "kind": "component",
+          "body": "The sewing table stitches covers around finished frame parts.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The sewing table stitches covers around finished frame parts."
+          }
+        },
+        {
+          "id": "n6",
+          "kind": "component",
+          "body": "The tool cupboard holds the cutting bench hand tools.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The tool cupboard holds the cutting bench hand tools."
+          }
+        },
+        {
+          "id": "n7",
+          "kind": "component",
+          "body": "The blade shelf stores spare blades for the cutting bench.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The blade shelf stores spare blades for the cutting bench."
+          }
+        },
+        {
+          "id": "n8",
+          "kind": "component",
+          "body": "The thread shelf holds thread selected at the pattern table.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The thread shelf holds thread selected at the pattern table."
+          }
+        },
+        {
+          "id": "n9",
+          "kind": "component",
+          "body": "The packing desk wraps completed covered frames for delivery.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The packing desk wraps completed covered frames for delivery."
+          }
+        },
+        {
+          "id": "n10",
+          "kind": "component",
+          "body": "The delivery shelf holds wrapped orders awaiting collection.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The delivery shelf holds wrapped orders awaiting collection."
+          }
+        },
+        {
+          "id": "n11",
+          "kind": "component",
+          "body": "The material register records wood used for each frame.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The material register records wood used for each frame."
+          }
+        }
+      ],
+      "edgeFacts": [
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n2",
+          "kind": "contains",
+          "label": "Owns cutting bench"
+        },
+        {
+          "id": "e1",
+          "from": "n0",
+          "to": "n3",
+          "kind": "contains",
+          "label": "Owns finishing bench"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n4",
+          "kind": "contains",
+          "label": "Owns pattern table"
+        },
+        {
+          "id": "e3",
+          "from": "n1",
+          "to": "n5",
+          "kind": "contains",
+          "label": "Owns sewing table"
+        },
+        {
+          "id": "e4",
+          "from": "n2",
+          "to": "n6",
+          "kind": "contains",
+          "label": "Keeps hand tools"
+        },
+        {
+          "id": "e5",
+          "from": "n2",
+          "to": "n7",
+          "kind": "contains",
+          "label": "Keeps spare blades"
+        },
+        {
+          "id": "e6",
+          "from": "n4",
+          "to": "n8",
+          "kind": "contains",
+          "label": "Stores matching thread"
+        },
+        {
+          "id": "e7",
+          "from": "n1",
+          "to": "n9",
+          "kind": "contains",
+          "label": "Owns packing desk"
+        },
+        {
+          "id": "e8",
+          "from": "n9",
+          "to": "n10",
+          "kind": "contains",
+          "label": "Holds delivery shelf"
+        },
+        {
+          "id": "e9",
+          "from": "n0",
+          "to": "n11",
+          "kind": "contains",
+          "label": "Maintains material register"
+        },
+        {
+          "id": "e10",
+          "from": "n3",
+          "to": "n5",
+          "kind": "data",
+          "label": "Send the completed parts and the detailed handwritten handover note to the other workshop"
+        }
+      ]
+    }
+  },
+  {
+    "id": "sequence-large",
+    "family": "sequence",
+    "route": "research",
+    "source": "fixtures/sequence-large.mjs",
+    "story": "fixtures/sequence-large.txt",
+    "declaration": "fixtures/sequence-large.json",
+    "expected": {
+      "nodeCount": 6,
+      "edgeCount": 16,
+      "labels": [
+        "Visitor",
+        "Desk clerk",
+        "Store keeper",
+        "Inspector",
+        "Courier",
+        "Return clerk"
+      ],
+      "conditions": [
+        "if returned intact"
+      ],
+      "contains": [],
+      "orders": [
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        1,
+        3,
+        5,
+        7,
+        9,
+        11,
+        13,
+        15
+      ],
+      "nodeFacts": [
+        {
+          "id": "n0",
+          "kind": "component",
+          "body": "The visitor requests equipment and confirms its return.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The visitor requests equipment and confirms its return."
+          }
+        },
+        {
+          "id": "n1",
+          "kind": "component",
+          "body": "The desk clerk records loans and requests stock from the store keeper.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The desk clerk records loans and requests stock from the store keeper."
+          }
+        },
+        {
+          "id": "n2",
+          "kind": "component",
+          "body": "The store keeper reserves equipment and releases it after inspection.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The store keeper reserves equipment and releases it after inspection."
+          }
+        },
+        {
+          "id": "n3",
+          "kind": "component",
+          "body": "The inspector checks equipment condition before and after use.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The inspector checks equipment condition before and after use."
+          }
+        },
+        {
+          "id": "n4",
+          "kind": "component",
+          "body": "The courier carries inspected equipment and return receipts.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The courier carries inspected equipment and return receipts."
+          }
+        },
+        {
+          "id": "n5",
+          "kind": "component",
+          "body": "The return clerk receives equipment and confirms the return to the visitor.",
+          "technical": {
+            "presentation": "explained-v4",
+            "type": "Component",
+            "responsibility": "The return clerk receives equipment and confirms the return to the visitor."
+          }
+        }
+      ],
+      "edgeFacts": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "sequence",
+          "label": "Reserve requested equipment",
+          "order": 2
+        },
+        {
+          "id": "e3",
+          "from": "n3",
+          "to": "n4",
+          "kind": "sequence",
+          "label": "Schedule equipment delivery",
+          "order": 4
+        },
+        {
+          "id": "e5",
+          "from": "n5",
+          "to": "n0",
+          "kind": "sequence",
+          "label": "Hand equipment to visitor",
+          "order": 6
+        },
+        {
+          "id": "e7",
+          "from": "n1",
+          "to": "n2",
+          "kind": "sequence",
+          "label": "Update expected return date",
+          "order": 8
+        },
+        {
+          "id": "e9",
+          "from": "n3",
+          "to": "n4",
+          "kind": "sequence",
+          "label": "Send checklist to courier",
+          "order": 10
+        },
+        {
+          "id": "e11",
+          "from": "n5",
+          "to": "n4",
+          "kind": "sequence",
+          "label": "Send return instructions to visitor",
+          "order": 12
+        },
+        {
+          "id": "e13",
+          "from": "n1",
+          "to": "n2",
+          "kind": "sequence",
+          "label": "Request return inspection",
+          "order": 14
+        },
+        {
+          "id": "e15",
+          "from": "n3",
+          "to": "n4",
+          "kind": "sequence",
+          "label": "Confirm that all borrowed equipment has been returned and the detailed inventory record is complete",
+          "order": 16
+        },
+        {
+          "id": "e0",
+          "from": "n0",
+          "to": "n1",
+          "kind": "sequence",
+          "label": "Request equipment loan",
+          "order": 1
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "kind": "sequence",
+          "label": "Request condition inspection",
+          "condition": "if returned intact",
+          "order": 3
+        },
+        {
+          "id": "e4",
+          "from": "n4",
+          "to": "n5",
+          "kind": "sequence",
+          "label": "Deliver equipment to loan collection desk",
+          "order": 5
+        },
+        {
+          "id": "e6",
+          "from": "n0",
+          "to": "n1",
+          "kind": "sequence",
+          "label": "Notify intended return date",
+          "order": 7
+        },
+        {
+          "id": "e8",
+          "from": "n2",
+          "to": "n3",
+          "kind": "sequence",
+          "label": "Request pre-return condition checklist",
+          "order": 9
+        },
+        {
+          "id": "e10",
+          "from": "n4",
+          "to": "n5",
+          "kind": "sequence",
+          "label": "Deliver checklist to return desk",
+          "order": 11
+        },
+        {
+          "id": "e12",
+          "from": "n0",
+          "to": "n1",
+          "kind": "sequence",
+          "label": "Confirm equipment ready for return",
+          "order": 13
+        },
+        {
+          "id": "e14",
+          "from": "n2",
+          "to": "n3",
+          "kind": "sequence",
+          "label": "Submit returned equipment for inspection",
+          "order": 15
+        }
+      ]
+    }
+  }
+]

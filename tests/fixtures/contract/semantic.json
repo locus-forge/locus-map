@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "authoring-model",
+  "title": "From source research to a model",
+  "layout": { "family": "semantic", "direction": "LR" },
+  "nodes": [
+    { "id": "research", "label": "Research sources", "body": "Collect explicit evidence and record what remains unknown.", "kind": "activity", "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Collects explicit evidence and records unresolved gaps." }, "status": "proposed", "evidence": ["not-implemented"] },
+    { "id": "model", "label": "Author model", "body": "Keep semantic facts separate from presentation geometry.", "kind": "artifact", "technical": { "presentation": "explained-v4", "type": "Artifact", "responsibility": "Keeps reviewed semantic facts separate from presentation." }, "status": "proposed", "evidence": ["not-implemented"] }
+  ],
+  "edges": [
+    { "id": "informs", "from": "research", "to": "model", "label": "informs", "kind": "data", "status": "proposed", "evidence": ["not-implemented"] }
+  ],
+  "evidence": { "not-implemented": { "state": "missing", "reason": "Illustrative proposal, not an implementation claim." } }
+}

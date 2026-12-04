@@ -1,0 +1,25 @@
+@startuml reading-trail
+!include <C4/C4_Component>
+!include locus-map.puml
+title Reading trail
+LM_MainPath("a b c d e f")
+skinparam linetype ortho
+Component(a, "Entry", $descr="Handles one step.")
+Component(b, "Prepare", $descr="Handles one step.")
+Component(c, "Check", $descr="Handles one step.")
+Component(d, "Pack", $descr="Handles one step.")
+Component(e, "Send", $descr="Handles one step.")
+Component(f, "Result", $descr="Handles one step.")
+Rel(a, b, "", $tags="nolabel")
+Rel(b, c, "", $tags="nolabel")
+Rel(c, d, "", $tags="nolabel")
+Rel(d, e, "", $tags="nolabel")
+Rel(e, f, "", $tags="nolabel")
+LM_Cell(a, 0, 0)
+LM_Cell(b, 0, 1)
+LM_Cell(c, 0, 2)
+LM_Cell(d, 1, 2)
+LM_Cell(e, 2, 2)
+LM_Cell(f, 2, 3)
+LM_GridGap(40, 40)
+@enduml

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "component-example",
+  "title": "Component layout example",
+  "layout": {
+    "family": "component",
+    "direction": "LR"
+  },
+  "nodes": [
+    {
+      "id": "system",
+      "label": "Message service",
+      "body": "Message service in this illustrative diagram.",
+      "kind": "system",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Software System",
+        "responsibility": "Message service in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "api",
+      "label": "Intake API",
+      "body": "Intake API in this illustrative diagram.",
+      "kind": "service",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Intake API in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "worker",
+      "label": "Delivery worker",
+      "body": "Delivery worker in this illustrative diagram.",
+      "kind": "worker",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Delivery worker in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "owns-api",
+      "from": "system",
+      "to": "api",
+      "label": "contains",
+      "kind": "contains",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "owns-worker",
+      "from": "system",
+      "to": "worker",
+      "label": "contains",
+      "kind": "contains",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "queue",
+      "from": "api",
+      "to": "worker",
+      "label": "queues work",
+      "kind": "data",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    }
+  ],
+  "evidence": {
+    "proposal": {
+      "state": "missing",
+      "reason": "Illustrative fixture; no implementation evidence is claimed."
+    }
+  },
+  "assets": {}
+}

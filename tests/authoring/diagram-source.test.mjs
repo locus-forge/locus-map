@@ -1,0 +1,196 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { compileDiagramSource, parseDiagramSourceText, REGISTERED_SOURCE_PRESENTATION_PROFILES, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { validateModel } from '../../src/contract/index.js';
+import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
+import { layoutEngines } from '../setup.mjs';
+import { toDrawing } from '@locus-forge/locus-draw/source';
+import { projectedModel } from '../../src/chain/projection.js';
+
+const fixture = JSON.parse(await readFile(new URL('../fixtures/authoring/diagram-source-a.map.json', import.meta.url), 'utf8'));
+const has = code => error => error.diagnostics?.some(row => row.code === code);
+
+test('public slice-b wiring compiles one packet-free semantic view through its registered profile', () => {
+  const source = validateDiagramSource(fixture);
+  const { model, chain } = compileDiagramSource(source);
+  assert.deepEqual([model.schemaVersion, chain.schemaVersion, model.id, chain.rootViewId], [2, 3, fixture.id, fixture.id]);
+  assert.equal(model.nodes.length, 3);
+  assert.equal(model.edges.length, 0);
+  assert.equal(chain.links.length, 0);
+  assert.equal(model.description, fixture.question);
+  assert(model.nodes.every(node => node.evidence.length === 0));
+  assert.equal(model.presentationProfile, 'c4-reference-v1');
+  assert.equal(model.layout.presentation.version, 1);
+});
+
+test('versioned source profiles are registered in the public compiler', () => {
+  assert.deepEqual(REGISTERED_SOURCE_PRESENTATION_PROFILES, {
+    'c4-reference-v1': 'c4-reference-v1',
+    'editorial-v1': 'editorial-v1',
+    'editorial-v2': 'editorial-v2',
+    'editorial-v3': 'editorial-v3',
+    'editorial-v4': 'editorial-v4',
+    'c4-modern-v2': 'c4-modern-v2',
+    'c4-modern-v1': 'c4-modern-v1',
+    'task-card-v1': 'task-card-v1',
+  });
+});
+
+test('the presentation owner exposes bounded text slots to the browser measurement consumer', () => {
+  const explicit = structuredClone(fixture);
+  explicit.layout = { mode: 'explicit', positions: Object.fromEntries(explicit.nodes.map((node, index) => [node.id, { x: index * 400, y: 0 }])) };
+  const { model } = compileDiagramSource(validateDiagramSource(explicit));
+  let slots;
+  createSceneSkeleton(model, layoutEngines, { onTextSlots: value => { slots = value; } });
+  assert.ok(slots.length >= model.nodes.length * 2);
+  assert(slots.every(slot => slot.width > 0 && slot.height > 0 && slot.maxLines >= 1));
+});
+
+test('source parsing normalizes LF and rejects duplicate keys, markup, controls, invisible fillers and unknown fields', () => {
+  const crlf = JSON.stringify({ ...fixture, title: 'First\r\nSecond' });
+  assert.equal(parseDiagramSourceText(crlf).title, 'First\nSecond');
+  assert.throws(() => parseDiagramSourceText('{"schemaVersion":1,"schemaVersion":1}'), has('DUPLICATE_KEY'));
+  for (const [value, code] of [['<b>hidden</b>', 'INVALID_TEXT'], ['bad\u0000text', 'INVALID_TEXT'], ['\u2063', 'INVISIBLE_TEXT'], ['[label](https://example.test)', 'INVALID_TEXT']]) {
+    const source = structuredClone(fixture); source.nodes[0].label = value;
+    assert.throws(() => validateDiagramSource(source), has(code), JSON.stringify(value));
+  }
+  const extra = structuredClone(fixture); extra.nodes[0].colour = 'red';
+  assert.throws(() => validateDiagramSource(extra), has('UNKNOWN_FIELD'));
+});
+
+test('tracked C4 and editorial fixtures compile exact graph counts with explicit transcription positions', async () => {
+  const root = new URL('../fixtures/authoring/', import.meta.url);
+  const c4 = JSON.parse(await readFile(new URL('diagram-source-c4.map.json', root), 'utf8'));
+  const editorial = JSON.parse(await readFile(new URL('diagram-source-editorial.map.json', root), 'utf8'));
+  for (const source of [c4, editorial]) {
+    const admitted = validateDiagramSource(source);
+    const { model, chain } = compileDiagramSource(admitted);
+    assert.equal(model.nodes.length, source.profile === 'c4-reference-v1' ? 12 : 9);
+    assert.equal(model.edges.length, source.profile === 'c4-reference-v1' ? 14 : 11);
+    assert.deepEqual(model.layout.positions, source.layout.positions);
+    assert.equal(chain.views[0].edgeIds.length, model.edges.length);
+    assert.equal(Object.hasOwn(source, 'areas'), false);
+    assert.equal(Object.hasOwn(source, 'page'), false);
+  }
+});
+
+test('references, route ports, explicit coverage, accent ownership and area cycles fail closed', () => {
+  const brokenReference = structuredClone(fixture);
+  brokenReference.relations = [{ id: 'r', from: 'entry', to: 'missing' }];
+  assert.throws(() => validateDiagramSource(brokenReference), has('BROKEN_REFERENCE'));
+
+  const route = structuredClone(fixture);
+  route.relations = [{ id: 'r', from: 'entry', to: 'model', route: { waypoints: [{ x: 1, y: 2 }] } }];
+  assert.throws(() => validateDiagramSource(route), has('PORT_CONFLICT'));
+
+  const explicit = structuredClone(fixture);
+  explicit.layout = { mode: 'explicit', positions: { entry: { x: 0, y: 0 } } };
+  assert.throws(() => validateDiagramSource(explicit), has('LAYOUT_COVERAGE'));
+
+  for (const profile of ['editorial-v1', 'editorial-v2']) {
+    const editorial = structuredClone(fixture);
+    editorial.profile = profile; editorial.accent = 'entry'; editorial.nodes[0].external = true;
+    assert.throws(() => validateDiagramSource(editorial), has('ACCENT_EXTERNAL'));
+  }
+
+  const cycle = structuredClone(fixture);
+  cycle.areas = [
+    { id: 'a', title: 'A', nodes: ['entry'], parent: 'b' },
+    { id: 'b', title: 'B', nodes: ['model'], parent: 'a' },
+  ];
+  assert.throws(() => validateDiagramSource(cycle), has('AREA_CYCLE'));
+
+  const legend = structuredClone(fixture);
+  legend.page = { legend: { mode: 'declared', items: [{ id: 'ghost', label: 'Ghost', sample: { node: 'missing' } }] } };
+  assert.throws(() => validateDiagramSource(legend), has('BROKEN_REFERENCE'));
+
+  const conflictingHints = structuredClone(fixture);
+  conflictingHints.layout.hints = [{ row: ['entry', 'model'] }, { column: ['entry', 'model'] }];
+  assert.throws(() => validateDiagramSource(conflictingHints), has('LAYOUT_MODE_CONFLICT'));
+
+  const cyclicHints = structuredClone(fixture);
+  cyclicHints.layout.hints = [{ node: 'entry', rightOf: 'model' }, { node: 'model', rightOf: 'entry' }];
+  assert.throws(() => validateDiagramSource(cyclicHints), has('LAYOUT_MODE_CONFLICT'));
+
+  for (const mode of ['toString', 'valueOf', 'hasOwnProperty']) {
+    const inheritedMode = structuredClone(fixture); inheritedMode.layout = { mode };
+    assert.throws(() => validateDiagramSource(inheritedMode), error => error.diagnostics?.some(row => row.code === 'INVALID_VALUE' && row.path === '/layout/mode'), mode);
+  }
+
+  const directed = structuredClone(fixture); directed.layout.direction = 'LR';
+  assert.equal(compileDiagramSource(validateDiagramSource(directed)).model.layout.direction, 'LR');
+
+  const relation = structuredClone(fixture);
+  relation.relations = [{ id: 'entry-model', from: 'entry', to: 'model', label: 'hands off' }];
+  assert.equal(compileDiagramSource(validateDiagramSource(relation)).model.edges.length, 1);
+});
+
+test('details and cited sources preserve authored repetition and reject unsafe paths', async () => {
+  const source = JSON.parse(await readFile(new URL('../fixtures/authoring/diagram-source-details.map.json', import.meta.url), 'utf8'));
+  const { model } = compileDiagramSource(validateDiagramSource(source));
+  assert.notEqual(model.nodes[0].body, model.nodes[0].technical.responsibility);
+  assert.equal(model.nodes[0].sources[0], 'src/gateway.js:18-64');
+  assert.match(model.edges[0].body, /WorkRequest/);
+  assert.equal(model.edges[0].sources[0], 'src/gateway.js:52-58');
+
+  const repeated = structuredClone(source); repeated.nodes[0].details = repeated.nodes[0].body;
+  assert.equal(compileDiagramSource(validateDiagramSource(repeated)).model.nodes[0].body, repeated.nodes[0].body);
+  const unsafe = structuredClone(source); unsafe.relations[0].sources = ['../secret.js:1'];
+  assert.throws(() => validateDiagramSource(unsafe), has('UNSAFE_PATH'));
+
+  for (const citation of ['\u200b', 'src/\u2063gateway.js:1']) {
+    const hiddenSource = structuredClone(source); hiddenSource.nodes[0].sources = [citation];
+    assert.throws(() => validateDiagramSource(hiddenSource), has('INVISIBLE_TEXT'));
+    const hiddenModel = structuredClone(model); hiddenModel.nodes[0].sources = [citation];
+    assert.equal(validateModel(hiddenModel).diagnostics.some(row => row.code === 'INVISIBLE_TEXT'), true);
+  }
+});
+
+
+test('Map adds only document fields around the Draw page and restores semantic headings in its projection', () => {
+  for (const page of [
+    undefined,
+    { legend: false },
+    { eyebrow: 'Dispatch', footer: 'Prepared view', notes: [{ id: 'context', text: 'Read the entry first.', below: 'entry' }], legend: { mode: 'auto', title: 'Reading key', position: 'bottom-right' } },
+    { notes: [{ id: 'context', text: 'Read the entry first.', below: 'entry' }], legend: { mode: 'declared', title: 'Reading key', items: [{ id: 'entry-key', label: 'Entry', sample: { node: 'entry' } }] } },
+  ]) {
+    const input = structuredClone(fixture);
+    if (page !== undefined) input.page = page;
+    const source = validateDiagramSource(input), before = structuredClone(source);
+    const drawing = toDrawing(source), { model, chain } = compileDiagramSource(source);
+    const view = chain.views[0];
+    const { version, ...projectedPage } = projectedModel(model, view).page;
+    assert.equal(version, 1);
+    assert.deepEqual(projectedPage, drawing.page);
+    assert.equal(Object.hasOwn(view.page, 'title'), false);
+    assert.equal(Object.hasOwn(view.page, 'question'), false);
+    assert.deepEqual(source, before);
+  }
+});
+
+for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v4', 'c4-modern-v2']) {
+  test(`role-card decisions and per-view appearance use the selected node IDs in ${profile}`, () => {
+    const source = structuredClone(fixture);
+    source.profile = profile;
+    Object.assign(source.nodes[0], { kind: 'decision', shape: 'hexagon', badge: 'Review' });
+    const { model } = compileDiagramSource(validateDiagramSource(source));
+    assert.equal(model.nodes[0].kind, 'decision');
+    assert(!Object.hasOwn(model.nodes[0].technical, 'type'));
+    for (const change of [
+      copy => { copy.nodes[0].technical.external = true; },
+      copy => { copy.nodes[0].technical.type = 'Component'; },
+      copy => { delete copy.nodes[0].technical; },
+      copy => { copy.presentationProfile = 'editorial-v2'; },
+      copy => { copy.layout.presentation.nodeAppearance.missing = { badge: 'X' }; },
+      copy => { copy.layout.presentation.nodeAppearance.entry = {}; },
+      copy => { copy.layout.presentation.nodeAppearance.entry = { iconId: 'unknown-icon' }; },
+      copy => { copy.layout.presentation.nodeAppearance.entry = { badge: 'Two\nlines' }; },
+      copy => { copy.layout.presentation.nodeAppearance.entry = { shape: 'document' }; },
+    ]) {
+      const candidate = structuredClone(model);
+      change(candidate);
+      assert.equal(validateModel(candidate).valid, false);
+    }
+  });
+}

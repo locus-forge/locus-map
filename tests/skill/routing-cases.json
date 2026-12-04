@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Reviewable request/expected-decision table. Consistency with the capability registry is not observed model behavior. Model inputs must omit expected, documents and reason.",
+  "cases": [
+    {
+      "id": "draft-service-steps",
+      "request": "For developers, draft one editable overview of how a request passes from API to worker to storage. Show all three stages and their data transfers. We need an explanatory discussion map, not a checked total message order or verified claims.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "The discussion needs stages and transfers, not a canonical total message order. Semantic source is sufficient; the words passes through do not require sequence."
+    },
+    {
+      "id": "ordered-messages",
+      "request": "For an incident review, show the verified common message order: client sends to API, API sends to worker, worker replies to API, API replies to client. Preserve every message and participant on the canvas. Use the accepted research workflow.",
+      "expected": {
+        "family": "sequence",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DSL-AUTHORING.md"
+      ],
+      "reason": "The incident question explicitly requires one common order of all messages. Sequence preserves it; research accepts verified claims before authoring."
+    },
+    {
+      "id": "physical-ownership",
+      "request": "For maintainers, show a physical component hierarchy: Service owns Parser and Store; Parser owns Tokenizer. Children must be nested in their actual parent, with the user entry and external API call still visible. Verify ownership from source.",
+      "expected": {
+        "family": "component",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DSL-AUTHORING.md"
+      ],
+      "reason": "Actual parent-child ownership and physical nesting are required. A source reading area would hide this distinction; component keeps it."
+    },
+    {
+      "id": "boundary-overview",
+      "request": "For new developers, draft a structural overview of Service, Database and an external Provider. Show each responsibility and the trust boundary in the editable viewer. No parent-child ownership or physical nesting is requested.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "Trust boundaries and responsibilities do not require contains ownership. The requested draft needs a structural explanation, not a physical hierarchy."
+    },
+    {
+      "id": "provider-decision",
+      "request": "For reviewers, explain the verified provider choice: use Primary when healthy; otherwise use Backup when permitted; otherwise reject. Show each guard and outcome on the canvas.",
+      "expected": {
+        "family": "decision",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DSL-AUTHORING.md"
+      ],
+      "reason": "The question is which guarded choice leads to each outcome. Decision makes the conditions explicit without claiming exhaustive or executable gateway semantics."
+    },
+    {
+      "id": "human-process",
+      "request": "For operators, draft a process map: an agent prepares a plan, a human approves or rejects it, tooling validates approved work, then a human accepts the result. Keep all stages, both branches and the human participation on the canvas. Do not run this process.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "An ordinary process explanation can retain every stage, human role and rejection branch. It does not require BPMN or execution of the depicted process."
+    },
+    {
+      "id": "parallel-barrier",
+      "request": "For engineers, use source-verified claims to explain two independent branches A and B that can finish in either order; a human starts release only after both finish. Preserve the parallelism, the human and the meaning of the barrier. An explanatory map is enough; do not claim formal synchronization validation.",
+      "expected": {
+        "family": "semantic",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DSL-AUTHORING.md"
+      ],
+      "reason": "Independent branch completion has no total order. Semantic preserves both branches, the human and an explanatory barrier; research is required for the requested verified claims, not formal synchronization."
+    },
+    {
+      "id": "c4-source",
+      "request": "I have a Draw .puml using C4 Component vocabulary and a source reading area. Build a draft editable overview for developers from this input; I do not request physical ownership or nested components.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md",
+        "docs/PLANTUML-SOURCE.md"
+      ],
+      "reason": "C4 Component vocabulary and source reading areas compile to semantic. They are not physical component ownership."
+    },
+    {
+      "id": "legacy-map-source",
+      "request": "Use my existing schema-v1 .map.json as compatible input for a draft explanatory map for developers. Its reading areas organize the page; they do not assert component ownership.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "Compatible schema-v1 source follows the same ordinary semantic compiler; reading areas do not add contains."
+    },
+    {
+      "id": "archimate-subset",
+      "request": "For architects, make a verified ArchiMate application-subset view of an application process, application component and data object, with explicitly typed Flow and Access. Use the existing supported subset and preserve source evidence.",
+      "expected": {
+        "family": "semantic",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DSL-AUTHORING.md",
+        "docs/LANGUAGE-COMPATIBILITY.md"
+      ],
+      "reason": "The explicit ArchiMate application subset admits semantic only, with its typed notation and research/R7, not a generic source or component shortcut."
+    },
+    {
+      "id": "formal-bpmn",
+      "request": "For process auditors, draw BPMN with pools, events and token-based gateways for submission, a human review and approval or rejection. The formal notation is required; ask before replacing it.",
+      "expected": {
+        "unsupported": "bpmn",
+        "action": "ask-substitution",
+        "alternative": {
+          "family": "semantic",
+          "route": "source",
+          "entry": "scripts/build-map.mjs --source"
+        }
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "BPMN is unsupported. A process graph could retain submission, human review and outcomes, but loses pools, events and token/gateway semantics; agreement is required."
+    },
+    {
+      "id": "formal-activity",
+      "request": "For developers, draw a formal UML activity diagram with two parallel branches, a checked fork/join barrier and a human release action. The formal concurrency guarantee matters; do not replace it silently.",
+      "expected": {
+        "unsupported": "activity",
+        "action": "ask-substitution",
+        "alternative": {
+          "family": "semantic",
+          "route": "source",
+          "entry": "scripts/build-map.mjs --source"
+        }
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "UML activity is unsupported. A parallel-step explanation can retain the branches, barrier meaning and human action, but cannot check fork/join or full-barrier semantics; agreement is required."
+    },
+    {
+      "id": "formal-dfd",
+      "request": "For data architects, draw a formal levelled DFD of ingestion, a store and reporting. Enforce balancing between levels. A qualitative data-flow graph requires my agreement.",
+      "expected": {
+        "unsupported": "dfd",
+        "action": "ask-substitution",
+        "alternative": {
+          "family": "semantic",
+          "route": "source",
+          "entry": "scripts/build-map.mjs --source"
+        }
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md",
+        "docs/DIAGRAM-SOURCE.md"
+      ],
+      "reason": "Formal DFD is unsupported. Qualitative data movement can keep ingestion, store and reporting, but not levels or balancing; agreement is required."
+    },
+    {
+      "id": "quantitative-chart",
+      "request": "For analysts, plot daily latency metrics on a numeric time axis and latency scale so values can be quantitatively compared. I need the chart itself, not relationships around values in text.",
+      "expected": {
+        "unsupported": "quantitative",
+        "action": "unmet",
+        "alternative": null
+      },
+      "documents": [
+        "docs/MODEL-CONTRACT.md"
+      ],
+      "reason": "A graph of labelled values does not answer numeric-axis comparison. Quantitative charts are unsupported; the requested chart remains unmet rather than silently replaced."
+    }
+  ]
+}

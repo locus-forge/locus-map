@@ -1,0 +1,12 @@
+Invented component-basic; deterministic acceptance source.
+n0: Wood workshop. The wood workshop owns cutting and finishing of wooden frames.
+n1: Cloth workshop. The cloth workshop owns patterns, sewing and packing of covers.
+n2: Cutting bench. The cutting bench cuts frame parts and keeps its tools nearby.
+n3: Finishing bench. The finishing bench smooths cut frame parts before sending them for covers.
+n4: Pattern table. The pattern table measures covers and stores matching thread.
+n5: Sewing table. The sewing table stitches covers around finished frame parts.
+e0: n0 -> n2: Owns cutting bench
+e1: n0 -> n3: Owns finishing bench
+e2: n1 -> n4: Owns pattern table
+e3: n1 -> n5: Owns sewing table
+e4: n3 -> n5: Send the completed parts and the detailed handwritten handover note to the other workshop

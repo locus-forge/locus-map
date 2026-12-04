@@ -1,0 +1,20 @@
+/* Application shell from the selected Claude Design export. Native cards have
+   their own versioned template; these tokens never change saved geometry. */
+:root {
+  --lm-ground: #f2f2f3;
+  --lm-surface: #fff;
+  --lm-text: #1d1f20;
+  --lm-muted: #5d5d60;
+  --lm-border: #d4d4d7;
+  --lm-accent: #416180;
+  --lm-accent-soft: #eef6ff;
+  --lm-radius: 10px;
+  --lm-shadow: 0 12px 32px rgb(43 43 45 / 14%);
+  --lm-font: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.lm-app { min-height: 0; }
+.lm-chain-host, .lm-viewer { font: 14px/1.45 var(--lm-font); color: var(--lm-text); }
+.lm-chain-host button, .lm-viewer button, .lm-shell-controls button { font-family: inherit; }
+.lm-chain-host button:focus-visible, .lm-viewer button:focus-visible, .lm-viewer summary:focus-visible {
+  outline: 2px solid var(--lm-accent); outline-offset: 3px;
+}

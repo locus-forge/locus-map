@@ -1,0 +1,153 @@
+{
+  "id": "component-basic",
+  "family": "component",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Wood workshop",
+      "body": "The wood workshop owns cutting and finishing of wooden frames.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The wood workshop owns cutting and finishing of wooden frames."
+      }
+    },
+    {
+      "id": "n1",
+      "label": "Cloth workshop",
+      "body": "The cloth workshop owns patterns, sewing and packing of covers.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The cloth workshop owns patterns, sewing and packing of covers."
+      }
+    },
+    {
+      "id": "n2",
+      "label": "Cutting bench",
+      "body": "The cutting bench cuts frame parts and keeps its tools nearby.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The cutting bench cuts frame parts and keeps its tools nearby."
+      }
+    },
+    {
+      "id": "n3",
+      "label": "Finishing bench",
+      "body": "The finishing bench smooths cut frame parts before sending them for covers.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The finishing bench smooths cut frame parts before sending them for covers."
+      }
+    },
+    {
+      "id": "n4",
+      "label": "Pattern table",
+      "body": "The pattern table measures covers and stores matching thread.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The pattern table measures covers and stores matching thread."
+      }
+    },
+    {
+      "id": "n5",
+      "label": "Sewing table",
+      "body": "The sewing table stitches covers around finished frame parts.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The sewing table stitches covers around finished frame parts."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "to": "n2",
+      "action": "Owns cutting bench",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0"
+    },
+    {
+      "id": "e1",
+      "to": "n3",
+      "action": "Owns finishing bench",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0"
+    },
+    {
+      "id": "e2",
+      "to": "n4",
+      "action": "Owns pattern table",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1"
+    },
+    {
+      "id": "e3",
+      "to": "n5",
+      "action": "Owns sewing table",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1"
+    },
+    {
+      "id": "e4",
+      "to": "n5",
+      "action": "Send the completed parts and the detailed handwritten handover note to the other workshop",
+      "kind": "data",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n3"
+    }
+  ]
+}

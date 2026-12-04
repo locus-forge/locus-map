@@ -1,0 +1,50 @@
+import path from 'node:path';
+import { isPortablePath } from '../../src/contract/safety.js';
+
+const fileKeys = ['source', 'author', 'research', 'source-bindings', 'citation-bindings', 'details-files', 'previous-document'];
+const switches = ['single-diagram', 'multi-screen'];
+const scalarKeys = ['style', 'handwritten-card-fill', 'timeout-ms'];
+const keys = new Set([...fileKeys, ...switches, ...scalarKeys]);
+
+// Reconstruct a printable invocation only from the supported public CLI options.
+export function recordedInvocation(values, repository, inputs, documentPath) {
+  const recipe = {};
+  for (const key of fileKeys) {
+    if (values[key] === undefined) continue;
+    const file = path.resolve(values[key]);
+    if (key === 'previous-document' && file === documentPath) { recipe[key] = true; continue; }
+    const relative = path.relative(repository, file).split(path.sep).join('/');
+    if (!inputs.includes(relative)) throw new Error('Declare all explicit build inputs in the mapSources entry.');
+    recipe[key] = relative;
+  }
+  for (const key of switches) if (values[key]) recipe[key] = true;
+  for (const key of scalarKeys) if (values[key] !== undefined) recipe[key] = String(values[key]);
+  // Per-run executable overrides are intentionally absent from local records.
+  return values.chromium === undefined ? recipe : null;
+}
+
+const shellArg = value => /^[a-zA-Z0-9_./:=-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
+
+export function rebuildCommand({ recipe, inputs, document }, repository, documentPath, out, registryFile, workingDirectory) {
+  if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe) || Object.keys(recipe).some(key => !keys.has(key))
+    || Boolean(recipe.source) === Boolean(recipe.author) || (recipe.author && !(recipe.research && recipe['source-bindings']))) return null;
+  const args = [];
+  for (const [key, value] of Object.entries(recipe)) {
+    if (switches.includes(key)) {
+      if (value !== true) return null;
+      args.push('--' + key);
+      continue;
+    }
+    let argument = value;
+    if (fileKeys.includes(key)) {
+      if (key === 'previous-document' && value === true) argument = documentPath;
+      else {
+        if (!isPortablePath(value) || !inputs.includes(value)) return null;
+        argument = path.relative(workingDirectory, path.join(repository, value));
+      }
+    } else if (typeof value !== 'string' || !/^[a-zA-Z0-9-]{1,32}$/.test(value)) return null;
+    args.push('--' + key + '=' + argument);
+  }
+  args.push('--out-dir=' + out, '--record-for=' + document);
+  return 'cd ' + shellArg(workingDirectory) + ' && LOCUS_MAP_PROJECTS_FILE=' + shellArg(registryFile) + ' locus-map build ' + args.map(shellArg).join(' ');
+}

@@ -1,0 +1,247 @@
+import { isDeepStrictEqual } from 'node:util';
+import { readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseAndValidate } from '../contract/index.js';
+import { readDetailsFiles } from './readDetailsFiles.mjs';
+import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
+import { projectedModel } from '../chain/projection.js';
+import { compareBuiltScenes } from '../../scripts/traceability/built-scene.mjs';
+import { MapAuthoringError } from './mapAuthoring.js';
+import { compileDiagramSource, parseDiagramSourceText } from './diagramSource.js';
+import { parsePlantumlSource } from './plantumlSource.js';
+import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
+import { diagramCheckReport, evaluateDiagramChecks } from './diagramChecks.js';
+import { checkCitationRanges } from './citationChecks.mjs';
+import { legendStyleDiagnostics } from '../adapter/page.js';
+import { runBrowserBuild, runBrowserRestore } from './browserBuild.mjs';
+import { browserEvidence } from './browserExecutable.mjs';
+import {
+  admitBuiltDelivery, admitRestoredDelivery, createOutputStage, prepareOutput, publishOutput,
+} from './buildDelivery.mjs';
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const json = value => `${JSON.stringify(value, null, 2)}\n`;
+const withoutProtectedGeometry = chain => {
+  const copy = structuredClone(chain);
+  for (const view of copy.views ?? []) if (view.page) delete view.page.geometry;
+  return copy;
+};
+
+function diagnosticsOf(error) {
+  if (Array.isArray(error?.diagnostics) && error.diagnostics.length) return error.diagnostics.map(row => ({
+    code: String(row.code ?? error.code ?? 'BUILD_FAILED'),
+    path: String(row.path ?? '/'),
+    message: String(row.message ?? error.message),
+    ...(row.severity === undefined ? {} : { severity: row.severity }),
+    ...(row.ids === undefined ? {} : { ids: row.ids }),
+    ...(row.sourcePath === undefined ? {} : { sourcePath: row.sourcePath, line: row.line, column: row.column }),
+  }));
+  return [{ code: String(error?.code ?? 'BUILD_FAILED'), path: '/', message: String(error?.message ?? 'Build failed.') }];
+}
+
+const diagnosticCheck = diagnostic => ({
+  ...diagnostic, severity: diagnostic.severity ?? 'error', passed: false,
+  ids: diagnostic.ids ?? [diagnostic.path], value: diagnostic.ids?.length ?? 1, limit: 0,
+});
+
+const failedCheck = diagnostics => ({
+  code: 'BUILD_FAILURE', severity: 'error', passed: false,
+  ids: diagnostics.map(row => row.code), value: diagnostics.length, limit: 0,
+});
+
+/** Packet-free diagram build. Claim state remains unverified regardless of render success. */
+/** A failing MAIN_PATH_MISSING row is also reported as a build warning, on success and on failure. */
+const mainPathMissing = checks => checks.some(row => row.code === 'MAIN_PATH_MISSING' && !row.passed) ? [{
+  code: 'MAIN_PATH_MISSING', severity: 'warning', path: '/mainPath',
+  message: 'No LM_MainPath is declared: automatic layout has no reading path to place and the main-path checks did not run. '
+    + 'Declare LM_MainPath("entry ... result"), or record "Main path and roles: none — <reason>" in handoff.md for a view without one flow.',
+}] : [];
+
+// A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+  browserBuilder = runBrowserBuild,
+  browserRestorer = runBrowserRestore,
+  browserResolver = browserBuilder.resolveExecutable,
+  profileResolver,
+  validateView,
+  publishVerified = publishOutput,
+  onDiagnostic = () => {},
+} = {}) {
+  const sourceFile = resolve(sourcePath);
+  const sourceText = emittedSource ?? await readFile(sourceFile, 'utf8').catch(error => {
+    throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
+  });
+  const imported = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.puml' ? parsePlantumlSource(sourceText, { sourcePath: sourceFile }) : null;
+  const source = imported?.source ?? parseDiagramSourceText(sourceText);
+  const emitSource = Boolean(imported) || emittedSource !== undefined;
+  const sourceDiagnostics = imported?.diagnostics ?? [];
+  for (const diagnostic of sourceDiagnostics) onDiagnostic(diagnostic);
+  let compiled;
+  try { compiled = compileDiagramSource(source, { profileResolver }); }
+  catch (error) {
+    if (imported && error.diagnostics) throw new MapAuthoringError(locatePlantumlDiagnostics(error.diagnostics, imported.locations, sourceFile));
+    throw error;
+  }
+  let { model, chain } = compiled;
+  const materials = detailsFilesPath === undefined ? undefined : await readDetailsFiles(detailsFilesPath, model);
+  const withReadingFiles = candidate => materials ? parseAndValidate({
+    ...candidate, assets: { ...candidate.assets, ...materials.metadata }, reading: materials.reading,
+  }) : candidate;
+  const viewId = chain.rootViewId;
+  const viewModel = projectedModel(withReadingFiles(model), chain.views.find(view => view.id === viewId));
+  validateView?.(viewModel);
+  const out = await prepareOutput(outputDir, materials ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
+  const citationChecks = await checkCitationRanges([...source.nodes, ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);
+  const stage = await createOutputStage(out);
+
+  const pngName = `${source.id}.png`, bundleName = `${source.id}.locus-map.json`;
+  let selectedBrowser, browser, imageBuffer, published = false, publishing = false, checkRows = [];
+
+  const publishFailure = async (error, existingChecks = []) => {
+    if (published) return;
+    await rm(resolve(stage, bundleName), { force: true });
+    const diagnostics = diagnosticsOf(error);
+    const checks = [...(existingChecks.length ? existingChecks : checkRows)];
+    for (const diagnostic of diagnostics) if (diagnostic.ids && !checks.some(row =>
+      row.code === diagnostic.code && isDeepStrictEqual(row.ids, diagnostic.ids))) checks.push(diagnosticCheck(diagnostic));
+    if (!checks.some(row => row.severity === 'error' && row.passed === false)) checks.push(failedCheck(diagnostics));
+    if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
+    await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
+      multiScreen,
+      status: 'failed',
+      render: browser ? 'failed' : 'unavailable',
+      checks,
+      outputs: imageBuffer ? { png: pngName } : {},
+      diagnostics: [...sourceDiagnostics, ...diagnostics],
+      citationChecks,
+    }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
+    await publishOutput(stage, out, { last: 'check.json' });
+    published = true;
+  };
+
+  try {
+    if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
+    selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
+    browser = structuredClone(await browserBuilder({
+      projectRoot,
+      model,
+      chain,
+      staticDelivery: false,
+      frameToViewport: true,
+      style, handwrittenCardFill,
+      browser: selectedBrowser,
+      chromiumPath,
+      viewport: { width: 1600, height: 1000 },
+      timeoutMs,
+    }));
+    const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true });
+    imageBuffer = delivery.imageBuffers[viewId];
+    const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
+    const row = browser.layoutDiagnostics.find(item => item.viewId === viewId);
+    const evaluation = evaluateDiagramChecks({
+      multiScreen,
+      model: viewModel,
+      mainPath: source.mainPath,
+      scene: browser.scenes[viewId],
+      browserMeasurement: browser.diagramMeasurements[viewId],
+      layoutDiagnostics: row.diagnostics,
+      officialBrowser,
+    });
+    const legendDiagnostics = legendStyleDiagnostics(viewModel);
+    evaluation.checks.push(...legendDiagnostics.map(diagnosticCheck));
+    const unexpectedLayout = row.diagnostics.filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning');
+    evaluation.checks.push({
+      code: 'LAYOUT_DIAGNOSTICS', severity: 'error', passed: unexpectedLayout.length === 0,
+      ids: unexpectedLayout.map(item => item.path), value: unexpectedLayout.length, limit: 0,
+    });
+    evaluation.passed = evaluation.checks.filter(item => item.severity === 'error').every(item => item.passed);
+    checkRows = evaluation.checks;
+    if (!evaluation.passed) {
+      throw new MapAuthoringError([
+        { code: 'DIAGRAM_CHECK_FAILED', path: '/check', message: 'Reader-facing diagram checks failed.' },
+        ...evaluation.checks.filter(item => item.severity === 'error' && !item.passed).map(item => ({
+          code: item.code, path: item.path ?? `/check/${item.code}`, ids: item.ids, severity: item.severity,
+          message: item.message ?? `Reader-facing check ${item.code} failed for ${item.ids.length ? item.ids.join(', ') : 'the diagram'}: ${JSON.stringify(item.value)} (limit ${JSON.stringify(item.limit)}).`,
+        })),
+      ]);
+    }
+
+    const pathDiagnostics = mainPathMissing(evaluation.checks);
+    sourceDiagnostics.push(...legendDiagnostics, ...pathDiagnostics);
+    for (const diagnostic of [...legendDiagnostics, ...pathDiagnostics]) onDiagnostic(diagnostic);
+
+    if (materials) {
+      const original = await loadChainBundle(browser.bundle);
+      if (!isDeepStrictEqual(original.model, model)) throw new MapAuthoringError([{
+        code: 'BUNDLE_READBACK_CHANGED', path: '/model', message: 'The built model differs from the source.',
+      }]);
+      model = withReadingFiles(model);
+      browser.bundle = await saveChainBundle({
+        model, chain: original.chain, scenes: original.scenes, assets: new Map([...original.assets, ...materials.assets]),
+      });
+    }
+    const stagedBundlePath = resolve(stage, bundleName);
+    await writeFile(stagedBundlePath, `${browser.bundle}\n`);
+    const savedBundle = await readFile(stagedBundlePath, 'utf8');
+    const loaded = await loadChainBundle(savedBundle);
+    if (!isDeepStrictEqual({ model: loaded.model, chain: withoutProtectedGeometry(loaded.chain) },
+      { model, chain: withoutProtectedGeometry(chain) })) throw new MapAuthoringError([{
+      code: 'BUNDLE_READBACK_CHANGED', path: '/bundle', message: 'Bundle readback changed the compiled model or chain.',
+    }]);
+    const restored = structuredClone(await browserRestorer({
+      projectRoot,
+      bundle: savedBundle,
+      browser: selectedBrowser,
+      chromiumPath,
+      viewport: { width: 1600, height: 1000 },
+      timeoutMs,
+    }));
+    admitRestoredDelivery(restored, [viewId], { width: 1600, height: 1000 });
+    const comparison = compareBuiltScenes(model, chain, browser.scenes, restored.scenes, { boundary: 'official-restore' });
+    if (!comparison.matches) throw new MapAuthoringError([{
+      code: 'BROWSER_RESTORE_CHANGED', path: '/browser/restore', message: JSON.stringify(comparison.views.filter(item => !item.matches)),
+    }]);
+
+    evaluation.checks.push(
+      { code: 'SEMANTIC_ADMISSION', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
+      { code: 'BUNDLE_READBACK', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
+      { code: 'OFFICIAL_RESTORE', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
+    );
+    await writeFile(resolve(stage, pngName), imageBuffer);
+    await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
+      multiScreen,
+      status: 'draft',
+      render: 'passed',
+      checks: evaluation.checks,
+      outputs: { bundle: bundleName, png: pngName, ...(emitSource ? { source: 'source.map.json' } : {}) },
+      diagnostics: sourceDiagnostics,
+      citationChecks,
+    }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
+    publishing = true;
+    await publishVerified(stage, out, { last: 'check.json', bundleName });
+    published = true;
+    return {
+      outputDir: out,
+      bundlePath: resolve(out, bundleName),
+      pngPath: resolve(out, pngName),
+      checkPath: resolve(out, 'check.json'),
+      ...(emitSource ? { sourcePath: resolve(out, 'source.map.json') } : {}),
+      status: 'draft',
+      claims: 'unverified',
+      render: 'passed',
+      ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}),
+      diagnostics: sourceDiagnostics,
+      citationChecks,
+    };
+  } catch (error) {
+    // Once at the final boundary: routing attempts may each fail, but the missing path is one fact.
+    const missing = mainPathMissing(checkRows);
+    if (!published && missing.length && Array.isArray(error?.diagnostics)
+      && !error.diagnostics.some(item => item.code === 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
+    if (!publishing && !published) await publishFailure(error);
+    throw error;
+  } finally {
+    if (!published) await rm(stage, { recursive: true, force: true });
+  }
+}

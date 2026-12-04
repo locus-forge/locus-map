@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, zoomAtCenter } from '../../src/viewer/camera.js';
+
+test('step zoom preserves the viewport centre in scene coordinates and returns camera state only', () => {
+  for (const zoom of [0.1, 0.67, 1, 4, 29.9]) {
+    const state = { width: 807, height: 552, offsetLeft: 37, offsetTop: 104, scrollX: -1234, scrollY: 211, zoom: { value: zoom }, theme: 'dark' };
+    const original = structuredClone(state);
+    for (const direction of [-1, 1]) {
+      const next = zoomAtCenter(state, zoom + direction * ZOOM_STEP);
+      const centre = value => [state.width / (2 * value.zoom.value) - value.scrollX, state.height / (2 * value.zoom.value) - value.scrollY];
+      centre(next).forEach((value, i) => assert.ok(Math.abs(value - centre(state)[i]) < 1e-9));
+      assert.deepEqual(Object.keys(next).sort(), ['scrollX', 'scrollY', 'zoom']);
+      assert.deepEqual(state, original);
+    }
+  }
+});
+
+test('camera zoom clamps to official bounds without accumulated floating point steps', () => {
+  const state = { width: 1440, height: 700, scrollX: 0, scrollY: 0, zoom: { value: 1 } };
+  assert.equal(zoomAtCenter(state, 0).zoom.value, MIN_ZOOM);
+  assert.equal(zoomAtCenter(state, 31).zoom.value, MAX_ZOOM);
+  assert.equal(zoomAtCenter(state, 0.6 + ZOOM_STEP).zoom.value, 0.65);
+  assert.equal(zoomAtCenter({ ...state, zoom: { value: MIN_ZOOM } }, MIN_ZOOM).scrollX, 0);
+});
+
+test('Readable uses primary live node names to maintain its 14 CSS-pixel floor', () => {
+  const name = (fontSize, role = 'name', kind = 'node') => ({ type: 'text', fontSize, customData: { locusMap: { kind, role } } });
+  assert.equal(readableZoomFloor([name(24), name(15, 'type'), name(10, 'label', 'edge')]), 0.6);
+  assert.equal(readableZoomFloor([name(10, 'label'), name(20)]), 1.4);
+  assert.equal(readableZoomFloor([name(10), { ...name(1), isDeleted: true }]), 1.4);
+  assert.equal(readableZoomFloor([]), 0.6);
+  assert.equal(readableZoomFloor([name(1)]), 14);
+});
+
+test('first framing fits a readable whole view and otherwise anchors its top-left start', () => {
+  const name = { type: 'text', x: 20, y: 20, width: 120, height: 40, fontSize: 20, customData: { locusMap: { kind: 'node', role: 'name' } } };
+  const small = [name, { type: 'rectangle', x: 0, y: 0, width: 400, height: 240 }];
+  const viewport = { width: 1000, height: 600 };
+  assert.equal(readableFrame(small, viewport).mode, 'fit');
+
+  const large = [name, { type: 'rectangle', x: -100, y: 50, width: 3200, height: 1200 }];
+  const frame = readableFrame(large, viewport);
+  assert.equal(frame.mode, 'anchor');
+  assert.equal(frame.floor, 0.7);
+  assert.ok(Math.abs((frame.bounds.minX + frame.camera.scrollX) * frame.floor - 24) < 1e-9);
+  assert.ok(Math.abs((frame.bounds.minY + frame.camera.scrollY) * frame.floor - 24) < 1e-9);
+  assert.ok(frame.fitZoom < frame.floor);
+});
+
+test('scene bounds include polyline points and drive the shared fit calculation', () => {
+  const elements = [
+    { type: 'rectangle', x: 20, y: 40, width: 100, height: 80 },
+    { type: 'arrow', x: 100, y: 100, points: [[0, 0], [300, -60], [250, 200]] },
+    { type: 'rectangle', x: -1000, y: -1000, width: 10, height: 10, isDeleted: true },
+  ];
+  const bounds = sceneBounds(elements);
+  assert.deepEqual(bounds, { minX: 20, minY: 40, maxX: 400, maxY: 300 });
+  assert.equal(fitZoomForBounds(bounds, { width: 760, height: 520 }), 1.88);
+});
+
+
+test('Fit uses the available viewport precisely, retaining fractional zoom and centering both axes', () => {
+  const elements = [{type:'rectangle',x:-500,y:200,width:5000,height:1000}];
+  const state = {width:1000,height:600,scrollX:99,scrollY:13,zoom:{value:.6}};
+  const result = fitCamera(elements,state);
+  assert.ok(Math.abs(result.zoom.value-.188)<1e-12);
+  assert.ok(Math.abs(5000*result.zoom.value-940)<1e-9, 'six percent total horizontal margin');
+  assert.ok(Math.abs((2000+result.scrollX)*result.zoom.value-500)<1e-9);
+  assert.ok(Math.abs((700+result.scrollY)*result.zoom.value-300)<1e-9);
+  assert.deepEqual(Object.keys(result).sort(),['scrollX','scrollY','zoom']);
+  assert.equal(state.zoom.value,.6);
+});
+
+
+test('Fit and Readable use painted bound-label geometry after an arrow reshape, retaining stored coordinates', () => {
+  const arrow={id:'arrow',type:'arrow',x:1000,y:0,width:0,height:500,angle:0,roundness:null,points:[[0,0],[0,500]]};
+  const label={id:'label',type:'text',containerId:'arrow',x:0,y:0,width:100,height:30,angle:0};
+  const elements=[arrow,label],before=JSON.stringify(elements);
+  assert.deepEqual(sceneBounds(elements),{minX:950,minY:0,maxX:1050,maxY:500});
+  const state={width:800,height:600,scrollX:0,scrollY:0,zoom:{value:1}};
+  assert.ok(Math.abs(fitCamera(elements,state).zoom.value-1.128)<1e-9);
+  assert.deepEqual(readableFrame(elements,state).bounds,sceneBounds(elements));
+  assert.equal(JSON.stringify(elements),before);
+});
+
+test('locating a target preserves zoom and pans by only its viewport overflow', () => {
+  const viewport = { width: 400, height: 300 };
+  const camera = { zoom: { value: 0.5 }, scrollX: 0, scrollY: 0 };
+  assert.deepEqual(revealCamera({ minX: 30, maxX: 100, minY: 50, maxY: 80 }, camera, viewport), camera);
+  assert.deepEqual(revealCamera({ minX: 720, maxX: 820, minY: 50, maxY: 80 }, camera, viewport), { ...camera, scrollX: -44 });
+  assert.deepEqual(revealCamera({ minX: -100, maxX: 900, minY: -100, maxY: 900 }, camera, viewport), camera);
+  assert.deepEqual(revealCamera({ minX: -1200, maxX: -300, minY: -900, maxY: -120 }, camera, viewport),
+    { ...camera, scrollX: 1224, scrollY: 924 });
+});
+
+test('readable task framing leaves the first title at the leading edge despite distant arrow lanes', () => {
+  const card = { type: 'rectangle', x: 0, y: 0, width: 800, height: 120 };
+  const far = { type: 'rectangle', x: -2100, y: 8500, width: 10, height: 50 };
+  for (const width of [390, 768, 1440]) {
+    const { camera } = readableFrame([card, far], { width, height: 650 }, card);
+    const left = (card.x + camera.scrollX) * camera.zoom.value;
+    assert(left >= 0 && left <= 72);
+    if (card.width * camera.zoom.value <= width - 24) assert(left + card.width * camera.zoom.value <= width - 12);
+  }
+});

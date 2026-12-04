@@ -1,0 +1,47 @@
+# Read the installed Draw skill
+
+Use this branch before authoring or repairing a `.puml` source. The installed
+`@locus-forge/locus-draw` package owns the language, schema, examples and stub.
+For an installed Map, use the `drawSkillPath` file URL from
+`locus-map doctor --json`. In a Map development checkout with dependencies
+installed, resolve the same package export:
+
+```sh
+node --input-type=module -e 'console.log(import.meta.resolve("@locus-forge/locus-draw/skill"))'
+```
+
+The result is a file URL to `skills/locus-draw/SKILL.md` in the resolved package.
+Read that file. Do not use `import "@locus-forge/locus-draw/skill"`: Markdown is
+not a JavaScript module. Resolve its relative links against that URL, independent
+of the package's physical installation path or the operator's platform.
+
+The following Node ESM code reads the actual file and locates its resources:
+
+```js
+import { readFile } from 'node:fs/promises';
+const skill = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
+const instructions = await readFile(skill, 'utf8');
+const example = new URL('assets/examples/c4.puml', skill);
+const stub = new URL('assets/locus-map.puml', skill);
+```
+
+For a new diagram, follow the Draw skill. It links the normative PlantUML
+contract, source schema, meaning/layout guidance and invented examples. Copy a
+chosen example and the stub into the diagram's working directory; adjust the
+include path to the copied stub while retaining the `locus-map.puml` basename.
+The examples' citations are invented and must not become evidence for the target.
+
+If resolution or reading fails, repair the installed dependency and its `./skill`
+export; do not silently fall back to a neighbouring checkout or stale Map copy.
+A PlantUML preview is not a Map document. After authoring, return to the
+[Map skill](../SKILL.md) for the source build and viewer commands.
+Standalone Draw produces an Excalidraw scene and PNG; Map builds its own semantic
+document and reader-check report using the same Draw-owned source and scene path.
+
+For visual choices, read `new URL('references/presentation-profiles.md', doctor.drawSkillPath)`,
+where `doctor` is the parsed output of `locus-map doctor --json`. Follow its catalog and
+specimen links within that installed skill.
+
+The chooser links PlantUML, editable scenes and PNG specimens for `c4-modern-v2` and `editorial-v4`.
+Set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view.
+Leave `iconId` unset to use the profile's default glyph otherwise.

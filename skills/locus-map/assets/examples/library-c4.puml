@@ -1,0 +1,18 @@
+@startuml library-c4
+!include <C4/C4_Container>
+!include locus-map.puml
+LM_Language("ru")
+LM_Profile("c4-reference-v1")
+title Библиотечное приложение
+LM_Question("Кто обращается к приложению и где хранятся выдачи?")
+Person(reader, "Читатель", "Запрашивает книгу")
+System_Boundary(library, "Библиотека") {
+  Container(desk, "Приложение выдачи", "Node.js", "Регистрирует выдачу")
+  ContainerDb(records, "Реестр выдач", "SQL", "Хранит записи выдачи")
+}
+Rel(reader, desk, "запрашивает книгу", "HTTPS")
+Rel(desk, records, "записывает выдачу", "SQL")
+LM_MainPath("reader desk records")
+LAYOUT_TOP_DOWN()
+footer Ограниченный C4-профиль; семейство semantic, не component.
+@enduml

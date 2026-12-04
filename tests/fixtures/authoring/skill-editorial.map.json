@@ -1,0 +1,312 @@
+{
+  "schemaVersion": 1,
+  "id": "shop-checkout-story",
+  "profile": "editorial-v1",
+  "language": "en",
+  "title": "Shop checkout",
+  "question": "A cart becomes an order; the payment result comes back into the order state.",
+  "accent": "orders",
+  "nodes": [
+    {
+      "id": "customer",
+      "label": "Customer",
+      "kind": "external",
+      "tag": "ENTRY",
+      "body": "Presses Pay in the web shop",
+      "details": "Starts the story by pressing Pay. The customer never sees the order state directly; the shop page polls it.",
+      "sources": [
+        "web/checkout-page.tsx:10-42"
+      ]
+    },
+    {
+      "id": "checkout",
+      "label": "Checkout",
+      "tag": "REQUEST",
+      "technology": "checkout.ts",
+      "body": "Validates the cart",
+      "details": "Receives the Pay request, checks that every item still exists and that the cart total matches the price from Pricing, then asks Order state to open an order. It never touches payment or stock. A cart that fails validation goes back to the customer with the reason, and no order is created.",
+      "sources": [
+        "src/checkout/checkout.ts:20-70"
+      ]
+    },
+    {
+      "id": "orders",
+      "label": "Order state",
+      "tag": "CORE",
+      "technology": "OrderService",
+      "body": "Pending → paid → shipped\nOne writer of orders",
+      "details": "Owns every order state change and is the only writer of the orders table. Delegates charging to Payments. A missing payment result keeps the order pending; the scheduler retries it.",
+      "sources": [
+        "src/orders/service.ts:30-120"
+      ]
+    },
+    {
+      "id": "payments",
+      "label": "Payments",
+      "tag": "EFFECT",
+      "technology": "PaymentAdapter",
+      "body": "One charge per order",
+      "details": "Sends one charge per order to the provider and turns the provider's answer into a result for Order state. Holds no order state itself.",
+      "sources": [
+        "src/payments/adapter.ts:15-90"
+      ]
+    },
+    {
+      "id": "provider",
+      "label": "Payment provider",
+      "kind": "external",
+      "tag": "EXTERNAL API",
+      "technology": "REST API",
+      "details": "An outside payment service reached over its REST API. It accepts a charge request at once and reports the final outcome, paid or declined, later through the webhook. The shop cannot look inside it; it can only ask again for the same charge.",
+      "sources": [
+        "src/payments/provider-client.ts:1-40"
+      ]
+    },
+    {
+      "id": "pricing",
+      "label": "Pricing",
+      "kind": "library",
+      "tag": "LIBRARY",
+      "technology": "pricing-rules",
+      "details": "A pure library inside the process: discount, tax and shipping rules with no state and no I/O. Checkout calls it before the order exists, so a later price change never alters an open order.",
+      "sources": [
+        "packages/pricing-rules/index.ts:1-80"
+      ]
+    },
+    {
+      "id": "log",
+      "label": "Order log",
+      "kind": "artifact",
+      "tag": "RECORD",
+      "technology": "orders.jsonl",
+      "details": "An append-only file with one JSON line per order state change, read by support and audit. Nothing in the shop reads it back, so a lost line never changes an order.",
+      "sources": [
+        "src/orders/log.ts:8-30"
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "customer-checkout",
+      "from": "customer",
+      "to": "checkout",
+      "details": "The shop page sends `POST /checkout` with the cart id when the customer presses Pay: one request per press. Checkout refuses a second press while the first request is still open.",
+      "sources": [
+        "web/checkout-page.tsx:30-42"
+      ]
+    },
+    {
+      "id": "checkout-orders",
+      "from": "checkout",
+      "to": "orders",
+      "details": "After validation Checkout calls `OrderService.open(cart)` synchronously. Order state creates the order as pending and returns its id, which the page then polls.",
+      "sources": [
+        "src/checkout/checkout.ts:60-70"
+      ]
+    },
+    {
+      "id": "orders-payments",
+      "from": "orders",
+      "to": "payments",
+      "details": "Once an order is pending, Order state asks Payments to charge it. The call returns at once; the outcome arrives later through the provider's webhook.",
+      "sources": [
+        "src/orders/service.ts:52-70"
+      ]
+    },
+    {
+      "id": "payments-provider",
+      "from": "payments",
+      "to": "provider",
+      "colour": "api",
+      "ports": {
+        "from": {
+          "side": "right",
+          "at": 0.33
+        },
+        "to": {
+          "side": "left",
+          "at": 0.33
+        }
+      },
+      "details": "Payments sends one charge request per order to the provider's REST API with the order id as the idempotency key, so asking again never charges twice.",
+      "sources": [
+        "src/payments/adapter.ts:30-58"
+      ]
+    },
+    {
+      "id": "provider-payments",
+      "from": "provider",
+      "to": "payments",
+      "label": "OUTCOME",
+      "colour": "api",
+      "line": "dashed",
+      "ports": {
+        "from": {
+          "side": "left",
+          "at": 0.67
+        },
+        "to": {
+          "side": "right",
+          "at": 0.67
+        }
+      },
+      "details": "The provider calls the webhook once per charge, seconds to minutes later, with paid or declined. Without this call the order stays pending until the scheduler asks the provider again.",
+      "sources": [
+        "src/payments/webhook.ts:20-64"
+      ]
+    },
+    {
+      "id": "payments-orders",
+      "from": "payments",
+      "to": "orders",
+      "label": "RESULT",
+      "line": "dashed",
+      "ports": {
+        "from": {
+          "side": "top",
+          "at": 0.33
+        },
+        "to": {
+          "side": "top",
+          "at": 0.67
+        }
+      },
+      "labelPosition": {
+        "at": 0.5,
+        "side": "above"
+      },
+      "details": "Payments reports paid or declined to Order state, which is the only place that changes the order. Paid moves the order on; declined moves it back to the cart so the customer can choose another card.",
+      "sources": [
+        "src/payments/adapter.ts:72-90"
+      ]
+    },
+    {
+      "id": "checkout-pricing",
+      "from": "checkout",
+      "to": "pricing",
+      "label": "PRICE",
+      "details": "Checkout asks pricing-rules for the final price of the cart, synchronously, before the order exists. The library has no state and no I/O.",
+      "sources": [
+        "src/checkout/checkout.ts:44-58"
+      ]
+    },
+    {
+      "id": "orders-log",
+      "from": "orders",
+      "to": "log",
+      "label": "EVENTS",
+      "details": "Every state change is appended as one JSON line. The log is for audit; the service never reads it back.",
+      "sources": [
+        "src/orders/log.ts:8-30"
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "id": "shop",
+      "title": "Shop backend · one Node.js process",
+      "nodes": [
+        "checkout",
+        "orders",
+        "payments",
+        "pricing",
+        "log"
+      ],
+      "notes": [
+        {
+          "id": "start",
+          "text": "Started by npm start · one instance per region"
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "mode": "grid",
+    "routing": "rounded",
+    "cells": {
+      "customer": [
+        1,
+        0
+      ],
+      "checkout": [
+        1,
+        1
+      ],
+      "orders": [
+        1,
+        2
+      ],
+      "payments": [
+        1,
+        3
+      ],
+      "provider": [
+        1,
+        5
+      ],
+      "pricing": [
+        0,
+        1
+      ],
+      "log": [
+        2,
+        3
+      ]
+    },
+    "gap": [
+      96,
+      64
+    ]
+  },
+  "page": {
+    "eyebrow": "ARCHITECTURE · CHECKOUT STORY",
+    "notes": [
+      {
+        "id": "aside",
+        "area": "shop",
+        "cell": [
+          2,
+          1,
+          2
+        ],
+        "tone": "aside",
+        "text": "Prices come from pricing rules.\nNo provider answer keeps the order pending."
+      }
+    ],
+    "legend": {
+      "mode": "declared",
+      "title": "LINES",
+      "items": [
+        {
+          "id": "flow",
+          "label": "Data or call inside the process",
+          "sample": {
+            "relation": "checkout-orders"
+          }
+        },
+        {
+          "id": "api",
+          "label": "Call to an external API",
+          "sample": {
+            "relation": "payments-provider"
+          }
+        },
+        {
+          "id": "back",
+          "label": "Result coming back",
+          "sample": {
+            "relation": "payments-orders"
+          }
+        },
+        {
+          "id": "event",
+          "label": "External event coming back",
+          "sample": {
+            "relation": "provider-payments"
+          }
+        }
+      ]
+    },
+    "footer": "Example source for the locus-draw skill. The shop is invented; source paths are illustrative."
+  }
+}

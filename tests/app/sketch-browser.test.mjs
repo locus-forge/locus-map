@@ -1,0 +1,408 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+import { launchWorkspace } from '../helpers/workspace-cli.mjs';
+import { documentInput, documentText } from '../fixtures/document.mjs';
+import { saveChainBundle } from '../../src/bundle/chain.js';
+
+const require = createRequire(import.meta.url);
+const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
+const wait = { timeout: 10000 };
+const imagePath = new URL('../fixtures/contract/assets/request-flow.png', import.meta.url);
+const russian = 'План недели';
+
+const browserOptions = {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.' : false,
+  timeout: 100000,
+};
+
+async function sketchBrowser(t) {
+  const root = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'map-sketch-browser-')));
+  let viewer, browser;
+  t.after(async () => {
+    try { await browser?.close(); }
+    finally {
+      try { await viewer?.close(); }
+      finally { await fs.rm(root, { recursive: true, force: true }); }
+    }
+  });
+  const home = join(root, 'home');
+  const maps = join(home, '.locusmap', 'maps');
+  await fs.mkdir(home);
+  const launch = async (args, override) => {
+    await viewer?.close();
+    viewer = await launchWorkspace({ cwd: root, home, args, override });
+    return viewer.url;
+  };
+  const { chromium } = drawRequire('playwright-core');
+  const executablePath = (await resolveBrowserExecutable()).path;
+  browser = await chromium.launch({ executablePath, args: ['--disable-gpu', '--use-mock-keychain'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+  const page = await context.newPage();
+  page.on('pageerror', error => t.diagnostic(error.stack));
+  const button = name => page.getByRole('button', { name, exact: true });
+  const canvas = () => page.locator('.lm-project-active .lm-sketch-canvas canvas.interactive');
+  const status = value => page.getByText(value, { exact: true }).waitFor(wait);
+  async function draw(tool, x1, y1, x2, y2) {
+    await page.locator('.lm-project-active').getByTestId('toolbar-' + tool).locator('..').click(wait);
+    const bounds = await canvas().boundingBox();
+    await page.mouse.move(bounds.x + x1, bounds.y + y1);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + x2, bounds.y + y2, { steps: 15 });
+    await page.mouse.up();
+  }
+  async function nameDrawing(name) {
+    page.once('dialog', dialog => dialog.accept(name));
+    await button('Save drawing').click(wait);
+  }
+  return { root, home, maps, launch, page, button, canvas, status, draw, nameDrawing };
+}
+
+async function holdNativeImageLoad(page) {
+  await page.evaluate(() => {
+    const NativeImage = window.Image;
+    const release = [];
+    window.resumeImageDecode = () => {
+      window.Image = NativeImage;
+      for (const run of release) run();
+    };
+    window.Image = function (...args) {
+      const image = new NativeImage(...args);
+      Object.defineProperty(image, 'onload', {
+        set(handler) {
+          image.addEventListener('load', event => {
+            if (image.src.startsWith('data:image/png;base64,')) {
+              release.push(() => handler.call(image, event));
+            } else {
+              handler.call(image, event);
+            }
+          }, { once: true });
+          window.imageDecodeIsHeld = () => release.length > 0;
+        },
+      });
+      return image;
+    };
+  });
+}
+
+test('the CLI viewer saves and restores native drawing tools and refreshes alongside an edited drawing', browserOptions, async t => {
+  const { home, maps, launch, page, button, canvas, status, draw, nameDrawing } = await sketchBrowser(t);
+  await page.goto((await launch()).href);
+  await canvas().waitFor(wait);
+  // Leaving the untouched draft is side-effect free.
+  const untouched = await canvas().elementHandle();
+  await button('New drawing').click(wait);
+  await page.waitForFunction(oldCanvas => !oldCanvas.isConnected, untouched);
+  await canvas().waitFor(wait);
+  await assert.rejects(fs.stat(join(home, '.locusmap')), { code: 'ENOENT' });
+  await canvas().click({ position: { x: 390, y: 240 } });
+  await draw('rectangle', 290, 270, 490, 380);
+  await status('Unsaved changes');
+  await canvas().click({ position: { x: 290, y: 325 } });
+  await page.keyboard.press('Enter');
+  await page.locator('.excalidraw-wysiwyg').fill('Bound label', wait);
+  await page.keyboard.press('Escape');
+  await draw('rectangle', 710, 270, 910, 380);
+  await draw('arrow', 491, 325, 709, 325);
+  await page.keyboard.press('Escape');
+  await status('Unsaved changes');
+  await nameDrawing(russian);
+  await status('Saved');
+  assert.deepEqual((await fs.readdir(maps)).filter(name => !name.startsWith('.')), [russian + '.excalidraw']);
+  const file = join(maps, russian + '.excalidraw');
+  const initial = JSON.parse(await fs.readFile(file, 'utf8'));
+  const [box, destination] = initial.elements.filter(element => element.type === 'rectangle');
+  const label = initial.elements.find(element => element.type === 'text');
+  const arrow = initial.elements.find(element => element.type === 'arrow');
+  assert.equal(label.containerId, box.id);
+  assert.equal(label.text, 'Bound label');
+  assert.equal(arrow.startBinding.elementId, box.id);
+  assert.equal(arrow.endBinding.elementId, destination.id);
+
+  await draw('ellipse', 420, 345, 510, 395);
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function(file) {
+      FileReader.prototype.readAsDataURL = read;
+      window.continueImageRead = () => read.call(this, file);
+    };
+  });
+  const dataTransfer = await page.evaluateHandle(bytes => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(bytes)], 'sample.png', { type: 'image/png' }));
+    return transfer;
+  }, [...await fs.readFile(imagePath)]);
+  const canvasBounds = await canvas().boundingBox();
+  await canvas().dispatchEvent('drop', { dataTransfer, clientX: canvasBounds.x + 680, clientY: canvasBounds.y + 490 });
+  await dataTransfer.dispose();
+  await page.waitForFunction(() => typeof window.continueImageRead === 'function');
+  const editing = await canvas().elementHandle();
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await button('Save drawing').click(wait);
+  await status('Finish the current drawing edit and try again.');
+  await button('Download a copy').click(wait);
+  assert.equal(downloads.length, 0);
+  await button('New drawing').click(wait);
+  await page.getByText(/Could not open a new drawing.*Finish the current edit/).waitFor(wait);
+  assert.equal(await editing.evaluate(element => element.isConnected), true);
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), initial);
+  await holdNativeImageLoad(page);
+  await page.evaluate(() => window.continueImageRead());
+  await page.waitForFunction(() => window.imageDecodeIsHeld?.(), null, wait);
+  // The resize handle changes the native cursor before the image is decoded.
+  await page.mouse.move(canvasBounds.x + 730, canvasBounds.y + 540);
+  await page.mouse.down();
+  await page.mouse.move(canvasBounds.x + 810, canvasBounds.y + 620, { steps: 8 });
+  await page.mouse.up();
+  await button('Save drawing').click(wait);
+  await status('Finish the current drawing edit and try again.');
+  await button('New drawing').click(wait);
+  await page.getByText(/Could not open a new drawing.*Finish the current edit/).waitFor(wait);
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), initial);
+  await page.evaluate(() => window.resumeImageDecode());
+  await fs.mkdir(join(maps, 'Agent output'));
+  await fs.writeFile(join(maps, 'Agent output', 'example.locus-map.json'), await documentText());
+  await button('Refresh library').click(wait);
+  await page.getByText(/maps\/Agent output$/).waitFor(wait);
+  await status('Unsaved changes');
+  await button('Save drawing').click(wait);
+  await status('Saved');
+  const updated = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.equal(updated.elements.filter(el => el.type === 'ellipse').length, 1);
+  const image = updated.elements.find(el => el.type === 'image');
+  assert.deepEqual([image.width, image.height], [1, 1]);
+  assert.match(updated.files[image.fileId].dataURL, /^data:image\/png;base64,/);
+  assert.deepEqual(updated.elements.filter(el => !['ellipse', 'image'].includes(el.type)), initial.elements);
+
+  const broken = structuredClone(updated);
+  broken.files[image.fileId].dataURL = 'data:image/png;base64,iVBORw0KGgo=';
+  const badFile = join(maps, 'Unreadable.excalidraw');
+  await fs.writeFile(badFile, JSON.stringify(broken));
+  await button('Refresh library').click(wait);
+  await button('Unreadable').click(wait);
+  await page.getByText(/An embedded image could not be opened/).waitFor(wait);
+  assert.equal(await editing.evaluate(element => element.isConnected), true);
+  assert.deepEqual(JSON.parse(await fs.readFile(badFile, 'utf8')), broken);
+
+  await button('New drawing').click(wait);
+  await page.getByRole('region', { name: 'New drawing', exact: true }).waitFor(wait);
+  await draw('rectangle', 290, 330, 400, 450);
+  await nameDrawing(russian);
+  await status('A drawing with that name already exists. Choose a different name.');
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), updated);
+  await button('New drawing').click(wait);
+  await button('Stay').click(wait);
+  await nameDrawing('Another drawing');
+  await status('Saved');
+  const retry = JSON.parse(await fs.readFile(join(maps, 'Another drawing.excalidraw'), 'utf8'));
+  assert.equal(retry.elements[0].type, 'rectangle');
+
+  await page.goto((await launch()).href);
+  await button(russian).click(wait);
+  await page.locator('.lm-project-active article').getByRole('region', { name: russian, exact: true }).waitFor(wait);
+  await status('Saved');
+  const writing = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project/document'
+    && response.request().method() === 'POST');
+  await button('Save drawing').click(wait);
+  assert.equal((await writing).ok(), true);
+  await status('Saved');
+  const reopened = JSON.parse(await fs.readFile(file, 'utf8'));
+  const preserved = element => [element.id, element.type, element.x, element.y, element.width, element.height,
+    element.text, element.fileId, element.containerId, element.boundElements ?? [], element.startBinding, element.endBinding, element.points];
+  assert.deepEqual(reopened.elements.map(preserved), updated.elements.map(preserved));
+  assert.equal(reopened.files[image.fileId].dataURL, updated.files[image.fileId].dataURL);
+
+  await page.goto((await launch(['--port', '0', '--read-only'])).href);
+  await button(russian).click(wait);
+  await page.locator('.lm-project-active article').getByRole('region', { name: russian, exact: true }).waitFor(wait);
+  const downloading = page.waitForEvent('download');
+  await button('Download a copy').click(wait);
+  assert.equal((await downloading).suggestedFilename(), russian + '.excalidraw');
+  assert.equal(await button('Save drawing').count(), 0);
+});
+
+test('ambiguous first save, refresh ordering, and failed drawing installation keep the actual draft', browserOptions, async t => {
+  const { root, home, maps, launch, page, button, canvas, status, draw, nameDrawing } = await sketchBrowser(t);
+  const team = join(root, 'team');
+  await fs.mkdir(team);
+  await fs.mkdir(join(team, 'records'));
+  await fs.mkdir(join(home, '.locusmap'));
+  await fs.writeFile(join(home, '.locusmap', 'projects.toml'), `[[projects]]
+name = "Personal"
+folder = "maps"
+[[projects]]
+name = "Team"
+folder = ${JSON.stringify(team)}
+source_root = ${JSON.stringify(team)}
+taskSources = [{ name = "Team work", path = "records" }]
+`);
+  const url = await launch();
+  url.hash += '&section=tasks';
+  await page.goto(url.href);
+  await button('Personal').waitFor(wait);
+  await canvas().waitFor(wait);
+  assert.equal(await button('Tasks').count(), 0);
+
+  const refreshUrl = route => route.pathname === '/api/project' && route.searchParams.get('refresh') === '1';
+  const staleRefresh = Promise.withResolvers();
+  const releaseRefresh = Promise.withResolvers();
+  const refreshFinished = Promise.withResolvers();
+  let held = false;
+  await page.route(refreshUrl, async route => {
+    if (held) return route.continue();
+    held = true;
+    const old = await route.fetch();
+    staleRefresh.resolve();
+    await releaseRefresh.promise;
+    try { await route.fulfill({ response: old }); }
+    catch { /* A newer visit can abort the held delivery. */ }
+    refreshFinished.resolve();
+  });
+  await draw('rectangle', 290, 270, 490, 380);
+  await button('Refresh library').click(wait);
+  await staleRefresh.promise;
+  const createURL = route => route.pathname === '/api/project/sketch';
+  await page.route(createURL, async route => {
+    const actual = await route.fetch();
+    const modified = await actual.json();
+    modified.bundle.appState.viewBackgroundColor = '#ffeeaa';
+    await route.fulfill({ response: actual, json: modified });
+  }, { times: 1 });
+
+  await nameDrawing('Recovered');
+  await status('The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
+  const result = join(maps, 'Recovered.excalidraw');
+  assert.equal(JSON.parse(await fs.readFile(result, 'utf8')).elements.length, 1);
+  await draw('ellipse', 500, 335, 610, 420);
+  await button('Check saved drawing').click(wait);
+  await page.locator('article[data-map-id="Recovered.excalidraw"] canvas.interactive').waitFor(wait);
+  await button('Recovered').waitFor(wait);
+  await status('Unsaved changes');
+  releaseRefresh.resolve();
+  await refreshFinished.promise;
+  await button('Recovered').waitFor(wait);
+  assert.equal(JSON.parse(await fs.readFile(result, 'utf8')).elements.length, 1);
+  await page.unroute(refreshUrl);
+
+  const original = await canvas().elementHandle();
+  const broken = join(maps, 'Broken.excalidraw');
+  await fs.writeFile(broken, JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} }));
+  await button('Refresh library').click(wait);
+  await button('Broken').waitFor(wait);
+  await page.evaluate(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(...args) {
+      if (this.closest('article[data-map-id="Broken.excalidraw"]')) throw new Error('Injected drawing mount failure');
+      return getContext.apply(this, args);
+    };
+  });
+  await button('Broken').click(wait);
+  await page.getByText(/Could not open Broken.*Injected drawing mount failure/).waitFor(wait);
+  assert.equal(await original.evaluate(element => element.isConnected), true);
+  await button('Team').click(wait);
+  await button('Stay').click(wait);
+  assert.equal(await original.evaluate(element => element.isConnected), true);
+
+  // Hold a response from this Personal visit until we leave and return.
+  const oldVisit = Promise.withResolvers();
+  const releaseVisit = Promise.withResolvers();
+  const doneVisit = Promise.withResolvers();
+  await page.route(refreshUrl, async route => {
+    oldVisit.resolve();
+    await releaseVisit.promise;
+    try { await route.fulfill({ status: 409, json: { code: 'OLD_VISIT', message: 'Obsolete refresh response' } }); }
+    catch { /* Leaving cancels this response. */ }
+    doneVisit.resolve();
+  }, { times: 1 });
+  await button('Refresh library').click(wait);
+  await oldVisit.promise;
+  await button('Team').click(wait);
+  await button('Save and open').click(wait);
+  await button('Tasks').waitFor(wait);
+  assert.equal(JSON.parse(await fs.readFile(result, 'utf8')).elements.length, 2);
+  await button('Tasks').click(wait);
+  await status('Team work');
+  await button('Personal').click(wait);
+  await page.locator('.lm-project-active article[data-map-id="Recovered.excalidraw"] canvas.interactive').waitFor(wait);
+  releaseVisit.resolve();
+  await doneVisit.promise;
+  assert.equal(await page.getByText('Obsolete refresh response').count(), 0);
+  assert.equal(await button('Tasks').count(), 0);
+});
+
+test('legacy Tasks links and Map IDs ending in .excalidraw still open their own surfaces', browserOptions, async t => {
+  const { root, home, launch, page, status, button } = await sketchBrowser(t);
+  const loose = join(root, '.locus-map');
+  await fs.mkdir(loose);
+  const entry = join(root, 'legacy.json');
+  await fs.writeFile(entry, JSON.stringify({ version: 1, projects: [{ name: 'Legacy', root: '.' }] }));
+  const legacy = await launch(['--port', '0'], entry);
+  legacy.hash += '&section=tasks';
+  await page.goto(legacy.href);
+  await status('No task source configured. Add taskSources to this project in the local registry.');
+  await button('Maps').click(wait);
+  assert.equal(await button('Tasks').count(), 1);
+
+  const input = documentInput();
+  input.model.reading = { items: { [input.model.nodes[0].id]: ['source'] },
+    files: { source: { kind: 'original', sourcePath: 'original.html' } } };
+  const html = '<!doctype html><title>Original evidence</title>';
+  await fs.writeFile(join(root, 'original.html'), html);
+  await fs.writeFile(join(loose, 'legacy.locus-map.json'), await saveChainBundle(input));
+  const catalog = join(loose, 'project.json');
+  await fs.writeFile(catalog, JSON.stringify({
+    version: 1, id: 'legacy', entry: { map: 'legacy.excalidraw', view: 'overview' },
+    documents: [{ id: 'legacy.excalidraw', modelId: input.model.id, path: 'legacy.locus-map.json' }], links: [],
+  }));
+  const explicit = await launch(['--project', catalog, '--source-root', root, '--port', '0']);
+  const read = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project/open');
+  await page.goto(explicit.href);
+  await page.locator('.lm-project-active article[data-map-id="legacy.excalidraw"][data-view-id="overview"] canvas.interactive').waitFor(wait);
+  const packet = await (await read).json();
+  const report = await page.context().newPage();
+  assert.equal((await report.goto(packet.originalReports.source)).status(), 200);
+  assert.equal(await report.title(), 'Original evidence');
+  await report.close();
+});
+
+test('an image matching the placeholder retains its native size through a resize attempt during insertion', browserOptions, async t => {
+  const { page, canvas, button, status, draw, maps, launch, nameDrawing } = await sketchBrowser(t);
+  await page.goto((await launch()).href);
+  await canvas().waitFor(wait);
+  await draw('rectangle', 290, 270, 490, 380);
+  await nameDrawing('Canvas');
+  await status('Saved');
+  const path = join(maps, 'Canvas.excalidraw');
+  const saved = await fs.readFile(path, 'utf8');
+  await holdNativeImageLoad(page);
+  const transfer = await page.evaluateHandle(async () => {
+    const image = document.createElement('canvas');
+    image.width = image.height = 100;
+    const blob = await new Promise(resolve => image.toBlob(resolve));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'Square.png', { type: 'image/png' }));
+    return data;
+  });
+  const bounds = await canvas().boundingBox();
+  await canvas().dispatchEvent('drop', { dataTransfer: transfer, clientX: bounds.x + 680, clientY: bounds.y + 490 });
+  await transfer.dispose();
+  await page.waitForFunction(() => window.imageDecodeIsHeld?.(), null, wait);
+  await page.mouse.move(bounds.x + 730, bounds.y + 540);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + 810, bounds.y + 620, { steps: 8 });
+  await page.mouse.up();
+  await button('Save drawing').click(wait);
+  await status('Finish the current drawing edit and try again.');
+  assert.equal(await fs.readFile(path, 'utf8'), saved);
+  await page.evaluate(() => window.resumeImageDecode());
+  await status('Unsaved changes');
+  await button('Save drawing').click(wait);
+  await status('Saved');
+  const image = JSON.parse(await fs.readFile(path, 'utf8')).elements.find(el => el.type === 'image');
+  assert.deepEqual([image.width, image.height], [100, 100]);
+});

@@ -1,0 +1,23 @@
+Invented sequence-large; deterministic acceptance source.
+n0: Visitor. The visitor requests equipment and confirms its return.
+n1: Desk clerk. The desk clerk records loans and requests stock from the store keeper.
+n2: Store keeper. The store keeper reserves equipment and releases it after inspection.
+n3: Inspector. The inspector checks equipment condition before and after use.
+n4: Courier. The courier carries inspected equipment and return receipts.
+n5: Return clerk. The return clerk receives equipment and confirms the return to the visitor.
+e1: n1 -> n2: Reserve requested equipment; order: 2
+e3: n3 -> n4: Schedule equipment delivery; order: 4
+e5: n5 -> n0: Hand equipment to visitor; order: 6
+e7: n1 -> n2: Update expected return date; order: 8
+e9: n3 -> n4: Send checklist to courier; order: 10
+e11: n5 -> n4: Send return instructions to visitor; order: 12
+e13: n1 -> n2: Request return inspection; order: 14
+e15: n3 -> n4: Confirm that all borrowed equipment has been returned and the detailed inventory record is complete; order: 16
+e0: n0 -> n1: Request equipment loan; order: 1
+e2: n2 -> n3: Request condition inspection; condition: if returned intact; order: 3
+e4: n4 -> n5: Deliver equipment to loan collection desk; order: 5
+e6: n0 -> n1: Notify intended return date; order: 7
+e8: n2 -> n3: Request pre-return condition checklist; order: 9
+e10: n4 -> n5: Deliver checklist to return desk; order: 11
+e12: n0 -> n1: Confirm equipment ready for return; order: 13
+e14: n2 -> n3: Submit returned equipment for inspection; order: 15

@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "id": "shop-backend-components",
+  "profile": "c4-reference-v1",
+  "language": "en",
+  "title": "Shop backend",
+  "question": "Which parts of the backend turn a checkout into a paid order?",
+  "nodes": [
+    {
+      "id": "customer",
+      "label": "Customer",
+      "kind": "person",
+      "body": "Buys goods in the web shop.",
+      "details": "Starts every checkout from the browser. The shop never stores card numbers; the customer types them on the provider's page.",
+      "sources": [
+        "web/checkout-page.tsx:10-42"
+      ]
+    },
+    {
+      "id": "api",
+      "label": "Checkout API",
+      "technology": "Express · checkout.ts",
+      "body": "Validates the cart and starts an order.",
+      "details": "Owns request validation for checkout. It delegates order creation to Orders and never talks to the payment provider itself. An invalid cart is rejected before any order exists.",
+      "sources": [
+        "src/checkout/checkout.ts:12-80"
+      ]
+    },
+    {
+      "id": "orders",
+      "label": "Orders",
+      "technology": "OrderService",
+      "body": "Owns the order state.",
+      "details": "Owns the order state from pending to paid and is the only writer of the orders table. Delegates charging to Payments and never calls the provider itself. If no payment confirmation arrives, the order stays pending and a nightly job cancels it.",
+      "sources": [
+        "src/orders/service.ts:30-120"
+      ]
+    },
+    {
+      "id": "payments",
+      "label": "Payments",
+      "technology": "PaymentAdapter",
+      "body": "Talks to the payment provider.",
+      "details": "Turns a payment request into one provider charge and turns the provider's webhook back into an order update. It holds no order state of its own.",
+      "sources": [
+        "src/payments/adapter.ts:15-90"
+      ]
+    },
+    {
+      "id": "db",
+      "label": "Orders database",
+      "kind": "store",
+      "technology": "PostgreSQL",
+      "body": "Orders and their states.",
+      "details": "Holds the orders table: one row per order with its state and amount. Orders is its only writer; reporting reads a nightly copy, never this database. If the database is down, checkout fails before any charge is sent.",
+      "sources": [
+        "src/orders/repository.ts:1-20",
+        "db/migrations/001_orders.sql:1-30"
+      ]
+    },
+    {
+      "id": "provider",
+      "label": "Payment provider",
+      "kind": "external",
+      "technology": "REST API",
+      "body": "Charges cards.",
+      "details": "An outside payment service. It accepts a charge request over its REST API at once and confirms the result later through a webhook. The shop cannot see inside it; it can only ask again with the same idempotency key.",
+      "sources": [
+        "src/payments/provider-client.ts:1-40"
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "customer-api",
+      "from": "customer",
+      "to": "api",
+      "label": "places an order",
+      "technology": "HTTPS",
+      "details": "One HTTPS POST per checkout with the cart id. The API answers with the order id or a list of cart problems; nothing is charged at this point.",
+      "sources": [
+        "src/checkout/checkout.ts:12-40"
+      ]
+    },
+    {
+      "id": "api-orders",
+      "from": "api",
+      "to": "orders",
+      "label": "creates the order",
+      "details": "A synchronous in-process call `orders.create(cart)` after validation. It returns the new pending order; a database error fails the whole request.",
+      "sources": [
+        "src/checkout/checkout.ts:60-80"
+      ]
+    },
+    {
+      "id": "orders-payments",
+      "from": "orders",
+      "to": "payments",
+      "label": "requests payment",
+      "details": "Orders asks for exactly one charge per order with the amount and currency. The call returns at once; the result arrives later through the webhook.",
+      "sources": [
+        "src/orders/service.ts:88-104"
+      ]
+    },
+    {
+      "id": "payments-provider",
+      "from": "payments",
+      "to": "provider",
+      "label": "charges the card",
+      "technology": "HTTPS",
+      "labelPosition": {
+        "at": 0.75,
+        "side": "right"
+      },
+      "ports": {
+        "from": {
+          "side": "bottom",
+          "at": 0.33
+        },
+        "to": {
+          "side": "top",
+          "at": 0.33
+        }
+      },
+      "details": "One HTTPS request per charge with an idempotency key, so a retry never charges twice. A timeout leaves the order pending.",
+      "sources": [
+        "src/payments/adapter.ts:40-70"
+      ]
+    },
+    {
+      "id": "orders-db",
+      "from": "orders",
+      "to": "db",
+      "label": "writes orders",
+      "technology": "SQL",
+      "labelPosition": {
+        "at": 0.75,
+        "side": "right"
+      },
+      "details": "Every state change is one SQL transaction on the orders table. No other component writes this table.",
+      "sources": [
+        "src/orders/repository.ts:20-75"
+      ]
+    },
+    {
+      "id": "provider-payments",
+      "from": "provider",
+      "to": "payments",
+      "label": "confirms payment",
+      "technology": "webhook",
+      "line": "dashed",
+      "details": "The provider calls the webhook once per charge, asynchronously, seconds to minutes later. Payments marks the order paid only after this call; without it the order stays pending.",
+      "sources": [
+        "src/payments/webhook.ts:20-64"
+      ],
+      "ports": {
+        "from": {
+          "side": "top",
+          "at": 0.67
+        },
+        "to": {
+          "side": "bottom",
+          "at": 0.67
+        }
+      },
+      "labelPosition": {
+        "at": 0.25,
+        "side": "right"
+      }
+    }
+  ],
+  "areas": [
+    {
+      "id": "backend",
+      "title": "Shop backend · one Node.js process",
+      "subtitle": "[container]",
+      "nodes": [
+        "api",
+        "orders",
+        "payments"
+      ]
+    }
+  ],
+  "layout": {
+    "mode": "grid",
+    "cells": {
+      "customer": [
+        0,
+        0
+      ],
+      "api": [
+        1,
+        0
+      ],
+      "orders": [
+        1,
+        1
+      ],
+      "payments": [
+        1,
+        2
+      ],
+      "db": [
+        2,
+        1
+      ],
+      "provider": [
+        2,
+        2
+      ]
+    },
+    "gap": [
+      160,
+      112
+    ]
+  },
+  "page": {
+    "legend": {
+      "mode": "declared",
+      "title": "Legend",
+      "items": [
+        {
+          "id": "component",
+          "label": "Component of the backend",
+          "sample": {
+            "node": "orders"
+          }
+        },
+        {
+          "id": "store",
+          "label": "Database",
+          "sample": {
+            "node": "db"
+          }
+        },
+        {
+          "id": "external",
+          "label": "External system",
+          "sample": {
+            "node": "provider"
+          }
+        },
+        {
+          "id": "boundary",
+          "label": "Process boundary",
+          "sample": {
+            "area": "backend"
+          }
+        },
+        {
+          "id": "call",
+          "label": "Request or call",
+          "sample": {
+            "relation": "api-orders"
+          }
+        },
+        {
+          "id": "async",
+          "label": "Asynchronous callback (webhook)",
+          "sample": {
+            "relation": "provider-payments"
+          }
+        }
+      ]
+    },
+    "footer": "Example source for the locus-draw skill. The shop is invented; source paths are illustrative."
+  }
+}

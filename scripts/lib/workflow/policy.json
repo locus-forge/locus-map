@@ -1,0 +1,27 @@
+{
+  "roles": [
+    "researcher",
+    "planner",
+    "sourceReviewer",
+    "mapAuthor",
+    "builder",
+    "mapReviewer"
+  ],
+  "limits": {
+    "maxResearchRounds": 4,
+    "maxOutputCorrections": 4,
+    "maxInputCharacters": 128000,
+    "maxPreparedInputBytes": 4194304,
+    "maxMethodFiles": 64,
+    "maxMethodBytes": 1048576,
+    "maxReuseImports": 32
+  },
+  "compactRoles": [
+    "researchAuthor",
+    "researchUnitAuthor",
+    "sourceReviewer",
+    "mapAuthor",
+    "reader",
+    "assessor"
+  ]
+}

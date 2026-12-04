@@ -1,0 +1,47 @@
+# Hidden files are local unless a repository or product consumer requires them.
+.*
+!/.gitignore
+!/.gitleaks.toml
+!/.npmrc
+
+# Git runs this hook before pushing commits.
+!/.githooks/
+/.githooks/*
+!/.githooks/pre-push
+
+# GitHub Actions reads the release checks from the repository.
+!/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/ci.yml
+
+# Pi discovers this shipped workflow at its canonical project path.
+!/.locus-pi/
+/.locus-pi/*
+!/.locus-pi/workflows/
+/.locus-pi/workflows/*
+!/.locus-pi/workflows/locus-map-compact/
+/.locus-pi/workflows/locus-map-compact/*
+!/.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs
+
+# Short plans and machine-specific agent instructions stay local.
+.locus/plans/
+AGENTS.local.md
+
+# Dependencies, generated builds and local test output.
+node_modules
+dist/
+public/fonts/
+public/licenses/
+public/layout-runtime/
+*.log
+coverage/
+playwright-report/
+test-results/
+
+# Diagrams of systems outside this repository stay local, including test transcriptions of them.
+tests/fixtures/authoring/diagram-source-d.map.json
+tests/fixtures/authoring/diagram-source-d-grid.map.json
+tests/fixtures/authoring/diagram-source-e.map.json
+tests/fixtures/authoring/diagram-source-e-grid.map.json

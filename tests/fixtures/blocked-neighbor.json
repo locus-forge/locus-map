@@ -1,0 +1,3465 @@
+{
+  "model": {
+    "assets": {},
+    "description": "Как заказ попадает на склад?",
+    "edges": [
+      {
+        "body": "Заявка идёт на склад.",
+        "evidence": [],
+        "from": "source",
+        "id": "order-flow",
+        "kind": "flow",
+        "label": "передаёт",
+        "sources": [
+          "src/flow.ts:1"
+        ],
+        "status": "current",
+        "to": "target"
+      },
+      {
+        "body": "Запись идёт в журнал.",
+        "evidence": [],
+        "from": "block",
+        "id": "log",
+        "kind": "flow",
+        "label": "пишет",
+        "sources": [
+          "src/log.ts:1"
+        ],
+        "status": "current",
+        "to": "side"
+      }
+    ],
+    "evidence": {},
+    "id": "detour",
+    "layout": {
+      "family": "semantic",
+      "mode": "explicit",
+      "positions": {
+        "block": {
+          "x": 500,
+          "y": 200
+        },
+        "side": {
+          "x": 500,
+          "y": 560
+        },
+        "source": {
+          "x": 80,
+          "y": 200
+        },
+        "target": {
+          "x": 920,
+          "y": 200
+        }
+      },
+      "presentation": {
+        "nodeSizes": {
+          "block": "normal",
+          "side": "normal",
+          "source": "normal",
+          "target": "normal"
+        },
+        "relations": {
+          "log": {
+            "colour": "default",
+            "display": true,
+            "labelPosition": "auto",
+            "line": "solid"
+          },
+          "order-flow": {
+            "colour": "default",
+            "display": true,
+            "labelPosition": "auto",
+            "line": "solid",
+            "ports": {
+              "from": {
+                "at": 0.5,
+                "side": "right"
+              },
+              "to": {
+                "at": 0.5,
+                "side": "left"
+              }
+            }
+          }
+        },
+        "routing": "orthogonal",
+        "version": 1
+      },
+      "routes": {
+        "order-flow": {
+          "sourceSide": "right",
+          "targetSide": "left"
+        }
+      }
+    },
+    "nodes": [
+      {
+        "body": "Создаёт заявку.",
+        "evidence": [],
+        "id": "source",
+        "kind": "component",
+        "label": "Заказ",
+        "sources": [
+          "src/source.ts:1"
+        ],
+        "status": "current",
+        "technical": {
+          "language": "ru",
+          "presentation": "diagram-card-v1",
+          "responsibility": "Создаёт заявку",
+          "tag": "«component»",
+          "type": "Component"
+        }
+      },
+      {
+        "body": "Стоит на пути связи.",
+        "evidence": [],
+        "id": "block",
+        "kind": "component",
+        "label": "Препятствие",
+        "sources": [
+          "src/block.ts:1"
+        ],
+        "status": "current",
+        "technical": {
+          "language": "ru",
+          "presentation": "diagram-card-v1",
+          "responsibility": "Стоит на пути связи",
+          "tag": "«component»",
+          "type": "Component"
+        }
+      },
+      {
+        "body": "Принимает заявку.",
+        "evidence": [],
+        "id": "target",
+        "kind": "component",
+        "label": "Склад",
+        "sources": [
+          "src/target.ts:1"
+        ],
+        "status": "current",
+        "technical": {
+          "language": "ru",
+          "presentation": "diagram-card-v1",
+          "responsibility": "Принимает заявку",
+          "tag": "«component»",
+          "type": "Component"
+        }
+      },
+      {
+        "body": "Хранит записи.",
+        "evidence": [],
+        "id": "side",
+        "kind": "component",
+        "label": "Журнал",
+        "sources": [
+          "src/side.ts:1"
+        ],
+        "status": "current",
+        "technical": {
+          "language": "ru",
+          "presentation": "diagram-card-v1",
+          "responsibility": "Хранит записи",
+          "tag": "«component»",
+          "type": "Component"
+        }
+      }
+    ],
+    "presentationProfile": "c4-reference-v1",
+    "schemaVersion": 2,
+    "title": "Проверка переноса"
+  },
+  "chain": {
+    "links": [],
+    "question": "Как заказ попадает на склад?",
+    "rootViewId": "detour",
+    "schemaVersion": 3,
+    "views": [
+      {
+        "edgeIds": [
+          "order-flow",
+          "log"
+        ],
+        "family": "semantic",
+        "id": "detour",
+        "layout": {
+          "mode": "explicit",
+          "positions": {
+            "block": {
+              "x": 500,
+              "y": 200
+            },
+            "side": {
+              "x": 500,
+              "y": 560
+            },
+            "source": {
+              "x": 80,
+              "y": 200
+            },
+            "target": {
+              "x": 920,
+              "y": 200
+            }
+          },
+          "presentation": {
+            "nodeSizes": {
+              "block": "normal",
+              "side": "normal",
+              "source": "normal",
+              "target": "normal"
+            },
+            "relations": {
+              "log": {
+                "colour": "default",
+                "display": true,
+                "labelPosition": "auto",
+                "line": "solid"
+              },
+              "order-flow": {
+                "colour": "default",
+                "display": true,
+                "labelPosition": "auto",
+                "line": "solid",
+                "ports": {
+                  "from": {
+                    "at": 0.5,
+                    "side": "right"
+                  },
+                  "to": {
+                    "at": 0.5,
+                    "side": "left"
+                  }
+                }
+              }
+            },
+            "routing": "orthogonal",
+            "version": 1
+          },
+          "routes": {
+            "order-flow": {
+              "sourceSide": "right",
+              "targetSide": "left"
+            }
+          }
+        },
+        "maxNodes": 4,
+        "nodeIds": [
+          "source",
+          "block",
+          "target",
+          "side"
+        ],
+        "page": {
+          "footer": "Нейтральная схема для проверки жестов",
+          "geometry": {
+            "parts": {
+              "lm:page:detour:legend:node-1:label": {
+                "dx": 54,
+                "dy": 646.75,
+                "height": 16.25,
+                "width": 180
+              },
+              "lm:page:detour:legend:node-1:sample": {
+                "dx": 0,
+                "dy": 646.75,
+                "height": 22,
+                "width": 34
+              },
+              "lm:page:detour:legend:relation-2:label": {
+                "dx": 54,
+                "dy": 676.75,
+                "height": 16.25,
+                "width": 180
+              },
+              "lm:page:detour:legend:relation-2:sample": {
+                "dx": 0,
+                "dy": 683.875,
+                "height": 0,
+                "width": 42
+              },
+              "lm:page:detour:legend:title:title": {
+                "dx": 0,
+                "dy": 621.25,
+                "height": 17.5,
+                "width": 234
+              },
+              "lm:page:detour:role:footer": {
+                "dx": 0,
+                "dy": 725,
+                "height": 17.5,
+                "width": 1104
+              },
+              "lm:page:detour:role:question": {
+                "dx": 0,
+                "dy": 46.75,
+                "height": 22.5,
+                "width": 1104
+              },
+              "lm:page:detour:role:title": {
+                "dx": 0,
+                "dy": 0,
+                "height": 38.75,
+                "width": 1104
+              }
+            },
+            "version": 1
+          },
+          "legend": {
+            "mode": "auto"
+          },
+          "notes": [],
+          "version": 1
+        },
+        "presentationProfile": "c4-reference-v1",
+        "question": "Как заказ попадает на склад?",
+        "title": "Проверка переноса"
+      }
+    ]
+  },
+  "before": {
+    "appState": {
+      "exportBackground": true,
+      "exportEmbedScene": false,
+      "exportWithDarkMode": false,
+      "gridModeEnabled": false,
+      "gridSize": 20,
+      "gridStep": 5,
+      "viewBackgroundColor": "#ffffff"
+    },
+    "elements": [
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:log:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "block",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 112,
+        "id": "lm:node:block:shape",
+        "index": "a0",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 2077642504,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 415295610,
+        "width": 264,
+        "x": 500,
+        "y": 200
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "block",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 15,
+        "id": "lm:node:block:tag",
+        "index": "a1",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1224714005,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 962803887,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 212
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "block",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 25,
+        "id": "lm:node:block:name",
+        "index": "a2",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Препятствие",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 930661052,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Препятствие",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1316266302,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 233
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "block",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 18.75,
+        "id": "lm:node:block:responsibility",
+        "index": "a3",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Стоит на пути связи",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 2137277757,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Стоит на пути связи",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1505962967,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 264
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:log:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "side",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 112,
+        "id": "lm:node:side:shape",
+        "index": "a4",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 94828746,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 574379676,
+        "width": 264,
+        "x": 500,
+        "y": 560
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "side",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 15,
+        "id": "lm:node:side:tag",
+        "index": "a5",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 444085599,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1838302401,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 572
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "side",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 25,
+        "id": "lm:node:side:name",
+        "index": "a6",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Журнал",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 125433426,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Журнал",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1585954340,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 593
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "side",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 18.75,
+        "id": "lm:node:side:responsibility",
+        "index": "a7",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Хранит записи",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1355814567,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Хранит записи",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 525079913,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 624
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:order-flow:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "source",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 112,
+        "id": "lm:node:source:shape",
+        "index": "a8",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 87653136,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1584064962,
+        "width": 264,
+        "x": 80,
+        "y": 200
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "source",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 15,
+        "id": "lm:node:source:tag",
+        "index": "a9",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1159451853,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 120260775,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 92,
+        "y": 212
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "source",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 25,
+        "id": "lm:node:source:name",
+        "index": "aA",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Заказ",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 551616196,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Заказ",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 2106309766,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 92,
+        "y": 233
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "source",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 18.75,
+        "id": "lm:node:source:responsibility",
+        "index": "aB",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Создаёт заявку",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1226186997,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Создаёт заявку",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 588019471,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 92,
+        "y": 264
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:order-flow:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "target",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 112,
+        "id": "lm:node:target:shape",
+        "index": "aC",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 770731100,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1675684702,
+        "width": 264,
+        "x": 920,
+        "y": 200
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "target",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 15,
+        "id": "lm:node:target:tag",
+        "index": "aD",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 518813873,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 167982075,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 932,
+        "y": 212
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "target",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 25,
+        "id": "lm:node:target:name",
+        "index": "aE",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Склад",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 544549272,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Склад",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 645625354,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 932,
+        "y": 233
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "target",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 18.75,
+        "id": "lm:node:target:responsibility",
+        "index": "aF",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Принимает заявку",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 618677321,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Принимает заявку",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 2076675539,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 932,
+        "y": 264
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "arrow",
+            "semanticId": "log",
+            "version": 1
+          },
+          "locusMapAutoRoute": [],
+          "locusMapLabelAnchor": {
+            "at": 0.5,
+            "gap": 8,
+            "side": "above"
+          }
+        },
+        "elbowed": false,
+        "endArrowhead": "triangle",
+        "endBinding": {
+          "elementId": "lm:node:side:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:log"
+        ],
+        "height": 248,
+        "id": "lm:edge:log:arrow",
+        "index": "aG",
+        "isDeleted": false,
+        "lastCommittedPoint": null,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            248
+          ]
+        ],
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1168983210,
+        "startArrowhead": null,
+        "startBinding": {
+          "elementId": "lm:node:block:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "arrow",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 863364092,
+        "width": 0,
+        "x": 632,
+        "y": 312
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#ffffff",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label-mask",
+            "semanticId": "log",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:log"
+        ],
+        "height": 25.5,
+        "id": "lm:edge:log:label-mask",
+        "index": "aH",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": null,
+        "seed": 351766204,
+        "strokeColor": "transparent",
+        "strokeStyle": "solid",
+        "strokeWidth": 2,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 713549118,
+        "width": 54.49728,
+        "x": 604.75136,
+        "y": 406.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label",
+            "semanticId": "log",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:log"
+        ],
+        "height": 17.5,
+        "id": "lm:edge:log:label",
+        "index": "aI",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "пишет",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 2090538025,
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "пишет",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1147948595,
+        "verticalAlign": "top",
+        "width": 46.49728,
+        "x": 608.75136,
+        "y": 410.5
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "arrow",
+            "semanticId": "order-flow",
+            "version": 1
+          },
+          "locusMapAutoRoute": [
+            [
+              12,
+              0
+            ],
+            [
+              12,
+              -64
+            ],
+            [
+              546,
+              -64
+            ],
+            [
+              546,
+              0
+            ]
+          ],
+          "locusMapLabelAnchor": {
+            "at": 0.3,
+            "gap": 8,
+            "side": "left"
+          }
+        },
+        "elbowed": false,
+        "endArrowhead": "triangle",
+        "endBinding": {
+          "elementId": "lm:node:target:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:order-flow"
+        ],
+        "height": 64,
+        "id": "lm:edge:order-flow:arrow",
+        "index": "aJ",
+        "isDeleted": false,
+        "lastCommittedPoint": null,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            12,
+            0
+          ],
+          [
+            12,
+            -64
+          ],
+          [
+            546,
+            -64
+          ],
+          [
+            546,
+            0
+          ],
+          [
+            576,
+            0
+          ]
+        ],
+        "roughness": 0,
+        "roundness": null,
+        "seed": 927325193,
+        "startArrowhead": null,
+        "startBinding": {
+          "elementId": "lm:node:source:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "arrow",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 47524627,
+        "width": 576,
+        "x": 344,
+        "y": 256
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#ffffff",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label-mask",
+            "semanticId": "order-flow",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:order-flow"
+        ],
+        "height": 25.5,
+        "id": "lm:edge:order-flow:label-mask",
+        "index": "aK",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1166276117,
+        "strokeColor": "transparent",
+        "strokeStyle": "solid",
+        "strokeWidth": 2,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1321363375,
+        "width": 75.51744000000001,
+        "x": 411.68256,
+        "y": 179.25
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label",
+            "semanticId": "order-flow",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:order-flow"
+        ],
+        "height": 17.5,
+        "id": "lm:edge:order-flow:label",
+        "index": "aL",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "передаёт",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 908702734,
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "передаёт",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 753640400,
+        "verticalAlign": "top",
+        "width": 67.51744000000001,
+        "x": 415.68256,
+        "y": 183.25
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "title",
+            "semanticId": "role:title",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 0,
+            "height": 38.75,
+            "version": 1,
+            "width": 1104
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 31,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 38.75,
+        "id": "lm:page:detour:role:title",
+        "index": "aM",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Проверка переноса",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1393645656,
+        "strokeColor": "#2D3142",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Проверка переноса",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1684860234,
+        "verticalAlign": "top",
+        "width": 1104,
+        "x": 80,
+        "y": 98.75
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "question",
+            "semanticId": "role:question",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 46.75,
+            "height": 22.5,
+            "version": 1,
+            "width": 1104
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 18,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 22.5,
+        "id": "lm:page:detour:role:question",
+        "index": "aN",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Как заказ попадает на склад?",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 269006334,
+        "strokeColor": "#4F5D75",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Как заказ попадает на склад?",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1079588928,
+        "verticalAlign": "top",
+        "width": 1104,
+        "x": 80,
+        "y": 145.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-title",
+            "semanticId": "legend:title",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 621.25,
+            "height": 17.5,
+            "version": 1,
+            "width": 234
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 17.5,
+        "id": "lm:page:detour:legend:title:title",
+        "index": "aO",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Legend",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 237917129,
+        "strokeColor": "#2D3142",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Legend",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1712852307,
+        "verticalAlign": "top",
+        "width": 234,
+        "x": 80,
+        "y": 720
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-sample",
+            "semanticId": "legend:node-1",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 646.75,
+            "height": 22,
+            "version": 1,
+            "width": 34
+          }
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 22,
+        "id": "lm:page:detour:legend:node-1:sample",
+        "index": "aP",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 1832378725,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1063889407,
+        "width": 34,
+        "x": 80,
+        "y": 745.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-label",
+            "semanticId": "legend:node-1",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 54,
+            "dy": 646.75,
+            "height": 16.25,
+            "version": 1,
+            "width": 180
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 13,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 16.25,
+        "id": "lm:page:detour:legend:node-1:label",
+        "index": "aQ",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Component",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1913050063,
+        "strokeColor": "#4F5D75",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Component",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 601926961,
+        "verticalAlign": "top",
+        "width": 180,
+        "x": 134,
+        "y": 745.5
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-sample",
+            "semanticId": "legend:relation-2",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 683.875,
+            "height": 0,
+            "version": 1,
+            "width": 42
+          }
+        },
+        "elbowed": false,
+        "endArrowhead": "triangle",
+        "endBinding": null,
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 0,
+        "id": "lm:page:detour:legend:relation-2:sample",
+        "index": "aR",
+        "isDeleted": false,
+        "lastCommittedPoint": null,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            42,
+            0
+          ]
+        ],
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1407834342,
+        "startArrowhead": null,
+        "startBinding": null,
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "arrow",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 601223752,
+        "width": 42,
+        "x": 80,
+        "y": 782.625
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-label",
+            "semanticId": "legend:relation-2",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 54,
+            "dy": 676.75,
+            "height": 16.25,
+            "version": 1,
+            "width": 180
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 13,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 16.25,
+        "id": "lm:page:detour:legend:relation-2:label",
+        "index": "aS",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "solid default relation",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1698288650,
+        "strokeColor": "#4F5D75",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "solid default relation",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 658799196,
+        "verticalAlign": "top",
+        "width": 180,
+        "x": 134,
+        "y": 775.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "footer",
+            "semanticId": "role:footer",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 725,
+            "height": 17.5,
+            "version": 1,
+            "width": 1104
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 17.5,
+        "id": "lm:page:detour:role:footer",
+        "index": "aT",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Нейтральная схема для проверки жестов",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 171372105,
+        "strokeColor": "#5A6580",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Нейтральная схема для проверки жестов",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 520714195,
+        "verticalAlign": "top",
+        "width": 1104,
+        "x": 80,
+        "y": 823.75
+      }
+    ],
+    "files": {},
+    "source": "locus-map",
+    "type": "excalidraw",
+    "version": 2
+  },
+  "blocked": {
+    "appState": {
+      "exportBackground": true,
+      "exportEmbedScene": false,
+      "exportWithDarkMode": false,
+      "gridModeEnabled": false,
+      "gridSize": 20,
+      "gridStep": 5,
+      "viewBackgroundColor": "#ffffff"
+    },
+    "elements": [
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:log:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "block",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 112,
+        "id": "lm:node:block:shape",
+        "index": "a0",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 2077642504,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1793844363110,
+        "version": 3,
+        "versionNonce": 1587368781,
+        "width": 264,
+        "x": 737.8403111416152,
+        "y": 200
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "block",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 15,
+        "id": "lm:node:block:tag",
+        "index": "a1",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1224714005,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1793844363110,
+        "version": 3,
+        "versionNonce": 2146477069,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 749.8403111416152,
+        "y": 212
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "block",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 25,
+        "id": "lm:node:block:name",
+        "index": "a2",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Препятствие",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 930661052,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Препятствие",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1793844363110,
+        "version": 3,
+        "versionNonce": 263887469,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 749.8403111416152,
+        "y": 233
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "block",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:block"
+        ],
+        "height": 18.75,
+        "id": "lm:node:block:responsibility",
+        "index": "a3",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Стоит на пути связи",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 2137277757,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Стоит на пути связи",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1793844363110,
+        "version": 3,
+        "versionNonce": 1404486861,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 749.8403111416152,
+        "y": 264
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:log:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "side",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 112,
+        "id": "lm:node:side:shape",
+        "index": "a4",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 94828746,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 574379676,
+        "width": 264,
+        "x": 500,
+        "y": 560
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "side",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 15,
+        "id": "lm:node:side:tag",
+        "index": "a5",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 444085599,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1838302401,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 572
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "side",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 25,
+        "id": "lm:node:side:name",
+        "index": "a6",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Журнал",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 125433426,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Журнал",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1585954340,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 593
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "side",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:side"
+        ],
+        "height": 18.75,
+        "id": "lm:node:side:responsibility",
+        "index": "a7",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Хранит записи",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1355814567,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Хранит записи",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 525079913,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 512,
+        "y": 624
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:order-flow:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "source",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 112,
+        "id": "lm:node:source:shape",
+        "index": "a8",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 87653136,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1584064962,
+        "width": 264,
+        "x": 80,
+        "y": 200
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "source",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 15,
+        "id": "lm:node:source:tag",
+        "index": "a9",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1159451853,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 120260775,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 92,
+        "y": 212
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "source",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 25,
+        "id": "lm:node:source:name",
+        "index": "aA",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Заказ",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 551616196,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Заказ",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 2106309766,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 92,
+        "y": 233
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "source",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:source"
+        ],
+        "height": 18.75,
+        "id": "lm:node:source:responsibility",
+        "index": "aB",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Создаёт заявку",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1226186997,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Создаёт заявку",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 588019471,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 92,
+        "y": 264
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [
+          {
+            "id": "lm:edge:order-flow:arrow",
+            "type": "arrow"
+          }
+        ],
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "shape",
+            "semanticId": "target",
+            "version": 1
+          },
+          "locusMapPresentation": "c4-reference-v1"
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 112,
+        "id": "lm:node:target:shape",
+        "index": "aC",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 770731100,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1675684702,
+        "width": 264,
+        "x": 920,
+        "y": 200
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "tag",
+            "semanticId": "target",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 12,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 15,
+        "id": "lm:node:target:tag",
+        "index": "aD",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "«component»",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 518813873,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "«component»",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 167982075,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 932,
+        "y": 212
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "name",
+            "semanticId": "target",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 20,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 25,
+        "id": "lm:node:target:name",
+        "index": "aE",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Склад",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 544549272,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Склад",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 645625354,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 932,
+        "y": 233
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "node",
+            "modelId": "detour",
+            "role": "responsibility",
+            "semanticId": "target",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 15,
+        "frameId": null,
+        "groupIds": [
+          "lm:node-group:target"
+        ],
+        "height": 18.75,
+        "id": "lm:node:target:responsibility",
+        "index": "aF",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Принимает заявку",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 618677321,
+        "strokeColor": "#17375B",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Принимает заявку",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 2076675539,
+        "verticalAlign": "top",
+        "width": 240,
+        "x": 932,
+        "y": 264
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "arrow",
+            "semanticId": "log",
+            "version": 1
+          },
+          "locusMapAutoRoute": [],
+          "locusMapLabelAnchor": {
+            "at": 0.5,
+            "gap": 8,
+            "side": "above"
+          }
+        },
+        "elbowed": false,
+        "endArrowhead": "triangle",
+        "endBinding": {
+          "elementId": "lm:node:side:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:log"
+        ],
+        "height": 247.21216140284173,
+        "id": "lm:edge:log:arrow",
+        "index": "aG",
+        "isDeleted": false,
+        "lastCommittedPoint": null,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            -193.7194318242823,
+            247.21216140284173
+          ]
+        ],
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1168983210,
+        "startArrowhead": null,
+        "startBinding": {
+          "elementId": "lm:node:block:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "arrow",
+        "updated": 1793844363110,
+        "version": 4,
+        "versionNonce": 730816941,
+        "width": 193.7194318242823,
+        "x": 836.7496516536155,
+        "y": 312.39391929857914
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#ffffff",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label-mask",
+            "semanticId": "log",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:log"
+        ],
+        "height": 25.5,
+        "id": "lm:edge:log:label-mask",
+        "index": "aH",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": null,
+        "seed": 351766204,
+        "strokeColor": "transparent",
+        "strokeStyle": "solid",
+        "strokeWidth": 2,
+        "type": "rectangle",
+        "updated": 1793844363124,
+        "version": 3,
+        "versionNonce": 1870570285,
+        "width": 54.49728,
+        "x": 712.6412957414743,
+        "y": 406.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label",
+            "semanticId": "log",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:log"
+        ],
+        "height": 17.5,
+        "id": "lm:edge:log:label",
+        "index": "aI",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "пишет",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 2090538025,
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "пишет",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1793844363124,
+        "version": 3,
+        "versionNonce": 1200763427,
+        "verticalAlign": "top",
+        "width": 46.49728,
+        "x": 716.6412957414743,
+        "y": 410.5
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "arrow",
+            "semanticId": "order-flow",
+            "version": 1
+          },
+          "locusMapAutoRoute": [
+            [
+              12,
+              0
+            ],
+            [
+              12,
+              -64
+            ],
+            [
+              546,
+              -64
+            ],
+            [
+              546,
+              0
+            ]
+          ],
+          "locusMapLabelAnchor": {
+            "at": 0.5,
+            "gap": 24,
+            "side": "left"
+          }
+        },
+        "elbowed": false,
+        "endArrowhead": "triangle",
+        "endBinding": {
+          "elementId": "lm:node:target:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:order-flow"
+        ],
+        "height": 64,
+        "id": "lm:edge:order-flow:arrow",
+        "index": "aJ",
+        "isDeleted": false,
+        "lastCommittedPoint": null,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            12,
+            0
+          ],
+          [
+            12,
+            -64
+          ],
+          [
+            546,
+            -64
+          ],
+          [
+            546,
+            0
+          ],
+          [
+            576,
+            0
+          ]
+        ],
+        "roughness": 0,
+        "roundness": null,
+        "seed": 927325193,
+        "startArrowhead": null,
+        "startBinding": {
+          "elementId": "lm:node:source:shape",
+          "focus": 0,
+          "gap": 1
+        },
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "arrow",
+        "updated": 1793844363098,
+        "version": 2,
+        "versionNonce": 1060164237,
+        "width": 576,
+        "x": 344,
+        "y": 256
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#ffffff",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label-mask",
+            "semanticId": "order-flow",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:order-flow"
+        ],
+        "height": 25.5,
+        "id": "lm:edge:order-flow:label-mask",
+        "index": "aK",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1166276117,
+        "strokeColor": "transparent",
+        "strokeStyle": "solid",
+        "strokeWidth": 2,
+        "type": "rectangle",
+        "updated": 1793844363098,
+        "version": 2,
+        "versionNonce": 652552387,
+        "width": 75.51744000000001,
+        "x": 536.4825599999999,
+        "y": 179.25
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "edge",
+            "modelId": "detour",
+            "role": "label",
+            "semanticId": "order-flow",
+            "version": 1
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:edge-group:order-flow"
+        ],
+        "height": 17.5,
+        "id": "lm:edge:order-flow:label",
+        "index": "aL",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "передаёт",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 908702734,
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "передаёт",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1793844363098,
+        "version": 2,
+        "versionNonce": 66124013,
+        "verticalAlign": "top",
+        "width": 67.51744000000001,
+        "x": 540.4825599999999,
+        "y": 183.25
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "title",
+            "semanticId": "role:title",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 0,
+            "height": 38.75,
+            "version": 1,
+            "width": 1104
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 31,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 38.75,
+        "id": "lm:page:detour:role:title",
+        "index": "aM",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Проверка переноса",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1393645656,
+        "strokeColor": "#2D3142",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Проверка переноса",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1684860234,
+        "verticalAlign": "top",
+        "width": 1104,
+        "x": 80,
+        "y": 98.75
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "question",
+            "semanticId": "role:question",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 46.75,
+            "height": 22.5,
+            "version": 1,
+            "width": 1104
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 18,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 22.5,
+        "id": "lm:page:detour:role:question",
+        "index": "aN",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Как заказ попадает на склад?",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 269006334,
+        "strokeColor": "#4F5D75",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Как заказ попадает на склад?",
+        "textAlign": "center",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1079588928,
+        "verticalAlign": "top",
+        "width": 1104,
+        "x": 80,
+        "y": 145.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-title",
+            "semanticId": "legend:title",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 621.25,
+            "height": 17.5,
+            "version": 1,
+            "width": 234
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 17.5,
+        "id": "lm:page:detour:legend:title:title",
+        "index": "aO",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Legend",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 237917129,
+        "strokeColor": "#2D3142",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Legend",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1712852307,
+        "verticalAlign": "top",
+        "width": 234,
+        "x": 80,
+        "y": 720
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "#E9F1FC",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-sample",
+            "semanticId": "legend:node-1",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 646.75,
+            "height": 22,
+            "version": 1,
+            "width": 34
+          }
+        },
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 22,
+        "id": "lm:page:detour:legend:node-1:sample",
+        "index": "aP",
+        "isDeleted": false,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "roughness": 0,
+        "roundness": {
+          "type": 3,
+          "value": 8
+        },
+        "seed": 1832378725,
+        "strokeColor": "#6C8EB6",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "rectangle",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 1063889407,
+        "width": 34,
+        "x": 80,
+        "y": 745.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-label",
+            "semanticId": "legend:node-1",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 54,
+            "dy": 646.75,
+            "height": 16.25,
+            "version": 1,
+            "width": 180
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 13,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 16.25,
+        "id": "lm:page:detour:legend:node-1:label",
+        "index": "aQ",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Component",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1913050063,
+        "strokeColor": "#4F5D75",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Component",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 601926961,
+        "verticalAlign": "top",
+        "width": 180,
+        "x": 134,
+        "y": 745.5
+      },
+      {
+        "angle": 0,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-sample",
+            "semanticId": "legend:relation-2",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 683.875,
+            "height": 0,
+            "version": 1,
+            "width": 42
+          }
+        },
+        "elbowed": false,
+        "endArrowhead": "triangle",
+        "endBinding": null,
+        "fillStyle": "solid",
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 0,
+        "id": "lm:page:detour:legend:relation-2:sample",
+        "index": "aR",
+        "isDeleted": false,
+        "lastCommittedPoint": null,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            42,
+            0
+          ]
+        ],
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1407834342,
+        "startArrowhead": null,
+        "startBinding": null,
+        "strokeColor": "#52647A",
+        "strokeStyle": "solid",
+        "strokeWidth": 1.4,
+        "type": "arrow",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 601223752,
+        "width": 42,
+        "x": 80,
+        "y": 782.625
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "legend-label",
+            "semanticId": "legend:relation-2",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 54,
+            "dy": 676.75,
+            "height": 16.25,
+            "version": 1,
+            "width": 180
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 13,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 16.25,
+        "id": "lm:page:detour:legend:relation-2:label",
+        "index": "aS",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "solid default relation",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 1698288650,
+        "strokeColor": "#4F5D75",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "solid default relation",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 658799196,
+        "verticalAlign": "top",
+        "width": 180,
+        "x": 134,
+        "y": 775.5
+      },
+      {
+        "angle": 0,
+        "autoResize": false,
+        "backgroundColor": "transparent",
+        "boundElements": [],
+        "containerId": null,
+        "customData": {
+          "locusMap": {
+            "kind": "page",
+            "modelId": "detour",
+            "role": "footer",
+            "semanticId": "role:footer",
+            "version": 1
+          },
+          "locusMapGroupGeometry": {
+            "dx": 0,
+            "dy": 725,
+            "height": 17.5,
+            "version": 1,
+            "width": 1104
+          }
+        },
+        "fillStyle": "solid",
+        "fontFamily": 2,
+        "fontSize": 14,
+        "frameId": null,
+        "groupIds": [
+          "lm:page:detour:group"
+        ],
+        "height": 17.5,
+        "id": "lm:page:detour:role:footer",
+        "index": "aT",
+        "isDeleted": false,
+        "lineHeight": 1.25,
+        "link": null,
+        "locked": false,
+        "opacity": 100,
+        "originalText": "Нейтральная схема для проверки жестов",
+        "roughness": 0,
+        "roundness": null,
+        "seed": 171372105,
+        "strokeColor": "#5A6580",
+        "strokeStyle": "solid",
+        "strokeWidth": 1,
+        "text": "Нейтральная схема для проверки жестов",
+        "textAlign": "left",
+        "type": "text",
+        "updated": 1,
+        "version": 1,
+        "versionNonce": 520714195,
+        "verticalAlign": "top",
+        "width": 1104,
+        "x": 80,
+        "y": 823.75
+      }
+    ],
+    "files": {},
+    "source": "locus-map",
+    "type": "excalidraw",
+    "version": 2
+  }
+}

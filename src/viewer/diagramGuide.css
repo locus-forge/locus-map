@@ -1,0 +1,25 @@
+.lm-diagram-guide { flex: none; padding: 8px 14px; border-top: 1px solid var(--lm-border); background: var(--lm-surface); color: var(--lm-text); }
+.lm-diagram-guide > summary { cursor: pointer; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.lm-diagram-guide > summary span { margin-left: 12px; font-weight: 400; color: #526579; }
+.lm-diagram-guide > summary:focus-visible { outline: 3px solid #2865c7; outline-offset: 3px; }
+.lm-diagram-guide-content { padding-top: 10px; }
+.lm-diagram-guide h2 { margin: 0; font: 600 18px/1.25 var(--lm-font); overflow-wrap: anywhere; }
+.lm-diagram-guide h3 { margin: 10px 0 4px; font-size: 12px; }
+.lm-diagram-scope { margin: 3px 0 5px; font-size: 12px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.lm-diagram-key { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 11px; line-height: 1.45; }
+.lm-diagram-role { display: inline-flex; align-items: center; gap: 5px; }
+.lm-diagram-role i { display: inline-block; width: 12px; height: 12px; border: 1px solid #62748b; border-radius: 2px; }
+.lm-diagram-claims { margin: 3px 0 0; color: #526579; font-size: 11px; line-height: 1.4; }
+@media (max-width: 600px) { .lm-diagram-guide { padding: 7px 10px; } .lm-diagram-guide h2 { font-size: 16px; } }
+.lm-diagram-key { align-items: center; margin: 4px 0; }
+.lm-key-sample { width: 22px; height: 21px; flex: none; }
+.lm-key-arrow { width: 28px; height: 21px; flex: none; }
+.lm-viewer[data-theme="dark"] .lm-diagram-guide { color: #e2e8f0; background: #232329; border-color: #50505d; }
+.lm-viewer[data-theme="dark"] .lm-diagram-claims,
+.lm-viewer[data-theme="dark"] .lm-diagram-guide > summary span { color: #cbd5e1; }
+/* Keep the actual role swatch colors legible against the native dark canvas. */
+.lm-viewer[data-theme="dark"] .lm-key-sample { background: #fff; border-radius: 3px; }
+.lm-viewer[data-theme="dark"] .lm-key-arrow { background: var(--lm-surface); border-radius: 3px; }
+
+/* Match the official dark canvas transform on editorial paint samples. */
+.lm-viewer[data-theme="dark"] .lm-diagram-guide .lm-diagram-role i { filter: invert(93%) hue-rotate(180deg); }

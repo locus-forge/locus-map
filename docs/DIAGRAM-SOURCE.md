@@ -1,0 +1,398 @@
+# Draw sources as Locus Map documents
+
+Author `.puml` with the installed Locus Forge Locus Draw skill. Map accepts that
+source and legacy schema-v1 `.map.json`, compiles its canonical model/chain, and
+produces a draft document. The language, schema, profiles, restrictions and
+examples have one owner in `@locus-forge/locus-draw/skill`; see
+[locating the source owner](PLANTUML-SOURCE.md). The separate accepted research
+packet and `.mjs` route are unchanged.
+
+Source C4 Component notation selects card vocabulary and appearance, not Map's
+`component` layout family. `src/authoring/diagramSource.js` compiles source input
+into one `semantic` view with `diagram-card-v1` nodes; source boundaries are
+reading areas, not canonical `contains` relations. For physical component nesting
+and checked ownership, use the existing canonical model / `.mjs` component route
+with explicit `contains` edges; see [family authoring](DSL-AUTHORING.md#author-module).
+Do not substitute a source C4 view for an explicitly requested component hierarchy
+without resolving that requirement with the user.
+
+```sh
+node scripts/build-map.mjs \
+  --source path/to/diagram.puml \
+  --out-dir path/to/new-output-directory
+```
+
+The build discovers installed Chrome, Chromium or Edge on macOS/Linux. Optional `--chromium PATH`
+(API: `chromiumPath`) overrides `CHROMIUM_PATH`, which overrides discovery. Relative paths start at the
+current working directory; use an executable file, not an `.app` directory. Invalid overrides fail without
+fallback. No browser is downloaded. See [discovery order and diagnostics](../README.md#browser-discovery-for-builds).
+The separate research Pi workflow still requires `chromiumPath`.
+
+Choose `c4-modern-v2` for an architecture card with the name above bracketed role and technology.
+Choose `editorial-v4` for a sequence of actions. An ordinary component action shows its name and
+any authored technology, with an optional responsibility below. Both profiles accept decision nodes,
+as do `c4-modern-v1` and `editorial-v3`. All four and `editorial-v2` accept per-node
+`iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
+and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
+
+In `editorial-v2`, `editorial-v3` and `editorial-v4`, omit `accent` for a neutral page. Set `tone` on any number of source nodes to `negative`, `caution` or `positive`. One card can carry either a tone or the existing author accent. State the outcome in the visible tag or body. For an exported legend in the reader’s language, declare one labeled sample per visual treatment in `page.legend`.
+
+For short titles that wrap on the standard editorial card, select
+`$tags="extra-wide"` on an `editorial-v2` node (JSON source field
+`"size": "extra-wide"`). Draw gives that card a width of 420 scene units and
+fits its height to the content. Existing sizes retain their geometry.
+
+## Package reading files with the diagram
+
+Pass `--details-files materials.json` alongside `--source` to attach an existing
+Markdown note or static HTML report to a node or relationship. Keep the title
+and visible relationship label in the diagram source. The index names the
+stable element ID. The first file in the element’s list is its primary document. Inspector shows the
+optional authored note, then that document. Subsequent files have separate disclosures.
+
+```json
+{
+  "version": 1,
+  "items": {
+    "review": ["notes/review.md", "reports/results.html", {"sourcePath": "research/full-report.html"}]
+  }
+}
+```
+
+A string embeds that file in the portable document. An object with the single
+field `sourcePath` stores a reference to the repository original. The build
+does not read that path or its images. This works for large HTML originals
+alongside a packaged Markdown explanation. In a bound viewer launched with
+`--source-root`, choose **Open in Zed**. Without the original, the reader
+can still copy its path and read the packaged explanation. Each reference
+counts toward the same per-element and document material limits.
+
+When staging files in another directory, add an optional `sourcePaths` object
+to the index. Each key is an assigned material's packaged name, and the value
+is its original path relative to the repository root, for example
+`"sourcePaths": {"review.md": "docs/reviews/review.md"}`. Map stores this
+author-supplied provenance as display text and offers **Copy path**. Older files
+without recorded provenance show only the packaged file name.
+
+Packaged file paths resolve from the index directory. Image paths resolve from their
+own Markdown or HTML file and must stay within that directory tree. Use local
+PNG, JPEG or WebP files. HTML can also contain embedded base64 raster images.
+Missing files, out-of-tree references and unavailable local images fail the build.
+Use up to 12 files per element, 128 files in total and 512,000 characters of reading text across the document.
+Packaged Markdown files above 16,384 characters share a 32,000-token parsing budget
+(blocks and inline tokens). The build reports a limit error if the complete file cannot fit.
+
+Open the card to read Markdown and its charts. The primary HTML report opens inline with its static text, headings, tables and figures.
+For a large report, assign its original path first and use **Open full original HTML** in a bound viewer. Report styles,
+scripts and interactive widgets are omitted. Export a static figure for a chart
+that otherwise depends on JavaScript. Build again after editing an input file.
+A successful bundle carries its own reading content and image bytes. Recipients
+can open and save it independently of the original paths.
+
+The research `--author` route admits a reviewed research packet. It rejects
+`--details-files` so copying a file cannot silently augment reviewed content.
+
+## Output and failure behavior
+
+The output directory must not exist and is never overwritten. A successful
+build contains `<id>.locus-map.json`, `<id>.png` and `check.json`; PlantUML input
+also writes the admitted `source.map.json`. The PNG is a 1600×1000 light canvas
+at device scale 1. It fits the entire official scene, including maps that extend
+beyond the interactive camera's minimum zoom.
+The bundle uses the [feature-selected version](BUNDLE-FORMAT.md) and is reopened through a separate official restore
+before publication. Besides the new output directory, a build writes only its own
+temporary directories (browser profile, Vite dependency cache and prepared public
+assets) and removes them, so builds share no cache. The build page loads fonts and
+layout assets from its local server only; its Content-Security-Policy refuses every
+other host, so a missing local asset fails the build instead of reaching a CDN.
+
+`check.json.browser` records the selected source, product, version and portable location without a user path.
+Missing browsers yield `BROWSER_REQUIRED` with searched places; launch failures name the selection and override.
+
+Source output is always `status: "draft"` and `claims: "unverified"`.
+Rendering, drift checks and source citations do not verify claims. Invalid
+source writes diagnostics to stderr and creates no output. A rendering or
+reader-check failure exits 2 and publishes `check.json` plus a diagnostic PNG
+when available, but no bundle. Import diagnostics retain source line/column;
+Map downstream diagnostics use the imported source-location catalog.
+
+When placing labels, Draw counts work performed while trying candidate
+positions. A resource-limit diagnostic under `/layout/labels/` names the
+relationship being processed when the budget ran out and gives the number of
+visible labels and relationships in the whole diagram. Inspect the reported
+relationship and nearby routes. A membership or chronology arrow may use a
+legend if a visible label would only repeat its meaning.
+
+## Evidence and canonical meaning
+
+Map keeps the source-to-model/chain translation and its admission rules.
+Node `details` becomes the semantic body; absent details fall back to canvas
+body text. Source `detailsFormat: "commonmark-v1"` becomes model `bodyFormat`
+with the same value and survives the semantic document. Unmarked bodies remain
+legacy, including the separate research-packet/fromPacket route. Changing only
+the format changes meaning and requires semantic admission. CommonMark renders
+in the Inspector, not on the canvas; standalone Draw `.excalidraw` is visual-only.
+Retain the authored source and `source.map.json` to preserve details outside Map. Relation `details` and `condition` remain Inspector text; conditions
+are never automatically appended to the visible label. Cited `sources` are
+shown as “Cited, not verified”. Hidden labels keep their semantic text.
+
+### Optional local citation range checks
+
+`buildDiagram({ sourcePath, outputDir, citationBindings, ... })` accepts an
+optional object keyed by exact `sources` strings (`path`, `path:line`, or
+`path:start-end`). The CLI accepts its JSON file only with `--source`:
+
+```sh
+node scripts/build-map.mjs --source diagram.puml \
+  --citation-bindings citations.json --out-dir new-output
+```
+
+```json
+{
+  "src/example.js:1-4": {
+    "type": "repository",
+    "identity": "https://example.org/team/repository",
+    "revision": "0123456789012345678901234567890123456789",
+    "root": "/absolute/local/worktree",
+    "path": "src"
+  }
+}
+```
+
+Use a real full lowercase locally available commit ID. `root` is an explicit
+caller-trusted association with the HTTPS repository identity; Map never guesses
+from the current directory, a remote URL or a matching path. `path` is the allowed
+prefix; the empty string permits the whole repository. The citation key selects
+the file and inclusive lines at that commit, regardless of worktree edits.
+One exact citation string has one binding; it cannot simultaneously select two
+repositories with the same relative file path and line range.
+
+For `type: "document"`, `identity` equals the citation path without its range;
+`root` and `path` select the accepted local copy. `revision` is its existing
+`sha256:<64 lowercase hex>` snapshot identity, checked by `readLocalSource`.
+This reuses the frozen external-document boundary, without adding artifact pins.
+
+The API result, CLI stdout and `check.json` contain `citationChecks`, one row per
+distinct citation: `citation`, bound `identity`/`revision` when supplied,
+`rangeStatus`, `reasonCode`, `reason`, and `meaning: "unverified"`.
+
+| `rangeStatus` | Observation |
+| --- | --- |
+| `valid` | The complete inclusive range exists, or the whole text file is available when no lines were cited. |
+| `invalid` | The text was available but the line range does not exist. |
+| `unavailable` | Source, commit or snapshot is unavailable, scope is exceeded, or text/read limits prevent checking. |
+| `unbound` | No explicit binding exists for the exact citation; range checking was refused. |
+
+A citation without lines invents no range; an empty supported file is available,
+but line 1 of that file is invalid. LF and CRLF count equally, and a final newline
+does not add a line. Reads use `readSourceObservation`: at most 8 MiB per source,
+200 lines and 16 KiB of serialized UTF-8 per response, with every continuation
+consumed before success. Unsupported UTF-8/control bytes and oversized individual
+lines are unavailable. No URL is contacted or Git object fetched; partial clones
+are refused. See [local source boundaries](FRESHNESS.md).
+
+Malformed binding data rejects with `INVALID_CITATION_BINDINGS` before cited-source
+reads or browser work. So does a well-formed key that no `sources` entry of the
+diagram cites, such as a typo or a stale file. Missing or partial bindings keep the old draft behavior
+with explicit `unbound`. Range observations also survive in a failed build's
+`check.json`; they never replace syntax/render refusals or reject a draft by
+themselves. Even a valid range attached to a false claim stays unverified.
+Model, scene, portable format and the direct route's empty `evidence` are unchanged.
+The research API `buildMap({ bindingsPath, ... })` and
+`--author --research --source-bindings` keep their separate binding format and
+refusals; they now check full source ranges before materializing evidence.
+
+A changed source claim is a new semantic proposal even when the source is
+structurally valid. Reconcile it with the actual sources and the review required
+by the chosen route; a save receipt cannot establish its truth. The research
+route retains the independent source reviewer, one diagram, a fresh reader's
+unchanged first answers and a separate comprehension assessment. See
+[reader communication](DIAGRAM-COMMUNICATION.md) and
+[research authoring order](../skills/locus-map/references/authoring-order.md).
+
+## Document edits and protected presentation
+
+The whole card is one canonical Excalidraw group. Shape, optional tag outline,
+tag, name, technology, optional body, status, glyph, and C4 store cylinder parts
+move together and are checked on save/open. Text edits, removed parts, and
+reassigned parts fail semantic admission.
+
+Every profile relation uses one filled target triangle regardless of semantic
+kind. A visible label and its mask form one canonical group with the arrow;
+hidden relations have only the arrow. Label text changes fail semantic
+admission. Arrow and label movement is portable through save/open.
+
+A node's direct area membership remains semantic, not inferred from enclosure.
+A fresh build fails when a member escapes; interactive editing retains the
+declaration and shows a warning. Moving a complete area is portable, while
+changed, hidden, occluded, rebound or regrouped area copy is refused on save/load.
+
+A below-node note is reanchored at its declared 12-unit gap only after the
+complete owner card moves with unchanged copy. Translating the complete page or
+area preserves group-relative placement. A note cannot move or change copy
+independently. These edit/persistence rules belong to Map, not the source parser.
+
+Grid coordinates are resolved after card measurement and are not persisted as
+a second position source. Saved admission checks the painted scene without
+running Graphviz.
+
+Page text and legend samples use disjoint stable scene IDs and canonical groups.
+The viewer omits its duplicate HTML title/question only when native page copy is
+present; older documents retain the HTML heading. Page and graph collisions,
+hidden copy, opaque covers, text changes, sample changes, bindings, and foreign
+group membership fail. Moving the complete page group remains portable.
+Removing a protected mapping, squeezing protected `lineHeight`, or covering a
+protected part with either an opaque fill or a sufficiently thick opaque stroke
+also fails. A relation referenced by a legend sample cannot be restyled on its
+own; it must retain the canonical painted treatment represented by that sample.
+Saved chain files carry a closed internal cache of protected group-relative
+page/area geometry. It is not a source field and contains no automatic node
+positions. Cold admission derives role sizes and relative placement from the
+model and canonical templates, then requires the cache and scene metadata to
+match those independently checked values; editing all three cannot authorize a
+forged individual-part move. After an admitted whole-group gesture, save records
+the note's group-relative placement as `groupOffset` in the projected page
+model rather than turning catalog data into movement authority; this internal
+field stores translation only and is not part of the authoring source schema.
+The profile card width and wrapped note copy independently determine its size;
+a retained offset that collides with graph content or protected page text is
+refused.
+
+## Checks and Inspector warnings
+
+The fixed thresholds remain in `src/authoring/diagramChecks.js`: Fit warns below
+0.70 and fails below 0.55; rendered names fail below 13 px; body, technology,
+and visible relation labels below 10 px; tags below 9 px. Empty tiers and hidden
+labels are excluded.
+
+Pass `--style handwritten` for Excalifont. To add diagonal card fills, also pass `--handwritten-card-fill hachure`. The default handwritten card face retains its profile fill. With hatching, ordinary white editorial cards use a pale gray hatch, while the accent keeps its own color. Card text and relation lines retain their independent paint. ArchiMate retains the prescribed notation fills.
+
+For a source document intended to be read across multiple screens, pass `--multi-screen` (API: `multiScreen: true`). The PNG and `fit` fields describe the whole scene at Fit. In this mode `FIT_ZOOM_MIN` and `RENDERED_TEXT_MIN` report warnings, and `TEXT_AT_100_PERCENT_MIN` enforces the same per-role thresholds on browser-measured scene font sizes at 100% zoom. The report records `readingMode` and `readingZoom`. Verify the entry and branch continuations in the interactive viewer. This option does not change its opening zoom.
+
+The build also checks actual browser text overflow, card/label/page collisions,
+glyph/text overlap, area member escape, unrelated edge crossings, unsupported geometry, semantic
+admission, bundle readback, and official restore. `DETAILS_MISSING` warns for internal nodes and
+visible labelled relations without Inspector details. `SOURCES_MISSING` warns
+for nodes and relations without cited sources. These warnings do not verify or
+reject the diagram; they identify missing explanatory evidence.
+`CONDITION_NOT_VISIBLE` warns when a nonblank semantic `condition` does not occur
+in the relation's visible `label`. Matching uses the complete condition, Unicode
+NFC normalization, lowercase text and collapsed whitespace (including line breaks),
+with word boundaries to avoid matching `ready` inside `already` or `ready_state`.
+Punctuation and operators remain significant. For example, `Send ONLY\nAFTER approval`
+with condition `only after approval` passes; `Send` with that condition warns.
+A label hidden by `displayLabel: false`, Inspector details or technology text
+alone cannot satisfy the check. A shorter paraphrase still warns: repeat the
+complete guard in the visible label for a deterministic match. The check does
+not infer semantic equivalence or change the label or structured condition;
+keep `condition` for the Inspector's dedicated “Only when” section.
+
+Area checks also warn when a relation between two members leaves their painted
+area (`AREA_ROUTE_OUTSIDE`), when a route is more than 4× its direct orthogonal
+endpoint distance (`EDGE_ROUTE_DETOUR`), and when a relation label or its mask
+comes within four scene units of an area boundary stroke
+(`AREA_LABEL_BOUNDARY`). Legitimate arrow traversal remains allowed.
+`AREA_NOTE_BOUNDARY` is a build error when any area contour crosses the measured
+text box of a page note or an area note. It checks every area regardless of the
+note's declared membership or placement (`below` or `cell`), using the visible
+text width and alignment rather than empty allocated space. Its diagnostics name
+the note and area: declare the note's area membership or place the note entirely
+outside the contour. Membership is never inferred. This read-only build check
+does not change layout or routes and is disabled for interactive inspection,
+Open and Save, including older saved documents.
+Automatic relation-label slots avoid area boundary strokes when another slot
+exists; an authored `labelPosition` remains authoritative and is reported when
+it violates the same clearance. A route on a foreign card border, or within
+four scene units of it, fails `EDGE_CARD_CROSSING`.
+
+Legacy saved documents keep their original unmapped area contract and are not
+upgraded to diagram-profile page/area style or geometry rules on load.
+
+Independent claim bindings/review are not part of source schema version 1. Use
+the existing research route when accepted source-backed claims are required.
+
+Open, Save and regeneration are documented in [local documents](LOCAL-DOCUMENT.md).
+
+
+## Fold an authored tree
+
+In a schema-v1 JSON source, set `readingTree.rootId` to the root node ID and
+`readingTree.edgeIds` to the existing relation IDs in sibling reading order.
+The declaration covers a single rooted tree in a semantic view. A node with two parents, a cycle
+or an additional cross-link requires an ordinary diagram. Existing sources
+open with their authored layout. Authors can generate the declaration from
+nested JavaScript data without computing coordinates.
+
+In a source checkout, run `node examples/compact-tree/map.mjs > garden.map.json`,
+then `node scripts/locus-map.mjs build --source garden.map.json --out-dir garden-build --multi-screen`.
+Open the resulting document and use the small round controls beside branch
+cards at reading zoom (50% or above). At overview zoom, use Inspector to
+fold a branch. The reading view retains authored card widths and wraps a
+title only when it exceeds the space available for its own line.
+Tab focuses a visible control and Enter or Space toggles it. Clicking the
+card itself opens Inspector. The viewer retains nested folds while a parent
+is closed. Edit opens the complete drawing, and Save writes its current
+full scene. A drawing with positional annotations that cannot be moved as
+part of a card retains its original view.
+
+## Default connector shape
+
+New JSON and PlantUML diagrams built with Map inherit Draw's native curved routing. An unreadable default curve fails the build with its diagnostics. Repair the ports, waypoints or card spacing. To request angular links explicitly, use `layout.routing: "orthogonal"` or `skinparam linetype ortho`. Per-relation shape declarations still take precedence. Saved scenes keep their geometry on open and save.
+
+## Work-item cards
+
+The installed Draw source profile `task-card-v1` keeps a complete canonical
+node label as its heading, an identifier and source-status text in the header,
+a concise description, and an optional `LM_Outcome(node, text)` expected-result
+row. Use `LM_Tag` for the identifier, the Component technology argument for the
+source status, the label argument for the full title, and the description
+argument for the summary. Draw owns measurement, wrapping and the outcome rule;
+Map retains the outcome in semantic metadata and protects both its text and
+its grouped scene parts during Save/Open. It is separate from claim status.
+Existing C4/editorial documents retain their original card anatomy. The normal
+source build and viewer commands above apply without a second rendering path.
+
+## Main reading path warnings
+
+Choose orientation by the [reader's task](DIAGRAM-COMMUNICATION.md#2-accept-a-narrative-decision-before-graph-generation). The compact folding projection lays out a tree left-to-right. For automatic placement set `LAYOUT_TOP_DOWN()` in PlantUML or `layout.direction: "TB"` in diagram-source JSON. For grid or explicit placement, express reading order in cell rows or y coordinates. Left-to-right can suit an editorial strip or a whole-sequence overview in a wide window.
+
+In an ordinary automatic LR view, hard row-placement hints can override that direction and emit `LAYOUT_DIRECTION_IGNORED`. See [placement hints](VIEW-CHAIN.md#placement-hints).
+
+Declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
+JSON). Draw validates at least two distinct, known node IDs. In automatic layout the declaration places the
+graph: Draw lowers it to one `{mainPath}` hint, first in the view's `layout.hints`,
+makes `LR` the default direction, puts the path on one row (or one column with
+`LAYOUT_TOP_DOWN()`) and keeps every other card between the path ends beside the
+path cards it joins. The hint is part of the view's layout: the chain and
+`.locus-map.json` carry it, Save and Open admit it, and an invalid hint is refused
+there like any other layout hint. Nodes, relations and claims do not change. Grid
+and explicit layouts carry no hint; the path only checks them. The declaration is
+also passed separately from the parsed source to build checks, and
+`source.map.json` retains it.
+
+When declared, `check.json` adds four warning rows (never build errors):
+
+| Code | Value and offending IDs |
+| --- | --- |
+| `MAIN_PATH_TURNS` | Number of changes in consecutive step classes; IDs of the turn nodes |
+| `MAIN_PATH_ENTRY_NOT_FIRST` | Number and IDs of cards before the entry along the reading axis |
+| `MAIN_PATH_RESULT_NOT_LAST` | Number and IDs of cards after the result along the reading axis |
+| `MAIN_PATH_GAP` | Number of unlinked adjacent path pairs; IDs of their endpoints (either relation direction counts as linked) |
+
+The reading axis is LR when the absolute entry-to-result horizontal displacement
+is at least the vertical displacement, otherwise TB. Card centers in the final
+scene are used for grid, explicit and auto layout. Endpoint order and axial step
+signs use a tolerance of 8 scene units. Backward LR/TB movement keeps its negative
+sign. Across the axis, a step is zero when the cards' closed 10–90% bands overlap;
+otherwise it keeps the sign of the center displacement. Consecutive pairs of
+signs define turns. This generalizes Draw's horizontal grid-neighbour straight
+candidate rule: it is a diagnostic policy, not a promise about every routed arrow.
+Top-aligned cards of unequal height can therefore stay straight. A V with
+separated bands turns once; a V with overlapping bands has no turn. All limits
+are zero. Without a declaration, none of these four rows is emitted.
+
+A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
+(`warning`): `passed: true` when the path is declared, `passed: false` without it.
+The failing row is also printed to stderr and listed in the build diagnostics.
+It never fails the build, because a view without one flow must still build; the
+Map skill decides whether such a view may be delivered.

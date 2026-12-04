@@ -1,0 +1,121 @@
+import { diagramLanguage } from '../adapter/cards/labels.js';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
+import { ReadingFiles } from './details/ReadingFiles.jsx';
+import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
+import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
+import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
+import { InspectorReadingSettings, useInspectorReadingSettings } from './details/InspectorReadingSettings.jsx';
+import { RelationshipBody } from './details/RelationshipBody.jsx';
+import './details/details.css';
+import { useInspectorPosition } from './useInspectorPosition.js';
+
+const textField = value => typeof value === 'string' ? value.trim() : '';
+function CitedSources({ sources }) {
+  if (!Array.isArray(sources) || sources.length === 0) return null;
+  return <div className="lm-cited-sources">
+    <p className="lm-citation-state"><strong>Cited, not verified</strong> · {sources.length}</p>
+    <ul>{sources.map(source => <li key={source}><code>{source}</code></li>)}</ul>
+  </div>;
+}
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+/** This is a nonmodal floating inspector. It never edits native selection or
+ * semantic facts. Escape/X restore the caller's prior keyboard focus. */
+export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getAnchor, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose }) {
+  const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
+  const sourceRef = useRef(null);
+  const { cardRef, headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } = useInspectorPosition(getAnchor, `${focus.kind}:${focus.id}`, Boolean(historyLength || restoreState));
+  const reading = useInspectorReadingSettings(cardRef);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsId = useId();
+  const taskPreview = originalBinding?.previews?.get(focus.id);
+  const taskDocument = useTaskDocument(taskPreview, originalBinding?.readOriginal);
+  const waitingToRestore = Boolean(restoreState && taskPreview && !taskDocument);
+  const canRestore = Boolean(restoreState && (!taskPreview || taskDocument?.record));
+  useBrowserLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card || waitingToRestore) return;
+    if (canRestore) {
+      card.querySelectorAll('details').forEach((details, index) => { details.open = restoreState.disclosures[index] || false; });
+      const controls = card.querySelectorAll('button, a[href], summary, [tabindex]');
+      (controls[restoreState.focusIndex] || closeRef.current)?.focus({ preventScroll: true });
+      card.scrollTop = restoreState.scrollTop;
+    } else {
+      card.scrollTop = 0;
+      closeRef.current?.focus({ preventScroll: true });
+    }
+  }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore]);
+  const navigate = (next, control) => {
+    const card = cardRef.current;
+    // Back restores this item's unchanged content. Model/scene replacement
+    // discards history before a different control/disclosure order can appear.
+    onChoose(next, { scrollTop: card.scrollTop,
+      openMaterials: [...card.querySelectorAll('details[data-material-id][open]')].map(details => details.dataset.materialId),
+      disclosures: [...card.querySelectorAll('details')].map(details => details.open),
+      sourceExpanded: card.querySelector('.lm-source-toggle')?.getAttribute('aria-expanded') === 'true',
+      focusIndex: [...card.querySelectorAll('button, a[href], summary, [tabindex]')].indexOf(control || document.activeElement),
+    });
+  };
+  const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
+  if (!item) return null;
+  const openDetail = () => {
+    if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
+  };
+  const detailsAction = detailTarget && typeof onOpenDetails === 'function'
+    && <section className="lm-card-section lm-details-section" data-card-section="details">
+      {detailTarget.destination
+        ? <div className="lm-details-destination">
+          <button type="button" className="lm-details-action" aria-disabled={detailTarget.disabled || undefined} onClick={openDetail}>{detailTarget.title}</button>
+          <button type="button" aria-label={`Open diagram: ${detailTarget.title}`} aria-disabled={detailTarget.disabled || undefined} onClick={openDetail}>↘</button>
+        </div>
+        : <button type="button" className="lm-details-action" title={detailTarget.question || detailTarget.title} onClick={openDetail}>↘ {detailTarget.title}</button>}
+      {detailTarget.question && <p className="lm-detail-question">{detailTarget.question}</p>}
+      {detailTarget.diagnostic && <p className="lm-detail-question">{detailTarget.diagnostic}</p>}
+    </section>;
+  const citedSources = Array.isArray(item.sources) ? item.sources : [];
+  const sourceCount = citedSources.length + item.evidence.length;
+  const relation = focus.kind === 'edge' ? relationshipParts(item, indexes) : null;
+  const title = relation ? textField(item.label) || `${relation.source} → ${relation.target}` : taskDocument?.record?.title ?? taskPreview?.title ?? item.label;
+  return <>
+    <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
+    <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{ '--lm-inspector-width': reading.values.width + 'px', '--lm-inspector-height': reading.values.height + 'px', '--lm-inspector-zoom': reading.values.zoom / 100, ...(position && { left: position.x, top: position.y, transform: 'none' }) }}>
+    <div ref={headerRef} className="lm-inspector-top" tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · release at an edge to hide · Home to return" onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={moveByKeyboard}>
+      <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>←</button>
+      <h2 id={titleId} className={taskPreview ? undefined : 'lm-sr-only'} data-card-section="header">{title}</h2>
+      <div className="lm-inspector-controls">
+        {focus.kind === 'node' && onSetPathEndpoint && <div className="lm-path-actions" role="group" aria-label="Path endpoints">
+          <span>Path</span>
+          <button type="button" aria-label="Path from here" title="Path from here" onClick={() => onSetPathEndpoint('startId', item.id)}>From</button>
+          <button type="button" aria-label="Path to here" title="Path to here" onClick={() => onSetPathEndpoint('endId', item.id)}>To</button>
+        </div>}
+        {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded} onClick={() => onToggleBranch(item.id)}>{branchExpanded ? 'Collapse branch' : 'Expand branch'}</button>}
+        <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>⚙</button>
+      </div>
+      <button ref={closeRef} type="button" className="lm-close" title="Close details" aria-label="Close details" onClick={onClose}>×</button>
+    </div>
+    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings {...reading} />}</div>
+    <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>
+    <div key={`${focus.kind}:${item.id}`} className="lm-inspector-content">
+    {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note">
+      <strong>{diagramLanguage(model) === 'ru' ? 'Заметка' : 'Note'}</strong>
+      {relation ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
+    </blockquote>}
+    {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
+      <TaskDocument task={taskPreview} document={taskDocument} />
+    </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls} />}
+    {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
+      const sources = sourceRef.current;
+      if (sources) { sources.open = true; sources.querySelector('summary').focus(); }
+    }}>Sources ↓</button>}</p>}
+    {!originalBinding?.compactLinks && (focus.kind === 'node'
+      ? <MeaningFirst item={item} model={model} indexes={indexes} assetUrls={assetUrls} onChoose={navigate} detailsAction={detailsAction} />
+      : <PhraseAndCondition item={item} model={model} indexes={indexes} onChoose={navigate} detailsAction={detailsAction} />)}
+    {focus.kind === 'node' && item.links?.length > 0 && <section className="lm-card-section lm-related-links" data-card-section="links"><h3>Related links</h3><ul className="lm-links">{item.links.map(link => <li key={link.href}><SourceLink href={link.href}>{link.label}</SourceLink></li>)}</ul></section>}
+    {sourceCount > 0 && <details ref={sourceRef} className="lm-card-section lm-evidence-section" data-card-section="sources" key={`${focus.kind}:${item.id}`}>
+      <summary>Sources · {sourceCount}</summary>
+      <CitedSources sources={citedSources} />
+      <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
+    </details>}
+    </div>
+  </section></>;
+}

@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 2,
+  "presentationProfile": "compact-b-structure-v1",
+  "id": "compact-components",
+  "title": "Компоненты Map — карточки Б",
+  "description": "Авторский пример на основе self-map: краткие имена и ответственность компонентов, полный смысл и источники — в подробностях.",
+  "nodes": [
+    {
+      "id": "developer-operator",
+      "label": "Разработчик",
+      "body": "Разработчик передаёт исходные данные текущему процессу. Статус запроса по репозиторию и открытия встроенной цепочки указан на соответствующих исходящих связях.",
+      "kind": "actor",
+      "category": "initiating-context",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Person",
+        "external": true,
+        "responsibility": "Передаёт исходные данные для подготовки карты или задаёт вопрос для набора связанных схем.",
+        "language": "ru"
+      },
+      "status": "current",
+      "evidence": [
+        "dev-workflow-input"
+      ]
+    },
+    {
+      "id": "scene-adapter",
+      "label": "Адаптер сцены",
+      "body": "Проверяет допущенную модель, строит детерминированный каркас и передаёт преобразование официальному пакету Excalidraw в браузере. Отказывает, если преобразование теряет соответствие смысловым элементам. Полная ответственность: Преобразует проверенную модель в проверенные штатные элементы Excalidraw. Реализация: src/adapter.",
+      "kind": "library",
+      "category": "internal-software",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Преобразует модель в элементы Excalidraw.",
+        "language": "ru"
+      },
+      "status": "current",
+      "evidence": [
+        "dev-scene-adapter",
+        "dev-v3-presentation"
+      ]
+    },
+    {
+      "id": "official-excalidraw",
+      "label": "Excalidraw",
+      "body": "Официальная браузерная библиотека закреплённой версии преобразует каркас адаптера в штатные элементы и используется как редактор. Это зависимость внутри процесса, а не удалённый сервис Locus Map. Полная ответственность: Преобразует и редактирует штатную сцену Excalidraw. Реализация: @excalidraw/excalidraw 0.18.1.",
+      "kind": "library",
+      "category": "external-system",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Преобразует и редактирует сцену.",
+        "language": "ru"
+      },
+      "status": "current",
+      "evidence": [
+        "dev-scene-adapter",
+        "dev-viewer-mount",
+        "dev-excalidraw-version"
+      ]
+    },
+    {
+      "id": "browser-editor",
+      "label": "Браузерный редактор",
+      "body": "Подготавливает допущенную модель и согласованную сцену до их установки, позволяет изучать и редактировать штатные элементы и передаёт каждую изменённую сцену в контур экспорта.",
+      "kind": "application",
+      "category": "internal-software",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Container",
+        "technology": "React и Excalidraw",
+        "responsibility": "Позволяет изучать и редактировать карту, сохраняя согласованный результат.",
+        "language": "ru"
+      },
+      "status": "current",
+      "evidence": [
+        "dev-main-orchestration",
+        "dev-viewer-host",
+        "dev-viewer-drift"
+      ]
+    },
+    {
+      "id": "drift-gate",
+      "label": "Валидатор смысла",
+      "body": "Сверяет каждое изменение редактора с каноническими идентификаторами, подписями, концами и направлением связей, вложенностью и порядком сообщений. Расхождения видны, устаревшие подробности закрываются; проверка при сохранении блокирует несогласованный экспорт. Полная ответственность: Показывает смысловые расхождения и блокирует несогласованное сохранение.",
+      "kind": "validator",
+      "category": "internal-software",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Находит расхождения и блокирует несогласованное сохранение.",
+        "language": "ru"
+      },
+      "status": "current",
+      "evidence": [
+        "dev-viewer-drift",
+        "dev-bundle-save",
+        "dev-component-drift"
+      ]
+    },
+    {
+      "id": "chain-file",
+      "label": "Файл связанных схем",
+      "body": "Содержит одну каноническую модель, явные описания схем, сохранённые сцены и локальные ресурсы. При открытии несовместимой версии объясняет причину и предлагает явно пересобрать сцены из встроенной модели.",
+      "kind": "artifact",
+      "category": "artifact-data",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Artifact",
+        "technology": ".locus-map.json, версия 3",
+        "responsibility": "Сохраняет и повторно открывает весь документ связанных схем.",
+        "language": "ru"
+      },
+      "status": "current",
+      "evidence": [
+        "current-chain-file"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "adapter-uses-excalidraw",
+      "from": "scene-adapter",
+      "to": "official-excalidraw",
+      "label": "запрашивает преобразование",
+      "kind": "call",
+      "status": "current",
+      "evidence": [
+        "dev-scene-adapter"
+      ]
+    },
+    {
+      "id": "excalidraw-powers-editor",
+      "from": "official-excalidraw",
+      "to": "browser-editor",
+      "label": "предоставляет редактируемые штатные элементы",
+      "kind": "data",
+      "status": "current",
+      "evidence": [
+        "dev-scene-adapter",
+        "dev-viewer-mount"
+      ]
+    },
+    {
+      "id": "editor-saves-document",
+      "from": "browser-editor",
+      "to": "chain-file",
+      "label": "сохраняет согласованный файл связанных схем",
+      "kind": "data",
+      "status": "current",
+      "evidence": [
+        "current-chain-file",
+        "current-chain-ui"
+      ]
+    },
+    {
+      "id": "document-reopens-editor",
+      "from": "chain-file",
+      "to": "browser-editor",
+      "label": "открывает связанные схемы как единый документ",
+      "kind": "data",
+      "status": "current",
+      "evidence": [
+        "current-chain-file"
+      ]
+    },
+    {
+      "id": "adapter-checks-meaning",
+      "from": "scene-adapter",
+      "to": "drift-gate",
+      "label": "проверяет смысл сцены",
+      "kind": "call",
+      "status": "current",
+      "evidence": [
+        "dev-scene-adapter"
+      ]
+    }
+  ],
+  "layout": {
+    "family": "semantic"
+  },
+  "assets": {},
+  "evidence": {
+    "dev-v3-presentation": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "docs/SCENE-ADAPTER.md",
+        "lineRange": {
+          "start": 185,
+          "end": 203
+        },
+        "contentHash": "git-sha1:658e30ad03fe81258b14b6bdc06638ce5ee70533"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/docs/SCENE-ADAPTER.md#L185-L203",
+      "note": "Единое содержательное представление, штатные роли и обозначения условий."
+    },
+    "dev-scene-adapter": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/adapter/index.js",
+        "lineRange": {
+          "start": 12,
+          "end": 23
+        },
+        "contentHash": "git-sha1:013b319899fcb1e1d443e832cde810c9da36cae3"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/adapter/index.js#L12-L23",
+      "note": "Закреплённая версия редактора, официальное преобразование и отказ при потере смысловых соответствий."
+    },
+    "dev-main-orchestration": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/main.jsx",
+        "lineRange": {
+          "start": 42,
+          "end": 115
+        },
+        "contentHash": "git-sha1:f92d71ad2400bf2eec0f41a729839371c898a44e"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/main.jsx#L42-L115",
+      "note": "Подготовка модели, создание сцены, запуск экспорта и отказ в экспорте."
+    },
+    "dev-viewer-host": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/viewer/DiagramViewer.jsx",
+        "lineRange": {
+          "start": 20,
+          "end": 49
+        },
+        "contentHash": "git-sha1:c4fcfd7c31efa6b4bb57b6a891ee9ea2980f1f3d"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/viewer/DiagramViewer.jsx#L20-L49",
+      "note": "Просмотрщик готовит допущенную модель и согласованную сцену до установки."
+    },
+    "dev-viewer-mount": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/viewer/DiagramViewer.jsx",
+        "lineRange": {
+          "start": 298,
+          "end": 298
+        },
+        "contentHash": "git-sha1:c4fcfd7c31efa6b4bb57b6a891ee9ea2980f1f3d"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/viewer/DiagramViewer.jsx#L298-L298",
+      "note": "Браузерный просмотрщик подключает официальный компонент Excalidraw."
+    },
+    "dev-viewer-drift": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/viewer/DiagramViewer.jsx",
+        "lineRange": {
+          "start": 121,
+          "end": 140
+        },
+        "contentHash": "git-sha1:c4fcfd7c31efa6b4bb57b6a891ee9ea2980f1f3d"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/viewer/DiagramViewer.jsx#L121-L140",
+      "note": "Каждая правка редактора проверяется на смысловые расхождения и передаётся в проверку экспорта."
+    },
+    "dev-bundle-save": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/bundle/index.js",
+        "lineRange": {
+          "start": 17,
+          "end": 66
+        },
+        "contentHash": "git-sha1:19a71eb5bcf325d080435ad24772cc1396d40d27"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/bundle/index.js#L17-L66",
+      "note": "Текущая проверка согласованности при сохранении и прежнее создание файла одной схемы."
+    },
+    "dev-workflow-input": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": ".locus-pi/workflows/locus-map/locus-map.workflow.mjs",
+        "lineRange": {
+          "start": 7,
+          "end": 25
+        },
+        "contentHash": "git-sha1:88165f65b90c98580ae414a3146e2e5bff21f3ae"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/.locus-pi/workflows/locus-map/locus-map.workflow.mjs#L7-L25",
+      "note": "Текущие требования к свободному тексту входных данных сообщаются каждому агенту."
+    },
+    "dev-component-drift": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "src/adapter/drift.js",
+        "lineRange": {
+          "start": 156,
+          "end": 161
+        },
+        "contentHash": "git-sha1:5ec36e040b9fcfe5198621588da3cb2c2cfe9d14"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/adapter/drift.js#L156-L161",
+      "note": "В компонентном семействе каждый вложенный элемент должен оставаться внутри указанного владельца."
+    },
+    "dev-excalidraw-version": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "97d0765ff1cb446bd5836a5e257b0e588a888ed7",
+        "path": "package.json",
+        "lineRange": {
+          "start": 14,
+          "end": 14
+        },
+        "contentHash": "git-sha1:bafd1da212607f2615cc06193d1e14f12b0b06ff"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/package.json#L14-L14",
+      "note": "Закреплённая версия официальной зависимости Excalidraw."
+    },
+    "current-chain-file": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "199eeeb310ce4454e9cf49e65d2e40cb5ffa2f42",
+        "path": "src/bundle/chain.js",
+        "lineRange": {
+          "start": 1,
+          "end": 249
+        },
+        "contentHash": "git-sha1:395fd5a99da84a49ac135094b122bae4a1215c5e"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/199eeeb310ce4454e9cf49e65d2e40cb5ffa2f42/src/bundle/chain.js",
+      "note": "Сохранение и открытие единого файла связанных схем версии 3 реализованы; прежнее утверждение об отсутствии больше не описывает текущую версию разработки."
+    },
+    "current-chain-ui": {
+      "state": "available",
+      "source": {
+        "type": "repository",
+        "repository": "https://github.com/locus-forge/locus-map",
+        "revision": "199eeeb310ce4454e9cf49e65d2e40cb5ffa2f42",
+        "path": "src/viewer/ViewChainViewer.jsx",
+        "lineRange": {
+          "start": 1,
+          "end": 255
+        },
+        "contentHash": "git-sha1:c58bf190f35ded2338905246dd70a91da6619710"
+      },
+      "freshness": {
+        "status": "unknown"
+      },
+      "url": "https://github.com/locus-forge/locus-map/blob/199eeeb310ce4454e9cf49e65d2e40cb5ffa2f42/src/viewer/ViewChainViewer.jsx",
+      "note": "Редактор открывает встроенную явную цепочку, переключает схемы и сохраняет их в один файл."
+    }
+  }
+}

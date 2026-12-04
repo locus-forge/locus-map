@@ -1,0 +1,322 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { openLocalDocument, openLocalDocumentForComparison, DocumentError } from '../../src/bundle/localDocument.mjs';
+import { loadChainBundle } from '../../src/bundle/chain.js';
+import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
+import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
+import { openProjectCatalog, openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
+import { startOriginalReportServer } from './original-report-server.mjs';
+import { originalMaterials } from './original-materials.mjs';
+import { findZed, openInZed } from './zed.mjs';
+
+const defaultDist = fileURLToPath(new URL('../../dist/', import.meta.url));
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8',
+};
+
+async function staticFiles(root) {
+  const files = new Map();
+  const directory = await fs.realpath(root);
+  async function visit(relative = '') {
+    for (const entry of await fs.readdir(path.join(directory, relative), { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+      const child = path.posix.join(relative, entry.name);
+      if (entry.isDirectory()) await visit(child);
+      else if (entry.isFile() && mimeTypes[path.extname(child)]) {
+        // Compiled assets are captured at startup; a later substitution of the
+        // path does not open another file of the source working copy over HTTP.
+        files.set(`/${child.split('/').map(encodeURIComponent).join('/')}`, {
+          bytes: await fs.readFile(path.join(directory, child)), type: mimeTypes[path.extname(child)],
+        });
+      }
+    }
+  }
+  await visit();
+  if (!files.has('/index.html')) throw new Error('No built application. Run npm run build.');
+  files.set('/', files.get('/index.html'));
+  return files;
+}
+
+function authenticated(value, capability) {
+  const received = typeof value === 'string' ? Buffer.from(value) : Buffer.alloc(0);
+  const expected = Buffer.from(capability);
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+async function bodyText(request) {
+  if (Number(request.headers['content-length']) > BUNDLE_LIMITS.bundleBytes) {
+    throw new DocumentError('BODY_LIMIT', 'Document size exceeded.');
+  }
+  let length = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > BUNDLE_LIMITS.bundleBytes) throw new DocumentError('BODY_LIMIT', 'Document size exceeded.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function jsonBody(request) {
+  if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers['content-type'] ?? '')) {
+    throw new DocumentError('CONTENT_TYPE', 'A JSON document is expected.');
+  }
+  return bodyText(request);
+}
+
+async function saveInput(request) {
+  const revision = request.headers['x-locus-revision'];
+  if (typeof revision !== 'string' || revision.length > 64) throw new DocumentError('DOCUMENT_CHANGED', 'The revision of the open document is not specified.');
+  return { revision, text: await jsonBody(request) };
+}
+
+/** Serves the assigned file or project, alongside a snapshot of compiled assets. */
+export async function startMapViewer({ filePath, projectPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, distDir = defaultDist }) {
+  if ([filePath, projectPath, libraryRoot, registry].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath !== undefined)) {
+    throw new DocumentError('INVALID_PATH', 'Choose one document, project catalog, or project library.');
+  }
+  const singleOriginals = await originalMaterials(sourceRoot);
+  let reports;
+  const assets = await staticFiles(distDir);
+  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot })
+    : projectPath ? await openProjectCatalog({ projectPath, sourceRoot }) : null;
+  const zed = registry || singleProject?.editorPaths ? await findZed() : null;
+  const previous = previousDocumentPath === undefined ? null : await openLocalDocumentForComparison({ filePath: previousDocumentPath });
+  let document;
+  try {
+    if (filePath) document = await openLocalDocument({ filePath, readOnly });
+    if (previous) {
+      const stat = await fs.lstat(document.path);
+      if (previous.path === document.path || previous.identity === `${stat.dev}:${stat.ino}`) {
+        throw new DocumentError('SAME_COMPARISON_DOCUMENT', 'The previous version and the candidate must be different files.');
+      }
+    }
+  } catch (error) { await document?.close(); await previous?.close(); throw error; }
+  const previousRevision = randomBytes(16).toString('hex');
+  const capability = randomBytes(32).toString('hex');
+  const discovery = registry && randomBytes(32).toString('hex');
+  const singleContext = { project: singleProject, originals: singleOriginals };
+  const projectMode = Boolean(singleProject || registry);
+  const describe = (snapshot, originals) => originals && snapshot.kind !== 'sketch' ? originals.describe(snapshot, reports) : snapshot;
+  let origin;
+  const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
+  // A comparison failure never changes the confirmation of the main read/save.
+  async function withComparison(saved) {
+    if (!previous) return saved;
+    let comparison;
+    try {
+      const snapshot = await previous.read();
+      comparison = { status: 'available', scope: 'saved-documents',
+        previous: { path: previous.path, url: snapshot.loaded.scenes ? `${origin}/?document=${encodeURIComponent(previous.path)}` : null },
+        report: compareMapDocuments({ previous: snapshot.loaded, candidate: await loadChainBundle(JSON.stringify(saved.bundle)) }),
+      };
+    } catch (error) {
+      comparison = { status: 'unavailable', scope: 'saved-documents', code: error.code ?? 'COMPARISON_ERROR',
+        message: 'Comparison unavailable; open it again. ' + error.message, previous: { path: previous.path, url: null } };
+    }
+    return { ...saved, comparison };
+  }
+  const server = http.createServer(async (request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    const json = (status, value) => {
+      if (response.destroyed) return;
+      response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      response.end(JSON.stringify(value));
+    };
+    try {
+      if (request.headers.host !== new URL(origin).host
+        || (request.headers.origin && request.headers.origin !== origin)) {
+        return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
+      }
+      const url = new URL(request.url, origin);
+      const rawPath = request.url.split('?')[0];
+      if (!rawPath.startsWith('/') || rawPath !== url.pathname || /%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('\\')) {
+        return json(404, { code: 'PATH_REFUSED', message: 'Unknown asset path.', outcome: 'rejected' });
+      }
+      if (registry && url.pathname === '/api/projects') {
+        if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
+          return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to switch projects.' });
+        }
+        return json(200, { projects: registry.list });
+      }
+      if (registry && url.pathname === '/api/project/map-inputs') {
+        if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
+          return json(403, { message: 'Open the project from its operator launch address.' });
+        }
+        const query = url.searchParams;
+        if (query.size !== 2 || !query.has('project') || !query.has('map')) return json(400, { message: 'Invalid map selection.' });
+        return json(200, await registry.readMapInputs(query.get('project'), query.get('map')));
+      }
+      if (registry && url.pathname === '/api/project/tasks') {
+        if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
+          return json(403, { message: 'Open Tasks from the operator launch address.' });
+        }
+        const query = url.searchParams;
+        const allowed = ['project', 'source', 'task'];
+        if (!query.has('project') || !query.has('source') || [...query.keys()].some(key => !allowed.includes(key) || query.getAll(key).length !== 1)) {
+          return json(400, { message: 'Invalid project task selection.' });
+        }
+        return json(200, await registry.readTasks(query.get('project'), { source: query.get('source'), task: query.get('task') }));
+      }
+      const context = () => registry ? registry.get(url.searchParams.get('project')) : singleContext;
+      if (url.pathname === '/api/original') {
+        if (request.method !== 'POST' || request.headers.origin !== origin || request.headers['x-locus-action'] !== 'open-in-zed') {
+          return json(403, { message: 'Open the source from its local viewer.' });
+        }
+        const query = url.searchParams;
+        const names = projectMode ? ['project', 'map', 'file', 'source'] : ['document', 'file', 'source'];
+        if (names.length !== query.size || !names.every(name => query.has(name))) {
+          return json(404, { message: 'This document is not assigned to this viewer.' });
+        }
+        const { project, originals } = await context();
+        if (project ? query.get('project') !== project.id || !project.includes(query.get('map')) : query.get('document') !== document.path) {
+          return json(404, { message: 'This document is not assigned to this viewer.' });
+        }
+        if (!originals) return json(409, { message: 'Start the viewer with --source-root to open original files.' });
+        const saved = project ? await project.read(query.get('map')) : await document.read();
+        if (saved.kind === 'sketch') return json(404, { message: 'Drawings have no registered original materials.' });
+        const result = await originals.open(saved, query.get('file'), query.get('source'));
+        return result.opened ? json(200, result) : json(409, { message: result.reason });
+      }
+      if ((registry || singleProject?.editorPaths) && url.pathname === '/api/project/zed') {
+        if (request.method !== 'POST' || request.headers.origin !== origin || request.headers['x-locus-action'] !== 'open-in-zed') {
+          return json(403, { message: 'Open Zed from this local project viewer.' });
+        }
+        const query = url.searchParams;
+        const map = query.get('map');
+        if (!query.has('project') || query.size !== (map === null ? 1 : 2)) {
+          return json(404, { message: 'This address is not assigned to this viewer project.' });
+        }
+        const { project } = await context();
+        if (query.get('project') !== project.id || (map !== null && !project.includes(map))) {
+          return json(404, { message: 'This address is not assigned to this viewer project.' });
+        }
+        if (!zed) return json(409, { message: 'The Zed command is unavailable on the viewer host.' });
+        const paths = await project.editorPaths(map);
+        try { await openInZed(zed, paths); }
+        catch { return json(409, { message: 'Zed could not open the requested project or map.' }); }
+        return json(200, { opened: true });
+      }
+      if (registry && url.pathname === '/api/project/sketch') {
+        if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+        if (request.headers.origin !== origin || !canWrite(request)) {
+          return json(403, { code: 'READ_ONLY', message: 'No permission to create a drawing.', outcome: 'rejected' });
+        }
+        const query = url.searchParams;
+        if (query.size !== 2 || !query.has('project') || !query.has('name')) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Select a library and name for the drawing.' });
+        }
+        const { project } = await context();
+        return json(201, await project.create(query.get('name'), await jsonBody(request)));
+      }
+      if (projectMode && ['/api/project', '/api/project/document', '/api/project/open'].includes(url.pathname)) {
+        const catalogRequest = url.pathname === '/api/project';
+        const openRequest = url.pathname === '/api/project/open';
+        const map = url.searchParams.get('map');
+        const refresh = catalogRequest && url.searchParams.get('refresh') === '1';
+        if (url.searchParams.size !== (catalogRequest && !refresh ? 1 : 2) || !url.searchParams.has('project') || (!catalogRequest && !map)) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'This address is not assigned to the viewer project.', outcome: 'rejected' });
+        }
+        const reading = request.method === 'GET' && !openRequest;
+        if (!reading && (request.method !== 'POST' || catalogRequest)) {
+          return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
+        }
+        if (!reading && (request.headers.origin !== origin || !canWrite(request))) {
+          return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
+        }
+        const { project, originals } = await context();
+        if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map))) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'This address is not assigned to the viewer project.', outcome: 'rejected' });
+        }
+        if (reading) {
+          if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals));
+          const catalog = await project.catalog(refresh);
+          return json(200, { ...catalog,
+            ...(project.library && { library: { ...project.library, zedAvailable: Boolean(zed) } }),
+            ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
+          });
+        }
+        return json(200, openRequest ? await describe(await project.open(map), originals) : await project.save(map, await saveInput(request)));
+      }
+      if (document && url.pathname === '/api/document') {
+        const requested = url.searchParams.get('document');
+        if ([...url.searchParams.keys()].length !== 1 || (requested !== document.path && requested !== previous?.path)) {
+          return json(404, { code: 'DOCUMENT_NOT_FOUND', message: 'This file is not assigned to the viewer.', outcome: 'rejected' });
+        }
+        if (previous && requested === previous.path) {
+          if (request.method !== 'GET') return json(403, { code: 'READ_ONLY', message: 'The previous version is read-only.', outcome: 'rejected' });
+          const snapshot = await previous.read();
+          if (!snapshot.loaded.scenes) throw new DocumentError('UNSUPPORTED_MAPPING_VERSION', 'The presentation of the previous version is not supported; only a limited mapping is available.');
+          return json(200, { path: previous.path, revision: previousRevision, readOnly: true, bundle: snapshot.loaded.bundle });
+        }
+        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read()), singleOriginals));
+        if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
+        if (request.headers.origin !== origin || !canWrite(request)) {
+          return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
+        }
+        const confirmed = await document.save(await saveInput(request));
+        return json(200, await withComparison(confirmed));
+      }
+      if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+      const asset = assets.get(url.pathname);
+      if (!asset) return json(404, { code: 'NOT_FOUND', message: 'The asset is not assigned to the viewer.' });
+      response.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.bytes.length });
+      response.end(request.method === 'HEAD' ? undefined : asset.bytes);
+    } catch (error) {
+      const problem = (singleProject || registry) ? projectDiagnostic(error) : { code: error.code ?? 'DOCUMENT_ERROR', message: error.message };
+      const status = { BODY_LIMIT: 413, CONTENT_TYPE: 415, DOCUMENT_CHANGED: 409, NAME_CONFLICT: 409, SKETCH_CREATE_UNCONFIRMED: 409,
+        ...((singleProject || registry) && { DOCUMENT_MISSING: 404, PROJECT_UNAVAILABLE: 409, PROJECT_ADDRESS_NOT_FOUND: 404, READ_ONLY: 403 }) };
+      json(status[problem.code] ?? 400, { ...problem, outcome: error.outcome ?? 'rejected' });
+    }
+  });
+  const sockets = new Set();
+  server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+  server.requestTimeout = 30000;
+  server.headersTimeout = 10000;
+  try {
+    if (singleOriginals || registry?.hasOriginals) reports = await startOriginalReportServer(async (map, id, sourcePath, projectId) => {
+      const { project, originals } = registry ? await registry.get(projectId) : singleContext;
+      const snapshot = project ? await project.read(map) : await document.read();
+      return originals.readHtml(snapshot, id, sourcePath);
+    });
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', resolve);
+    });
+    origin = `http://127.0.0.1:${server.address().port}`;
+  } catch (error) { await reports?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close(); throw error; }
+  const launch = new URL('/', origin);
+  if (registry) launch.searchParams.set('project', registry.entry);
+  else if (singleProject) launch.search = new URLSearchParams({ project: singleProject.id, ...singleProject.entry });
+  else launch.search = 'document=' + encodeURIComponent(document.path);
+  const fragment = new URLSearchParams();
+  if (!readOnly) fragment.set('write', capability);
+  if (registry) fragment.set('workspace', discovery);
+  launch.hash = fragment.toString();
+  const url = launch.href;
+  let closing;
+  return {
+    url,
+    documentPath: document?.path,
+    previousDocumentPath: previous?.path,
+    close: ({ force = false } = {}) => closing ??= (async () => {
+      const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      if (force) for (const socket of sockets) socket.destroy();
+      try { await Promise.all([closed, reports?.close()]); }
+      finally {
+        if (registry) await registry.close();
+        else if (singleProject) await singleProject.close();
+        else try { await document.close(); } finally { await previous?.close(); }
+      }
+    })(),
+  };
+}

@@ -1,0 +1,111 @@
+import React, { useEffect, useState } from 'react';
+import { hasHtmlOriginal, reportTags } from '../../contract/readingMaterials.js';
+import { ReadingMarkdown } from './ReadingMarkdown.jsx';
+
+function reportElement(node, key, assetUrls) {
+  if (typeof node === 'string') return node;
+  if (node.tag === 'img') {
+    const src = assetUrls?.get(node.asset);
+    return typeof src === 'string' && src.startsWith('blob:')
+      ? <img key={key} src={src} alt={node.alt} loading="lazy" />
+      : <span key={key}>Image unavailable. {node.alt}</span>;
+  }
+  if (!reportTags.has(node.tag)) return null;
+  if (node.tag === 'br' || node.tag === 'hr') return React.createElement(node.tag, { key });
+  const props = { key };
+  if (node.tag === 'ol') {
+    props.start = node.start;
+    props.reversed = node.reversed;
+  }
+  if (node.tag === 'li') props.value = node.value;
+  if (node.tag === 'td' || node.tag === 'th') {
+    props.rowSpan = node.rowSpan;
+    props.colSpan = node.colSpan;
+  }
+  return React.createElement(node.tag, props, node.children.map((child, i) => reportElement(child, i, assetUrls)));
+}
+
+// A bound viewer can advertise only its separate loopback report listener.
+function reportAddress(value) {
+  if (typeof value !== 'string') return;
+  let url;
+  try { url = new URL(value); } catch { return; }
+  if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port && url.origin !== globalThis.location?.origin
+    && !url.username && !url.password && !url.search && !url.hash && /^\/report\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/u.test(url.pathname)) return url.href;
+}
+
+function MaterialSource({ file, id, binding }) {
+  const [message, setMessage] = useState('');
+  const [opening, setOpening] = useState(false);
+  const availability = binding?.originals?.[id];
+  useEffect(() => {
+    if (message !== 'Path copied.') return;
+    const timer = setTimeout(() => setMessage(''), 1600);
+    return () => clearTimeout(timer);
+  }, [message]);
+  const open = async () => {
+    setOpening(true);
+    setMessage('');
+    try { await binding.client.openOriginal(id, file.sourcePath); }
+    catch (error) { setMessage(error.message); }
+    finally { setOpening(false); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(file.sourcePath); setMessage('Path copied.'); }
+    catch { setMessage('Select the source path and copy it manually.'); }
+  };
+  return <footer className="lm-material-source">
+    {file.sourcePath && <>
+      <div className="lm-source-path"><code title={file.sourcePath}>{file.sourcePath}</code>
+        <button type="button" aria-label="Copy path" onClick={copy}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V4H4v12h4"/></svg>
+          <span>Copy path</span></button>
+        <button type="button" aria-label="Open in Zed" aria-disabled={availability !== 'available' || opening}
+          onClick={() => availability === 'available' && !opening && open()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m-1-5L10 14M10 5H4v15h15v-6"/></svg>
+          <span>Open in Zed</span></button>
+      </div>
+      {availability !== 'available' && <small>{availability || 'Open this saved document with --source-root to use Zed.'}</small>}
+    </>}
+    {file.kind !== 'original' && <div>Packaged file <code>{file.name}</code></div>}
+    {message && <span role="status">{message}</span>}
+  </footer>;
+}
+
+function Material({ file, id, assetUrls, binding }) {
+  const source = <MaterialSource file={file} id={id} binding={binding} />;
+  const href = hasHtmlOriginal(file) && reportAddress(binding?.originalReports?.[id]);
+  const original = href && <a className="lm-open-original" href={href} target="_blank" rel="noopener noreferrer">Open full original HTML ↗</a>;
+  const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
+  if (file.kind === 'original') return <>
+    <p>This document is available as a separate original.{unavailable} {original}</p>{source}
+  </>;
+  return <article aria-label={file.name}>
+    {file.kind === 'report' && <p className="lm-material-source">Static HTML view. Interactive content and the original layout are omitted.{unavailable} {original}</p>}
+    {file.kind === 'markdown'
+      ? <ReadingMarkdown file={file} assetUrls={assetUrls} />
+      : <div className="lm-reading-report" tabIndex={0}>{file.content.map((node, i) => reportElement(node, i, assetUrls))}</div>}
+    {source}
+    {file.kind === 'markdown' && <details className="lm-markdown-source"><summary>View original Markdown</summary><pre tabIndex={0}>{file.text}</pre></details>}
+  </article>;
+}
+
+function SupportingMaterial({ id, title, initiallyOpen, children }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return <details data-material-id={id} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{title}</summary>{open && children}
+  </details>;
+}
+
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [] }) {
+  const ids = reading?.items[elementId];
+  if (!ids?.length) return null;
+  return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
+    {ids.map((id, index) => {
+      const file = reading.files[id];
+      const material = <Material file={file} id={id} assetUrls={assetUrls} binding={originalBinding} />;
+      return index === 0 ? <section key={id} aria-label="Primary document">{material}</section>
+        : <SupportingMaterial key={id} id={id} title={file.sourcePath || file.name} initiallyOpen={openMaterials.includes(id)}>{material}</SupportingMaterial>;
+    })}
+  </section>;
+}

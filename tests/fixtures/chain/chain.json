@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "question": "How does a support request move from a customer into storage?",
+  "rootViewId": "support-map",
+  "views": [
+    {
+      "id": "support-map",
+      "title": "Support map",
+      "question": "Which participants and components handle a request?",
+      "family": "semantic",
+      "nodeIds": [
+        "actor",
+        "system",
+        "api",
+        "store"
+      ],
+      "edgeIds": [
+        "contains-api",
+        "contains-store",
+        "message-api",
+        "message-store"
+      ]
+    },
+    {
+      "id": "support-components",
+      "title": "Support components",
+      "question": "Which components belong to the support system?",
+      "family": "component",
+      "nodeIds": [
+        "system",
+        "api",
+        "store"
+      ],
+      "edgeIds": [
+        "contains-api",
+        "contains-store"
+      ]
+    },
+    {
+      "id": "request-sequence",
+      "title": "Request sequence",
+      "question": "In what order is a request accepted and stored?",
+      "family": "sequence",
+      "nodeIds": [
+        "actor",
+        "api",
+        "store"
+      ],
+      "edgeIds": [
+        "message-api",
+        "message-store"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "fromViewId": "support-map",
+      "trigger": "system",
+      "toViewId": "support-components"
+    },
+    {
+      "fromViewId": "support-map",
+      "trigger": "actor",
+      "toViewId": "request-sequence"
+    }
+  ]
+}

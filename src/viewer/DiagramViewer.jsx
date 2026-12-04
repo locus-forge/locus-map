@@ -1,0 +1,704 @@
+import { installCatalogFiles } from '../bundle/catalogFiles.js';
+import { ControlIcon } from './ControlIcon.jsx';
+import { cameraFromAppState } from './viewChainState.js';
+import { ARCHIMATE_PROFILE } from '../contract/archimateNotation.js';
+import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
+import { sceneCardTemplate } from '../adapter/cards/template.js';
+import { createPortal, flushSync } from 'react-dom';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CaptureUpdateAction, Excalidraw, newElementWith, viewportCoordsToSceneCoords, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
+import '@excalidraw/excalidraw/index.css';
+import { indexModel } from '../contract/index.js';
+import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
+import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
+import { currentScene, documentDraftElements, sameInstallation, selectionKey } from './sceneState.js';
+import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
+import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
+import { Inspector } from './Inspector.jsx';
+import { DiagramGuide } from './DiagramGuide.jsx';
+import { sketchState, setSketch } from '../adapter/drawingStyle.js';
+import { legendReferencedNodeIds } from '../adapter/page.js';
+import { personPickerLabel } from '../adapter/nativePresentation.js';
+import { inspectAreaLayout } from '../adapter/areas.js';
+import { reconcileMapPresentation } from '../adapter/editGeometry.js';
+import { sceneWarningMessages } from './sceneWarnings.js';
+import { directedPath } from './directedPath.js';
+import { pathBadgeCircle, pathPanelCorner, pathPrimitives } from './highlight.js';
+import './theme.css';
+import './viewer.css';
+import { SceneEditPrompt } from './SceneEditPrompt.jsx';
+import { Minimap } from './Minimap.jsx';
+import { FoldButtons } from './FoldButtons.jsx';
+import { prepareReadingTree } from './readingTree.js';
+import './diagramControls.css';
+
+const EMPTY_URLS = new Map();
+const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: true }, tools: { image: false } };
+
+function frameReadableGraph(api, graph, firstNodeId) {
+  const viewport = api.getAppState();
+  const first = firstNodeId && graph.find(el => el.id === semanticElementId('node', firstNodeId));
+  const frame = readableFrame(graph, viewport, first);
+  const camera = frame.mode === 'fit'
+    ? fitCamera(graph, viewport, { minZoom: frame.floor, maxZoom: Math.max(1, frame.floor) })
+    : frame.camera;
+  api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
+  return camera;
+}
+
+function frameFittedGraph(api, graph) {
+  const camera = fitCamera(graph, api.getAppState());
+  api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
+  return camera;
+}
+
+function PathResultPanel({ api, path, message, indexes, onClear }) {
+  const panelRef = useRef(null), stepsId = useId();
+  const [corner, setCorner] = useState('top-left'), [expanded, setExpanded] = useState(true);
+  const hasSteps = path?.status === 'found' && path.edgeIds.length > 0;
+  useLayoutEffect(() => {
+    if (path?.status !== 'found' || !api) { setCorner('top-left'); return; }
+    const panel = panelRef.current, state = api.getAppState();
+    const rect = box => ({ x: box.left, y: box.top, width: box.width, height: box.height });
+    const candidates = {};
+    for (const value of ['top-left', 'top-right', 'bottom-right']) {
+      panel.dataset.corner = value;
+      candidates[value] = rect(panel.getBoundingClientRect());
+    }
+    const nodeRects = pathPrimitives(api.getSceneElements(), path).filter(item => item.badge !== undefined).flatMap(item => {
+      const box = sceneBounds([item]), circle = pathBadgeCircle(item, state.zoom.value);
+      const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, state);
+      const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, state);
+      const badge = sceneCoordsToViewportCoords({ sceneX: circle.x, sceneY: circle.y }, state);
+      const radius = circle.radius * state.zoom.value + 1;
+      return [{ x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y },
+        { x: badge.x - radius, y: badge.y - radius, width: radius * 2, height: radius * 2 }];
+    });
+    const chosen = pathPanelCorner(candidates, nodeRects);
+    panel.dataset.corner = chosen;
+    setCorner(chosen);
+    // Reconsider only a changed result, never camera movement or step toggling.
+  }, [api, path]);
+  return <section ref={panelRef} className="lm-path-result" data-corner={corner} role="region" aria-label="Directed path">
+    <p>{message}</p>
+    {hasSteps && <button type="button" aria-expanded={expanded} aria-controls={stepsId} onClick={() => setExpanded(value => !value)}>{expanded ? 'Hide steps' : 'Show steps'}</button>}
+    <div id={stepsId} hidden={!expanded}>
+      {path?.status === 'found' && <ol>{path.nodeIds.flatMap((id, index) => {
+        const edge = indexes.edgesById.get(path.edgeIds[index]);
+        return [<li key={`node:${id}`}><strong>{index + 1}. {indexes.nodesById.get(id).label}</strong></li>,
+          ...(edge ? [<li key={`edge:${edge.id}`}><span>{edge.label}{edge.kind.trim().toLowerCase() !== edge.label.trim().toLowerCase() ? ` · ${edge.kind}` : ''}{edge.kind === 'sequence' ? ` · Message ${edge.order}` : ''}</span>
+            {edge.condition && <p className="lm-path-condition">Condition: <span>{edge.condition}</span></p>}</li>] : [])];
+      })}</ol>}
+      <p className="lm-path-caveat">Follows relation direction only; conditions and message order are not checked.</p>
+    </div>
+    <button type="button" onClick={onClear}>Clear</button>
+  </section>;
+}
+
+/** Generic official editor host. Scene is an installation input, NOT a controlled
+ * onChange value. Keep its reference stable until deliberately installing again. */
+export function DiagramViewer({ model, scene, viewOnly = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, onOpenDetails,
+  inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
+  const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
+  const retained = useRef(null);
+  const callbacks = useRef({ onSceneChange, onReady, onInstalled, onInstallError, detailTargets, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget });
+  callbacks.current = { onSceneChange, onReady, onInstalled, onInstallError, detailTargets, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget };
+  useEffect(() => {
+    let cancelled = false;
+    async function stage() {
+      try {
+        const stagedScene = structuredClone(scene); // Snapshot before async approval hashing.
+        const admitted = await admitCueModel(model);
+        const result = inspectScene(admitted, stagedScene);
+        if (!result.valid && !restoreDraft) throw Object.assign(new Error('The incoming scene differs from its model.'), { diagnostics: result.diagnostics });
+        await loadSceneFonts(stagedScene.elements);
+        if (!cancelled) { setInstalled({ inputModel: model, inputScene: scene, inputCamera: initialCamera, readingTree, sourceDescription, inspectScene, resolveSelection, restoreDraft, draftDrift: !result.valid, model: admitted, scene: stagedScene, initialCamera, callbacks: callbacks.current }); setError(null); }
+      } catch (failure) {
+        if (!cancelled) {
+          setError(failure);
+          callbacks.current.onInstallError?.(failure);
+        }
+      }
+    }
+    stage();
+    return () => { cancelled = true; };
+  }, [model, scene, readingTree, initialCamera, sourceDescription, inspectScene, resolveSelection, restoreDraft]);
+  // A pending/failed replacement keeps every installed input and callback. URL
+  // and callback-only changes on the same document do not reinstall the editor.
+  const sameInput = installed?.inputModel === model && installed?.inputScene === scene && installed?.readingTree === readingTree && installed?.inputCamera === initialCamera && installed?.sourceDescription === sourceDescription
+    && installed?.inspectScene === inspectScene && installed?.resolveSelection === resolveSelection && installed?.restoreDraft === restoreDraft;
+  if (sameInput) retained.current = { ...installed, editSource, originalBinding, assetUrls, callbacks: callbacks.current };
+  const current = sameInput ? retained.current : retained.current ?? installed;
+  return <div style={{ height: '100%', width: '100%', position: 'relative' }}>
+    {error && !current && <div className="lm-open-error" role="alert" style={{ position: 'absolute', top: 0, right: 0, zIndex: 6, maxWidth: '30rem', padding: 8, background: '#fff', border: '1px solid #b42318' }}>Open failed. {error.code || error.diagnostics?.[0]?.code}: {error.message} <button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
+    {current ? <InstalledViewer viewOnly={viewOnly} initialFraming={initialFraming} editSource={current.editSource} originalBinding={current.originalBinding} sourceDescription={current.sourceDescription} model={current.model} scene={current.scene} readingTree={current.readingTree} initialCamera={current.initialCamera} assetUrls={current.assetUrls ?? EMPTY_URLS}
+      inspectScene={current.inspectScene} draftDrift={current.draftDrift} resolveSelection={current.resolveSelection} replacementError={!sameInput ? error : null} onDismissReplacementError={() => setError(null)} {...current.callbacks} /> : <div className="lm-empty">Preparing diagram…</div>}
+  </div>;
+}
+
+function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, replacementError, onOpenDetails,
+  inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
+  const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
+  const legendNodes = useMemo(() => legendReferencedNodeIds(model), [model]);
+  const [drawingStyle, setDrawingStyle] = useState(() => sketchState(scene?.elements, legendNodes));
+  const [theme, setTheme] = useState('light');
+  const [zoom, setZoom] = useState(1);
+  const [api, setApi] = useState(null), [mode, setMode] = useState('view');
+  const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
+  const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
+  const focus = inspection.focus;
+  const [locatedNode, setLocatedNode] = useState(null);
+  const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
+  const [areaWarnings, setAreaWarnings] = useState([]);
+  const [sceneWarnings, setSceneWarnings] = useState([]);
+  const stageRef = useRef(null), returnFocusRef = useRef(null);
+  const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
+  const lastSelectionRef = useRef(''), spaceRef = useRef(false), gestureRef = useRef(createGestureTracker());
+  const readyApiRef = useRef(null), driftKeyRef = useRef('');
+  const routeHistoryRef = useRef(new Map());
+  const treeRef = useRef(null), [tree, setTree] = useState(null);
+  const openedElements = editSource?.elements ?? scene.elements;
+  const openedIds = useMemo(() => new Set(openedElements.map(element => element.id)), [openedElements]);
+  const draftElements = useCallback(elements => documentDraftElements(elements, openedIds), [openedIds]);
+  const readDraftElements = useCallback(() =>
+    sameInstallation(installedRef.current, model, scene) && !treeRef.current && api ? draftElements(api.getSceneElementsIncludingDeleted()) : null,
+  [model, scene, api, draftElements]);
+  const showTree = useCallback((prepared, state) => {
+    const current = { prepared, state };
+    treeRef.current = current;
+    setTree(current);
+    api.updateScene({ elements: state.elements.map(el => newElementWith(el, {}, true)), captureUpdate: CaptureUpdateAction.NEVER });
+  }, [api]);
+  const startTree = useCallback((elements) => {
+    const prepared = prepareReadingTree(model, readingTree, elements);
+    if (prepared) showTree(prepared, prepared.project());
+  }, [model, readingTree, showTree]);
+  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
+  const indexed = useMemo(() => {
+    try { return { indexes: indexModel(model), error: null }; }
+    catch (error) { return { indexes: null, error }; }
+  }, [model]);
+
+  const refreshCanvasOffsets = useCallback(() => {
+    if (!api || !stageRef.current) return;
+    const bounds = stageRef.current.getBoundingClientRect(), state = api.getAppState();
+    if (state.offsetLeft !== bounds.left || state.offsetTop !== bounds.top) api.refresh();
+  }, [api]);
+  // Linked-view chrome can move the canvas without resizing it. Keep the
+  // official coordinate owner current for native editing, hits and overlays.
+  useLayoutEffect(refreshCanvasOffsets);
+  useEffect(() => {
+    window.addEventListener('scroll', refreshCanvasOffsets, true);
+    return () => window.removeEventListener('scroll', refreshCanvasOffsets, true);
+  }, [refreshCanvasOffsets]);
+
+  const clearInspection = useCallback(() => setInspectionState(previous => previous.focus || previous.history.length || previous.restore
+    ? { focus: null, history: [], restore: null } : previous), []);
+  const clearPathState = useCallback(() => setPathEndpoints(previous => previous.startId || previous.endId
+    ? { startId: '', endId: '' } : previous), []);
+  const clearPath = () => {
+    clearPathState();
+    stageRef.current?.focus({ preventScroll: true });
+  };
+  const restoreOpener = useCallback(() => {
+    const target = returnFocusRef.current;
+    if (target instanceof HTMLElement && target.isConnected && target !== document.body && !target.matches(':disabled')) {
+      target.focus({ preventScroll: true });
+      if (document.activeElement === target) return;
+    }
+    stageRef.current?.focus({ preventScroll: true });
+  }, []);
+  const close = useCallback(() => { clearInspection(); restoreOpener(); }, [clearInspection, restoreOpener]);
+  const refusalFocusRef = useRef(false);
+  if (replacementError && stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) refusalFocusRef.current = true;
+  useLayoutEffect(() => {
+    if (!replacementError) { refusalFocusRef.current = false; return; }
+    const shouldRestore = refusalFocusRef.current || (latestRef.current.focus && document.activeElement === document.body);
+    refusalFocusRef.current = false;
+    clearInspection();
+    clearPathState();
+    if (shouldRestore && document.activeElement === document.body) restoreOpener();
+  }, [replacementError, clearInspection, clearPathState, restoreOpener]);
+
+  const setInspection = useCallback(result => {
+    const key = JSON.stringify([result.valid, result.diagnostics]);
+    if (key !== driftKeyRef.current) {
+      driftKeyRef.current = key;
+      setDrift(result.valid ? null : result);
+      setSceneWarnings(sceneWarningMessages(result));
+    }
+    if (!result.valid) { clearInspection(); clearPathState(); }
+  }, [clearInspection, clearPathState]);
+
+  const emitScene = useCallback((elements, appState, files) => {
+    const latest = latestRef.current;
+    if (!sameInstallation(installedRef.current, latest.model, latest.scene)) return;
+    const snapshot = currentScene(latest.draftElements(elements), appState, files);
+    const fingerprint = JSON.stringify(snapshot);
+    if (fingerprint !== lastEmissionRef.current) {
+      lastEmissionRef.current = fingerprint;
+      latest.onSceneChange?.(snapshot);
+    }
+  }, []);
+
+  const choose = useCallback((next, inspectorState, opener = document.activeElement) => {
+    const latest = latestRef.current;
+    if (!api || latest.replacementError || !sameInstallation(installedRef.current, latest.model, latest.scene)) return;
+    const id = semanticElementId(next.kind, next.id);
+    const result = latest.resolveSelection(latest.model, treeRef.current ? nativeElementsRef.current : api.getSceneElements(), [id]);
+    setInspection(result);
+    const resolved = singleSelection(result);
+    if (resolved) {
+      if (!inspectorState) returnFocusRef.current = opener;
+      setInspectionState(previous => inspectorState && previous.focus?.kind === resolved.kind && previous.focus.id === resolved.id ? previous : ({ focus: resolved,
+        history: inspectorState && previous.focus ? [...previous.history, { focus: previous.focus, state: inspectorState }] : [],
+        restore: null,
+      }));
+      return true;
+    }
+    return false;
+  }, [api, setInspection]);
+
+  const back = useCallback(() => setInspectionState(previous => {
+    const entry = previous.history.at(-1);
+    return entry ? { focus: entry.focus, history: previous.history.slice(0, -1), restore: entry.state } : previous;
+  }), []);
+
+  const onChange = useCallback((elements, appState, files) => {
+    const latest = latestRef.current;
+    if (!sameInstallation(installedRef.current, latest.model, latest.scene)) return;
+    if (treeRef.current) {
+      setTheme(appState.theme === 'dark' ? 'dark' : 'light');
+      setZoom(appState.zoom.value);
+      return;
+    }
+    const incoming = latest.inspectScene(latest.model, latest.draftElements(elements));
+    const restoreBoundEndpoints = !appState.selectedLinearElement && !appState.editingLinearElement
+      && !elements.some(element => element.type === 'arrow' && appState.selectedElementIds?.[element.id]);
+    const pageNotes = reconcileMapPresentation(latest.model,nativeElementsRef.current,elements,newElementWith,{
+      restoreBoundEndpoints,routeHistory:routeHistoryRef.current,
+      gestureActive:Boolean(appState.selectedElementsAreBeingDragged || appState.resizingElement),
+    });
+    const repaired = pageNotes !== elements;
+    if (repaired) {
+      nativeElementsRef.current = structuredClone(pageNotes);
+      api?.updateScene({ elements: pageNotes, captureUpdate: CaptureUpdateAction.NEVER });
+      elements = pageNotes;
+    } else nativeElementsRef.current = structuredClone(elements);
+    setDrawingStyle(sketchState(elements, legendNodes));
+    setTheme(appState.theme === 'dark' ? 'dark' : 'light');
+    setZoom(appState.zoom.value);
+    const result = repaired ? latest.inspectScene(latest.model, latest.draftElements(elements)) : incoming;
+    const warnings = inspectAreaLayout(latest.model, elements);
+    setAreaWarnings(previous => JSON.stringify(previous) === JSON.stringify(warnings) ? previous : warnings);
+    setInspection(result);
+    emitScene(elements, appState, files); // Drifted edits must reach the parent's export gate.
+    if (appState.openDialog || appState.openMenu || (latest.mode === 'edit' && appState.activeTool?.type !== 'selection')) clearInspection();
+    const key = selectionKey(appState.selectedElementIds);
+    if (key !== lastSelectionRef.current) {
+      lastSelectionRef.current = key;
+      if (latest.mode === 'edit' && appState.activeTool?.type === 'selection' && !gestureRef.current.isActive()) {
+        const selected = singleSelection(latest.resolveSelection(latest.model, latest.draftElements(elements), appState.selectedElementIds));
+        // Keep the relationship's native arrow handles accessible in Edit.
+        const inspected = selected?.kind === 'node' ? selected : null;
+        if (inspected && !stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) returnFocusRef.current = document.activeElement;
+        setInspectionState({ focus: inspected, history: [], restore: null });
+      }
+    }
+  }, [api, emitScene, setInspection, clearInspection, legendNodes]);
+
+  useEffect(() => {
+    installedRef.current = null;
+    lastEmissionRef.current = ''; lastSelectionRef.current = ''; driftKeyRef.current = '';
+    // A replacement hides the old inspector during render, before this effect.
+    // A focused removed control leaves body active; return to its opener then.
+    const shouldRestoreFocus = stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')
+      || (latestRef.current.focus && document.activeElement === document.body);
+    treeRef.current = null; setTree(null);
+    clearInspection(); setLocatedNode(null); clearPathState(); setDrift(null); setSceneWarnings([]); setLoading(true); setMode('view'); gestureRef.current.reset();
+    if (!api) return;
+    let cancelled = false, frame;
+    const restoreFocusAfterRender = () => {
+      if (!shouldRestoreFocus) return;
+      frame = requestAnimationFrame(() => {
+        const latest = latestRef.current;
+        if (!cancelled && latest.model === model && latest.scene === scene && document.activeElement === document.body) restoreOpener();
+      });
+    };
+    const fail = failure => {
+      installedRef.current = null;
+      setLoading(false);
+      setDrift({ valid: false, diagnostics: failure.diagnostics?.length ? failure.diagnostics
+        : [{ code: 'INSTALL_FAILED', message: failure.message }] });
+      latestRef.current.onInstallError?.(failure);
+      restoreFocusAfterRender();
+    };
+    const hasUnfinishedEdit = () => {
+      const state = api.getAppState();
+      return Boolean(state.editingTextElement || state.editingFrame || state.newElement || state.multiElement
+        || state.isResizing || state.isRotating || state.selectedElementsAreBeingDragged);
+    };
+    const capture = () => {
+      if (cancelled || hasUnfinishedEdit()) return false;
+      if (treeRef.current) return true; // The full draft was captured before projection.
+      emitScene(api.getSceneElementsIncludingDeleted(), api.getAppState(), api.getFiles());
+      return true;
+    };
+    const flush = async () => {
+      const input = stageRef.current?.querySelector('.excalidraw-wysiwyg');
+      if (input && document.activeElement === input) {
+        input.blur();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      return capture();
+    };
+    let entryCamera;
+    const currentViewport = () => {
+      const { width, height } = stageRef.current.getBoundingClientRect();
+      const { zoom, scrollX, scrollY } = api.getAppState();
+      return { width, height, zoom, scrollX, scrollY };
+    };
+    let entryNode, fitOnResize;
+    const frameVisit = (camera, fit) => {
+      const viewport = currentViewport(), elements = api.getSceneElements();
+      const graph = elements.filter(element => !isGuideElement(model, element));
+      const base = fit ? fitCamera(graph, viewport) : camera;
+      const shape = entryNode && elements.find(element => element.id === semanticElementId('node', entryNode));
+      return shape ? revealCamera(sceneBounds([shape]), base, viewport) : base;
+    };
+    const matchesEntry = state => entryCamera && state.scrollX === entryCamera.scrollX
+      && state.scrollY === entryCamera.scrollY && state.zoom.value === entryCamera.zoom.value;
+    // Fit is a viewport-relative preference. Only manual cameras have fixed coordinates.
+    const cameraForVisit = () => {
+      const state = api.getAppState();
+      return fitOnResize && matchesEntry(state) ? null : cameraFromAppState(state);
+    };
+    const fitVisit = () => {
+      entryNode = null;
+      fitOnResize = true;
+      entryCamera = frameVisit(null, true);
+      flushSync(() => api.updateScene({ appState: entryCamera, captureUpdate: CaptureUpdateAction.NEVER }));
+    };
+    const resizeVisit = () => {
+      if (!entryCamera || cancelled) return;
+      const state = api.getAppState();
+      if (!matchesEntry(state)) {
+        entryCamera = null;
+        return;
+      }
+      const next = frameVisit(entryCamera, fitOnResize);
+      if (next.scrollX === entryCamera.scrollX && next.scrollY === entryCamera.scrollY && next.zoom.value === entryCamera.zoom.value) return;
+      entryCamera = next;
+      flushSync(() => api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER }));
+    };
+    const resizePage = new ResizeObserver(resizeVisit);
+    resizePage.observe(stageRef.current);
+    const prepareLocation = (id, camera = cameraForVisit()) => {
+      const tree = treeRef.current;
+      if (id) {
+        const elements = tree ? nativeElementsRef.current : api.getSceneElements();
+        const result = latestRef.current.resolveSelection(model, draftElements(elements), [semanticElementId('node', id)]);
+        if (singleSelection(result)?.id !== id) throw new Error('The selected card is unavailable in this diagram.');
+      }
+      const revealed = id && tree && !tree.state.boxes.has(id) ? tree.prepared.reveal(tree.state, id) : null;
+      const elements = revealed?.elements ?? api.getSceneElements();
+      if (id && !elements.some(element => !element.isDeleted && element.id === semanticElementId('node', id))) {
+        throw new Error('The selected card is unavailable in this diagram.');
+      }
+      // The history owner can refuse a visit. Keep all editor changes behind its commit.
+      return () => {
+        if (revealed) showTree(tree.prepared, revealed);
+        clearInspection();
+        setLocatedNode(id || null);
+        lastSelectionRef.current = '';
+        entryNode = id;
+        fitOnResize = !camera;
+        entryCamera = frameVisit(camera, fitOnResize);
+        // ResizeObserver can run as soon as the rail or route caption moves.
+        // Commit this camera before comparing the native state to it on resize.
+        flushSync(() => api.updateScene({ appState: { ...entryCamera, selectedElementIds: {}, selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.NEVER }));
+      };
+    };
+    const install = () => {
+      if (cancelled) return;
+      // The official editor restores initialData asynchronously.
+      if (api.getAppState().isLoading) { frame = requestAnimationFrame(install); return; }
+      try {
+        if (indexed.error || scene?.type !== 'excalidraw' || scene?.version !== 2 || !Array.isArray(scene?.elements)) {
+          throw indexed.error ?? new Error('Expected a validated Excalidraw version 2 scene.');
+        }
+        const input = structuredClone(scene);
+        // The admitted scene is renderer-ready. Re-conversion can alter IDs and geometry.
+        const theme = api.getAppState().theme;
+        api.resetScene();
+        api.updateScene({ elements: input.elements, appState: {
+          ...input.appState, theme, ...(initialCamera || {}), selectedElementIds: {}, selectedGroupIds: {},
+          activeTool: { type: 'selection', customType: null, locked: false, lastActiveTool: null },
+          viewModeEnabled: true, zenModeEnabled: true, exportEmbedScene: false,
+          gridModeEnabled: input.appState?.gridModeEnabled ?? false, gridSize: input.appState?.gridSize ?? null,
+        }, captureUpdate: CaptureUpdateAction.NEVER });
+        if (Object.keys(input.files || {}).length) installCatalogFiles(api, input);
+        api.history.clear();
+        const inspectLocated = id => {
+          if (treeRef.current && !treeRef.current.state.boxes.has(id)) prepareLocation(id)();
+          return choose({ kind: 'node', id });
+        };
+        installedRef.current = { model, scene, flush, inspectLocated, fitVisit };
+        const elements = api.getSceneElementsIncludingDeleted();
+        const result = inspectScene(model, elements);
+        if (!result.valid && !draftDrift && latestRef.current.onInstalled) {
+          throw Object.assign(new Error('The editor could not install the admitted scene.'), { diagnostics: result.diagnostics });
+        }
+        nativeElementsRef.current = structuredClone(elements);
+        routeHistoryRef.current = new Map();
+        setDrawingStyle(sketchState(elements, legendNodes));
+        setTheme(theme === 'dark' ? 'dark' : 'light');
+        setInspection(result);
+        // The previous scene's appState can still be queued by React.
+        emitScene(elements, input.appState || {}, input.files || {});
+        if (result.valid) startTree(elements);
+        if (readyApiRef.current !== api) { readyApiRef.current = api; latestRef.current.onReady?.(api); }
+        frame = requestAnimationFrame(() => {
+          if (cancelled || !sameInstallation(installedRef.current, model, scene)) return;
+          try {
+            if (initialCamera) setZoom(initialCamera.zoom.value);
+            else {
+              const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
+              const frame = initialFraming === 'readable' ? frameReadableGraph : frameFittedGraph;
+              setZoom(frame(api, graph, model.nodes[0]?.id).zoom.value);
+            }
+            setLoading(false);
+            if (latestRef.current.onInstalled) {
+              frame = requestAnimationFrame(() => {
+                if (!cancelled) latestRef.current.onInstalled?.({
+                  api, capture, flush, prepareLocation, resizeVisit, cameraForVisit,
+                  inspectNode: inspectLocated,
+                  focus: () => stageRef.current?.focus({ preventScroll: true }),
+                });
+              });
+            } else restoreFocusAfterRender();
+          } catch (failure) { fail(failure); }
+        });
+      } catch (failure) { fail(failure); }
+    };
+    frame = requestAnimationFrame(install);
+    return () => { cancelled = true; resizePage.disconnect(); cancelAnimationFrame(frame); installedRef.current = null; };
+  }, [api, model, scene, initialCamera, initialFraming, inspectScene, draftDrift, indexed, emitScene, setInspection, clearInspection, clearPathState, restoreOpener, startTree, choose, showTree]);
+
+  useEffect(() => {
+    const tracker = gestureRef.current;
+    const move = event => tracker.move(event);
+    const finish = event => tracker.cancel(event);
+    const keyboard = event => {
+      if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
+      if (event.type === 'keydown' && event.key === 'Escape' && focus && stageRef.current?.contains(document.activeElement)) {
+        event.preventDefault(); event.stopPropagation(); close();
+      }
+    };
+    const blur = () => { tracker.reset(); spaceRef.current = false; };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', finish); window.addEventListener('pointercancel', finish);
+    window.addEventListener('keydown', keyboard, true); window.addEventListener('keyup', keyboard, true); window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', finish); window.removeEventListener('pointercancel', finish);
+      window.removeEventListener('keydown', keyboard, true); window.removeEventListener('keyup', keyboard, true); window.removeEventListener('blur', blur);
+    };
+  }, [focus, close]);
+
+  const toggleSketch = () => {
+    if (!api || loading || !sameInstallation(installedRef.current, model, scene)) return;
+    const current = treeRef.current;
+    if (current) {
+      const full = nativeElementsRef.current;
+      const styled = setSketch(full, sketchState(full, legendNodes) !== 'on', newElementWith, legendNodes);
+      const prepared = current.prepared.restyle(styled);
+      if (!prepared) return;
+      api.updateScene({ elements: full, captureUpdate: CaptureUpdateAction.NEVER });
+      api.updateScene({ elements: styled, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+      nativeElementsRef.current = styled;
+      emitScene(styled, api.getAppState(), api.getFiles());
+      setDrawingStyle(sketchState(styled, legendNodes));
+      showTree(prepared, prepared.project(current.state.collapsed, new Map(), {
+        boxes: current.state.boxes, routes: current.state.routes,
+      }));
+      return;
+    }
+    const elements = api.getSceneElementsIncludingDeleted();
+    api.updateScene({ elements: setSketch(elements, sketchState(elements, legendNodes) !== 'on', newElementWith, legendNodes), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  };
+  const toggleTheme = () => {
+    if (!api || loading) return;
+    api.updateScene({ appState: { theme: api.getAppState().theme === 'dark' ? 'light' : 'dark' }, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  const changeMode = async next => {
+    if (next === mode) return;
+    if (treeRef.current) {
+      treeRef.current = null; setTree(null);
+      api.updateScene({ elements: structuredClone(nativeElementsRef.current), captureUpdate: CaptureUpdateAction.NEVER });
+    } else if (next === 'view' && readingTree && !replacementError) {
+      const installation = installedRef.current;
+      if (!installation || !await installation.flush() || installation !== installedRef.current) return;
+      const full = api.getSceneElementsIncludingDeleted();
+      const admission = inspectScene(model, draftElements(full));
+      setInspection(admission);
+      if (admission.valid) {
+        nativeElementsRef.current = structuredClone(full);
+        startTree(nativeElementsRef.current);
+      }
+    }
+    if (stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) restoreOpener();
+    clearInspection(); clearPathState(); setMode(next); gestureRef.current.reset();
+    api?.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, viewModeEnabled: next === 'view', zenModeEnabled: next === 'view' }, captureUpdate: CaptureUpdateAction.NEVER });
+    lastSelectionRef.current = '';
+  };
+  const frameDiagram = readable => {
+    if (!api || loading) return;
+    const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
+    if (readable) frameReadableGraph(api, graph, initialFraming === 'readable' ? model.nodes[0]?.id : undefined);
+    else installedRef.current?.fitVisit();
+  };
+  const stepZoom = direction => {
+    if (!api || loading) return;
+    const state = api.getAppState();
+    api.updateScene({ appState: zoomAtCenter(state, state.zoom.value + direction * ZOOM_STEP), captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  const pointerDown = event => {
+    if (event.target.tagName !== 'CANVAS') return;
+    const eligible = !loading && !replacementError && !spaceRef.current && (mode === 'view' || api?.getAppState().activeTool?.type === 'selection');
+    gestureRef.current.down(event, eligible);
+  };
+  const pointerUp = event => {
+    const clicked = gestureRef.current.up(event);
+    if (!clicked || event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
+    const appState = api.getAppState();
+    if (mode === 'edit' && appState.activeTool?.type !== 'selection') return;
+    const elements = api.getSceneElements(), byId = new Map(elements.map(element => [element.id, element]));
+    // Hit the painted bound cue box, not stale stored text x/y after a reshape.
+    const hitElements = elements.map(element => {
+      const box = element.containerId ? boundTextBox(element, byId.get(element.containerId)) : null;
+      return box ? { ...element, ...box } : element;
+    });
+    const resolver = treeRef.current ? (m, _els, ids) => latestRef.current.resolveSelection(m, nativeElementsRef.current, ids) : latestRef.current.resolveSelection;
+    const result = resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
+    setInspection(result);
+    if (result.focus && (mode === 'view' || result.focus.kind === 'node')) choose(result.focus, undefined, stageRef.current);
+    else clearInspection();
+  };
+  const inspectionEnabled = !loading && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
+  const validFocus = inspectionEnabled ? focus : null;
+  const toggleBranch = id => {
+    const current = treeRef.current;
+    if (!current || !inspectionEnabled) return;
+    const next = current.prepared.toggle(current.state, id);
+    if (focus && !(focus.kind === 'node' ? next.boxes : next.routes).has(focus.id)) clearInspection();
+    else setInspectionState(previous => ({ ...previous, history: previous.history.filter(entry =>
+      (entry.focus.kind === 'node' ? next.boxes : next.routes).has(entry.focus.id)) }));
+    if ([pathEndpoints.startId, pathEndpoints.endId].some(endpoint => endpoint && !next.boxes.has(endpoint))) clearPathState();
+    showTree(current.prepared, next);
+  };
+  const visibleModel = useMemo(() => tree ? { ...model,
+    nodes: model.nodes.filter(n => tree.state.boxes.has(n.id)),
+    edges: model.edges.filter(e => tree.state.routes.has(e.id)),
+  } : model, [model, tree]);
+  const path = useMemo(() => indexed.indexes && pathEndpoints.startId && pathEndpoints.endId
+    ? directedPath(indexed.indexes, pathEndpoints.startId, pathEndpoints.endId) : null, [indexed, pathEndpoints]);
+  const hasPathChoice = Boolean(pathEndpoints.startId || pathEndpoints.endId);
+  const setPathEndpoint = (endpoint, id) => {
+    if (inspectionEnabled) setPathEndpoints(previous => ({ ...previous, [endpoint]: id }));
+  };
+  const endpointLabel = id => indexed.indexes?.nodesById.get(id)?.label || id;
+  let pathMessage;
+  if (!pathEndpoints.startId) pathMessage = 'Choose a start node.';
+  else if (!pathEndpoints.endId) pathMessage = 'Choose an end node.';
+  else if (path?.status === 'invalid') pathMessage = `Cannot find a path: ${path.endpoint} is not a node of this view.`;
+  else if (path?.status === 'none') pathMessage = `No directed path from ${endpointLabel(pathEndpoints.startId)} to ${endpointLabel(pathEndpoints.endId)} in this view.`;
+  else if (path?.status === 'found') pathMessage = path.edgeIds.length === 0
+    ? 'Start and end are the same node; the path has no relations.'
+    : `Path from ${endpointLabel(pathEndpoints.startId)} to ${endpointLabel(pathEndpoints.endId)}: ${path.edgeIds.length} relation${path.edgeIds.length === 1 ? '' : 's'}.`;
+  if (path?.alternatives) pathMessage += ' Another path of the same length exists; one is shown.';
+  const inspectorAnchor = () => {
+    if (!api || !validFocus || !stageRef.current) return null;
+    const elements = api.getSceneElements(), state = api.getAppState();
+    const element = elements.find(candidate => candidate.id === semanticElementId(validFocus.kind, validFocus.id, validFocus.kind === 'node' ? 'shape' : 'label'));
+    if (!element) return null;
+    const painted = element.containerId ? boundTextBox(element, elements.find(candidate => candidate.id === element.containerId)) : null;
+    const box = sceneBounds([painted ? { ...element, ...painted } : element]);
+    if (!box) return null;
+    const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, state);
+    const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, state);
+    const stage = stageRef.current.getBoundingClientRect();
+    return { x: start.x - stage.left, y: start.y - stage.top, width: end.x - start.x, height: end.y - start.y };
+  };
+  const localToolbarId = useId();
+  const panelGroup = toolbarTarget?.id || localToolbarId;
+  const toolbar = <>
+    <div className="lm-viewer-toolbar" role="toolbar" aria-label="Diagram interaction">
+      {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={loading} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={loading} onClick={() => changeMode('edit')}>Edit</button></div>}
+
+      <details name={panelGroup} className="lm-settings"><summary className="lm-icon-button" title="Options" aria-label="Options"><ControlIcon name="options" /></summary><div className="lm-settings-panel">
+      <label className="lm-picker">Inspect<select aria-label="Inspect a diagram item" disabled={loading || Boolean(drift) || Boolean(replacementError) || Boolean(indexed.error)} value={validFocus ? `${validFocus.kind}:${validFocus.id}` : ''} onChange={event => {
+        if (!event.target.value) { close(); return; }
+        const [kind, ...id] = event.target.value.split(':'); choose({ kind, id: id.join(':') });
+      }}><option value="">Choose an item…</option><optgroup label="Nodes">{visibleModel.nodes.map(node => <option key={node.id} value={`node:${node.id}`}>{personPickerLabel(node)}</option>)}</optgroup><optgroup label="Relations">{visibleModel.edges.map(edge => <option key={edge.id} value={`edge:${edge.id}`}>{edge.label}</option>)}</optgroup></select></label>      <div className="lm-appearance" role="group" aria-label="Drawing appearance">
+        <button type="button" disabled={loading} aria-pressed={drawingStyle === 'mixed' ? 'mixed' : drawingStyle === 'on'} title="Change native block and straight-arrow roughness. Curved routes, text and role glyphs keep their appearance. Mixed means saved styles differ or use another roughness." onClick={toggleSketch}>Sketch: {drawingStyle === 'mixed' ? 'Mixed' : drawingStyle === 'on' ? 'On' : 'Off'}</button>
+        <button className="lm-theme-toggle" type="button" disabled={loading} aria-pressed={theme === 'dark'} aria-label="Dark theme" title="Switch the official editor between light and dark for this session" onClick={toggleTheme}>Theme: {theme === 'dark' ? 'Dark' : 'Light'}</button>
+      </div>
+      </div></details>
+      {!originalBinding?.compactLinks && <details name={panelGroup} className="lm-path-finder"><summary className="lm-icon-button" title="Path" aria-label="Path"><ControlIcon name="path" /></summary><div className="lm-path-controls">
+        <label className="lm-picker">From<select aria-label="From" disabled={!inspectionEnabled} value={pathEndpoints.startId} onChange={event => setPathEndpoint('startId', event.target.value)}>
+          <option value="">Choose a start node…</option>{visibleModel.nodes.map(node => <option key={node.id} value={node.id}>{personPickerLabel(node)}</option>)}
+        </select></label>
+        <label className="lm-picker">To<select aria-label="To" disabled={!inspectionEnabled} value={pathEndpoints.endId} onChange={event => setPathEndpoint('endId', event.target.value)}>
+          <option value="">Choose an end node…</option>{visibleModel.nodes.map(node => <option key={node.id} value={node.id}>{personPickerLabel(node)}</option>)}
+        </select></label>
+        <button type="button" disabled={!hasPathChoice} onClick={clearPath}>Clear path</button>
+      </div></details>}
+      <span className="lm-hint"><span className="lm-hint-measure" aria-hidden="true">Official editor · changes stay in this scene</span><span>{loading ? 'Loading diagram…' : mode !== 'view' ? 'Official editor · changes stay in this scene' : tree ? 'Click to inspect or fold · drag to pan' : readingTree && !drift ? 'Original layout · positioned drawing elements' : 'Click to inspect · drag to pan'}</span></span>
+    </div>
+  </>;
+  const warnings = sceneWarnings.length > 0 && !loading && !drift && <span className="lm-scene-warning" role="status">
+    {sceneWarnings.map((item, index) => <span key={`${item.code}:${item.path}:${index}`} title={`${item.code} ${item.path ?? ''}`}>{item.message}</span>)}
+  </span>;
+  const navigationControls = <div className="lm-map-controls">
+    {!loading && <Minimap api={api} scene={scene} stageRef={stageRef} initiallyOpen={mode === 'view'} />}
+    <div className="lm-camera" role="group" aria-label="Diagram framing">
+        <button type="button" disabled={loading || zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
+        <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
+        <button type="button" disabled={loading || zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
+        <button type="button" disabled={loading} title="Readable · zoom to read node names" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
+        <button type="button" disabled={loading} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+      </div>
+  </div>;
+  return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
+    {statusTarget ? createPortal(warnings, statusTarget) : warnings}
+    {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
+    {model.presentationProfile === ARCHIMATE_PROFILE && <DiagramGuide model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
+    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => gestureRef.current.cancel(event)}>
+      <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
+      {mode === 'view' && navigationControls}
+
+      <div className="lm-editor"><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={(_x, _y, value) => setZoom(value.value)} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={(_element, event) => event.preventDefault()} /></div>
+      {replacementError && <div className="lm-drift" role="alert"><strong>Replacement could not be opened.</strong><p>The current diagram is unchanged. Details are paused until the refused input is dismissed or replaced.</p><details><summary>{replacementError.diagnostics?.length || 1} issue{replacementError.diagnostics?.length === 1 ? '' : 's'}</summary><ul>{(replacementError.diagnostics || [{ code: replacementError.code || 'OPEN_FAILED', message: replacementError.message }]).map((item, index) => <li key={`${item.code}:${item.path || ''}:${index}`}>{item.code}: {item.message}</li>)}</ul></details><button type="button" onClick={onDismissReplacementError}>Dismiss</button></div>}
+      {drift && !installedRef.current && <div className="lm-drift" role="alert"><strong>Scene could not be installed.</strong><details><summary>Show diagnostics ({drift.diagnostics.length})</summary>
+        <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}
+      {areaWarnings.length > 0 && <details className="lm-area-warning"><summary>Area layout · {areaWarnings.length}</summary>{areaWarnings.map(warning => <p key={warning.path}>{warning.message}</p>)}</details>}
+      {!loading && !drift && !replacementError && <DrilldownOverlay api={api} stageRef={stageRef} targets={detailTargets} onOpenDetails={onOpenDetails} />}
+      {inspectionEnabled && tree && <FoldButtons api={api} stageRef={stageRef} tree={tree} indexes={indexed.indexes} detailTargets={detailTargets} onToggle={toggleBranch} />}
+      {inspectionEnabled && hasPathChoice && <PathResultPanel key={JSON.stringify([pathEndpoints, path])} api={api} path={path} message={pathMessage} indexes={indexed.indexes} onClear={clearPath} />}
+      {inspectionEnabled && path?.status === 'found' && <HighlightOverlay api={api} path={path} stageRef={stageRef} />}
+      {inspectActionTarget && createPortal(<button type="button" disabled={!inspectionEnabled || !locatedNode}
+        onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
+      {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
+        focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
+      {validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getAnchor={inspectorAnchor} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} /></>}
+    </div>
+    {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
+    {!loading && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
+      <SceneEditPrompt api={api} model={model} baseline={openedElements} target={editTarget}
+        drift={drift} readDraftElements={readDraftElements} inspectScene={inspectScene} flush={installedRef.current.flush} bound={Boolean(originalBinding)} />}
+    {model.presentationProfile !== ARCHIMATE_PROFILE && <DiagramGuide relationKeys={originalBinding?.relationKeys} model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
+  </div>;
+}
+
+export default DiagramViewer;

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "auto-lr-hints",
+  "profile": "c4-reference-v1",
+  "language": "en",
+  "title": "Automatic LR placement",
+  "question": "Do direction and hard alignment hints remain predictable?",
+  "nodes": [
+    {"id": "entry", "label": "Entry", "technology": "HTTP", "body": "Receives a request."},
+    {"id": "api", "label": "API", "technology": "Node.js", "body": "Validates input."},
+    {"id": "worker", "label": "Worker", "technology": "Queue", "body": "Processes work."},
+    {"id": "store", "label": "Store", "kind": "store", "technology": "SQL", "body": "Keeps results."}
+  ],
+  "relations": [
+    {"id": "entry-api", "from": "entry", "to": "api", "displayLabel": false}
+  ],
+  "layout": {
+    "mode": "auto",
+    "direction": "LR",
+    "hints": [
+      {"row": ["entry", "api"]},
+      {"column": ["api", "worker"]},
+      {"lane": ["worker", "store"]}
+    ]
+  }
+}

@@ -1,0 +1,503 @@
+{
+  "schemaVersion": 2,
+  "presentationProfile": "compact-b-structure-v1",
+  "id": "locus-map-source-scene-file",
+  "title": "Locus Map \u2014 source, scene and portable file",
+  "description": "Product build inputs, scene generation and portable Save/Open. Arrows describe calls or data transfers; the geometry library is an in-process dependency.",
+  "nodes": [
+    {
+      "id": "author",
+      "label": "Authoring inputs",
+      "kind": "artifact",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Artifact",
+        "responsibility": "Carry the author module, accepted research packet and source bindings."
+      },
+      "body": "The build reads an author .mjs module, a research packet and source bindings from explicit input paths. It validates independent research acceptance before materializing source evidence and running semantic author declarations. This is an input set at the build boundary, not a runtime person or an automatic repository scanner.",
+      "evidence": [
+        "build",
+        "research-contract"
+      ]
+    },
+    {
+      "id": "builder",
+      "label": "Authoring build",
+      "kind": "component",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Compiles admitted author declarations and creates portable build artifacts."
+      },
+      "body": "buildMap validates the research packet and source bindings, runs semantic compilation before layout, invokes browser scene generation and saves model, chain, PNGs and bundle. Its source checks are not evidence that a native Pi run occurred.",
+      "evidence": [
+        "build",
+        "semantic"
+      ]
+    },
+    {
+      "id": "model",
+      "label": "Canonical model and chain",
+      "kind": "artifact",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Artifact",
+        "responsibility": "Keep semantic facts and linked view definitions separate from scenes."
+      },
+      "body": "The authoring builder writes model.json and chain.json: semantic IDs, relationships, evidence and the selected diagram. The production root starts without a built-in model and waits for a map file. Meaning stays separate from saved drawing edits.",
+      "evidence": [
+        "main",
+        "build",
+        "semantic"
+      ]
+    },
+    {
+      "id": "adapter",
+      "label": "Official scene adapter",
+      "kind": "component",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Converts projected models into admitted native Excalidraw scenes."
+      },
+      "body": "For browser generation or explicit model rebuild, the adapter constructs geometry and converts it through the official Excalidraw browser package. It refuses conversion that loses semantic correspondence. Opening a saved file follows bundle admission instead of ordinary regeneration.",
+      "evidence": [
+        "adapter",
+        "viewer"
+      ]
+    },
+    {
+      "id": "library",
+      "label": "Locus Draw library",
+      "kind": "component",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Supplies in-process graph geometry through the paired local package."
+      },
+      "body": "Map imports layoutComponent and layoutSequence from @locus-forge/locus-draw/graph-layout. Its file dependency resolves to the sibling ../locus-draw checkout. It is not the official React editor or a remote service.",
+      "evidence": [
+        "layout",
+        "package",
+        "library-package"
+      ]
+    },
+    {
+      "id": "viewer",
+      "label": "Diagram viewer",
+      "kind": "component",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Displays editable scenes, explanatory cards and the opened map."
+      },
+      "body": "The production application starts with an empty file opener. ViewChainViewer installs a completely admitted portable file and retains its saved scenes; DiagramViewer mounts official React Excalidraw. Save downloads a portable file, not an overwrite of a server-bound path. The storage format retains legacy view-chain support.",
+      "evidence": [
+        "viewer",
+        "editor",
+        "main"
+      ]
+    },
+    {
+      "id": "admission",
+      "label": "Bundle admission",
+      "kind": "component",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Checks models, manifests, assets and scene consistency before installation."
+      },
+      "body": "prepareChainBundle loads the complete bundle and decodes local assets before the UI is replaced. Save uses saveChainBundle to validate current scenes. Semantic drift is rejected rather than silently copied into the model; unsupported mappings offer an explicit rebuild route.",
+      "evidence": [
+        "bundle",
+        "bundle-browser",
+        "viewer"
+      ]
+    },
+    {
+      "id": "file",
+      "label": "Portable map file",
+      "kind": "artifact",
+      "status": "current",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Artifact",
+        "responsibility": "Carries the model, view chain, saved scenes and local assets."
+      },
+      "body": "Save produces a downloaded .locus-map.json file with its model, storage view definitions, scenes and local assets. Open restores admitted saved scenes; an unsupported mapping offers explicit model rebuild. Manifest hashes detect corruption, not authenticity or truth of the embedded model.",
+      "evidence": [
+        "bundle",
+        "bundle-browser",
+        "viewer",
+        "readme"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "author-build",
+      "from": "author",
+      "to": "builder",
+      "status": "current",
+      "kind": "flow",
+      "condition": "independent R7 accepted",
+      "label": "supplies .mjs, research packet and source bindings",
+      "evidence": [
+        "build",
+        "research-contract"
+      ]
+    },
+    {
+      "id": "compile",
+      "from": "builder",
+      "to": "model",
+      "status": "current",
+      "kind": "flow",
+      "condition": "semantics match accepted packet",
+      "label": "writes model.json + chain.json",
+      "evidence": [
+        "build",
+        "semantic"
+      ]
+    },
+    {
+      "id": "project",
+      "from": "model",
+      "to": "adapter",
+      "status": "current",
+      "kind": "flow",
+      "label": "passes model projection",
+      "evidence": [
+        "viewer",
+        "adapter"
+      ]
+    },
+    {
+      "id": "geometry",
+      "from": "adapter",
+      "to": "library",
+      "status": "current",
+      "kind": "call",
+      "condition": "semantic, decision, component or sequence",
+      "label": "calls graph layout",
+      "evidence": [
+        "layout"
+      ]
+    },
+    {
+      "id": "install-fresh",
+      "from": "adapter",
+      "to": "viewer",
+      "status": "current",
+      "kind": "flow",
+      "condition": "model/chain supplied or rebuild requested",
+      "label": "returns fresh scenes",
+      "evidence": [
+        "viewer"
+      ]
+    },
+    {
+      "id": "build-file",
+      "from": "builder",
+      "to": "file",
+      "status": "current",
+      "kind": "flow",
+      "condition": "browser proof + comparison pass",
+      "label": "writes browser-built bundle",
+      "evidence": [
+        "build"
+      ]
+    },
+    {
+      "id": "save-check",
+      "from": "viewer",
+      "to": "admission",
+      "status": "current",
+      "kind": "flow",
+      "condition": "Save requested",
+      "label": "submits edited scenes",
+      "evidence": [
+        "viewer",
+        "bundle-browser"
+      ]
+    },
+    {
+      "id": "download",
+      "from": "admission",
+      "to": "file",
+      "status": "current",
+      "kind": "flow",
+      "condition": "scene matches model",
+      "label": "returns bundle for download",
+      "evidence": [
+        "viewer",
+        "bundle-browser",
+        "bundle"
+      ]
+    },
+    {
+      "id": "open-check",
+      "from": "file",
+      "to": "admission",
+      "status": "current",
+      "kind": "flow",
+      "condition": "Open requested",
+      "label": "passes file bytes",
+      "evidence": [
+        "viewer",
+        "bundle-browser"
+      ]
+    },
+    {
+      "id": "install-open",
+      "from": "admission",
+      "to": "viewer",
+      "status": "current",
+      "kind": "flow",
+      "condition": "whole file + assets admitted",
+      "label": "installs saved scenes",
+      "evidence": [
+        "viewer",
+        "bundle-browser"
+      ]
+    }
+  ],
+  "layout": {
+    "family": "semantic"
+  },
+  "assets": {},
+  "evidence": {
+    "readme": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/README.md",
+        "contentHash": "sha256:6b63947fa6679600fcb936f9bcaa990dd608a38f4561f5f8c0ad86b69fc66826",
+        "lineRange": {
+          "start": 1,
+          "end": 127
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "package": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/package.json",
+        "contentHash": "sha256:30cd9622e6df15b9d720e9c5d1718c5f90be0206e22a0020838655be737975bf",
+        "lineRange": {
+          "start": 1,
+          "end": 30
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "skill": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/skills/locus-map/SKILL.md",
+        "contentHash": "sha256:218becff2efabac63f49c475892f6f51863a3c54c62deb9028a190dbace0459d",
+        "lineRange": {
+          "start": 1,
+          "end": 44
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "main": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/main.jsx",
+        "contentHash": "sha256:a140e8a44559e7b40def49dc76254b38609687d39acbb57ea7209247c2129d2d",
+        "lineRange": {
+          "start": 1,
+          "end": 14
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "build": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/authoring/buildMap.mjs",
+        "contentHash": "sha256:777604834c808d715a280096cf9ae7abcf3ab1e63437eb65c28a34681e61f313",
+        "lineRange": {
+          "start": 1,
+          "end": 110
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "semantic": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/authoring/mapAuthoring.js",
+        "contentHash": "sha256:58a581bd050fc61ee43f14c46d38efbc7880a61bbf665bc8be729d6941ddd514",
+        "lineRange": {
+          "start": 1,
+          "end": 149
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "adapter": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/adapter/index.js",
+        "contentHash": "sha256:daa13dac396c4caddcd72cd6a768bbc512e8beadbe78d93cd8226f9d41778727",
+        "lineRange": {
+          "start": 1,
+          "end": 39
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "layout": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/adapter/layout.js",
+        "contentHash": "sha256:bc474938f6ed9b1ae33e6c11ea33c19ee0ec45bc1c02d52b678aeb7447d355a0",
+        "lineRange": {
+          "start": 1,
+          "end": 81
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "viewer": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/viewer/ViewChainViewer.jsx",
+        "contentHash": "sha256:b4cca69fb0ca452eb565424a51c9fc9f2abb7e3d84d998fd276ec9ad50bab56c",
+        "lineRange": {
+          "start": 1,
+          "end": 268
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "editor": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/viewer/DiagramViewer.jsx",
+        "contentHash": "sha256:2d2d743ddc19f5c572d68674731eca7f71352f5148b0c8d57206efa1dffb8d74",
+        "lineRange": {
+          "start": 1,
+          "end": 369
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "bundle-browser": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/bundle/chainBrowser.js",
+        "contentHash": "sha256:c1ddb94954a38c67ebe040bc517664507a08180430516be2298d8ddda150c130",
+        "lineRange": {
+          "start": 1,
+          "end": 57
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "bundle": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/bundle/chain.js",
+        "contentHash": "sha256:572f0694ab556802e6d82a0e6076f86e632d9dd211beb019020a09892fd12511",
+        "lineRange": {
+          "start": 1,
+          "end": 249
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "library-package": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "library/package.json",
+        "contentHash": "sha256:80f7f08be35fce6cede12976bbc972d210833a260fb9d920ff51aa3885b783a4",
+        "lineRange": {
+          "start": 1,
+          "end": 141
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "research-method": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/skills/locus-map/references/research.md",
+        "contentHash": "sha256:89aca35164100f75c40a5f494099f955a3190222b823c09f9d4d987fb13dd623",
+        "lineRange": {
+          "start": 1,
+          "end": 31
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    },
+    "research-contract": {
+      "state": "available",
+      "source": {
+        "type": "document",
+        "path": "map/src/research/contract.js",
+        "contentHash": "sha256:940d3ec369dcd0e440367c53a9a87e5de98d859ed12e89019523674f2649a58b",
+        "lineRange": {
+          "start": 630,
+          "end": 746
+        }
+      },
+      "freshness": {
+        "status": "unknown"
+      }
+    }
+  }
+}

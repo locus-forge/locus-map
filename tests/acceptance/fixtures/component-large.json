@@ -1,0 +1,309 @@
+{
+  "id": "component-large",
+  "family": "component",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Wood workshop",
+      "body": "The wood workshop owns cutting and finishing of wooden frames.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The wood workshop owns cutting and finishing of wooden frames."
+      }
+    },
+    {
+      "id": "n1",
+      "label": "Cloth workshop",
+      "body": "The cloth workshop owns patterns, sewing and packing of covers.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The cloth workshop owns patterns, sewing and packing of covers."
+      }
+    },
+    {
+      "id": "n2",
+      "label": "Cutting bench",
+      "body": "The cutting bench cuts frame parts and keeps its tools nearby.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The cutting bench cuts frame parts and keeps its tools nearby."
+      }
+    },
+    {
+      "id": "n3",
+      "label": "Finishing bench",
+      "body": "The finishing bench smooths cut frame parts before sending them for covers.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The finishing bench smooths cut frame parts before sending them for covers."
+      }
+    },
+    {
+      "id": "n4",
+      "label": "Pattern table",
+      "body": "The pattern table measures covers and stores matching thread.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The pattern table measures covers and stores matching thread."
+      }
+    },
+    {
+      "id": "n5",
+      "label": "Sewing table",
+      "body": "The sewing table stitches covers around finished frame parts.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The sewing table stitches covers around finished frame parts."
+      }
+    },
+    {
+      "id": "n6",
+      "label": "Tool cupboard",
+      "body": "The tool cupboard holds the cutting bench hand tools.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The tool cupboard holds the cutting bench hand tools."
+      }
+    },
+    {
+      "id": "n7",
+      "label": "Blade shelf",
+      "body": "The blade shelf stores spare blades for the cutting bench.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The blade shelf stores spare blades for the cutting bench."
+      }
+    },
+    {
+      "id": "n8",
+      "label": "Thread shelf",
+      "body": "The thread shelf holds thread selected at the pattern table.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The thread shelf holds thread selected at the pattern table."
+      }
+    },
+    {
+      "id": "n9",
+      "label": "Packing desk",
+      "body": "The packing desk wraps completed covered frames for delivery.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The packing desk wraps completed covered frames for delivery."
+      }
+    },
+    {
+      "id": "n10",
+      "label": "Delivery shelf",
+      "body": "The delivery shelf holds wrapped orders awaiting collection.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The delivery shelf holds wrapped orders awaiting collection."
+      }
+    },
+    {
+      "id": "n11",
+      "label": "Material register",
+      "body": "The material register records wood used for each frame.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The material register records wood used for each frame."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "to": "n2",
+      "action": "Owns cutting bench",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0"
+    },
+    {
+      "id": "e1",
+      "to": "n3",
+      "action": "Owns finishing bench",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0"
+    },
+    {
+      "id": "e2",
+      "to": "n4",
+      "action": "Owns pattern table",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1"
+    },
+    {
+      "id": "e3",
+      "to": "n5",
+      "action": "Owns sewing table",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1"
+    },
+    {
+      "id": "e4",
+      "to": "n6",
+      "action": "Keeps hand tools",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2"
+    },
+    {
+      "id": "e5",
+      "to": "n7",
+      "action": "Keeps spare blades",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2"
+    },
+    {
+      "id": "e6",
+      "to": "n8",
+      "action": "Stores matching thread",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n4"
+    },
+    {
+      "id": "e7",
+      "to": "n9",
+      "action": "Owns packing desk",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1"
+    },
+    {
+      "id": "e8",
+      "to": "n10",
+      "action": "Holds delivery shelf",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n9"
+    },
+    {
+      "id": "e9",
+      "to": "n11",
+      "action": "Maintains material register",
+      "kind": "contains",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0"
+    },
+    {
+      "id": "e10",
+      "to": "n5",
+      "action": "Send the completed parts and the detailed handwritten handover note to the other workshop",
+      "kind": "data",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n3"
+    }
+  ]
+}

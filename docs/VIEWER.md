@@ -1,0 +1,363 @@
+# Generic official Excalidraw viewer
+
+`src/viewer/DiagramViewer.jsx` exports `DiagramViewer` (named and default). It uses
+React 18 and official `@excalidraw/excalidraw` 0.18.1. No fixture/case registry is
+imported. The only extra drawing surface is a pointer-transparent canvas for
+transient highlights; it does not replace the official renderer.
+
+## Component boundary
+
+```jsx
+<DiagramViewer
+  model={prepared.model}
+  scene={prepared.scene}
+  assetUrls={prepared.assetUrls}
+  onSceneChange={scene => { currentSceneRef.current = scene; }}
+  onReady={officialAPI => { apiRef.current = officialAPI; }}
+/>
+```
+
+The package does not export `DiagramViewer`; the bundled application mounts it
+through `src/viewer/ViewChainViewer.jsx`, which passes every prop below.
+
+**Installation inputs.** A changed value of an installation input listed below starts a
+replacement: objects and functions compare by reference, `sourceDescription` by
+its string value. Once the new inputs pass admission (below), the same mounted
+editor receives a detached scene with `initialCamera` applied when supplied,
+editor history is reset, the mode returns to View, and focus and path are cleared.
+The following animation frame applies the requested initial framing when no `initialCamera` was supplied,
+or synchronizes the displayed zoom with it, and then enables the controls.
+Installation does not run conversion/restoration a second time. Keep every
+reference stable while the document stays the same: a function or object created
+during the parent's render is a new input on every render, so the camera and
+history reset each time.
+
+- `model`: validated supported semantic model (see [the model contract](MODEL-CONTRACT.md)). The viewer revalidates when building
+  its indexes; invalid input is reported rather than used for cards.
+- `scene`: full renderer-ready Excalidraw version-2 scene, normally returned by
+  `createScene` or bundle preparation. It is an installation input, not a
+  controlled-state prop. Keep its identity stable while receiving native edits.
+- `initialFraming`: `fit` by default. The Tasks canvas uses `readable` to open a tall task column at reading zoom. A supplied camera takes precedence.
+- `initialCamera`: optional `{ zoom: { value }, scrollX, scrollY }` applied at
+  installation instead of Fit. The chain viewer passes a view's remembered camera.
+- `sourceDescription`: optional source context. For `archimate-application-v1`,
+  the HTML reading guide shows it after the model's description when the two
+  differ; pass the text the scene was created with. Other profiles show only the
+  model's description.
+- `inspectScene`, `resolveSelection`: optional replacements for the default drift
+  check (`inspectSemanticDrift`) and selection resolver
+  (`resolveSemanticSelection`). The chain viewer passes saved-scene variants.
+
+**Other props** never start a replacement. While the installation inputs are
+unchanged, the viewer uses their latest values; during a pending or refused
+replacement it keeps the values installed with the current document.
+
+- `assetUrls`: optional `Map<assetId, blobURL>` supplied by the bundle browser
+  helper. The integration owns URL disposal. The viewer never fetches a remote
+  fallback. Missing/broken images have a visible error. Version 1 supports card
+  images; the adapter/bundle do not support on-canvas images. A scene image is
+  never given a semantic mapping bypass.
+- `onSceneChange`: receives a detached `{ type: 'excalidraw', version: 2,
+  source: 'locus-map', elements, appState, files }`. All actual edits are reported,
+  including edits that fail semantic drift validation. Parent export must validate
+  this current snapshot and cannot retain/export an earlier valid one silently.
+  Presentation state uses the bundle's allowlist; selection, viewport, mode,
+  popup, highlight, collaborators, and tools are omitted. Scene embedding defaults
+  off. Unreferenced native file-cache entries are omitted. Unchanged snapshots
+  are deduplicated. Old-model emissions are suppressed during installation.
+- `onReady`: optional, receives the official imperative API after the first
+  successful installation; called once per mounted API. At each installation,
+  `onSceneChange` first receives the installed snapshot, then the first
+  installation calls `onReady`; both run before the animation frame that applies
+  Fit (or synchronizes the displayed zoom with `initialCamera`) and enables the
+  controls. Neither signals that framing is complete.
+- `toolbarTarget`: optional DOM element that receives the interaction toolbar
+  (View/Edit, **Options** with the item picker and theme, **Path** and the hint)
+  through a React portal. The camera controls (`−`, zoom percentage, `+`,
+  **Readable**, **Fit**) always stay in the canvas stage.
+- `statusTarget`: optional DOM element that receives, through a React portal, the
+  warning-level diagnostics that scene inspection reports for a valid scene, such
+  as a route search that stopped early. Drift, refused-replacement and area
+  warnings stay in the canvas stage. Without a target, both the toolbar and these
+  warnings render inside the viewer.
+- `detailTargets`, `onOpenDetails`: optional map from a semantic ID to its linked
+  detail view, and the callback that opens it. Together they show drill-down
+  markers and the card's **Details → target title** action.
+
+The parent supplies a sized container (recommended height at least 440px), file
+loading and export controls. The viewer owns only view/edit mode and inspection.
+
+Incoming documents stage async admission and scene coherence before replacing
+the installed editor inputs. A failed replacement shows an open error while
+keeping the previous model, exact scene, camera, callback ownership, asset URLs
+and native editor. Inspection is paused and its history is cleared while the
+refusal is visible, so no card can imply that the refused model was installed;
+dismissing the refusal re-enables inspection of the retained diagram. Focus moves
+from a removed card to its usable opener or the canvas without stealing a later
+reader-selected control. Pending props never relabel old scene callbacks. Cue
+labels hit their derived painted bounds after native arrow reflow. In **View**,
+selecting either the arrow or bound cue opens the same canonical relation and
+displays its exact full condition immediately, including after portable reopen.
+Do not set a React `key` based on mode; this would destroy native edits/history.
+Use immutable model/scene inputs; mutating an existing prop in place does not
+request reinstallation.
+
+## Interaction and persistence
+
+View mode is clean by default, with an explicit edit toggle and a keyboard item
+picker. Native pan/zoom input is observed, never prevented or pointer-captured.
+Edit changes the native representation, not the canonical facts. Presentation
+movement/style may persist; semantic label, identity or relation-direction edits
+produce drift rather than silently rewriting the model. Changing facts requires
+source/review reconciliation and a semantic rebuild, not an inspector or canvas edit.
+In **Edit**, expand **Prompt** beside the lower navigation and choose **Copy prompt**.
+The text identifies the saved document when known, its model and active view.
+It compares the current elements with that view as originally opened. Additions
+and deletions include the object ID, text and geometry. Edits include before and
+after values; moves include both coordinates and the displacement in scene units.
+Copied elements have distinct native IDs even when their semantic mappings match.
+Undo removes reversed changes. Camera moves, zoom and selection are excluded.
+
+Copying keeps the draft in the editor. Send the prompt to the authoring agent,
+who can reconcile the changes with the source and rebuild the document. After a
+bound file is rewritten in place, reload the viewer or reselect the project page
+to read the rebuilt version. If the file was replaced by a rename, restart the
+bound viewer. For a manual import, use **Open** on the rebuilt document. Reloading
+discards unsaved edits. Saving an allowed layout change is still available
+independently; the prompt continues to compare against the version first opened.
+
+A five-CSS-pixel maximum path displacement distinguishes click from drag,
+including a pointer that returns to its starting position. Multitouch, modified
+clicks, cancellation, and space-to-pan gestures cannot open details.
+
+Hit routing tests rotated bounds and polylines; labels and images are only
+geometric candidates. Every semantic identity, including bound text and sequence
+lifelines, is resolved through the adapter. Small child shapes precede surrounding
+component boundaries. Ambiguous native multiselection does not invent one card.
+Semantic drift pauses cards and highlights. Open **Prompt** below the canvas to inspect the changes and admission diagnostics.
+
+The official editor's main menu offers **Dark mode / Light mode**; its native
+Alt+Shift+D shortcut also remains enabled. Theme is uncontrolled official editor
+state, so the same mounted editor preserves it across View/Edit and new scene
+installations. Theme is not saved in the model, scene callback or bundle; exports
+retain the existing explicit light-export policy. No parallel theme engine is used.
+
+The inspector deliberately remains an opaque white card with explicit dark text
+in both native canvas themes. This keeps evidence text, status, links and images
+readable without dimming or making the card transparent against a dark canvas.
+Its light color-scheme is scoped to the card, not the official editor.
+
+The inspector is a nonmodal, opaque overlay above the entire official
+editor stacking context and the highlight layer. It opens beside the selected
+item, choosing a clamped low-overlap position; its initial size and user resizing
+remain bounded by the canvas.
+Constrained narrow stages use the bottom fallback; unavailable anchors use a
+canvas-edge fallback. Its sticky header keeps Back/Close visible
+while content scrolls. The sticky service bar contains the path controls.
+
+### Inspector reading order
+
+Selecting an element opens the available primary document for reading. The
+borderless Inspector opens with the author's note, when present, followed by the
+first assigned reading file. A local task uses its own `task.md` as the primary
+document. The Inspector shows the task title in the header, any textual frontmatter
+`description` as plain text, and the complete rendered Markdown body.
+See the [original-document-first decision](decisions.md) for the rationale.
+
+Markdown keeps its own headings, lists, pipe tables and
+code. A leading YAML metadata mapping is hidden in the reading view. **View original
+Markdown** shows the complete packaged source, including metadata. Static HTML opens
+inline. A path-only HTML document offers **Open full original HTML** when a bound
+viewer can reach the original. Additional files follow in assignment order under
+their own disclosures. The source-path control copies the repository path and can
+open an available original in Zed. Each relationship
+row gives its direction, source, action and destination; selecting it opens its
+condition, endpoint controls and evidence.
+
+In **View**, selecting a mapped node or relation opens its floating Inspector.
+In **Edit**, relation selection leaves the canvas clear for native arrow editing.
+Hold Cmd on macOS or Ctrl on Windows and Linux and click the arrow stroke to
+select it inside a labeled group. Use **Options → Inspect** to open relation details.
+
+Closing the card returns focus to its opener or to the canvas. Its Back control
+revisits cards inspected on that canvas. When the selected element has a linked
+diagram, the card also offers an action labeled with the target's title.
+Activating it opens the target in the same tab. The destination can be a view
+in this file or a view in another registered project document. Project
+addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
+**Inspect card** opens its details. The document title stays at the top throughout the visit.
+The first visit fits the graph. Fit follows the available canvas width when the contents rail opens or closes. Subsequent visits to the same project, document and view restore
+the last camera and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
+An open contents rail reserves space beside the canvas. A successful selection on a narrow phone closes the rail.
+On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [project contents](LOCAL-DOCUMENT.md#open-a-named-card-from-the-project-contents).
+See [Open a project](LOCAL-DOCUMENT.md#open-a-project).
+
+Expand Sources to see each linked `path:start–end` and its complete note visible once.
+One repository/revision identity keeps those rows flat. When references span
+several identities, visible rows gain one short heading per identity in
+first-appearance order; later references to the same identity stay in that group.
+One **Source details** disclosure for the whole block contains exact grouped
+repository/revision identity, per-file hashes and recorded freshness metadata.
+The plain-language freshness caveat appears once; unchanged source bytes never
+imply semantic truth. Missing evidence remains explicit without exposing evidence
+IDs. Text is rendered as plain React text and links use the contract's HTTPS guard.
+
+Each node relationship row opens its relationship card; the relationship card's
+two endpoint controls continue to support node → relation → node traversal. Both
+transitions enter session-only inspection history. Back restores the preceding
+card, its scroll position, disclosures and the meaningful control that initiated
+the step. Traversal does not reframe the canvas or persist camera state.
+
+X closes details; Escape closes them while focus is inside the canvas stage.
+Both clear inspection history and restore the original external opener. Mode,
+model or scene replacement also clears history. An external application menu
+owns Escape when it has focus. Repeated clicks reopen the same item. The keyboard
+picker reaches every node/relation, the close button receives focus on a new
+inspection, and closing restores prior focus. The popup is nonmodal, so it does
+not trap Tab. On narrow screens its width and scrollable height stay within the
+canvas.
+
+The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. Connections in this diagram and Sources start collapsed. Expand Connections to read compact directional rows or follow a relationship. Back restores the previous disclosure, focus and scroll position. The gear opens **Reading settings** to adjust its width, height
+and text zoom. The default size is 640 × 500 pixels, constrained to the canvas.
+The canvas keeps its own zoom. Desktop readers can also drag the resize corner.
+The browser remembers these three settings for the viewer hostname in the current
+browser profile, including when the next launch selects a different port. They
+apply across documents on that host. With cookies disabled, the fallback uses
+storage for the same host and port. With all storage disabled, controls operate
+in memory while the Inspector is open.
+
+The header's **Move** handle drags the card without moving or selecting the
+diagram. Other buttons, links and selectable text cannot start a drag. Focus the
+handle and use arrow keys to move by 16px, or hold Shift for 48px steps. Drag part
+of the card beyond any edge to reveal the canvas beneath it. To hide the whole
+card, release the pointer at the edge. **Return Inspector** appears on the visible
+canvas as soon as the card extends beyond an edge. Click it or focus it and
+press Enter to bring the same card back beside the selection. Its scroll
+position, open sections and reading settings are preserved. Home on the handle
+also returns the card. Pointer up, cancellation, lost capture, window blur and unmount all end the drag. Position lasts only while this inspector stays open;
+close/reopen, mode changes and scene replacement return to its default position.
+Neither position nor evidence/copy UI state enters the semantic model, native
+scene, callbacks or exports.
+
+Highlights derive a separate display list for selected/directly related shapes,
+lifelines and arrows. They do not modify scene color, geometry, IDs, selection or
+files. Native edits remain intact across view/edit/view transitions.
+
+## Directed path
+
+Open **Path** beside **Options** and choose **From** and **To** from the current
+view's nodes, or use **Path** → **From** / **To** in a node's Inspector.
+Native selects and buttons support keyboard operation with visible focus. A
+permanent polite live region announces the result. The stage panel lists
+alternating nodes and relations, including kind when distinct from the label,
+sequence message number and full condition text. Each changed path chooses the
+least-overlapping top-left, top-right or bottom-right corner using current node
+and badge bounds. Panning and zooming keep that corner. **Hide steps** collapses
+the list and caveat; **Show steps** restores them. A cleared or replaced path
+starts expanded. The panel scrolls within the stage, leaves the bottom-left
+camera controls clear, and stays below the Inspector. Conditions and message
+order are displayed, not checked.
+
+`directedPath(indexes, startId, endId)` performs iterative breadth-first traversal
+of outgoing edges only. It returns one shortest path with frozen node/edge arrays;
+outgoing edges are visited in plain code-unit order of their IDs, which fixes the
+first parent. `alternatives` reports multiple shortest
+edge sequences, including parallel relations. No path, invalid endpoints and a
+zero-relation path from a node to itself have distinct results.
+
+Path shapes and arrows use a heavier transient canvas stroke and numbered node
+badges; path arrow strokes and arrowheads omit their bound label boxes with a
+small padding. Focus highlighting can coexist. Neither overlay changes the official
+scene. Endpoints live only in React state; path actions emit no scene changes and
+cannot enter save or export. **Clear path** or panel **Clear** removes the path and
+focuses the canvas stage. Installing a model/scene (including a view change), a
+replacement error, semantic drift, or switching View/Edit also clears the path.
+
+## Documentation content and framing
+
+The card uses an explicit relevance allowlist: `label`, `technical.type`,
+`technical.technology`, `technical.responsibility`, `body`, actual relationships,
+optional `technical.interface`, links/images, and evidence. The singular interface
+field accepts prose or a list of prose entries explaining a genuine public contract
+(accepted data, result, consequential failure behavior). Authoring owns whether a
+contract is relevant; private function-name lists are not public documentation.
+For unmarked legacy bodies, exact duplicate body/responsibility text appears once.
+A body marked `bodyFormat: "commonmark-v1"` renders as CommonMark without legacy
+pre-wrap, deduplication or trimming. Its significant spaces and soft/hard breaks
+retain CommonMark meaning. Code fences are inert; raw HTML appears literally. Active links and images use
+the existing HTTPS URL guard; refused images retain alt text, and Markdown images
+do not automatically become portable bundle assets. The marker is not displayed as service
+text and Markdown does not create canvas text. Missing fields are omitted.
+
+Language, generator settings, presentation markers, arbitrary technical keys, raw
+kind/category tokens, IDs, diagram/layout fields, generic inputs/outputs and Result
+rows are not displayed. There is no `Object.entries(technical)` fallback. Current
+claim status appears inside source disclosure, while Proposed and Unknown remain
+visible exceptions. Directional Incoming/Outgoing sections name the neighboring
+node and show the action with any explicit guard/order; links open canonical cards.
+
+Source rows and their complete notes are visible; exact provenance and freshness
+stay secondary in the single collapsed **Source details** block.
+Missing/changed/unavailable source evidence is still summarized visibly. Every
+pinned path/range, source link, revision, full file hash, checked identity,
+freshness reason and evidence note remains available. Freshness labels use
+“Source unchanged”, “Source changed”, “Source unavailable” or “Unknown”; a single
+note separates byte identity from claim truth. Repository identity and its pinned
+revision are shared once per group. Document sources retain their snapshot SHA-256
+without adding a repository or revision. Sources from the same repository at
+different revisions remain separate groups.
+
+The app places one collapsed HTML Legend / About disclosure before the canvas
+only for `archimate-application-v1`. Retained profiles keep their disclosure after
+the canvas. This HTML reading help is separate from the native key in scene/image
+exports; saved native guides retain their existing admission and geometry rules.
+
+### Application-subset meaning
+
+Application Process, Application Component and Data Object details identify the explicit notation separately from retained
+technical metadata. Edge details show Flow, Access read/write, or the bounded directed Association; Access identifies its active owner and object,
+status, original action/guard, and data-flow From/To. Access's metamodel source is its active owner,
+not necessarily From. The visible/exported reading key explains the same relationship patterns.
+Flow does not promise execution order. Selection, save, export and reopen use the ordinary viewer.
+
+## Zoom and framing
+
+The lower-left **Minimap** shows the current scene with a blue outline for the
+visible area. The overview includes the entire camera window, including empty
+canvas beyond the drawing. Zooming out past Fit shrinks the drawing inside that
+window. Click a location to center the viewport there, or drag the
+outline to pan. Focus the overview with Tab and use arrow keys to move half a
+screen, Shift + arrow to move one screen, or Home to center the diagram.
+The chevron in the upper-right corner collapses the minimap. Zoom, Readable
+and Fit sit beside the overview and remain available when it is collapsed.
+In Edit mode the minimap starts collapsed in a strip below the native editor.
+Panning keeps the current scale, editing history and saved scene.
+
+Map uses the installed editor's public `exportToCanvas` and camera API.
+Excalidraw added a native minimap to its source after the 0.18.1 package.
+See the [upstream change](https://github.com/excalidraw/excalidraw/pull/12605).
+
+
+Every model receives the same public camera controls:
+`−`, synchronized zoom percentage, `+`, **Readable**, and **Fit**.
+
+- The viewer starts in **Fit**, which contains the whole graph and may make text
+  smaller; an `initialCamera` replaces that first frame. Zoom stays within
+  10%–3000%, so a graph too large to fit at 10% is cropped.
+- **Readable** keeps primary node names at least 14 CSS pixels. A graph whose
+  Fit zoom reaches that scale is shown whole, no larger than 100% unless the names
+  need more; otherwise the graph is framed from its top-left corner at the floor
+  and may require panning.
+- `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
+  pinch zoom stay native editor gestures; the percentage follows them.
+- Both framings exclude the native guide. Camera choices are temporary and emit
+  no scene change; see [reading guide and exports](SCENE-ADAPTER.md#reading-guide-and-exports)
+  for persisted geometry and profile-specific guide rules.
+- To debug a camera fault, use `tests/viewer/CAMERA.md` (source checkout only).
+
+## Verification
+
+The checks for this document and their limits are listed in `tests/README.md`
+(source checkout only).
+
+For editorial diagrams, expand the diagram key beneath the canvas to see the current card fills and relationship strokes. The accent identifies the author’s emphasized card. Declared legend labels describe their sampled treatments. Diagonal card hatching is drawn separately from the relationship line.

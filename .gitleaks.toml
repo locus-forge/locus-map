@@ -1,0 +1,45 @@
+title = "Locus Map credential scanning"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "curl-auth-header"
+[[rules.allowlists]]
+description = "Exact historical argument-redaction fixtures only"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^tests/workflow/compact-native\.test\.mjs$''']
+regexes = [
+  '''^\s*"curl\ \-H\ 'Authorization:\ Bearer\ TEST_SECRET_123'\ 'https://user:pw@example\.test/x\?token=abc123'\ \-\-password\ hunter2",\s*$''',
+  '''^\s*\["curl\ \-H\ 'Authorization:\ Bearer\ TEST_SECRET_123'\ 'https://user:pw@example\.test/x\?token=abc123'\ \-\-password\ hunter2",\ 'curl'\],\s*$''',
+  '''^\s*const\ command\ =\ "curl\ \-H\ 'Authorization:\ Bearer\ TEST_SECRET_123'\ 'https://user:pw@example\.test/x\?token=abc123'\ \-\-password\ hunter2";\s*$''',
+]
+
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "Exact historical argument-redaction fixtures only"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^tests/workflow/compact-native\.test\.mjs$''']
+regexes = [
+  '''^\s*'API_KEY=n4Gv9Bz2\-Lq8Hr5Ms0_Yd3Kx7Pc1\-Vt6Jn4Qa9\ tool',\s*$''',
+  '''^\s*\['API_KEY=n4Gv9Bz2\-Lq8Hr5Ms0_Yd3Kx7Pc1\-Vt6Jn4Qa9\ tool',\ 'other'\],\s*$''',
+]
+
+[[rules.allowlists]]
+description = "Exact upstream Firebase project identifier in compiled renderer only"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)(?:package/)?dist/assets/[^/]+\.js$''']
+regexes = ['''^A[I]zaSyAd15pYlMci_xIp9ko6wkEsDzAAA0Dn0RU$''']
+
+# Official Excalidraw 0.18.1 public Firebase client identifier; see SECURITY.md.
+[[rules]]
+id = "gcp-api-key"
+[[rules.allowlists]]
+description = "Exact upstream Firebase project identifier in compiled renderer only"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''(?:^|/)(?:package/)?dist/assets/[^/]+\.js$''']
+regexes = ['''^A[I]zaSyAd15pYlMci_xIp9ko6wkEsDzAAA0Dn0RU$''']

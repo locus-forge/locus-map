@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "diagram-inspector-details",
+  "profile": "c4-reference-v1",
+  "language": "en",
+  "title": "Inspector details fixture",
+  "question": "Do explanatory details stay separate from canvas copy?",
+  "nodes": [
+    {
+      "id": "gateway",
+      "label": "Request gateway",
+      "technology": "HTTP",
+      "body": "Accepts a request and starts validation.",
+      "details": "Owns request admission and delegates validated work to the processor. It cannot publish a result itself; a rejected request stops before the processor.\n\nThis boundary matters because it separates untrusted input from execution.",
+      "sources": ["src/gateway.js:18-64", "docs/request-flow.md:12"]
+    },
+    {
+      "id": "processor",
+      "label": "Processor",
+      "technology": "Worker",
+      "body": "Executes admitted work.",
+      "details": "Owns the bounded execution step and returns a typed outcome. It does not reinterpret admission policy and reports failure without retrying.",
+      "sources": ["src/processor.js:31-88"]
+    }
+  ],
+  "relations": [
+    {
+      "id": "submit",
+      "from": "gateway",
+      "to": "processor",
+      "kind": "call",
+      "label": "submits work",
+      "technology": "WorkRequest",
+      "details": "Passes one validated WorkRequest synchronously after admission succeeds. A processor failure returns a typed error to the gateway; no retry occurs here.",
+      "sources": ["src/gateway.js:52-58"],
+      "ports": {"from": {"side": "right"}, "to": {"side": "left"}},
+      "labelPosition": {"at": 0.5, "side": "above"}
+    },
+    {
+      "id": "result",
+      "from": "processor",
+      "to": "gateway",
+      "kind": "data",
+      "label": "returns outcome",
+      "technology": "WorkResult",
+      "details": "Returns one WorkResult after execution completes. The gateway maps a failure outcome to the caller without changing its cause.",
+      "sources": ["src/processor.js:74-82"],
+      "line": "dashed",
+      "ports": {"from": {"side": "left", "at": 0.7}, "to": {"side": "right", "at": 0.7}},
+      "route": {"waypoints": [{"x": 400, "y": 310}, {"x": 360, "y": 310}]},
+      "labelPosition": {"at": 0.5, "side": "below"}
+    },
+    {
+      "id": "audit",
+      "from": "processor",
+      "to": "processor",
+      "kind": "flow",
+      "label": "records completion",
+      "details": "Records the terminal outcome once after processing. Logging failure is reported separately and never changes the work result.",
+      "sources": ["src/processor.js:84-88"],
+      "colour": "muted",
+      "ports": {"from": {"side": "bottom", "at": 0.7}, "to": {"side": "bottom", "at": 0.3}},
+      "route": {"waypoints": [{"x": 560, "y": 390}, {"x": 500, "y": 390}]},
+      "labelPosition": {"at": 0.5, "side": "below"}
+    }
+  ],
+  "layout": {
+    "mode": "explicit",
+    "positions": {"gateway": {"x": 80, "y": 100}, "processor": {"x": 460, "y": 100}}
+  }
+}

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Official adapter integration</title>
+<body><pre id="result">pending</pre><main id="previews"></main>
+<script type="module">
+import { createScene, inspectSemanticDrift, semanticElementId } from '/src/adapter/index.js';
+import { restore, exportToSvg, exportToBlob } from '@excalidraw/excalidraw';
+
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+const results = [];
+function checkLabelClearance(scene, model, name) {
+  const labels = scene.elements.filter(element => element.type === 'text');
+  const overlaps = (a, b) => a.x < b.x + b.width + 6 && a.x + a.width + 6 > b.x && a.y < b.y + b.height + 6 && a.y + a.height + 6 > b.y;
+  for (let index = 0; index < labels.length; index += 1) {
+    for (const other of labels.slice(index + 1)) assert(!overlaps(labels[index], other), `${name}: label overlap ${labels[index].id} / ${other.id}`);
+  }
+  for (const edge of model.edges) {
+    const arrowId = semanticElementId('edge', edge.id, 'arrow');
+    const arrow = scene.elements.find(element => element.id === arrowId);
+    const label = labels.find(element => element.id === semanticElementId('edge', edge.id, 'label') && element.containerId === arrowId);
+    assert(arrow?.type === 'arrow', `${name}: semantic edge has no arrow: ${edge.id}`);
+    assert(label, `${name}: labelled semantic edge has no bound label: ${edge.id}`);
+    for (const point of [arrow.points[0], arrow.points.at(-1)]) {
+      const x = arrow.x + point[0], y = arrow.y + point[1];
+      assert(!(x >= label.x && x <= label.x + label.width && y >= label.y && y <= label.y + label.height), `${name}: connector endpoint hidden by its label: ${arrow.id}`);
+    }
+  }
+}
+try {
+  for (const family of ['semantic', 'component', 'sequence', 'decision']) {
+    const model = await (await fetch(`/tests/fixtures/layouts/${family}.json`)).json();
+    const scene = await createScene(model);
+    checkLabelClearance(scene, model, family);
+    assert(inspectSemanticDrift(model, scene).valid, `${family}: generated scene drift`);
+    assert(JSON.stringify(scene) === JSON.stringify(await createScene(model)), `${family}: repeated conversion changed the scene`);
+    const reopened = restore(JSON.parse(JSON.stringify(scene)), null, null, { repairBindings: true, refreshDimensions: true });
+    const reopenedDrift = inspectSemanticDrift(model, reopened.elements);
+    assert(reopenedDrift.valid, `${family}: official restore drift ${JSON.stringify(reopenedDrift.diagnostics)}`);
+    const svg = await exportToSvg({ elements: scene.elements, appState: scene.appState, files: scene.files });
+    assert(svg.tagName.toLowerCase() === 'svg' && svg.querySelectorAll('path, rect, text').length, `${family}: no official SVG graphics`);
+    const preview = document.createElement('section');
+    // Separate image documents prevent duplicate stable SVG mask IDs from one
+    // diagram resolving against masks in another preview on the same page.
+    const heading = document.createElement('h2'); heading.textContent = family;
+    const image = document.createElement('img'); image.alt = `${family} official SVG preview`;
+    image.src = URL.createObjectURL(new Blob([svg.outerHTML], { type: 'image/svg+xml' }));
+    preview.append(heading, image); document.querySelector('#previews').append(preview);
+    await image.decode();
+    const firstNode = model.nodes[0];
+    const selectedLabel = scene.elements.find(element => element.id === semanticElementId('node', firstNode.id, 'name'));
+    assert(selectedLabel.groupIds.includes(`lm:node-group:${encodeURIComponent(firstNode.id)}`) && selectedLabel.containerId === null, `${family}: canonical name tier ownership lost`);
+    const mutated = structuredClone(scene);
+    mutated.elements.find(element => element.id === selectedLabel.id).text = 'Changed visible label';
+    assert(!inspectSemanticDrift(model, mutated).valid, `${family}: edited visible label accepted`);
+    results.push({ family, elements: scene.elements.length, officialRestore: true, officialSvg: true, labelClearance: true, connectorEndsClear: true });
+    if (family === 'semantic') {
+      const png = await exportToBlob({ elements: scene.elements, appState: scene.appState, files: scene.files, mimeType: 'image/png' });
+      assert(png.size > 100, 'Official PNG was empty');
+      results.at(-1).pngBytes = png.size;
+    }
+  }
+  const guardedComponent = await (await fetch('/tests/fixtures/contract/component.json')).json();
+  checkLabelClearance(await createScene(guardedComponent), guardedComponent, 'guarded component');
+  const warned = await (await fetch('/tests/fixtures/layouts/semantic.json')).json();
+  warned.layout = { family: 'semantic', hints: [{ row: ['api', 'worker', 'store'] }, { node: 'client', place: 'left' }] };
+  let layoutDiagnostics;
+  const warnedScene = await createScene(warned, { onLayoutDiagnostics: value => { layoutDiagnostics = value; } });
+  const fitWarning = layoutDiagnostics.find(item => item.code === 'PLACEMENT_FIT_DROP');
+  assert(fitWarning?.path === '/layout/hints' && fitWarning.drop > 0.2 && fitWarning.baselineFit > fitWarning.actualFit,
+    'createScene discarded the full numerical Fit warning');
+  assert(!JSON.stringify(warnedScene).includes('PLACEMENT_FIT_DROP'), 'runtime warnings leaked into portable scene data');
+  document.querySelector('#result').textContent = JSON.stringify({ ok: true, results });
+} catch (error) {
+  document.querySelector('#result').textContent = JSON.stringify({ ok: false, error: error.stack, diagnostics: error.diagnostics, results });
+}
+</script></body></html>

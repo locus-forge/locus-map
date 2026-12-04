@@ -1,0 +1,15 @@
+@startuml slice-a-unreadable
+!include <C4/C4_Component>
+!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
+LM_Question("Does the fixed Fit lower bound reject a spread-out scene?")
+LM_Profile("c4-reference-v1")
+LM_Language("en")
+title Unreadable draft
+skinparam linetype ortho
+Component(left, "Left card", $descr="Starts at the origin.")
+Component(right, "Right card", $descr="Sits far outside a readable Fit.")
+LM_Position(left, 0, 0)
+LM_Position(right, 5000, 0)
+LM_Legend($position="bottom", $mode="auto")
+SHOW_LEGEND()
+@enduml

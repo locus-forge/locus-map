@@ -1,0 +1,17 @@
+# Turn one question into one connected canvas
+
+Start from a real event: who calls the entry point, what data crosses the next boundary, which condition changes the path, and where the result is stored or returned. Record the source for each action and relation. Keep the direction and verb of the real handoff. Place inputs and supporting cards next to their actual consumer. If a card has no supported connection, check the source or explain the gap; an invented arrow would change the answer.
+
+For example, the batch intake in `skills/locus-map-primitives/assets/batch/README.md` follows the caller through validation to storage. A reader can answer which rows are stored on that canvas alone. Open the runnable example only when those operations need demonstrating.
+
+## Choose what a card opens
+
+For each authored ↘ complete “This node opens …, where the reader learns …”. A leaf can open its own detailed analysis. A clear note, protocol or report may already explain it. An intermediate node can open a fuller account of its own subject. A summary of seven checks can show two examples on the overview and open a canvas with all seven.
+
+On a child canvas use one authored return, on the far-left context card that explains where the branch came from. Name the parent and what the reader regains there. Four input cards that feed four experiments keep their ordinary arrows to the experiments. Putting ↘ on each just to return to different anchors in the same overview promises a detail the reader never receives. Test both an arrival from the overview and a fresh direct entry. Check the fixed parent link and the viewer's **Return to** independently.
+
+## Decide what belongs in Inspector
+
+The label identifies the node or names the relationship on the canvas. Add a short author note when it explains a change, condition or invariant. “Only dated rows enter storage, in input order” explains the handoff; “goes to the next stage” adds nothing. A simple arrow can keep just its label.
+
+Use an existing complete Markdown or HTML document for the primary reading material, and cite additional evidence in Sources. If further explanation is needed and no document exists, create one in a topic directory. See `skills/locus-map-primitives/references/reading-files.md` for supported fields, original-file access and current reader behavior.

@@ -1,0 +1,28 @@
+import React from 'react';
+
+const strokes = {
+  back: 'M19 12H5m6-6-6 6 6 6',
+  collapse: 'm7 10 5 5 5-5',
+  expand: 'm7 14 5-5 5 5',
+  contents: 'M3 4h18v16H3zM9 4v16',
+  options: 'M3 7h8m4 0h6M3 17h2m4 0h12M11 4v6M8 14v6',
+  path: 'M7 17h8a4 4 0 0 0 0-8H9m3-3L9 9l3 3M7 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+  open: 'M3 18V5h6l2 2h8v3M3 19l3-8h15l-3 8z',
+  save: 'M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
+  share: 'm9 15 6-6m-7 3-2 2a3.5 3.5 0 0 0 5 5l3-3m2-4 2-2a3.5 3.5 0 0 0-5-5l-3 3',
+  readable: 'm3 18 5-13 5 13M5 14h6m3-3c5-3 6 1 6 3v4m0-5c-7-1-7 7 0 3',
+  fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+};
+
+export function ControlIcon({ name }) {
+  return <svg className="lm-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={strokes[name]} /></svg>;
+}
+
+export function RailToggle({ open, controls, onClick }) {
+  return <button className="lm-rail-toggle" type="button" aria-label="Toggle diagram navigation"
+    title={open ? 'Hide diagram navigation' : 'Show diagram navigation'} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onClick}>
+    <ControlIcon name="contents" />
+  </button>;
+}

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 3,
+  "question": "Как читать компактные компонентные карточки Б?",
+  "rootViewId": "compact",
+  "views": [
+    {
+      "id": "compact",
+      "title": "Компоненты Map — Б",
+      "question": "Какую ответственность несёт каждый программный компонент?",
+      "family": "semantic",
+      "presentationProfile": "compact-b-structure-v1",
+      "nodeIds": [
+        "scene-adapter",
+        "official-excalidraw",
+        "drift-gate"
+      ],
+      "edgeIds": [
+        "adapter-uses-excalidraw",
+        "adapter-checks-meaning"
+      ],
+      "maxNodes": 8
+    },
+    {
+      "id": "original",
+      "title": "Те же компоненты — исходный вид",
+      "question": "Те же названия, ответственность и связи в прежнем оформлении c4-2b.",
+      "family": "semantic",
+      "presentationProfile": "c4-2b",
+      "nodeIds": [
+        "scene-adapter",
+        "official-excalidraw",
+        "drift-gate"
+      ],
+      "edgeIds": [
+        "adapter-uses-excalidraw",
+        "adapter-checks-meaning"
+      ],
+      "maxNodes": 8
+    },
+    {
+      "id": "context",
+      "title": "Компоненты в окружении",
+      "question": "Какие элементы являются программой, человеком и документом?",
+      "family": "semantic",
+      "presentationProfile": "compact-b-structure-v1",
+      "nodeIds": [
+        "scene-adapter",
+        "official-excalidraw",
+        "drift-gate",
+        "developer-operator",
+        "browser-editor",
+        "chain-file"
+      ],
+      "edgeIds": [
+        "adapter-uses-excalidraw",
+        "excalidraw-powers-editor",
+        "editor-saves-document",
+        "document-reopens-editor",
+        "adapter-checks-meaning"
+      ],
+      "maxNodes": 8
+    }
+  ],
+  "links": [
+    {
+      "fromViewId": "compact",
+      "trigger": "scene-adapter",
+      "toViewId": "original"
+    },
+    {
+      "fromViewId": "compact",
+      "trigger": "drift-gate",
+      "toViewId": "context"
+    }
+  ]
+}

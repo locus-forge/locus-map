@@ -1,0 +1,291 @@
+{
+  "id": "sequence-large",
+  "family": "sequence",
+  "nodes": [
+    {
+      "id": "n0",
+      "label": "Visitor",
+      "body": "The visitor requests equipment and confirms its return.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The visitor requests equipment and confirms its return."
+      }
+    },
+    {
+      "id": "n1",
+      "label": "Desk clerk",
+      "body": "The desk clerk records loans and requests stock from the store keeper.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The desk clerk records loans and requests stock from the store keeper."
+      }
+    },
+    {
+      "id": "n2",
+      "label": "Store keeper",
+      "body": "The store keeper reserves equipment and releases it after inspection.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The store keeper reserves equipment and releases it after inspection."
+      }
+    },
+    {
+      "id": "n3",
+      "label": "Inspector",
+      "body": "The inspector checks equipment condition before and after use.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The inspector checks equipment condition before and after use."
+      }
+    },
+    {
+      "id": "n4",
+      "label": "Courier",
+      "body": "The courier carries inspected equipment and return receipts.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The courier carries inspected equipment and return receipts."
+      }
+    },
+    {
+      "id": "n5",
+      "label": "Return clerk",
+      "body": "The return clerk receives equipment and confirms the return to the visitor.",
+      "kind": "component",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "The return clerk receives equipment and confirms the return to the visitor."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "to": "n2",
+      "action": "Reserve requested equipment",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1",
+      "order": 2
+    },
+    {
+      "id": "e3",
+      "to": "n4",
+      "action": "Schedule equipment delivery",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n3",
+      "order": 4
+    },
+    {
+      "id": "e5",
+      "to": "n0",
+      "action": "Hand equipment to visitor",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n5",
+      "order": 6
+    },
+    {
+      "id": "e7",
+      "to": "n2",
+      "action": "Update expected return date",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1",
+      "order": 8
+    },
+    {
+      "id": "e9",
+      "to": "n4",
+      "action": "Send checklist to courier",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n3",
+      "order": 10
+    },
+    {
+      "id": "e11",
+      "to": "n4",
+      "action": "Send return instructions to visitor",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n5",
+      "order": 12
+    },
+    {
+      "id": "e13",
+      "to": "n2",
+      "action": "Request return inspection",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n1",
+      "order": 14
+    },
+    {
+      "id": "e15",
+      "to": "n4",
+      "action": "Confirm that all borrowed equipment has been returned and the detailed inventory record is complete",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n3",
+      "order": 16
+    },
+    {
+      "id": "e0",
+      "to": "n1",
+      "action": "Request equipment loan",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0",
+      "order": 1
+    },
+    {
+      "id": "e2",
+      "to": "n3",
+      "action": "Request condition inspection",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2",
+      "condition": "if returned intact",
+      "order": 3
+    },
+    {
+      "id": "e4",
+      "to": "n5",
+      "action": "Deliver equipment to loan collection desk",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n4",
+      "order": 5
+    },
+    {
+      "id": "e6",
+      "to": "n1",
+      "action": "Notify intended return date",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0",
+      "order": 7
+    },
+    {
+      "id": "e8",
+      "to": "n3",
+      "action": "Request pre-return condition checklist",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2",
+      "order": 9
+    },
+    {
+      "id": "e10",
+      "to": "n5",
+      "action": "Deliver checklist to return desk",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n4",
+      "order": 11
+    },
+    {
+      "id": "e12",
+      "to": "n1",
+      "action": "Confirm equipment ready for return",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n0",
+      "order": 13
+    },
+    {
+      "id": "e14",
+      "to": "n3",
+      "action": "Submit returned equipment for inspection",
+      "kind": "sequence",
+      "status": "current",
+      "sourceIds": [
+        "story"
+      ],
+      "from": "n2",
+      "order": 15
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 2,
+  "packetSchemaVersion": 2,
+  "stageResultSchemaVersion": 2,
+  "limits": {
+    "maxSerializedCharacters": 1000000,
+    "maxTextCharacters": 16384,
+    "maxArrayItems": 2000,
+    "maxSources": 500,
+    "maxComponents": 500,
+    "maxQuestions": 100,
+    "maxFacts": 2000,
+    "maxRelations": 2000,
+    "maxViews": 32,
+    "maxViewNodes": 500,
+    "minViews": 1,
+    "minReaderTasks": 1,
+    "maxReaderTasks": 2000,
+    "maxStageAttempts": 2,
+    "maxR4Units": 16,
+    "maxResearchRounds": 12
+  },
+  "supportedAuthoringFamilies": [
+    "semantic",
+    "decision",
+    "component",
+    "sequence"
+  ],
+  "supportedRelationKinds": [
+    "data",
+    "call",
+    "dependency",
+    "flow",
+    "sequence",
+    "contains",
+    "decision"
+  ],
+  "stages": [
+    {
+      "id": "R0",
+      "title": "Frame the original request",
+      "owner": "coordinator",
+      "input": "The user's verbatim request, audience, decision, scope, language, and available source access.",
+      "output": "request and readerTasks",
+      "instruction": "Save the request verbatim together with the coordinator's source scope, delivery surfaces, window, access, and assistance. Choose at least one substantive reader task; the number is determined by the question, without a mandatory trace/distinction pair. Preserve every requested dimension: architecture, process order, and dataflow may coexist. For a workflow question, cover requested agent duties, artifact inputs/outputs, reads/writes, storage paths and boundaries. Distinguish observed paths from proposed or unknown locations; report gaps. Do not collapse individually requested stages or narrow the question to meet a card budget.",
+      "transition": "The request is answerable within an explicit scope, or the result is blocked with the missing decision or access."
+    },
+    {
+      "id": "R1",
+      "title": "Explain the repository",
+      "owner": "researcher",
+      "input": "The accepted R0 frame and reader tasks.",
+      "output": "project and sources",
+      "instruction": "Identify the project's purpose, repository shape, runnable entry points, tests, configuration, and source identities. Separate active code from archives, generated files, and third-party code.",
+      "transition": "The project purpose and entry points are source-backed; unavailable sources remain explicit."
+    },
+    {
+      "id": "R2",
+      "title": "Establish components and boundaries",
+      "owner": "researcher",
+      "input": "The accepted project passport and source catalog.",
+      "output": "components: id, kind, description, status, sourceIds",
+      "instruction": "Research entities and responsibility from the sources. The final label/body/technical belong to the R6 projection, not to this stage.",
+      "transition": "Every accepted component has a responsibility and source-backed boundary; uncertain candidates become R3 questions."
+    },
+    {
+      "id": "R3",
+      "title": "Assign questions and depth",
+      "owner": "research-lead",
+      "input": "The accepted components and original reader tasks.",
+      "output": "questions and depth",
+      "instruction": "Assign discovered questions to components, explain why each matters, and state the stopping test. Mark each component expand, keep, external, or exclude without hiding unknowns.",
+      "transition": "Every part of the original question has a bounded investigation route; selected expansion stays within maxR4Units."
+    },
+    {
+      "id": "R4",
+      "title": "Build source-backed dossiers",
+      "owner": "researcher",
+      "input": "The accepted questions and depth decisions.",
+      "output": "sources, facts, gaps",
+      "instruction": "Add sources only within the permitted scope and revision. Preserve independent facts; return a contradiction on one ID to its owner. For a material transfer, establish the object, the mechanism, the configured path, the write and the consumer's read, separate commands, and additional inputs. Separate the configuration template from observed files.",
+      "transition": "Each assigned question has facts or an explicit gap; a new material boundary returns to R2 or R3."
+    },
+    {
+      "id": "R5",
+      "title": "Prove relations and scenarios",
+      "owner": "synthesizer",
+      "input": "The accepted component facts and gaps.",
+      "output": "relations, claims, and answerKey",
+      "instruction": "Prove relations and conditions. For each answer, give sourceIds, the material factIds/relationIds, and dangerousInferences. The key stays sealed. A short action remains the arrow label. When the label is not enough, add a body (1–16384 characters): verified paragraphs, headings ## , items - , fenced blocks text for a tree and sh for commands. Do not use HTML, inline Markdown, or a separate description catalog; sourceIds support the whole explanation. A tree is needed only for an actual save; commands are only quoted, not executed.",
+      "transition": "Endpoints exist, static dependencies are not presented as runtime order, and contradictions are resolved or constrain the claims."
+    },
+    {
+      "id": "R6",
+      "title": "Map questions to views",
+      "owner": "map-planner",
+      "input": "The accepted request, tasks, claims, relations, and gaps.",
+      "output": "projection",
+      "instruction": "Return the full projection: components, relations, claims, views, links, readerTasks, answerKey, thresholds, coverage, dispositions, and the current revision. Assign each researched object include/disclose/exclude with a reason. Coverage must match the coordinator's delivery surface; conditions are preserved. Preserve relation bodies exactly from R5. For access=card, a whole visible paragraph, item, or block of the body counts; action/condition remain on the canvas. A substring or a hidden unavailable card is not coverage. An explanation edit returns to R5, new facts to R4. Plan the primary reading path from accepted relations before placing nodes. Distinguish inputs, intermediate artifacts, outputs and dependencies by actual relations; proximity does not establish ownership or order. Use readingOrder and placementIntent to explain meaningful grouping and the readability plan. An explicit larger maxNodes budget requires coverage and delivered-scale readability justification for independent R7; the 500-node resource limit is not a recommendation.",
+      "transition": "From one to 32 non-empty views cover the selected model. The author sets a sufficient maxNodes within the technical maximum of 500; this is not proof of readability. The scenario profile preserves its roles in semantic/decision; an unsupported combination requires an explicit gap before authoring."
+    },
+    {
+      "id": "R7",
+      "title": "Independently accept research and representation",
+      "owner": "independent-reviewer",
+      "input": "The complete R0-R6 packet, verbatim request, and the same source identities.",
+      "output": "review",
+      "instruction": "Independently reread the evidence of the accepted projection and list checkedSourceIds. Typed required findings must be independently closed on the current revision. Structural admission does not prove native access or cold reading. Check the whole relation body together with sourceIds: the concrete object, mechanism, conditions, default paths, and separate inputs/runs. The card's accuracy and clarity do not follow from matching files. Do not execute commands. Compare the projection with the verbatim R0 request, not only its reduced inventory. Reject omitted requested artifact/dataflow dimensions, hidden path gaps or stages collapsed only to meet a budget. Review the declared coverage and delivered-scale readability rationale.",
+      "transition": "Only an independent accepted review with all three judgments true permits authoring; revise names the owning stage and blocked names the missing prerequisite."
+    }
+  ],
+  "methodVersion": "question-map-authoring-v2"
+}

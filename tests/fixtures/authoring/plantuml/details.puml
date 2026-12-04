@@ -1,0 +1,36 @@
+@startuml diagram-inspector-details
+!include <C4/C4_Component>
+!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
+LM_Question("Do explanatory details stay separate from canvas copy?")
+LM_Profile("c4-reference-v1")
+LM_Language("en")
+title Inspector details fixture
+skinparam linetype ortho
+Component(gateway, "Request gateway", $techn="HTTP", $descr="Accepts a request and starts validation.")
+Component(processor, "Processor", $techn="Worker", $descr="Executes admitted work.")
+LM_Rel("submit", gateway, processor, "submits work", $techn="WorkRequest", $tags="call")
+LM_Rel("result", processor, gateway, "returns outcome", $techn="WorkResult", $tags="data+dashed")
+LM_Rel("audit", processor, processor, "records completion", $tags="muted")
+LM_Details("gateway", "Owns request admission and delegates validated work to the processor. It cannot publish a result itself; a rejected request stops before the processor.\n\nThis boundary matters because it separates untrusted input from execution.")
+LM_Sources("gateway", "src/gateway.js:18-64", "docs/request-flow.md:12")
+LM_Details("processor", "Owns the bounded execution step and returns a typed outcome. It does not reinterpret admission policy and reports failure without retrying.")
+LM_Sources("processor", "src/processor.js:31-88")
+LM_Details("submit", "Passes one validated WorkRequest synchronously after admission succeeds. A processor failure returns a typed error to the gateway; no retry occurs here.")
+LM_Sources("submit", "src/gateway.js:52-58")
+LM_Details("result", "Returns one WorkResult after execution completes. The gateway maps a failure outcome to the caller without changing its cause.")
+LM_Sources("result", "src/processor.js:74-82")
+LM_Details("audit", "Records the terminal outcome once after processing. Logging failure is reported separately and never changes the work result.")
+LM_Sources("audit", "src/processor.js:84-88")
+LM_Ports("submit", "right", "left")
+LM_LabelAt("submit", 0.5, above)
+LM_Ports("result", "left 0.7", "right 0.7")
+LM_LabelAt("result", 0.5, below)
+LM_Route("result", "400,310 360,310")
+LM_Ports("audit", "bottom 0.7", "bottom 0.3")
+LM_LabelAt("audit", 0.5, below)
+LM_Route("audit", "560,390 500,390")
+LM_Position(gateway, 80, 100)
+LM_Position(processor, 460, 100)
+LM_Legend($position="bottom", $mode="auto")
+SHOW_LEGEND()
+@enduml

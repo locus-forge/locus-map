@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "id": "decision-example",
+  "title": "Decision layout example",
+  "layout": {
+    "family": "decision",
+    "direction": "TB"
+  },
+  "nodes": [
+    {
+      "id": "request",
+      "label": "Incoming request",
+      "body": "Incoming request in this illustrative diagram.",
+      "kind": "actor",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Person",
+        "responsibility": "Incoming request in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "valid",
+      "label": "Valid request?",
+      "body": "Valid request? in this illustrative diagram.",
+      "kind": "decision",
+      "technical": {
+        "presentation": "explained-v4",
+        "responsibility": "Valid request? in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "accept",
+      "label": "Queue work",
+      "body": "Queue work in this illustrative diagram.",
+      "kind": "service",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Queue work in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "reject",
+      "label": "Reject request",
+      "body": "Reject request in this illustrative diagram.",
+      "kind": "service",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Reject request in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "check",
+      "from": "request",
+      "to": "valid",
+      "label": "validate",
+      "kind": "flow",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "yes",
+      "from": "valid",
+      "to": "accept",
+      "label": "accept",
+      "kind": "decision",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ],
+      "condition": "valid payload"
+    },
+    {
+      "id": "no",
+      "from": "valid",
+      "to": "reject",
+      "label": "reject",
+      "kind": "decision",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ],
+      "condition": "invalid payload"
+    }
+  ],
+  "evidence": {
+    "proposal": {
+      "state": "missing",
+      "reason": "Illustrative fixture; no implementation evidence is claimed."
+    }
+  },
+  "assets": {}
+}

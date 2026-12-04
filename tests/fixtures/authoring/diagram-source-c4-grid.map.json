@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "id": "greenhouse-keeper-c4",
+  "profile": "c4-reference-v1",
+  "language": "ru",
+  "title": "Greenhouse Keeper",
+  "question": "Как показания датчиков становятся проверенной командой полива?",
+  "nodes": [
+    {"id": "controller", "label": "Запуск и цикл полива", "tag": null, "technology": "KeeperService · asyncio", "body": "Сборка: cli / config / composition.\nПоследовательно: observe → decide → submit."},
+    {"id": "reader", "label": "Сбор замеров датчиков", "tag": null, "technology": "SensorCollector", "body": "Отдельная задача на датчик T/H;\nпоследний SensorSnapshot на грядку."},
+    {"id": "scheduler", "label": "Наблюдение по грядке", "tag": null, "technology": "BedRuntime · DemandRunner", "body": "Свежесть, сведение входов,\nпоколение потребности."},
+    {"id": "budget", "label": "Решение и состояние запаса", "tag": null, "technology": "WaterBudget", "body": "В памяти: вода, клапаны,\nкоманды и резервы. Потребность → цель."},
+    {"id": "sender", "label": "Контроль отправки", "tag": null, "technology": "CommandSender", "body": "before_send: свежесть и резерв.\nСобытия изменяют запас."},
+    {"id": "weather", "label": "Адаптер погоды и допуск замеров", "tag": null, "technology": "integrations.meteo · weather", "body": "T/H → CompletedReading;\nготовность и исправления."},
+    {"id": "rules", "label": "Адаптеры правил", "tag": null, "technology": "WaterRules / meteo_forecast", "body": "ForecastWorker — отдельный поток.\nПравило не является командой."},
+    {"id": "kernel", "label": "Планирование, лимиты и учёт", "tag": null, "technology": "irrigation · Decimal", "body": "Цель → план → ValveCommand;\nлимит грядки/бака и учёт. Без I/O."},
+    {"id": "drivers", "label": "Адаптеры клапанов", "tag": null, "technology": "integrations.modbus / lorawan", "body": "Начальный снимок; команды и события.\nОдна шина на профиль."},
+    {"id": "station", "label": "Метеостанция", "kind": "external", "tag": null, "body": "Погодные данные T/H\nчерез клиент meteo-client / weather-feed."},
+    {"id": "valves", "label": "Шина клапанов Modbus", "kind": "external", "tag": null, "body": "Внешние клапаны и насосы.\nКонкретный режим задаётся профилем."},
+    {"id": "files", "label": "Локальные файлы", "kind": "store", "tag": null, "technology": "JSON / JSONL", "body": "Статус и water-facts.jsonl.\nНе восстанавливают состояние запаса.", "external": true}
+  ],
+  "relations": [
+    {"id": "controller-reader", "from": "controller", "to": "reader", "label": "читает снимок", "technology": "SensorSnapshot"},
+    {"id": "controller-scheduler", "from": "controller", "to": "scheduler", "label": "получает наблюдение", "technology": "observe"},
+    {"id": "controller-budget", "from": "controller", "to": "budget", "label": "принимает решение", "technology": "decide"},
+    {"id": "controller-sender", "from": "controller", "to": "sender", "label": "передаёт решение", "technology": "submit"},
+    {"id": "reader-weather", "from": "reader", "to": "weather", "label": "опрашивает датчики", "technology": "poll_once"},
+    {"id": "scheduler-rules", "from": "scheduler", "to": "rules", "label": "применяет правила", "technology": "DemandRequest / DemandResult"},
+    {"id": "budget-kernel", "from": "budget", "to": "kernel", "label": "план, лимит и учёт"},
+    {"id": "sender-budget", "from": "sender", "to": "budget", "label": "резерв и события", "technology": "reserve / apply_valve_event"},
+    {"id": "sender-kernel", "from": "sender", "to": "kernel", "label": "повторная проверка\nвременных границ лимита"},
+    {"id": "sender-drivers", "from": "sender", "to": "drivers", "label": "отправка и события", "technology": "ValveChannel"},
+    {"id": "controller-drivers", "from": "controller", "to": "drivers", "label": "читает начальный запас один раз", "technology": "DriverStateSnapshot"},
+    {"id": "controller-files", "from": "controller", "to": "files", "label": "статус; снимок и исполнения", "technology": "control / WaterFactsJournal"},
+    {"id": "weather-station", "from": "weather", "to": "station", "label": "запрашивает замеры", "technology": "HTTPS · weather-feed"},
+    {"id": "drivers-valves", "from": "drivers", "to": "valves", "label": "команды и статус", "technology": "Modbus TCP / MQTT"}
+  ],
+  "areas": [
+    {"id": "app", "title": "Greenhouse Keeper · приложение полива · один процесс Python", "subtitle": "[container]", "nodes": ["controller", "reader", "scheduler", "budget", "sender", "weather", "rules", "kernel", "drivers"]}
+  ],
+  "layout": {
+    "mode": "grid",
+    "gap": [
+      96,
+      80
+    ],
+    "cells": {
+      "controller": [
+        0,
+        2
+      ],
+      "reader": [
+        1,
+        0
+      ],
+      "scheduler": [
+        1,
+        1
+      ],
+      "budget": [
+        1,
+        2
+      ],
+      "sender": [
+        1,
+        3
+      ],
+      "weather": [
+        2,
+        0
+      ],
+      "rules": [
+        2,
+        1
+      ],
+      "kernel": [
+        2,
+        2
+      ],
+      "drivers": [
+        2,
+        3
+      ],
+      "station": [
+        3,
+        0
+      ],
+      "valves": [
+        3,
+        3
+      ],
+      "files": [
+        0,
+        4
+      ]
+    }
+  },
+  "page": {
+    "legend": {
+      "mode": "declared",
+      "title": "Обозначения",
+      "position": "bottom-right",
+      "items": [
+        {
+          "id": "component",
+          "label": "Компонент приложения",
+          "sample": {
+            "node": "controller"
+          }
+        },
+        {
+          "id": "external",
+          "label": "Внешняя система",
+          "sample": {
+            "node": "station"
+          }
+        },
+        {
+          "id": "files",
+          "label": "Локальные файлы",
+          "sample": {
+            "node": "files"
+          }
+        },
+        {
+          "id": "boundary",
+          "label": "Пунктир — граница приложения",
+          "sample": {
+            "area": "app"
+          }
+        }
+      ]
+    },
+    "footer": "contracts — общие неизменяемые типы без I/O. Стрелки — обращения и данные; это не шкала времени.\nКоманды допускаются до шины и насосов. Инфраструктура развёртывания неизвестна. Вымышленный пример."
+  }
+}

@@ -1,0 +1,8 @@
+Invented sequence-basic; deterministic acceptance source.
+n0: Visitor. The visitor requests equipment and confirms its return.
+n1: Desk clerk. The desk clerk records loans and requests stock from the store keeper.
+n2: Store keeper. The store keeper reserves equipment and releases it after inspection.
+e1: n1 -> n2: Request reserved equipment; order: 2
+e3: n0 -> n1: Confirm that all borrowed equipment has been returned and the detailed inventory record is complete; order: 4
+e0: n0 -> n1: Request equipment loan; order: 1
+e2: n2 -> n0: Return equipment receipt; condition: if returned intact; order: 3

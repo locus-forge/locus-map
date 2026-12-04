@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "directed-path-example",
+  "title": "Directed path example",
+  "layout": { "family": "sequence", "direction": "TB" },
+  "nodes": [
+    { "id": "alpha", "label": "Alpha", "body": "Starts an example interaction.", "kind": "service", "status": "current", "evidence": [], "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Starts an example interaction." } },
+    { "id": "beta", "label": "Beta", "body": "First intermediate participant.", "kind": "service", "status": "current", "evidence": [], "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "First intermediate participant." } },
+    { "id": "gamma", "label": "Gamma", "body": "Second intermediate participant.", "kind": "service", "status": "current", "evidence": [], "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Second intermediate participant." } },
+    { "id": "delta", "label": "Delta", "body": "Ends the example interaction.", "kind": "service", "status": "current", "evidence": [], "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Ends the example interaction." } },
+    { "id": "isolated", "label": "Isolated", "body": "Has no relations in this example.", "kind": "service", "status": "current", "evidence": [], "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Has no relations in this example." } }
+  ],
+  "edges": [
+    { "id": "a-alpha-beta", "from": "alpha", "to": "beta", "label": "hands over", "kind": "sequence", "order": 3, "status": "current", "evidence": [], "condition": "input accepted" },
+    { "id": "b-alpha-gamma", "from": "alpha", "to": "gamma", "label": "offers an alternative", "kind": "sequence", "order": 1, "status": "current", "evidence": [] },
+    { "id": "c-beta-delta", "from": "beta", "to": "delta", "label": "completes", "kind": "sequence", "order": 4, "status": "current", "evidence": [] },
+    { "id": "d-gamma-delta", "from": "gamma", "to": "delta", "label": "also completes", "kind": "sequence", "order": 2, "status": "current", "evidence": [] }
+  ],
+  "evidence": {},
+  "assets": {}
+}

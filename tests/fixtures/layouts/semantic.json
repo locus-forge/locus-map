@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "id": "semantic-example",
+  "title": "Semantic layout example",
+  "layout": {
+    "family": "semantic"
+  },
+  "nodes": [
+    {
+      "id": "client",
+      "label": "Client",
+      "body": "Client in this illustrative diagram.",
+      "kind": "actor",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Person",
+        "responsibility": "Client in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "api",
+      "label": "Intake API",
+      "body": "Intake API in this illustrative diagram.",
+      "kind": "service",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Intake API in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "worker",
+      "label": "Delivery worker",
+      "body": "Delivery worker in this illustrative diagram.",
+      "kind": "worker",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Delivery worker in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "store",
+      "label": "Message store",
+      "body": "Message store in this illustrative diagram.",
+      "kind": "database",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Data Store",
+        "responsibility": "Message store in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "request",
+      "from": "client",
+      "to": "api",
+      "label": "sends message",
+      "kind": "call",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "queue",
+      "from": "api",
+      "to": "worker",
+      "label": "queues delivery",
+      "kind": "data",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "write",
+      "from": "worker",
+      "to": "store",
+      "label": "records result",
+      "kind": "data",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    }
+  ],
+  "evidence": {
+    "proposal": {
+      "state": "missing",
+      "reason": "Illustrative fixture; no implementation evidence is claimed."
+    }
+  },
+  "assets": {}
+}

@@ -1,0 +1,24 @@
+Invented component-large; deterministic acceptance source.
+n0: Wood workshop. The wood workshop owns cutting and finishing of wooden frames.
+n1: Cloth workshop. The cloth workshop owns patterns, sewing and packing of covers.
+n2: Cutting bench. The cutting bench cuts frame parts and keeps its tools nearby.
+n3: Finishing bench. The finishing bench smooths cut frame parts before sending them for covers.
+n4: Pattern table. The pattern table measures covers and stores matching thread.
+n5: Sewing table. The sewing table stitches covers around finished frame parts.
+n6: Tool cupboard. The tool cupboard holds the cutting bench hand tools.
+n7: Blade shelf. The blade shelf stores spare blades for the cutting bench.
+n8: Thread shelf. The thread shelf holds thread selected at the pattern table.
+n9: Packing desk. The packing desk wraps completed covered frames for delivery.
+n10: Delivery shelf. The delivery shelf holds wrapped orders awaiting collection.
+n11: Material register. The material register records wood used for each frame.
+e0: n0 -> n2: Owns cutting bench
+e1: n0 -> n3: Owns finishing bench
+e2: n1 -> n4: Owns pattern table
+e3: n1 -> n5: Owns sewing table
+e4: n2 -> n6: Keeps hand tools
+e5: n2 -> n7: Keeps spare blades
+e6: n4 -> n8: Stores matching thread
+e7: n1 -> n9: Owns packing desk
+e8: n9 -> n10: Holds delivery shelf
+e9: n0 -> n11: Maintains material register
+e10: n3 -> n5: Send the completed parts and the detailed handwritten handover note to the other workshop

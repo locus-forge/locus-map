@@ -1,0 +1,11 @@
+Invented decision-basic; deterministic acceptance source.
+n0: Room request. The request states whether the planned activity needs quiet or group space.
+n1: Choose room. The room coordinator selects a room according to the activity.
+n2: Quiet room. The quiet room hosts individual reading without group discussion.
+n3: Group room. The group room hosts collaborative activities with conversation.
+n4: Booking recorded. The booking register records the selected room and confirms the reservation.
+e0: n0 -> n1: Assess activity needs
+e1: n1 -> n2: Select quiet room; condition: quiet activity
+e2: n1 -> n3: Select group room; condition: group activity
+e3: n2 -> n4: Record quiet room reservation
+e4: n3 -> n4: Record group room reservation

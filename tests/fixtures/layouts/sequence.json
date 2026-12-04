@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "id": "sequence-example",
+  "title": "Sequence layout example",
+  "layout": {
+    "family": "sequence",
+    "direction": "TB",
+    "nodeHints": {
+      "client": {
+        "lane": 0
+      },
+      "api": {
+        "lane": 1
+      },
+      "store": {
+        "lane": 2
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "client",
+      "label": "Client",
+      "body": "Client in this illustrative diagram.",
+      "kind": "actor",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Person",
+        "responsibility": "Client in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "api",
+      "label": "API",
+      "body": "API in this illustrative diagram.",
+      "kind": "service",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "API in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    },
+    {
+      "id": "store",
+      "label": "Store",
+      "body": "Store in this illustrative diagram.",
+      "kind": "database",
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Data Store",
+        "responsibility": "Store in this illustrative diagram."
+      },
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "response",
+      "from": "api",
+      "to": "client",
+      "label": "respond",
+      "kind": "sequence",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ],
+      "order": 4
+    },
+    {
+      "id": "request",
+      "from": "client",
+      "to": "api",
+      "label": "request",
+      "kind": "sequence",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ],
+      "order": 1
+    },
+    {
+      "id": "ack",
+      "from": "store",
+      "to": "api",
+      "label": "acknowledge",
+      "kind": "sequence",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ],
+      "order": 3
+    },
+    {
+      "id": "persist",
+      "from": "api",
+      "to": "store",
+      "label": "persist",
+      "kind": "sequence",
+      "status": "proposed",
+      "evidence": [
+        "proposal"
+      ],
+      "order": 2
+    }
+  ],
+  "evidence": {
+    "proposal": {
+      "state": "missing",
+      "reason": "Illustrative fixture; no implementation evidence is claimed."
+    }
+  },
+  "assets": {}
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "request-sequence",
+  "title": "Proposed request sequence",
+  "layout": { "family": "sequence", "direction": "TB", "nodeHints": { "client": { "lane": 0 }, "api": { "lane": 1 }, "store": { "lane": 2 } } },
+  "nodes": [
+    { "id": "client", "label": "Client", "body": "Initiates the request.", "kind": "actor", "technical": { "presentation": "explained-v4", "type": "Person", "responsibility": "Initiates the request and receives the response." }, "status": "proposed", "evidence": ["proposal"] },
+    { "id": "api", "label": "API", "body": "Coordinates persistence before replying.", "kind": "service", "technical": { "presentation": "explained-v4", "type": "Component", "responsibility": "Coordinates persistence before returning a response." }, "status": "proposed", "evidence": ["proposal"] },
+    { "id": "store", "label": "Store", "body": "Acknowledges the write.", "kind": "database", "technical": { "presentation": "explained-v4", "type": "Data Store", "responsibility": "Persists the request and acknowledges the write." }, "status": "proposed", "evidence": ["proposal"] }
+  ],
+  "edges": [
+    { "id": "response", "from": "api", "to": "client", "label": "respond", "kind": "sequence", "order": 4, "status": "proposed", "evidence": ["proposal"] },
+    { "id": "request", "from": "client", "to": "api", "label": "request", "kind": "sequence", "order": 1, "status": "proposed", "evidence": ["proposal"] },
+    { "id": "acknowledge", "from": "store", "to": "api", "label": "acknowledge", "kind": "sequence", "order": 3, "status": "proposed", "evidence": ["proposal"] },
+    { "id": "persist", "from": "api", "to": "store", "label": "persist", "kind": "sequence", "order": 2, "status": "proposed", "evidence": ["proposal"] }
+  ],
+  "evidence": { "proposal": { "state": "missing", "reason": "Illustrative proposed sequence; not a verified trace." } }
+}

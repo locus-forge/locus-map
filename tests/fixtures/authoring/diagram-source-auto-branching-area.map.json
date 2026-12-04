@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "auto-branching-area",
+  "profile": "c4-reference-v1",
+  "language": "en",
+  "title": "Automatic branching placement",
+  "question": "Do mixed hard hints preserve a labelled branching story inside one area?",
+  "nodes": [
+    {"id": "entry", "label": "Entry", "kind": "external", "tag": null, "technology": "HTTP", "body": "Receives work."},
+    {"id": "router", "label": "Router", "tag": null, "technology": "Rules", "body": "Chooses a path."},
+    {"id": "fast", "label": "Fast path", "tag": null, "technology": "Memory", "body": "Handles common work."},
+    {"id": "slow", "label": "Slow path", "tag": null, "technology": "Queue", "body": "Handles deferred work."},
+    {"id": "store", "label": "Store", "kind": "store", "tag": null, "technology": "SQL", "body": "Keeps results."}
+  ],
+  "relations": [
+    {"id": "entry-router", "from": "entry", "to": "router", "label": "request"},
+    {"id": "router-fast", "from": "router", "to": "fast", "label": "common"},
+    {"id": "router-slow", "from": "router", "to": "slow", "label": "deferred"},
+    {"id": "fast-store", "from": "fast", "to": "store", "label": "write"},
+    {"id": "slow-store", "from": "slow", "to": "store", "label": "append"}
+  ],
+  "areas": [
+    {"id": "core", "title": "Processing core", "nodes": ["entry", "router", "fast", "slow", "store"], "style": "dashed"}
+  ],
+  "layout": {
+    "mode": "auto",
+    "direction": "TB",
+    "hints": [
+      {"column": ["entry", "router"]},
+      {"row": ["fast", "slow"]},
+      {"lane": ["router", "store"]}
+    ]
+  }
+}

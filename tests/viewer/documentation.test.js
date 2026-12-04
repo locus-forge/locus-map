@@ -1,0 +1,398 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { build } from 'esbuild';
+import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { projectView } from '../../src/adapter/index.js';
+import { indexModel } from '../../src/contract/index.js';
+const require = createRequire(import.meta.url);
+const { outputFiles } = await build({
+  entryPoints: [new URL('../../src/viewer/Inspector.jsx', import.meta.url).pathname],
+  bundle: true, write: false, platform: 'node', format: 'esm', loader: { '.css': 'empty' },
+  external: ['react'],
+});
+const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
+const { Inspector } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/contract/component.json', import.meta.url)));
+const selfMap = () => {
+  const model = JSON.parse(readFileSync(new URL('../fixtures/chain/model.json', import.meta.url)));
+  model.evidence=fixture().evidence;
+  for(const node of model.nodes){node.id='node-'+node.id;node.body='Additional context distinguishes the element from its short responsibility.';node.evidence=['api-source'];}
+  for(const edge of model.edges){edge.from='node-'+edge.from;edge.to='node-'+edge.to;if(edge.kind==='sequence')edge.condition='условие '+edge.order;}
+  return model;
+};
+const selfChain = () => {
+  const chain=JSON.parse(readFileSync(new URL('../fixtures/chain/chain.json',import.meta.url)));
+  for(const view of chain.views)view.nodeIds=view.nodeIds.map(id=>'node-'+id);
+  for(const link of chain.links)link.trigger='node-'+link.trigger;
+  return chain;
+};
+function render(model, kind = 'node', id = 'api', props = {}) {
+  return renderToStaticMarkup(React.createElement(Inspector, { model, indexes: indexModel(model), focus: { kind, id }, assetUrls: new Map(), onChoose() {}, onClose() {}, ...props }));
+}
+const visibleText = html => html.replace(/<[^>]*>/gu, ' ').replace(/&(?:amp|quot|#x27);/gu, ' ').replace(/\s+/gu, ' ').trim();
+const sectionPosition = (html, name) => html.indexOf(`data-card-section="${name}"`);
+
+test('native-page views omit the duplicate HTML heading while older views retain it', () => {
+  const source = readFileSync(new URL('../../src/viewer/ViewChainViewer.jsx', import.meta.url), 'utf8');
+  assert.match(source, /\{!view\.page && <div className="lm-chain-heading">/);
+  assert.match(source, /<section className="lm-chain-canvas" aria-label=\{`\$\{view\.title\} diagram`\}>/);
+});
+
+test('schema A node card follows the approved section order without legacy headings', () => {
+  const model = selfMap(), chain = selfChain();
+  const overview = projectView(model, chain, chain.rootViewId);
+  const node = overview.nodes.find(item => item.id === 'node-system');
+  const link = chain.links.find(item => item.trigger === node.id);
+  const target = chain.views.find(view => view.id === link.toViewId);
+  const html = render(overview, 'node', node.id, { detailTarget: { viewId: target.id, title: target.title }, onOpenDetails() {} });
+  const order = ['header', 'note', 'description', 'connections', 'details', 'sources'].map(name => sectionPosition(html, name));
+  assert.ok(order.every(position => position >= 0));
+  assert.deepEqual(order, [...order].sort((left, right) => left - right));
+  assert.ok(html.includes(`<p class="lm-responsibility">${node.technical.responsibility}</p>`), 'the panel repeats the short card description');
+  assert.ok(html.indexOf(node.body) < html.indexOf('class="lm-responsibility"'), 'the note precedes diagram metadata');
+  assert.ok(html.includes(node.body), 'additional meaning follows the short description');
+  assert.ok(html.includes('<blockquote class="lm-author-note"'));
+  assert.equal(html.includes('lm-body-paragraphs'), false);
+  assert.ok(html.indexOf(node.body) < sectionPosition(html, 'details'));
+  assert.ok(!html.includes('lm-document-type') && !html.includes('data-status="current">Current'));
+  const relationCount = overview.edges.filter(edge => edge.from === node.id || edge.to === node.id).length;
+  assert.ok(visibleText(html).includes(`Connections in this diagram · ${relationCount}`));
+  for (const removed of ['Essence', 'Role in this view', '>Conditions<', '>Relations<']) assert.equal(html.includes(removed), false, removed);
+  assert.equal((html.match(/Freshness not established for 1 sources/gu) || []).length, 1);
+  assert.ok(html.includes('aria-label="Back to previous details"'));
+});
+
+test('relationship shows a complete directional title, condition, compact endpoints and sources', () => {
+  const model = selfMap(), chain = selfChain();
+  const view = projectView(model, chain, 'request-sequence');
+  const edge = view.edges.find(item => item.id === 'message-store');
+  const from = view.nodes.find(node => node.id === edge.from), to = view.nodes.find(node => node.id === edge.to);
+  const html = render(view, 'edge', edge.id);
+  const order = ['header', 'condition', 'endpoints'].map(name => sectionPosition(html, name));
+  assert.ok(order.every(position => position >= 0));
+  assert.deepEqual(order, [...order].sort((left, right) => left - right));
+  assert.ok(visibleText(html).includes(edge.label));
+  assert.ok(html.includes(`Open from endpoint: ${from.label}`) && html.includes(`Open to endpoint: ${to.label}`));
+  assert.equal(html.split(edge.label).length - 1, 1, 'action appears once');
+  assert.ok(visibleText(html).includes(`Only when ${edge.condition}`));
+  assert.equal(sectionPosition(html, 'context'), -1);
+  assert.equal((html.match(/lm-endpoints/gu) || []).length, 1);
+  assert.equal((html.match(/Open (?:from|to) endpoint:/gu) || []).length, 2);
+});
+
+test('trigger cards expose one Details action and non-trigger cards expose none', () => {
+  const model = selfMap(), chain = selfChain(), overview = projectView(model, chain, chain.rootViewId);
+  const link = chain.links[0], target = chain.views.find(view => view.id === link.toViewId);
+  const trigger = render(overview, 'node', link.trigger, { detailTarget: { viewId: target.id, title: target.title }, onOpenDetails() {} });
+  const nonTrigger = render(overview, 'node', 'node-store');
+  assert.equal((trigger.match(/class="lm-details-action"/gu) || []).length, 1);
+  assert.ok(trigger.includes(`↘ ${target.title}`));
+  assert.equal(nonTrigger.includes('lm-details-action'), false);
+});
+
+test('contract card text contains no model, edge or view IDs and no legacy display codes', () => {
+  const model = selfMap(), chain = selfChain(), overview = projectView(model, chain, chain.rootViewId);
+  const nodeText = visibleText(render(overview, 'node', 'node-system', { detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' }, onOpenDetails() {} }));
+  const detail = projectView(model, chain, 'request-sequence');
+  const edgeText = visibleText(render(detail, 'edge', 'message-store'));
+  for (const text of [nodeText, edgeText]) {
+    for (const id of [model.id, ...model.nodes.map(item => item.id), ...model.edges.map(item => item.id), ...chain.views.map(view => view.id)]) assert.equal(text.includes(id), false, id);
+    assert.equal(/\b(?:V\d+|A\d{2}|G\d{2})\b/u.test(text), false);
+    assert.equal(text.includes('Claim: current'), false);
+  }
+});
+
+test('node conditions stay with one-control connection rows', () => {
+  const model = selfMap(), chain = selfChain(), view = projectView(model, chain, 'request-sequence');
+  const html = render(view, 'node', 'node-api');
+  assert.ok(sectionPosition(html, 'connections') > sectionPosition(html, 'description'));
+  const conditioned = view.edges.filter(item => (item.from === 'node-api' || item.to === 'node-api') && item.condition);
+  for (const edge of conditioned) {
+    assert.ok(html.includes(edge.condition));
+    const action = html.indexOf(`<span class="lm-relation-action">${edge.label}`);
+    assert.ok(action >= 0 && html.slice(action, action + edge.label.length + edge.condition.length + 220).includes('<strong>When:</strong>'));
+  }
+  assert.equal((html.match(/class="lm-relations"/gu) || []).length, 1);
+  const relationCount = new Set(view.edges.filter(item => item.from === 'node-api' || item.to === 'node-api').map(item => item.id)).size;
+  assert.equal((html.match(/<li><button type="button" aria-label=/gu) || []).length, relationCount);
+  assert.equal(sectionPosition(html, 'conditions'), -1);
+});
+
+test('many sources use one four-row preview and keep hidden warnings in the summary', () => {
+  const model = fixture(), node = model.nodes.find(node => node.id === 'api');
+  const base = model.evidence['api-source'];
+  node.evidence = Array.from({ length: 29 }, (_, index) => {
+    const id = `source-${index}`;
+    model.evidence[id] = { ...base, source: { ...base.source, path: `src/file-${index}.js` }, url: `https://example.com/source/${index}`, note: `Source story ${index}.` };
+    return id;
+  });
+  model.evidence['source-28'].freshness = { status: 'changed', checkedRevision: 'f'.repeat(40), checkedContentHash: `git-sha1:${'b'.repeat(40)}`, reason: 'Hidden file changed.' };
+  const before = JSON.stringify(model), html = render(model);
+  assert.equal((html.match(/data-source-type="repository"/g) || []).length, 1);
+  assert.equal((html.match(/class="lm-source-reference"/g) || []).length, 4);
+  assert.ok(html.includes('aria-expanded="false">Show all 29 sources'));
+  assert.ok(html.includes('Changed sources: 1'));
+  assert.equal((html.match(/href="https:\/\/example.com\/example\/message-service"/g) || []).length, 1);
+  assert.ok(html.includes(base.source.revision));
+  assert.equal(html.includes(base.source.contentHash), false);
+  for (let index = 0; index < 29; index++) assert.equal(html.includes(`Source story ${index}.`), index < 4);
+  const expanded = render(model, 'node', 'api', { restoreState: { sourceExpanded: true } });
+  for (const id of node.evidence) {
+    const { source, note } = model.evidence[id];
+    assert.ok(expanded.includes(`${source.path}:12–24`));
+    assert.equal(expanded.split(note).length - 1, 1);
+  }
+  assert.ok(expanded.includes('Hidden file changed.'));
+  assert.equal(JSON.stringify(model), before);
+});
+
+test('source list groups all four references without a second details list', () => {
+  const model = fixture(), node = model.nodes.find(node => node.id === 'api'), base = model.evidence['api-source'];
+  const references = [
+    ['first', base.source.repository, base.source.revision, 'src/first.js'],
+    ['other', 'https://example.com/other/project', base.source.revision, 'src/other.js'],
+    ['first-again', base.source.repository, base.source.revision, 'src/first-again.js'],
+  ];
+  node.evidence = references.map(([id, repository, revision, path]) => {
+    model.evidence[id] = { ...base, source: { ...base.source, repository, revision, path } };
+    return id;
+  });
+  model.evidence.document = { state: 'available', source: { type: 'document', path: 'docs/architecture.md', contentHash: `sha256:${'a'.repeat(64)}` }, freshness: { status: 'unknown' } };
+  node.evidence.splice(2, 0, 'document');
+  const html = render(model), visible = html;
+  const groups = visible.split('class="lm-source-reference-group"').slice(1);
+  assert.equal(groups.length, 3);
+  assert.ok(groups[0].includes('message-service') && groups[0].includes('1111111'));
+  assert.ok(groups[0].includes('src/first.js') && groups[0].includes('src/first-again.js'));
+  assert.ok(groups[1].includes('project') && groups[1].includes('src/other.js'));
+  assert.ok(visible.indexOf('message-service') < visible.indexOf('project'));
+  assert.equal(visible.includes('Show all 4 sources'), false);
+  const details = html;
+  assert.ok(details.includes('Document snapshots') && details.includes('docs/architecture.md'));
+});
+
+test('repository groups use exact repository and revision identity, including nonadjacent references', () => {
+  const model = fixture(), node = model.nodes.find(node => node.id === 'api'), base = model.evidence['api-source'];
+  const references = [
+    ['first', base.source.repository, base.source.revision],
+    ['other-repository', 'https://example.com/other/project', base.source.revision],
+    ['other-revision', base.source.repository, 'a'.repeat(40)],
+    ['first-again', base.source.repository, base.source.revision],
+  ];
+  node.evidence = references.map(([id, repository, revision]) => {
+    model.evidence[id] = { ...base, source: { ...base.source, repository, revision, path: `${id}.js` } };
+    return id;
+  });
+  model.evidence['other-revision'].freshness = { status: 'changed', checkedRevision: 'f'.repeat(40), checkedContentHash: `git-sha1:${'b'.repeat(40)}`, reason: 'The checked file changed.' };
+  const html = render(model), visible = html;
+  const groups = visible.split('class="lm-source-reference-group"').slice(1);
+  assert.equal(groups.length, 3);
+  assert.ok(groups[0].includes('first.js:12–24') && groups[0].includes('first-again.js:12–24'));
+  assert.ok(!groups[0].includes('other-repository.js') && !groups[0].includes('other-revision.js'));
+  assert.ok(groups[1].includes('project') && groups[1].includes('other-repository.js:12–24'));
+  assert.equal(visible.includes('Show all 4 sources'), false);
+  const details = html;
+  for (const value of ['a'.repeat(40), 'other-revision.js:12–24', 'f'.repeat(40), 'The checked file changed.']) assert.ok(details.includes(value), value);
+  assert.equal(details.includes(`git-sha1:${'b'.repeat(40)}`), false);
+});
+
+test('document snapshots keep paths and observations without displaying hashes or inventing repository identity', () => {
+  const model = fixture(), node = model.nodes.find(node => node.id === 'api');
+  model.evidence.document = { state: 'available', source: { type: 'document', path: 'docs/design.md', contentHash: `sha256:${'a'.repeat(64)}` }, freshness: { status: 'unchanged', checkedContentHash: `sha256:${'a'.repeat(64)}`, reason: 'Snapshot bytes match.' }, note: 'Decision context.' };
+  model.evidence.changed = { state: 'available', source: { type: 'document', path: 'docs/changed.md', lineRange: { start: 16, end: 126 }, contentHash: `sha256:${'b'.repeat(64)}` }, freshness: { status: 'changed', checkedContentHash: `sha256:${'c'.repeat(64)}`, reason: 'New snapshot differs.' }, url: 'https://example.com/design' };
+  model.evidence.unavailable = { state: 'available', source: { type: 'document', path: 'docs/unavailable.md', contentHash: `sha256:${'d'.repeat(64)}` }, freshness: { status: 'unavailable', reason: 'Local snapshot unavailable.' } };
+  node.evidence = ['document', 'changed', 'unavailable', 'design-intent'];
+  const html = render(model);
+  assert.equal((html.match(/data-source-type="document"/g) || []).length, 1);
+  assert.ok(html.includes('Document snapshots'));
+  assert.equal(html.includes('Show all 4 sources'), false);
+  assert.equal(html.includes('Pinned revision'), false);
+  assert.equal(html.includes('Repository metadata'), false);
+  for (const text of ['docs/design.md', 'docs/changed.md:16–126', 'Snapshot bytes match.', 'Decision context.', 'New snapshot differs.', 'Local snapshot unavailable.', 'Changed sources: 1', 'Unavailable comparisons: 1']) assert.ok(html.includes(text), text);
+  for (const char of ['a', 'b', 'c', 'd']) assert.equal(html.includes(`sha256:${char.repeat(64)}`), false);
+  assert.ok(html.includes('<span>docs/design.md</span>'));
+});
+
+test('node description uses body alone without responsibility and de-duplicates exact text', () => {
+  const model = fixture(), node = model.nodes.find(item => item.id === 'api');
+  delete node.technical.responsibility;
+  let html = render(model);
+  assert.equal((html.match(/class="lm-body"/gu) || []).length, 1);
+  assert.equal(html.includes('lm-responsibility'), false);
+  assert.equal(html.split(node.body).length - 1, 1);
+
+  node.technical.responsibility = node.body;
+  html = render(model);
+  assert.equal(html.includes('lm-responsibility'), false);
+  assert.ok(html.includes('class="lm-body"'));
+  assert.equal(html.split(node.body).length - 1, 1);
+  assert.ok(render(model, 'node', 'service').includes('lm-proposal-note'));
+});
+
+test('established profiles show note paragraphs and render inline code in them', () => {
+  const model = fixture(), node = model.nodes.find(item => item.id === 'api');
+  node.body = 'Reads `cart` first; a lone ` stays literal.';
+  const html = render(model);
+  assert.ok(html.includes('<div class="lm-body"><p>Reads <code class="lm-inline-code">cart</code> first; a lone ` stays literal.</p></div>'));
+});
+
+test('diagram-profile details render Markdown blocks and inline code before the short description', () => {
+  const model = fixture(), node = model.nodes.find(item => item.id === 'api'), edge = model.edges[0];
+  // The panel reads only the profile name; indexing keeps validating the unprofiled fixture.
+  const profiled = (kind = 'node', id = 'api') => renderToStaticMarkup(React.createElement(Inspector, {
+    model: { ...model, presentationProfile: 'editorial-v2' }, indexes: indexModel(model), focus: { kind, id },
+    assetUrls: new Map(), onChoose() {}, onClose() {} }));
+  node.technical = { ...node.technical, responsibility: 'Accepts orders' };
+  node.body = 'Reads `cart` first.\n\n## Limits\n- never calls `payments`\n- one writer\n\n```sh\nnpm start\n```';
+  let html = profiled();
+  const description = html.slice(sectionPosition(html, 'note'), sectionPosition(html, 'connections'));
+  assert.ok(description.includes('<p class="lm-responsibility">Accepts orders</p>'));
+  assert.ok(description.indexOf('lm-body-paragraphs') < description.indexOf('lm-responsibility'));
+  assert.ok(description.includes('<p>Reads <code class="lm-inline-code">cart</code> first.</p>'));
+  assert.ok(description.includes('<h3>Limits</h3>'));
+  assert.ok(description.includes('<li>never calls <code class="lm-inline-code">payments</code></li>'));
+  assert.ok(description.includes('Copy command'));
+  node.body = 'Accepts orders\n\n```js\nkept as text\n```';
+  html = profiled();
+  assert.ok(html.includes('kept as text'), 'details outside the grammar stay visible as plain paragraphs');
+  assert.equal(html.split('Accepts orders').length - 1, 1, 'a paragraph equal to the short description is not repeated');
+  edge.body = 'Calls `reserve(order_id)` once; a lone ` stays literal.';
+  html = profiled('edge', edge.id);
+  assert.ok(html.includes('Calls <code class="lm-inline-code">reserve(order_id)</code> once; a lone ` stays literal.'));
+});
+
+test('sequence connections sort by message order while model-order cards keep a self-relation once', () => {
+  const model = selfMap(), chain = selfChain(), sequence = structuredClone(projectView(model, chain, 'request-sequence'));
+  sequence.edges.reverse();
+  const sequenceHtml = render(sequence, 'node', 'node-api');
+  const incident = sequence.edges.filter(edge => edge.from === 'node-api' || edge.to === 'node-api').sort((left, right) => left.order - right.order);
+  const positions = incident.map(edge => sequenceHtml.indexOf(edge.label));
+  assert.deepEqual(positions, [...positions].sort((left, right) => left - right));
+  assert.equal((sequenceHtml.match(/<strong>When:<\/strong>/gu) || []).length, 2);
+
+  const component = fixture();
+  component.edges.push({ id: 'api-self', from: 'api', to: 'api', label: 'refreshes its own cache', kind: 'call', status: 'current', condition: 'cached input is stale', evidence: ['api-source'] });
+  const componentHtml = render(component);
+  assert.equal((componentHtml.match(/refreshes its own cache/gu) || []).length, 2);
+  assert.equal((componentHtml.match(/aria-label="Self: Intake API — refreshes its own cache → Intake API"/gu) || []).length, 1);
+  const actionPosition = label => componentHtml.indexOf(`<span class="lm-relation-action">${label}`);
+  assert.ok(actionPosition('contains') < actionPosition('queues work') && actionPosition('queues work') < actionPosition('refreshes its own cache'));
+  assert.ok(visibleText(componentHtml).includes('Connections in this diagram · 3'));
+});
+
+test('author links remain a separate Related links section before sources', () => {
+  const model = fixture(), node = model.nodes.find(item => item.id === 'api');
+  node.links = [{ label: 'Architecture notes', href: 'https://example.com/architecture' }];
+  const html = render(model);
+  assert.ok(sectionPosition(html, 'links') > sectionPosition(html, 'connections'));
+  assert.ok(sectionPosition(html, 'links') < sectionPosition(html, 'sources'));
+  assert.ok(html.includes('Related links') && html.includes('Architecture notes'));
+});
+
+test('public camera controls exclude annotation and Escape remains owned by the focused canvas', () => {
+  const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
+  assert.ok(viewer.includes('stageRef.current?.contains(document.activeElement)'));
+  assert.ok(viewer.includes('getSceneElements().filter(element => !isGuideElement(model, element))'));
+  assert.ok(viewer.includes("initialFraming = 'fit'"));
+  assert.ok(viewer.includes("initialFraming === 'readable' ? frameReadableGraph : frameFittedGraph"));
+  assert.ok(viewer.includes('setZoom(frame(api, graph, model.nodes[0]?.id).zoom.value)'));
+  for (const label of ['Diagram framing', 'Current zoom', 'Zoom out', 'Zoom in', '>Readable<', '>Fit<']) assert.ok(viewer.includes(label), label);
+});
+
+
+test('accepted relationship explanation renders visible blocks without evaluating markup or commands', async () => {
+  const { relationshipBody } = await import('../fixtures/relationship-body.mjs');
+  const model = fixture(), edge = model.edges.find(row => row.id === 'queues-work');
+  edge.body = relationshipBody;
+  const html = render(model, 'edge', edge.id);
+  assert.ok(html.includes('<h3>What is stored</h3>'));
+  assert.ok(html.includes('<li>Writes one part to the configured directory.</li>'));
+  assert.ok(html.includes('data/raw/') && html.includes('manifest.json'));
+  assert.ok(html.includes('Copy command') && html.includes('python -m example --stage export'));
+  assert.equal(html.includes('Work passes from the source'), false);
+  assert.equal((html.match(/data-card-section="sources"/g) || []).length, 1);
+  delete edge.body;
+  assert.equal(render(model, 'edge', edge.id).includes('data-card-section="explanation"'), false);
+});
+
+test('the note precedes the first assigned document for both nodes and edges; supporting files follow in order', () => {
+  const model = fixture(), node = model.nodes.find(item => item.id === 'api'), edge = model.edges[0];
+  node.body = edge.body = 'Check the batch before writing it.';
+  model.reading = { items: { [node.id]: ['report', 'guide'], [edge.id]: ['guide', 'report'] }, files: {
+    guide: { kind: 'markdown', name: 'guide.md', sourcePath: 'docs/guide.md', text: '# Batch protocol', images: {} },
+    report: { kind: 'report', name: 'report.html', sourcePath: 'reports/batch.html', content: ['Batch totals'] },
+  } };
+  for (const [item, kind, first, next] of [[node, 'node', 'Batch totals', 'Batch protocol'], [edge, 'edge', 'Batch protocol', 'Batch totals']]) {
+    const html = render(model, kind, item.id);
+    assert.equal(html.split(item.body).length - 1, 1);
+    const primary = html.slice(html.indexOf('aria-label="Primary document"'), html.indexOf('</article>'));
+    assert(primary.includes(first) && !primary.includes(next));
+    assert(html.indexOf(item.body) < html.indexOf(first));
+    assert(!html.includes(next), 'a closed supporting file is not mounted');
+    const expanded = render(model, kind, item.id, { restoreState: { openMaterials: model.reading.items[item.id].slice(1) } });
+    assert(expanded.indexOf(first) < expanded.indexOf(next));
+    assert(html.includes('docs/guide.md') && html.includes('reports/batch.html'));
+  }
+});
+
+test('an original-only primary report has a visible full-original action before the secondary files', () => {
+  const model = fixture(), node = model.nodes[0];
+  const href = 'http://127.0.0.1:1234/report/report.' + 'a'.repeat(43);
+  model.reading = { files: { report: { kind: 'original', sourcePath: 'reports/full.html' },
+    guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
+  const html = render(model, 'node', node.id, { originalBinding: { originalReports: { report: href } } });
+  assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
+  assert(html.indexOf('Open full original HTML') < html.indexOf('guide.md'));
+});
+
+test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {
+  const model = fixture(), node = model.nodes[0];
+  const nodeHtml = render(model, 'node', node.id, { onSetPathEndpoint() {} });
+  assert.match(nodeHtml, /<details class="lm-card-section lm-connections"[^>]*><summary>Connections in this diagram/);
+  assert.match(nodeHtml, /<details class="lm-card-section lm-evidence-section"[^>]*><summary>Sources/);
+  assert.equal(nodeHtml.includes('>From</button>') && nodeHtml.includes('>To</button>'), true);
+  assert(nodeHtml.indexOf(node.label) < nodeHtml.indexOf('lm-inspector-controls'));
+  const source = JSON.parse(readFileSync(new URL('../fixtures/authoring/diagram-source-c4.map.json', import.meta.url)));
+  delete source.relations[0].label;
+  const diagram = compileDiagramSource(source).model;
+  const unnamed = diagram.edges[0];
+  const endpoints = [unnamed.from, unnamed.to].map(id => diagram.nodes.find(item => item.id === id).label);
+  assert(render(diagram, 'edge', unnamed.id).includes('>' + endpoints.join(' → ') + '</h2>'));
+});
+
+test('Markdown reading hides only the initial YAML mapping and retains tables, code and the original', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.body = '';
+  const body = '# Protocol\n\n- Check rows\n\n| Field | Rule |\n| --- | --- |\n| date | **required** |\n\n---\n\n```yaml\nstatus: visible\n```\n\nFinal paragraph.';
+  const file = { kind: 'markdown', name: 'protocol.md', images: {}, text: '---\r\ntitle: Hidden title\r\nstatus: ready\r\n---\r\n' + body };
+  model.reading = { files: { file }, items: { [node.id]: ['file'] } };
+  const reading = () => render(model, 'node', node.id).split('class="lm-markdown-source"')[0];
+  const html = reading();
+  for (const text of ['<h1>Protocol</h1>', '<li>Check rows</li>', '<th>Field</th>', '<strong>required</strong>', '<hr', '<code>status: visible', 'Final paragraph.']) assert(html.includes(text), text);
+  assert(!html.includes('Hidden title') && !html.includes('lm-author-note'));
+  assert(render(model, 'node', node.id).includes('title: Hidden title'));
+  for (const prefix of ['---\nOrdinary prose.\n---\n', '---\nstatus: unterminated\n', '---\nstatus: [bad YAML\n---\n']) {
+    file.text = prefix + body;
+    assert(reading().includes(prefix.split('\n')[1]), prefix);
+  }
+});
+
+test('the reading grammar preserves saved image catalogs and supplies plain alt text', () => {
+  const model = fixture(), node = model.nodes[0], asset = Object.keys(model.assets)[0];
+  const file = { kind: 'markdown', name: 'image.md', images: { 'chart.png': asset }, text: '\uFEFF# Chart\n\n![**Measured** `rows`](chart.png)' };
+  model.reading = { files: { f: file }, items: { [node.id]: ['f'] } };
+  const show = () => render(model, 'node', node.id, { assetUrls: new Map([[asset, 'blob:chart']]) });
+  assert.match(show(), /<h1>Chart<\/h1>.*alt="Measured rows"/s);
+  file.text = '---\n[chart]: chart.png\n---\n\n![Referenced plot][chart]';
+  assert.match(show(), /<img src="blob:chart" alt="Referenced plot"/);
+  file.text = '| Column |\n| --- |\n| One | ![Saved image](chart.png) |';
+  assert.match(show(), /<img src="blob:chart" alt="Saved image"/);
+  file.images['other.png'] = asset;
+  file.text = '---\n[ref]: chart.png\n---\n\n![From reference][ref]\n\n| Column |\n| --- |\n| One | ![Extra cell](other.png) |';
+  for (const alt of ['From reference', 'Extra cell']) assert(show().includes(`alt="${alt}"`));
+});

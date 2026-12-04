@@ -1,0 +1,710 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { CaptureUpdateAction } from '@excalidraw/excalidraw';
+import { exportChainBundleBlob } from '../../src/bundle/chainBrowser.js';
+import { generateInstallation } from '../../src/viewer/chainInstallation.js';
+import { ProjectViewChainViewer } from '../../src/viewer/ProjectViewChainViewer.jsx';
+import { createProjectHistory } from '../../src/viewer/projectNavigation.js';
+import '../../src/app.css';
+
+const project = 'test-project';
+const home = 'support-map';
+const middle = 'support-components';
+const detail = 'request-sequence';
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const route = () => {
+  const params = new URLSearchParams(location.search);
+  return `${params.get('map')}/${params.get('view')}`;
+};
+const rootRoute = (map, view) => `?project=${project}&map=${map}&view=${view}`;
+// The Maps section also wraps the hidden editor being prepared for the next route.
+const active = () => document.querySelector('.lm-project-active:has(> article[data-view-id])');
+const row = (map, view) => active()?.querySelector(`[data-target-map-id="${map}"][data-target-view-id="${view}"]:not([data-target-node-id])`)
+  ?? document.querySelector(`.lm-view-chain:not([data-map-id]) [data-target-map-id="${map}"][data-target-view-id="${view}"]:not([data-target-node-id])`);
+const button = (name, container = active()) => [...(container?.querySelectorAll('button') ?? [])]
+  .find(item => item.getAttribute('aria-label') === name || item.textContent.trim() === name);
+const status = () => (active()?.querySelector('.lm-save-status') ?? active()?.querySelector('.lm-saved-link [role="status"]'))?.textContent;
+const prompt = () => document.querySelector('[aria-label="Unsaved changes"]');
+const error = () => document.querySelector('.lm-chain-file-message[role="alert"]')?.textContent;
+const editor = () => active()?.querySelector('.lm-viewer-stage');
+const current = () => active()?.querySelector('article')?.dataset;
+const post = (path, value) => fetch(path, { method: 'POST', body: JSON.stringify(value) });
+const phaseKey = 'project-viewer-regression-phase';
+
+let stage = 'startup';
+let api;
+async function until(predicate, message) {
+  const deadline = Date.now() + 9000;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await delay(25);
+  }
+  throw new Error(`${message} [route=${route()}, canvas=${current()?.mapId}/${current()?.viewId}, status=${status()}, error=${error()}]`);
+}
+
+async function arrived(map, view) {
+  await until(() => current()?.mapId === map && current()?.viewId === view && route() === `${map}/${view}`
+    && row(map, view)?.getAttribute('aria-current') === 'page' && active().querySelector('.lm-camera button:not(:disabled)'),
+  `${map}/${view} did not install with the address and sidebar selection`);
+  assert(document.activeElement === editor(), 'the committed diagram did not receive focus');
+}
+
+const deferred = () => {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+};
+const camera = () => {
+  const { scrollX, scrollY, zoom } = api.getAppState();
+  return [scrollX, scrollY, zoom.value];
+};
+const color = () => api.getAppState().viewBackgroundColor;
+async function paint(value) {
+  api.updateScene({ appState: { viewBackgroundColor: value }, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  await until(() => color() === value && status()?.includes('несохранённые'), 'native edit did not mark the active file dirty');
+}
+
+async function choose(id) {
+  const inspect = active().querySelector('.lm-settings');
+  inspect.open = true;
+  const picker = inspect.querySelector('select');
+  picker.focus();
+  picker.value = `node:${id}`;
+  picker.dispatchEvent(new Event('change', { bubbles: true }));
+  await until(() => active().querySelector('.lm-inspector')?.dataset.semanticId === id, 'Inspect picker did not open its floating card');
+  return active().querySelector('.lm-inspector');
+}
+
+async function clickNode(id) {
+  const shape = api.getSceneElements().find(element => element.customData?.locusMap?.semanticId === id
+    && element.customData?.locusMap.role === 'shape');
+  const state = api.getAppState();
+  const canvas = editor().querySelector('canvas.interactive') ?? editor().querySelector('.lm-editor canvas');
+  const rect = canvas.getBoundingClientRect();
+  const x = rect.left + (shape.x + shape.width / 2 + state.scrollX) * state.zoom.value;
+  const y = rect.top + (shape.y + shape.height / 2 + state.scrollY) * state.zoom.value;
+  for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, pointerType: 'mouse', pointerId: 1, button: 0, isPrimary: true, clientX: x, clientY: y,
+  }));
+  await until(() => active().querySelector('.lm-inspector')?.dataset.semanticId === id, 'ordinary canvas click did not inspect its node');
+  return active().querySelector('.lm-inspector');
+}
+
+async function runPhone(client, catalog, saved) {
+  stage = 'narrow contents must not turn automatic Fit into a manual camera';
+  catalog.navigation = ['actor', 'api'].map(node => ({ map: 'overview', view: home, node, title: node, available: true }));
+  history.replaceState(null, '', rootRoute('overview', home));
+  const root = createRoot(document.getElementById('root'));
+  root.render(<ProjectViewChainViewer projectClient={client} onReady={next => { api = next; }} />);
+  const query = selector => active()?.querySelector(selector);
+  const at = (map, node) => current()?.mapId === map && (query('.lm-located-node')?.dataset.nodeId || null) === node
+    && !query('aside') && !document.querySelector('.lm-project-pending');
+  const openRail = async () => {
+    query('.lm-rail-toggle').click();
+    await until(() => query('aside') && editor().clientWidth <= innerWidth / 2 + 1, 'phone rail did not occupy half the screen');
+  };
+  const checkFit = async () => {
+    const actual = camera()[2];
+    button('Fit').click();
+    await delay(60);
+    assert(Math.abs(actual - camera()[2]) < .001, 'reader kept Fit from half-width contents');
+    return actual;
+  };
+  await until(() => at('overview', null) && api && !button('Fit')?.disabled, 'phone overview did not open');
+  const bounds = selector => query(selector).getBoundingClientRect();
+  const header = bounds('.lm-chain-header');
+  assert(header.height <= 40 && query('.lm-chain-header').scrollWidth <= innerWidth,
+    'phone header must fit one row');
+  const disclosures = ['.lm-settings', '.lm-path-finder', '.lm-saved-link'].map(query);
+  for (const disclosure of disclosures) {
+    disclosure.querySelector('summary').click();
+    assert(disclosures.filter(panel => panel.open).length === 1 && disclosure.open, 'toolbar panels must open exclusively');
+  }
+  disclosures.at(-1).querySelector('summary').click();
+  const dock = bounds('.lm-map-controls'), canvas = editor().getBoundingClientRect();
+  assert(dock.left - canvas.left <= 4 && canvas.bottom - dock.bottom <= 4 && dock.width < canvas.width / 2,
+    'minimap and framing must share a compact bottom-left dock');
+  const reachable = control => {
+    const box = control.getBoundingClientRect();
+    return control.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  };
+  const checkNativeMenu = async () => {
+    const trigger = query('.App-bottom-bar .main-menu-trigger');
+    assert(reachable(trigger), 'the native menu must be reachable beside the minimap');
+    trigger.click();
+    await until(() => query('.dropdown-menu--mobile'), 'the drawing menu did not open');
+    assert(reachable(trigger) && reachable(query('.dropdown-menu--mobile button')), 'the open native menu or its trigger is covered');
+    trigger.click();
+    await until(() => !query('.dropdown-menu--mobile'), 'the drawing menu did not close');
+  };
+  await checkNativeMenu();
+  const toggle = query('.lm-minimap-toggle');
+  toggle.click();
+  await until(() => toggle.getAttribute('aria-expanded') === 'false', 'minimap did not collapse');
+  assert(!query('.lm-minimap-surface') && bounds('.lm-map-controls').height < dock.height
+    && ['Zoom in', 'Zoom out', 'Readable', 'Fit'].every(name => button(name)?.offsetWidth > 0),
+    'collapsed minimap must leave all four framing buttons visible');
+  toggle.click();
+  await openRail();
+  await checkNativeMenu();
+  toggle.click();
+  await until(() => toggle.getAttribute('aria-expanded') === 'false', 'minimap did not collapse with contents open');
+  await checkNativeMenu();
+  assert(['Zoom in', 'Zoom out', 'Readable', 'Fit'].every(name => reachable(button(name))), 'framing is covered with contents open');
+  toggle.click();
+  query('.lm-rail-toggle').click();
+  await until(() => !query('aside'), 'phone rail did not close');
+  const full = await checkFit();
+  for (const node of ['actor', 'api']) {
+    await openRail();
+    await until(() => camera()[2] < full * .8, 'auto Fit did not respond to the rail');
+    if (node === 'api') saved.get('overview').revision++;
+    query(`[data-target-node-id="${node}"]`).click();
+    await until(() => at('overview', node), 'same-canvas phone route did not settle');
+    await checkFit();
+  }
+  await openRail();
+  await until(() => camera()[2] < full * .8, 'source was not temporarily fitted to the rail');
+  row('details', home).click();
+  await until(() => at('details', null), 'phone did not cross documents');
+  history.back();
+  await until(() => at('overview', 'api'), 'phone Back did not restore overview');
+  await checkFit();
+  api.updateScene({ appState: { zoom: { value: .73 } } });
+  await until(() => camera()[2] === .73, 'manual phone zoom did not settle');
+  await openRail();
+  query('[data-target-node-id="actor"]').click();
+  await until(() => at('overview', 'actor'), 'manual same-canvas visit failed');
+  assert(camera()[2] === .73, 'closing the phone rail lost a manual zoom');
+  await openRail();
+  row('details', home).click();
+  await until(() => at('details', null), 'second phone departure failed');
+  history.back();
+  await until(() => at('overview', 'actor'), 'manual Back failed');
+  assert(camera()[2] === .73, 'a manual camera returned in automatic Fit');
+  root.unmount();
+  await post('/__project-result', { ok: true, phoneFit: full });
+}
+
+async function runViewer() {
+  stage = 'prepare saved fixture';
+  const [model, chain] = await Promise.all(['model', 'chain'].map(name => fetch(`/tests/fixtures/chain/${name}.json`).then(response => response.json())));
+  // The middle view also links onward, so a return must distinguish two views in the same file.
+  chain.links.push({ fromViewId: middle, trigger: 'api', toViewId: detail });
+  const fixture = await generateInstallation(model, chain, {});
+  const blob = await exportChainBundleBlob({ model, chain, scenes: fixture.scenes, assets: fixture.assets });
+  fixture.dispose();
+  const bundle = JSON.parse(await blob.text());
+  const catalog = {
+    project, entry: { map: 'overview', view: home },
+    documents: ['overview', 'details'].map(id => ({
+      id, title: id === 'overview' ? chain.views[0].title : 'Details file', modelId: model.id, status: 'available',
+      relativePath: `nested/${id}.locus-map.json`,
+      views: chain.views.map((view, index) => ({
+        id: view.id, family: view.family, depth: Number(index > 0),
+        title: id === 'details' && view.id === middle ? 'Support  components' : view.title,
+      })),
+    })),
+    links: [
+      { from: { map: 'overview', view: home, trigger: 'api' }, to: { map: 'details', view: home } },
+      { from: { map: 'overview', view: home, trigger: 'system' }, to: { map: 'details', view: home } },
+    ],
+  };
+  const saved = new Map(catalog.documents.map(doc => [doc.id, { revision: 1, path: doc.relativePath, bundle }]));
+  let readHook = () => {};
+  let writeHook = () => {};
+  const writes = [];
+  const client = {
+    id: project, canWrite: true, readCatalog: async () => catalog,
+    document: map => ({
+      async read() {
+        await readHook(map);
+        const snapshot = saved.get(map);
+        return { ...snapshot, revision: String(snapshot.revision), readOnly: false };
+      },
+      async save({ revision, text }) {
+        const before = saved.get(map);
+        assert(revision === String(before.revision), 'Save did not use its active revision');
+        writes.push({ map, revision });
+        await writeHook();
+        const next = { ...before, bundle: JSON.parse(text), revision: before.revision + 1 };
+        saved.set(map, next);
+        return { ...next, revision: String(next.revision) };
+      },
+    }),
+  };
+  if (innerWidth <= 600) return runPhone(client, catalog, saved);
+  history.replaceState(null, '', rootRoute('unknown-map', home));
+  const root = createRoot(document.getElementById('root'));
+  root.render(<main className="lm-app"><div className="lm-stage">
+    <ProjectViewChainViewer projectClient={client} onReady={next => { api = next; }} />
+  </div></main>);
+  stage = 'bad cold route and separate Inspector action';
+  await until(() => error()?.includes('unknown-map') && row('overview', home), 'bad address did not keep available rows');
+  const rail = row('overview', home).closest('nav');
+  const rootTitle = chain.views[0].title;
+  assert(rail.innerText.split(rootTitle).length - 1 === 2, 'each of the two same-named canvases must appear only once');
+  for (const map of ['overview', 'details']) {
+    assert(row(map, home).getAttribute('aria-description').includes(`Document: ${map} (view: ${home})`), 'equal canvas titles must identify their separate destinations');
+    assert(row(map, middle).getAttribute('aria-description').includes(`Document: ${map} (view: ${middle})`), 'visually identical titles must also identify their separate destinations');
+  }
+  row('overview', home).click();
+  await arrived('overview', home);
+  const card = await clickNode('api');
+  assert(route() === `overview/${home}` && card.getAttribute('aria-modal') === 'false'
+    && document.activeElement.getAttribute('aria-label') === 'Close details', 'ordinary click changed route or lost Inspector focus');
+  const action = card.querySelector('.lm-details-action');
+  const arrow = card.querySelector('[aria-label^="Open diagram:"]');
+  assert(action?.textContent === 'Details file › Support map' && arrow?.textContent === '↘', 'Inspector must expose both target controls');
+  assert(active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]'), 'overlay lacks equivalent accessible action');
+  card.querySelector('[aria-label="Close details"]').click();
+  assert(document.activeElement === editor(), 'closing mouse Inspector did not return to the canvas');
+  const plain = await choose('store');
+  assert(!plain.querySelector('.lm-details-action'), 'an ordinary card invented a project link');
+
+  row('overview', home).click();
+  await until(() => !active().querySelector('.lm-inspector'), 'selecting a whole page retained the previous ordinary card');
+  assert(!new URL(location.href).searchParams.has('node'), 'whole page navigation created a card address');
+
+  stage = 'same-file navigation and draft';
+  await paint('#eeeeef');
+  const local = await choose('system');
+  assert(local.querySelector('.lm-details-action').textContent === 'Support components', 'external link displaced an in-file link');
+  local.querySelector('.lm-details-action').click();
+  await arrived('overview', middle);
+  const onward = await choose('api');
+  onward.querySelector('.lm-details-action').click();
+  await arrived('overview', detail);
+  active().querySelector('.lm-return-source').click();
+  await arrived('overview', middle);
+  assert(new URL(location.href).searchParams.get('node') === 'api', 'return did not locate the internal source block');
+  active().querySelector('.lm-return-source').click();
+  await arrived('overview', home);
+  assert(new URL(location.href).searchParams.get('node') === 'system', 'return formed a loop in the middle view');
+  row('overview', middle).click();
+  await arrived('overview', middle);
+  await paint('#eaeaea');
+  row('overview', home).click();
+  await arrived('overview', home);
+  assert(color() === '#eeeeef', 'in-file trip lost the source scene draft');
+  active().querySelector('[aria-label="Save chain file"]').click();
+  await until(() => status()?.includes('Сохранено'), 'source file did not confirm Save');
+  assert(writes.length === 1 && writes[0].map === 'overview', 'Save used the wrong document binding');
+  const overviewScenes = saved.get('overview').bundle.scenes;
+  assert(Object.values(overviewScenes).some(scene => scene.appState?.viewBackgroundColor === '#eeeeef')
+    && Object.values(overviewScenes).some(scene => scene.appState?.viewBackgroundColor === '#eaeaea'), 'Save did not include both edited scenes');
+  api.updateScene({ appState: { scrollX: 97, scrollY: 23, zoom: { value: .8 } } });
+  await until(() => camera()[0] === 97, 'overview camera did not update');
+  const overviewCamera = camera();
+
+  stage = 'ready target stage and successful promotion';
+  const cap = await choose('api');
+  let detailReads = 0;
+  const targetGate = deferred();
+  readHook = map => map === 'details' && ++detailReads === 2 ? targetGate.promise : undefined;
+  cap.querySelector('.lm-details-action').click();
+  await until(() => detailReads === 2 && document.querySelector('.lm-project-staged .lm-camera button:not(:disabled)'), 'target did not stage a framed official editor');
+  assert(current().mapId === 'overview' && route() === `overview/${home}` && cap.isConnected, 'unconfirmed target replaced source');
+  targetGate.resolve();
+  await arrived('details', home);
+  readHook = () => {};
+  api.updateScene({ appState: { scrollX: 177, scrollY: 47, zoom: { value: .9 } } });
+  await until(() => camera()[0] === 177, 'details camera did not update');
+  const detailsCamera = camera();
+
+  stage = 'cancel Back, Save race, and Forward';
+  await paint('#dadada');
+  const visits = history.length;
+  history.back();
+  await until(prompt, 'dirty Back did not ask what to do');
+  button('Stay', prompt()).click();
+  await until(() => route() === `details/${home}` && !prompt(), 'cancelled Back did not restore public address');
+  assert(current().mapId === 'details' && history.length === visits && color() === '#dadada', 'cancelled Back lost draft or added a visit');
+  history.back();
+  await until(prompt, 'second Back did not prompt once');
+  const writeGate = deferred();
+  writeHook = () => writeGate.promise;
+  button('Save and open', prompt()).click();
+  await until(() => writes.length === 2, 'Save and open did not use the target file binding');
+  await paint('#cccccc');
+  writeGate.resolve();
+  await until(prompt, 'a newer edit during Save did not require another choice');
+  assert(current().mapId === 'details' && color() === '#cccccc' && writes[1].map === 'details', 'old Save acknowledgement replaced new edits');
+  button('Discard and open', prompt()).click();
+  await arrived('overview', home);
+  assert(JSON.stringify(camera()) === JSON.stringify(overviewCamera), 'Back restored the camera for a different map');
+  history.forward();
+  await arrived('details', home);
+  assert(JSON.stringify(camera()) === JSON.stringify(detailsCamera) && color() === '#dadada', 'Forward did not restore confirmed details and its qualified camera');
+
+  stage = 'target recheck and superseded response';
+  let rechecks = 0;
+  readHook = map => {
+    if (map !== 'overview') return;
+    rechecks++;
+    if (rechecks === 2) saved.get(map).revision++;
+    if (rechecks === 3) throw new Error('Target was removed during admission.');
+  };
+  await paint('#e4e4e5');
+  const sourceCard = await choose('api');
+  const sourceEditor = editor();
+  const sourceCamera = camera();
+  row('overview', home).click();
+  await until(prompt, 'opening an admitted target bypassed the departure choice');
+  button('Save and open', prompt()).click();
+  await until(() => error()?.includes('Target was removed'), 'fresh read refusal after Save was not visible');
+  assert(sourceEditor === editor() && sourceCard.isConnected && route() === `details/${home}`
+    && JSON.stringify(camera()) === JSON.stringify(sourceCamera), 'target refusal replaced source state');
+  assert(writes.at(-1).map === 'details' && writes.at(-1).revision === '2' && status()?.includes('Сохранено'),
+    'target refusal did not retain the confirmed source revision');
+  const slow = deferred();
+  let readStarted = false;
+  readHook = map => {
+    if (map === 'overview') { readStarted = true; return slow.promise; }
+  };
+  row('overview', home).click();
+  await until(() => readStarted, 'superseded read never started');
+  row('details', detail).click();
+  await arrived('details', detail);
+  slow.resolve();
+  await delay(120);
+  assert(route() === `details/${detail}` && !document.querySelector('.lm-project-staged'), 'superseded response became visible');
+  readHook = () => {};
+
+  stage = 'reopen the active project document after a conflicting save';
+  const visitCount = history.length;
+  await paint('#fafafa');
+  writeHook = () => { throw Object.assign(new Error('Another tab saved.'), { code: 'DOCUMENT_CHANGED' }); };
+  active().querySelector('[aria-label="Save chain file"]').click();
+  await until(() => error()?.includes('DOCUMENT_CHANGED'), 'save conflict was not visible');
+  button('Reopen file', active()).click();
+  await until(prompt, 'reopening a conflicting file bypassed the dirty draft');
+  button('Stay', prompt()).click();
+  await until(() => !prompt(), 'Stay did not cancel the reopen');
+  assert(color() === '#fafafa' && error()?.includes('DOCUMENT_CHANGED'), 'Stay lost the draft or conflict explanation');
+  button('Reopen file', active()).click();
+  await until(prompt, 'reopening did not offer the departure choice again');
+  button('Discard and open', prompt()).click();
+  await until(() => !prompt() && !active().querySelector('[aria-label="Save chain file"]').disabled, 'fresh document is not writable');
+  assert(!error() && history.length === visitCount, 'reopening did not reuse the current visit');
+  writeHook = () => {};
+
+  stage = 'select an externally rebuilt current page';
+  const currentEditor = editor();
+  saved.get('details').revision++;
+  row('details', detail).click();
+  await until(() => editor() !== currentEditor && !document.querySelector('.lm-project-staged'), 'the rebuilt active page was not reopened');
+  assert(route() === `details/${detail}` && history.length === visitCount, 'refresh created another route or history visit');
+  await paint('#fafafb');
+  const dirtyEditor = editor();
+  saved.get('details').revision++;
+  row('details', detail).click();
+  await until(prompt, 'refresh did not protect the unsaved edit');
+  button('Stay', prompt()).click();
+  await until(() => !prompt(), 'Stay did not keep the draft');
+  assert(editor() === dirtyEditor && color() === '#fafafb', 'refresh lost the unsaved edit');
+  row('details', detail).click();
+  await until(prompt, 'second refresh did not offer a choice');
+  button('Discard and open', prompt()).click();
+  await until(() => editor() !== dirtyEditor && !prompt(), 'could not open the new disk revision');
+  assert(history.length === visitCount && !error(), 'refresh changed history or left an error');
+
+  stage = 'guarded manual import';
+  await paint('#fafafb');
+  const input = document.querySelector('input[type="file"]');
+  Object.defineProperty(input, 'files', { value: [new File([blob], 'independent.locus-map.json')] });
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await until(prompt, 'manual import bypassed dirty departure');
+  button('Stay', prompt()).click();
+  await until(() => !prompt(), 'Stay did not close the manual import prompt');
+  assert(route() === `details/${detail}` && color() === '#fafafb', 'cancelled manual import lost the source');
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await until(prompt, 'second manual import bypassed dirty departure');
+  button('Discard and open', prompt()).click();
+  await until(() => current()?.viewId === home && !current()?.mapId && !location.search
+    && !active().querySelector('.lm-document-location'), 'manual import kept project address or Save binding');
+
+  assert(active().querySelector('.lm-saved-link code')?.textContent === 'locus-map view FILE'
+    && !active().querySelector('.lm-saved-link a'), 'manual import did not explain how to share the file');
+
+  stage = 'Back and Forward before the first project editor installs';
+  root.unmount();
+  const previousVisits = createProjectHistory(window, project);
+  previousVisits.start();
+  previousVisits.commit({ route: { map: 'overview', view: home } });
+  previousVisits.commit({ route: { map: 'details', view: detail } });
+  const catalogRequested = deferred();
+  const catalogResponse = deferred();
+  const overviewRequested = deferred();
+  const overviewResponse = deferred();
+  readHook = map => {
+    if (map === 'overview') { overviewRequested.resolve(); return overviewResponse.promise; }
+  };
+  const coldClient = { ...client, readCatalog() { catalogRequested.resolve(); return catalogResponse.promise; } };
+  const coldRoot = createRoot(document.getElementById('root'));
+  coldRoot.render(<ProjectViewChainViewer projectClient={coldClient} />);
+  await catalogRequested.promise;
+  history.back();
+  await until(() => route() === `overview/${home}`, 'Back did not reach the overview URL during startup');
+  catalogResponse.resolve(catalog);
+  await overviewRequested.promise;
+  history.forward();
+  await arrived('details', detail);
+  overviewResponse.resolve();
+  await delay(60);
+  assert(current().mapId === 'details' && !document.querySelector('.lm-project-staged'), 'the obsolete overview replaced the cold detail');
+  coldRoot.unmount();
+
+  stage = 'grouped map library and Zed actions';
+  stage = 'card links, refreshed revisions and unavailable destinations';
+  const leaf = (map, node) => ({ map, view: home, node, title: node, available: true });
+  const cardCatalog = { ...catalog, links: [...catalog.links, { from: { map: 'details', view: home, trigger: 'api' },
+    to: { map: 'overview', view: home, node: 'api' }, targetNodeLabel: 'Old target label' }], navigation: [{ title: 'Checks', children: [
+    leaf('overview', 'actor'), leaf('overview', 'api'), leaf('details', 'missing'),
+  ] }] };
+  const cardClient = { ...client, readCatalog: async () => cardCatalog };
+  readHook = () => {};
+  writeHook = () => {};
+  const nodeParam = () => new URL(location.href).searchParams.get('node');
+  const locatedNode = () => !active()?.querySelector('.lm-inspector') && active()?.querySelector('.lm-located-node')?.dataset.nodeId;
+  const cardRow = id => active().querySelector(`[data-target-node-id="${id}"]`);
+  history.replaceState(null, '', rootRoute('overview', home) + '&node=actor');
+  const cardRoot = createRoot(document.getElementById('root'));
+  cardRoot.render(<ProjectViewChainViewer projectClient={cardClient} onReady={next => { api = next; }} />);
+  await until(() => locatedNode() === 'actor', 'cold node address did not locate its card');
+  assert(active().querySelector('[aria-label="Document title"]').innerText === model.title, 'cold route replaced the document title');
+  const coldZoom = camera()[2];
+  button('Fit', active()).click();
+  await delay(50);
+  assert(Math.abs(camera()[2] - coldZoom) < .001, 'cold node address did not fit the whole diagram');
+  button('Inspect card', active()).click();
+  await until(() => active().querySelector('.lm-inspector')?.dataset.semanticId === 'actor', 'explicit inspection lost its located card');
+  active().querySelector('[aria-label="Close details"]').click();
+  api.updateScene({ appState: { zoom: { value: .73 } } });
+  await until(() => camera()[2] === .73, 'manual zoom did not settle');
+  const renamedModel = structuredClone(model), renamedLabel = 'Renamed API';
+  renamedModel.nodes.find(node => node.id === 'api').label = renamedLabel;
+  const renamed = await generateInstallation(renamedModel, chain, {});
+  saved.get('overview').bundle = JSON.parse(await (await exportChainBundleBlob({ model: renamedModel, chain, scenes: renamed.scenes, assets: renamed.assets })).text());
+  renamed.dispose();
+  saved.get('overview').revision++;
+  cardRow('api').click();
+  await until(() => nodeParam() === 'api' && locatedNode() === 'api', 'new file revision lost the requested card address');
+  assert(Math.abs(camera()[2] - .73) < .001, 'new file revision reset the reader zoom');
+  history.back();
+  await until(() => nodeParam() === 'actor' && locatedNode() === 'actor', 'Back lost the previous card address');
+  const heldState = history.state;
+  button('Inspect card', active()).click();
+  await until(() => active().querySelector('.lm-inspector')?.dataset.semanticId === 'actor', 'previous card was not open');
+  const heldCard = active().querySelector('.lm-inspector'), heldCamera = camera();
+  readHook = () => history.replaceState(null, '', location.href);
+  cardRow('api').click();
+  await until(() => error()?.includes('browser address changed'), 'an unowned history entry accepted a same-canvas visit');
+  assert(active().querySelector('.lm-inspector') === heldCard && JSON.stringify(camera()) === JSON.stringify(heldCamera)
+    && nodeParam() === 'actor', 'refused navigation mutated the active editor');
+  history.replaceState(heldState, '', location.href);
+  readHook = () => {};
+  active().querySelector('[aria-label="Close details"]').click();
+  active().querySelector('.lm-chain-file-message button').click();
+  await paint('#fafafb');
+  cardRow('missing').click();
+  await until(() => error() || prompt(), 'missing node click was ignored');
+  assert(!prompt() && nodeParam() === 'actor', 'unavailable card prompted to discard the current draft');
+  row('details', home).click();
+  await until(prompt, 'label check did not protect the dirty source');
+  button('Discard and open', prompt()).click();
+  await arrived('details', home);
+  assert(active().querySelector('.lm-return-source').getAttribute('aria-label').includes(renamedLabel), 'return kept the source label from the old revision');
+  const reverse = await choose('api');
+  assert(reverse.querySelector('.lm-details-action').textContent.includes(renamedLabel), 'next action kept the target label from the old revision');
+  cardRoot.unmount();
+
+  const firstMap = 'workspace-components/self.locus-map.json';
+  const secondMap = 'system-architecture/draw/draw.locus-map.json';
+  const library = {
+    ...catalog, library: { name: 'test library project', zedAvailable: true },
+    workspace: { sourceDeclared: true, name: 'source', projectPath: '/fixture/source', projectAvailable: true, zedAvailable: true },
+    entry: { map: firstMap, view: home },
+    documents: [firstMap, secondMap].map((id, index) => ({ ...catalog.documents[index], id, relativePath: id })),
+    links: [],
+  };
+  let nested = { map: secondMap, view: detail, available: true, title: 'Nested destination' };
+  for (let i = 7; i > 0; i--) nested = { title: 'Level ' + i, children: [nested] };
+  library.sections = [{ folder: 'system-architecture', navigation: [nested] }];
+  const openedInZed = [];
+  const libraryClient = {
+    ...client, readCatalog: async () => library,
+    openInZed: async map => { openedInZed.push(map); },
+    document: map => ({ read: async () => ({ path: map, documentPath: '/fixture/library/' + map, revision: '1', readOnly: true, bundle }) }),
+  };
+  history.replaceState(null, '', `?project=${project}`);
+  stage = 'declared inputs change while an ordinary project diagram stays open';
+  const observationRoot = createRoot(document.getElementById('root'));
+  let observedInputs = { status: 'unchanged-since-open' }, inputReads = 0;
+  const inputWorkspace = {
+    list: async () => [{ id: project, name: 'Library', inputMaps: [firstMap] }],
+    client: () => libraryClient,
+    readMapInputs: async (owner, map) => {
+      assert(owner === project && map === firstMap, 'Input notice requested a different diagram');
+      inputReads++;
+      return observedInputs;
+    },
+  };
+  observationRoot.render(<main className="lm-app"><div className="lm-stage">
+    <ProjectViewChainViewer projectClient={libraryClient} workspace={inputWorkspace} />
+  </div></main>);
+  await arrived(firstMap, home);
+  await until(() => inputReads > 0, 'Configured map inputs were not checked on open');
+  const openedEditor = editor();
+  observedInputs = { status: 'changed', sinceBuild: true, inputs: ['diagram.mjs'] };
+  window.dispatchEvent(new Event('focus'));
+  await until(() => document.querySelector('.lm-map-input-notice')?.textContent.includes('diagram.mjs'), 'The visible map did not report its edited source');
+  assert(editor() === openedEditor && route() === firstMap + '/' + home, 'An input warning replaced the open editor or route');
+  observationRoot.unmount();
+  history.replaceState(null, '', `?project=${project}`);
+  const shortRail = document.createElement('style');
+  shortRail.textContent = '.lm-project-navigation nav { flex: none; height: 85px; }';
+  document.head.append(shortRail);
+  const libraryRoot = createRoot(document.getElementById('root'));
+  libraryRoot.render(<main className="lm-app"><div className="lm-stage">
+    <ProjectViewChainViewer projectClient={libraryClient} />
+  </div></main>);
+  await arrived(firstMap, home);
+  const group = name => [...active().querySelectorAll('.lm-library-group')].find(item => item.querySelector('.lm-section-location')?.textContent.endsWith(name) || item.querySelector('[data-target-map-id]')?.dataset.targetMapId.startsWith(name + '/'))?.querySelector('.lm-library-group-toggle');
+  const textX = control => control.querySelector('strong').getBoundingClientRect().left;
+  assert(textX(row(firstMap, middle)) > textX(row(firstMap, home)), 'child title started before the root title');
+  assert(group('workspace-components').closest('.lm-library-group').contains(row(firstMap, middle)), 'a view must be grouped under its map folder');
+  const locationStrip = active().querySelector('.lm-document-location');
+  const locations = locationStrip.querySelector('.lm-project-location');
+  const locationLabels = [...locations.querySelectorAll('.lm-location-name')];
+  const editorButtons = [...locations.querySelectorAll('button')];
+  const initialHeight = locationStrip.offsetHeight;
+  assert(locationLabels.map(label => label.textContent).join('|') === 'source|.locus-map/workspace-components',
+    'location must show the project name and folder only');
+  assert(!locationStrip.innerText.includes('/fixture/'), 'absolute path is visible in the location strip');
+  assert(editorButtons.every((control, i) => control.getAttribute('aria-label').includes(locationLabels[i].textContent)),
+    'accessible action names must include their visible labels');
+  const fileTools = active().querySelector('.lm-chain-actions');
+  const sharing = fileTools.querySelector('details');
+  sharing.querySelector('summary').click();
+  assert(fileTools.querySelector('[role="status"]').textContent === 'Только чтение' && sharing.open
+    && new URL(sharing.querySelector('a').href).searchParams.get('map') === firstMap, 'file actions lost read-only state or the saved address');
+  sharing.querySelector('summary').click();
+  locationStrip.style.width = '200px';
+  const icons = editorButtons.map(control => control.querySelector('svg').getBoundingClientRect());
+  assert(icons[0].y === icons[1].y && icons.every(icon => icon.width > 0 && icon.right <= locations.getBoundingClientRect().right)
+    && locationLabels.some(label => label.scrollWidth > label.clientWidth) && locationStrip.offsetHeight === initialHeight,
+    'narrow location must shorten labels and retain both icons on one line');
+  const hint = () => locations.querySelector('.lm-editor-hint')?.textContent;
+  editorButtons[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  await until(() => hint()?.includes('/fixture/library/' + firstMap), 'missing hovered document path');
+  editorButtons[0].focus();
+  await until(() => hint()?.includes('/fixture/source') && locations.querySelectorAll('.lm-editor-hint').length === 1,
+    'focus must replace the hovered hint with the exact project path');
+  locationStrip.style.removeProperty('width');
+  active().querySelector('[data-editor-action="project"]').click();
+  active().querySelector('[data-editor-action="document"]').click();
+  group('workspace-components').click();
+  await until(() => group('workspace-components').getAttribute('aria-expanded') === 'false' && row(firstMap, home) && !row(firstMap, middle),
+    'collapsed group still shows views');
+  row(secondMap, middle).click();
+  await arrived(secondMap, middle);
+  const fileButton = active().querySelector('[data-editor-action="document"]');
+  fileButton.focus();
+  await until(() => fileButton.querySelector('.lm-editor-hint')?.textContent.includes('/fixture/library/' + secondMap),
+    'file action hint retained the previous page path');
+  const currentRow = row(secondMap, middle);
+  const viewport = currentRow.closest('nav').getBoundingClientRect();
+  const bounds = currentRow.getBoundingClientRect();
+  assert(currentRow.getAttribute('aria-current') === 'page' && bounds.top >= viewport.top - 1 && bounds.bottom <= viewport.bottom + 1,
+    'a committed deep destination must be visibly selected in the new editor slot');
+  group('system-architecture').click();
+  await until(() => group('system-architecture').closest('.lm-tree-row').hasAttribute('data-active-branch'), 'collapsed active branch lacks a marker');
+  group('system-architecture').click();
+  assert(group('workspace-components').getAttribute('aria-expanded') === 'false', 'navigation reset the collapsed group');
+  active().querySelector('[data-editor-action="document"]').click();
+  assert(openedInZed.length === 3 && openedInZed[0] === undefined && openedInZed[1] === firstMap
+    && openedInZed[2] === secondMap, 'Zed actions did not follow the committed document');
+  // Cold visit to a valid card with no dedicated rail row. Its page lives
+  // beneath seven authored groups and a folder root and must be visible even at minimum rail width.
+  libraryRoot.unmount();
+  history.replaceState(null, '', rootRoute(secondMap, detail) + '&node=actor');
+  const deepRoot = createRoot(document.getElementById('root'));
+  deepRoot.render(<ProjectViewChainViewer projectClient={libraryClient} />);
+  await until(() => active()?.querySelector('.lm-located-node')?.dataset.nodeId === 'actor'
+    && row(secondMap, detail)?.getAttribute('aria-current') === 'page', 'unlisted card did not reveal its containing page');
+  active().querySelector('[role="separator"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  await until(() => active().querySelector('aside').offsetWidth === 160, 'could not reach minimum width');
+  const labels = [...active().querySelectorAll('.lm-tree-destination[data-group-entry] strong')];
+  assert(labels.length === 7 && labels.every((label, index) => index === 0 ||
+    label.getBoundingClientRect().left > labels[index - 1].getBoundingClientRect().left), 'deep levels lost their indent at minimum width');
+  assert(row(secondMap, detail).getBoundingClientRect().bottom <= row(secondMap, detail).closest('nav').getBoundingClientRect().bottom + 1,
+    'unlisted card containing page is below the rail');
+  deepRoot.unmount();
+  history.replaceState(null, '', rootRoute('unknown-map', home));
+  const failedRoot = createRoot(document.getElementById('root'));
+  failedRoot.render(<ProjectViewChainViewer projectClient={libraryClient} />);
+  await until(() => error() && document.querySelector('[data-editor-action="project"]'), 'missing workspace when initial route fails');
+  assert(document.querySelector('[data-editor-action="document"]').getAttribute('aria-disabled') === 'true', 'missing document was offered to the editor');
+  document.querySelector('[data-editor-action="project"]').click();
+  assert(openedInZed.length === 4 && openedInZed[3] === undefined, 'could not open the project without an active document');
+  failedRoot.unmount();
+  shortRail.remove();
+
+  await post('/__project-fixture', { catalog, bundle });
+  sessionStorage.setItem(phaseKey, 'write-launch');
+  location.assign('/' + rootRoute('overview', home) + '#write=regression-token');
+}
+
+async function runReload() {
+  const save = () => active()?.querySelector('[aria-label="Save chain file"]');
+  switch (sessionStorage.getItem(phaseKey)) {
+    case 'write-launch':
+      stage = 'production entry consumes the write key';
+      await arrived('overview', home);
+      assert(!location.hash && !save().disabled, 'writable launch failed to consume the key into memory');
+      row('details', detail).click();
+      await arrived('details', detail);
+      assert(!save().disabled, 'the opened detail did not inherit the launch right');
+      const share = new URL(active().querySelector('.lm-saved-link a').href);
+      assert(share.search === rootRoute('details', detail) && !share.hash, 'saved link does not identify the public active view');
+      sessionStorage.setItem(phaseKey, 'read-only-reload');
+      location.reload();
+      break;
+    case 'read-only-reload':
+      stage = 'clean production reload and pre-reload Back/Forward';
+      await arrived('details', detail);
+      assert(performance.getEntriesByType('navigation')[0].type === 'reload', 'the detail did not perform a document reload');
+      assert(save().disabled && status() === 'Только чтение', 'reload retained a write right');
+      sessionStorage.setItem(phaseKey, 'back-after-reload');
+      history.back();
+      await backAfterReload();
+      break;
+    case 'back-after-reload':
+      await backAfterReload();
+      break;
+    case 'forward-after-reload':
+      await forwardAfterReload();
+      break;
+    default: throw new Error('Missing browser history test phase.');
+  }
+
+  async function backAfterReload() {
+    await arrived('overview', home);
+    assert(save().disabled, 'a pre-reload Back entry recovered the old write right');
+    sessionStorage.setItem(phaseKey, 'forward-after-reload');
+    history.forward();
+    await forwardAfterReload();
+  }
+
+  async function forwardAfterReload() {
+    await arrived('details', detail);
+    assert(save().disabled && !location.hash, 'Forward recovered the old write capability');
+    sessionStorage.removeItem(phaseKey);
+    await post('/__project-result', { ok: true });
+  }
+}
+
+try { await (location.pathname === '/' ? runReload() : runViewer()); }
+catch (error) { await post('/__project-result', { ok: false, stage, message: error.stack || error.message }); }

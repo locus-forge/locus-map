@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "id": "support-system",
+  "title": "Support request processing",
+  "description": "A synthetic non-product model used to exercise generic view chains.",
+  "nodes": [
+    {
+      "id": "actor",
+      "label": "Customer",
+      "body": "Starts a support request.",
+      "kind": "actor",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Person",
+        "responsibility": "Starts a support request."
+      }
+    },
+    {
+      "id": "system",
+      "label": "Support system",
+      "body": "Owns the request components.",
+      "kind": "system",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Software System",
+        "responsibility": "Owns the request components."
+      }
+    },
+    {
+      "id": "api",
+      "label": "Request API",
+      "body": "Accepts and records requests.",
+      "kind": "service",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Component",
+        "responsibility": "Accepts and records requests."
+      }
+    },
+    {
+      "id": "store",
+      "label": "Request store",
+      "body": "Keeps accepted requests.",
+      "kind": "database",
+      "status": "current",
+      "evidence": [],
+      "technical": {
+        "presentation": "explained-v4",
+        "type": "Data Store",
+        "responsibility": "Keeps accepted requests."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "contains-api",
+      "from": "system",
+      "to": "api",
+      "label": "contains",
+      "kind": "contains",
+      "status": "current",
+      "evidence": []
+    },
+    {
+      "id": "contains-store",
+      "from": "system",
+      "to": "store",
+      "label": "contains",
+      "kind": "contains",
+      "status": "current",
+      "evidence": []
+    },
+    {
+      "id": "message-api",
+      "from": "actor",
+      "to": "api",
+      "label": "submit request",
+      "kind": "sequence",
+      "order": 1,
+      "status": "current",
+      "evidence": []
+    },
+    {
+      "id": "message-store",
+      "from": "api",
+      "to": "store",
+      "label": "record request",
+      "kind": "sequence",
+      "order": 2,
+      "status": "current",
+      "evidence": []
+    }
+  ],
+  "layout": {
+    "family": "semantic"
+  },
+  "evidence": {}
+}

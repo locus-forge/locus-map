@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "id": "greenhouse-keeper-editorial",
+  "profile": "editorial-v1",
+  "language": "ru",
+  "title": "Greenhouse Keeper",
+  "question": "Погода превращается в потребность и команду; события клапанов обновляют учёт запаса воды.",
+  "accent": "budget",
+  "nodes": [
+    {"id": "station", "label": "Погода", "kind": "external", "tag": "ИСТОЧНИК", "technology": "Station / API", "body": "Замеры T / H\nчерез integration-meteo"},
+    {"id": "reader", "label": "Сбор погоды", "tag": "ПОГОДА", "technology": "SensorCollector\nSensorSnapshot", "body": "Опрос и допуск замеров"},
+    {"id": "scheduler", "label": "Расчёт полива", "tag": "ПОЛИВ", "technology": "BedRuntime\nDemandRunner", "body": "Сроки и связь с погодой"},
+    {"id": "budget", "label": "Решение и запас", "tag": "ЗАПАС", "technology": "WaterBudget", "body": "Вода, клапаны, резервы\nСостояние в памяти"},
+    {"id": "sender", "label": "Отправка", "tag": "ЭФФЕКТ", "technology": "CommandSender", "body": "Проверка → резерв → API\nОдин владелец отправки"},
+    {"id": "valves", "label": "Клапаны", "kind": "external", "tag": "ВНЕШНИЙ API", "technology": "Modbus\nMQTT Test Bench", "body": "Выбирается профилем", "size": "wide"},
+    {"id": "rules", "label": "Правила", "kind": "library", "tag": "БИБЛИОТЕКИ", "technology": "WeatherRules / Prediction", "size": "wide"},
+    {"id": "kernel", "label": "План и лимиты", "kind": "library", "tag": "ЧИСТОЕ ЯДРО", "technology": "greenhouse.irrigation", "size": "wide"},
+    {"id": "files", "label": "Журнал и статус", "kind": "artifact", "tag": "ФАЙЛЫ", "technology": "water-facts.jsonl", "size": "wide"}
+  ],
+  "relations": [
+    {"id": "station-reader", "from": "station", "to": "reader", "kind": "data", "colour": "api"},
+    {"id": "reader-scheduler", "from": "reader", "to": "scheduler", "kind": "data"},
+    {"id": "scheduler-budget", "from": "scheduler", "to": "budget", "kind": "data"},
+    {"id": "budget-sender", "from": "budget", "to": "sender", "kind": "data"},
+    {"id": "sender-valves", "from": "sender", "to": "valves", "kind": "call", "colour": "api", "ports": {"from": {"side": "right", "at": 0.33}, "to": {"side": "left", "at": 0.33}}},
+    {"id": "valve-events", "from": "valves", "to": "sender", "kind": "data", "colour": "api", "line": "dashed", "ports": {"from": {"side": "left", "at": 0.67}, "to": {"side": "right", "at": 0.67}}},
+    {"id": "apply-events", "from": "sender", "to": "budget", "kind": "data", "label": "УЧЁТ", "line": "dashed", "ports": {"from": {"side": "bottom", "at": 0.33}, "to": {"side": "bottom", "at": 0.67}}, "labelPosition": {"at": 0.5, "side": "above"}},
+    {"id": "startup-snapshot", "from": "valves", "to": "budget", "kind": "data", "label": "СТАРТ: СНИМОК", "colour": "api", "line": "dashed", "ports": {"from": {"side": "top", "at": 0.5}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "above"}},
+    {"id": "evaluate-rules", "from": "scheduler", "to": "rules", "kind": "call", "label": "РАСЧЁТ", "ports": {"from": {"side": "top", "at": 0.5}, "to": {"side": "bottom", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}},
+    {"id": "budget-kernel", "from": "budget", "to": "kernel", "kind": "call", "label": "РАСЧЁТ", "ports": {"from": {"side": "bottom", "at": 0.33}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}},
+    {"id": "append-facts", "from": "sender", "to": "files", "kind": "data", "label": "ФАКТЫ", "ports": {"from": {"side": "bottom", "at": 0.67}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}}
+  ],
+  "areas": [
+    {"id": "app", "title": "Один Python-процесс · компоненты под управлением KeeperService", "nodes": ["reader", "scheduler", "budget", "sender", "rules", "kernel", "files"], "notes": [{"id": "startup", "text": "Запуск: keeper serve → профиль v9 + секреты → build_service"}, {"id": "contracts", "text": "Общие типы: greenhouse.contracts · грядки обрабатываются последовательно"}]}
+  ],
+  "layout": {
+    "mode": "grid",
+    "routing": "rounded",
+    "gap": [
+      48,
+      64
+    ],
+    "cells": {
+      "station": [
+        1,
+        0
+      ],
+      "reader": [
+        1,
+        1
+      ],
+      "scheduler": [
+        1,
+        2
+      ],
+      "budget": [
+        1,
+        3
+      ],
+      "sender": [
+        1,
+        4
+      ],
+      "valves": [
+        1,
+        5
+      ],
+      "rules": [
+        0,
+        2
+      ],
+      "kernel": [
+        2,
+        3
+      ],
+      "files": [
+        2,
+        4
+      ]
+    }
+  },
+  "page": {
+    "eyebrow": "АРХИТЕКТУРА · КОМПОНЕНТНАЯ СХЕМА",
+    "notes": [
+      {
+        "id": "aside",
+        "area": "app",
+        "cell": [
+          2,
+          1,
+          2
+        ],
+        "tone": "aside",
+        "text": "Правило задаёт потребность.\nОбъём задаёт профиль; лимит — Irrigation.\nОтказ лимита или старый замер → без команды.\nСбор погоды использует greenhouse.weather."
+      },
+      {
+        "id": "files-note",
+        "area": "app",
+        "below": "files",
+        "text": "Статус v10 пишет KeeperService."
+      }
+    ],
+    "legend": {
+      "mode": "declared",
+      "title": "СВЯЗИ",
+      "items": [
+        {
+          "id": "flow",
+          "label": "Передача данных / вызов",
+          "sample": {
+            "relation": "reader-scheduler"
+          }
+        },
+        {
+          "id": "api",
+          "label": "Внешний API через адаптер",
+          "sample": {
+            "relation": "station-reader"
+          }
+        },
+        {
+          "id": "return",
+          "label": "Обратный поток / только при старте",
+          "sample": {
+            "relation": "apply-events"
+          }
+        }
+      ]
+    },
+    "footer": "Вымышленный пример для тестов. Журнал и статус служат для наблюдения; Keeper не использует их для восстановления запаса."
+  }
+}

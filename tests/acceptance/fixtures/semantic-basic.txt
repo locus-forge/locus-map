@@ -1,0 +1,10 @@
+Invented club request scenario. The authoritative source-route input is semantic-basic.puml.
+Club request: A visitor submits a club request.
+Club desk: The desk receives the request.
+Membership check: The desk checks membership.
+Issue ticket: A member receives a ticket.
+Request declined: An expired membership results in refusal.
+e0: Club request -> Club desk; Submit request.
+e1: Club desk -> Membership check; Check membership.
+e2: Membership check -> Issue ticket; Issue ticket; condition=active membership.
+e3: Membership check -> Request declined; Decline request; condition=expired membership.

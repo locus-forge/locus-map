@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "question": "How does a support request move from a customer into storage?",
+  "rootViewId": "measure-overview",
+  "views": [
+    {
+      "id": "measure-overview",
+      "title": "Support map",
+      "question": "Which participants and components handle a request?",
+      "family": "semantic",
+      "nodeIds": [
+        "actor",
+        "system",
+        "api",
+        "store"
+      ],
+      "edgeIds": [
+        "contains-api",
+        "contains-store",
+        "message-api",
+        "message-store"
+      ]
+    },
+    {
+      "id": "measure-detail",
+      "title": "Request sequence",
+      "question": "In what order is a request accepted and stored?",
+      "family": "semantic",
+      "nodeIds": [
+        "actor",
+        "api",
+        "store"
+      ],
+      "edgeIds": [
+        "message-api",
+        "message-store"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "fromViewId": "measure-overview",
+      "trigger": "actor",
+      "toViewId": "measure-detail"
+    }
+  ]
+}

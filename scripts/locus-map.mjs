@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
+
+const root = resolve(import.meta.dirname, '..');
+const usage = `Usage:
+  locus-map doctor [--json]
+  locus-map build [build-map options]
+  locus-map tasks export [--root DIR] [--dir .tasks] [--include-archived]
+  locus-map view --help
+  locus-map view [--local] [--read-only] [--port N]
+  locus-map view FILE [--source-root DIR] [--read-only] [--port N] [--previous-document FILE]
+  locus-map view --project FILE [--source-root DIR] [--read-only] [--port N]`;
+
+const viewHelp = `${usage.slice(usage.indexOf('  locus-map view [--local]'))}
+
+Start one local viewer and open the URL it prints. Keep its process running.
+Register named folders in ~/.locusmap/projects.toml. Existing projects.json registries also work.
+Without a registry, view opens Personal and any library in the launch directory.
+--local skips the home registry. Explicit file, project and source-root launches also skip it.
+Workspace launches default to 127.0.0.1:8181 or the configured port. --port N overrides both.
+Use --port 0 for a free port, the default for explicit and isolated launches. --read-only disables file saves.
+Launch and configuration guide: ${join(root, 'docs', 'VIEWER-LAUNCH.md')}`;
+
+async function doctor(json) {
+  const result = {
+    schemaVersion: 1,
+    productRoot: root,
+    docsRoot: join(root, 'docs'),
+    mapSkillPath: join(root, 'skills/locus-map/SKILL.md'),
+    primitivesSkillPath: join(root, 'skills/locus-map-primitives/SKILL.md'),
+    researchSkillPath: join(root, 'skills/locus-map-research/SKILL.md'),
+    drawSkillPath: null,
+    node: process.versions.node,
+    draw: null,
+    browser: null,
+    buildReady: false,
+    viewReady: false,
+    reasons: [],
+  };
+  let docsReady = false;
+  let viewerReady = false;
+  const [major, minor] = result.node.split('.').map(Number);
+  const nodeReady = major > 22 || (major === 22 && minor >= 16);
+  if (!nodeReady) result.reasons.push('Use Node.js 22.16 or later.');
+
+  try {
+    result.draw = await checkInstalledDraw(root);
+    const skill = import.meta.resolve('@locus-forge/locus-draw/skill');
+    if (!(await stat(fileURLToPath(skill))).isFile()) throw new Error('The Draw skill is unavailable.');
+    if (!(await stat(new URL('references/presentation-profiles.md', skill))).isFile()) throw new Error('The installed Draw profile chooser is unavailable.');
+    result.drawSkillPath = skill;
+  } catch (error) { result.reasons.push(error.message); }
+
+  try {
+    await Promise.all([join(result.docsRoot, 'DIAGRAM-SOURCE.md'), result.mapSkillPath, result.primitivesSkillPath, result.researchSkillPath]
+      .map(async path => {
+        if (!(await stat(path)).isFile()) throw new Error(`Expected a file at ${path}.`);
+      }));
+    docsReady = true;
+  } catch (error) { result.reasons.push(error.message); }
+
+  if (result.draw) {
+    try {
+      const { browserEvidence, resolveBrowserExecutable } = await import('../src/authoring/browserExecutable.mjs');
+      result.browser = browserEvidence(await resolveBrowserExecutable());
+    } catch (error) { result.reasons.push(error.message); }
+  }
+
+  try {
+    viewerReady = (await stat(join(root, 'dist/index.html'))).isFile();
+  } catch (error) {
+    if (error.code !== 'ENOENT') result.reasons.push(error.message);
+  }
+  if (!viewerReady) result.reasons.push('The viewer build is missing. Run the installer again.');
+
+  result.buildReady = Boolean(nodeReady && result.drawSkillPath && docsReady && result.browser);
+  result.viewReady = nodeReady && viewerReady && Boolean(result.draw);
+  if (json) console.log(JSON.stringify(result, null, 2));
+  else {
+    console.log(`Locus Map at ${root}`);
+    console.log(`Build: ${result.buildReady ? 'ready' : 'unavailable'}; viewer: ${result.viewReady ? 'ready' : 'unavailable'}`);
+    result.reasons.forEach(reason => console.log(reason));
+  }
+  return result.buildReady && result.viewReady ? 0 : 2;
+}
+
+async function run(script, args) {
+  // The wrapper owns terminal signals; the existing entrypoint owns its child resources.
+  const child = spawn(process.execPath, [join(root, 'scripts', script), ...args], {
+    stdio: 'inherit',
+    detached: true,
+  });
+  const forward = signal => child.kill(signal);
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, forward);
+  try {
+    const [code, signal] = await new Promise((done, reject) => {
+      child.once('error', reject);
+      child.once('exit', (code, signal) => done([code, signal]));
+    });
+    if (signal) return 128 + (signal === 'SIGINT' ? 2 : signal === 'SIGTERM' ? 15 : 1);
+    return code;
+  } finally {
+    for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, forward);
+  }
+}
+
+async function main([command, ...args]) {
+  if (command === undefined || command === '--help' || command === '-h') {
+    console.log(usage);
+    return 0;
+  }
+  if (command === 'doctor' && (args.length === 0 || (args.length === 1 && args[0] === '--json'))) {
+    return doctor(args.length === 1);
+  }
+  if (command === 'view' && args.length === 1 && ['--help', '-h'].includes(args[0])) {
+    console.log(viewHelp);
+    return 0;
+  }
+  if (command === 'tasks') {
+    const { taskMapCommand } = await import('./lib/task-map-build.mjs');
+    await taskMapCommand(args);
+    return 0;
+  }
+  if (command === 'build') return run('build-map.mjs', args);
+  if (command === 'view' && args[0] === '--project' && args[1] && !args[1].startsWith('--')) {
+    return run('open-map.mjs', ['--project', resolve(args[1]), ...args.slice(2)]);
+  }
+  if (command === 'view' && args[0] && !args[0].startsWith('--')) {
+    const [file, ...options] = args;
+    for (let index = 0; index < options.length; index++) {
+      if (options[index] === '--document') throw new Error('Pass the document as the first argument to view.');
+      if (options[index] === '--previous-document' && options[index + 1] && !options[index + 1].startsWith('--')) {
+        options[++index] = resolve(options[index]);
+      }
+    }
+    return run('open-map.mjs', ['--document', resolve(file), ...options]);
+  }
+  if (command === 'view') {
+    const isolated = args.includes('--local') || args.includes('--source-root');
+    return run('open-map.mjs', [isolated ? '--library' : '--user-projects', process.cwd(), ...args]);
+  }
+  throw new Error(usage);
+}
+
+try { process.exitCode = await main(process.argv.slice(2)); }
+catch (error) { console.error(error.message); process.exitCode = 2; }

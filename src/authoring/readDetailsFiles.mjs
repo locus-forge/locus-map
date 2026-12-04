@@ -1,0 +1,215 @@
+import { basename, dirname, extname, posix, resolve } from 'node:path';
+import { parse } from 'parse5';
+import { parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
+import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
+import { isPortablePath } from '../contract/index.js';
+import { readingLimits, reportTags } from '../contract/readingMaterials.js';
+import { inspectImage } from '../bundle/assets.js';
+import { BUNDLE_LIMITS } from '../bundle/safety.js';
+import { localRoot, readLocalBytes } from '../freshness/local.js';
+import { MapAuthoringError } from './mapAuthoring.js';
+
+const mimeTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const blockContainers = new Set(['div', 'section', 'article', 'main', 'aside', 'header', 'footer', 'nav']);
+const blockContent = new Set('div p h1 h2 h3 h4 h5 h6 blockquote pre ul ol dl table figure hr'.split(' '));
+const skipTags = new Set('head script style iframe frame frameset embed object svg math template noscript form input button select textarea video audio source link meta base'.split(' '));
+function fail(path, message) {
+  throw new MapAuthoringError([{ code: 'INVALID_DETAILS_FILE', path, message }]);
+}
+function relativeMaterialPath(base, input) {
+  if (typeof input !== 'string' || !input || /^\/|[\\:#?\u0000-\u001f\u007f]/u.test(input)) fail(String(input), 'Expected a relative local file.');
+  const name = posix.normalize(posix.join(base, input));
+  if (!isPortablePath(name)) fail(input, 'File must stay under the details index directory.');
+  return name;
+}
+function decodeText(bytes, name) {
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: extname(name).toLowerCase() === '.md' }).decode(bytes); }
+  catch { fail(name, 'Expected a UTF-8 text file.'); }
+}
+function localImagePath(owner, src) {
+  let name;
+  try { name = decodeURIComponent(src); } catch { fail(owner, 'Invalid image path encoding.'); }
+  return relativeMaterialPath(posix.dirname(owner), name);
+}
+
+async function importReport(html, name, image) {
+  const document = parse(html);
+  let count = 0;
+  const content = [];
+  async function walk(n, into, depth) {
+    if (++count > readingLimits.nodes || depth > readingLimits.depth + 8) fail(name, 'HTML report exceeds the structure limit.');
+    if (n.nodeName === '#text') {
+      const tableStructure = ['table', 'thead', 'tbody', 'tfoot', 'tr'].includes(n.parentNode?.tagName);
+      if (n.value.trim() || (!tableStructure && n.parentNode?.tagName !== 'body')) into.push(n.value);
+      return;
+    }
+    const tag = n.tagName;
+    if (skipTags.has(tag) || (n.namespaceURI && n.namespaceURI !== 'http://www.w3.org/1999/xhtml')) return;
+    const attr = key => n.attrs?.find(a => a.name === key)?.value;
+    if (attr('hidden') !== undefined) return;
+    if (blockContainers.has(tag)) {
+      const children = [];
+      for (const child of n.childNodes ?? []) await walk(child, children, depth + 1);
+      // Notebook exporters nest layout wrappers around tables and figures. Keep
+      // block boundaries around prose without retaining the full layout tree.
+      const hasInline = children.some(child => typeof child === 'string' ? child.trim() : !blockContent.has(child.tag));
+      if (hasInline) into.push({ tag: 'div', children });
+      else into.push(...children);
+      return;
+    }
+    if (tag === 'img') {
+      const src = attr('src'), alt = attr('alt') || '';
+      if (!src) { if (alt) into.push(alt); return; }
+      const asset = await image(name, src, alt);
+      into.push({ tag, asset, alt }); return;
+    }
+    if (reportTags.has(tag)) {
+      const node = { tag, children: [] };
+      if (tag === 'ol' || tag === 'li') {
+        const key = tag === 'ol' ? 'start' : 'value';
+        const raw = attr(key);
+        if (/^-?\d+$/.test(raw ?? '') && Number.isSafeInteger(Number(raw))) node[key] = Number(raw);
+        if (tag === 'ol' && attr('reversed') !== undefined) node.reversed = true;
+      }
+      if (tag === 'td' || tag === 'th') {
+        for (const key of ['colSpan', 'rowSpan']) {
+          const attribute = attr(key.toLowerCase());
+          if (attribute === undefined || !/^\d+$/.test(attribute)) continue;
+          const value = Number(attribute);
+          if ((key === 'rowSpan' && value === 0) || (value > 1 && value <= 1000)) node[key] = value;
+        }
+      }
+      into.push(node); into = node.children;
+    }
+    for (const child of n.childNodes ?? []) await walk(child, into, depth + 1);
+  }
+  await walk(document, content, 0);
+  const readable = node => typeof node === 'string' ? Boolean(node.trim())
+    : node.tag === 'img' || node.children.some(readable);
+  if (!content.some(readable)) fail(name, 'The report has no static reading content.');
+  return content;
+}
+
+/** Local build input only. Bundle readers receive documents and validated asset bytes, never a filesystem resolver. */
+export async function readDetailsFiles(indexPath, model) {
+  const indexFile = resolve(indexPath), root = await localRoot(dirname(indexFile));
+  let remaining = 32 * 1024 * 1024;
+  async function read(name, limit) {
+    const bytes = await readLocalBytes(root, name, Math.min(remaining, limit), { singleLink: true })
+      .catch(error => fail(name, error.message));
+    if (!bytes) fail(name, 'Referenced file does not exist.');
+    remaining -= bytes.length;
+    return bytes;
+  }
+  const indexText = decodeText(await read(basename(indexFile), 256 * 1024), indexFile);
+  let index;
+  try { index = JSON.parse(indexText); } catch { fail(indexFile, 'Invalid details index JSON.'); }
+  if (duplicateJsonKeys(indexText).length || !index || index.version !== 1 || Object.keys(index).some(key => !['version', 'items', 'sourcePaths'].includes(key)) ||
+    !index.items || typeof index.items !== 'object' || Array.isArray(index.items) || !Object.keys(index.items).length) {
+    fail(indexFile, 'Expected {version: 1, items: {elementId: [materials]}} with unique keys. List packaged paths or {sourcePath} references.');
+  }
+  const sourcePaths = index.sourcePaths === undefined ? {} : index.sourcePaths;
+  if (!sourcePaths || typeof sourcePaths !== 'object' || Array.isArray(sourcePaths)) {
+    fail(indexFile, 'Expected sourcePaths to map material names to repository-relative paths.');
+  }
+  for (const [name, origin] of Object.entries(sourcePaths)) {
+    if (!isPortablePath(name) || !isPortablePath(origin)) fail(name, 'Expected portable material and repository-relative source paths.');
+  }
+  const members = new Set([...model.nodes, ...model.edges].map(element => element.id));
+  const files = {}, items = {}, metadata = {};
+  const assets = new Map();
+  const reservedPaths = new Set(Object.values(model.assets).map(asset => asset.path));
+  let nextImage = 1;
+  const documents = new Map(), originals = new Map(), imageIds = new Map();
+  let assetBytes = 0, imagePixels = 0, textSize = 0, reportNodes = 0, extendedMarkdownTokens = 0;
+  async function image(owner, src, alt) {
+    const embedded = src.startsWith('data:');
+    const key = embedded ? src : localImagePath(owner, src);
+    if (imageIds.has(key)) return imageIds.get(key);
+    if (imageIds.size >= BUNDLE_LIMITS.assets) fail(owner, 'Too many reading images.');
+    let mime, bytes;
+    if (embedded) {
+      const data = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/u.exec(src);
+      if (!data || data[2].length > BUNDLE_LIMITS.assetBytes * 1.5) fail(owner, 'Expected a bounded embedded PNG, JPEG or WebP.');
+      mime = data[1];
+      bytes = Buffer.from(data[2], 'base64');
+    } else {
+      mime = mimeTypes[extname(key).toLowerCase()];
+      if (!mime) fail(key, 'Expected a PNG, JPEG or WebP file.');
+      bytes = await read(key, BUNDLE_LIMITS.assetBytes);
+    }
+    const { width, height } = inspectImage(bytes, mime);
+    assetBytes += bytes.length;
+    imagePixels += width * height;
+    if (assetBytes > BUNDLE_LIMITS.totalAssetBytes || imagePixels > BUNDLE_LIMITS.totalImagePixels) fail(owner, 'Image collection exceeds bundle limits.');
+    let id, path;
+    do {
+      id = 'reading-image-' + nextImage++;
+      path = 'assets/' + id + '.' + mime.slice(6);
+    } while (Object.hasOwn(model.assets, id) || reservedPaths.has(path));
+    metadata[id] = { path, mimeType: mime, alt: alt.trim() || 'Report image' };
+    imageIds.set(key, id);
+    assets.set(id, bytes);
+    return id;
+  }
+  function nextFileId(name) {
+    const count = documents.size + originals.size;
+    if (count >= readingLimits.files) fail(name, 'Too many reading files.');
+    return 'reading-' + (count + 1);
+  }
+  function addOriginal(ref, element) {
+    if (!ref || Array.isArray(ref) || Object.keys(ref).length !== 1 || !Object.hasOwn(ref, 'sourcePath') || !isPortablePath(ref.sourcePath)) {
+      fail(element, 'Expected a packaged path or {sourcePath} with a repository-relative original path.');
+    }
+    const path = ref.sourcePath;
+    if (originals.has(path)) return originals.get(path);
+    const id = nextFileId(path);
+    files[id] = { kind: 'original', sourcePath: path };
+    originals.set(path, id);
+    return id;
+  }
+  async function addFile(request) {
+    const name = relativeMaterialPath('.', request);
+    if (name.length > 256) fail(name, 'Reading file path exceeds 256 characters.');
+    if (documents.has(name)) return documents.get(name);
+    const id = nextFileId(name);
+    const ext = extname(name).toLowerCase();
+    if (!['.md', '.html', '.htm'].includes(ext)) fail(name, 'Expected a Markdown or HTML file.');
+    const source = decodeText(await read(name, ext === '.md' ? readingLimits.text * 4 : 4 * 1024 * 1024), name);
+    if (ext === '.md') {
+      const parsed = parseReadingMarkdown(source);
+      if (!parsed || !source.trim()) fail(name, 'Invalid or oversized Markdown document.');
+      if (source.length > 16_384) extendedMarkdownTokens += parsed.count;
+      if (extendedMarkdownTokens > readingTokenLimit) fail(name, 'Markdown documents exceed the reading structure limit.');
+      const images = Object.create(null);
+      for (const node of parsed.images) {
+        images[node.destination] = await image(name, node.destination, node.alt);
+      }
+      textSize += source.length;
+      files[id] = { kind: 'markdown', name, text: source, images };
+    } else {
+      const content = await importReport(source, name, image);
+      const count = n => { ++reportNodes; if (typeof n === 'string') textSize += n.length; else n.children?.forEach(count); };
+      content.forEach(count);
+      files[id] = { kind: 'report', name, content };
+    }
+    if (reportNodes > readingLimits.nodes || textSize > readingLimits.text) fail(name, 'Reading collection exceeds the content limit.');
+    if (Object.hasOwn(sourcePaths, name)) files[id].sourcePath = sourcePaths[name];
+    documents.set(name, id);
+    return id;
+  }
+  for (const [element, paths] of Object.entries(index.items)) {
+    if (!members.has(element) || !Array.isArray(paths) || !paths.length || paths.length > readingLimits.perItem) fail(element, 'Expected an existing node or relationship and one or more files.');
+    const assigned = [];
+    for (const entry of paths) {
+      const id = typeof entry === 'string' ? await addFile(entry) : addOriginal(entry, element);
+      if (assigned.includes(id)) fail(element, 'Duplicate reading file for this element.');
+      assigned.push(id);
+    }
+    items[element] = assigned;
+  }
+  for (const name of Object.keys(sourcePaths)) {
+    if (!documents.has(name)) fail(name, 'Source path refers to an unassigned material.');
+  }
+  return { reading: { items, files }, metadata, assets };
+}

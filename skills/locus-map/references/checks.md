@@ -1,0 +1,181 @@
+# Reading `check.json`
+
+A build that reaches rendering writes `check.json`: `status` (`draft` or `failed`), `claims` (always `unverified` for a source build),
+`render`, `fit` (the zoom a reader gets at 1600×1000 and the smallest rendered text per role) and `checks`.
+Each check has a `code`, `severity`, `passed`, the offending `ids`, its `value` and `limit`.
+A failed error check means no document was published; the diagnostic PNG beside it, when the render got that
+far, shows what went wrong. Invalid source fails earlier: no directory is created and stderr names the field.
+
+Preserve the main flow and expand the canvas when the content needs more space.
+Use `--multi-screen` for a source map that extends beyond a readable viewport.
+Check the entry, arrows, branch continuations and outcome at 100% in the viewer.
+Use the build PNG at Fit for orientation. Font size at 100%, overflow, routing,
+collisions and semantic checks still gate the build. Check the delivered image at
+its intended size when it is itself a reading surface.
+
+Read the longest short titles at 100% before settling on a profile. A wide
+`c4-reference-v1` card is 320 scene units. For `editorial-v2`, use the explicit `extra-wide`
+size (420 units) when a title wraps unnecessarily. Keep the intended font size. On a research
+history, state in the legend when an arrow means chronological order. Label
+branching or causal relations with the observation or condition that explains
+the next step. Put supporting evidence in the relationship Inspector.
+
+For a research history, name the study in the page title. Use a declarative hypothesis as the neutral starting card when explaining completed work. Name each experiment after what changed. Put the comparator, observed result and resulting decision where the reader can follow them. Label each arrow with the test, input, inference or chronological order it represents. Trace a path from the starting hypothesis to each experiment, result and decision in the argument. Move an unrelated result to its own view. A gallery of status examples is suitable for testing the renderer.
+
+Open the delivered project in Locus Map. Follow the route from the contents to an experiment and its sources, then read the full canvas at the intended zoom. Lead a research-map demonstration with a verified read-only link on the viewer host and keep its process running.
+
+State the comparator and result on the card. Use a negative tone for every observed deterioration, including multiple on a page. Label an unstable gain, an unchanged result, uncertain economics and future work in words. A page with no losses can have zero red cards. Declare representative samples in the exported legend. Check both themes and reopen the saved scene.
+
+Give a named experiment one place under its question and family in the explicit project contents. Attach the protocol and report to its node. If two results fed the experiment, draw and source both labeled relations to the same card in an ordinary view. Reserve foldable reading trees for single-parent canvases. See the project contents example in `docs/LOCAL-DOCUMENT.md`.
+For requested soft lines, keep rounded or curved routing while adjusting
+spacing, side ports and lanes. Inspect crossings and detours on the final scene.
+For long notes and reports with figures, see “Package reading files with the
+diagram” in `docs/DIAGRAM-SOURCE.md` at the selected Map product root.
+
+At each fork, place peer branches at a common next level along the reading axis. A subordinate step
+can sit half a level away when the order is clearer. Leave a visible run from the card boundary to the
+arrowhead and room for its label, even on a short relation. Unconnected neighbours can sit closer
+where their boxes leave other routes and labels clear. Inspect the actual lines at reading zoom:
+a count of zero crossings does not measure usable space. Keep the reading path
+moving in its chosen direction even when it extends beyond the viewport. Place
+supporting cards beside the steps that use them.
+
+
+## Errors
+
+| Code | Means | Fix |
+|---|---|---|
+| `TEXT_AT_100_PERCENT_MIN` (multi-screen) | A role is too small at the declared 100% reading scale | Use a readable type size and inspect each reading region in the viewer |
+| `FIT_ZOOM_MIN` (single-screen) | The whole page is too large to read at 1600×1000 (zoom below 0.55) | Use `--multi-screen` when the format allows panning. For a fixed-size deliverable, check the requested reading scale and preserve the required content |
+| `RENDERED_TEXT_MIN` (single-screen) | Some role renders below its minimum (names 13 px, body and labels 10 px, tags and notes 9 px, title 22 px) | Check the reading scale first. Use `--multi-screen` when the format allows panning |
+| `CARD_TEXT_OVERFLOW` | Text does not fit its card | Shorten `body` or `technology` without losing requested content; in C4, `size: "wide"`. Move detail to `details` only when the agreed surface permits Inspector-only text; keep requested canvas content on the canvas. If it still cannot fit, return the surface/split choice to the user |
+| `CARD_OVERLAP` | Two cards overlap | Check explicit positions; in grid this means a bug, report it |
+| `LABEL_NO_SLOT` | A label found no free place | Widen the gap, shorten the label, or set `labelPosition` |
+| `LABEL_CARD_COLLISION`, `LABEL_LABEL_COLLISION`, `LABEL_EDGE_COLLISION` | A label touches a card, a label or a line | Move cells apart or move the label along its line |
+| `EDGE_CARD_CROSSING`, `EDGE_TEXT_CROSSING` | A line runs through a card or its text | Reorder cells so the line has a free corridor |
+| `EDGE_CROSSING_LIMIT` | More than 4 crossing pairs, or more than 20% of the relation pairs that share no endpoint | Reorder cells and free routing corridors. Drop a line only if it carries no requested relation, order, hand-off or guard and preserves the agreed canvas/card surface; placement alone does not replace a required relation. Otherwise repair geometry or return the split/priority choice to the user |
+| `PAGE_GRAPH_COLLISION` | Page text (title, notes, legend) touches the graph | Move notes into empty cells; shorten notes |
+| `AREA_MEMBER_OUTSIDE` | A declared area member sits outside its area | Put members in neighbouring cells |
+| `BUILD_FAILURE` | The build stopped on a product check; `ids` names the product code; a PNG exists only if rendering got that far | Read `diagnostics[].message`: route refusals include repairs in both source formats. For `DECLARED_ROUTE_OBSTRUCTED`, `CURVE_UNREADABLE`, `LAYOUT_RESOURCE_LIMIT`, `PAGE_PART_HIDDEN` and related geometry repairs, use the checks reference in the [installed Draw skill](draw-skill.md). `EDGE_LABEL_ASSOCIATION_CHANGED`: a label sits too far from its own line or nearer another line; give the pair facing ports, move the label with `labelPosition`, or move cells. Other codes: report the message with the source |
+| `SEMANTIC_ADMISSION`, `BUNDLE_READBACK`, `OFFICIAL_RESTORE`, `OFFICIAL_RENDER`, `FONT_MEASUREMENT`, `MEASUREMENT_COMPLETE` | The product could not certify the scene | Not a drawing problem: report the message with the source |
+
+## Warnings
+
+| Code | Means | What to do |
+|---|---|---|
+| `FIT_ZOOM_WARNING` | Overview zoom below 0.70 | Inspect the overview and the intended reading region |
+| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Retain the overview as an orientation aid and verify each continuation at 100% |
+| `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check each flagged element against its source. Add a note for a real condition, payload or consequence. A clear label can stand alone; record the warning instead of adding filler. See [connected diagrams](connected-diagram.md) and the [installed Draw skill](draw-skill.md). |
+| `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
+| `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |
+| `EDGE_ROUTE_DETOUR`, `AREA_ROUTE_OUTSIDE`, `AREA_LABEL_BOUNDARY`, `EDGE_CROSSING_WARNING`, `COLLINEAR_SHARED_RUN` | The layout reads worse than it could | Use the layout reference in the [installed Draw skill](draw-skill.md) |
+| `AREA_NONMEMBER_INSIDE` | A card sits inside an area it does not belong to | Move it out, or add it to the area if it really belongs |
+
+Source errors occur before rendering. PlantUML errors name a source path, line and column; JSON errors name a
+JSON Pointer. The installed Draw skill owns the full grammar, schema and diagnostic rules. `docs/DIAGRAM-SOURCE.md`
+owns the Map output, admission and reader-check policy.
+
+## Arrowheads on a directed graph
+
+For a top-down step, aim the arrowhead at the middle of the next card's top edge.
+For an unobstructed link between neighbours on the same row, use facing
+ports. If the target is on the right, the source exits at its `right` port
+and the target receives it at its `left` port. Remove stale port overrides
+before adding bends.
+Inspect the final segment at reading zoom: automatic ports choose a facing side from the
+boxes' geometry and can land on a side edge when a branch moves across columns.
+For one incoming edge, `LM_Ports("entry-result", "bottom 0.5", "top 0.5")` declares
+the two attachment points. For two incoming edges, give them distinct places on the
+same top edge near its centre, matching the left-to-right positions of their source cards. For left-to-right reading use the
+corresponding right exit and left entry. Preserve other directions for feedback and
+side dependencies when they convey the actual relation.
+
+For a top-down graph with offset branches, start with a smooth approach.
+Use `curved` on offset branches. When soft lines are requested for a serial task chain, give even a short step a gentle bend and move its label clear of the arrowhead. A diagonal can work when it keeps the label and
+arrowhead clear. Compare an all-curved route or soft bends (`rounded`) with
+the same ports when the graph has a different shape. Inspect the arrowhead,
+label and neighbouring lines in the built scene at reading zoom.
+
+## Default routing and fallback
+
+New Map diagram sources (`.map.json` and PlantUML) use native editable curves by default. A pair of collinear endpoints can still look straight. For a visibly soft connector, supply separated ports and a gentle, non-collinear path, then inspect the resulting arrow at reading zoom. Space outgoing branch ports so adjacent curves can be followed individually.
+
+Map reports a refused curve or reader check. Repair the ports, clearance, labels or waypoints and rebuild with curves. Draw diagnostics may also suggest orthogonal routing; choose it only when the author requests angular links. Use angular routing only when the source author explicitly selects it for that diagram or relation. Raw Draw CLI retry behavior is separate from the Map build. Saved scenes retain their published geometry.
+
+Browser discovery requires installed Chrome, Chromium or Edge on macOS/Linux; it never downloads one.
+`BROWSER_REQUIRED` lists searched locations and the `--chromium PATH` / `CHROMIUM_PATH` overrides.
+Invalid overrides are refused without fallback. A launch failure identifies the selected browser and source.
+If stderr shows an environment denial (`listen EPERM`, `MachPortRendezvousServer`, `sandbox_parameters_mac`),
+stop and report it as [build environment](build-environment.md) says: another browser does not help. Otherwise
+repair the installation or explicitly select another executable. `check.json.browser`
+records portable source/product/version/location evidence without a user path. The research Pi workflow
+still requires explicit `chromiumPath`.
+
+## Main reading path warnings
+
+Choose direction using “Main reading path warnings” in `docs/DIAGRAM-SOURCE.md`. For an ordinary directed flow with orientation open, place its entry at the top and the next level below.
+Use `LAYOUT_TOP_DOWN()` for automatic placement; with explicit coordinates, place the levels
+at increasing y. Keep peer branches side by side. Preserve an explicit reader preference
+or a view’s own convention, such as an editorial story strip read left-to-right or message order down sequence lifelines. When horizontal reading would keep an important fork
+or sequence visible together, compare the relevant region at reading zoom. Record the chosen
+orientation with the main path and roles in `facts.md` and `handoff.md`.
+For an ordered chain of wide cards, read “2. Accept a Narrative Decision before graph generation” in
+`docs/DIAGRAM-COMMUNICATION.md` for guidance on reading with the Inspector open. For a task canvas, trace any declared parent and prerequisite links top-to-bottom, then locate the last selected task on the same canvas. Working and archive index entries must preserve this reading path.
+
+| Author check | Pass condition |
+| --- | --- |
+| Flow before placement | Write the directed dependencies first. Start a top-down flow with one obvious entry and let later stages continue below the viewport. Use the reader's direction if specified. |
+| Supporting objects | Place each input, helper or record near the stage that reads, calls or creates it. Align peers where that alignment explains a relationship. |
+| Main-path order | Follow one continuous reading direction from entry to result. Check that each link points toward the next stage at reading zoom. |
+| Authorship record | Both `facts.md` and `handoff.md` name the ordered path and roles: entry, steps, result, helpers, records |
+| Crossing repair | Crossings are never removed at the cost of folding the direction |
+
+Declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
+JSON) with the actual start, each connected step and the final reader-visible
+outcome. Check the direction of the drawn arrows. Start with automatic placement
+and add placement hints when they clarify a specific relationship. For a straight main path, readiness requires
+the four path rows listed below and `MAIN_PATH_MISSING` in `check.json`, each with
+`passed: true`. Any missing row or `passed: false` means not ready, except one
+checked case for `MAIN_PATH_MISSING`: `handoff.md` records
+`Main path and roles: none — <reason>` because the view has no ordered stages and
+no single flow (for example a list of components without a common course); then
+`MAIN_PATH_MISSING` stays an ordinary warning. Warning severity is retained even
+when all pass.
+Draw validates at least
+two distinct, known node IDs. In automatic layout the declaration places the
+graph: Draw lowers it to one `{mainPath}` hint, first in the view's `layout.hints`,
+makes `LR` the default direction, puts the path on one row (or one column with
+`LAYOUT_TOP_DOWN()`) and keeps every other card between the path ends beside the
+path cards it joins. The hint is part of the view's layout: the chain and
+`.locus-map.json` carry it, Save and Open admit it, and an invalid hint is refused
+there like any other layout hint. Nodes, relations and claims do not change. Grid
+and explicit layouts carry no hint; the path only checks them. The declaration is
+also passed separately from the parsed source to build checks, and
+`source.map.json` retains it.
+
+When declared, `check.json` adds four warning rows (never build errors):
+
+| Code | Value and offending IDs |
+| --- | --- |
+| `MAIN_PATH_TURNS` | Number of changes in consecutive step classes; IDs of the turn nodes |
+| `MAIN_PATH_ENTRY_NOT_FIRST` | Number and IDs of cards before the entry along the reading axis |
+| `MAIN_PATH_RESULT_NOT_LAST` | Number and IDs of cards after the result along the reading axis |
+| `MAIN_PATH_GAP` | Number of unlinked adjacent path pairs; IDs of their endpoints (either relation direction counts as linked) |
+
+The reading axis is LR when the absolute entry-to-result horizontal displacement
+is at least the vertical displacement, otherwise TB. Card centers in the final
+scene are used for grid, explicit and auto layout. Endpoint order and axial step
+signs use a tolerance of 8 scene units. Backward LR/TB movement keeps its negative
+sign. Across the axis, a step is zero when the cards' closed 10–90% bands overlap;
+otherwise it keeps the sign of the center displacement. Consecutive pairs of
+signs define turns. This generalizes Draw's horizontal grid-neighbour straight
+candidate rule: it is a diagnostic policy, not a promise about every routed arrow.
+Top-aligned cards of unequal height can therefore stay straight. A V with
+separated bands turns once; a V with overlapping bands has no turn. All limits
+are zero. Without a declaration, none of these four rows is emitted.
+
+A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
+(`warning`): `passed: true` when the path is declared, `passed: false` without it.
+The failing row is also printed to stderr and listed in the build diagnostics.
+It never fails the build, because a view without one flow must still build; the
+Map skill decides whether such a view may be delivered.

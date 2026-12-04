@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "items": {
+    "check": [
+      "protocol.md"
+    ],
+    "accept": [
+      "results.html"
+    ],
+    "receive": [
+      "protocol.md"
+    ]
+  },
+  "sourcePaths": {
+    "protocol.md": "validation/protocol.md",
+    "results.html": "validation/results.html"
+  }
+}
