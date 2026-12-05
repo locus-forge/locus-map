@@ -1,23 +1,28 @@
 @import 'katex/dist/katex.min.css';
 
 /* Deliberately keep the evidence card opaque/light in both native themes. */
-.lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 640px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 500px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); resize: both; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 8px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
+.lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 640px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-width, 100%), var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 500px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-height, 100%), var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); resize: both; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
 .lm-inspector[data-parked] { visibility: hidden; }
 .lm-inspector-return { position: absolute; z-index: 5; top: 8px; right: 8px; max-width: calc(100% - 16px); min-height: 32px; padding: 4px 10px; border: 1px solid var(--lm-border); border-radius: 6px; background: white; color: var(--lm-text); cursor: pointer; }
 /* Keep the focused control mounted until focus returns to the visible header. */
 .lm-inspector-return:not([data-needed]):not(:focus) { display: none; }
 .lm-inspector-return:focus-visible { outline: 3px solid #2865c7; }
-.lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 1; top: -16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin: -16px -18px 0; padding: 10px 18px; background: #fff; font-size: 11px; line-height: 12px; font-weight: bold; letter-spacing: .02em; color: var(--lm-muted); }
+/* Minimalist quiet chrome: borderless circular icon buttons and a soft Path pill. */
+.lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 1; top: -16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title actions close"; align-items: center; gap: 6px; margin: -16px -18px 8px; padding: 8px 10px 6px; background: #fff; font-size: 11px; line-height: 12px; color: var(--lm-muted); }
 .lm-inspector-top:focus-visible { outline: 3px solid #2865c7; outline-offset: -3px; }
 .lm-inspector[data-dragging] .lm-inspector-top { cursor: grabbing; }
-/* Leave space between Back and the controls for the drag handle. */
-.lm-inspector-top { display: grid; grid-template-columns: auto minmax(20px, 1fr) auto auto; grid-template-areas: "back . actions close"; gap: 5px; padding: 5px 10px; }
-.lm-inspector-top button { min-height: 32px; padding: 3px 7px; }
+.lm-inspector-top .lm-inspector-title { grid-area: title; margin: 0; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--lm-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-inspector .lm-inspector-top button { border: 0; background: transparent; color: #5b6570; padding: 0; display: inline-flex; align-items: center; justify-content: center; transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease; }
+.lm-inspector .lm-inspector-top button:hover:not(:disabled) { background: rgb(15 23 42 / 7%); color: #0f172a; }
+.lm-inspector .lm-inspector-top button:disabled { opacity: .3; }
+.lm-inspector .lm-inspector-top button:focus-visible { outline: 2px solid #2865c7; outline-offset: 1px; }
+.lm-inspector-top svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.lm-inspector .lm-inspector-top :is(.lm-back, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
 .lm-inspector-top .lm-back { grid-area: back; }
-.lm-inspector-controls { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.lm-inspector-top .lm-settings-toggle { font-size: 18px; line-height: 1; min-width: 32px; }
+.lm-inspector-controls { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.lm-inspector .lm-inspector-top .lm-settings-toggle[aria-expanded="true"] { background: rgb(15 23 42 / 9%); color: #0f172a; }
 .lm-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lm-inspector .lm-close { grid-area: close; font-size: 24px; line-height: 1; padding: 5px 10px; min-width: 36px; min-height: 36px; }
+.lm-inspector .lm-close { grid-area: close; }
 .lm-inspector-content { font-size: 14px; line-height: 21px; }
 .lm-inspector h2 { margin: 0 0 3px; font-size: 20px; line-height: 26px; font-weight: 600; white-space: pre-line; overflow-wrap: break-word; }
 .lm-inspector h3 { margin: 0 0 6px; font-size: 12px; line-height: 17px; text-transform: none; letter-spacing: 0; }
@@ -86,7 +91,8 @@
 
 .lm-body li + li { margin-top: 7px; }
 .lm-proposal-note { padding: 9px 11px; background: #fff9e8; color: #664d14; border-radius: 6px; font-size: 12px; line-height: 18px; }
-@container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; resize: none; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 0; padding: 8px 12px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
+@container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 6px; padding: 7px 10px 5px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
+@container (max-width: 380px) { .lm-inspector { resize: none; } }
 
 .lm-inspector .lm-proposal-source { padding: 0; border: 0; background: transparent; color: var(--lm-accent); font: inherit; text-decoration: underline; }
 .lm-inspector .lm-details-action { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
@@ -159,15 +165,19 @@
 .lm-reading-report { overflow-x: auto; line-height: 1.5; }
 .lm-reading-report table { border-collapse: collapse; margin-block: .75em; }
 .lm-reading-report th, .lm-reading-report td { padding: .3em .6em; border: 1px solid #c6cbd2; }
-.lm-inspector-top .lm-path-actions { display: flex; align-items: center; gap: 3px; margin: 0; }
+.lm-inspector .lm-inspector-top .lm-path-actions { display: inline-flex; align-items: center; gap: 1px; margin: 0; padding: 2px; border-radius: 7px; background: #f1f5f9; }
+.lm-inspector .lm-inspector-top .lm-path-label { padding: 0 6px; font-size: 10.5px; font-weight: 500; color: #64748b; user-select: none; }
+.lm-inspector .lm-inspector-top .lm-path-actions button { width: auto; min-width: 0; height: 22px; min-height: 22px; padding: 0 8px; border-radius: 5px; color: #334155; font-size: 11.5px; font-weight: 500; }
+.lm-inspector .lm-inspector-top .lm-path-actions button:is(:hover, :focus-visible):not(:disabled) { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgb(15 23 42 / 10%); }
+.lm-inspector .lm-inspector-top .lm-details-action { height: 26px; min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12px; }
 .lm-material-source { font-size: 12px; line-height: 1.5; color: var(--lm-muted); margin: 8px 0; }
 .lm-material-source code, .lm-reading-files summary { overflow-wrap: anywhere; }
 .lm-material-source button { font: inherit; }
 
 .lm-inspector { container-type: inline-size; }
-@container (max-width: 480px) {
-  .lm-inspector-top { grid-template-columns: auto minmax(20px, 1fr) minmax(0, auto) auto; }
-  .lm-inspector-controls { justify-self: start; }
+@container (max-width: 420px) {
+  .lm-inspector-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back title close" "actions actions actions"; row-gap: 4px; }
+  .lm-inspector-controls { justify-self: end; }
 }
 .lm-material-source small { display: block; font-size: inherit; }
 

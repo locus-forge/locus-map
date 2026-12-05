@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const key = 'locus-map.inspector.reading.v1';
 const settings = {
@@ -24,8 +24,10 @@ function readPreferences() {
   return Object.fromEntries(Object.keys(settings).map(name => [name, bounded(name, stored?.[name])]));
 }
 
-export function useInspectorReadingSettings(cardRef) {
+export function useInspectorReadingSettings(cardRef, onResize) {
   const [values, setValues] = useState(readPreferences);
+  const onResizeRef = useRef(onResize);
+  onResizeRef.current = onResize;
   useEffect(() => {
     const data = JSON.stringify(values);
     // Host-only preferences survive the local viewer choosing a new port.
@@ -45,12 +47,22 @@ export function useInspectorReadingSettings(cardRef) {
         size[name] = bounded(name, Number.parseFloat(card.style[name]));
         card.style.removeProperty(name);
       }
-      if (Object.keys(size).length) setValues(previous => ({ ...previous, ...size }));
+      if (Object.keys(size).length) {
+        onResizeRef.current?.(size);
+        setValues(previous => ({ ...previous, ...size }));
+      }
     });
     observer.observe(card, { attributes: true, attributeFilter: ['style'] });
     return () => observer.disconnect();
   }, [cardRef]);
-  return { values, change: (name, value) => setValues(previous => ({ ...previous, [name]: bounded(name, value) })) };
+  return {
+    values,
+    change: (name, value) => {
+      const next = bounded(name, value);
+      if (name === 'width' || name === 'height') onResizeRef.current?.({ [name]: next });
+      setValues(previous => ({ ...previous, [name]: next }));
+    },
+  };
 }
 
 export function InspectorReadingSettings({ values, change }) {

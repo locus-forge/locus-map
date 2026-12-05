@@ -31,6 +31,8 @@
 # Short plans and machine-specific agent instructions stay local.
 .locus/plans/
 AGENTS.local.md
+# New ADRs stay local; already tracked records under docs/adr/ remain versioned.
+docs/adr/
 
 # Dependencies, generated builds and local test output.
 node_modules

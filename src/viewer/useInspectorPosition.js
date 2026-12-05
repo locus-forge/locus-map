@@ -12,17 +12,19 @@ function measure(card) {
 export function useInspectorPosition(cardRef, getPlacement, placementKey, positions, preferredSize) {
   const headerRef = useRef(null), returnRef = useRef(null), dragRef = useRef(null);
   const manuallyMoved = useRef(false), focusAfterReturn = useRef(false);
-  const placementRef = useRef(getPlacement);
+  const placementRef = useRef(getPlacement), preferredSizeRef = useRef(preferredSize);
   placementRef.current = getPlacement;
+  preferredSizeRef.current = preferredSize;
   const [position, setPosition] = useState(null), [dragging, setDragging] = useState(false);
   const [exposure, setExposure] = useState('inside');
   const parked = position?.parkedFor === placementKey;
 
   const placeBeside = useCallback(saved => {
     const stage = cardRef.current.parentElement.getBoundingClientRect();
+    const preferred = preferredSizeRef.current;
     const size = {
-      width: Math.max(0, Math.min(preferredSize.width, stage.width - 24, saved?.maxWidth ?? Infinity)),
-      height: Math.max(0, Math.min(preferredSize.height, stage.height - 24, saved?.maxHeight ?? Infinity)),
+      width: Math.max(0, Math.min(preferred.width, stage.width - 24, saved?.maxWidth ?? Infinity)),
+      height: Math.max(0, Math.min(preferred.height, stage.height - 24, saved?.maxHeight ?? Infinity)),
     };
     manuallyMoved.current = Boolean(saved);
     if (saved) {
@@ -31,7 +33,19 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
       const { anchor, obstacles } = placementRef.current?.() ?? {};
       setPosition({ ...placeInspectorBeside(anchor, size, stage, obstacles), key: placementKey });
     }
-  }, [cardRef, placementKey, preferredSize.width, preferredSize.height]);
+  }, [cardRef, placementKey]);
+
+  const unlockResize = useCallback(() => {
+    const card = cardRef.current;
+    manuallyMoved.current = true;
+    setPosition(previous => {
+      const current = previous ?? (card ? (() => { const { x, y } = measure(card); return { x, y }; })() : null);
+      if (!current) return previous;
+      const unlocked = { x: current.x, y: current.y };
+      positions?.set(placementKey, unlocked);
+      return { ...unlocked, key: placementKey };
+    });
+  }, [cardRef, positions, placementKey]);
 
   useBrowserLayoutEffect(() => {
     if (cardRef.current) placeBeside(positions?.get(placementKey));
@@ -151,5 +165,5 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
     moveTo(next.x, next.y, outside, position);
   }
   return { headerRef, returnRef, position, dragging, parked, showReturn: parked || exposure !== 'inside',
-    startDrag, finishDrag, moveByKeyboard, recover };
+    startDrag, finishDrag, moveByKeyboard, recover, unlockResize };
 }
