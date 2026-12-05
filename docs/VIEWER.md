@@ -175,6 +175,10 @@ notes stay primary:
   text (`var(--lm-muted)` with reduced opacity), and suppress clickable-link
   hover affordances on disabled rows so only actual diagram pages read as
   navigation targets.
+- **In-page `Contents` card anchors:** render optional card-anchor rows
+  (`data-node-anchor`, `{map, view, node}`) in a smaller, tighter muted scale
+  with a subtle dot indicator and `aria-current="location"` when selected so
+  readers distinguish in-page jumps from page/canvas destinations.
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
 

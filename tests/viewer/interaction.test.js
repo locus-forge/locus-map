@@ -376,6 +376,12 @@ test('minimalist Inspector chrome, free resize, muted structural groups, and Edi
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top button\s*\{[^}]*border: 0; background: transparent/s);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);
   assert.match(rail, /data-non-navigable=\{nonNavigable \|\| undefined\}/);
+  assert.match(rail, /data-node-anchor=\{nodeAnchor \|\| undefined\}/);
+  assert.match(rail, /aria-current=\{selected \? \(nodeAnchor \? 'location' : 'page'\) : undefined\}/);
+  assert.match(rail, /'Card on this page'/);
   assert.match(chainCss, /\.lm-tree-destination\[aria-disabled="true"\]\s*\{[^}]*color: var\(--lm-muted\); opacity: \.68; cursor: default/s);
+  assert.match(chainCss, /\.lm-tree-destination:disabled\s*\{[^}]*color: var\(--lm-muted\); opacity: \.68; cursor: default/s);
   assert.match(chainCss, /\.lm-tree-destination\[data-group-entry\]\s*\{[^}]*color: var\(--lm-muted\); opacity: \.72/s);
+  assert.match(chainCss, /\.lm-tree-row\[data-node-anchor\]\s*\{[^}]*color: var\(--lm-muted\)/s);
+  assert.match(chainCss, /\.lm-tree-row\[data-node-anchor\] strong\s*\{[^}]*font-size: 11\.5px; font-weight: 400; line-height: 16px/s);
 });

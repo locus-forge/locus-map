@@ -120,14 +120,13 @@ An explicit `--project` launch uses only its registered documents.
 
 ### Open a named card from the project contents
 
-An explicit project catalog can include a `navigation` array. Groups have a title and ordered children. Selecting the title opens the first available descendant in that order. Put the intended entry first. The separate arrow expands or collapses the group. A leaf names a registered map and view, with an optional node in that view. The sidebar takes a leaf’s name from the saved view or card. Give each destination one place in the contents. Views omitted from the authored list appear in the same contents tree.
+An explicit project catalog can include an optional `navigation` array. By default, omit `navigation` or list only diagram pages (`{ "map", "view" }`, optionally grouped) so the sidebar reflects real canvases without in-page jumps. Groups have a title and ordered children. Selecting the title opens the first available descendant in that order. Put the intended entry first. The separate arrow expands or collapses the group. A leaf names a registered map and view; add an optional `"node"` anchor in that view only when the reader explicitly requests sidebar jumps to cards inside a page. The sidebar takes a leaf’s name from the saved view or card, and renders card anchors visually smaller and muted (`data-node-anchor`, `aria-current="location"` when selected) so they remain distinct from page destinations. Give each destination one place in the contents. Views omitted from the authored list appear in the same contents tree.
 
 ```json
 "navigation": [
   { "title": "Forecast reliability", "children": [
-    { "title": "Signal checks", "children": [
-      { "map": "signals", "view": "comparison", "node": "timing" }
-    ] }
+    { "map": "signals", "view": "comparison" },
+    { "map": "signals", "view": "comparison", "node": "timing" }
   ] }
 ]
 ```
