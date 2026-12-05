@@ -9,12 +9,15 @@
 /.githooks/*
 !/.githooks/pre-push
 
-# GitHub Actions reads the release checks from the repository.
+# GitHub Actions reads the release checks and automation from the repository.
 !/.github/
 /.github/*
+!/.github/dependabot.yml
 !/.github/workflows/
 /.github/workflows/*
 !/.github/workflows/ci.yml
+!/.github/workflows/prepare-release.yml
+!/.github/workflows/publish.yml
 
 # Pi discovers this shipped workflow at its canonical project path.
 !/.locus-pi/
