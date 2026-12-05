@@ -7,7 +7,7 @@
 /* Keep the focused control mounted until focus returns to the visible header. */
 .lm-inspector-return:not([data-needed]):not(:focus) { display: none; }
 .lm-inspector-return:focus-visible { outline: 3px solid #2865c7; }
-/* Minimalist quiet chrome (ADR-008): borderless circular icon buttons and a soft Path pill. */
+/* Minimalist quiet chrome: borderless circular icon buttons and a soft Path pill. */
 .lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 1; top: -16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title actions close"; align-items: center; gap: 6px; margin: -16px -18px 8px; padding: 8px 10px 6px; background: #fff; font-size: 11px; line-height: 12px; color: var(--lm-muted); }
 .lm-inspector-top:focus-visible { outline: 3px solid #2865c7; outline-offset: -3px; }
 .lm-inspector[data-dragging] .lm-inspector-top { cursor: grabbing; }

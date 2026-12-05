@@ -360,7 +360,7 @@ test('rotated miniature drilldowns try both card corners at every viewport edge'
   assert.equal(placeDrilldownButton([{x:-100,y:-100},{x:-80,y:-80}],size,stage),null,'do not invent a target for an offscreen card');
 });
 
-test('ADR-008: minimalist Inspector chrome, free resize, muted non-navigable groups, and Edit-only area warnings', () => {
+test('minimalist Inspector chrome, free resize, muted structural groups, and Edit-only area warnings', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
   const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
   const positionHook = readFileSync(new URL('../../src/viewer/useInspectorPosition.js', import.meta.url), 'utf8');

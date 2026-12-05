@@ -159,6 +159,25 @@ gap size; `Home` or **Return Inspector** restores the default placement. Its
 sticky header shows the selected item title alongside borderless circular
 Back/Settings/Close controls and a soft **Path** pill while content scrolls.
 
+### Minimalist viewer chrome
+
+Viewer controls follow quiet, borderless chrome so diagram content and reading
+notes stay primary:
+
+- **Inspector header:** show the selected node, relation or task title on a
+  single truncated line beside compact, circular, borderless icon controls
+  (**Back**, **Reading settings**, **Close**) with a subtle hover tint and clear
+  `:focus-visible` outline. Group **Path** (**From** / **To**) inside one soft
+  borderless pill (`#f1f5f9`) whose buttons lift onto a white pill on hover or
+  focus.
+- **Structural `Contents` groups:** preserve heading weight on structural folder
+  or subgroup headers (`data-group-entry`, `aria-disabled="true"`), mute their
+  text (`var(--lm-muted)` with reduced opacity), and suppress clickable-link
+  hover affordances on disabled rows so only actual diagram pages read as
+  navigation targets.
+- **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
+  mode rather than overlaying them in **View**.
+
 ### Inspector reading order
 
 Selecting an element opens the available primary document for reading. The
