@@ -44,7 +44,9 @@ Use [element fields and reading files](references/reading-files.md) to add a sho
   On direct entry it looks for a matching incoming link, preferring the section entry as source for the same target. It can fall back to the section entry.
   For this behavior in an explicit project, keep parent and child in one contents section, as in the example. A section entry on a fresh visit has no parent to return to.
   The viewer uses incoming links for this lookup. An outgoing reverse link on every content card is unnecessary.
-- **Project contents.** The optional catalog `navigation` groups map/view/card addresses in the sidebar. Expanding a group shows its children in the sidebar.
+- **Project contents.** By default, omit `navigation` or list only diagram pages (`{map, view}`, optionally grouped) so the sidebar reflects real canvases.
+  Add in-page card anchors (`{map, view, node}`) to `navigation` only when the reader explicitly asks for sidebar jumps to cards inside a page;
+  the viewer renders card anchors smaller and muted so they stay distinct from page destinations. Expanding a group shows its children in the sidebar.
   Use `locus-map view --project FILE` for the explicit catalog. See `docs/LOCAL-DOCUMENT.md` and `docs/VIEWER-LAUNCH.md` for discovery and launch modes.
 
 ## Fold a branch on the canvas

@@ -462,6 +462,7 @@ async function runViewer() {
   const cardCatalog = { ...catalog, links: [...catalog.links, { from: { map: 'details', view: home, trigger: 'api' },
     to: { map: 'overview', view: home, node: 'api' }, targetNodeLabel: 'Old target label' }], navigation: [{ title: 'Checks', children: [
     leaf('overview', 'actor'), leaf('overview', 'api'), leaf('details', 'missing'),
+    { ...leaf('details', 'absent'), available: false },
   ] }] };
   const cardClient = { ...client, readCatalog: async () => cardCatalog };
   readHook = () => {};
@@ -474,6 +475,38 @@ async function runViewer() {
   cardRoot.render(<ProjectViewChainViewer projectClient={cardClient} onReady={next => { api = next; }} />);
   await until(() => locatedNode() === 'actor', 'cold node address did not locate its card');
   assert(active().querySelector('[aria-label="Document title"]').innerText === model.title, 'cold route replaced the document title');
+  const actorRow = cardRow('actor').closest('.lm-tree-row');
+  const pageRow = row('details', home).closest('.lm-tree-row');
+  const checksToggle = active().querySelector('[aria-label="Collapse Checks"]');
+  const checksRow = checksToggle.closest('.lm-tree-row');
+  assert(actorRow.hasAttribute('data-node-anchor') && !pageRow.hasAttribute('data-node-anchor')
+    && !checksRow.hasAttribute('data-node-anchor'),
+    'card anchor rows must be marked separately from page and group rows');
+  assert(cardRow('actor').getAttribute('aria-current') === 'location'
+    && cardRow('actor').getAttribute('aria-description')?.includes('Card on this page'),
+    'selected in-page card anchor must announce location semantics');
+  assert(cardRow('api').getAttribute('aria-current') === null
+    && cardRow('api').getAttribute('aria-description')?.includes('Card on this page'),
+    'unselected in-page card anchor must retain on-page hint without aria-current');
+  assert(!cardRow('missing').getAttribute('aria-description')?.includes('Card on this page')
+    && cardRow('missing').getAttribute('aria-description')?.includes('Open: '),
+    'cross-document card anchor must announce its target document instead of on-page');
+  const absentRow = cardRow('absent').closest('.lm-tree-row');
+  assert(cardRow('absent').disabled && absentRow.hasAttribute('data-node-anchor')
+    && absentRow.hasAttribute('data-non-navigable')
+    && getComputedStyle(cardRow('absent')).cursor === 'default'
+    && parseFloat(getComputedStyle(cardRow('absent')).opacity) < 1,
+    'unavailable card anchor must render disabled and non-navigable');
+  assert(parseFloat(getComputedStyle(cardRow('actor').querySelector('strong')).fontSize)
+    < parseFloat(getComputedStyle(row('details', home).querySelector('strong')).fontSize),
+    'card anchor rows must render smaller than page destinations');
+  const actorTitle = cardRow('actor').textContent.trim();
+  checksToggle.click();
+  await until(() => checksRow.hasAttribute('data-active-branch')
+    && active().querySelector('[aria-label="Expand Checks"]')?.getAttribute('aria-description')?.includes('Contains current card: ' + actorTitle),
+    'collapsed group containing active card anchor must announce current card');
+  active().querySelector('[aria-label="Expand Checks"]').click();
+  await until(() => Boolean(cardRow('api')), 're-expanding Checks did not restore card anchors');
   const coldZoom = camera()[2];
   button('Fit', active()).click();
   await delay(50);

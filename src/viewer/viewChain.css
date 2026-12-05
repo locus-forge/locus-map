@@ -113,7 +113,9 @@
 .lm-tree-row:not([data-non-navigable]):hover { background: #f2f4f6; }
 .lm-tree-row[data-non-navigable] .lm-library-group-toggle:hover { background: #f2f4f6; }
 .lm-project-navigation nav .lm-tree-row button { display: block; min-width: 0; width: 100%; border-radius: 4px; padding: 4px 0; color: inherit; background: transparent; }
+.lm-project-navigation nav .lm-tree-row[data-node-anchor] button { padding: 2px 0; }
 .lm-project-navigation nav .lm-tree-row .lm-tree-destination[aria-disabled="true"] { color: var(--lm-muted); opacity: .68; cursor: default; }
+.lm-project-navigation nav .lm-tree-row .lm-tree-destination:disabled { color: var(--lm-muted); opacity: .68; cursor: default; }
 .lm-project-navigation nav .lm-tree-row:not([data-selected]):not([data-active-branch]) .lm-tree-destination[data-group-entry] { color: var(--lm-muted); opacity: .72; }
 .lm-tree-row button:focus-visible { outline: 2px solid #2868a5; outline-offset: -2px; }
 .lm-project-navigation .lm-tree-row .lm-library-group-toggle { display: grid; grid-template-columns: var(--arrow); justify-items: center; align-items: start; min-height: 27px; }
@@ -125,9 +127,15 @@
 .lm-tree-row strong { font-size: 13px; font-weight: 400; line-height: 20px; }
 .lm-tree-row[data-group] strong { font-weight: 550; }
 .lm-tree-row[data-root] strong { font-size: 14px; font-weight: 700; }
+.lm-tree-row[data-node-anchor] { color: var(--lm-muted); }
+.lm-tree-row[data-node-anchor] strong { font-size: 11.5px; font-weight: 400; line-height: 16px; }
+.lm-tree-row[data-node-anchor]::before { content: ""; grid-column: 1; justify-self: center; align-self: center; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .45; }
+.lm-tree-row[data-node-anchor][data-non-navigable]::before { opacity: .25; }
 .lm-tree-row small { margin: 0; line-height: 16px; }
 .lm-tree-row[data-selected] { color: #17436b; background: #ddecfb; box-shadow: inset 3px 0 #3578b6; }
 .lm-tree-row[data-selected] strong { font-weight: 650; }
+.lm-tree-row[data-node-anchor][data-selected] strong { font-weight: 600; }
+.lm-tree-row[data-node-anchor][data-selected]::before { opacity: .85; }
 .lm-tree-row[data-active-branch] { color: #235b8d; background: #eef5fc; box-shadow: inset 2px 0 #729dc3; }
 .lm-tree-row .lm-project-unavailable { grid-column: 2; }
 .lm-reveal-current { cursor: pointer; border: 0; background: transparent; color: #245a84; font: inherit; font-size: 11px; }
