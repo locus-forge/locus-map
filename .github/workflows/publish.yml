@@ -5,10 +5,34 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag on main to verify and publish (e.g. v0.2.0)'
+      channel:
+        description: 'Release channel: dev-preview (@next from dev, no git edits) or release-tag (tag vX.Y.Z on main)'
         required: true
+        type: choice
+        default: dev-preview
+        options:
+          - dev-preview
+          - release-tag
+      source_ref:
+        description: 'For dev-preview: branch or commit on origin/dev to publish'
+        required: false
         type: string
+        default: dev
+      base_version:
+        description: 'For dev-preview: optional base X.Y.Z (defaults to next patch above main/source)'
+        required: false
+        type: string
+        default: ''
+      draw_version:
+        description: 'For dev-preview: optional published @locus-forge/locus-draw version (e.g. 0.4.1-dev.20261205.489f3c9)'
+        required: false
+        type: string
+        default: ''
+      tag:
+        description: 'For release-tag: release tag on main to verify and publish (e.g. v0.2.1)'
+        required: false
+        type: string
+        default: ''
       dry_run:
         description: 'Verify everything without publishing to npm'
         required: false
@@ -19,7 +43,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
+  group: publish-${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag || inputs.channel || 'dev-preview' }}
   cancel-in-progress: false
 
 jobs:
@@ -28,6 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      channel: ${{ steps.meta.outputs.channel }}
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       dist_tag: ${{ steps.meta.outputs.dist_tag }}
@@ -43,57 +68,160 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Validate release tag, main ancestry, version, and Draw pin
+      - name: Validate release target, ancestry, version, and Draw pin
         id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_FULL: ${{ github.ref }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+          INPUT_BASE_VERSION: ${{ inputs.base_version }}
+          INPUT_DRAW_VERSION: ${{ inputs.draw_version }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "release" ]]; then
-            TAG="$RELEASE_TAG"
+            CHANNEL="release-tag"
             DRY_RUN="false"
           else
-            TAG="$INPUT_TAG"
+            CHANNEL="${INPUT_CHANNEL:-dev-preview}"
             DRY_RUN="$INPUT_DRY_RUN"
           fi
 
-          if [[ ! "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$ ]]; then
-            echo "::error::Release tag must match vX.Y.Z or vX.Y.Z-prerelease without leading zeros, got: ${TAG}"
-            exit 1
-          fi
-          VERSION="${BASH_REMATCH[1]}"
-          DIST_TAG="latest"
-          if [[ "$VERSION" == *-* ]]; then
+          if [[ "$CHANNEL" == "release-tag" ]]; then
+            if [[ "$EVENT_NAME" == "release" ]]; then
+              TAG="$RELEASE_TAG"
+            else
+              TAG=$(printf '%s' "$INPUT_TAG" | xargs)
+            fi
+
+            if [[ ! "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$ ]]; then
+              echo "::error::Release tag must match vX.Y.Z or vX.Y.Z-prerelease without leading zeros, got: ${TAG}"
+              exit 1
+            fi
+            VERSION="${BASH_REMATCH[1]}"
+            DIST_TAG="latest"
+            if [[ "$VERSION" == *-* ]]; then
+              DIST_TAG="next"
+            elif [[ "$EVENT_NAME" == "release" && "$RELEASE_PRERELEASE" == "true" ]]; then
+              echo "::error::GitHub Release is marked prerelease, but tag ${TAG} has no prerelease suffix. Refusing to promote as latest."
+              exit 1
+            fi
+
+            if [[ "$DIST_TAG" == "latest" && "$GITHUB_REF_FULL" != "refs/heads/main" && "$GITHUB_REF_FULL" != "refs/tags/${TAG}" ]]; then
+              echo "::error::Publishing to @latest is only allowed from main or the release tag, got ref ${GITHUB_REF_FULL}."
+              exit 1
+            fi
+
+            git fetch origin +refs/heads/main:refs/remotes/origin/main --tags
+            COMMIT_SHA=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
+            git checkout --detach "$COMMIT_SHA"
+
+            if ! git merge-base --is-ancestor "$COMMIT_SHA" origin/main; then
+              echo "::error::Tag ${TAG} (${COMMIT_SHA}) is not on origin/main. Refusing to publish."
+              exit 1
+            fi
+
+            PKG_NAME=$(node -p 'require("./package.json").name')
+            PKG_VERSION=$(node -p 'require("./package.json").version')
+            DRAW_VERSION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
+            if [[ "$PKG_NAME" != "@locus-forge/locus-map" ]]; then
+              echo "::error::Unexpected package name: ${PKG_NAME}"
+              exit 1
+            fi
+            if [[ "$PKG_VERSION" != "$VERSION" ]]; then
+              echo "::error::package.json version (${PKG_VERSION}) does not match tag ${TAG}."
+              exit 1
+            fi
+          elif [[ "$CHANNEL" == "dev-preview" ]]; then
+            TAG=""
             DIST_TAG="next"
-          elif [[ "$EVENT_NAME" == "release" && "$RELEASE_PRERELEASE" == "true" ]]; then
-            echo "::error::GitHub Release is marked prerelease, but tag ${TAG} has no prerelease suffix. Refusing to promote as latest."
+            SOURCE_REF=$(printf '%s' "${INPUT_SOURCE_REF:-dev}" | xargs)
+            if [[ -z "$SOURCE_REF" ]]; then
+              SOURCE_REF="dev"
+            fi
+            if [[ "$SOURCE_REF" == -* ]]; then
+              echo "::error::Invalid source_ref: ${SOURCE_REF}"
+              exit 1
+            fi
+            DRAW_OVERRIDE=$(printf '%s' "${INPUT_DRAW_VERSION:-}" | xargs)
+
+            git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/dev:refs/remotes/origin/dev --tags
+            COMMIT_SHA=$(git rev-parse --verify "origin/${SOURCE_REF}^{commit}" 2>/dev/null || git rev-parse --verify "${SOURCE_REF}^{commit}")
+            if ! git merge-base --is-ancestor "$COMMIT_SHA" origin/dev; then
+              echo "::error::Preview source ${SOURCE_REF} (${COMMIT_SHA}) is not on origin/dev. Refusing to publish."
+              exit 1
+            fi
+
+            git checkout --detach "$COMMIT_SHA"
+
+            PKG_NAME=$(node -p 'require("./package.json").name')
+            if [[ "$PKG_NAME" != "@locus-forge/locus-map" ]]; then
+              echo "::error::Unexpected package name: ${PKG_NAME}"
+              exit 1
+            fi
+
+            BASE_VERSION=$(node - <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const explicit = (process.env.INPUT_BASE_VERSION || '').trim();
+          const semverRe = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+          const parse = (v) => {
+            const m = semverRe.exec(v);
+            if (!m) throw new Error(`Expected stable X.Y.Z semver without leading zeros, got: ${v}`);
+            return m.slice(1).map(Number);
+          };
+          const compare = (a, b) => {
+            for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] - b[i];
+            return 0;
+          };
+
+          const mainPkg = JSON.parse(execFileSync('git', ['show', 'origin/main:package.json'], { encoding: 'utf8' }));
+          const srcPkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const mainVer = parse(mainPkg.version);
+          const srcVer = parse(srcPkg.version);
+          const base = compare(mainVer, srcVer) >= 0 ? mainVer : srcVer;
+
+          if (explicit) {
+            const parsed = parse(explicit);
+            if (compare(parsed, mainVer) <= 0) {
+              throw new Error(`base_version ${explicit} must be greater than origin/main (${mainVer.join('.')}).`);
+            }
+            process.stdout.write(explicit);
+          } else {
+            process.stdout.write(`${base[0]}.${base[1]}.${base[2] + 1}`);
+          }
+          NODE
+            )
+
+            UTC_DATE=$(date -u +%Y%m%d)
+            SHORT_SHA=$(git rev-parse --short=7 "$COMMIT_SHA")
+            VERSION="${BASE_VERSION}-dev.${UTC_DATE}.${SHORT_SHA}"
+
+            if [[ -n "$DRAW_OVERRIDE" ]]; then
+              if [[ ! "$DRAW_OVERRIDE" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+                echo "::error::draw_version must be an exact published npm semver without leading zeros, got: ${DRAW_OVERRIDE}"
+                exit 1
+              fi
+              if ! npm view "@locus-forge/locus-draw@${DRAW_OVERRIDE}" version >/dev/null 2>&1; then
+                echo "::error::Requested @locus-forge/locus-draw@${DRAW_OVERRIDE} is not published on npm."
+                exit 1
+              fi
+              npm install --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund "@locus-forge/locus-draw@${DRAW_OVERRIDE}"
+            fi
+
+            DRAW_VERSION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
+            npm version "$VERSION" --no-git-tag-version --allow-same-version
+            git add package.json package-lock.json
+          else
+            echo "::error::Unsupported publish channel: ${CHANNEL}"
             exit 1
           fi
 
-          git fetch origin +refs/heads/main:refs/remotes/origin/main --tags
-          COMMIT_SHA=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
-          git checkout --detach "$COMMIT_SHA"
-
-          if ! git merge-base --is-ancestor "$COMMIT_SHA" origin/main; then
-            echo "::error::Tag ${TAG} (${COMMIT_SHA}) is not on origin/main. Refusing to publish."
-            exit 1
-          fi
-
-          PKG_NAME=$(node -p 'require("./package.json").name')
-          PKG_VERSION=$(node -p 'require("./package.json").version')
-          DRAW_VERSION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
-          if [[ "$PKG_NAME" != "@locus-forge/locus-map" ]]; then
-            echo "::error::Unexpected package name: ${PKG_NAME}"
-            exit 1
-          fi
-          if [[ "$PKG_VERSION" != "$VERSION" ]]; then
-            echo "::error::package.json version (${PKG_VERSION}) does not match tag ${TAG}."
-            exit 1
-          fi
           if [[ ! "$DRAW_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "::error::@locus-forge/locus-draw must be pinned to an exact published npm version, found: ${DRAW_VERSION}"
             exit 1
@@ -112,6 +240,7 @@ jobs:
             fi
           fi
 
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "draw_version=${DRAW_VERSION}" >> "$GITHUB_OUTPUT"
@@ -266,7 +395,7 @@ jobs:
   backmerge:
     name: Open back-merge PR from main to dev
     needs: [verify, publish]
-    if: needs.verify.outputs.dry_run != 'true'
+    if: needs.verify.outputs.dry_run != 'true' && needs.verify.outputs.channel == 'release-tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
