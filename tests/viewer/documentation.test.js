@@ -396,3 +396,72 @@ test('the reading grammar preserves saved image catalogs and supplies plain alt 
   file.text = '---\n[ref]: chart.png\n---\n\n![From reference][ref]\n\n| Column |\n| --- |\n| One | ![Extra cell](other.png) |';
   for (const alt of ['From reference', 'Extra cell']) assert(show().includes(`alt="${alt}"`));
 });
+
+test('Inspector renders LaTeX in notes and attached Markdown while keeping code and invalid math readable', () => {
+  const model = fixture(), node = model.nodes[0], edge = model.edges[0];
+  node.bodyFormat = edge.bodyFormat = 'commonmark-v1';
+  node.body = String.raw`Area $A = \pi r^2$. **Read more**. \(x_i\).`;
+  edge.body = String.raw`Slope $\frac{dy}{dx}$.`;
+  const file = { kind: 'markdown', name: 'math.md', images: {}, text: [
+    '## Equations',
+    '| Expression |',
+    '| --- |',
+    '| $x^2$ |',
+    '',
+    '$$',
+    String.raw`\frac{1}{2}`,
+    '$$',
+    '',
+    String.raw`\[\sum_{i=1}^n i\]`,
+    '',
+    'Price: $5 or $20.',
+    '',
+    'Source: `$x^2$`. Escaped: \\$x^2$.',
+    '',
+    '```text',
+    '$$ a $$',
+    '```',
+    '',
+    String.raw`Invalid $\frac{1}$.`,
+  ].join('\n') };
+  model.reading = { files: { file }, items: { [node.id]: ['file'] } };
+
+  const html = render(model, 'node', node.id).split('class="lm-markdown-source"')[0];
+  assert.equal((html.match(/<math\b/gu) ?? []).length, 5);
+  assert.equal((html.match(/class="katex-display"/gu) ?? []).length, 2);
+  assert.match(html, /<strong>Read more<\/strong>/);
+  assert.match(html, /Price: \$5 or \$20\./);
+  assert.match(html, /<code>\$x\^2\$<\/code>\. Escaped: \$x\^2\$/);
+  assert.match(html, /<code>\$\$ a \$\$\n<\/code>/);
+  assert(html.includes(String.raw`<code>\frac{1}</code>`));
+  assert.match(render(model, 'edge', edge.id), /<math\b/);
+  file.text = String.raw`$\includegraphics{https://example.test/chart.png}$`;
+  assert(!render(model, 'node', node.id).includes('<img'));
+});
+
+test('math recognition preserves a saved Markdown image catalog and its labels', () => {
+  const model = fixture(), node = model.nodes[0], asset = Object.keys(model.assets)[0];
+  const file = { kind: 'markdown', name: 'chart.md', images: { 'chart.png': asset }, text: '$![Saved chart](chart.png)$' };
+  model.reading = { files: { file }, items: { [node.id]: ['file'] } };
+  const show = () => render(model, 'node', node.id, { assetUrls: new Map([[asset, 'blob:chart']]) });
+  assert.match(show(), /<img src="blob:chart" alt="Saved chart"/);
+  file.text = 'Formula $x^2$. ![Chart for $x^2$](chart.png)';
+  const html = show();
+  assert.match(html, /<math\b/);
+  assert.match(html, /<img src="blob:chart" alt="Chart for \$x\^2\$"/);
+});
+
+test('ambiguous math delimiters preserve Markdown code, links and literal HTML', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.bodyFormat = 'commonmark-v1';
+  const documents = [
+    ['The prefix $5 leads to `echo x$` in shell.', /<code>echo x\$<\/code>/],
+    ['$$\n\nExample:\n\n```text\npay $$\n```\n\nAfter.', /<code>pay \$\$\n<\/code><\/pre><p>After\.<\/p>/],
+    ['Price $5 on [this page](https://example.test/fees$).', /href="https:\/\/example\.test\/fees\$"/],
+    ['Literal $5 then <b>estimated$</b>.', /&lt;b&gt;<\/span>estimated\$<span>&lt;\/b&gt;/],
+  ];
+  for (const [text, expected] of documents) {
+    node.body = text;
+    assert.match(render(model, 'node', node.id), expected);
+  }
+});

@@ -406,3 +406,206 @@ test('an image matching the placeholder retains its native size through a resize
   const image = JSON.parse(await fs.readFile(path, 'utf8')).elements.find(el => el.type === 'image');
   assert.deepEqual([image.width, image.height], [100, 100]);
 });
+
+test('named libraries keep the top row and anchor the contents toggle across workspace states and widths', browserOptions, async t => {
+  const { root, home, launch, page, button, canvas, draw, status } = await sketchBrowser(t);
+  const primary = join(root, 'forecast'), second = join(root, 'locus-repo'), emptyLocal = join(root, 'empty-local');
+  const primaryLib = join(primary, '.locus-map'), secondLib = join(second, '.locus-map');
+  await fs.mkdir(join(home, '.locusmap'), { recursive: true });
+  await fs.mkdir(join(primaryLib, 'Release Candidate 3'), { recursive: true });
+  await fs.mkdir(join(primary, '.tasks'), { recursive: true });
+  await fs.mkdir(join(secondLib, 'overview'), { recursive: true });
+  await fs.mkdir(join(emptyLocal, '.locus-map'), { recursive: true });
+  const research = await fs.mkdtemp(join(root, 'research-'));
+  const engineering = await fs.mkdtemp(join(root, 'engineering-'));
+  const savedMap = await documentText();
+  await fs.writeFile(join(primaryLib, 'Release Candidate 3', 'tree.locus-map.json'), savedMap);
+  await fs.writeFile(join(secondLib, 'overview', 'map.locus-map.json'), savedMap);
+  await fs.writeFile(join(home, '.locusmap', 'projects.toml'), `[[projects]]
+name = "Forecast Service"
+folder = ${JSON.stringify(primaryLib)}
+source_root = ${JSON.stringify(primary)}
+taskSources = [{ name = "Work", path = ".tasks" }]
+
+[[projects]]
+name = "Research Archive"
+folder = ${JSON.stringify(research)}
+
+[[projects]]
+name = "Data Engineering"
+folder = ${JSON.stringify(engineering)}
+
+[[projects]]
+name = "Locus Map"
+folder = ${JSON.stringify(secondLib)}
+source_root = ${JSON.stringify(second)}
+
+[[projects]]
+name = "Personal"
+folder = "maps"
+`);
+
+  const measure = () => page.evaluate(() => {
+    const active = document.querySelector('.lm-project-active:has(> article)') ?? document.querySelector('article.lm-view-chain');
+    const box = selector => {
+      const el = active?.querySelector(selector);
+      if (!el) return null;
+      const { x, y, width, height, bottom } = el.getBoundingClientRect();
+      return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), bottom: Math.round(bottom) };
+    };
+    const header = active?.querySelector('header.lm-chain-header');
+    const loc = active?.querySelector('.lm-document-location');
+    const firstLocChild = loc?.firstElementChild;
+    const toggle = active?.querySelector('.lm-rail-toggle');
+    return {
+      brandCount: active?.querySelectorAll('.lm-chain-brand').length ?? 0,
+      tabs: [...(active?.querySelectorAll('.lm-project-strip button') ?? [])].map(item => ({
+        name: item.textContent.trim(), current: item.getAttribute('aria-current'),
+      })),
+      strip: box('header.lm-chain-header .lm-project-strip'),
+      activeTab: box('header.lm-chain-header .lm-project-strip [aria-current]'),
+      headerOverflow: header ? header.scrollWidth - header.clientWidth : 0,
+      header: box('.lm-chain-header'),
+      location: box('.lm-document-location'),
+      firstLocLeft: firstLocChild ? Math.round(firstLocChild.getBoundingClientRect().x) : null,
+      projectLocation: box('.lm-project-location'),
+      projectLabel: box('[data-editor-action="project"] .lm-location-name'),
+      documentLabel: box('[data-editor-action="document"] .lm-location-name'),
+      toggle: box('.lm-rail-toggle'),
+      expanded: toggle?.getAttribute('aria-expanded') ?? null,
+      railHeading: box('.lm-rail-heading'),
+      focusedToggle: document.activeElement === toggle,
+    };
+  });
+
+  async function assertAnchoredToggle(contextLabel, { namedLibrary = true, savedPath = true } = {}) {
+    const toggle = page.locator('.lm-project-active .lm-rail-toggle').first();
+    await toggle.focus();
+    const before = await measure();
+    assert.equal(before.brandCount, 0, `${contextLabel}: unexpected standalone brand label`);
+    assert(before.toggle && before.location, `${contextLabel}: missing toggle or location row`);
+    assert(before.toggle.y >= before.location.y && before.toggle.bottom <= before.location.bottom,
+      `${contextLabel}: toggle must stay inside the location row`);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(prev => {
+      const active = document.querySelector('.lm-project-active:has(> article)') ?? document.querySelector('article.lm-view-chain');
+      return active?.querySelector('.lm-rail-toggle')?.getAttribute('aria-expanded') !== prev;
+    }, before.expanded, wait);
+    const after = await measure();
+    for (const state of [before, after]) {
+      assert(Math.abs(state.header.bottom - state.location.y) <= 1, `${contextLabel}: location must be directly below the header`);
+      assert.equal(state.headerOverflow, 0, `${contextLabel}: header controls overflow`);
+      if (namedLibrary) {
+        const { activeTab, strip, projectLabel } = state;
+        assert(activeTab?.width > 0 && strip && activeTab.x >= strip.x - 1
+          && activeTab.x + activeTab.width <= strip.x + strip.width + 1,
+        `${contextLabel}: the current library tab is clipped in the header`);
+        assert(projectLabel?.width >= 16, `${contextLabel}: project label is hidden`);
+      }
+      if (savedPath) assert(state.documentLabel?.width >= 16, `${contextLabel}: saved map path is hidden`);
+    }
+    assert.equal(after.focusedToggle, true, `${contextLabel}: keyboard toggle lost focus`);
+    assert.deepEqual([after.toggle.x, after.toggle.y], [before.toggle.x, before.toggle.y],
+      `${contextLabel}: toggle moved across collapse/expand`);
+    assert.equal(after.firstLocLeft, before.firstLocLeft, `${contextLabel}: location left edge shifted`);
+    if (before.projectLocation && after.projectLocation) {
+      assert.deepEqual([after.projectLocation.x, after.projectLocation.y], [before.projectLocation.x, before.projectLocation.y],
+        `${contextLabel}: project location moved across collapse/expand`);
+    }
+    const expanded = after.expanded === 'true' ? after : before;
+    assert(expanded.railHeading && expanded.railHeading.y >= expanded.location.bottom - 1,
+      `${contextLabel}: Contents heading overlapped location row`);
+    return { before, after };
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto((await launch()).href);
+  await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
+  await button('Forecast Service').waitFor(wait);
+  const { before: savedBefore } = await assertAnchoredToggle('saved-map@1280');
+  assert.deepEqual(savedBefore.tabs, [
+    { name: 'Forecast Service', current: 'page' },
+    { name: 'Research Archive', current: null },
+    { name: 'Data Engineering', current: null },
+    { name: 'Locus Map', current: null },
+    { name: 'Personal', current: null },
+  ]);
+  // Re-expand and confirm Tab moves directly from toggle into the Contents rail.
+  await page.keyboard.press('Space');
+  await page.locator('.lm-project-active aside.lm-project-navigation').waitFor(wait);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.lm-project-navigation'))), true);
+
+  // Switch to the genuine configured library named "Locus Map".
+  await button('Locus Map').click(wait);
+  await page.locator('.lm-project-active article[data-map-id="overview/map.locus-map.json"] canvas.interactive').waitFor(wait);
+  const { before: locusMapState } = await assertAnchoredToggle('locus-map@1280');
+  assert.deepEqual(locusMapState.tabs.find(tab => tab.current === 'page'), { name: 'Locus Map', current: 'page' });
+  assert.equal(await page.locator('.lm-project-active [data-editor-action="project"]').count(), 1);
+  assert.equal(await page.locator('.lm-project-active [data-editor-action="document"]').count(), 1);
+
+  // The active tab is beyond the initial visible portion of the strip.
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.locator('.lm-project-active .lm-project-strip [aria-current]').evaluate(tab =>
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await assertAnchoredToggle('locus-map@900');
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Switch to empty library ("Personal" opens active drawing).
+  await button('Personal').click(wait);
+  await canvas().waitFor(wait);
+  const { after: sketchBeforeDraw } = await assertAnchoredToggle('sketch@1280', { savedPath: false });
+  await draw('rectangle', 290, 270, 420, 360);
+  await status('Unsaved changes');
+  const sketchAfterDraw = await measure();
+  assert.deepEqual([sketchAfterDraw.toggle.x, sketchAfterDraw.toggle.y], [sketchBeforeDraw.toggle.x, sketchBeforeDraw.toggle.y],
+    'sketch@1280: save status shifted the contents toggle');
+  assert.deepEqual([sketchAfterDraw.projectLocation.x, sketchAfterDraw.projectLocation.y],
+    [sketchBeforeDraw.projectLocation.x, sketchBeforeDraw.projectLocation.y], 'sketch@1280: save status shifted location row');
+
+  // Switch back to Forecast Service (discarding draft) and open Tasks.
+  await button('Forecast Service').click(wait);
+  await button('Discard and open').click(wait);
+  await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
+  await button('Tasks').click(wait);
+  await page.locator('.lm-task-source').waitFor(wait);
+  assert.equal(await page.locator('.lm-chain-brand').count(), 0);
+  assert.deepEqual(await page.locator('article:has(.lm-task-source) .lm-project-strip button').allTextContents(),
+    ['Forecast Service', 'Research Archive', 'Data Engineering', 'Locus Map', 'Personal']);
+  await button('Maps').click(wait);
+  await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
+
+  for (const width of [900, 480, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width <= 540) await page.locator('.lm-project-active .lm-document-controls').waitFor(wait);
+    await assertAnchoredToggle(`saved-map@${width}`);
+  }
+
+  const beforeError = await measure();
+  await page.locator('.lm-chain-file-input').setInputFiles({
+    name: 'broken.locus-map.json', mimeType: 'application/json', buffer: Buffer.from('{'),
+  });
+  await page.getByText('Chain file action failed.').waitFor(wait);
+  const { before: withError } = await assertAnchoredToggle('invalid-file@320');
+  assert.deepEqual(withError.toggle, beforeError.toggle, 'file alert moved the toggle');
+  await button('Dismiss').click(wait);
+
+  await page.setViewportSize({ width: 480, height: 800 });
+  await button('Locus Map').click(wait);
+  await page.locator('.lm-project-active article[data-map-id="overview/map.locus-map.json"] canvas.interactive').waitFor(wait);
+  await assertAnchoredToggle('locus-map@480');
+  await button('Personal').click(wait);
+  await canvas().waitFor(wait);
+  await assertAnchoredToggle('sketch@480', { savedPath: false });
+
+  // Empty --local library (!active without sketches).
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const emptyViewer = await launchWorkspace({ cwd: emptyLocal, home, args: ['--local', '--port', '0'] });
+  try {
+    await page.goto(emptyViewer.url.href);
+    await page.getByText('No saved maps found in this library.').waitFor(wait);
+    await assertAnchoredToggle('empty-local@1280', { namedLibrary: false, savedPath: false });
+  } finally {
+    await emptyViewer.close();
+  }
+});

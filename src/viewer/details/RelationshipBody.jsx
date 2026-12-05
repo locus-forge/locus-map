@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { parseRelationshipBody } from '../../contract/relationshipBody.js';
-import { CommonMarkBody } from './CommonMarkBody.jsx';
+import { NoteMarkdownBody } from './ReadingMarkdown.jsx';
 
 function CodeBlock({ block }) {
   const [message, setMessage] = useState('');
@@ -38,7 +38,7 @@ export function BodyBlocks({ blocks }) {
 
 export function RelationshipBody({ body, bodyFormat }) {
   if (body === undefined) return null;
-  if (bodyFormat === 'commonmark-v1') return <section className="lm-relationship-body" data-card-section="explanation" aria-label="Relationship explanation"><CommonMarkBody body={body} /></section>;
+  if (bodyFormat === 'commonmark-v1') return <section className="lm-relationship-body" data-card-section="explanation" aria-label="Relationship explanation"><NoteMarkdownBody body={body} /></section>;
   const { blocks, error } = parseRelationshipBody(body);
   if (error) return <p role="alert">Relationship explanation is unavailable.</p>;
   return <section className="lm-relationship-body" data-card-section="explanation" aria-label="Relationship explanation"><BodyBlocks blocks={blocks} /></section>;

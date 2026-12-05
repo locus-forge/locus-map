@@ -5,11 +5,13 @@
 .lm-rail-toggle { flex: none; align-self: flex-start; display: grid; place-items: center; width: 26px; height: 28px; padding: 0; border: 0; border-radius: 4px; color: var(--lm-accent); background: var(--lm-surface); cursor: pointer; }
 .lm-rail-toggle:hover { background: var(--lm-accent-soft); }
 .lm-rail-toggle[aria-expanded="true"] { position: absolute; z-index: 2; top: 4px; left: 4px; }
-.lm-chain-current:has(> .lm-rail-toggle) .lm-rail-heading { padding-left: 36px; align-items: center; min-height: 36px; }
+.lm-chain-current:not(.lm-current-with-location):has(> .lm-rail-toggle) .lm-rail-heading { padding-left: 36px; align-items: center; min-height: 36px; }
 .lm-rail-toggle:focus-visible { outline-offset: -2px; }
 .lm-chain-header button { border: 1px solid transparent; border-radius: 8px; color: var(--lm-text); background: transparent; cursor: pointer; }
 .lm-chain-header button:hover { background: var(--lm-accent-soft); }
 .lm-chain-breadcrumb { display: flex; flex: 1; gap: 7px; min-width: 0; border-left: 1px solid var(--lm-border); padding-left: 14px; color: var(--lm-muted); font-size: 13px; }
+.lm-chain-header > .lm-chain-breadcrumb:first-child,
+.lm-chain-header > .lm-chain-actions:first-child { border-left: 0; padding-left: 0; }
 .lm-chain-breadcrumb button, .lm-chain-breadcrumb > span[aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 260px; }
 .lm-chain-breadcrumb button { padding: 0; color: var(--lm-accent); font: inherit; }
 .lm-chain-breadcrumb [aria-current] { color: var(--lm-text); font-weight: 500; }
@@ -20,15 +22,15 @@
 .lm-chain-actions { border-left: 1px solid var(--lm-border); padding-left: 4px; }
 .lm-chain-actions button:disabled { opacity: .45; cursor: default; }
 .lm-chain-current { flex: 1; min-height: 0; display: flex; position: relative; }
-/* Bound documents have a location row. Put the same toggle beside the path
-   when closed and beside the contents heading when open, preserving focus. */
-.lm-current-with-location { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+/* Views with a location row keep the contents toggle anchored at its start
+   across collapse and expand so neither the toggle nor the path shifts. */
+.lm-current-with-location { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
 .lm-current-with-location > .lm-document-location { grid-area: 1 / 1 / 2 / -1; }
-.lm-current-with-location > .lm-rail-toggle { position: relative; inset: auto; grid-area: 1 / 1; margin: 2px; z-index: 2; }
-.lm-current-with-location > .lm-rail-toggle[aria-expanded="true"] { grid-row: 2; margin: 4px; }
-.lm-current-with-location:has(> .lm-rail-toggle[aria-expanded="false"]) > .lm-document-location { padding-left: 32px; }
-.lm-current-with-location > .lm-chain-navigation { grid-area: 2 / 1; }
-.lm-current-with-location > .lm-chain-layout { grid-area: 2 / 1 / 3 / -1; }
+.lm-current-with-location > .lm-rail-toggle { position: relative; inset: auto; grid-area: 1 / 1; justify-self: start; margin: 2px; z-index: 2; }
+.lm-current-with-location:has(> .lm-rail-toggle) > .lm-document-location { padding-left: 32px; }
+.lm-current-with-location > .lm-document-chrome { grid-area: 2 / 1 / 3 / -1; }
+.lm-current-with-location > .lm-chain-navigation { grid-area: 3 / 1; }
+.lm-current-with-location > .lm-chain-layout { grid-area: 3 / 1 / 4 / -1; }
 .lm-current-with-location:has(> .lm-chain-navigation:not(.lm-project-navigation)) { grid-template-columns: min(284px, 50%) minmax(0, 1fr); }
 .lm-current-with-location > .lm-chain-navigation:not(.lm-project-navigation) { width: auto; max-width: none; }
 .lm-current-with-location > .lm-chain-navigation + .lm-chain-layout { grid-column-start: 2; }
@@ -144,8 +146,9 @@
 .lm-project-tabs, .lm-project-single {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: clamp(9rem, 22vw, 26rem);
+  max-width: clamp(9rem, 35vw, 26rem);
 }
+.lm-chain-header:not(:has(> .lm-chain-actions)) > :is(.lm-project-tabs, .lm-project-single) { max-width: 26rem; }
 .lm-project-strip { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; }
 .lm-project-strip button, .lm-project-single {
   overflow: hidden;
@@ -153,16 +156,8 @@
   white-space: nowrap;
   font-weight: 600;
 }
-.lm-project-strip button { flex: 0 0 auto; max-width: 12rem; min-height: 34px; padding: 0 9px; }
+.lm-project-strip button { flex: 0 0 auto; max-width: min(12rem, 100%); min-height: 34px; padding: 0 9px; }
 .lm-project-strip button[aria-current] { color: var(--lm-accent); background: var(--lm-accent-soft); }
-.lm-project-tabs select { display: none; }
-@media (max-width: 1200px) {
-  .lm-project-strip { display: none; }
-  .lm-project-tabs select {
-    display: block; width: 100%; max-width: 10rem; min-height: 34px; font: inherit;
-    color: var(--lm-text); background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 6px;
-  }
-}
 @media (max-width: 480px) {
   .lm-chain-header { gap: 2px; }
   .lm-chain-actions { padding-left: 1px; }
@@ -179,7 +174,7 @@
 .lm-project-navigation .lm-tree-destination[aria-disabled="true"] { cursor: default; color: var(--lm-muted); }
 
 .lm-sketch-canvas { position: relative; }
-.lm-view-chain > p.lm-save-status { margin: 0; }
+.lm-document-chrome p.lm-save-status { margin: 0; }
 .lm-library-actions { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
 .lm-library-actions button { min-height: 26px; padding: 2px 6px; font: inherit; color: var(--lm-text); background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 4px; white-space: nowrap; cursor: pointer; }
 .lm-library-actions button:hover:not(:disabled) { background: var(--lm-accent-soft); }

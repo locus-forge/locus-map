@@ -8,7 +8,8 @@ export const BROWSER_DEPENDENCIES = [
   '@locus-forge/locus-draw/scene',
   '@locus-forge/locus-draw/scene/browser',
   '@locus-forge/locus-draw/source',
+  '@mdit/plugin-tex',
   'commonmark',
-  'js-yaml', 'markdown-it',
+  'js-yaml', 'katex', 'markdown-it',
   'react', 'react-dom', 'react-dom/client',
 ];

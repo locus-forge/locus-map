@@ -36,13 +36,13 @@ test('keyboard movement has small and large steps and leaves other keys to the h
   assert.equal(inspectorKeyOffset('Tab'), null);
 });
 
-test('inspector uses available sides without covering the selected item, falling back to a corner or narrow bottom', () => {
+test('inspector prefers the right and lower sides without covering the selected item', () => {
   const card = { width: 420, height: 240 }, stage = { width: 1200, height: 900 };
   const cases = [
     [{ x: 100, y: 100, width: 200, height: 160 }, { x: 316, y: 100 }], // right
-    [{ x: 850, y: 100, width: 200, height: 160 }, { x: 414, y: 100 }], // left
+    [{ x: 850, y: 100, width: 200, height: 160 }, { x: 768, y: 276 }], // below, shifted left
     [{ x: 400, y: 100, width: 400, height: 160 }, { x: 400, y: 276 }], // below
-    [{ x: 400, y: 600, width: 400, height: 160 }, { x: 400, y: 344 }], // above
+    [{ x: 400, y: 750, width: 400, height: 130 }, { x: 400, y: 494 }], // above
   ];
   for (const [anchor, expected] of cases) {
     const point = placeInspectorBeside(anchor, card, stage);
@@ -51,9 +51,15 @@ test('inspector uses available sides without covering the selected item, falling
       * Math.max(0, Math.min(point.y + card.height, anchor.y + anchor.height) - Math.max(point.y, anchor.y));
     assert.equal(overlap, 0);
   }
-  // No side fits. The least-overlapping bottom-right corner wins.
-  assert.deepEqual(placeInspectorBeside({ x: 50, y: 50, width: 1000, height: 720 }, card, stage), { x: 768, y: 648 });
-  assert.deepEqual(placeInspectorBeside(cases[0][0], { width: 336, height: 300 }, { width: 360, height: 720 }), { x: 12, y: 408 });
+  assert.deepEqual(placeInspectorBeside(cases[0][0], card, stage, [{ x: 320, y: 100, width: 300, height: 120 }]),
+    { x: 100, y: 276 });
+  assert.deepEqual(placeInspectorBeside(cases[0][0], { width: 336, height: 300 }, { width: 360, height: 720 }), { x: 12, y: 276 });
+  assert.deepEqual(placeInspectorBeside({ x: 50, y: 50, width: 270, height: 370 },
+    { width: 336, height: 620 }, { width: 360, height: 644 }), { x: 12, y: 436, maxHeight: 196 });
+  assert.deepEqual(placeInspectorBeside({ x: 85, y: 152, width: 190, height: 196 },
+    { width: 336, height: 476 }, { width: 360, height: 500 }), { x: 24, y: 351, maxHeight: 149 });
+  assert.deepEqual(placeInspectorBeside({ x: 90, y: 120, width: 224, height: 360 },
+    { width: 576, height: 500 }, { width: 600, height: 600 }), { x: 317, y: 100, maxWidth: 283 });
 });
 
 

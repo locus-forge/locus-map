@@ -18,6 +18,11 @@ Without a registry, **Personal** opens `~/.locusmap/maps` and creates it only on
 
 Create `~/.locusmap/projects.toml` to choose the tabs and their order.
 
+The tabs stay in the top row. Use the next row to see the selected document's
+location and open or close **Contents**. The toggle and location stay in place
+while the sidebar changes. On a narrow window, document tools sit below this
+row.
+
 ```toml
 port = 8181
 

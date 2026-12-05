@@ -1,5 +1,7 @@
+@import 'katex/dist/katex.min.css';
+
 /* Deliberately keep the evidence card opaque/light in both native themes. */
-.lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 640px), calc(100% - 24px)); min-width: min(280px, calc(100% - 24px)); height: min(var(--lm-inspector-height, 500px), calc(100% - 24px)); min-height: min(180px, calc(100% - 24px)); max-width: calc(100% - 24px); max-height: calc(100% - 24px); resize: both; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 8px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
+.lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 640px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 500px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); resize: both; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 8px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
 .lm-inspector[data-parked] { visibility: hidden; }
 .lm-inspector-return { position: absolute; z-index: 5; top: 8px; right: 8px; max-width: calc(100% - 16px); min-height: 32px; padding: 4px 10px; border: 1px solid var(--lm-border); border-radius: 6px; background: white; color: var(--lm-text); cursor: pointer; }
 /* Keep the focused control mounted until focus returns to the visible header. */
@@ -84,7 +86,7 @@
 
 .lm-body li + li { margin-top: 7px; }
 .lm-proposal-note { padding: 9px 11px; background: #fff9e8; color: #664d14; border-radius: 6px; font-size: 12px; line-height: 18px; }
-@container (max-width: 600px) { .lm-inspector { max-height: calc(100% - 24px); padding: 12px; top: 12px; resize: none; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 0; padding: 8px 12px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
+@container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; resize: none; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 0; padding: 8px 12px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
 
 .lm-inspector .lm-proposal-source { padding: 0; border: 0; background: transparent; color: var(--lm-accent); font: inherit; text-decoration: underline; }
 .lm-inspector .lm-details-action { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
@@ -126,6 +128,8 @@
 .lm-commonmark-body blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--lm-border); }
 .lm-commonmark-body pre { max-width: 100%; padding: 12px; overflow: auto; white-space: pre; overflow-wrap: normal; background: #f7f7f9; font: 12px/1.7 monospace; tab-size: 4; }
 .lm-commonmark-body pre:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: -2px; }
+.lm-commonmark-body .lm-math-block { overflow-x: auto; }
+.lm-math-block > .katex-display { min-width: 100%; width: max-content; }
 .lm-commonmark-body img { max-width: 100%; height: auto; }
 .lm-explanation-code { margin: 10px 0 14px; border: 1px solid var(--lm-border); border-radius: 9px; background: #f7f7f9; overflow: hidden; }
 .lm-explanation-code pre { margin: 0; padding: 12px; overflow: auto; white-space: pre; font: 12px/1.7 monospace; tab-size: 2; }
