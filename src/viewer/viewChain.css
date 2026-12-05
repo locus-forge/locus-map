@@ -110,8 +110,11 @@
 .lm-project-navigation nav { overflow-anchor: none; }
 .lm-library-group:has(> .lm-tree-row[data-root]) + .lm-library-group { border-top: 1px solid var(--lm-border); margin-top: 5px; padding-top: 5px; }
 .lm-tree-row { --arrow: 20px; display: grid; grid-template-columns: var(--arrow) minmax(0,1fr); align-items: start; column-gap: 4px; padding-inline: calc(5px + var(--tree-depth) * min(16px, (100% - 60px) / var(--tree-max-depth))) 5px; border-radius: 6px; }
-.lm-tree-row:hover { background: #f2f4f6; }
+.lm-tree-row:not([data-non-navigable]):hover { background: #f2f4f6; }
+.lm-tree-row[data-non-navigable] .lm-library-group-toggle:hover { background: #f2f4f6; }
 .lm-project-navigation nav .lm-tree-row button { display: block; min-width: 0; width: 100%; border-radius: 4px; padding: 4px 0; color: inherit; background: transparent; }
+.lm-project-navigation nav .lm-tree-row .lm-tree-destination[aria-disabled="true"] { color: var(--lm-muted); opacity: .68; cursor: default; }
+.lm-project-navigation nav .lm-tree-row:not([data-selected]):not([data-active-branch]) .lm-tree-destination[data-group-entry] { color: var(--lm-muted); opacity: .72; }
 .lm-tree-row button:focus-visible { outline: 2px solid #2868a5; outline-offset: -2px; }
 .lm-project-navigation .lm-tree-row .lm-library-group-toggle { display: grid; grid-template-columns: var(--arrow); justify-items: center; align-items: start; min-height: 27px; }
 .lm-tree-row svg { width: 12px; height: 12px; margin-top: 4px; fill: none; stroke: currentColor; stroke-width: 1.6; }

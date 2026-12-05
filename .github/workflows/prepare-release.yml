@@ -1,0 +1,219 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Explicit semver (e.g. 0.2.0). Overrides bump when provided.'
+        required: false
+        type: string
+        default: ''
+      bump:
+        description: 'Semver increment when version is omitted'
+        required: false
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      draw_version:
+        description: 'Optional exact published @locus-forge/locus-draw version to pin (e.g. 0.4.0)'
+        required: false
+        type: string
+        default: ''
+      source_ref:
+        description: 'Source branch or commit to promote into main'
+        required: false
+        type: string
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Create release branch and PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Resolve release version and validate Draw pin
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_DRAW_VERSION: ${{ inputs.draw_version }}
+          INPUT_SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          DRAW_OVERRIDE=$(printf '%s' "${INPUT_DRAW_VERSION}" | xargs)
+          git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/dev:refs/remotes/origin/dev --tags
+          SOURCE_SHA=$(git rev-parse --verify "origin/${INPUT_SOURCE_REF}^{commit}" 2>/dev/null || git rev-parse --verify "${INPUT_SOURCE_REF}^{commit}")
+          if git merge-base --is-ancestor "$SOURCE_SHA" origin/main && [[ -z "$DRAW_OVERRIDE" ]]; then
+            echo "::error::Source ref ${INPUT_SOURCE_REF} (${SOURCE_SHA}) contains no commits ahead of origin/main."
+            exit 1
+          fi
+
+          TARGET_VERSION=$(node - "$SOURCE_SHA" <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const sourceSha = process.argv[2];
+          const explicit = (process.env.INPUT_VERSION || '').trim();
+          const bump = process.env.INPUT_BUMP || 'patch';
+          const semverRe = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+          const parse = (v) => {
+            const m = semverRe.exec(v);
+            if (!m) throw new Error(`Expected stable X.Y.Z semver without leading zeros, got: ${v}`);
+            return m.slice(1).map(Number);
+          };
+          const compare = (a, b) => {
+            for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] - b[i];
+            return 0;
+          };
+
+          const mainPkg = JSON.parse(execFileSync('git', ['show', 'origin/main:package.json'], { encoding: 'utf8' }));
+          const srcPkg = JSON.parse(execFileSync('git', ['show', `${sourceSha}:package.json`], { encoding: 'utf8' }));
+          const mainVer = parse(mainPkg.version);
+          const srcVer = parse(srcPkg.version);
+          const base = compare(mainVer, srcVer) >= 0 ? mainVer : srcVer;
+
+          let target;
+          if (explicit) {
+            const parsed = parse(explicit);
+            if (compare(parsed, mainVer) <= 0) {
+              throw new Error(`Explicit version ${explicit} must be greater than origin/main (${mainVer.join('.')}).`);
+            }
+            target = explicit;
+          } else if (bump === 'major') {
+            target = `${base[0] + 1}.0.0`;
+          } else if (bump === 'minor') {
+            target = `${base[0]}.${base[1] + 1}.0`;
+          } else {
+            target = `${base[0]}.${base[1]}.${base[2] + 1}`;
+          }
+          process.stdout.write(target);
+          NODE
+          )
+
+          if npm view "@locus-forge/locus-map@${TARGET_VERSION}" version >/dev/null 2>&1; then
+            echo "::error::@locus-forge/locus-map@${TARGET_VERSION} is already published on npm."
+            exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "refs/heads/release/${TARGET_VERSION}" >/dev/null 2>&1; then
+            echo "::error::Branch release/${TARGET_VERSION} already exists on origin."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v${TARGET_VERSION}" >/dev/null 2>&1; then
+            echo "::error::Tag v${TARGET_VERSION} already exists on origin."
+            exit 1
+          fi
+
+          if [[ -n "$DRAW_OVERRIDE" ]]; then
+            if [[ ! "$DRAW_OVERRIDE" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+              echo "::error::draw_version must be an exact npm semver without leading zeros, got: ${DRAW_OVERRIDE}"
+              exit 1
+            fi
+            if ! npm view "@locus-forge/locus-draw@${DRAW_OVERRIDE}" version >/dev/null 2>&1; then
+              echo "::error::@locus-forge/locus-draw@${DRAW_OVERRIDE} is not published on npm yet."
+              exit 1
+            fi
+          fi
+
+          echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "version=${TARGET_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "branch=release/${TARGET_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "draw_override=${DRAW_OVERRIDE}" >> "$GITHUB_OUTPUT"
+      - name: Assemble release branch preserving shared ancestry
+        id: assemble
+        env:
+          SOURCE_SHA: ${{ steps.resolve.outputs.source_sha }}
+          TARGET_VERSION: ${{ steps.resolve.outputs.version }}
+          RELEASE_BRANCH: ${{ steps.resolve.outputs.branch }}
+          DRAW_OVERRIDE: ${{ steps.resolve.outputs.draw_override }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$RELEASE_BRANCH" origin/main
+          if ! git merge-base --is-ancestor "$SOURCE_SHA" HEAD; then
+            if ! git merge --no-ff --no-commit "$SOURCE_SHA"; then
+              git merge --abort || true
+              echo "::error::Merge conflict between origin/main and ${SOURCE_SHA}; merge main into dev first and retry."
+              exit 1
+            fi
+          fi
+
+          if [[ -n "$DRAW_OVERRIDE" ]]; then
+            npm install --save-exact --package-lock-only --no-audit --no-fund "@locus-forge/locus-draw@${DRAW_OVERRIDE}"
+          fi
+
+          DRAW_DEP=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
+          if [[ ! "$DRAW_DEP" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::@locus-forge/locus-draw must be pinned to an exact published npm version before release, found: ${DRAW_DEP}"
+            exit 1
+          fi
+          if ! npm view "@locus-forge/locus-draw@${DRAW_DEP}" version >/dev/null 2>&1; then
+            echo "::error::Pinned @locus-forge/locus-draw@${DRAW_DEP} is not published on npm."
+            exit 1
+          fi
+
+          npm version "$TARGET_VERSION" --no-git-tag-version --allow-same-version
+          git add package.json package-lock.json
+          git commit -m "chore(release): prepare Locus Map ${TARGET_VERSION}"
+          echo "draw_version=${DRAW_DEP}" >> "$GITHUB_OUTPUT"
+      - name: Run deterministic pre-PR validation
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run validate
+      - name: Push release branch and open PR to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_VERSION: ${{ steps.resolve.outputs.version }}
+          RELEASE_BRANCH: ${{ steps.resolve.outputs.branch }}
+          DRAW_VERSION: ${{ steps.assemble.outputs.draw_version }}
+          SOURCE_REF: ${{ inputs.source_ref }}
+          SOURCE_SHA: ${{ steps.resolve.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          git push -u origin "$RELEASE_BRANCH"
+
+          COMMITS=$(git log --no-merges --format='- %h %s' "origin/main..${SOURCE_SHA}")
+          if [[ -z "$COMMITS" ]]; then
+            COMMITS='- (dependency / version update only)'
+          fi
+          BODY_FILE="$RUNNER_TEMP/release-pr-body.md"
+          cat > "$BODY_FILE" <<EOF
+          ## Release Summary
+
+          Prepares \`@locus-forge/locus-map@${TARGET_VERSION}\` (pinned to \`@locus-forge/locus-draw@${DRAW_VERSION}\`) for promotion to \`main\` from \`${SOURCE_REF}\` (\`${SOURCE_SHA:0:12}\`).
+
+          ### Included changes since \`origin/main\`
+          ${COMMITS}
+
+          ### Next steps
+          1. Complete independent review, full CI checks, and any operator pre-\`main\` checks on this exact PR head.
+          2. Merge this PR into \`main\` with a **merge commit** (preserving shared ancestry with \`dev\`).
+          3. Publish GitHub Release \`v${TARGET_VERSION}\` targeting the resulting \`main\` commit to trigger automated npm publication via OIDC Trusted Publishing.
+          EOF
+
+          gh pr create \
+            --base main \
+            --head "$RELEASE_BRANCH" \
+            --title "chore(release): prepare Locus Map ${TARGET_VERSION}" \
+            --body-file "$BODY_FILE"

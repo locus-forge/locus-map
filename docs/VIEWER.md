@@ -77,9 +77,9 @@ replacement it keeps the values installed with the current document.
   **Readable**, **Fit**) always stay in the canvas stage.
 - `statusTarget`: optional DOM element that receives, through a React portal, the
   warning-level diagnostics that scene inspection reports for a valid scene, such
-  as a route search that stopped early. Drift, refused-replacement and area
-  warnings stay in the canvas stage. Without a target, both the toolbar and these
-  warnings render inside the viewer.
+  as a route search that stopped early. Drift, refused-replacement and Edit-mode
+  area warnings stay in the canvas stage. Without a target, both the toolbar and
+  these warnings render inside the viewer.
 - `detailTargets`, `onOpenDetails`: optional map from a semantic ID to its linked
   detail view, and the callback that opens it. Together they show drill-down
   markers and the card's **Details → target title** action.
@@ -152,17 +152,41 @@ editor stacking context and the highlight layer. It opens beside the selected
 item, preferring the right side or the space below it. It can open at a smaller
 size when the canvas is tight. If no clear space fits, it covers as little of
 the selection as possible. Other visible cards also influence the placement.
-An unavailable anchor uses a canvas-edge fallback. Its sticky header keeps Back/Close visible
-while content scrolls. The sticky service bar contains the path controls.
+An unavailable anchor uses a canvas-edge fallback. Once open, the reader can
+immediately resize or drag the inspector freely within stage bounds—including
+over diagram elements—without first moving it or staying locked to the initial
+gap size; `Home` or **Return Inspector** restores the default placement. Its
+sticky header shows the selected item title alongside borderless circular
+Back/Settings/Close controls and a soft **Path** pill while content scrolls.
+
+### Minimalist viewer chrome
+
+Viewer controls follow quiet, borderless chrome so diagram content and reading
+notes stay primary:
+
+- **Inspector header:** show the selected node, relation or task title on a
+  single truncated line beside compact, circular, borderless icon controls
+  (**Back**, **Reading settings**, **Close**) with a subtle hover tint and clear
+  `:focus-visible` outline. Group **Path** (**From** / **To**) inside one soft
+  borderless pill (`#f1f5f9`) whose buttons lift onto a white pill on hover or
+  focus.
+- **Structural `Contents` groups:** preserve heading weight on structural folder
+  or subgroup headers (`data-group-entry`, `aria-disabled="true"`), mute their
+  text (`var(--lm-muted)` with reduced opacity), and suppress clickable-link
+  hover affordances on disabled rows so only actual diagram pages read as
+  navigation targets.
+- **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
+  mode rather than overlaying them in **View**.
 
 ### Inspector reading order
 
 Selecting an element opens the available primary document for reading. The
-borderless Inspector opens with the author's note, when present, followed by the
-first assigned reading file. A local task uses its own `task.md` as the primary
-document. The Inspector shows the task title in the header, any textual frontmatter
-`description` as plain text, and the complete rendered Markdown body.
-See the [original-document-first decision](decisions.md) for the rationale.
+borderless Inspector opens with the selected item's title in its sticky header,
+followed by the author's note, when present, and the first assigned reading
+file. A local task uses its own `task.md` as the primary document, showing the
+task title in the header, any textual frontmatter `description` as plain text,
+and the complete rendered Markdown body. See the
+[accepted viewer design decisions](decisions.md) for the rationale.
 
 Markdown keeps its own headings, lists, pipe tables and
 code. In CommonMark notes, packaged Markdown, and local task documents, use

@@ -158,10 +158,10 @@ test('a fresh directory build derives model, chain, scenes and bundle from one .
     const receipt = JSON.parse(await readFile(join(outputDir, 'build.json'), 'utf8'));
     assert.equal(result.viewIds.length, 2);
     assert.equal(receipt.runtimeIdentity.library.name, '@locus-forge/locus-draw');
-    assert.equal(receipt.runtimeIdentity.library.installation.claimLevel, 'npm record of the installed tree');
     // Joint development may run the suite against a local Draw with LOCUS_MAP_LOCAL_DRAW=1.
-    assert.equal(receipt.runtimeIdentity.library.installation.status,
-      (await checkInstalledDraw(productRoot, { localDraw: process.env.LOCUS_MAP_LOCAL_DRAW === '1' })).status);
+    const expectedInstallation = await checkInstalledDraw(productRoot, { localDraw: process.env.LOCUS_MAP_LOCAL_DRAW === '1' });
+    assert.equal(receipt.runtimeIdentity.library.installation.claimLevel, expectedInstallation.claimLevel);
+    assert.equal(receipt.runtimeIdentity.library.installation.status, expectedInstallation.status);
     assert.equal(receipt.runtimeIdentity.library.installedSourceCorrespondence, 'unverified');
     assert.equal(receipt.status, 'test-double');
     assert.equal(receipt.author, 'tests/fixtures/authoring/map.mjs');
