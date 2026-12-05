@@ -1,7 +1,6 @@
 .lm-project-sections { display: flex; flex: none; gap: 1px; padding: 1px; border: 1px solid var(--lm-border); border-radius: 8px; }
 .lm-project-sections button { padding: 2px 8px; font: inherit; }
-.lm-view-chain:has(.lm-project-sections) .lm-project-tabs select, .lm-view-chain:has(.lm-project-sections) .lm-project-strip button { min-height: 30px; }
-.lm-document-location .lm-project-sections button, .lm-document-location .lm-project-strip button { background: transparent; border: 0; border-radius: 6px; color: var(--lm-text); cursor: pointer; }
+.lm-view-chain:has(.lm-project-sections) .lm-project-strip button { min-height: 30px; }
 .lm-project-sections button[aria-pressed="true"], .lm-task-rail [aria-pressed="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); font-weight: 650; }
 .lm-task-source, .lm-task-rail-heading { display: flex; align-items: center; gap: 12px; }
 .lm-task-source { padding: 6px 16px; border-bottom: 1px solid var(--lm-border); font-size: 12px; }

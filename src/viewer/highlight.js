@@ -40,22 +40,36 @@ export function neighbourhood(indexes, focus) {
   return { nodeIds, edgeIds };
 }
 
-/** Derive a separate display list; never recolor/add/update scene elements. */
-export function highlightPrimitives(elements, indexes, focus) {
+export function focusStrokes(elements, indexes, focus) {
+  if (!focus) return [];
   const { nodeIds, edgeIds } = neighbourhood(indexes, focus);
-  const ids = new Map();
+  const byId = new Map(elements.filter(element => !element.isDeleted).map(element => [element.id, element]));
+  const strokes = [];
+  const add = (id, selected, clip) => {
+    const element = byId.get(id);
+    if (!element || element.strokeColor === 'transparent') return;
+    const strokeWidth = element.strokeWidth + (selected ? 2.5 : 1);
+    strokes.push({ source: element, strokeWidth, clip });
+  };
   for (const id of nodeIds) {
     const selected = focus.kind === 'node' && focus.id === id;
-    ids.set(semanticElementId('node', id), selected);
-    ids.set(semanticElementId('node', id, 'lifeline'), selected);
+    add(semanticElementId('node', id), selected);
+    add(semanticElementId('node', id, 'lifeline'), selected);
+    const capId = semanticElementId('node', id, 'card-cap'), cap = byId.get(capId);
+    add(semanticElementId('node', id, 'card-outline'), selected, cap);
+    add(capId, selected);
+    add(semanticElementId('node', id, 'card-fold'), selected);
   }
-  for (const id of edgeIds) ids.set(semanticElementId('edge', id), focus.kind === 'edge' && focus.id === id);
-  return elements.filter(element => !element.isDeleted && ids.has(element.id)).map(element => ({
-    id: element.id, type: element.type, x: element.x, y: element.y, width: element.width,
-    height: element.height, angle: element.angle || 0, points: element.points?.map(point => [...point]),
-    color: ids.get(element.id) ? '#b46900' : '#087f5b', lineWidth: ids.get(element.id) ? 4 : 2.5,
-    dashed: element.strokeStyle !== 'solid',
-  }));
+  for (const id of edgeIds) {
+    const arrowId = semanticElementId('edge', id);
+    const arrow = byId.get(arrowId), label = byId.get(semanticElementId('edge', id, 'label'));
+    const mask = byId.get(semanticElementId('edge', id, 'label-mask'));
+    const clip = mask || (label?.containerId === arrowId && arrow ? boundTextBox(label, arrow) : null);
+    add(arrowId, focus.kind === 'edge' && focus.id === id, clip);
+  }
+  // Paint in native order so a highlighted line never crosses a later outline.
+  const order = new Map(elements.map((element, index) => [element.id, index]));
+  return strokes.sort((a, b) => order.get(a.source.id) - order.get(b.source.id));
 }
 
 /** Path order is independent of scene paint order. Badges belong to node shapes,

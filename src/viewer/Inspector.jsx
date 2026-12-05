@@ -21,11 +21,12 @@ function CitedSources({ sources }) {
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getAnchor, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose }) {
+export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose }) {
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
-  const sourceRef = useRef(null);
-  const { cardRef, headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } = useInspectorPosition(getAnchor, `${focus.kind}:${focus.id}`, Boolean(historyLength || restoreState));
+  const sourceRef = useRef(null), cardRef = useRef(null);
   const reading = useInspectorReadingSettings(cardRef);
+  const { headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } =
+    useInspectorPosition(cardRef, getPlacement, JSON.stringify([model.id, focus.kind, focus.id]), positions, reading.values);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
   const taskPreview = originalBinding?.previews?.get(focus.id);
@@ -78,7 +79,13 @@ export function Inspector({ model, originalBinding, indexes, focus, assetUrls, d
   const title = relation ? textField(item.label) || `${relation.source} → ${relation.target}` : taskDocument?.record?.title ?? taskPreview?.title ?? item.label;
   return <>
     <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
-    <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{ '--lm-inspector-width': reading.values.width + 'px', '--lm-inspector-height': reading.values.height + 'px', '--lm-inspector-zoom': reading.values.zoom / 100, ...(position && { left: position.x, top: position.y, transform: 'none' }) }}>
+    <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{
+      '--lm-inspector-width': reading.values.width + 'px', '--lm-inspector-height': reading.values.height + 'px',
+      '--lm-inspector-zoom': reading.values.zoom / 100,
+      '--lm-inspector-max-width': position?.maxWidth && `${position.maxWidth}px`,
+      '--lm-inspector-max-height': position?.maxHeight && `${position.maxHeight}px`,
+      ...(position && { left: position.x, top: position.y, transform: 'none' }),
+    }}>
     <div ref={headerRef} className="lm-inspector-top" tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · release at an edge to hide · Home to return" onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={moveByKeyboard}>
       <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>←</button>
       <h2 id={titleId} className={taskPreview ? undefined : 'lm-sr-only'} data-card-section="header">{title}</h2>

@@ -156,8 +156,11 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   await until(() => !host.querySelector('.lm-task-workspace'), 'Maps kept the Tasks canvas mounted');
   section('Tasks').click();
   await until(() => button('T-1') && !button('T-1').disabled, 'Reopening Tasks did not restore its file');
-  const projectPicker = [...host.querySelectorAll('[aria-label="Select project"]')].find(el => !el.closest('[inert]'));
-  projectPicker.value = 'second';
-  projectPicker.dispatchEvent(new Event('change', { bubbles: true }));
-  await until(() => host.textContent.includes('No task source configured') && !button('T-1'), 'Project switch retained the previous task source');
+  const projectTab = [...host.querySelectorAll('[aria-label="Projects"] button')]
+    .find(el => !el.closest('[inert]') && el.textContent === projects[1].name);
+  projectTab.click();
+  const activeProject = () => [...host.querySelectorAll('[aria-label="Projects"] [aria-current]')]
+    .find(el => !el.closest('[inert]'))?.textContent;
+  await until(() => activeProject() === projects[1].name && !host.querySelector('.lm-task-workspace') && !section('Tasks'),
+    'Switching to a library without task sources did not return to Maps');
 }

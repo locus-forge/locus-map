@@ -1,7 +1,8 @@
 # Locus Map
 
 **Explain a codebase with an editable architecture map.** Give a coding agent a
-repository and a question. Follow the answer in Excalidraw and select a
+repository and a question. Follow the answer in
+[Excalidraw](https://github.com/excalidraw/excalidraw) and select a
 component or connection to see its role and its source references.
 
 ## How Locus Map works
@@ -147,6 +148,15 @@ Run `npm run test:browser` for the opt-in browser suite. See
 [contributor checks](CONTRIBUTING.md#checks) for pushing from a clean worktree,
 and [rebuilding the diagram](CONTRIBUTING.md#rebuild-the-readme-diagram).
 
-Locus Map uses [Locus Draw](https://github.com/locus-forge/locus-draw) and the
-official React Excalidraw renderer. It is available under the [MIT license](LICENSE).
-See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components.
+## Built on
+
+Locus Map is built on [Excalidraw](https://github.com/excalidraw/excalidraw)
+([`@excalidraw/excalidraw`](https://www.npmjs.com/package/@excalidraw/excalidraw))
+for interactive canvas rendering and editing, and uses
+[Locus Draw](https://github.com/locus-forge/locus-draw) to generate scenes.
+Locus Map is an independent project and is not affiliated with Excalidraw.
+
+## License
+
+Locus Map is available under the [MIT license](LICENSE). See
+[third-party notices](THIRD_PARTY_NOTICES.md) for bundled components.

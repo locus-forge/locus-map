@@ -1,6 +1,6 @@
 # Third-party notices
 
-## `@locus-forge/locus-draw` 0.3.0
+## `@locus-forge/locus-draw` 0.4.0
 
 Used as a production dependency for presentation, shared automatic geometry,
 cards, routes and the source route in Node and the browser. Map imports its
@@ -61,3 +61,5 @@ and local asset loading; it does not rely on a content-digest pin.
 The source build uses parse5 (MIT) to read static HTML. Its license is included at `licenses/parse5-MIT.txt`.
 
 Packaged Markdown uses markdown-it for CommonMark and pipe tables and js-yaml to recognize the leading metadata mapping. The bundled dependency notices are included in `licenses/markdown-reading-notices.txt`.
+
+Markdown math uses @mdit/plugin-tex (MIT) to recognize LaTeX delimiters and KaTeX (MIT) to render equations with bundled styles and fonts. Their license texts are included in `licenses/markdown-reading-notices.txt`.

@@ -18,6 +18,22 @@ const card = () => document.querySelector('.lm-inspector');
 const handle = () => document.querySelector('[aria-label="Move details"]');
 const point = () => { const rect = card().getBoundingClientRect(); return { x: rect.x, y: rect.y }; };
 const samePoint = (first, second) => Math.abs(first.x - second.x) < 1 && Math.abs(first.y - second.y) < 1;
+function overlayPixels(api, x, y, radius = 0) {
+  const canvas = document.querySelector('.lm-highlights');
+  if (!canvas?.width) return [];
+  const bounds = canvas.getBoundingClientRect();
+  const viewport = sceneCoordsToViewportCoords({ sceneX: x, sceneY: y }, api.getAppState());
+  const scale = canvas.width / bounds.width;
+  const px = Math.round((viewport.x - bounds.left) * scale), py = Math.round((viewport.y - bounds.top) * scale);
+  return canvas.getContext('2d').getImageData(px - radius, py - radius, radius * 2 + 1, radius * 2 + 1).data;
+}
+function hasStroke(pixels, color) {
+  const rgb = color.match(/[a-f\d]{2}/gi).map(channel => parseInt(channel, 16));
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index + 3] > 100 && rgb.every((channel, offset) => Math.abs(pixels[index + offset] - channel) <= 2)) return true;
+  }
+  return false;
+}
 function accessibleText(control) {
   const name = control.getAttribute('aria-label') || control.innerText;
   const description = (control.getAttribute('aria-describedby') || '').split(/\s+/u).filter(Boolean).map(id => document.getElementById(id)?.innerText || '').join(' ');
@@ -61,9 +77,17 @@ try {
   const editor = document.querySelector('.lm-editor canvas'), initialElements = JSON.stringify(api.getSceneElements());
   const initial = point(), callbackCount = callbacks.length;
   const initialCardBounds = card().getBoundingClientRect(), initialStageBounds = document.querySelector('.lm-viewer-stage').getBoundingClientRect();
+  const shape = api.getSceneElements().find(element => element.id === semanticElementId('node', 'api'));
+  const shapeStart = sceneCoordsToViewportCoords({ sceneX: shape.x, sceneY: shape.y }, api.getAppState());
+  const shapeEnd = sceneCoordsToViewportCoords({ sceneX: shape.x + shape.width, sceneY: shape.y + shape.height }, api.getAppState());
+  assert(initialCardBounds.left >= shapeEnd.x || initialCardBounds.top >= shapeEnd.y
+    || initialCardBounds.right <= shapeStart.x || initialCardBounds.bottom <= shapeStart.y, 'Inspector covers the selected card');
+  await until(() => hasStroke(overlayPixels(api, shape.x + shape.width / 2, shape.y, 5), shape.strokeColor), 'Selected card contour did not paint in its native color');
+  assert(shape.roundness && !overlayPixels(api, shape.x, shape.y)[3], 'A rounded card acquired a square outline');
+  assert(!overlayPixels(api, shape.x + shape.width / 2, shape.y + shape.height / 2)[3], 'Selection filled the card interior');
   const desktopWidth = rootElement.getBoundingClientRect().width;
   const width = initialCardBounds.width, stageWidth = initialStageBounds.width;
-  assert(Math.abs(width - Math.min(640, stageWidth - 24)) < 1, 'Card is not the intended desktop width');
+  assert(width >= 280 && width <= Math.min(640, stageWidth - 24) + 1, 'Card is outside its desktop width range');
   assert(initialCardBounds.height <= initialStageBounds.height - 24 + 1, 'Desktop card escaped its canvas height cap');
   assert(card().scrollHeight >= card().clientHeight, 'Card reports an invalid scroll extent');
   assert(document.activeElement.getAttribute('aria-label') === 'Close details', 'Opening lost close-button focus');
@@ -181,18 +205,34 @@ try {
   assert(JSON.stringify(model) === originalModel && JSON.stringify(scene) === originalScene, 'Popup changed semantic or scene inputs');
   assert(JSON.stringify(api.getSceneElements()) === initialElements && callbacks.length === callbackCount, 'Popup movement/evidence changed native scene or callback');
 
+  const defaultPoint = point();
+  const moveX = defaultPoint.x - stage.getBoundingClientRect().left > 50 ? -30 : 30;
+  pointer(handle(), 'pointerdown', 100, 100);
+  pointer(window, 'pointermove', 100 + moveX, 100);
+  pointer(window, 'pointerup', 100 + moveX, 100);
+  await until(() => Math.abs(point().x - defaultPoint.x - moveX) < 1, 'Position did not settle after drag');
+  const moved = point();
   pointer(handle(), 'pointerdown', 100, 100);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await until(() => !card(), 'Escape did not close during drag');
   assert(document.activeElement.getAttribute('aria-label') === 'Inspect a diagram item', 'Escape did not restore picker focus');
   pointer(window, 'pointermove', 400, 400); pointer(window, 'pointerup', 400, 400);
-  await choose(); assert(samePoint(point(), initial), 'Reopen retained stale position');
+  await choose(); assert(samePoint(point(), moved), 'Reopen lost the position for this card');
   const closedPosition = point(); pointer(window, 'pointermove', 600, 600); await sleep(20);
   assert(samePoint(point(), closedPosition), 'Unmount left active drag listeners');
   document.querySelector('.lm-close').click(); await until(() => !card(), 'Close button failed');
   await choose('node:worker');
+  assert(!samePoint(point(), moved), 'Another card inherited the dragged position');
   assert(card().querySelectorAll('[data-source-type="missing"]').length === 1, 'Missing evidence needs one heading');
   assert(card().querySelector('.lm-proposal-note').textContent.startsWith('Proposed:'), 'Proposed node status is not visible');
+  await choose();
+  assert(samePoint(point(), moved), 'Another selection discarded the original card position');
+  key('Home');
+  await until(() => !samePoint(point(), moved), 'Home did not reset the remembered position');
+  const reset = point();
+  card().querySelector('.lm-close').click();
+  await choose();
+  assert(samePoint(point(), reset), 'Reopen returned to the position cleared by Home');
   for (const label of ['Edit', 'View']) {
     [...document.querySelectorAll('.lm-mode button')].find(button => button.textContent === label).click(); await sleep(30);
     await choose();
@@ -223,6 +263,26 @@ try {
   const mode = name => [...document.querySelectorAll('.lm-mode button')].find(button => button.textContent === name);
   mode('Edit').click();
   await until(() => !api.getAppState().viewModeEnabled && !card(), 'Edit did not clear the Inspector');
+  const nodeShape = api.getSceneElements().find(element => element.id === semanticElementId('node', model.nodes[0].id));
+  const nodeHit = sceneCoordsToViewportCoords({
+    sceneX: nodeShape.x + nodeShape.width / 2,
+    sceneY: nodeShape.y + nodeShape.height / 2,
+  }, api.getAppState());
+  const clickNode = () => {
+    const canvas = document.querySelector('.lm-editor canvas.interactive');
+    pointer(canvas, 'pointerdown', nodeHit.x, nodeHit.y);
+    pointer(canvas, 'pointerup', nodeHit.x, nodeHit.y);
+  };
+  clickNode();
+  await sleep(60);
+  assert(!card(), 'Clicking a node in Edit opened an Inspector over the canvas');
+  api.updateScene({ appState: { selectedElementIds: { [nodeShape.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER });
+  await until(() => api.getAppState().selectedElementIds[nodeShape.id], 'Node was not selected');
+  await sleep(60);
+  assert(!card(), 'Native node selection in Edit opened an Inspector over the canvas');
+  await choose();
+  clickNode();
+  await until(() => !card(), 'Clicking the Edit canvas did not dismiss the explicitly opened Inspector');
   clickArrow();
   await sleep(60);
   assert(!card(), 'Clicking an arrow in Edit opened an Inspector over the canvas');
@@ -237,9 +297,13 @@ try {
   await until(() => api.getAppState().viewModeEnabled && !card(), 'View did not clear the Inspector');
   clickArrow();
   await until(() => card()?.dataset.semanticId === relationId, 'Clicking an arrow in View did not open relation details');
+  const [lineStart, lineNext] = relationArrow.points;
+  await until(() => hasStroke(overlayPixels(api,
+    relationArrow.x + lineStart[0] * .75 + lineNext[0] * .25,
+    relationArrow.y + lineStart[1] * .75 + lineNext[1] * .25, 5), relationArrow.strokeColor), 'Selected arrow did not paint in its native color');
   card().querySelector('.lm-close').click();
   await choose();
-  results.push({ arrowEditKeepsCanvasClear: true, explicitRelationDetailsInEdit: true, arrowInspectorInView: true });
+  results.push({ nodeEditKeepsCanvasClear: true, arrowEditKeepsCanvasClear: true, explicitRelationDetailsInEdit: true, arrowInspectorInView: true });
 
   const navigationInput = createInspectorNavigationInput(input);
   const navigationNode = navigationInput.nodes.find(node => node.id === 'api');

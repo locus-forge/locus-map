@@ -76,6 +76,19 @@ try {
   inspect();
   assert(card().querySelectorAll('[data-card-section="explanation"]').length === 1, 'Relationship explanation was duplicated');
   assert(JSON.stringify(scene) === before, 'Inspecting Markdown changed the scene');
+  const mathModel = structuredClone(reopened.model);
+  mathModel.nodes[0].body = String.raw`Ratio $\frac{a}{b}$.` + '\n\n$$\n' + 'x^2+'.repeat(100) + 'x^2\n$$';
+  api = null;
+  root.render(<DiagramViewer key="math" model={projectView(mathModel, chain, 'markdown')} scene={scene} onReady={value => { api = value; }} />);
+  await until(() => api, 'Math viewer did not install');
+  await choose('node:api');
+  const formula = card().querySelector('.lm-math-block');
+  assert(card().querySelectorAll('math').length === 2, 'Inline and display math are missing');
+  assert(getComputedStyle(card().querySelector('.katex')).fontFamily.includes('KaTeX_Main'), 'Math stylesheet is missing');
+  await document.fonts.ready;
+  assert([...document.fonts].some(font => font.family === 'KaTeX_Main' && font.status === 'loaded'), 'Local math font did not load');
+  assert(formula.scrollWidth > formula.clientWidth, 'Wide math does not scroll inside the card');
+  assert(card().scrollWidth <= card().clientWidth + 1, 'Wide math caused card overflow');
   const emptySource = structuredClone(source); emptySource.nodes[0].details = 'placeholder';
   const emptyModel = structuredClone(compileDiagramSource(emptySource).model); emptyModel.nodes[0].body = '';
   api = null;
@@ -85,7 +98,7 @@ try {
   assert(!card().querySelector('.lm-author-note') && !card().querySelector('[role="alert"]'), 'Admissible empty CommonMark node produced an error');
   host.style.width = '1280px';
   await checkTaskInspector({ root, host, assert, until });
-  output.textContent = JSON.stringify({ ok: true, taskOriginalOnSelection: true, wide, narrow, canvasNameLines: canvasName.text.split('\n').length, canvasNamePreserved: true, nodeAndRelation: true, htmlLiteral: true, safeLinks: true, visibleTextParity: true, officialSaveOpen: true, emptyNode: true, sceneUnchanged: true });
+  output.textContent = JSON.stringify({ ok: true, taskOriginalOnSelection: true, wide, narrow, canvasNameLines: canvasName.text.split('\n').length, canvasNamePreserved: true, nodeAndRelation: true, math: true, htmlLiteral: true, safeLinks: true, visibleTextParity: true, officialSaveOpen: true, emptyNode: true, sceneUnchanged: true });
 } catch (error) {
   output.textContent = JSON.stringify({ ok: false, message: error.message, stack: error.stack, diagnostics: error.diagnostics });
 }

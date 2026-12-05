@@ -582,9 +582,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
     }
   }
+  const compactHeader = Boolean(workspace && projects?.length && narrow);
   const libraryActions = catalog?.library && <div className="lm-library-actions">
-    {catalog.library.sketches && <button type="button" onClick={() => transition({ project: selected.current, sketchDraft: true })}>New drawing</button>}
-    <button type="button" disabled={refreshing || Boolean(pending)} onClick={refreshLibrary}>Refresh library</button>
+    {catalog.library.sketches && <button type="button" aria-label="New drawing" title="New drawing"
+      onClick={() => transition({ project: selected.current, sketchDraft: true })}>{compactHeader ? 'New' : 'New drawing'}</button>}
+    <button type="button" aria-label="Refresh library" title="Refresh library" disabled={refreshing || Boolean(pending)}
+      onClick={refreshLibrary}>{compactHeader ? 'Refresh' : 'Refresh library'}</button>
   </div>;
   const libraryRail = { contents, width, onResize, railScroll, collapsedGroups, onToggleGroup: toggleGroup };
   function librarySide(id, index, route, tree, visible) {
@@ -622,7 +625,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     aria-hidden={!visible || undefined} inert={!visible ? '' : undefined}>
     {slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
       onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={setError}
-      navigationBelowHeader={Boolean(workspace && projects && narrow)}
+      compactHeader={compactHeader}
       side={librarySide('lm-sketch-contents-' + slot.key, visible ? catalog : slot.catalog, slot.entry.route, visible ? contents : slot.contents, visible)}
       location={visible && <>
         {catalog?.workspace && <ProjectLocation workspace={catalog.workspace}
@@ -632,7 +635,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session}
       stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
         onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
-      project={{ projectTabs, libraryActions: visible ? libraryActions : null, navigationBelowHeader: Boolean(workspace && projects && narrow), returnTo: projectReturnTarget(visible ? catalog : slot.catalog, slot.entry.route, slot.entry.returnTo, visible ? contents : slot.contents, slot.installation), route: slot.entry.route, contents: visible ? contents : slot.contents, catalog: visible ? catalog : slot.catalog, railOpen, toggleRail, navigate, back: history.back,
+      project={{ projectTabs, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: projectReturnTarget(visible ? catalog : slot.catalog, slot.entry.route, slot.entry.returnTo, visible ? contents : slot.contents, slot.installation), route: slot.entry.route, contents: visible ? contents : slot.contents, catalog: visible ? catalog : slot.catalog, railOpen, toggleRail, navigate, back: history.back,
         libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
         openProjectInZed: () => openInZed(), openMapInZed: () => openInZed(slot.entry.route?.map),
         canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination) }}
@@ -641,6 +644,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       onFileError={failure => { if (slot.session === activeRef.current?.session) setError(failure); }} />}
   </div>;
 
+  const startupFileMessage = <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)}
+    onRebuild={rebuild} onDismiss={dismissMessage} />;
   const monitoredMap = !tasksOpen && active?.entry.route?.map;
   const configuredInputs = monitoredMap && projects?.find(item => item.id === selectedId)?.inputMaps?.includes(monitoredMap);
   return <div ref={host} className="lm-chain-host lm-project-host">
@@ -658,12 +663,13 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         {projectTabs}
         <div className="lm-chain-actions"><button type="button" disabled={!catalog} onClick={openFile}>Open chain file</button></div>
       </header>
-      {catalog?.workspace && <div className="lm-document-location">
-        <ProjectLocation workspace={catalog.workspace} onOpenProject={() => openInZed()} />{libraryActions}
-      </div>}
-      <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} />
-      <div className="lm-chain-current">
+      {!catalog?.workspace && startupFileMessage}
+      <div className={catalog?.workspace ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
+        {catalog?.workspace && <div className="lm-document-location">
+          <ProjectLocation workspace={catalog.workspace} onOpenProject={() => openInZed()} />{libraryActions}
+        </div>}
         {catalog && <RailToggle open={railOpen} controls="lm-startup-contents" onClick={toggleRail} />}
+        {catalog?.workspace && message && <div className="lm-document-chrome">{startupFileMessage}</div>}
         {catalog && railOpen && <ProjectRail id="lm-startup-contents" catalog={catalog} onNavigate={navigate} {...libraryRail} />}
         <div className="lm-chain-layout">
           {!message && <div className="lm-empty" role="status">{pending ? `Opening ${pending}…` : projectProblem ? projectProblem.message : catalog?.library && !catalog.entry ? 'No saved maps found in this library.' : catalog ? 'Откройте сохранённую карту проекта.' : 'Loading project…'}</div>}

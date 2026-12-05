@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { inspectSavedSemanticScene, isGuideElement, projectView } from '../../src/adapter/index.js';
+import { inspectSavedSemanticScene, isGuideElement, projectView, semanticElementId } from '../../src/adapter/index.js';
 import { readableZoomFloor, REFERENCE_CANVAS, sceneBounds } from '../../src/viewer/camera.js';
 import { ViewChainViewer } from '../../src/viewer/ViewChainViewer.jsx';
 import { exportImageBlob } from '../../src/bundle/browser.js';
@@ -113,14 +113,22 @@ async function assertCanvasPointerAlignment(viewId) {
   }));
   await until(() => document.querySelector('.lm-inspector')?.dataset.semanticId === shape.customData.locusMap.semanticId,
     `${viewId}: clicking a visible card did not inspect that card`);
+  const id = shape.customData.locusMap.semanticId;
+  const contour = shape.strokeColor === 'transparent'
+    ? ['card-cap', 'card-outline'].map(role => viewerApi.getSceneElements().find(element => element.id === semanticElementId('node', id, role))).find(Boolean)
+    : shape;
+  assert(contour, `${viewId}: no visible contour to test`);
+  const color = contour.strokeColor.match(/[a-f\d]{2}/gi).map(value => parseInt(value, 16));
   await until(() => {
     const overlay = stage.querySelector('.lm-highlights'), ratio = overlay.width / bounds.width;
-    const px = Math.round((shape.x + shape.width / 2 + state.scrollX) * zoom * ratio);
-    const py = Math.round((shape.y + state.scrollY) * zoom * ratio);
+    const px = Math.round((contour.x + contour.width / 2 + state.scrollX) * zoom * ratio);
+    const py = Math.round((contour.y + state.scrollY) * zoom * ratio);
     // Span a full proposed-card dash cycle, while keeping the vertical
     // tolerance at three device pixels around the real painted top edge.
     const pixels = overlay.getContext('2d').getImageData(px - 20, py - 3, 41, 7).data;
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] === 180 && pixels[i + 1] === 105 && pixels[i + 2] === 0 && pixels[i + 3] > 200) return true;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] > 100 && color.every((value, offset) => Math.abs(pixels[i + offset] - value) <= 2)) return true;
+    }
     return false;
   }, `${viewId}: selected outline misses the painted card edge`);
   assert(before === JSON.stringify(viewerApi.getSceneElements()) && same(savedCamera, camera()), `${viewId}: inspection changed scene or camera`);
@@ -252,6 +260,18 @@ try {
   const targetView = chain.views.find(view => view.id === target.toViewId);
   await pickerChoose(`node:${target.trigger}`);
   const card = document.querySelector('.lm-inspector');
+  const inspectorX = () => document.querySelector('.lm-inspector').getBoundingClientRect().left
+    - document.querySelector('.lm-viewer-stage').getBoundingClientRect().left;
+  const positionBeforeDrag = inspectorX(), dx = positionBeforeDrag > 12 ? -8 : 8;
+  const handle = card.querySelector('[aria-label="Move details"]');
+  const grip = handle.getBoundingClientRect();
+  for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+    const recipient = type === 'pointerdown' ? handle : window;
+    recipient.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 78,
+      pointerType: 'mouse', isPrimary: true, clientX: grip.left + grip.width / 2 + (type === 'pointerdown' ? 0 : dx), clientY: grip.top + grip.height / 2 }));
+  }
+  await until(() => Math.abs(inspectorX() - positionBeforeDrag - dx) < 1, 'Inspector drag did not settle');
+  const rememberedX = inspectorX();
   assert(card.querySelector('[data-card-section="description"]') && card.querySelector('[data-card-section="connections"]'), '3b content missing');
   const detail = card.querySelector('.lm-details-action');
   assert(detail?.textContent === `↘ ${targetView.title}`, 'drilldown does not name its destination');
@@ -259,12 +279,15 @@ try {
   const conditioned = projectView(model, chain, targetView.id).edges.find(edge => edge.condition);
   await pickerChoose(`edge:${conditioned.id}`);
   const edgeCard = document.querySelector('.lm-inspector');
-  assert(edgeCard.querySelector('.lm-edge-phrase')?.textContent.includes(conditioned.label), '4a phrase missing');
+  assert(edgeCard.querySelector('h2[data-card-section="header"]')?.textContent.includes(conditioned.label), 'Relation title missing');
   assert(edgeCard.querySelector('.lm-condition')?.textContent.includes(conditioned.condition), 'exact condition missing');
   assert(edgeCard.querySelectorAll('.lm-endpoints button').length === 2, 'participant actions missing');
   document.querySelector('.lm-chain-back').click(); await waitForView(chain.rootViewId);
   await until(() => same(camera(), originalCamera), 'Back did not restore the camera');
   assert(!document.querySelector('.lm-inspector'), 'view change retained old popup');
+  await pickerChoose(`node:${target.trigger}`);
+  assert(Math.abs(inspectorX() - rememberedX) < 1, 'Same card lost its position after returning from another view');
+  await pickerChoose('');
   // Test pointer alignment again after camera and view-mode transitions.
   buttonNamed('Edit').click(); await sleep(50); buttonNamed('View').click(); await sleep(50);
   buttonNamed('Fit').click(); await sleep(50); await assertCanvasPointerAlignment(chain.rootViewId);

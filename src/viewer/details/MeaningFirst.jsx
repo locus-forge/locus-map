@@ -4,7 +4,7 @@ import { isDiagramPresentationProfile } from '../../contract/diagramPresentation
 import { parseRelationshipBody } from '../../contract/relationshipBody.js';
 import { BodyBlocks, InlineText } from './RelationshipBody.jsx';
 import { RelationshipPhrase, relationshipParts } from './PhraseAndCondition.jsx';
-import { CommonMarkBody } from './CommonMarkBody.jsx';
+import { NoteMarkdownBody } from './ReadingMarkdown.jsx';
 
 const textField = value => typeof value === 'string' ? value.trim() : '';
 
@@ -47,7 +47,7 @@ function Relations({ nodeId, edges, indexes, onChoose }) {
 
 /** Diagram-profile node details in the shared grammar; text it rejects stays plain paragraphs. */
 export function NodeNoteBody({ item, model }) {
-  if (item.bodyFormat === 'commonmark-v1') return <CommonMarkBody body={item.body} />;
+  if (item.bodyFormat === 'commonmark-v1') return <NoteMarkdownBody body={item.body} />;
   const paragraphs = textField(item.body).split(/\n\s*\n/u).map(text => text.trim()).filter(Boolean);
   if (isDiagramPresentationProfile(model.presentationProfile)) {
     const { blocks, error } = parseRelationshipBody(item.body);

@@ -7,8 +7,8 @@ import { boundTextBox, semanticElementId, inspectSemanticDrift, resolveSemanticS
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
 import { drilldownAnchor, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
-import { currentScene, sameInstallation, selectionKey } from '../../src/viewer/sceneState.js';
-import { highlightPrimitives, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
+import { currentScene, sameInstallation } from '../../src/viewer/sceneState.js';
+import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
 import { directedPath } from '../../src/viewer/directedPath.js';
 import { layoutEngines } from '../setup.mjs';
 
@@ -100,29 +100,35 @@ test('scene callbacks keep edited geometry and drift, strip transient UI, and de
   assert.equal(inspectSemanticDrift(model, edited, layoutEngines).valid, false);
 });
 
-test('installation identity prevents old-model callbacks; native selection keys ignore false values and order', () => {
+test('installation identity prevents old-model callbacks', () => {
   const model = {}, scene = {}, installed = { model, scene };
   assert.ok(sameInstallation(installed, model, scene));
   assert.equal(sameInstallation(installed, {}, scene), false);
   assert.equal(sameInstallation(null, model, scene), false);
-  assert.equal(selectionKey({ b: true, a: true, c: false }), 'a\nb');
 });
 
-test('highlight display list includes only direct neighbours and cannot mutate saved scene', () => {
+test('focus thickens native strokes of the selected item and its direct neighbours', () => {
   const model = modelFor('component'), indexes = indexModel(model), scene = sceneFor(model), before = JSON.stringify(scene);
   const focus = { kind: 'node', id: 'api' }, nearby = neighbourhood(indexes, focus);
   assert.deepEqual([...nearby.nodeIds].sort(), ['api', 'system', 'worker']);
   assert.deepEqual([...nearby.edgeIds].sort(), ['owns-api', 'queue']);
-  const primitives = highlightPrimitives(scene.elements, indexes, focus);
-  assert.ok(primitives.some(item => item.id === semanticElementId('node', 'api') && item.color === '#b46900'));
-  assert.equal(primitives.some(item => item.id === semanticElementId('edge', 'owns-worker')), false);
-  const arrow = primitives.find(item => item.points); arrow.points[0][0] += 400;
+  const strokes = focusStrokes(scene.elements, indexes, focus);
+  const selected = strokes.find(item => item.source.id === semanticElementId('node', 'api'));
+  assert.ok(selected.strokeWidth - selected.source.strokeWidth > 2);
+  assert.equal(strokes.some(item => item.source.id === semanticElementId('edge', 'owns-worker')), false);
+  const edge = focusStrokes(scene.elements, indexes, { kind: 'edge', id: 'queue' })
+    .find(item => item.source.id === semanticElementId('edge', 'queue'));
+  assert.ok(edge.strokeWidth - edge.source.strokeWidth > 2);
+  assert.ok(edge.clip && edge.source.endArrowhead);
   assert.equal(JSON.stringify(scene), before);
-  const operations = [];
-  const context = new Proxy({}, { get: (_, key) => (...args) => operations.push([key, ...args]), set: () => true });
-  paintHighlights(context, primitives, { zoom: { value: 2 }, scrollX: 5, scrollY: 7, offsetLeft: 20, offsetTop: 40 }, { left: 10, top: 30, width: 800, height: 500 }, 2);
-  assert.deepEqual(operations.slice(0, 5), [['setTransform', 2, 0, 0, 2, 0, 0], ['clearRect', 0, 0, 800, 500], ['translate', 10, 10], ['scale', 2, 2], ['translate', 5, 7]]);
-  assert.equal(JSON.stringify(scene), before);
+});
+
+test('focus follows the visible contour parts of composite cards', () => {
+  const model = parseAndValidate(personFixture()), scene = sceneFor(model);
+  const strokes = focusStrokes(scene.elements, indexModel(model), { kind: 'node', id: 'store' });
+  const outline = scene.elements.find(item => item.id === semanticElementId('node', 'store', 'card-outline'));
+  const cap = scene.elements.find(item => item.id === semanticElementId('node', 'store', 'card-cap'));
+  assert.deepEqual(strokes.map(({ source, clip }) => [source.id, clip?.id]), [[outline.id, cap.id], [cap.id, undefined]]);
 });
 
 test('path primitives include only the ordered path, paint badges and direction without mutating the scene', () => {
@@ -208,7 +214,6 @@ for (const family of ['component', 'sequence']) test(`path arrows clip their pai
     assert.deepEqual(primitive.clipRects, [{ x: box.x - 4, y: box.y - 4, width: box.width + 8, height: box.height + 8 }]);
   }
   assert.ok(primitives.filter(item => !item.arrowhead).every(item => !item.clipRects));
-  assert.ok(highlightPrimitives(scene.elements, indexes, { kind: 'node', id: start }).every(item => !item.clipRects), 'focus behavior is unchanged');
   const operations = [], context = new Proxy({}, { get: (_, key) => (...args) => operations.push([key, ...args]), set: () => true });
   paintHighlights(context, primitives, { zoom: { value: 2 }, offsetLeft: 20, offsetTop: 40, scrollX: 5, scrollY: 7 },
     { left: 10, top: 30, width: 800, height: 500 });
@@ -235,8 +240,7 @@ test('viewer structure keeps one official editor and isolates opaque card above 
   assert.match(css, /\.lm-editor\s*\{[^}]*z-index: 0;[^}]*isolation: isolate/s);
   assert.match(css, /\.lm-highlights\s*\{[^}]*z-index: 1;[^}]*pointer-events: none/s);
   assert.match(css, /\.lm-inspector\s*\{[^}]*z-index: 4;[^}]*background: #fff; opacity: 1/s);
-  assert.match(css, /\.lm-inspector\s*\{[^}]*max-height: calc\(100% - 24px\);[^}]*overflow: auto/s);
-  assert.match(css, /@container \(max-width: 600px\)[^\n]*\.lm-inspector\s*\{[^}]*max-height: calc\(100% - 24px\)/s);
+  assert.match(css, /\.lm-inspector\s*\{[^}]*max-height: min\(var\(--lm-inspector-max-height, 100%\), calc\(100% - 24px\)\);[^}]*overflow: auto/s);
   assert.match(css, /\.lm-hint\s*\{[^}]*display: grid;[^}]*flex: none/s);
   assert.ok(source.includes('className="lm-hint-measure" aria-hidden="true"'));
 });

@@ -1,10 +1,23 @@
 import React from 'react';
-import { parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
+import katex from 'katex';
+import { isSafeUrl } from '../../contract/safety.js';
+import { parseNoteMath, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
 import { CommonMarkBody, LocalMarkdownBody as CommonMarkOriginal } from './CommonMarkBody.jsx';
 import { SourceLink } from './SourceEvidence.jsx';
 
+function MathFormula({ source, displayMode }) {
+  const Element = displayMode ? 'div' : 'span';
+  const props = displayMode ? { className: 'lm-math-block', tabIndex: 0 } : {};
+  try {
+    const html = katex.renderToString(source, { displayMode, trust: false, maxSize: 100 });
+    return <Element {...props} dangerouslySetInnerHTML={{ __html: html }} />;
+  } catch {
+    return <Element {...props}><code>{source}</code></Element>;
+  }
+}
+
 // Build React children only from the Markdown grammar. HTML tokens are text;
-// token attributes never flow through to DOM properties.
+// selected token attributes go through the image or link policy.
 function renderTokens(tokens, file, assetUrls) {
   const output = [], stack = [{ children: output }];
   for (const token of tokens) {
@@ -16,7 +29,10 @@ function renderTokens(tokens, file, assetUrls) {
       const { token: open, children } = stack.pop();
       const parent = stack.at(-1).children, key = parent.length;
       if (open.hidden) parent.push(<React.Fragment key={key}>{children}</React.Fragment>);
-      else if (open.tag === 'a') parent.push(<SourceLink key={key} href={open.attrGet('href')}>{children}</SourceLink>);
+      else if (open.tag === 'a') {
+        const link = <SourceLink key={key} href={open.attrGet('href')}>{children}</SourceLink>;
+        parent.push(file ? link : <span key={key} title={open.attrGet('title') || undefined}>{link}</span>);
+      }
       else parent.push(React.createElement(open.tag, { key, ...(open.tag === 'ol' && { start: open.attrGet('start') }) }, children));
       continue;
     }
@@ -24,26 +40,37 @@ function renderTokens(tokens, file, assetUrls) {
     switch (token.type) {
       case 'inline': children.push(<React.Fragment key={key}>{renderTokens(token.children, file, assetUrls)}</React.Fragment>); break;
       case 'image': {
-        const src = assetUrls?.get(file.images[token.attrGet('src')]);
-        children.push(typeof src === 'string' && src.startsWith('blob:')
-          ? <img key={key} src={src} alt={token.meta.alt} loading="lazy" /> : token.meta.alt);
+        const destination = token.attrGet('src');
+        const packaged = file && assetUrls?.get(file.images[destination]);
+        const src = file ? typeof packaged === 'string' && packaged.startsWith('blob:') && packaged
+          : isSafeUrl(destination) && destination;
+        children.push(src ? <img key={key} src={src} alt={token.meta.alt} loading="lazy"
+          {...(!file && { title: token.attrGet('title') || undefined, referrerPolicy: 'no-referrer' })} /> : token.meta.alt);
         break;
       }
+      case 'math_inline': case 'math_block':
+        children.push(<MathFormula key={key} source={token.content} displayMode={token.type === 'math_block'} />); break;
       case 'fence': case 'code_block':
-        children.push(<pre key={key} tabIndex={0}><code>{token.content}</code></pre>); break;
+        children.push(<pre key={key} tabIndex={0} aria-label={file ? undefined : 'Code text'}><code>{token.content}</code></pre>); break;
       case 'code_inline': children.push(<code key={key}>{token.content}</code>); break;
       case 'hardbreak': children.push(<br key={key} />); break;
       case 'softbreak': children.push(' '); break;
       case 'hr': children.push(<hr key={key} />); break;
-      case 'html_block': children.push(<pre key={key}>{token.content}</pre>); break;
+      case 'html_block': children.push(<pre key={key} className={file ? undefined : 'lm-commonmark-html'}>{token.content}</pre>); break;
       default: children.push(token.content);
     }
   }
   return output;
 }
 
+export function NoteMarkdownBody({ body }) {
+  const parsed = React.useMemo(() => parseNoteMath(body), [body]);
+  if (!parsed?.hasMath) return <CommonMarkBody body={body} />;
+  return <div className="lm-commonmark-body">{renderTokens(parsed.tokens)}</div>;
+}
+
 export function ReadingMarkdown({ file, assetUrls }) {
-  const parsed = React.useMemo(() => parseStoredMarkdown(file), [file]);
+  const parsed = React.useMemo(() => parseStoredMarkdown(file, { math: true }), [file]);
   if (!parsed) return <p role="alert">Unable to render this Markdown. Open its original below.</p>;
   if ('legacyBody' in parsed) return <CommonMarkBody body={parsed.legacyBody} images={file.images} assetUrls={assetUrls} />;
   return <div className="lm-commonmark-body">{renderTokens(parsed.tokens, file, assetUrls)}</div>;
@@ -52,13 +79,17 @@ export function ReadingMarkdown({ file, assetUrls }) {
 // Task metadata has already been separated. Use the same document presentation
 // as the Inspector, retaining the original reader for files outside its budget.
 export function LocalMarkdownBody({ body, title, id }) {
-  const parsed = React.useMemo(() => parseReadingMarkdown(body, undefined, { frontMatter: false }), [body]);
+  const parsed = React.useMemo(() => parseReadingMarkdown(body, { frontMatter: false, math: true }), [body]);
   if (!parsed) return <CommonMarkOriginal body={body} title={title} id={id} />;
   let tokens = parsed.tokens;
   if (tokens[0]?.type === 'heading_open' && tokens[0].tag === 'h1') {
     const inline = tokens[1];
-    const visible = inline.children.map(t => t.type === 'image' ? t.meta.alt :
-      ['softbreak', 'hardbreak'].includes(t.type) ? ' ' : t.content).join('');
+    const visible = inline.children.map(token => {
+      if (token.type === 'image') return token.meta.alt;
+      if (token.type === 'softbreak' || token.type === 'hardbreak') return ' ';
+      if (token.type === 'math_inline') return token.markup === '$' ? '$' + token.content + '$' : '(' + token.content + ')';
+      return token.content;
+    }).join('');
     if ([title, `${id}: ${title}`].some(value => value === inline.content || value === visible)) tokens = tokens.slice(3);
   }
   return <div className="lm-commonmark-body">{renderTokens(tokens, { images: {} })}</div>;

@@ -11,7 +11,7 @@ import '@excalidraw/excalidraw/index.css';
 import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
-import { currentScene, documentDraftElements, sameInstallation, selectionKey } from './sceneState.js';
+import { currentScene, documentDraftElements, sameInstallation } from './sceneState.js';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
@@ -97,12 +97,12 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
 
 /** Generic official editor host. Scene is an installation input, NOT a controlled
  * onChange value. Keep its reference stable until deliberately installing again. */
-export function DiagramViewer({ model, scene, viewOnly = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, onOpenDetails,
+export function DiagramViewer({ model, scene, viewOnly = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
   inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
   const retained = useRef(null);
-  const callbacks = useRef({ onSceneChange, onReady, onInstalled, onInstallError, detailTargets, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget });
-  callbacks.current = { onSceneChange, onReady, onInstalled, onInstallError, detailTargets, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget };
+  const callbacks = useRef(null);
+  callbacks.current = { onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget };
   useEffect(() => {
     let cancelled = false;
     async function stage() {
@@ -136,7 +136,7 @@ export function DiagramViewer({ model, scene, viewOnly = false, initialFraming =
   </div>;
 }
 
-function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, replacementError, onOpenDetails,
+function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
   inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
   const legendNodes = useMemo(() => legendReferencedNodeIds(model), [model]);
@@ -153,9 +153,10 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
   const [sceneWarnings, setSceneWarnings] = useState([]);
   const stageRef = useRef(null), returnFocusRef = useRef(null);
   const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
-  const lastSelectionRef = useRef(''), spaceRef = useRef(false), gestureRef = useRef(createGestureTracker());
+  const spaceRef = useRef(false), gestureRef = useRef(createGestureTracker());
   const readyApiRef = useRef(null), driftKeyRef = useRef('');
   const routeHistoryRef = useRef(new Map());
+  const localInspectorPositions = useMemo(() => new Map(), [model.id]);
   const treeRef = useRef(null), [tree, setTree] = useState(null);
   const openedElements = editSource?.elements ?? scene.elements;
   const openedIds = useMemo(() => new Set(openedElements.map(element => element.id)), [openedElements]);
@@ -294,22 +295,11 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     setInspection(result);
     emitScene(elements, appState, files); // Drifted edits must reach the parent's export gate.
     if (appState.openDialog || appState.openMenu || (latest.mode === 'edit' && appState.activeTool?.type !== 'selection')) clearInspection();
-    const key = selectionKey(appState.selectedElementIds);
-    if (key !== lastSelectionRef.current) {
-      lastSelectionRef.current = key;
-      if (latest.mode === 'edit' && appState.activeTool?.type === 'selection' && !gestureRef.current.isActive()) {
-        const selected = singleSelection(latest.resolveSelection(latest.model, latest.draftElements(elements), appState.selectedElementIds));
-        // Keep the relationship's native arrow handles accessible in Edit.
-        const inspected = selected?.kind === 'node' ? selected : null;
-        if (inspected && !stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) returnFocusRef.current = document.activeElement;
-        setInspectionState({ focus: inspected, history: [], restore: null });
-      }
-    }
   }, [api, emitScene, setInspection, clearInspection, legendNodes]);
 
   useEffect(() => {
     installedRef.current = null;
-    lastEmissionRef.current = ''; lastSelectionRef.current = ''; driftKeyRef.current = '';
+    lastEmissionRef.current = ''; driftKeyRef.current = '';
     // A replacement hides the old inspector during render, before this effect.
     // A focused removed control leaves body active; return to its opener then.
     const shouldRestoreFocus = stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')
@@ -410,7 +400,6 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
         if (revealed) showTree(tree.prepared, revealed);
         clearInspection();
         setLocatedNode(id || null);
-        lastSelectionRef.current = '';
         entryNode = id;
         fitOnResize = !camera;
         entryCamera = frameVisit(camera, fitOnResize);
@@ -550,7 +539,6 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     if (stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) restoreOpener();
     clearInspection(); clearPathState(); setMode(next); gestureRef.current.reset();
     api?.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, viewModeEnabled: next === 'view', zenModeEnabled: next === 'view' }, captureUpdate: CaptureUpdateAction.NEVER });
-    lastSelectionRef.current = '';
   };
   const frameDiagram = readable => {
     if (!api || loading) return;
@@ -565,14 +553,17 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
   };
   const pointerDown = event => {
     if (event.target.tagName !== 'CANVAS') return;
-    const eligible = !loading && !replacementError && !spaceRef.current && (mode === 'view' || api?.getAppState().activeTool?.type === 'selection');
-    gestureRef.current.down(event, eligible);
+    if (mode === 'edit') {
+      if (focus) clearInspection();
+      return;
+    }
+    gestureRef.current.down(event, !loading && !replacementError && !spaceRef.current);
   };
   const pointerUp = event => {
+    if (mode === 'edit') return;
     const clicked = gestureRef.current.up(event);
     if (!clicked || event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
     const appState = api.getAppState();
-    if (mode === 'edit' && appState.activeTool?.type !== 'selection') return;
     const elements = api.getSceneElements(), byId = new Map(elements.map(element => [element.id, element]));
     // Hit the painted bound cue box, not stale stored text x/y after a reshape.
     const hitElements = elements.map(element => {
@@ -582,7 +573,7 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     const resolver = treeRef.current ? (m, _els, ids) => latestRef.current.resolveSelection(m, nativeElementsRef.current, ids) : latestRef.current.resolveSelection;
     const result = resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
     setInspection(result);
-    if (result.focus && (mode === 'view' || result.focus.kind === 'node')) choose(result.focus, undefined, stageRef.current);
+    if (result.focus) choose(result.focus, undefined, stageRef.current);
     else clearInspection();
   };
   const inspectionEnabled = !loading && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
@@ -617,18 +608,28 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     ? 'Start and end are the same node; the path has no relations.'
     : `Path from ${endpointLabel(pathEndpoints.startId)} to ${endpointLabel(pathEndpoints.endId)}: ${path.edgeIds.length} relation${path.edgeIds.length === 1 ? '' : 's'}.`;
   if (path?.alternatives) pathMessage += ' Another path of the same length exists; one is shown.';
-  const inspectorAnchor = () => {
+  const inspectorPlacement = () => {
     if (!api || !validFocus || !stageRef.current) return null;
     const elements = api.getSceneElements(), state = api.getAppState();
-    const element = elements.find(candidate => candidate.id === semanticElementId(validFocus.kind, validFocus.id, validFocus.kind === 'node' ? 'shape' : 'label'));
+    const byId = new Map(elements.map(element => [element.id, element]));
+    const element = (validFocus.kind === 'edge' && byId.get(semanticElementId('edge', validFocus.id, 'label')))
+      || byId.get(semanticElementId(validFocus.kind, validFocus.id));
     if (!element) return null;
-    const painted = element.containerId ? boundTextBox(element, elements.find(candidate => candidate.id === element.containerId)) : null;
-    const box = sceneBounds([painted ? { ...element, ...painted } : element]);
-    if (!box) return null;
-    const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, state);
-    const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, state);
     const stage = stageRef.current.getBoundingClientRect();
-    return { x: start.x - stage.left, y: start.y - stage.top, width: end.x - start.x, height: end.y - start.y };
+    const viewportBox = shape => {
+      const painted = shape.containerId ? boundTextBox(shape, byId.get(shape.containerId)) : null;
+      const box = sceneBounds([painted ? { ...shape, ...painted } : shape]);
+      if (!box) return null;
+      const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, state);
+      const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, state);
+      return { x: start.x - stage.left, y: start.y - stage.top, width: end.x - start.x, height: end.y - start.y };
+    };
+    const obstacles = visibleModel.nodes.flatMap(node => {
+      const shape = byId.get(semanticElementId('node', node.id));
+      const box = shape && shape !== element ? viewportBox(shape) : null;
+      return box ? [box] : [];
+    });
+    return { anchor: viewportBox(element), obstacles };
   };
   const localToolbarId = useId();
   const panelGroup = toolbarTarget?.id || localToolbarId;
@@ -691,7 +692,7 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
         onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
-      {validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getAnchor={inspectorAnchor} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} /></>}
+      {validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} /></>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!loading && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
