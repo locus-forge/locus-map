@@ -172,7 +172,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
   return session;
 }
 
-export function SketchCanvas({ session, active, onInstalled, onInstallError, controls, side, error, openFile, onFileError, route, location, navigationBelowHeader }) {
+export function SketchCanvas({ session, active, onInstalled, onInstallError, controls, side, error, openFile, onFileError, route, location, compactHeader }) {
   const host = useRef(null);
   const api = useRef(null);
   const editor = useRef(null);
@@ -245,24 +245,31 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
     if (result.error && !session.snapshot().error) onFileError(result.error);
   }
   const documentName = session.binding?.map.split('/').at(-1).slice(0, -'.excalidraw'.length) ?? 'New drawing';
+  const documentControls = <>
+    <div className="lm-chain-breadcrumb" title={documentName}>{documentName}</div>
+    <div className="lm-chain-actions" role="group" aria-label="Drawing actions">
+      <button className="lm-icon-button" type="button" aria-label="Open chain file" title="Open chain file" onClick={openFile}><ControlIcon name="open" /></button>
+      {session.canSave && <button type="button" disabled={saving || (!session.binding && !dirty)} onClick={() => save(false)}>Save drawing</button>}
+      {session.canRecover && <button type="button" disabled={saving} onClick={() => save(false, true)}>Check saved drawing</button>}
+      <button className="lm-icon-button" type="button" aria-label="Download a copy" title="Download a copy"
+        disabled={saving} onClick={() => save(true)}><ControlIcon name="download" /></button>
+    </div>
+  </>;
+
   return <article className="lm-view-chain" data-view-id="sketch" data-map-id={route?.map}>
     <header className="lm-chain-header">
-      {!navigationBelowHeader && controls}
-      <div className="lm-chain-breadcrumb" title={documentName}>{documentName}</div>
-      <div className="lm-chain-actions" role="group" aria-label="Drawing actions">
-        <button className="lm-icon-button" type="button" aria-label="Open chain file" title="Open chain file" onClick={openFile}><ControlIcon name="open" /></button>
-        {session.canSave && <button type="button" disabled={saving || (!session.binding && !dirty)} onClick={() => save(false)}>Save drawing</button>}
-        {session.canRecover && <button type="button" disabled={saving} onClick={() => save(false, true)}>Check saved drawing</button>}
-        <button className="lm-icon-button" type="button" aria-label="Download a copy" title="Download a copy"
-          disabled={saving} onClick={() => save(true)}><ControlIcon name="download" /></button>
-      </div>
+      {controls}
+      {!compactHeader && documentControls}
     </header>
-    <div className="lm-document-location">{navigationBelowHeader && controls}{location}</div>
-    {(saveError || error || unfinished || dirty || saving || session.binding) && <p className="lm-save-status" role="status">
-      {error?.message || saveError?.message || (unfinished ? 'Finish the current drawing edit and try again.' : saving ? 'Saving drawing…' : dirty ? 'Unsaved changes'
-        : session.binding?.readOnly ? session.binding.readOnlyReason?.message ?? 'Download a copy to keep edits.' : 'Saved')}
-    </p>}
-    <div className="lm-chain-current">
+    <div className="lm-chain-current lm-current-with-location">
+      <div className="lm-document-location">{location}</div>
+      <div className="lm-document-chrome">
+        {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
+        {(saveError || error || unfinished || dirty || saving || session.binding) && <p className="lm-save-status" role="status">
+          {error?.message || saveError?.message || (unfinished ? 'Finish the current drawing edit and try again.' : saving ? 'Saving drawing…' : dirty ? 'Unsaved changes'
+            : session.binding?.readOnly ? session.binding.readOnlyReason?.message ?? 'Download a copy to keep edits.' : 'Saved')}
+        </p>}
+      </div>
       {side}
       <div className="lm-chain-layout">
         <section className="lm-chain-canvas lm-sketch-canvas" aria-label={documentName} ref={host} tabIndex={-1}

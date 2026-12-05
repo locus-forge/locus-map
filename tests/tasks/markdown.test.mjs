@@ -40,3 +40,9 @@ test('a long original keeps links to late definitions and fenced blocks spanning
   assert.match(html, /<code>line\n(?:line\n){3999}<\/code>/);
   assert.match(html, /<h2>End<\/h2>/);
 });
+
+test('local task Markdown renders math in the shared reading view', () => {
+  const html = render(LocalMarkdownBody, { body: '# Ratio **test** $a/b$\n\nRatio $a/b$.', id: 'W-1', title: 'Ratio test $a/b$' });
+  assert.match(html, /<math\b/);
+  assert.doesNotMatch(html, /<h1>/);
+});

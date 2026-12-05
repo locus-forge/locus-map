@@ -15,10 +15,6 @@ export function sameInstallation(installed, model, scene) {
   return Boolean(installed && installed.model === model && installed.scene === scene);
 }
 
-export function selectionKey(selectedIds = {}) {
-  return Object.keys(selectedIds).filter(id => selectedIds[id]).sort().join('\n');
-}
-
 // Native Undo retains deleted copies for Redo. They were never part of the
 // opened document. Deletions of its actual elements still go through admission.
 export function documentDraftElements(elements, openedIds) {

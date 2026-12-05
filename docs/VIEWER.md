@@ -149,10 +149,10 @@ Its light color-scheme is scoped to the card, not the official editor.
 
 The inspector is a nonmodal, opaque overlay above the entire official
 editor stacking context and the highlight layer. It opens beside the selected
-item, choosing a clamped low-overlap position; its initial size and user resizing
-remain bounded by the canvas.
-Constrained narrow stages use the bottom fallback; unavailable anchors use a
-canvas-edge fallback. Its sticky header keeps Back/Close visible
+item, preferring the right side or the space below it. It can open at a smaller
+size when the canvas is tight. If no clear space fits, it covers as little of
+the selection as possible. Other visible cards also influence the placement.
+An unavailable anchor uses a canvas-edge fallback. Its sticky header keeps Back/Close visible
 while content scrolls. The sticky service bar contains the path controls.
 
 ### Inspector reading order
@@ -165,7 +165,21 @@ document. The Inspector shows the task title in the header, any textual frontmat
 See the [original-document-first decision](decisions.md) for the rationale.
 
 Markdown keeps its own headings, lists, pipe tables and
-code. A leading YAML metadata mapping is hidden in the reading view. **View original
+code. In CommonMark notes, packaged Markdown, and local task documents, use
+`$x^2$` or `\(x^2\)` for inline LaTeX. For a separate equation, put `$$` or
+`\[` and `\]` on delimiter lines around the formula. For example:
+
+```markdown
+The area is $A = \pi r^2$.
+
+$$
+\frac{dA}{dr} = 2\pi r
+$$
+```
+
+When math delimiters overlap code, links, images, or literal HTML, the reader
+keeps the ordinary Markdown rendering. A leading YAML metadata mapping is
+hidden in the reading view. **View original
 Markdown** shows the complete packaged source, including metadata. Static HTML opens
 inline. A path-only HTML document offers **Open full original HTML** when a bound
 viewer can reach the original. Additional files follow in assignment order under
@@ -175,9 +189,10 @@ row gives its direction, source, action and destination; selecting it opens its
 condition, endpoint controls and evidence.
 
 In **View**, selecting a mapped node or relation opens its floating Inspector.
-In **Edit**, relation selection leaves the canvas clear for native arrow editing.
-Hold Cmd on macOS or Ctrl on Windows and Linux and click the arrow stroke to
-select it inside a labeled group. Use **Options → Inspect** to open relation details.
+In **Edit**, canvas clicks use Excalidraw selection and tools. Hold Cmd on
+macOS or Ctrl on Windows and Linux and click the arrow stroke to select it inside
+a labeled group. Open details deliberately with **Options → Inspect**. Clicking
+the canvas again closes the Inspector.
 
 Closing the card returns focus to its opener or to the canvas. Its Back control
 revisits cards inspected on that canvas. When the selected element has a linked
@@ -234,14 +249,15 @@ card, release the pointer at the edge. **Return Inspector** appears on the visib
 canvas as soon as the card extends beyond an edge. Click it or focus it and
 press Enter to bring the same card back beside the selection. Its scroll
 position, open sections and reading settings are preserved. Home on the handle
-also returns the card. Pointer up, cancellation, lost capture, window blur and unmount all end the drag. Position lasts only while this inspector stays open;
-close/reopen, mode changes and scene replacement return to its default position.
-Neither position nor evidence/copy UI state enters the semantic model, native
-scene, callbacks or exports.
+also returns the card. A completed move is remembered for that item in the
+current diagram session, including when the Inspector is closed and reopened.
+Home and Return Inspector clear the remembered position. Reloading the page
+starts a fresh session. Position and evidence controls are local UI state.
 
-Highlights derive a separate display list for selected/directly related shapes,
-lifelines and arrows. They do not modify scene color, geometry, IDs, selection or
-files. Native edits remain intact across view/edit/view transitions.
+The selected outline or arrow is drawn with a heavier stroke in its existing
+color. Directly related shapes, lifelines and arrows get a lighter emphasis.
+The viewer draws these strokes on its transient highlight layer using the
+native element geometry. Native edits remain intact across view/edit/view transitions.
 
 ## Directed path
 

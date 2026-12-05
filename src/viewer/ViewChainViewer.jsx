@@ -237,54 +237,65 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
 
   const workspace = project?.route && project.catalog.workspace;
   const binding = installation.binding;
+  const compactHeader = project?.compactHeader;
+  const showLocation = Boolean(binding || project?.libraryActions || compactHeader);
   const fileStatus = saveStatus || (binding?.writable ? 'Файл результата' : 'Только чтение');
   const returnLabel = returnTarget && `Return to ${returnTitle}`;
   const sourceBack = returnTarget && <button type="button" className="lm-return-source lm-icon-button" title={returnLabel} aria-label={returnLabel}
     onClick={() => project.navigate(returnTarget.route)}><ControlIcon name="back" /></button>;
   const downloadLabel = 'Download a copy';
 
+  const documentControls = <>
+    <nav className="lm-chain-breadcrumb" aria-label={savedDocument ? 'Document title' : 'View breadcrumb'}>
+      {savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
+    </nav>
+    <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} />
+    <div className="lm-chain-actions" role="group" aria-label="Chain file actions">
+      {(previous || project?.canBack) && <button className="lm-chain-back lm-icon-button" type="button" title={previous ? `Back to ${previous.title}` : 'Back to previous diagram'} aria-label="Back to previous diagram" onClick={back}><ControlIcon name="back" /></button>}
+      <button className="lm-icon-button" type="button" disabled={busy} aria-label="Open chain file" title="Open chain file" onClick={onOpen}><ControlIcon name="open" /></button>
+      <button className="lm-icon-button" type="button" disabled={saving || (!stage && busy) || writeBlocked || (binding && !binding.writable)} aria-label={binding ? 'Save chain file' : downloadLabel}
+        title={binding ? (binding.writable ? 'Save chain file' : binding.readOnlyReason || 'Read-only file') : downloadLabel} onClick={save}><ControlIcon name={binding ? 'save' : 'download'} /></button>
+      {binding && <button className="lm-icon-button" type="button" disabled={saving || (!stage && busy)} title={downloadLabel} aria-label={downloadLabel} onClick={() => save({ copy: true })}><ControlIcon name="download" /></button>}
+      <SavedDiagramLink key={viewId} group={toolbarId} address={typeof window !== 'undefined' && savedDiagramAddress(window.location, binding, project, viewId)} dirty={dirty}
+        status={binding && fileStatus} readOnlyReason={!binding?.writable && binding?.readOnlyReason} />
+    </div>
+  </>;
+
+  const documentNotices = <>
+  {(saveStatus || binding?.readOnlyReason || writeBlocked) && binding && <div className="lm-save-status" role="status">{saveStatus || binding.readOnlyReason}
+    {project?.route && writeBlocked && <button type="button" onClick={() => project.navigate(project.route)}>Reopen file</button>}
+  </div>}
+  <div className="lm-scene-warning-target" ref={setStatusTarget} />
+  <RegenerationComparison comparison={comparison} dirty={dirty} candidatePath={installation.binding?.path} />
+  <FileMessage error={fileError} rebuildAvailable={rebuildAvailable} busy={busy} onRebuild={onRebuild} onDismiss={onDismissError} />
+  {layoutDiagnostics.length > 0 && <details className="lm-layout-warnings" role="status">
+    <summary>Layout warnings ({layoutDiagnostics.length})</summary>
+    <ul>{layoutDiagnostics.map((item, index) => <li key={`${item.code}:${item.path}:${index}`}>
+      <strong>{item.code}</strong>: {item.message} <code>{item.path}</code>
+      {item.baselineDiagnostics?.length > 0 && <ul>{item.baselineDiagnostics.map((cause, causeIndex) =>
+        <li key={causeIndex}>{cause.code}: {cause.message} <code>{cause.path}</code></li>)}</ul>}
+    </li>)}</ul>
+  </details>}
+  </>;
+
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map}>
     <header className="lm-chain-header">
-      {!project?.navigationBelowHeader && (project?.projectTabs ?? <div className="lm-chain-brand">Locus Map</div>)}
-      <nav className="lm-chain-breadcrumb" aria-label={savedDocument ? 'Document title' : 'View breadcrumb'}>
-        {savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
-      </nav>
-      <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} />
-      <div className="lm-chain-actions" role="group" aria-label="Chain file actions">
-        {(previous || project?.canBack) && <button className="lm-chain-back lm-icon-button" type="button" title={previous ? `Back to ${previous.title}` : 'Back to previous diagram'} aria-label="Back to previous diagram" onClick={back}><ControlIcon name="back" /></button>}
-        <button className="lm-icon-button" type="button" disabled={busy} aria-label="Open chain file" title="Open chain file" onClick={onOpen}><ControlIcon name="open" /></button>
-        <button className="lm-icon-button" type="button" disabled={saving || (!stage && busy) || writeBlocked || (binding && !binding.writable)} aria-label={binding ? 'Save chain file' : downloadLabel}
-          title={binding ? (binding.writable ? 'Save chain file' : binding.readOnlyReason || 'Read-only file') : downloadLabel} onClick={save}><ControlIcon name={binding ? 'save' : 'download'} /></button>
-        {binding && <button className="lm-icon-button" type="button" disabled={saving || (!stage && busy)} title={downloadLabel} aria-label={downloadLabel} onClick={() => save({ copy: true })}><ControlIcon name="download" /></button>}
-        <SavedDiagramLink key={viewId} group={toolbarId} address={typeof window !== 'undefined' && savedDiagramAddress(window.location, binding, project, viewId)} dirty={dirty}
-          status={binding && fileStatus} readOnlyReason={!binding?.writable && binding?.readOnlyReason} />
-      </div>
+      {project?.projectTabs ?? <div className="lm-chain-brand">Locus Map</div>}
+      {!compactHeader && documentControls}
     </header>
-    {(saveStatus || binding?.readOnlyReason || writeBlocked) && binding && <div className="lm-save-status" role="status">{saveStatus || binding.readOnlyReason}
-      {project?.route && writeBlocked && <button type="button" onClick={() => project.navigate(project.route)}>Reopen file</button>}
-    </div>}
-    <div className="lm-scene-warning-target" ref={setStatusTarget} />
-    <RegenerationComparison comparison={comparison} dirty={dirty} candidatePath={installation.binding?.path} />
-    <FileMessage error={fileError} rebuildAvailable={rebuildAvailable} busy={busy} onRebuild={onRebuild} onDismiss={onDismissError} />
-    {layoutDiagnostics.length > 0 && <details className="lm-layout-warnings" role="status">
-      <summary>Layout warnings ({layoutDiagnostics.length})</summary>
-      <ul>{layoutDiagnostics.map((item, index) => <li key={`${item.code}:${item.path}:${index}`}>
-        <strong>{item.code}</strong>: {item.message} <code>{item.path}</code>
-        {item.baselineDiagnostics?.length > 0 && <ul>{item.baselineDiagnostics.map((cause, causeIndex) =>
-          <li key={causeIndex}>{cause.code}: {cause.message} <code>{cause.path}</code></li>)}</ul>}
-      </li>)}</ul>
-    </details>}
-    {!binding && (project?.navigationBelowHeader || project?.libraryActions) && <div className="lm-document-location">
-      {project.navigationBelowHeader && project.projectTabs}{project.libraryActions}
-    </div>}
-    <div className={binding ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
-      {binding && <div className="lm-document-location">
-        {project?.navigationBelowHeader && project.projectTabs}{sourceBack}
-        {workspace ? <ProjectLocation workspace={workspace} folder={folder} documentPath={binding.documentPath}
+    {!showLocation && documentNotices}
+    <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
+      {showLocation && <div className="lm-document-location">
+        {binding && sourceBack}
+        {binding && (workspace ? <ProjectLocation workspace={workspace} folder={folder} documentPath={binding.documentPath}
           onOpenProject={project.openProjectInZed} onOpenDocument={project.openMapInZed} />
-          : <span title={binding.path}>{folder || binding.path}</span>}{project?.libraryActions}
+          : <span title={binding.path}>{folder || binding.path}</span>)}{project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
+      {showLocation && <div className="lm-document-chrome">
+        {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
+        {documentNotices}
+      </div>}
       {railOpen && (project?.route ? <ProjectRail id={navigationId} catalog={project.catalog} route={project.route} active={stage?.active} onNavigate={project.navigate} {...project.libraryRail} />
         : <aside id={navigationId} className="lm-chain-navigation" aria-label="Diagram navigation">
         <div className="lm-rail-heading"><h2>Diagrams</h2><span>{navigation.length} {navigation.length === 1 ? 'diagram' : 'diagrams'}</span></div>
@@ -305,7 +316,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         {!view.page && <div className="lm-chain-heading"><h1>{view.title}</h1>{view.question && <p>{view.question}</p>}</div>}
         <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
           <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
-            toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} onOpenDetails={project?.route ? project.openDetail : navigate}
+            toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
             inspectScene={inspectInstalledScene} resolveSelection={resolveInstalledSelection} restoreDraft={stage?.restoreDraft ?? scene !== installation.scenes.get(viewId)}
             onReady={value => {
               api.current = value;

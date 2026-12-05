@@ -11,7 +11,7 @@ description: "How a viewer selection opens its primary document and distinguishe
 
 ## Decision
 
-Selecting a task, node or relationship opens its available primary document directly in the Inspector. Render Markdown through its final section. Keep the raw source available for inspecting exact syntax and metadata.
+Selecting a task or selecting a node or relationship in View opens its available primary document directly in the Inspector. The [Edit selection decision](../ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) governs canvas editing. Render Markdown through its final section. Keep the raw source available for inspecting exact syntax and metadata.
 
 For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For a diagram element, a short text field authored in PlantUML or JavaScript is an author's note. It can precede the primary document. When the reader needs a full explanation, assign a Markdown file to the element using its source format's supported route.
 

@@ -33,6 +33,7 @@ export function createChainEditorSession(installation) {
   };
   const session = {
     scenes,
+    inspectorPositions: new Map(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     snapshot: () => status,
     get version() { return editVersion; },
