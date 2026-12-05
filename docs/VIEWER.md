@@ -77,9 +77,9 @@ replacement it keeps the values installed with the current document.
   **Readable**, **Fit**) always stay in the canvas stage.
 - `statusTarget`: optional DOM element that receives, through a React portal, the
   warning-level diagnostics that scene inspection reports for a valid scene, such
-  as a route search that stopped early. Drift, refused-replacement and area
-  warnings stay in the canvas stage. Without a target, both the toolbar and these
-  warnings render inside the viewer.
+  as a route search that stopped early. Drift, refused-replacement and Edit-mode
+  area warnings stay in the canvas stage. Without a target, both the toolbar and
+  these warnings render inside the viewer.
 - `detailTargets`, `onOpenDetails`: optional map from a semantic ID to its linked
   detail view, and the callback that opens it. Together they show drill-down
   markers and the card's **Details → target title** action.
@@ -152,17 +152,22 @@ editor stacking context and the highlight layer. It opens beside the selected
 item, preferring the right side or the space below it. It can open at a smaller
 size when the canvas is tight. If no clear space fits, it covers as little of
 the selection as possible. Other visible cards also influence the placement.
-An unavailable anchor uses a canvas-edge fallback. Its sticky header keeps Back/Close visible
-while content scrolls. The sticky service bar contains the path controls.
+An unavailable anchor uses a canvas-edge fallback. Once open, the reader can
+immediately resize or drag the inspector freely within stage bounds—including
+over diagram elements—without first moving it or staying locked to the initial
+gap size; `Home` or **Return Inspector** restores the default placement. Its
+sticky header shows the selected item title alongside borderless circular
+Back/Settings/Close controls and a soft **Path** pill while content scrolls.
 
 ### Inspector reading order
 
 Selecting an element opens the available primary document for reading. The
-borderless Inspector opens with the author's note, when present, followed by the
-first assigned reading file. A local task uses its own `task.md` as the primary
-document. The Inspector shows the task title in the header, any textual frontmatter
-`description` as plain text, and the complete rendered Markdown body.
-See the [original-document-first decision](decisions.md) for the rationale.
+borderless Inspector opens with the selected item's title in its sticky header,
+followed by the author's note, when present, and the first assigned reading
+file. A local task uses its own `task.md` as the primary document, showing the
+task title in the header, any textual frontmatter `description` as plain text,
+and the complete rendered Markdown body. See the
+[accepted viewer design decisions](decisions.md) for the rationale.
 
 Markdown keeps its own headings, lists, pipe tables and
 code. In CommonMark notes, packaged Markdown, and local task documents, use

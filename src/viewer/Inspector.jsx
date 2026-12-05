@@ -23,10 +23,11 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
 export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose }) {
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
-  const sourceRef = useRef(null), cardRef = useRef(null);
-  const reading = useInspectorReadingSettings(cardRef);
-  const { headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } =
+  const sourceRef = useRef(null), cardRef = useRef(null), unlockResizeRef = useRef(null);
+  const reading = useInspectorReadingSettings(cardRef, () => unlockResizeRef.current?.());
+  const { headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, unlockResize } =
     useInspectorPosition(cardRef, getPlacement, JSON.stringify([model.id, focus.kind, focus.id]), positions, reading.values);
+  unlockResizeRef.current = unlockResize;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
   const taskPreview = originalBinding?.previews?.get(focus.id);
@@ -80,25 +81,30 @@ export function Inspector({ model, originalBinding, indexes, focus, assetUrls, d
   return <>
     <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
     <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{
-      '--lm-inspector-width': reading.values.width + 'px', '--lm-inspector-height': reading.values.height + 'px',
+      '--lm-inspector-width': Math.min(reading.values.width, position?.maxWidth ?? Infinity) + 'px',
+      '--lm-inspector-height': Math.min(reading.values.height, position?.maxHeight ?? Infinity) + 'px',
       '--lm-inspector-zoom': reading.values.zoom / 100,
-      '--lm-inspector-max-width': position?.maxWidth && `${position.maxWidth}px`,
-      '--lm-inspector-max-height': position?.maxHeight && `${position.maxHeight}px`,
       ...(position && { left: position.x, top: position.y, transform: 'none' }),
     }}>
     <div ref={headerRef} className="lm-inspector-top" tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · release at an edge to hide · Home to return" onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={moveByKeyboard}>
-      <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>←</button>
-      <h2 id={titleId} className={taskPreview ? undefined : 'lm-sr-only'} data-card-section="header">{title}</h2>
+      <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
+      </button>
+      <h2 id={titleId} className="lm-inspector-title" data-card-section="header">{title}</h2>
       <div className="lm-inspector-controls">
         {focus.kind === 'node' && onSetPathEndpoint && <div className="lm-path-actions" role="group" aria-label="Path endpoints">
-          <span>Path</span>
+          <span className="lm-path-label">Path</span>
           <button type="button" aria-label="Path from here" title="Path from here" onClick={() => onSetPathEndpoint('startId', item.id)}>From</button>
           <button type="button" aria-label="Path to here" title="Path to here" onClick={() => onSetPathEndpoint('endId', item.id)}>To</button>
         </div>}
         {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded} onClick={() => onToggleBranch(item.id)}>{branchExpanded ? 'Collapse branch' : 'Expand branch'}</button>}
-        <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>⚙</button>
+        <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" /></svg>
+        </button>
       </div>
-      <button ref={closeRef} type="button" className="lm-close" title="Close details" aria-label="Close details" onClick={onClose}>×</button>
+      <button ref={closeRef} type="button" className="lm-close" title="Close details" aria-label="Close details" onClick={onClose}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+      </button>
     </div>
     <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings {...reading} />}</div>
     <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>
