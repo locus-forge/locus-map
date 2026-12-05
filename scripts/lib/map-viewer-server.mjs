@@ -105,15 +105,16 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
   const projectMode = Boolean(singleProject || registry);
   const describe = (snapshot, originals) => originals && snapshot.kind !== 'sketch' ? originals.describe(snapshot, reports) : snapshot;
   let origin;
+  let allowedHosts;
   const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
   // A comparison failure never changes the confirmation of the main read/save.
-  async function withComparison(saved) {
+  async function withComparison(saved, requestOrigin = origin) {
     if (!previous) return saved;
     let comparison;
     try {
       const snapshot = await previous.read();
       comparison = { status: 'available', scope: 'saved-documents',
-        previous: { path: previous.path, url: snapshot.loaded.scenes ? `${origin}/?document=${encodeURIComponent(previous.path)}` : null },
+        previous: { path: previous.path, url: snapshot.loaded.scenes ? `${requestOrigin}/?document=${encodeURIComponent(previous.path)}` : null },
         report: compareMapDocuments({ previous: snapshot.loaded, candidate: await loadChainBundle(JSON.stringify(saved.bundle)) }),
       };
     } catch (error) {
@@ -133,11 +134,13 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       response.end(JSON.stringify(value));
     };
     try {
-      if (request.headers.host !== new URL(origin).host
-        || (request.headers.origin && request.headers.origin !== origin)) {
+      const requestHost = typeof request.headers.host === 'string' ? request.headers.host.toLowerCase() : '';
+      const requestOrigin = `http://${requestHost}`;
+      if (!allowedHosts.has(requestHost)
+        || (request.headers.origin && request.headers.origin !== requestOrigin)) {
         return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
       }
-      const url = new URL(request.url, origin);
+      const url = new URL(request.url, requestOrigin);
       const rawPath = request.url.split('?')[0];
       if (!rawPath.startsWith('/') || rawPath !== url.pathname || /%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('\\')) {
         return json(404, { code: 'PATH_REFUSED', message: 'Unknown asset path.', outcome: 'rejected' });
@@ -169,7 +172,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       }
       const context = () => registry ? registry.get(url.searchParams.get('project')) : singleContext;
       if (url.pathname === '/api/original') {
-        if (request.method !== 'POST' || request.headers.origin !== origin || request.headers['x-locus-action'] !== 'open-in-zed') {
+        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== 'open-in-zed') {
           return json(403, { message: 'Open the source from its local viewer.' });
         }
         const query = url.searchParams;
@@ -188,7 +191,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         return result.opened ? json(200, result) : json(409, { message: result.reason });
       }
       if ((registry || singleProject?.editorPaths) && url.pathname === '/api/project/zed') {
-        if (request.method !== 'POST' || request.headers.origin !== origin || request.headers['x-locus-action'] !== 'open-in-zed') {
+        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== 'open-in-zed') {
           return json(403, { message: 'Open Zed from this local project viewer.' });
         }
         const query = url.searchParams;
@@ -208,7 +211,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       }
       if (registry && url.pathname === '/api/project/sketch') {
         if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
-        if (request.headers.origin !== origin || !canWrite(request)) {
+        if (request.headers.origin !== requestOrigin || !canWrite(request)) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to create a drawing.', outcome: 'rejected' });
         }
         const query = url.searchParams;
@@ -230,7 +233,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         if (!reading && (request.method !== 'POST' || catalogRequest)) {
           return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
         }
-        if (!reading && (request.headers.origin !== origin || !canWrite(request))) {
+        if (!reading && (request.headers.origin !== requestOrigin || !canWrite(request))) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
         }
         const { project, originals } = await context();
@@ -258,13 +261,13 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
           if (!snapshot.loaded.scenes) throw new DocumentError('UNSUPPORTED_MAPPING_VERSION', 'The presentation of the previous version is not supported; only a limited mapping is available.');
           return json(200, { path: previous.path, revision: previousRevision, readOnly: true, bundle: snapshot.loaded.bundle });
         }
-        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read()), singleOriginals));
+        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read(), requestOrigin), singleOriginals));
         if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
-        if (request.headers.origin !== origin || !canWrite(request)) {
+        if (request.headers.origin !== requestOrigin || !canWrite(request)) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
         }
         const confirmed = await document.save(await saveInput(request));
-        return json(200, await withComparison(confirmed));
+        return json(200, await withComparison(confirmed, requestOrigin));
       }
       if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
       const asset = assets.get(url.pathname);
@@ -292,7 +295,9 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       server.once('error', reject);
       server.listen(port, '127.0.0.1', resolve);
     });
-    origin = `http://127.0.0.1:${server.address().port}`;
+    const boundPort = server.address().port;
+    origin = `http://127.0.0.1:${boundPort}`;
+    allowedHosts = new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
   } catch (error) { await reports?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close(); throw error; }
   const launch = new URL('/', origin);
   if (registry) launch.searchParams.set('project', registry.entry);

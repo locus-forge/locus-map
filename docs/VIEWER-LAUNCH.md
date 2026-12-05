@@ -1,6 +1,6 @@
 # Start the local viewer
 
-Run `locus-map view --help` for the installed command's options and the path to this guide. In an npm project, use `./node_modules/.bin/locus-map` from its root or keep the resolved binary path when changing directories. In a built Map checkout, use `node scripts/locus-map.mjs` from the checkout. The package includes the built viewer.
+Run `locus-map view --help` for the installed command's options and the path to this guide. Use `locus-map` when installed globally (`npm install -g @locus-forge/locus-map` or `./install.sh`), `./node_modules/.bin/locus-map` inside an npm project, or `npx @locus-forge/locus-map` without installing it. Use `node scripts/locus-map.mjs` only from an unpublished Map source checkout. The package includes the built viewer.
 
 ## Open a viewer
 
@@ -82,11 +82,21 @@ The local record is written beside the configured document after a successful bu
 ## Open one project or document
 
 ```sh
-# From the project root, skip the home registry entirely.
+# From the project root, open one topic (.locus-map/<name>/project.json,
+# .locus-map/<name>/<name>.locus-map.json, or .locus-map/<name>.locus-map.json):
+locus-map view billing
+
+# Open the root catalog (.locus-map/project.json), or an explicit catalog/topic:
+locus-map view --project
+locus-map view --project billing
+
+# Browse all topics in the current project's .locus-map/, skipping the home registry:
 locus-map view --local
 ```
 
-Explicit and isolated launches skip the registry and choose a free port by default. Use `locus-map view FILE` for a saved diagram or `locus-map view --project FILE` for a declared catalog. Use `locus-map view --source-root DIR` for the current directory's library with a separate source checkout. See [viewing and saving documents](LOCAL-DOCUMENT.md) for catalog entry views, comparison and saving.
+Explicit and isolated launches skip the registry and choose a free port by default. `locus-map view TARGET` accepts a relative or absolute `.locus-map.json` file, a `project.json` catalog, a directory containing one, or a bare topic name under `.locus-map/`. Options such as `--read-only`, `--port N` and `--source-root DIR` may appear in any order.
+
+When an isolated launch targets a file or catalog under `.locus-map/` or inside the launch directory, the CLI defaults `--source-root` to the enclosing project directory so **Open in Zed** and original HTML reports work without extra flags. Pass `--source-root DIR` to point at a different checkout, or `--no-source-root` to disable original-file links. The viewer prints a canonical `http://127.0.0.1:<port>/...` URL and also accepts same-origin requests on `http://localhost:<port>` for local previews. See [viewing and saving documents](LOCAL-DOCUMENT.md) for catalog entry views, comparison and saving.
 
 ## Open a project's local tasks
 

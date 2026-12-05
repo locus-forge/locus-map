@@ -7,7 +7,7 @@ description: "Creates or revises a connected editable diagram from project sourc
 
 Answer the reader's question with one diagram. Draw owns its language and geometry.
 Canvas operations: `skills/locus-map-primitives/SKILL.md`. In Pi use only assigned methods.
-Use installed `MAP_BIN` or `<checkout>/scripts/locus-map.mjs`. Resolve Map paths from `productRoot` in `"$MAP_BIN" doctor --json`.
+Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`. Resolve paths from `productRoot` in `"$MAP_BIN" doctor --json`.
 Prebuilt npm viewer: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Create or revise
@@ -90,10 +90,10 @@ Repair source into the next build directory via [checks and repairs](references/
 Checkout: `npm run build` once; npm: use the included viewer:
 
 ```sh
-"$MAP_BIN" view /ABSOLUTE/DIR/<diagram>.locus-map.json
+"$MAP_BIN" view <diagram>
 ```
 
-Reopen by absolute path. Never save the printed address (`#write=` grants Save).
+Reopen by topic or relative path (`--source-root` is automatic). Never save `#write=`.
 Open the printed address in the selected browser. `docs/LOCAL-DOCUMENT.md` owns Open, Save and regeneration.
 On a copy outside the folder root, check that it opens, a complete card moves, Save succeeds and reopening keeps it.
 Presentation edits may be retained; changes to labels, identity or relation direction are refused by design.

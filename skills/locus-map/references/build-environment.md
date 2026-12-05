@@ -1,13 +1,17 @@
 # Build environment, side effects and preflight
 
 Read this before the first build in a session and before writing a brief that asks
-another executor to build. For an installed Map, run `locus-map doctor --json`
-from the target project and read `productRoot` and `drawSkillPath` from it.
-Resolve resources against `productRoot`. Keep the target project as the
-working directory. Use `locus-map build` with the same arguments as the source
-build and `locus-map view FILE` for the built document. The installer prepares
-the viewer. For the smoke test, resolve the example next to the reported Draw
-skill. The Node and npm examples below run in a Map development checkout.
+another executor to build. Prefer installed `locus-map` (global or
+`./node_modules/.bin/locus-map`) or `npx @locus-forge/locus-map`, and run
+`locus-map doctor --json` from the target project to read `productRoot` and
+`drawSkillPath`. Resolve resources against `productRoot`. Keep the target
+project as the working directory. Use `locus-map build` with the same arguments
+as the source build and `locus-map view TARGET` (topic name or relative path)
+for the built document or project catalog (`--source-root` defaults
+automatically under `.locus-map/`). The package and installer prepare the
+viewer. For the smoke test, resolve the example next to the reported Draw
+skill. The Node and npm examples below run in an unpublished Map development
+checkout.
 
 Use `--style handwritten` for hand-lettered text, or `--style default` to override a saved Draw preference for this build. Both build routes support it.
 

@@ -11,16 +11,21 @@ const usage = `Usage:
   locus-map build [build-map options]
   locus-map tasks export [--root DIR] [--dir .tasks] [--include-archived]
   locus-map view --help
-  locus-map view [--local] [--read-only] [--port N]
-  locus-map view FILE [--source-root DIR] [--read-only] [--port N] [--previous-document FILE]
-  locus-map view --project FILE [--source-root DIR] [--read-only] [--port N]`;
+  locus-map view [--local] [--source-root DIR | --no-source-root] [--read-only] [--port N]
+  locus-map view TARGET [--source-root DIR | --no-source-root] [--read-only] [--port N] [--previous-document FILE]
+  locus-map view --project [TARGET] [--source-root DIR | --no-source-root] [--read-only] [--port N]`;
 
 const viewHelp = `${usage.slice(usage.indexOf('  locus-map view [--local]'))}
 
 Start one local viewer and open the URL it prints. Keep its process running.
 Register named folders in ~/.locusmap/projects.toml. Existing projects.json registries also work.
 Without a registry, view opens Personal and any library in the launch directory.
---local skips the home registry. Explicit file, project and source-root launches also skip it.
+--local skips the home registry. Explicit target, --project and --source-root launches also skip it.
+TARGET may be a file, directory or topic name under .locus-map/ (.locus-map/<name>/project.json,
+.locus-map/<name>/<name>.locus-map.json or .locus-map/<name>.locus-map.json). --project without a
+target opens the root .locus-map/project.json. Isolated launches default --source-root to the
+enclosing project directory when the target lives under .locus-map/ or the launch directory; pass
+--no-source-root to disable original-file links.
 Workspace launches default to 127.0.0.1:8181 or the configured port. --port N overrides both.
 Use --port 0 for a free port, the default for explicit and isolated launches. --read-only disables file saves.
 Launch and configuration guide: ${join(root, 'docs', 'VIEWER-LAUNCH.md')}`;
@@ -126,22 +131,10 @@ async function main([command, ...args]) {
     return 0;
   }
   if (command === 'build') return run('build-map.mjs', args);
-  if (command === 'view' && args[0] === '--project' && args[1] && !args[1].startsWith('--')) {
-    return run('open-map.mjs', ['--project', resolve(args[1]), ...args.slice(2)]);
-  }
-  if (command === 'view' && args[0] && !args[0].startsWith('--')) {
-    const [file, ...options] = args;
-    for (let index = 0; index < options.length; index++) {
-      if (options[index] === '--document') throw new Error('Pass the document as the first argument to view.');
-      if (options[index] === '--previous-document' && options[index + 1] && !options[index + 1].startsWith('--')) {
-        options[++index] = resolve(options[index]);
-      }
-    }
-    return run('open-map.mjs', ['--document', resolve(file), ...options]);
-  }
   if (command === 'view') {
-    const isolated = args.includes('--local') || args.includes('--source-root');
-    return run('open-map.mjs', [isolated ? '--library' : '--user-projects', process.cwd(), ...args]);
+    const { resolveViewArgs } = await import('./lib/view-args.mjs');
+    const { openArgs } = await resolveViewArgs(args, { cwd: process.cwd(), usage });
+    return run('open-map.mjs', openArgs);
   }
   throw new Error(usage);
 }
