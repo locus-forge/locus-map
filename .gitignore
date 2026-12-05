@@ -9,12 +9,15 @@
 /.githooks/*
 !/.githooks/pre-push
 
-# GitHub Actions reads the release checks from the repository.
+# GitHub Actions reads the release checks and automation from the repository.
 !/.github/
 /.github/*
+!/.github/dependabot.yml
 !/.github/workflows/
 /.github/workflows/*
 !/.github/workflows/ci.yml
+!/.github/workflows/prepare-release.yml
+!/.github/workflows/publish.yml
 
 # Pi discovers this shipped workflow at its canonical project path.
 !/.locus-pi/
@@ -28,6 +31,8 @@
 # Short plans and machine-specific agent instructions stay local.
 .locus/plans/
 AGENTS.local.md
+# New ADRs stay local; already tracked records under docs/adr/ remain versioned.
+docs/adr/
 
 # Dependencies, generated builds and local test output.
 node_modules

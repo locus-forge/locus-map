@@ -1,0 +1,312 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag on main to verify and publish (e.g. v0.2.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Verify everything without publishing to npm'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify, pack, and test consumer archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      dist_tag: ${{ steps.meta.outputs.dist_tag }}
+      tarball_name: ${{ steps.pack.outputs.tarball_name }}
+      tarball_sha256: ${{ steps.pack.outputs.tarball_sha256 }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Validate release tag, main ancestry, version, and Draw pin
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            TAG="$RELEASE_TAG"
+            DRY_RUN="false"
+          else
+            TAG="$INPUT_TAG"
+            DRY_RUN="$INPUT_DRY_RUN"
+          fi
+
+          if [[ ! "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?)$ ]]; then
+            echo "::error::Release tag must match vX.Y.Z or vX.Y.Z-prerelease without leading zeros, got: ${TAG}"
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+          DIST_TAG="latest"
+          if [[ "$VERSION" == *-* ]]; then
+            DIST_TAG="next"
+          elif [[ "$EVENT_NAME" == "release" && "$RELEASE_PRERELEASE" == "true" ]]; then
+            echo "::error::GitHub Release is marked prerelease, but tag ${TAG} has no prerelease suffix. Refusing to promote as latest."
+            exit 1
+          fi
+
+          git fetch origin +refs/heads/main:refs/remotes/origin/main --tags
+          COMMIT_SHA=$(git rev-parse --verify "refs/tags/${TAG}^{commit}")
+          git checkout --detach "$COMMIT_SHA"
+
+          if ! git merge-base --is-ancestor "$COMMIT_SHA" origin/main; then
+            echo "::error::Tag ${TAG} (${COMMIT_SHA}) is not on origin/main. Refusing to publish."
+            exit 1
+          fi
+
+          PKG_NAME=$(node -p 'require("./package.json").name')
+          PKG_VERSION=$(node -p 'require("./package.json").version')
+          DRAW_VERSION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
+          if [[ "$PKG_NAME" != "@locus-forge/locus-map" ]]; then
+            echo "::error::Unexpected package name: ${PKG_NAME}"
+            exit 1
+          fi
+          if [[ "$PKG_VERSION" != "$VERSION" ]]; then
+            echo "::error::package.json version (${PKG_VERSION}) does not match tag ${TAG}."
+            exit 1
+          fi
+          if [[ ! "$DRAW_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::@locus-forge/locus-draw must be pinned to an exact published npm version, found: ${DRAW_VERSION}"
+            exit 1
+          fi
+          if ! npm view "@locus-forge/locus-draw@${DRAW_VERSION}" version >/dev/null 2>&1; then
+            echo "::error::Pinned @locus-forge/locus-draw@${DRAW_VERSION} is not published on npm."
+            exit 1
+          fi
+
+          if npm view "@locus-forge/locus-map@${VERSION}" version >/dev/null 2>&1; then
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "::warning::@locus-forge/locus-map@${VERSION} is already published on npm; continuing verification because dry_run=true."
+            else
+              echo "::error::@locus-forge/locus-map@${VERSION} is already published on npm."
+              exit 1
+            fi
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "draw_version=${DRAW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=${DIST_TAG}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+      - name: Install pinned check tools
+        run: |
+          set -euo pipefail
+          CI_TOOL_DIR="$RUNNER_TEMP/ci-tools"
+          mkdir -p "$CI_TOOL_DIR"
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tgz"
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$CI_TOOL_DIR" gitleaks
+          echo "$CI_TOOL_DIR" >> "$GITHUB_PATH"
+      - name: Validate source, fetch registry Draw archive, pack, and run consumer check
+        id: pack
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DRAW_VERSION: ${{ steps.meta.outputs.draw_version }}
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run validate
+
+          mkdir -p "$RUNNER_TEMP/draw-archive"
+          npm pack "@locus-forge/locus-draw@${DRAW_VERSION}" --pack-destination "$RUNNER_TEMP/draw-archive"
+          shopt -s nullglob
+          draw_tarballs=("$RUNNER_TEMP/draw-archive"/*.tgz)
+          if [[ ${#draw_tarballs[@]} -ne 1 ]]; then
+            echo "::error::Expected exactly one Draw tarball, found ${#draw_tarballs[@]}."
+            exit 1
+          fi
+          DRAW_TARBALL="${draw_tarballs[0]}"
+
+          npm run pack:npm -- \
+            --draw-tarball "$DRAW_TARBALL" \
+            --draw-version "$DRAW_VERSION" \
+            --out-dir "$RUNNER_TEMP/map-archive"
+
+          map_tarballs=("$RUNNER_TEMP/map-archive"/*.tgz)
+          if [[ ${#map_tarballs[@]} -ne 1 ]]; then
+            echo "::error::Expected exactly one Map tarball, found ${#map_tarballs[@]}."
+            exit 1
+          fi
+          MAP_TARBALL="${map_tarballs[0]}"
+          TARBALL_NAME=$(basename "$MAP_TARBALL")
+          TARBALL_SHA256=$(sha256sum "$MAP_TARBALL" | awk '{print $1}')
+
+          npm run check:npm -- \
+            --draw-tarball "$DRAW_TARBALL" \
+            --map-tarball "$MAP_TARBALL" \
+            --out-dir "$RUNNER_TEMP/consumer-check"
+
+          echo "tarball_name=${TARBALL_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tarball_sha256=${TARBALL_SHA256}" >> "$GITHUB_OUTPUT"
+      - name: Scan unpacked Map archive with gitleaks
+        env:
+          TARBALL_NAME: ${{ steps.pack.outputs.tarball_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/archive-scan"
+          cd "$RUNNER_TEMP/archive-scan"
+          tar -xzf "$RUNNER_TEMP/map-archive/$TARBALL_NAME"
+          shopt -s dotglob
+          entries=(*)
+          [[ ${#entries[@]} == 1 && ${entries[0]} == package && -d package && ! -L package ]]
+          cd package
+          gitleaks dir --config "$GITHUB_WORKSPACE/.gitleaks.toml" --redact --no-banner .
+      - name: Summarize dry-run verification
+        if: steps.meta.outputs.dry_run == 'true'
+        env:
+          TARBALL_NAME: ${{ steps.pack.outputs.tarball_name }}
+          TARBALL_SHA256: ${{ steps.pack.outputs.tarball_sha256 }}
+          DIST_TAG: ${{ steps.meta.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          echo "::notice::Dry-run verified ${TARBALL_NAME} (sha256=${TARBALL_SHA256}, dist-tag=${DIST_TAG}); skipping live npm publish and OIDC token exchange."
+      - name: Upload verified candidate tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: map-release-candidate
+          path: ${{ runner.temp }}/map-archive/*.tgz
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish via npm Trusted Publishing (OIDC)
+    needs: verify
+    if: needs.verify.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify npm CLI supports OIDC Trusted Publishing
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const ver = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim();
+          const [maj, min, pat] = ver.split('.').map(Number);
+          const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
+          console.log(`npm CLI version: ${ver}`);
+          if (!ok) {
+            console.error(`::error::npm >= 11.5.1 is required for OIDC Trusted Publishing, found ${ver}.`);
+            process.exit(1);
+          }
+          NODE
+      - uses: actions/download-artifact@v5
+        with:
+          name: map-release-candidate
+          path: ${{ runner.temp }}/map-archive
+      - name: Verify tarball digest against verify output and publish
+        env:
+          TARBALL_NAME: ${{ needs.verify.outputs.tarball_name }}
+          TARBALL_SHA256: ${{ needs.verify.outputs.tarball_sha256 }}
+          DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/map-archive"
+          printf '%s  %s\n' "$TARBALL_SHA256" "$TARBALL_NAME" | sha256sum -c -
+          npm publish "./${TARBALL_NAME}" --access public --ignore-scripts --tag "$DIST_TAG"
+      - name: Post-publish registry smoke check
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          published=""
+          for attempt in $(seq 1 18); do
+            if published=$(npm view "@locus-forge/locus-map@${VERSION}" version 2>/dev/null) && [[ "$published" == "$VERSION" ]]; then
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$published" != "$VERSION" ]]; then
+            echo "::error::Published version @locus-forge/locus-map@${VERSION} did not become visible on npm in time."
+            exit 1
+          fi
+
+          SMOKE_DIR="$RUNNER_TEMP/registry-smoke"
+          mkdir -p "$SMOKE_DIR"
+          cd "$SMOKE_DIR"
+          printf '{"name":"map-registry-smoke","version":"1.0.0","private":true,"type":"module"}\n' > package.json
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund "@locus-forge/locus-map@${VERSION}"
+          npm exec --no -- locus-map doctor
+
+  backmerge:
+    name: Open back-merge PR from main to dev
+    needs: [verify, publish]
+    if: needs.verify.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Sync main back into dev via PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/dev:refs/remotes/origin/dev
+          if git merge-base --is-ancestor origin/main origin/dev; then
+            echo "::notice::dev already contains origin/main; no back-merge PR needed."
+            exit 0
+          fi
+
+          SYNC_BRANCH="chore/sync-dev-${TAG}"
+          if git ls-remote --exit-code --heads origin "refs/heads/${SYNC_BRANCH}" >/dev/null 2>&1; then
+            echo "::notice::Branch ${SYNC_BRANCH} already exists; skipping duplicate back-merge PR."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$SYNC_BRANCH" origin/dev
+          if ! git merge --no-ff -m "chore(release): sync dev with ${TAG}" origin/main; then
+            git merge --abort || true
+            echo "::warning::Automatic back-merge of origin/main into dev conflicted for ${TAG}; please merge main into dev manually."
+            exit 0
+          fi
+
+          git push -u origin "$SYNC_BRANCH"
+          gh pr create \
+            --base dev \
+            --head "$SYNC_BRANCH" \
+            --title "chore(release): sync dev with ${TAG}" \
+            --body "Brings the released \`${TAG}\` commit and updated \`package.json\` version from \`main\` back into \`dev\`."

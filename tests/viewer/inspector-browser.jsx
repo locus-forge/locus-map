@@ -93,7 +93,7 @@ try {
   assert(document.activeElement.getAttribute('aria-label') === 'Close details', 'Opening lost close-button focus');
   assert(!card().querySelector('.lm-source-details').open, 'Source metadata should be secondary and collapsed');
   assertSectionOrder(['header', 'description', 'connections', 'sources'], 'Node card');
-  assert(card().querySelector('h2').getBoundingClientRect().width <= 1, 'Element title is visible');
+  assert(card().querySelector('h2.lm-inspector-title').getBoundingClientRect().width > 1, 'Element title is hidden');
   assert(getComputedStyle(card().querySelector('.lm-body')).fontSize === '14px', 'Node body is not 14px');
 
   assert(!card().querySelector('.lm-connections').open && !card().querySelector('.lm-evidence-section').open, 'Secondary lists should start closed');
@@ -601,7 +601,21 @@ try {
   assert(card().querySelectorAll('.lm-details-action').length === 1 && card().querySelector('.lm-details-action').textContent === '↘ ' + selfChain.views.find(view => view.id === 'support-components').title, 'Browser editor lost its real chain Details action');
   await choose('node:store');
   assert(!card().querySelector('.lm-details-action'), 'Official Excalidraw invented a Details action in Overview');
-  assert(card().querySelector('h2').getBoundingClientRect().width <= 1 && getComputedStyle(card().querySelector('.lm-body')).fontSize === '14px', 'Schema A title/body type sizes changed');
+  const headerTitle = card().querySelector('h2.lm-inspector-title');
+  assert(headerTitle && headerTitle.getBoundingClientRect().width > 1 && getComputedStyle(headerTitle).fontSize === '14px'
+    && getComputedStyle(card().querySelector('.lm-body')).fontSize === '14px', 'Minimalist header title or body type sizes changed');
+  assert(getComputedStyle(card().querySelector('.lm-close')).borderTopWidth === '0px'
+    && getComputedStyle(card().querySelector('.lm-path-actions')).backgroundColor === 'rgb(241, 245, 249)',
+    'Minimalist Variant B borderless icon buttons or soft Path pill missing');
+  // Resizing immediately after opening—without dragging the header first—keeps the card in place and adopts the new size.
+  const beforeResize = point();
+  card().style.width = '700px';
+  card().style.height = '420px';
+  await until(() => Math.abs(card().getBoundingClientRect().width - 700) <= 2 && Math.abs(card().getBoundingClientRect().height - 420) <= 2,
+    'Inspector did not accept immediate resize without prior drag');
+  assert(samePoint(point(), beforeResize), 'Immediate resize jumped the Inspector away from its opened position');
+  key('Home');
+  await until(() => Math.abs(card().getBoundingClientRect().height - 420) <= 2, 'Home broke after resize');
   assert(card().querySelector('[data-card-section="connections"] > summary').textContent === 'Connections in this diagram · 2', 'Overview connection heading lost view scope or count');
 
   const sequence = await showSelfMapView('request-sequence');
@@ -621,7 +635,7 @@ try {
   assert(card().querySelector('.lm-condition p').textContent === sceneRequest.condition, 'Relation condition is absent or truncated');
   assert(!card().querySelector('.lm-view-context'), 'Relation repeats the current diagram context');
   assert(!card().querySelector('.lm-details-action'), 'Sequence relation invented a Details action without a chain link');
-  results.push({ selected3b4aSectionOrder: true, hiddenElementTitleBody14: true, realDetailsOnly: true, overviewSceneAdapterConnections: 2, sequenceSceneAdapterConnections: 2, sequenceConditions: 2, relationPhraseMessageEndpointsCondition: true });
+  results.push({ selected3b4aSectionOrder: true, visibleHeaderTitleBody14: true, minimalistHeaderVariantB: true, immediateResizeWithoutDrag: true, realDetailsOnly: true, overviewSceneAdapterConnections: 2, sequenceSceneAdapterConnections: 2, sequenceConditions: 2, relationPhraseMessageEndpointsCondition: true });
 
   await showSources(0);
   output.textContent = JSON.stringify({ ok: true, results }, null, 2);

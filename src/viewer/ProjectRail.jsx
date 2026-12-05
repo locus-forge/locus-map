@@ -66,9 +66,11 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       containsCurrent && 'Contains current page: ' + current.item.title].filter(Boolean).join(' · ');
     const title = [item.title, description].filter(Boolean).join(' — ');
     const label = <span className="lm-tree-label"><strong>{item.title}</strong>{item.folder && <small>{item.folder}</small>}</span>;
+    const nonNavigable = Boolean(!item.map && toggle);
     return <div key={key} className={item.children ? 'lm-library-group' : 'lm-library-leaf'}>
       <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
         data-root={Boolean(item.folder) || undefined} data-group={Boolean(item.children) || undefined}
+        data-non-navigable={nonNavigable || undefined}
         data-selected={selected || undefined} data-active-branch={containsCurrent || undefined} data-current-row={(selected || containsCurrent) || undefined}>
         {toggle && <button className="lm-library-group-toggle" type="button"
           aria-label={(expanded ? 'Collapse ' : 'Expand ') + item.title} aria-description={description || undefined}
