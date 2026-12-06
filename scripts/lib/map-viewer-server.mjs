@@ -282,7 +282,13 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
     }
   });
   const sockets = new Set();
-  server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+  let closing;
+  let serverClosed = false;
+  server.on('connection', socket => {
+    if (closing) { socket.destroy(); return; }
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   try {
@@ -308,20 +314,33 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
   if (registry) fragment.set('workspace', discovery);
   launch.hash = fragment.toString();
   const url = launch.href;
-  let closing;
+  const destroyConnections = () => {
+    server.closeAllConnections?.();
+    for (const socket of sockets) socket.destroy();
+  };
   return {
     url,
     documentPath: document?.path,
     previousDocumentPath: previous?.path,
-    close: ({ force = false } = {}) => closing ??= (async () => {
-      const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      if (force) for (const socket of sockets) socket.destroy();
-      try { await Promise.all([closed, reports?.close()]); }
-      finally {
-        if (registry) await registry.close();
-        else if (singleProject) await singleProject.close();
-        else try { await document.close(); } finally { await previous?.close(); }
+    close: ({ force = false } = {}) => {
+      if (!closing) {
+        closing = (async () => {
+          const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+          server.closeIdleConnections?.();
+          for (const socket of sockets) if (socket.bytesRead === 0 && !socket._httpMessage) socket.destroy();
+          if (force) destroyConnections();
+          try { await Promise.all([closed, reports?.close()]); }
+          finally {
+            serverClosed = true;
+            if (registry) await registry.close();
+            else if (singleProject) await singleProject.close();
+            else try { await document.close(); } finally { await previous?.close(); }
+          }
+        })();
+      } else if (force && !serverClosed) {
+        destroyConnections();
       }
-    })(),
+      return closing;
+    },
   };
 }
