@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseAndValidate } from '../../src/contract/index.js';
-import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside } from '../../src/viewer/inspectorPosition.js';
+import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, rectOverlapArea, resolveInspectorOpenPosition } from '../../src/viewer/inspectorPosition.js';
 import { createInspectorNavigationInput, prepareInspectorHarnessInput } from './inspectorFixture.js';
 
 test('inspector browser fixture variants preserve uniform explained-v4 admission', () => {
@@ -36,7 +36,7 @@ test('keyboard movement has small and large steps and leaves other keys to the h
   assert.equal(inspectorKeyOffset('Tab'), null);
 });
 
-test('inspector prefers the right and lower sides without covering the selected item', () => {
+test('inspector prefers the right and lower sides and keeps its full preferred size without shrinking', () => {
   const card = { width: 420, height: 240 }, stage = { width: 1200, height: 900 };
   const cases = [
     [{ x: 100, y: 100, width: 200, height: 160 }, { x: 316, y: 100 }], // right
@@ -47,19 +47,54 @@ test('inspector prefers the right and lower sides without covering the selected 
   for (const [anchor, expected] of cases) {
     const point = placeInspectorBeside(anchor, card, stage);
     assert.deepEqual(point, expected);
-    const overlap = Math.max(0, Math.min(point.x + card.width, anchor.x + anchor.width) - Math.max(point.x, anchor.x))
-      * Math.max(0, Math.min(point.y + card.height, anchor.y + anchor.height) - Math.max(point.y, anchor.y));
-    assert.equal(overlap, 0);
+    assert.equal(rectOverlapArea({ ...point, ...card }, anchor), 0);
   }
   assert.deepEqual(placeInspectorBeside(cases[0][0], card, stage, [{ x: 320, y: 100, width: 300, height: 120 }]),
     { x: 100, y: 276 });
   assert.deepEqual(placeInspectorBeside(cases[0][0], { width: 336, height: 300 }, { width: 360, height: 720 }), { x: 12, y: 276 });
-  assert.deepEqual(placeInspectorBeside({ x: 50, y: 50, width: 270, height: 370 },
-    { width: 336, height: 620 }, { width: 360, height: 644 }), { x: 12, y: 436, maxHeight: 196 });
-  assert.deepEqual(placeInspectorBeside({ x: 85, y: 152, width: 190, height: 196 },
-    { width: 336, height: 476 }, { width: 360, height: 500 }), { x: 24, y: 351, maxHeight: 149 });
-  assert.deepEqual(placeInspectorBeside({ x: 90, y: 120, width: 224, height: 360 },
-    { width: 576, height: 500 }, { width: 600, height: 600 }), { x: 317, y: 100, maxWidth: 283 });
+
+  // When a full 760x720 card cannot fit beside an anchor with zero gap, keep full size clamped inside stage and minimize anchor overlap.
+  const wideCard = { width: 760, height: 720 }, desktop = { width: 1200, height: 800 };
+  const rightAnchor = { x: 760, y: 200, width: 220, height: 140 };
+  const leftEdge = placeInspectorBeside(rightAnchor, wideCard, desktop);
+  assert.deepEqual(leftEdge, { x: 12, y: 68 });
+  assert.equal('maxWidth' in leftEdge, false);
+  assert.equal('maxHeight' in leftEdge, false);
+  assert.equal(rectOverlapArea({ ...leftEdge, ...wideCard }, rightAnchor), 12 * 140);
+});
+
+test('reopening reuses the diagram position unless it substantially covers the clicked item', () => {
+  const card = { width: 760, height: 720 }, stage = { width: 1280, height: 800 };
+  const savedLeft = { x: 12, y: 40, manual: true };
+
+  // First open with no saved position auto-places beside the clicked card.
+  const first = resolveInspectorOpenPosition(undefined, { x: 900, y: 200, width: 220, height: 140 }, card, stage);
+  assert.equal(first.reused, false);
+  assert.equal(first.manual, false);
+  assert.equal(rectOverlapArea({ ...first, ...card }, { x: 900, y: 200, width: 220, height: 140 }), 0);
+
+  // Clicked card is clear of savedLeft -> reuse savedLeft exactly.
+  const clearAnchor = { x: 920, y: 200, width: 220, height: 140 };
+  assert.deepEqual(resolveInspectorOpenPosition(savedLeft, clearAnchor, card, stage),
+    { x: 12, y: 40, manual: true, reused: true });
+
+  // Clicked card is only slightly grazed (50px of 220px width ~= 22.7% <= 35%) -> keep savedLeft.
+  const grazedAnchor = { x: 722, y: 200, width: 220, height: 140 };
+  assert.deepEqual(resolveInspectorOpenPosition(savedLeft, grazedAnchor, card, stage),
+    { x: 12, y: 40, manual: true, reused: true });
+
+  // Clicked card was hidden underneath savedLeft -> relocate to the clear right side at full size.
+  const coveredAnchor = { x: 120, y: 200, width: 220, height: 140 };
+  const relocated = resolveInspectorOpenPosition(savedLeft, coveredAnchor, card, stage);
+  assert.equal(relocated.reused, false);
+  assert.equal(relocated.manual, false);
+  assert.equal(rectOverlapArea({ ...relocated, ...card }, coveredAnchor), 0);
+  assert.ok(relocated.x >= coveredAnchor.x + coveredAnchor.width);
+
+  // Tight viewport where no clearer placement exists -> keep clamped saved position without jumping.
+  const narrowStage = { width: 360, height: 640 }, narrowCard = { width: 336, height: 616 };
+  const narrowReused = resolveInspectorOpenPosition({ x: 12, y: 12, manual: true }, { x: 60, y: 100, width: 220, height: 140 }, narrowCard, narrowStage);
+  assert.deepEqual(narrowReused, { x: 12, y: 12, manual: true, reused: true });
 });
 
 
@@ -74,6 +109,24 @@ const require = createRequire(import.meta.url);
 const cardBuild = await build({ entryPoints: [new URL('../../src/viewer/details/MeaningFirst.jsx', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm', external: ['react'] });
 const cardCode = cardBuild.outputFiles[0].text.replaceAll('from "react"', `from '${pathToFileURL(require.resolve('react')).href}'`);
 const { MeaningFirst } = await import(`data:text/javascript;base64,${Buffer.from(cardCode).toString('base64')}`);
+const settingsBuild = await build({ entryPoints: [new URL('../../src/viewer/details/InspectorReadingSettings.jsx', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm', external: ['react'] });
+const settingsCode = settingsBuild.outputFiles[0].text.replaceAll('from "react"', `from '${pathToFileURL(require.resolve('react')).href}'`);
+const { resolveInspectorReadingPreferences } = await import(`data:text/javascript;base64,${Buffer.from(settingsCode).toString('base64')}`);
+
+test('inspector reading preferences default to 760x720, migrate customized v1 fields, and preserve explicit v2 values', () => {
+  assert.deepEqual(resolveInspectorReadingPreferences(null, null), { width: 760, height: 720, zoom: 100 });
+  // Uncustomized auto-written v1 defaults upgrade cleanly to 760x720.
+  assert.deepEqual(resolveInspectorReadingPreferences(null, { width: 640, height: 500, zoom: 100 }),
+    { width: 760, height: 720, zoom: 100 });
+  // Partially customized v1 preserves only customized fields and upgrades untouched dimensions.
+  assert.deepEqual(resolveInspectorReadingPreferences(null, { width: 640, height: 380, zoom: 125 }),
+    { width: 760, height: 380, zoom: 125 });
+  assert.deepEqual(resolveInspectorReadingPreferences(null, { width: 820, height: 680, zoom: 100 }),
+    { width: 820, height: 680, zoom: 100 });
+  // Explicit v2 settings (even if equal to old defaults) are preserved verbatim.
+  assert.deepEqual(resolveInspectorReadingPreferences({ width: 640, height: 500, zoom: 100 }, { width: 900, height: 800, zoom: 150 }),
+    { width: 640, height: 500, zoom: 100 });
+});
 function accessibleFixture() {
   const node = (id, label, kind, notation, type) => ({ id, label, kind, status: 'current', body: label + ' full explanation.', evidence: [], notation: { type: notation },
     technical: { presentation: 'explained-v4', responsibility: label + ' responsibility.', ...(type ? { type } : {}) } });

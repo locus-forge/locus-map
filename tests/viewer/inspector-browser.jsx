@@ -67,6 +67,11 @@ function assertSectionOrder(expected, label) {
 }
 let api;
 try {
+  // Isolate reading preferences so repeat runs in the same browser profile stay deterministic.
+  for (const storageKey of ['locus-map.inspector.reading.v1', 'locus-map.inspector.reading.v2']) {
+    try { window.localStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
+    try { document.cookie = `${storageKey}=; Path=/; Max-Age=0; SameSite=Strict`; } catch { /* Cookies are optional. */ }
+  }
   if (document.hidden) await new Promise(resolve => { const visible = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', visible); resolve(); } }; document.addEventListener('visibilitychange', visible); });
   const input = prepareInspectorHarnessInput(await (await fetch('/tests/fixtures/contract/component.json')).json());
   const model = parseAndValidate(input), scene = await createScene(model), source = model.evidence['api-source'].source;
@@ -80,15 +85,18 @@ try {
   const shape = api.getSceneElements().find(element => element.id === semanticElementId('node', 'api'));
   const shapeStart = sceneCoordsToViewportCoords({ sceneX: shape.x, sceneY: shape.y }, api.getAppState());
   const shapeEnd = sceneCoordsToViewportCoords({ sceneX: shape.x + shape.width, sceneY: shape.y + shape.height }, api.getAppState());
-  assert(initialCardBounds.left >= shapeEnd.x || initialCardBounds.top >= shapeEnd.y
-    || initialCardBounds.right <= shapeStart.x || initialCardBounds.bottom <= shapeStart.y, 'Inspector covers the selected card');
+  const shapeOverlap = Math.max(0, Math.min(initialCardBounds.right, shapeEnd.x) - Math.max(initialCardBounds.left, shapeStart.x))
+    * Math.max(0, Math.min(initialCardBounds.bottom, shapeEnd.y) - Math.max(initialCardBounds.top, shapeStart.y));
+  const shapeArea = Math.max(1, (shapeEnd.x - shapeStart.x) * (shapeEnd.y - shapeStart.y));
+  assert(shapeOverlap / shapeArea <= 0.2, 'Inspector substantially covers the selected card');
   await until(() => hasStroke(overlayPixels(api, shape.x + shape.width / 2, shape.y, 5), shape.strokeColor), 'Selected card contour did not paint in its native color');
   assert(shape.roundness && !overlayPixels(api, shape.x, shape.y)[3], 'A rounded card acquired a square outline');
   assert(!overlayPixels(api, shape.x + shape.width / 2, shape.y + shape.height / 2)[3], 'Selection filled the card interior');
   const desktopWidth = rootElement.getBoundingClientRect().width;
   const width = initialCardBounds.width, stageWidth = initialStageBounds.width;
-  assert(width >= 280 && width <= Math.min(640, stageWidth - 24) + 1, 'Card is outside its desktop width range');
+  assert(Math.abs(width - Math.min(760, stageWidth - 24)) <= 2, 'Card did not open at its standard desktop width');
   assert(initialCardBounds.height <= initialStageBounds.height - 24 + 1, 'Desktop card escaped its canvas height cap');
+  assert(window.localStorage.getItem('locus-map.inspector.reading.v2') === null, 'Opening inspector without customization persisted preferences eagerly');
   assert(card().scrollHeight >= card().clientHeight, 'Card reports an invalid scroll extent');
   assert(document.activeElement.getAttribute('aria-label') === 'Close details', 'Opening lost close-button focus');
   assert(!card().querySelector('.lm-source-details').open, 'Source metadata should be secondary and collapsed');
@@ -112,6 +120,7 @@ try {
   };
   await setZoom(125);
   assert(api.getAppState().zoom.value === canvasZoom, 'Reading zoom changed the canvas camera');
+  assert(JSON.parse(window.localStorage.getItem('locus-map.inspector.reading.v2') || '{}').zoom === 125, 'Customizing reading zoom did not persist preferences');
   await setZoom(100);
   settingsButton.click();
   await until(() => !card().querySelector('fieldset.lm-reading-settings'), 'Reading controls did not close');
@@ -207,28 +216,62 @@ try {
 
   const defaultPoint = point();
   const moveX = defaultPoint.x - stage.getBoundingClientRect().left > 50 ? -30 : 30;
-  pointer(handle(), 'pointerdown', 100, 100);
-  pointer(window, 'pointermove', 100 + moveX, 100);
-  pointer(window, 'pointerup', 100 + moveX, 100);
+  const [dragCx, dragCy] = center();
+  pointer(handle(), 'pointerdown', dragCx, dragCy);
+  pointer(window, 'pointermove', dragCx + moveX, dragCy);
+  pointer(window, 'pointerup', dragCx + moveX, dragCy);
   await until(() => Math.abs(point().x - defaultPoint.x - moveX) < 1, 'Position did not settle after drag');
   const moved = point();
-  pointer(handle(), 'pointerdown', 100, 100);
+  pointer(handle(), 'pointerdown', dragCx + moveX, dragCy);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await until(() => !card(), 'Escape did not close during drag');
   assert(document.activeElement.getAttribute('aria-label') === 'Inspect a diagram item', 'Escape did not restore picker focus');
   pointer(window, 'pointermove', 400, 400); pointer(window, 'pointerup', 400, 400);
-  await choose(); assert(samePoint(point(), moved), 'Reopen lost the position for this card');
+  await choose(); assert(samePoint(point(), moved), 'Reopen lost the diagram position');
   const closedPosition = point(); pointer(window, 'pointermove', 600, 600); await sleep(20);
   assert(samePoint(point(), closedPosition), 'Unmount left active drag listeners');
-  document.querySelector('.lm-close').click(); await until(() => !card(), 'Close button failed');
+  // Switching items while the inspector is already open keeps the window stationary.
   await choose('node:worker');
-  assert(!samePoint(point(), moved), 'Another card inherited the dragged position');
+  assert(samePoint(point(), moved), 'Switching items while open moved the inspector');
   assert(card().querySelectorAll('[data-source-type="missing"]').length === 1, 'Missing evidence needs one heading');
   assert(card().querySelector('.lm-proposal-note').textContent.startsWith('Proposed:'), 'Proposed node status is not visible');
   await choose();
-  assert(samePoint(point(), moved), 'Another selection discarded the original card position');
+  assert(samePoint(point(), moved), 'Switching back while open moved the inspector');
+  // Closing and reopening a card that lies underneath the remembered window relocates it instead of covering the card.
+  const workerShape = api.getSceneElements().find(element => element.id === semanticElementId('node', 'worker'));
+  const workerStart = sceneCoordsToViewportCoords({ sceneX: workerShape.x, sceneY: workerShape.y }, api.getAppState());
+  const stageBox = stage.getBoundingClientRect();
+  const targetLeft = Math.min(Math.max(workerStart.x, stageBox.left + 12), stageBox.right - card().getBoundingClientRect().width - 12);
+  const dragOverX = targetLeft - point().x;
+  const [overCx, overCy] = center();
+  pointer(handle(), 'pointerdown', overCx, overCy);
+  pointer(window, 'pointermove', overCx + dragOverX, overCy);
+  pointer(window, 'pointerup', overCx + dragOverX, overCy);
+  await until(() => Math.abs(point().x - targetLeft) < 2, 'Could not drag inspector over worker card');
+  const coveringWorker = point(), coveringWidth = card().getBoundingClientRect().width;
+  document.querySelector('.lm-close').click(); await until(() => !card(), 'Close button failed');
+  await choose('node:worker');
+  await sleep(60); // Allow ResizeObserver initial delivery to settle.
+  const relocatedWorkerPoint = point();
+  assert(!samePoint(relocatedWorkerPoint, coveringWorker), 'Reopening a covered card did not relocate the inspector');
+  assert(Math.abs(card().getBoundingClientRect().width - coveringWidth) <= 2, 'Relocating changed the preferred inspector width');
+  // Reopening an auto-relocated (non-manual) diagram position on an uncovered card keeps it even after ResizeObserver fires.
+  document.querySelector('.lm-close').click(); await until(() => !card(), 'Close after relocation failed');
+  await choose('node:worker');
+  await sleep(60);
+  assert(samePoint(point(), relocatedWorkerPoint), 'ResizeObserver clobbered the remembered non-manual diagram position on reopen');
+  // Parking the inspector at an edge and then choosing another item unparks it cleanly and restores Close focus.
+  const [parkCx, parkCy] = center();
+  pointer(handle(), 'pointerdown', parkCx, parkCy);
+  pointer(window, 'pointermove', stageBox.right - 1, parkCy);
+  pointer(window, 'pointerup', stageBox.right - 1, parkCy);
+  await until(() => card().inert, 'Parking before cross-item switch failed');
+  await choose();
+  await until(() => !card().inert, 'Selecting another item while parked did not unpark the inspector');
+  assertInsideStage('Unpark on cross-item selection');
+  assert(document.activeElement?.getAttribute('aria-label') === 'Close details', 'Unparking on cross-item selection lost Close focus');
   key('Home');
-  await until(() => !samePoint(point(), moved), 'Home did not reset the remembered position');
+  await until(() => samePoint(point(), defaultPoint), 'Home did not reset the remembered position');
   const reset = point();
   card().querySelector('.lm-close').click();
   await choose();
@@ -636,6 +679,38 @@ try {
   assert(!card().querySelector('.lm-view-context'), 'Relation repeats the current diagram context');
   assert(!card().querySelector('.lm-details-action'), 'Sequence relation invented a Details action without a chain link');
   results.push({ selected3b4aSectionOrder: true, visibleHeaderTitleBody14: true, minimalistHeaderVariantB: true, immediateResizeWithoutDrag: true, realDetailsOnly: true, overviewSceneAdapterConnections: 2, sequenceSceneAdapterConnections: 2, sequenceConditions: 2, relationPhraseMessageEndpointsCondition: true });
+
+  // Shared positions map keeps parent and embedded canvas attachments isolated even with identical model/view IDs,
+  // and ResizeObserver initial delivery does not clobber a non-manual remembered position on reopen.
+  const sharedPositions = new Map();
+  const parentDiagramKey = JSON.stringify([null, model.id, model.id]);
+  sharedPositions.set(parentDiagramKey, { x: 12, y: 28, manual: false });
+  let installedParent = false;
+  root.render(<DiagramViewer key="parent-shared" model={model} scene={scene} inspectorPositions={sharedPositions}
+    editSource={{ elements: scene.elements, target: { modelId: model.id, viewId: model.id, title: model.title } }}
+    onReady={value => { api = value; }} onSceneChange={() => { installedParent = true; }} />);
+  await until(() => installedParent && !document.querySelector('.lm-mode button').disabled, 'Parent shared-positions fixture did not install');
+  await choose('node:worker');
+  await sleep(80);
+  const parentStageBox = document.querySelector('.lm-viewer-stage').getBoundingClientRect();
+  assert(Math.abs(point().x - (parentStageBox.left + 12)) <= 2 && Math.abs(point().y - (parentStageBox.top + 28)) <= 2,
+    'Non-manual remembered position was clobbered after ResizeObserver initial delivery');
+  let installedAttachment = false;
+  root.render(<DiagramViewer key="child-attachment" model={model} scene={scene} inspectorPositions={sharedPositions}
+    editSource={{ elements: scene.elements, target: { canvasId: 'child-canvas', modelId: model.id, viewId: model.id, title: model.title } }}
+    onReady={value => { api = value; }} onSceneChange={() => { installedAttachment = true; }} />);
+  await until(() => installedAttachment && !document.querySelector('.lm-mode button').disabled, 'Attachment shared-positions fixture did not install');
+  await choose('node:api');
+  const [attCx, attCy] = center();
+  pointer(handle(), 'pointerdown', attCx, attCy);
+  pointer(window, 'pointermove', attCx - 24, attCy + 16);
+  pointer(window, 'pointerup', attCx - 24, attCy + 16);
+  await sleep(40);
+  key('Home');
+  await sleep(40);
+  assert(sharedPositions.get(parentDiagramKey)?.x === 12 && sharedPositions.get(parentDiagramKey)?.y === 28,
+    'Embedded canvas attachment overwrote or cleared the parent diagram inspector position');
+  results.push({ nonManualReopenStable: true, attachmentPositionIsolated: true });
 
   await showSources(0);
   output.textContent = JSON.stringify({ ok: true, results }, null, 2);
