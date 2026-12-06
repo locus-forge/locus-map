@@ -69,17 +69,22 @@ Run `locus-map doctor --json`. Resolve `references/presentation-profiles.md` rel
 `drawSkillPath` to compare the installed Draw specimens before selecting the profile and node
 overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-primitives/references/card-presentation.md`.
 
-- **Standard C4 architecture overviews (default):** choose **`c4-reference-v1`** for Context, Container and
-  Component diagrams. It uses the familiar low-chroma C4 palette (blue family for owned systems/containers/components,
-  cylinder for data stores, muted grey for external systems, dashed system boundaries) without pastel rainbow colors,
-  decorative badges or extra icons.
+- **Standard C4 architecture overviews (default):** strictly use canonical **`c4-reference-v1`** for Context, Container and
+  Component diagrams. Keep its standard C4 roles and built-in low-chroma palette (blue family for owned
+  systems/containers/components, cylinder for data stores, muted grey for external systems, dashed system boundaries)
+  with no ad-hoc pastel color overrides, decorative badges or extra icons.
 - **Workflows, pipelines and grouped overviews:** choose **`editorial-v4`** (or another Map-admitted editorial
   profile listed in `docs/capabilities.json` and Draw's `references/presentation-profiles.md`). Keep cards neutral by
-  default and reserve `accent` or `tone` for 1–3 explicit semantic signals.
-- **Colored modern C4 cards (opt-in):** use **`c4-modern-v2`** only when the user explicitly selects modern
-  colored presentation cards over standard C4.
+  default and reserve `accent` or `tone` for 1–3 explicit semantic signals. For code-backed workflow steps, follow the
+  3-slot workflow card pattern (action title, code anchor, `• ` plain-text bullets) with a card-anatomy reading guide
+  on non-trivial flows; for grouped task boards, keep `T-xxx · Title` and a single status slot in `technology`.
+- **Colored modern C4 cards (opt-in only):** use **`c4-modern-v2`** only when the user explicitly selects modern
+  colored presentation cards over canonical `c4-reference-v1`.
 - **Canonical local task lists:** use **`task-card-v1`** on `locus-map build --tasks-dir` (see [task maps](task-maps.md)).
 
-Set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view.
-Leave `iconId` unset to use the profile's default glyph otherwise. Follow `skills/locus-map-primitives/references/card-presentation.md`
-for minimalist 3-slot card anatomy and bottom card-anatomy annotations.
+On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`;
+`c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone` and root `source.accent` with `PROFILE_KIND` and
+ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates
+sibling nodes of the same role, up to 3–5 explicit icons per view. Leave `iconId` unset to use the profile's default
+glyph otherwise. Follow `skills/locus-map-primitives/references/card-presentation.md` for minimalist 3-slot card
+anatomy, code-backed workflow card slots (`• ` plain-text bullets), and card-anatomy reading guides.
