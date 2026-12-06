@@ -39,9 +39,12 @@ publicly available; CI reports a blocked dependency instead of borrowing a token
   changes and release notes go through review on `dev`. The maintainer tags
   the approved `main` commit for that version.
 
-During the transition to registry Draw, PR CI checks source syntax and secrets.
-Full validation and the package consumer check run on pushes to `dev`. They
-require access to the pinned Draw source until the npm migration described below.
+Pull requests into `dev` run the fast CI checks (source syntax, secrets,
+pinned Draw identity, workflow check, and production build) and rely on the
+local `.githooks/pre-push` hook (`npm run validate`) for deterministic tests.
+Pull requests into `main`, pushes to `main`, and manual `Checks` runs execute
+the full suite, including `npm test`, `pack:npm`, `check:npm`, unpacked archive
+secret scanning, and dependency advisory reporting.
 
 ## Source setup
 

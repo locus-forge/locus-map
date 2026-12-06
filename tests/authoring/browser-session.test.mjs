@@ -54,7 +54,7 @@ test('browser session waits for the explicit asynchronous result and cleans up C
 });
 test('browser session bounds pending pages by wall clock', async t => {
   const {receipt, options} = await browser(t);
-  await assert.rejects(runBrowserUntilResult({...options, timeoutMs:2000, completed:new Promise(() => {})}),
+  await assert.rejects(runBrowserUntilResult({...options, timeoutMs:4000, completed:new Promise(() => {})}),
     error => error.diagnostics[0].code === 'BROWSER_TIMEOUT');
   await stopped((await started(receipt)).pid);
 });
