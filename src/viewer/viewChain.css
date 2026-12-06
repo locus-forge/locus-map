@@ -209,7 +209,12 @@
 .lm-view-trail { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; }
 .lm-project-navigation .lm-tree-destination[aria-disabled="true"] { cursor: default; color: var(--lm-muted); }
 
-.lm-sketch-canvas { position: relative; }
+.lm-sketch-canvas { position: relative; container-type: inline-size; }
+.lm-sketch-canvas > .lm-map-controls { position: absolute; z-index: 3; bottom: 3px; left: 3px; max-width: calc(100% - 6px); }
+.lm-sketch-canvas[data-mode="view"] .excalidraw .zoom-actions { display: none; }
+.lm-sketch-canvas[data-mode="view"] .App-bottom-bar > .Island:has(.App-toolbar-content > .main-menu-trigger) { align-self: flex-end; width: max-content; min-width: 0; margin-left: auto; }
+.lm-sketch-canvas[data-mode="view"] .App-toolbar-content:has(> .main-menu-trigger) { padding: 2px; }
+.lm-sketch-canvas[data-mode="view"] .App-toolbar-content > .dropdown-menu--mobile { left: auto; right: 0; width: min(260px, calc(100cqw - 28px)); }
 .lm-document-chrome p.lm-save-status { margin: 0; }
 .lm-library-actions { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
 .lm-library-actions button { min-height: 26px; padding: 2px 6px; font: inherit; color: var(--lm-text); background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 4px; white-space: nowrap; cursor: pointer; }

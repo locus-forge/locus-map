@@ -90,7 +90,7 @@ by requiring every pair of concepts to differ on at least two structural axes:
 Drafts under `artifacts/drafts/SESSION_ID/` are automatically excluded from normal library scans
 because `artifacts/` is skipped (`docs/LOCAL-DOCUMENT.md`). To let the user inspect, pan, and
 move components across both `.excalidraw` and `.locus-map.json` drafts in one viewer window without
-touching `~/.locusmap/projects.toml` or port `8181`, write a hidden `.viewer.toml` inside the
+touching `~/.locus-map/projects.toml` or port `8181`, write a hidden `.viewer.toml` inside the
 session folder:
 
 ```toml

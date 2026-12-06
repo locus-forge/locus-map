@@ -20,6 +20,7 @@ An executor changes only the paths assigned to its task. A single integration ow
 - `npm run test:browser`: run the existing test runner with `LOCUS_MAP_BROWSER_TESTS=1`; requires a supported browser and stays outside the pre-push hook.
 - `npm run build`: prepare local fonts and layout assets, build the Vite application, and check the WASM assets.
 - `npm run dev`: development server on `127.0.0.1:4180`.
+- `node scripts/locus-map.mjs view`: standard local workspace viewer on `127.0.0.1:8181` using `~/.locus-map/projects.toml`, auto-selecting the current directory's tab. If `8181` is already running, reuse `http://127.0.0.1:8181/?cwd=<project-dir>` instead of launching ad-hoc ports or opening individual `docs/assets/` files.
 
 ## Source map
 

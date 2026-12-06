@@ -24,7 +24,7 @@ problem breakdown), competing visual forms fit, or the user wants to review quic
 Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, `Must show`, known
 `provided-facts`, and unverified placeholder zones (`missing-or-unverified`) in
 `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/session.md` (or
-`~/.locusmap/maps/.drafts/SESSION_ID/session.md` when no project directory is given).
+`~/.locus-map/maps/.drafts/SESSION_ID/session.md` when no project directory is given).
 Ask only about unknowns that materially change the candidate structures.
 If source files exist, only the coordinator runs one light intake scan so workers do not re-read
 the repository repeatedly.

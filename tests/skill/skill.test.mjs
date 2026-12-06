@@ -130,7 +130,7 @@ test('documented commands are the public source build and viewer, and refuse inv
   const commands = [...source.matchAll(/```sh\n([^`]+)```/g)].map(match => match[1].trim());
   assert.equal(commands.length, 2, 'The build and open commands are expected');
   assert.match(commands[0], /^"\$MAP_BIN" build --source \S+ --out-dir \S+$/);
-  assert.match(commands[1], /^"\$MAP_BIN" view \S+$/);
+  assert.match(commands[1], /^"\$MAP_BIN" view(?: \S+)?$/);
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'locus-map-skill-'));
   try {
     const invalid = path.join(temporary, 'invalid.map.json');

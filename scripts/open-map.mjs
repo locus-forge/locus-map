@@ -50,7 +50,9 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     viewer = await startMapViewer({ filePath, projectPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly, port, ...(distDir ? { distDir } : {}) });
     if (registry?.file) console.error(`Using project registry ${registry.file}`);
   } catch (error) {
-    console.error(error.code === 'EADDRINUSE' ? `Port ${port} is in use. Reuse your running viewer or choose another --port.` : error.message);
+    console.error(error.code === 'EADDRINUSE'
+      ? `Port ${port} is in use. Reuse your running viewer${registryRoot ? ` at http://127.0.0.1:${port}/?cwd=${encodeURIComponent(registryRoot)}` : ''} or choose another --port.`
+      : error.message);
     process.exit(1);
   }
   process.stdout.write(`${viewer.url}\n`);

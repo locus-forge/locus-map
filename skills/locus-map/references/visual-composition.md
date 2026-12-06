@@ -55,15 +55,17 @@ chart board in **Contents**.
    last published build (for example, after **Save drawing** edits) or its origin is unknown, keep
    the rebuilt file as a candidate in `artifacts/` until the user chooses which version to keep.
 6. View the delivered board in **Contents**: if the target library is already open in a running
-   workspace viewer, click **Refresh library**. Otherwise launch `locus-map view` (workspace mode,
-   without `--local`); if `<target-project>` is not registered in `~/.locusmap/projects.toml` or
-   port `8181` is already in use, launch with a temporary `LOCUS_MAP_PROJECTS_FILE` and `--port 0`
+   workspace viewer, click **Refresh library** (or open `http://127.0.0.1:8181/?cwd=<target-project>`).
+   Otherwise launch `locus-map view` (workspace mode, port `8181`, without `--local`); if
+   `<target-project>` is not registered in `~/.locus-map/projects.toml` or port `8181` is already in
+   use for a different workspace, launch with a temporary `LOCUS_MAP_PROJECTS_FILE` and `--port 0`
    (`docs/VIEWER-LAUNCH.md`).
 
 ## Current viewer boundaries
 
-- `.excalidraw` boards open, edit, and save natively in `locus-map view` workspace mode, but they
-  do not expose the semantic Inspector panel, `--details-files`, or `project.json` `↘` targets.
+- Saved `.excalidraw` boards open in **View** mode by default with a **View / Edit** toggle and
+  save natively in `locus-map view` workspace mode, but they do not expose the semantic Inspector
+  panel, `--details-files`, or `project.json` `↘` targets.
 - `locus-map view --local` and `locus-map view FILE.excalidraw` do not currently discover or open
   standalone `.excalidraw` files (`docs/VIEWER-LAUNCH.md`).
 - Never claim a Draw board or a `--source` draft map has R7-verified source claims.

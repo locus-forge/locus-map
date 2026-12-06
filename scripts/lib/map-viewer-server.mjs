@@ -101,6 +101,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
   const discovery = registry && randomBytes(32).toString('hex');
+  const readOnlyWorkspaceLocation = entryId => `/?${new URLSearchParams({ project: entryId }).toString()}#workspace=${encodeURIComponent(discovery)}`;
   const singleContext = { project: singleProject, originals: singleOriginals };
   const projectMode = Boolean(singleProject || registry);
   const describe = (snapshot, originals) => originals && snapshot.kind !== 'sketch' ? originals.describe(snapshot, reports) : snapshot;
@@ -144,6 +145,13 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       const rawPath = request.url.split('?')[0];
       if (!rawPath.startsWith('/') || rawPath !== url.pathname || /%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('\\')) {
         return json(404, { code: 'PATH_REFUSED', message: 'Unknown asset path.', outcome: 'rejected' });
+      }
+      if (registry && url.pathname === '/api/entry') {
+        if (request.method !== 'GET') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+        if (request.headers['sec-fetch-site'] === 'cross-site') {
+          return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
+        }
+        return json(200, { project: registry.entry, workspace: discovery });
       }
       if (registry && url.pathname === '/api/projects') {
         if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
@@ -270,6 +278,16 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         return json(200, await withComparison(confirmed, requestOrigin));
       }
       if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+      if (registry && url.pathname === '/' && url.search !== '') {
+        const keys = [...url.searchParams.keys()];
+        const validSelector = keys.length > 0 && keys.every(key => (key === 'cwd' || key === 'tab') && url.searchParams.getAll(key).length === 1);
+        if (validSelector) {
+          const targetId = await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
+          response.writeHead(302, { Location: readOnlyWorkspaceLocation(targetId) });
+          response.end();
+          return;
+        }
+      }
       const asset = assets.get(url.pathname);
       if (!asset) return json(404, { code: 'NOT_FOUND', message: 'The asset is not assigned to the viewer.' });
       response.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.bytes.length });

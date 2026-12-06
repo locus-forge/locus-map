@@ -17,7 +17,7 @@ const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url
 async function fixture(t) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-registry-')));
   t.after(() => fs.rm(base, { recursive: true, force: true }));
-  const dir = path.join(base, '.locusmap'), file = path.join(dir, 'projects.json');
+  const dir = path.join(base, '.locus-map'), file = path.join(dir, 'projects.json');
   await fs.mkdir(dir);
   const distDir = path.join(base, 'dist');
   await fs.mkdir(distDir);
@@ -92,6 +92,29 @@ test('one operator discovers both libraries; equal map names keep distinct read,
     assert.deepEqual(JSON.parse(await fs.readFile(paths[1], 'utf8')), JSON.parse(edited));
     const share = createProjectClient({ url: url.origin + '/?project=' + projects[1].id });
     assert.equal((await share.document(map).read()).readOnly, true);
+    // Bare root serves index.html (preserving history.state on detached-import reloads);
+    // /api/entry and /?cwd=/tab expose read-only workspace browsing without #write=.
+    const bareRoot = await fetch(url.origin + '/', { redirect: 'manual' });
+    assert.equal(bareRoot.status, 200);
+    const entry = await (await fetch(url.origin + '/api/entry')).json();
+    assert.equal(entry.project, projects[0].id);
+    assert.equal(entry.workspace, new URLSearchParams(url.hash.slice(1)).get('workspace'));
+    assert.equal(Object.hasOwn(entry, 'write'), false);
+    assert.equal((await fetch(url.origin + '/api/entry', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+    const byCwd = await fetch(url.origin + '/?cwd=' + encodeURIComponent(roots[1]), { redirect: 'manual' });
+    assert.equal(byCwd.status, 302);
+    const byCwdUrl = new URL(byCwd.headers.get('location'), url.origin);
+    assert.equal(byCwdUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).get('workspace'), entry.workspace);
+    assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).has('write'), false);
+    const byTab = await fetch(url.origin + '/?tab=B', { redirect: 'manual' });
+    assert.equal(byTab.status, 302);
+    const byTabUrl = new URL(byTab.headers.get('location'), url.origin);
+    assert.equal(byTabUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(new URLSearchParams(byTabUrl.hash.slice(1)).has('write'), false);
+    assert.equal((await fetch(url.origin + '/?tab=A&tab=B', { redirect: 'manual' })).status, 200);
+    const sharedPage = await fetch(url.origin + '/?project=' + projects[1].id, { redirect: 'manual' });
+    assert.equal(sharedPage.status, 200);
   } finally { await viewer.close(); }
   for (const root of roots) assert(!(await fs.readdir(path.join(root, '.locus-map'))).some(name => name.endsWith('.lock')));
 });
@@ -176,4 +199,17 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
     assert.deepEqual((await client.readCatalog()).documents, []);
     assert.equal((await readProjectRegistry(base, file)).list[0].name, 'A');
   } finally { await viewer.close(); }
+
+  // Launching from HOME without projects.toml must not auto-add ~/.locus-map as a duplicate project tab.
+  const isolatedHome = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-home-collision-')));
+  t.after(() => fs.rm(isolatedHome, { recursive: true, force: true }));
+  await fs.mkdir(path.join(isolatedHome, '.locus-map', 'maps'), { recursive: true });
+  const homeLaunch = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import { readWorkspaceRegistry } from ${JSON.stringify(moduleUrl)};
+    const registry = await readWorkspaceRegistry(process.cwd());
+    console.log(JSON.stringify({ names: registry.list.map(row => row.name), selected: registry.list.find(row => row.id === registry.entry)?.name }));
+    await registry.close();`],
+  { cwd: isolatedHome, env: { ...process.env, HOME: isolatedHome, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
+  assert.equal(homeLaunch.status, 0, homeLaunch.stderr);
+  assert.deepEqual(JSON.parse(homeLaunch.stdout), { names: ['Personal'], selected: 'Personal' });
 });
