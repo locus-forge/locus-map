@@ -342,7 +342,7 @@ jobs:
     needs: verify
     if: needs.verify.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: ${{ needs.verify.outputs.channel == 'release-tag' && 'npm-release' || 'npm-preview' }}
     permissions:
       contents: read
@@ -386,11 +386,11 @@ jobs:
         run: |
           set -euo pipefail
           published=""
-          for attempt in $(seq 1 18); do
+          for attempt in $(seq 1 48); do
             if published=$(npm view "@locus-forge/locus-map@${VERSION}" version 2>/dev/null) && [[ "$published" == "$VERSION" ]]; then
               break
             fi
-            sleep 5
+            sleep 10
           done
           if [[ "$published" != "$VERSION" ]]; then
             echo "::error::Published version @locus-forge/locus-map@${VERSION} did not become visible on npm in time."

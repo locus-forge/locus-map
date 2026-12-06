@@ -309,19 +309,33 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
   launch.hash = fragment.toString();
   const url = launch.href;
   let closing;
+  let serverClosed = false;
+  const destroyConnections = () => {
+    server.closeAllConnections?.();
+    for (const socket of sockets) socket.destroy();
+  };
   return {
     url,
     documentPath: document?.path,
     previousDocumentPath: previous?.path,
-    close: ({ force = false } = {}) => closing ??= (async () => {
-      const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      if (force) for (const socket of sockets) socket.destroy();
-      try { await Promise.all([closed, reports?.close()]); }
-      finally {
-        if (registry) await registry.close();
-        else if (singleProject) await singleProject.close();
-        else try { await document.close(); } finally { await previous?.close(); }
+    close: ({ force = false } = {}) => {
+      if (!closing) {
+        closing = (async () => {
+          const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+          server.closeIdleConnections?.();
+          if (force) destroyConnections();
+          try { await Promise.all([closed, reports?.close()]); }
+          finally {
+            serverClosed = true;
+            if (registry) await registry.close();
+            else if (singleProject) await singleProject.close();
+            else try { await document.close(); } finally { await previous?.close(); }
+          }
+        })();
+      } else if (force && !serverClosed) {
+        destroyConnections();
       }
-    })(),
+      return closing;
+    },
   };
 }
