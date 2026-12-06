@@ -18,13 +18,15 @@ const EMPTY_ASSETS = Object.freeze({});
 
 function writeLockMessage({ readOnlyReason, readOnlyLock }) {
   const { pid, role, createdAt, stale } = readOnlyLock ?? {};
-  const date = new Date(createdAt);
-  const since = Number.isFinite(date.getTime()) ? `since ${date.toLocaleString()}` : null;
-  const details = [pid && `PID ${pid}`, role, since].filter(Boolean).join(' · ');
+  const safePid = Number.isInteger(pid) && pid > 0 ? pid : null;
+  const safeRole = typeof role === 'string' && role.trim() ? role : null;
+  const date = typeof createdAt === 'string' ? new Date(createdAt) : null;
+  const since = date && Number.isFinite(date.getTime()) ? `since ${date.toLocaleString()}` : null;
+  const details = [safePid && `PID ${safePid}`, safeRole, since].filter(Boolean).join(' · ');
   const owner = details ? ` (${details})` : '';
-  return stale
+  return stale === true
     ? `The recorded process${owner} is no longer running. Remove the stale lock file, then retry.`
-    : `${readOnlyReason}${details ? ` Owner${owner}.` : ''}`;
+    : `${typeof readOnlyReason === 'string' ? readOnlyReason : 'The document is open for writing in another viewer.'}${details ? ` Owner${owner}.` : ''}`;
 }
 
 export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismiss }) {

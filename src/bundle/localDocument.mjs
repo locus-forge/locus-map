@@ -200,6 +200,7 @@ async function readLockInfo(io, lockPath, checkParents) {
 
 // Builders and editors must reserve the same file, including its first publication.
 export async function acquireDocumentLock(filename, { io = fs, checkParents, role = 'writer' } = {}) {
+  if (!lockRoles.has(role)) throw new TypeError(`Unsupported document lock role: ${String(role)}`);
   await checkParents?.();
   const lockPath = path.join(path.dirname(filename), `.${path.basename(filename)}.locus-map.lock`);
   let handle;

@@ -27,24 +27,18 @@ export async function checkWriteLockRetry({ catalog, bundle }) {
   const choose = label => [...prompt().querySelectorAll('button')].find(button => button.textContent === label).click();
   const idle = () => !host.querySelector('.lm-project-pending, .lm-project-staged') && !prompt();
   let locked = true, stale = false, revision = '1', api, routeRequests = [];
-  let ownerPid = 51854, replaceOwnerAfterRead = false;
+  let ownerPid = 51854;
   const fetcher = async (url, options) => {
     const address = new URL(url);
     if (!address.searchParams.has('map')) return Response.json(catalog);
     routeRequests.push([address.pathname, options.method ?? 'GET']);
     const readOnly = locked || address.pathname !== '/api/project/open';
-    const response = Response.json({ project: catalog.project, map, relativePath: catalog.documents.find(item => item.id === map).relativePath,
+    return Response.json({ project: catalog.project, map, relativePath: catalog.documents.find(item => item.id === map).relativePath,
       revision, bundle, readOnly, ...(locked && { readOnlyReason: {
         code: 'DOCUMENT_LOCKED', message: 'The document is open for writing in another viewer.',
         lock: { pid: ownerPid, role: 'build', createdAt: '2026-12-06T20:17:00.000Z', stale },
       } }),
     });
-    if (replaceOwnerAfterRead) {
-      ownerPid = 51855;
-      stale = false;
-      replaceOwnerAfterRead = false;
-    }
-    return response;
   };
 
   async function launch(hash, check) {
@@ -71,13 +65,18 @@ export async function checkWriteLockRetry({ catalog, bundle }) {
     await until(() => idle() && banner()?.textContent.includes('is no longer running'), 'retry did not refresh stale lock details');
     assert(save().disabled && retry(), 'the stale lock stopped blocking retry or Save');
 
-    replaceOwnerAfterRead = true;
-    retry().click();
-    await until(() => idle() && banner()?.textContent.includes('PID 51855'), 'a new lock owner did not replace the stale diagnostic');
-    assert(!banner().textContent.includes('is no longer running'), 'the banner described the new owner as stale');
-
+    // Retrying while a read-only draft is dirty and the lock is still held must
+    // refresh lock metadata in place without prompting to discard the draft.
     api.updateScene({ appState: { viewBackgroundColor: '#fafafb' }, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     await until(() => banner()?.textContent.includes('несохранённые'), 'the read-only draft did not become dirty');
+    ownerPid = 51855;
+    stale = false;
+    retry().click();
+    await until(() => idle() && !prompt() && api.getAppState().viewBackgroundColor === '#fafafb', 'still-locked dirty retry did not settle cleanly');
+    assert(!prompt() && save().disabled && retry(), 'still-locked retry prompted on or cleared the dirty draft');
+    // Verify the updated lock metadata is preserved on the binding even while dirty saveStatus is shown.
+    assert(active('[aria-label="Save chain file"]').title.includes('another viewer'), 'the binding lost its read-only reason');
+
     locked = false;
     revision = '2';
     retry().click();

@@ -231,9 +231,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
       const sameRoute = !switching && sameProjectRoute(source?.entry.route, route);
       const sameVisit = sameRoute && source.entry.route.node === route.node;
-      let reopen = sameRoute && (retryWrite || source.session.snapshot().writeBlocked);
+      let reopen = sameRoute && source.session.snapshot().writeBlocked;
       let refreshed;
-      if (sameRoute && refresh && !reopen) {
+      if (sameRoute && (refresh || retryWrite) && !reopen) {
         refreshed = await wait((sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)).read());
         reopen = refreshed.revision !== source.session.savedRevision ||
           (targetClient.canWrite && !refreshed.readOnly) !== (sketch ? source.session.canSave : source.installation.binding.writable);
@@ -244,11 +244,25 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const applyLocation = source.editor.prepareLocation?.(route.node);
         const visitIndex = changedNode ? position : position ?? history.currentIndex;
         if (!history.commit(entry, visitIndex)) throw new Error('The browser address changed during navigation.');
+        let lockChanged = false;
         if (refreshed && !sketch) {
           source.installation.binding.originals = refreshed.originals;
           source.installation.binding.originalReports = refreshed.originalReports;
+          const nextReason = typeof refreshed.readOnlyReason === 'string'
+            ? refreshed.readOnlyReason
+            : typeof refreshed.readOnlyReason?.message === 'string'
+              ? refreshed.readOnlyReason.message
+              : undefined;
+          const nextCode = typeof refreshed.readOnlyReason?.code === 'string' ? refreshed.readOnlyReason.code : undefined;
+          const nextLock = refreshed.readOnlyReason?.lock;
+          lockChanged = source.installation.binding.readOnlyReason !== nextReason
+            || source.installation.binding.readOnlyCode !== nextCode
+            || JSON.stringify(source.installation.binding.readOnlyLock) !== JSON.stringify(nextLock);
+          source.installation.binding.readOnlyReason = nextReason;
+          source.installation.binding.readOnlyCode = nextCode;
+          source.installation.binding.readOnlyLock = nextLock;
         }
-        if (changedNode || position !== undefined || source.entry.returnTo !== entry.returnTo) {
+        if (changedNode || lockChanged || position !== undefined || source.entry.returnTo !== entry.returnTo) {
           const updated = { ...source, entry };
           activeRef.current = updated;
           flushSync(() => setActive(updated));
@@ -303,8 +317,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             installation.binding = {
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalReports: saved.originalReports,
               writable: targetClient.canWrite && !saved.readOnly,
-              readOnlyReason: saved.readOnlyReason?.message ?? saved.readOnlyReason,
-              readOnlyCode: saved.readOnlyReason?.code,
+              readOnlyReason: typeof saved.readOnlyReason === 'string'
+                ? saved.readOnlyReason
+                : typeof saved.readOnlyReason?.message === 'string'
+                  ? saved.readOnlyReason.message
+                  : undefined,
+              readOnlyCode: typeof saved.readOnlyReason?.code === 'string' ? saved.readOnlyReason.code : undefined,
               readOnlyLock: saved.readOnlyReason?.lock,
             };
           }

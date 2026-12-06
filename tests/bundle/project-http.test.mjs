@@ -222,6 +222,46 @@ test('the writable project client can retry contention without restarting the vi
   assert.equal(saved.outcome, 'confirmed');
 });
 
+test('projectClient validates and sanitizes structured readOnlyReason and lock metadata', async t => {
+  const fixture = await setup(t);
+  const viewer = await fixture.start();
+  const basePayload = await viewer.client.document('detail').read();
+  const makeClient = override => createProjectClient({
+    url: viewer.url,
+    fetcher: async (url, options) => {
+      if (new URL(url).pathname === '/api/project/open') return Response.json({ ...basePayload, ...override });
+      return viewer.fetcher(url, options);
+    },
+  });
+
+  // Malformed readOnlyReason payloads are rejected cleanly instead of crashing React.
+  await assert.rejects(makeClient({ readOnly: false, readOnlyReason: { code: 'DOCUMENT_LOCKED', message: 'Locked' } }).document('detail').read(), { code: 'INVALID_RESPONSE' });
+  await assert.rejects(makeClient({ readOnly: true, readOnlyReason: { code: 'DOCUMENT_LOCKED' } }).document('detail').read(), { code: 'INVALID_RESPONSE' });
+  await assert.rejects(makeClient({ readOnly: true, readOnlyReason: { code: 'DOCUMENT_LOCKED', message: null } }).document('detail').read(), { code: 'INVALID_RESPONSE' });
+
+  // Malformed lock subfields degrade cleanly without breaking reads or fabricating epoch timestamps.
+  const sanitized = await makeClient({
+    readOnly: true,
+    readOnlyReason: {
+      code: 'DOCUMENT_LOCKED',
+      message: 'The document is open for writing in another viewer.',
+      lock: { pid: -1, role: { bad: true }, createdAt: null, stale: 'false' },
+    },
+  }).document('detail').read();
+  assert.equal(sanitized.readOnlyReason.code, 'DOCUMENT_LOCKED');
+  assert.equal(sanitized.readOnlyReason.lock, undefined);
+
+  const partial = await makeClient({
+    readOnly: true,
+    readOnlyReason: {
+      code: 'DOCUMENT_LOCKED',
+      message: 'The document is open for writing in another viewer.',
+      lock: { pid: 4242, role: 'unknown', createdAt: 0, stale: true },
+    },
+  }).document('detail').read();
+  assert.deepEqual(partial.readOnlyReason.lock, { pid: 4242, stale: true });
+});
+
 test('the scoped file can read back its new identity after rename succeeds without acknowledgement', async t => {
   const fixture = await setup(t);
   const stat = await fs.stat(fixture.root);
