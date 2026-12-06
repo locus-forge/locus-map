@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [dev, main]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
@@ -61,8 +61,29 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Determine check scope
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$REF" == "refs/heads/main" || ( "$EVENT_NAME" == "pull_request" && "$BASE_REF" == "main" ) ]]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fast dev checks (Draw pin, workflow, build)
+        if: steps.mode.outputs.full != 'true'
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          LOCUS_MAP_LOCAL_DRAW=0 node scripts/check-installed-draw.mjs
+          LOCUS_MAP_LOCAL_DRAW=0 npm run check:workflow
+          npm run build
       - name: Fetch pinned registry Draw archive
         id: draw
+        if: steps.mode.outputs.full == 'true'
         run: |
           set -euo pipefail
           DRAW_VERSION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
@@ -81,6 +102,7 @@ jobs:
           echo "version=${DRAW_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tarball=${draw_tarballs[0]}" >> "$GITHUB_OUTPUT"
       - name: Validate source and build a fresh Map archive
+        if: steps.mode.outputs.full == 'true'
         env:
           DRAW_VERSION: ${{ steps.draw.outputs.version }}
           DRAW_TARBALL: ${{ steps.draw.outputs.tarball }}
@@ -103,6 +125,7 @@ jobs:
             --map-tarball "${map_tarballs[0]}" \
             --out-dir "$RUNNER_TEMP/consumer-check"
       - name: Scan real unpacked Map archive
+        if: steps.mode.outputs.full == 'true'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ci-tools" "$RUNNER_TEMP/archive-scan/map"
@@ -111,7 +134,7 @@ jobs:
           for item in "$RUNNER_TEMP"/map-archive/*.tgz; do tar -xzf "$item" -C "$RUNNER_TEMP/archive-scan/map"; done
           (cd "$RUNNER_TEMP/archive-scan/map/package" && "$RUNNER_TEMP/ci-tools/gitleaks" dir --redact --no-banner --config "$GITHUB_WORKSPACE/.gitleaks.toml" .)
       - name: Record dependency advisories
-        if: always()
+        if: always() && steps.mode.outputs.full == 'true'
         run: |
           if test -f node_modules/.package-lock.json; then
             audit_exit=0
@@ -131,9 +154,10 @@ jobs:
             echo '::notice::Audit not run: dependency installation did not complete.'
           fi
       - name: Retain full audit JSON
-        if: always()
+        if: always() && steps.mode.outputs.full == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: npm-audit
           path: ${{ runner.temp }}/npm-audit.json
+          retention-days: 7
           if-no-files-found: ignore

@@ -10,7 +10,7 @@
     "preview": "vite preview --host 127.0.0.1 --port 4181",
     "dev": "vite --host 127.0.0.1 --port 4180",
     "measure:traceability": "node scripts/measure-traceability.mjs",
-    "test": "node scripts/check-installed-draw.mjs && LOCUS_MAP_ACCEPTANCE=0 node --import ./tests/setup.mjs --test",
+    "test": "node scripts/check-installed-draw.mjs && LOCUS_MAP_ACCEPTANCE=0 node --test",
     "test:browser": "LOCUS_MAP_BROWSER_TESTS=1 npm test",
     "validate": "LOCUS_MAP_LOCAL_DRAW=0 node scripts/check-installed-draw.mjs && LOCUS_MAP_LOCAL_DRAW=0 npm run check:workflow && LOCUS_MAP_LOCAL_DRAW=0 LOCUS_MAP_BROWSER_TESTS=0 LOCUS_MAP_ACCEPTANCE=0 npm test && npm run build",
     "build:map": "node scripts/build-map.mjs",
