@@ -58,6 +58,41 @@ const mainPathMissing = checks => checks.some(row => row.code === 'MAIN_PATH_MIS
     + 'Declare LM_MainPath("entry ... result"), or record "Main path and roles: none — <reason>" in handoff.md for a view without one flow.',
 }] : [];
 
+const DETOUR_RULES = {
+  EDGE_ROUTE_DETOUR: {
+    defaultLimit: 4,
+    describe: (ratio, maxRatio, ids) => `Relation detour exceeds ${ratio}× direct distance `
+      + `(max ${maxRatio}×; relations: ${ids}). `
+      + 'Inspect the rendered route for an unnecessary outer detour or obstructing header text before publishing.',
+  },
+  ADJACENT_EDGE_DETOUR: {
+    defaultLimit: 2.5,
+    describe: (ratio, maxRatio, ids) => `Adjacent relation detour exceeds ${ratio}× card gap or abandoned facing sides `
+      + `(max ${maxRatio}×; relations: ${ids}). `
+      + 'Inspect ports and intervening headers/obstacles before publishing.',
+  },
+};
+
+/** Surface excessive or adjacent route detours in diagnostics and stderr alongside MAIN_PATH_MISSING. */
+export const routeDetours = checks => checks
+  .filter(row => Object.hasOwn(DETOUR_RULES, row.code) && !row.passed)
+  .map(row => {
+    const rule = DETOUR_RULES[row.code];
+    const ratio = row.limit?.maxRatio ?? rule.defaultLimit;
+    const maxRatio = row.value?.maxRatio ?? 'unknown';
+    const ids = row.ids?.length ? row.ids.join(', ') : 'unknown';
+    return {
+      code: row.code,
+      severity: 'warning',
+      path: row.ids?.length === 1 ? `/relations/${row.ids[0]}` : '/relations',
+      ids: row.ids ?? [],
+      message: rule.describe(ratio, maxRatio, ids),
+    };
+  });
+
+const hasDiagnostic = (list, code, ids) => list.some(item =>
+  item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
+
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
 export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   browserBuilder = runBrowserBuild,
@@ -167,9 +202,11 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       ]);
     }
 
-    const pathDiagnostics = mainPathMissing(evaluation.checks);
-    sourceDiagnostics.push(...legendDiagnostics, ...pathDiagnostics);
-    for (const diagnostic of [...legendDiagnostics, ...pathDiagnostics]) onDiagnostic(diagnostic);
+    const postCheckDiagnostics = [
+      ...legendDiagnostics,
+      ...mainPathMissing(evaluation.checks),
+      ...routeDetours(evaluation.checks),
+    ];
 
     if (materials) {
       const original = await loadChainBundle(browser.bundle);
@@ -202,6 +239,12 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!comparison.matches) throw new MapAuthoringError([{
       code: 'BROWSER_RESTORE_CHANGED', path: '/browser/restore', message: JSON.stringify(comparison.views.filter(item => !item.matches)),
     }]);
+
+    // Defer warning emission until post-check restore succeeds so failures report each warning once via catch.
+    for (const diagnostic of postCheckDiagnostics) {
+      sourceDiagnostics.push(diagnostic);
+      onDiagnostic(diagnostic);
+    }
 
     evaluation.checks.push(
       { code: 'SEMANTIC_ADMISSION', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
@@ -238,7 +281,15 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     // Once at the final boundary: routing attempts may each fail, but the missing path is one fact.
     const missing = mainPathMissing(checkRows);
     if (!published && missing.length && Array.isArray(error?.diagnostics)
-      && !error.diagnostics.some(item => item.code === 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
+      && !hasDiagnostic(sourceDiagnostics, 'MAIN_PATH_MISSING')
+      && !hasDiagnostic(error.diagnostics, 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
+    for (const detour of routeDetours(checkRows)) {
+      if (!published && Array.isArray(error?.diagnostics)
+        && !hasDiagnostic(sourceDiagnostics, detour.code, detour.ids)
+        && !hasDiagnostic(error.diagnostics, detour.code, detour.ids)) {
+        error.diagnostics.push(detour);
+      }
+    }
     if (!publishing && !published) await publishFailure(error);
     throw error;
   } finally {

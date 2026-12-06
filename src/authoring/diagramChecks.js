@@ -1,6 +1,6 @@
 import { isModernProfile } from '@locus-forge/locus-draw/source';
 import { inspectDiagramLayout } from './diagramLayoutChecks.js';
-import { inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
+import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
 import { inspectPageLayout } from '../adapter/page.js';
 import { C4_REFERENCE_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 
@@ -164,6 +164,11 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   checks.push(check('EDGE_ROUTE_DETOUR', 'warning', detours.length === 0, detours.flatMap(item => item.ids ?? []),
     { count: detours.length, maxRatio: detours.length ? Math.max(...detours.map(item => item.value)) : 0 },
     { maxRatio: ROUTE_DETOUR_WARN_RATIO }));
+  const adjacentDetours = areaDiagnostics.filter(item => item.code === 'ADJACENT_EDGE_DETOUR');
+  checks.push(check('ADJACENT_EDGE_DETOUR', 'warning', adjacentDetours.length === 0,
+    adjacentDetours.flatMap(item => item.ids ?? []),
+    { count: adjacentDetours.length, maxRatio: adjacentDetours.length ? Math.max(...adjacentDetours.map(item => item.value)) : 0 },
+    { maxRatio: adjacentDetours[0]?.limit ?? ADJACENT_DETOUR_WARN_RATIO }));
   const pageCollisions = inspectPageLayout(model, scene.elements);
   checks.push(check('PAGE_GRAPH_COLLISION', 'error', pageCollisions.length === 0,
     pageCollisions.flatMap(item => item.ids ?? []), pageCollisions.length, 0));

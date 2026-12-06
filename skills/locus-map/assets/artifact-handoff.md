@@ -11,6 +11,7 @@ audience:
 outputLanguage:
 Must show:                each item the request names -> where the reader sees it; or omitted, and who decided
 View choice:              type/profile and composition, and why; each rejected real alternative and what it hides
+Component checkpoint:     approved (<specimen>) | skipped — <reason> | n/a (Pi)
 Orientation:              TB | LR; prefer TB for directed graphs with no required orientation; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
                           or none — <reason> when the view has no ordered stages and no single flow
