@@ -22,7 +22,11 @@ export async function confirmDocumentSave({ text, send, read, validateResponse }
     // After a possible effect, only a read is performed. Repeating the POST could overwrite a newer edit.
     let actual;
     try { actual = await read(); }
-    catch { throw failure('SAVE_UNCONFIRMED', 'The write outcome is unknown. Edits are preserved in the window; reopen the file to reconcile.'); }
+    catch (readError) {
+      const unconfirmed = failure('SAVE_UNCONFIRMED', 'The write outcome is unknown. Edits are preserved in the window; reopen the file to reconcile.');
+      unconfirmed.cause = readError ?? error;
+      throw unconfirmed;
+    }
     if (actual.readOnly !== false) throw failure('SAVE_UNCONFIRMED', 'Write permission changed. Edits are preserved in the window; reopen the file to reconcile.');
     if (canonicalJson(actual.bundle) !== desired) throw failure('SAVE_CONFLICT', 'The file content differs from the sent snapshot. Edits are preserved in the window; open the file again.');
     return { ...actual, outcome: 'confirmed', reconciled: true };

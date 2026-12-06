@@ -107,7 +107,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
   return session;
 }
 
-export function SketchCanvas({ session, active, onInstalled, onInstallError, controls, side, error, openFile, onFileError, route, location, compactHeader, returnTo }) {
+export function SketchCanvas({ session, active, onInstalled, onInstallError, controls, side, error, fileMessage, openFile, onFileError, route, location, compactHeader, returnTo }) {
   const host = useRef(null);
   const api = useRef(null);
   const editor = useRef(null);
@@ -204,10 +204,11 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
       <div className="lm-document-location">{sourceBack}{location}</div>
       <div className="lm-document-chrome">
         {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
-        {(saveError || error || unfinished || dirty || saving || session.binding) && <p className="lm-save-status" role="status">
-          {error?.message || saveError?.message || (unfinished ? 'Finish the current drawing edit and try again.' : saving ? 'Saving drawing…' : dirty ? 'Unsaved changes'
+        {(saveError || (!fileMessage && error) || unfinished || dirty || saving || session.binding) && <p className="lm-save-status" role="status">
+          {(!fileMessage && error?.message) || saveError?.message || (unfinished ? 'Finish the current drawing edit and try again.' : saving ? 'Saving drawing…' : dirty ? 'Unsaved changes'
             : session.binding?.readOnly ? session.binding.readOnlyReason?.message ?? 'Download a copy to keep edits.' : 'Saved')}
         </p>}
+        {fileMessage}
       </div>
       {side}
       <div className="lm-chain-layout">

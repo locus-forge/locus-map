@@ -1,5 +1,5 @@
 import { exportToCanvas, getCommonBounds, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
-import { drilldownAnchor, placeDrilldownButton, placeTargetTooltip } from './geometry.js';
+import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip } from './geometry.js';
 import { semanticElementId } from '../adapter/identity.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { focusStrokes, pathPrimitives, paintHighlights } from './highlight.js';
@@ -114,44 +114,72 @@ export function HighlightOverlay({ api, indexes, focus, path, stageRef }) {
   return <canvas ref={canvasRef} className={`lm-highlights${path ? ' lm-path-highlights' : ''}`} aria-hidden="true" />;
 }
 
-function TargetTooltip({id,target,point,size,stage}) {
-  const ref=useRef(null),[height,setHeight]=useState(0);
-  const width=Math.min(280,stage.width-16);
-  useLayoutEffect(()=>{setHeight(ref.current.getBoundingClientRect().height);},[width,target]);
-  const position=placeTargetTooltip(point,size,{width,height},stage);
-  return <div ref={ref} role="tooltip" id={id} style={{...position,width,maxHeight:stage.height-16}}><small>Destination diagram</small><strong>{target.title}</strong>{target.question && <span>{target.question}</span>}{target.diagnostic && <span>{target.diagnostic}</span>}</div>;
+function DrilldownIcon() {
+  return <svg className="lm-drilldown-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M3 3 13 13M13 6V13H6" />
+  </svg>;
+}
+
+function TargetTooltip({ id, target, point, size, stage }) {
+  const ref = useRef(null), [height, setHeight] = useState(0);
+  const width = Math.max(0, Math.min(280, stage.width - 16));
+  useLayoutEffect(() => { setHeight(ref.current.getBoundingClientRect().height); }, [width, target]);
+  const offset = placeTargetTooltip(point, size, { width, height }, stage);
+  return <div ref={ref} className="lm-drilldown-tooltip" role="tooltip" id={id}
+    style={{ left: point.x + offset.left, top: point.y + offset.top, width, maxHeight: stage.height - 16 }}>
+    <small>Destination diagram</small>
+    <strong>{target.title}</strong>
+    {target.question && <span>{target.question}</span>}
+    {target.diagnostic && <span>{target.diagnostic}</span>}
+  </div>;
 }
 
 export function DrilldownOverlay({ api, stageRef, targets, onOpenDetails }) {
   const [positions, setPositions] = useState([]);
-  const [active,setActive]=useState(null);
+  const [active, setActive] = useState(null);
+  useEffect(() => { setActive(null); }, [api, targets, onOpenDetails]);
   useEffect(() => {
-    if (!api || !stageRef.current || !targets?.size || typeof onOpenDetails !== 'function') { setPositions([]); return; }
+    if (!api || !stageRef.current || !targets?.size || typeof onOpenDetails !== 'function') { setPositions([]); setActive(null); return; }
     let frame;
     const draw = () => {
       frame = undefined;
+      if (!stageRef.current) return;
       const stage = stageRef.current.getBoundingClientRect(), state = api.getAppState();
       const byId = new Map(api.getSceneElements().map(element => [element.id, element]));
-      setPositions([...targets].flatMap(([id, target]) => {
+      const next = [...targets].flatMap(([id, target]) => {
         const anchor = drilldownAnchor(byId, id, state.zoom.value);
         if (!anchor) return [];
-        const shape=byId.get(semanticElementId('node',id));
-        const miniature=shape && Math.min(shape.width,shape.height)*state.zoom.value<100;
-        const size=miniature?22:28;
-        const anchors=shape?[anchor,drilldownAnchor(byId,id,state.zoom.value,{side:'left'})]:[anchor];
-        const points=anchors.map(value=>{const point=sceneCoordsToViewportCoords(value,state);return {x:point.x-stage.left,y:point.y-stage.top};});
-        const position=placeDrilldownButton(points,size,stage);
-        return position?[{id,target,...position,size,stage:{width:stage.width,height:stage.height}}]:[];
-      }));
+        const shape = byId.get(semanticElementId('node', id));
+        const { hit, visual } = drilldownSizing(shape, state.zoom.value);
+        const anchors = shape ? [anchor, drilldownAnchor(byId, id, state.zoom.value, { side: 'left' })] : [anchor];
+        const points = anchors.map(value => { const point = sceneCoordsToViewportCoords(value, state); return { x: point.x - stage.left, y: point.y - stage.top }; });
+        const position = placeDrilldownButton(points, hit, stage);
+        return position ? [{ id, target, ...position, size: hit, visual, stage: { width: stage.width, height: stage.height } }] : [];
+      });
+      setPositions(next);
+      setActive(current => (current && next.some(item => item.id === current) ? current : null));
     };
     const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(draw); };
-    const stop = api.onChange(schedule), resize = new ResizeObserver(schedule);
+    const stop = api.onChange(schedule), stopScroll = api.onScrollChange?.(schedule), resize = new ResizeObserver(schedule);
     resize.observe(stageRef.current); window.addEventListener('scroll', schedule, true); schedule();
-    return () => { stop(); resize.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('scroll', schedule, true); };
+    return () => { stop(); stopScroll?.(); resize.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('scroll', schedule, true); };
   }, [api, stageRef, targets, onOpenDetails]);
-  return <div className="lm-drilldowns">{positions.map(({id,target,x,y,size,stage}) => <div key={id} className="lm-drilldown" style={{left:x,top:y}}
-    onPointerEnter={()=>setActive(id)} onPointerLeave={()=>setActive(null)} onFocusCapture={()=>setActive(id)} onBlurCapture={()=>setActive(null)}>
-    <button style={{width:size,height:size}} type="button" aria-label={`Open diagram: ${target.title}`} aria-describedby={active===id?`lm-target-${id}`:undefined} aria-disabled={target.disabled || undefined} onClick={() => { if (!target.disabled) onOpenDetails(target.destination ?? target.viewId); }}>↘</button>
-    {active===id && <TargetTooltip id={`lm-target-${id}`} target={target} point={{x,y}} size={size} stage={stage}/>}
-  </div>)}</div>;
+  const activeItem = active ? positions.find(item => item.id === active) : null;
+  return <>
+    <div className="lm-drilldowns">{positions.map(({ id, target, x, y, size, visual }) => <div key={id} className="lm-drilldown" style={{ left: x, top: y }}
+      onPointerEnter={() => setActive(id)} onPointerLeave={() => setActive(current => current === id ? null : current)}
+      onFocusCapture={() => setActive(id)} onBlurCapture={() => setActive(current => current === id ? null : current)}
+      onKeyDown={event => { if (event.key === 'Escape') setActive(current => current === id ? null : current); }}>
+      <button style={{ width: size, height: size, '--drilldown-size': `${visual}px` }} type="button"
+        aria-label={`Open diagram: ${target.title}`} aria-describedby={activeItem?.id === id ? `lm-target-${id}` : undefined}
+        aria-disabled={target.disabled || undefined}
+        onClick={() => { if (!target.disabled) onOpenDetails(target.destination ?? target.viewId); }}>
+        <span className="lm-drilldown-badge" aria-hidden="true"><DrilldownIcon /></span>
+      </button>
+    </div>)}</div>
+    {activeItem && <div className="lm-drilldown-tooltips">
+      <TargetTooltip id={`lm-target-${activeItem.id}`} target={activeItem.target} point={{ x: activeItem.x, y: activeItem.y }} size={activeItem.size} stage={activeItem.stage} />
+    </div>}
+  </>;
 }

@@ -55,9 +55,17 @@
 .lm-chain-heading p { margin: 5px 0 0; max-width: 850px; color: var(--lm-muted); font-size: 13px; line-height: 1.45; }
 .lm-chain-canvas { flex: 1; min-height: 0; overflow: hidden; background: var(--lm-surface); }
 .lm-chain-file-input { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lm-chain-file-message { display: flex; align-items: center; gap: 9px; padding: 10px 16px; color: #7a271a; background: #fff4f2; font-size: 12px; border-bottom: 1px solid #f0b6ae; }
-.lm-chain-file-message > span { flex: 1; min-width: 0; }
+.lm-chain-file-message { display: flex; align-items: flex-start; gap: 10px; padding: 10px 16px; color: #7a271a; background: #fff4f2; font-size: 12px; line-height: 1.45; border-bottom: 1px solid #f0b6ae; }
 .lm-chain-file-message button, .lm-chain-startup > button { min-height: 32px; border: 1px solid var(--lm-border); border-radius: 8px; padding: 5px 9px; color: var(--lm-text); background: var(--lm-surface); font: inherit; cursor: pointer; }
+.lm-chain-file-message-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.lm-chain-file-message-text { overflow-wrap: anywhere; }
+.lm-chain-file-path { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.lm-chain-file-path code { max-width: 100%; padding: 2px 6px; border: 1px solid rgb(122 39 26 / 18%); border-radius: 5px; background: rgb(122 39 26 / 7%); color: #5c1c12; font: 11.5px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; user-select: all; overflow-wrap: anywhere; }
+.lm-chain-file-message .lm-chain-copy-path { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 24px; padding: 2px 7px; border-radius: 6px; font-size: 11px; color: #7a271a; border-color: #e4aba2; }
+.lm-chain-file-message .lm-chain-copy-path:hover { background: #fde7e3; }
+.lm-chain-copy-path svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.lm-chain-copy-status { color: #7a271a; font-size: 11px; }
+.lm-chain-file-message-actions { display: flex; align-items: center; flex: none; gap: 6px; }
 .lm-chain-startup { height: 100%; display: grid; place-items: center; align-content: center; gap: 12px; }
 .lm-layout-warnings { flex: none; max-height: 25vh; overflow: auto; padding: 8px 16px; background: #fff8e6; color: #694400; border-bottom: 1px solid #e4c786; font-size: 12px; }
 .lm-layout-warnings summary { cursor: pointer; }

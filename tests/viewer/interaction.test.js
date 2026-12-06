@@ -6,7 +6,7 @@ import { parseAndValidate, indexModel } from '../../src/contract/index.js';
 import { boundTextBox, semanticElementId, inspectSemanticDrift, resolveSemanticSelection } from '../../src/adapter/index.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
-import { drilldownAnchor, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
+import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
 import { currentScene, sameInstallation } from '../../src/viewer/sceneState.js';
 import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
 import { directedPath } from '../../src/viewer/directedPath.js';
@@ -358,6 +358,22 @@ test('rotated miniature drilldowns try both card corners at every viewport edge'
     if(visible)assert.deepEqual(result,{x:visible.x-size/2,y:visible.y-size/2},'keep a visible corner instead of clamping away from the card');
   }
   assert.equal(placeDrilldownButton([{x:-100,y:-100},{x:-80,y:-80}],size,stage),null,'do not invent a target for an offscreen card');
+});
+
+test('drilldownSizing scales visual badge down at overview zoom while keeping >= 22px hit target', () => {
+  const card = { width: 400, height: 200 };
+  const full = drilldownSizing(card, 1);
+  const medium = drilldownSizing(card, 0.6);
+  const overview = drilldownSizing(card, 0.33);
+  const tiny = drilldownSizing(card, 0.2);
+  const micro = drilldownSizing(card, 0.05);
+  assert.deepEqual(full, { hit: 28, visual: 24 });
+  assert.ok(medium.visual < full.visual && medium.visual > overview.visual);
+  assert.ok(overview.visual <= 14 && overview.hit >= 22, JSON.stringify(overview));
+  assert.deepEqual(tiny, { hit: 22, visual: 12 });
+  assert.deepEqual(micro, { hit: 22, visual: 12 });
+  const fallback = drilldownSizing(undefined, 0.33);
+  assert.ok(fallback.visual <= 14 && fallback.hit >= 22, JSON.stringify(fallback));
 });
 
 test('minimalist Inspector chrome, free resize, muted structural groups, and Edit-only area warnings', () => {

@@ -12,6 +12,7 @@ import * as DiagramViewerModule from './DiagramViewer.jsx';
 import { ReadingTable } from './ReadingTable.jsx';
 import { RegenerationComparison } from './RegenerationComparison.jsx';
 import { cameraFromAppState, createViewChainState } from './viewChainState.js';
+import { NETWORK_SERVER_HINT, attachFileErrorContext, isNetworkFetchError, targetFilePath } from './fileError.js';
 import './theme.css';
 import './viewChain.css';
 
@@ -32,12 +33,55 @@ function writeLockMessage({ readOnlyReason, readOnlyLock }) {
 }
 
 export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismiss }) {
+  const [copyState, setCopyState] = useState('');
+  const copyRequestRef = useRef(0);
+  const filePath = error?.filePath;
+  useEffect(() => {
+    copyRequestRef.current++;
+    setCopyState('');
+    return () => { copyRequestRef.current++; };
+  }, [error]);
+  useEffect(() => {
+    if (copyState !== 'Copied') return;
+    const timer = setTimeout(() => setCopyState(''), 1600);
+    return () => clearTimeout(timer);
+  }, [copyState]);
   if (!error) return null;
-  const message = error.diagnostics?.[0]?.message || error.message;
+  const cause = error.diagnostics?.[0] ?? error;
+  const message = cause.message || error.message;
+  const hint = error.hint ?? (isNetworkFetchError(error) || isNetworkFetchError(cause) ? NETWORK_SERVER_HINT : '');
+  const copyPath = async () => {
+    if (!filePath) return;
+    const requestId = ++copyRequestRef.current;
+    try {
+      if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(filePath);
+      if (copyRequestRef.current === requestId) setCopyState('Copied');
+    } catch {
+      if (copyRequestRef.current === requestId) setCopyState('Select path to copy');
+    }
+  };
+  const hintText = hint && !message?.includes(hint) ? `${/[.!?]$/u.test(String(message ?? '').trim()) ? ' ' : '. '}${hint}` : '';
   return <div className="lm-chain-file-message" role="alert">
-    <span><strong>Chain file action failed.</strong> {error.code ? `${error.code}: ` : ''}{message}</span>
-    {rebuildAvailable && <button type="button" disabled={busy} onClick={onRebuild}>Rebuild from model</button>}
-    <button type="button" onClick={onDismiss}>Dismiss</button>
+    <div className="lm-chain-file-message-body">
+      <span className="lm-chain-file-message-text">
+        <strong>Chain file action failed.</strong> {error.code ? `${error.code}: ` : ''}{message}{hintText}
+      </span>
+      {filePath && <div className="lm-chain-file-path">
+        <code title={filePath}>{filePath}</code>
+        <button type="button" className="lm-chain-copy-path" aria-label="Copy file path" onClick={copyPath}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M15 8V4H4v12h4" /></svg>
+          <span>{copyState === 'Copied' ? 'Copied' : 'Copy'}</span>
+        </button>
+        {copyState && copyState !== 'Copied' && <span className="lm-chain-copy-status" role="status">{copyState}</span>}
+      </div>}
+    </div>
+    <div className="lm-chain-file-message-actions">
+      {rebuildAvailable && <button type="button" disabled={busy} onClick={onRebuild}>Rebuild from model</button>}
+      <button type="button" onClick={onDismiss}>Dismiss</button>
+    </div>
   </div>;
 }
 
@@ -81,15 +125,16 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
     if (!documentClient && (!model || !chain)) return;
     const request = ++requestRef.current;
     setBusy(true);
+    let saved;
     const prepare = documentClient ? (async () => {
-      const saved = await documentClient.read();
+      saved = await documentClient.read();
       const installation = await openChainBundle(saved.bundle);
       if (documentClient.viewId && !installation.chain.views.some(view => view.id === documentClient.viewId)) {
         installation.dispose();
         throw new Error('This saved document has no view with the requested ID.');
       }
       return { ...installation, binding: {
-        client: documentClient, revision: saved.revision, path: saved.path, originals: saved.originals, originalReports: saved.originalReports,
+        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalReports: saved.originalReports,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };
     })() : generateInstallation(model, chain, assets);
@@ -97,7 +142,9 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
       if (request !== requestRef.current) next.dispose();
       else install(next);
     }).catch(failure => {
-      if (request === requestRef.current) setError(failure);
+      if (request === requestRef.current) {
+        setError(attachFileErrorContext(failure, saved?.documentPath ?? saved?.path ?? documentClient?.path));
+      }
     }).finally(() => {
       if (request === requestRef.current) setBusy(false);
     });
@@ -116,8 +163,10 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
       else { detachDocumentAddress(); install(next); }
     } catch (failure) {
       if (request === requestRef.current) {
-        setError(failure);
-        setRebuildInput(bytes && failure?.code === 'UNSUPPORTED_MAPPING_VERSION' && failure.rebuildAvailable ? bytes : null);
+        setError(attachFileErrorContext(failure, file.name));
+        setRebuildInput(bytes && failure?.code === 'UNSUPPORTED_MAPPING_VERSION' && failure.rebuildAvailable
+          ? { bytes, fileName: file.name }
+          : null);
       }
     } finally {
       if (request === requestRef.current) setBusy(false);
@@ -129,12 +178,12 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
     const request = ++requestRef.current;
     setBusy(true);
     try {
-      const source = await loadChainBundleForRebuild(rebuildInput);
-      const next = await generateInstallation(source.model, source.chain, source.assets, source.canvases);
+      const source = await loadChainBundleForRebuild(rebuildInput.bytes);
+      const next = { ...await generateInstallation(source.model, source.chain, source.assets, source.canvases), fileName: rebuildInput.fileName };
       if (request !== requestRef.current) next.dispose();
       else { detachDocumentAddress(); install(next); }
     } catch (failure) {
-      if (request === requestRef.current) setError(failure);
+      if (request === requestRef.current) setError(attachFileErrorContext(failure, rebuildInput.fileName));
     } finally {
       if (request === requestRef.current) setBusy(false);
     }
@@ -467,7 +516,13 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       return;
     }
     const { error } = await session.save({ copy });
-    if (error) onFileError(error);
+    if (error) {
+      const filePath = openCanvasRef.current ? null : targetFilePath(project?.catalog, project?.route, {
+        saved: binding,
+        file: installation.fileName ? { name: installation.fileName } : undefined,
+      });
+      onFileError(attachFileErrorContext(error, filePath));
+    }
   };
   const breadcrumb = controller.breadcrumbViewIds;
   const documentTitle = installation.model.title;
@@ -564,6 +619,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         const wrapped = wrapEditor ? wrapEditor(value) : value;
         stage?.onInstalled({
           ...wrapped,
+          hasOpenCanvas: () => Boolean(openCanvasRef.current),
           capture: () => {
             if (!openCanvasRef.current) return wrapped.capture();
             if (canvasStatusRef.current === 'failed') return true;
