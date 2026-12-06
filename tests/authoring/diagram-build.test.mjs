@@ -6,7 +6,9 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDiagram, routeDetours } from '../../src/authoring/buildDiagram.mjs';
-import { DIAGRAM_READABILITY, evaluateDiagramChecks } from '../../src/authoring/diagramChecks.js';
+import { DIAGRAM_READABILITY, evaluateDiagramChecks, inspectTitleWraps } from '../../src/authoring/diagramChecks.js';
+import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
 import { textExceedsSlot } from '../../src/authoring/diagramText.js';
 
 const sourcePath = new URL('../fixtures/authoring/diagram-source-a.map.json', import.meta.url).pathname;
@@ -599,4 +601,193 @@ test('late restore failure after passing reader checks emits EDGE_ROUTE_DETOUR a
   assert.equal((failed.stderr.match(/EDGE_ROUTE_DETOUR/g) ?? []).length, 1);
   assert.equal((failed.stderr.match(/MAIN_PATH_MISSING/g) ?? []).length, 1);
   assert.ok(failed.stderr.includes('BUILD_FAILURE') || failed.stderr.includes('VIEW') || failed.stderr.includes('BROWSER_RESTORE'));
+});
+
+test('TITLE_WRAP_WARNING flags awkward wraps without failing builds or nagging over balanced/explicit breaks', () => {
+  const cardShape = (semanticId, width, x = 0, type = 'rectangle') => ({
+    id: `shape_${semanticId}`, type, x, y: 0, width, height: 160, angle: 0, isDeleted: false,
+    customData: { locusMap: { kind: 'node', role: 'shape', semanticId } },
+  });
+  const titleText = (semanticId, text, width, { fontSize = 20, originalText = text.replace(/\n/gu, ' '), x = 0 } = {}) => ({
+    id: `name_${semanticId}`, type: 'text', x: x + 18, y: 18, width, height: text.split('\n').length * fontSize * 1.25,
+    angle: 0, text, originalText, fontSize, isDeleted: false,
+    customData: { locusMap: { kind: 'node', role: 'name', semanticId } },
+  });
+
+  const editorialModel = {
+    presentationProfile: 'editorial-v4',
+    nodes: [
+      { id: 'single', label: 'Задача Prediction: 208 опытов' },
+      { id: 'balanced', label: 'Итог 208 опытов: RMSE ≠ деньги' },
+      { id: 'balanced_wide_rect', label: 'Глава 3: Сравнение моделей по метрикам качества' },
+      { id: 'explicit', label: 'Первая строка\nВторая' },
+      { id: 'narrow_fits_wide', label: 'Глава 1: Ранний рынок M5' },
+      { id: 'orphan_wide', label: 'Глава 7: Дневной прогноз h1 (серия T-376)' },
+      { id: 'three_lines', label: 'Очень длинный заголовок карточки который не поместился даже в две строки' },
+    ],
+    edges: [],
+  };
+  const scene = {
+    elements: [
+      cardShape('single', 420, 0),
+      titleText('single', 'Задача Prediction: 208 опытов', 356, { x: 0 }),
+
+      cardShape('balanced', 320, 500, 'line'),
+      titleText('balanced', 'Итог 208 опытов:\nRMSE ≠ деньги', 236, { x: 500 }),
+
+      cardShape('balanced_wide_rect', 420, 900),
+      titleText('balanced_wide_rect', 'Глава 3: Сравнение моделей\nпо метрикам качества', 356, { x: 900 }),
+
+      cardShape('explicit', 320, 1400),
+      titleText('explicit', 'Первая строка\nВторая', 256, { originalText: 'Первая строка\nВторая', x: 1400 }),
+
+      cardShape('narrow_fits_wide', 320, 1800),
+      titleText('narrow_fits_wide', 'Глава 1: Ранний\nрынок M5', 256, { x: 1800 }),
+
+      cardShape('orphan_wide', 420, 2200),
+      titleText('orphan_wide', 'Глава 7: Дневной прогноз h1 (серия\nT-376)', 356, { x: 2200 }),
+
+      cardShape('three_lines', 320, 2700),
+      titleText('three_lines', 'Очень длинный заголовок\nкарточки который не\nпоместился даже в две строки', 256, { x: 2700 }),
+    ],
+  };
+
+  const result = evaluateDiagramChecks({
+    model: editorialModel,
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(result.passed, true, 'TITLE_WRAP_WARNING must remain a warning and never fail the build');
+  const warning = result.checks.find(row => row.code === 'TITLE_WRAP_WARNING');
+  assert.equal(warning.severity, 'warning');
+  assert.equal(warning.passed, false);
+  assert.deepEqual(warning.ids, ['narrow_fits_wide', 'orphan_wide', 'three_lines']);
+  assert.equal(warning.value.count, 3);
+  assert.equal(warning.value.maxLines, 3);
+  assert.ok(warning.value.maxExtraWidthPx > 0);
+
+  const byId = new Map(warning.details.map(item => [item.id, item]));
+  assert.ok(byId.get('narrow_fits_wide').reasons.includes('wider-size-fits'));
+  assert.equal(byId.get('narrow_fits_wide').suggestedSize, 'extra-wide');
+  assert.deepEqual(byId.get('orphan_wide').reasons, ['orphan-wrap']);
+  assert.equal(byId.get('orphan_wide').suggestedSize, undefined);
+  assert.ok(byId.get('orphan_wide').extraWidthPx > 0);
+  assert.deepEqual(byId.get('three_lines').reasons, ['many-lines']);
+  assert.equal(byId.get('three_lines').suggestedSize, 'extra-wide');
+
+  const clean = evaluateDiagramChecks({
+    model: { presentationProfile: 'editorial-v4', nodes: [{ id: 'single', label: 'Короткий тайтл' }], edges: [] },
+    scene: { elements: [cardShape('single', 420, 0), titleText('single', 'Короткий тайтл', 356, { x: 0 })] },
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  const cleanWarning = clean.checks.find(row => row.code === 'TITLE_WRAP_WARNING');
+  assert.deepEqual(cleanWarning, {
+    code: 'TITLE_WRAP_WARNING',
+    severity: 'warning',
+    passed: true,
+    ids: [],
+    value: { count: 0, maxLines: 1, maxExtraWidthPx: 0 },
+    limit: { maxCount: 0 },
+  });
+});
+
+test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced wraps, hyphens, C4 wide, and handwritten metrics', () => {
+  const renderScene = (profile, nodes, style) => {
+    const compiled = compileDiagramSource({
+      schemaVersion: 1,
+      id: 'wrap-draw-check',
+      title: 'Title wrap real Draw check',
+      question: 'Do title wrap diagnostics match real Draw 0.4.0 output?',
+      profile,
+      nodes,
+      relations: [],
+      layout: {
+        mode: 'explicit',
+        positions: Object.fromEntries(nodes.map((node, index) => [node.id, { x: index * 480, y: 0 }])),
+      },
+      page: { legend: false },
+    });
+    const elements = createSceneSkeleton(compiled.model, {}, style ? { style } : undefined);
+    return { model: compiled.model, scene: { elements } };
+  };
+
+  // 1. Canonical C4 data store (cylinder composite card): never classified as standard rectangle -> no wider-size-fits or suggestedSize.
+  const c4Store = renderScene('c4-reference-v1', [
+    { id: 'store', kind: 'store', label: 'Customer payment routing log', body: 'Stores routing log.' },
+  ]);
+  assert.deepEqual(inspectTitleWraps(c4Store.model, c4Store.scene), []);
+
+  // 2. Editorial composite cards (decision hexagon, artifact document) + hyphen wrap + balanced single-word wraps + short orphan.
+  const editorial = renderScene('editorial-v4', [
+    { id: 'dec', kind: 'decision', label: 'Решение: остановить торги', body: 'Gate.' },
+    { id: 'doc', kind: 'artifact', label: 'Customer payment routing log', body: 'Spec.' },
+    { id: 'hyph', kind: 'component', label: 'Management-Authorization-Reconciliation', body: 'Sync.' },
+    { id: 'bal_en', kind: 'component', size: 'extra-wide', label: 'CustomerTransaction AuthorizationService', body: 'Auth.' },
+    { id: 'bal_ru_1', kind: 'component', size: 'extra-wide', label: 'Проверка устойчивости кросс-валидации', body: 'Check.' },
+    { id: 'bal_ru_2', kind: 'component', size: 'extra-wide', label: 'Высокопроизводительная маршрутизация', body: 'Route.' },
+    { id: 'orphan', kind: 'component', size: 'extra-wide', label: 'Глава 7: Дневной прогноз h1 (серия T-376)', body: 'Tail.' },
+  ]);
+  const editorialFindings = inspectTitleWraps(editorial.model, editorial.scene);
+  assert.deepEqual(editorialFindings.map(item => item.id).sort(), ['hyph', 'orphan']);
+  const hyphFinding = editorialFindings.find(item => item.id === 'hyph');
+  assert.ok(hyphFinding.reasons.includes('wider-size-fits'));
+  assert.equal(hyphFinding.suggestedSize, 'extra-wide');
+  assert.ok(hyphFinding.extraWidthPx <= 100, `hyphen title deficit (${hyphFinding.extraWidthPx}) must reflect originalText without a synthetic space`);
+  const orphanFinding = editorialFindings.find(item => item.id === 'orphan');
+  assert.deepEqual(orphanFinding.reasons, ['orphan-wrap']);
+  assert.equal(orphanFinding.suggestedSize, undefined);
+
+  // Confirm Draw actually fits the hyphen title on 1 line at extra-wide.
+  const editorialWideHyph = renderScene('editorial-v4', [
+    { id: 'hyph', kind: 'component', size: 'extra-wide', label: 'Management-Authorization-Reconciliation', body: 'Sync.' },
+  ]);
+  assert.deepEqual(inspectTitleWraps(editorialWideHyph.model, editorialWideHyph.scene), []);
+
+  // Verify recovered slot width on centered decision hexagon avoids inflated extraWidthPx when a hexagon title has 3+ lines.
+  const hexThreeLines = renderScene('editorial-v4', [
+    { id: 'hex_long', kind: 'decision', label: 'Решение: остановить все активные торговые стратегии', body: 'Gate.' },
+  ]);
+  const hexFinding = inspectTitleWraps(hexThreeLines.model, hexThreeLines.scene);
+  assert.equal(hexFinding.length, 1);
+  assert.deepEqual(hexFinding[0].reasons, ['many-lines']);
+  assert.equal(hexFinding[0].suggestedSize, undefined);
+
+  // 3. C4 modern-v2 positive and negative cases verified against actual Draw rendering at normal (280) and wide (360).
+  const c4Normal = renderScene('c4-modern-v2', [
+    { id: 'fits_wide', kind: 'component', label: 'Payment Settlement Hub', body: 'Routes payments.' },
+    { id: 'still_wraps', kind: 'component', label: 'Payment Settlement Gateway', body: 'Routes payments.' },
+  ]);
+  const c4NormalFindings = new Map(inspectTitleWraps(c4Normal.model, c4Normal.scene).map(item => [item.id, item]));
+  assert.deepEqual(c4NormalFindings.get('fits_wide').reasons, ['wider-size-fits']);
+  assert.equal(c4NormalFindings.get('fits_wide').suggestedSize, 'wide');
+  assert.deepEqual(c4NormalFindings.get('still_wraps').reasons, ['many-lines']);
+  assert.equal(c4NormalFindings.get('still_wraps').suggestedSize, 'wide');
+
+  const c4Wide = renderScene('c4-modern-v2', [
+    { id: 'fits_wide', kind: 'component', size: 'wide', label: 'Payment Settlement Hub', body: 'Routes payments.' },
+    { id: 'still_wraps', kind: 'component', size: 'wide', label: 'Payment Settlement Gateway', body: 'Routes payments.' },
+    { id: 'bal_c4', kind: 'component', size: 'wide', label: 'Authentication Microservice', body: 'Handles auth.' },
+  ]);
+  const c4WideFindings = inspectTitleWraps(c4Wide.model, c4Wide.scene);
+  assert.deepEqual(c4WideFindings.map(item => item.id), ['still_wraps']);
+  assert.deepEqual(c4WideFindings[0].reasons, ['orphan-wrap']);
+  assert.equal(c4WideFindings[0].suggestedSize, undefined);
+
+  // 4. Handwritten style (Excalifont fontFamily: 5) uses handwritten metrics consistently.
+  const handwritten = renderScene('editorial-v4', [
+    { id: 'hw_fits_wide', kind: 'component', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
+  ], 'handwritten');
+  const hwName = handwritten.scene.elements.find(el => el.customData?.locusMap?.role === 'name');
+  assert.equal(hwName.fontFamily, 5);
+  assert.ok(hwName.text.includes('\n'), 'handwritten title should wrap at 320px');
+  const hwFindings = inspectTitleWraps(handwritten.model, handwritten.scene);
+  assert.equal(hwFindings.length, 1);
+  assert.ok(hwFindings[0].reasons.includes('wider-size-fits'));
+  assert.equal(hwFindings[0].suggestedSize, 'extra-wide');
+  const handwrittenWide = renderScene('editorial-v4', [
+    { id: 'hw_fits_wide', kind: 'component', size: 'extra-wide', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
+  ], 'handwritten');
+  assert.deepEqual(inspectTitleWraps(handwrittenWide.model, handwrittenWide.scene), []);
 });

@@ -18,15 +18,20 @@ export function zoomAtCenter(appState, requestedZoom) {
   };
 }
 
-/** Keep primary node names at least 14 CSS pixels in the reading frame. */
+const READABLE_NAME_PX = 14;
+const READABLE_BODY_PX = 12.5;
+const READABLE_NAME_ROLES = new Set(['name', 'label']);
+const READABLE_BODY_ROLES = new Set(['responsibility', 'outcome', 'body', 'description']);
+
+/** Keep primary node names at least 14 CSS pixels and card body text at least 12.5 CSS pixels in the reading frame. */
 export function readableZoomFloor(elements) {
   let floor = 0.6;
-  for (const element of elements) {
-    if (element.type === 'text' && !element.isDeleted
-      && element.customData?.locusMap?.kind === 'node'
-      && ['name', 'label'].includes(element.customData.locusMap.role)) {
-      floor = Math.max(floor, 14 / element.fontSize);
-    }
+  for (const element of elements ?? []) {
+    if (element?.type !== 'text' || element.isDeleted || !Number.isFinite(element.fontSize) || element.fontSize <= 0) continue;
+    const mapping = element.customData?.locusMap;
+    if (mapping?.kind !== 'node') continue;
+    if (READABLE_NAME_ROLES.has(mapping.role)) floor = Math.max(floor, READABLE_NAME_PX / element.fontSize);
+    else if (READABLE_BODY_ROLES.has(mapping.role)) floor = Math.max(floor, READABLE_BODY_PX / element.fontSize);
   }
   return Math.min(MAX_ZOOM, floor);
 }
