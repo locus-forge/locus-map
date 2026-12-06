@@ -23,7 +23,7 @@ import { layoutModel, legacyCe6cadaGuideWidth, nodeSize } from './layout.js';
 import { containsBox, firstPointY, inspectCueLayout } from './layoutDiagnostics.js';
 import { createGuideSkeleton, guideTextSource, isGuideElement, legacyCe6cadaOriginalText, nodeGroupId, nodeShape, presentationStyle } from './presentation.js';
 import { parseAndValidate } from '../contract/index.js';
-import { areaSceneParts, areaStyle } from './areas.js';
+import { areaElementId, areaSceneParts, areaStyle } from './areas.js';
 import { legendReferencedNodeIds, legendReferencedRelationIds, protectedSceneParts, sceneCardHatches, verifiedNodeGroupTranslation } from './page.js';
 import { edgeGroupId, relationLabelText } from './relationLabels.js';
 import { routeEntersBox } from './routeGeometry.js';
@@ -38,6 +38,7 @@ export { SEMANTIC_MAPPING_VERSION } from '../contract/documentVersions.js';
 const MAPPING_KEYS = ['kind', 'modelId', 'role', 'semanticId', 'version'];
 const NODE_ROLES = new Set(['shape', 'lifeline', 'name', 'type', 'tag', 'technology', 'responsibility', 'badge', 'outcome', 'outcome-rule', 'claim', 'icon-body', 'icon-detail', 'icon-tab', 'card-fold', 'badge-shape', 'icon-image', 'icon-badge', 'card-outline', 'card-cap', 'tag-shape', 'external']);
 const EDGE_ROLES = new Set(['arrow', 'label', 'label-mask']);
+const AREA_HEADER_ROLES = new Set(['area-title', 'area-subtitle', 'area-note']);
 const TIER_ROLES = ['type', 'tag', 'name', 'technology', 'responsibility', 'badge', 'outcome', 'claim', 'external'];
 const ICON_ROLES = ['icon-body', 'icon-detail', 'icon-tab', 'card-fold', 'badge-shape', 'icon-image', 'icon-badge', 'card-outline', 'card-cap', 'tag-shape', 'outcome-rule'];
 const active = element => element && !element.isDeleted;
@@ -461,9 +462,73 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     return active(element) && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type)
       && paintOrder.get(element.id) < paintOrder.get(text.id) && paintedOpaqueFill(element) && containsBox(element, text);
   }).at(-1)?.backgroundColor ?? sceneBackground;
+  const collectAreaMembers = (areas, rootArea) => {
+    const members = new Set(rootArea?.nodeIds ?? []);
+    const queue = [rootArea?.id];
+    const seen = new Set(queue);
+    while (queue.length) {
+      const currentId = queue.shift();
+      for (const candidate of areas) {
+        if (candidate?.parentId !== currentId || seen.has(candidate.id)) continue;
+        seen.add(candidate.id);
+        queue.push(candidate.id);
+        for (const nodeId of candidate.nodeIds ?? []) members.add(nodeId);
+      }
+    }
+    return members;
+  };
+  const gridAreaCollisionHint = (element, role, cover) => {
+    if (!AREA_HEADER_ROLES.has(role) || model.layout?.mode !== 'grid') return '';
+    const coverMapping = cover?.customData?.locusMap;
+    if (coverMapping?.kind !== 'node' || coverMapping.role !== 'shape') return '';
+    const cells = model.layout?.grid?.cells;
+    const coverCell = cells?.[coverMapping.semanticId];
+    if (!Array.isArray(coverCell) || !Number.isFinite(coverCell[0])) return '';
+    const area = protectedParts.get(element.id)?.area;
+    if (!area) return '';
+    const areas = Array.isArray(model.layout?.areas) ? model.layout.areas : [];
+    const areasById = new Map(areas.map(item => [item.id, item]));
+    let areaMinRow = Infinity;
+    for (const nodeId of collectAreaMembers(areas, area)) {
+      const cell = cells?.[nodeId];
+      if (Array.isArray(cell) && Number.isFinite(cell[0])) areaMinRow = Math.min(areaMinRow, cell[0]);
+    }
+    if (!(coverCell[0] < areaMinRow)) return '';
+    const areaShape = byId.get(areaElementId(model, area.id, 'shape'));
+    const areaTop = active(areaShape) && Number.isFinite(areaShape.y) ? areaShape.y : element.y;
+    let upperBottom = cover.y + cover.height;
+    if (!Number.isFinite(areaTop) || !Number.isFinite(upperBottom)) return '';
+    const areaAncestors = new Set();
+    for (let cursor = area; cursor && !areaAncestors.has(cursor.id); cursor = areasById.get(cursor.parentId)) {
+      areaAncestors.add(cursor.id);
+    }
+    const coverArea = areas.find(candidate => candidate.nodeIds?.includes(coverMapping.semanticId));
+    for (let cursor = coverArea; cursor; cursor = areasById.get(cursor.parentId)) {
+      if (areaAncestors.has(cursor.id)) break;
+      let upperMaxRow = -Infinity;
+      for (const nodeId of collectAreaMembers(areas, cursor)) {
+        const cell = cells?.[nodeId];
+        if (Array.isArray(cell) && Number.isFinite(cell[0])) upperMaxRow = Math.max(upperMaxRow, cell[0]);
+      }
+      if (!(upperMaxRow < areaMinRow)) continue;
+      const upperShape = byId.get(areaElementId(model, cursor.id, 'shape'));
+      if (active(upperShape) && Number.isFinite(upperShape.y) && Number.isFinite(upperShape.height)) {
+        upperBottom = Math.max(upperBottom, upperShape.y + upperShape.height);
+      }
+    }
+    const overlap = upperBottom - areaTop;
+    if (!(overlap > 0)) return '';
+    const rowDelta = areaMinRow - coverCell[0];
+    const currentGap = Number.isFinite(model.layout?.grid?.gap?.[1])
+      ? model.layout.grid.gap[1]
+      : (template.id === 'c4-reference-v1' ? 80 : 64);
+    const minGap = Math.ceil(currentGap + overlap / rowDelta);
+    return ` (grid row collision above area "${area.id}": increase layout.grid.gap[1] to at least ${minGap} px, or separate the areas across rows)`;
+  };
   if (isDiagramPresentationProfile(template.id)) {
     const opaqueCovers = elements.filter(element => active(element) && paintedOpaqueFill(element)
       && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type));
+    const hintedPageElements = new Set();
     for (const element of elements) {
       const owner = element?.customData?.locusMap;
       if (!active(element) || !owner || owner.kind === 'page' && !protectedParts.has(element.id)
@@ -476,9 +541,11 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
           ? boxesOverlap(candidate, { ...element, width: Math.max(1, element.width), height: Math.max(1, element.height) }, 0)
           : containsBox(candidate, element)));
       if (!cover) continue;
+      const hint = owner.kind === 'page' ? gridAreaCollisionHint(element, owner.role, cover) : '';
+      if (hint) hintedPageElements.add(element.id);
       report(owner.kind === 'node' ? 'NODE_PART_HIDDEN' : owner.kind === 'page' ? 'PAGE_PART_HIDDEN'
         : owner.role === 'arrow' ? 'EDGE_HIDDEN' : 'EDGE_LABEL_HIDDEN', element,
-      `Protected ${owner.kind} role ${owner.role} is fully painted behind opaque shape ${cover.id}.`);
+      `Protected ${owner.kind} role ${owner.role} is fully painted behind opaque shape ${cover.id}.${hint}`);
     }
     for (const [id, part] of protectedParts) {
       if (!part.mapped) continue;
@@ -490,7 +557,12 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
         && paintOrder.get(candidate.id) > paintOrder.get(element.id)
         && ((paintedObscuringFill(candidate) && (element.type === 'text' ? boxesOverlap(candidate, element) : containsBox(candidate, element)))
           || (element.type === 'text' ? strokeObscuresText(candidate, element) : strokeCoversBox(candidate, element))));
-      if (cover) report('PAGE_PART_HIDDEN', element, `Protected page role ${part.role} is painted behind opaque shape or stroke ${cover.id}.`);
+      if (cover) {
+        const hint = !hintedPageElements.has(element.id) && paintedObscuringFill(cover)
+          ? gridAreaCollisionHint(element, part.role, cover)
+          : '';
+        report('PAGE_PART_HIDDEN', element, `Protected page role ${part.role} is painted behind opaque shape or stroke ${cover.id}.${hint}`);
+      }
     }
   }
   for (const node of model.nodes) {

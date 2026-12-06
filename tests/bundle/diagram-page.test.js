@@ -580,3 +580,101 @@ test('page collision checks use painted segments rather than an arrow bounding b
   };
   assert.deepEqual(inspectPageLayout(fixture.projection, [title, arrow]), []);
 });
+
+test('grid area header collision emits actionable minimum vertical gap hint without duplicating or leaking to non-grid/opacity/contrast', async () => {
+  const makeGridCollision = (gapY, areas) => preparedSource({
+    schemaVersion: 1,
+    id: 'grid-area-collision',
+    profile: 'editorial-v1',
+    title: 'Grid Area Collision',
+    accent: 'bottom_card',
+    nodes: [
+      { id: 'top_card', label: 'Top Card', body: 'Row 0 card' },
+      { id: 'bottom_card', label: 'Bottom Card', body: 'Row 1 card' },
+    ],
+    relations: [{ id: 'r1', from: 'top_card', to: 'bottom_card', kind: 'data' }],
+    areas,
+    layout: {
+      mode: 'grid',
+      routing: 'orthogonal',
+      gap: [48, gapY],
+      cells: { top_card: [0, 0], bottom_card: [1, 0] },
+    },
+  });
+
+  // 1. Single lower area overlapped by a node in the row above.
+  const singleArea = [{ id: 'area_lower', title: 'Lower Area', nodes: ['bottom_card'] }];
+  const single = makeGridCollision(24, singleArea);
+  const singleCheck = inspectSavedSemanticScene(single.projection, single.scene);
+  assert.equal(singleCheck.valid, false);
+  const singleHidden = singleCheck.diagnostics.filter(item => item.code === 'PAGE_PART_HIDDEN');
+  const singleHints = singleHidden.filter(item => item.message.includes('layout.grid.gap[1]'));
+  assert.equal(singleHints.length, 1, 'should emit the grid gap hint once per overlapped element');
+  assert.match(
+    singleHints[0].message,
+    /Protected page role area-title is fully painted behind opaque shape lm:node:top_card:shape\. \(grid row collision above area "area_lower": increase layout\.grid\.gap\[1\] to at least (\d+) px, or separate the areas across rows\)/,
+  );
+  const singleMinGap = Number(singleHints[0].message.match(/at least (\d+) px/)[1]);
+  assert(singleMinGap > 24);
+  const singleFixed = makeGridCollision(singleMinGap, singleArea);
+  assert.equal(inspectSavedSemanticScene(singleFixed.projection, singleFixed.scene).valid, true);
+
+  // 2. Stacked upper + lower areas include upper area bottom padding in the suggested gap.
+  const stackedAreas = [
+    { id: 'area_upper', title: 'Upper Area', nodes: ['top_card'] },
+    { id: 'area_lower', title: 'Lower Area', nodes: ['bottom_card'] },
+  ];
+  const stacked = makeGridCollision(24, stackedAreas);
+  const stackedCheck = inspectSavedSemanticScene(stacked.projection, stacked.scene);
+  assert.equal(stackedCheck.valid, false);
+  const stackedHints = stackedCheck.diagnostics.filter(
+    item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
+  );
+  assert.equal(stackedHints.length, 1);
+  const stackedMinGap = Number(stackedHints[0].message.match(/at least (\d+) px/)[1]);
+  assert(stackedMinGap > singleMinGap, 'upper area bottom padding increases required minimum gap');
+  const stackedFixed = makeGridCollision(stackedMinGap, stackedAreas);
+  assert.equal(inspectSavedSemanticScene(stackedFixed.projection, stackedFixed.scene).valid, true);
+
+  // 3. Opacity and contrast PAGE_PART_HIDDEN errors on a grid area header never include the pixel-gap hint.
+  const opacityScene = structuredClone(singleFixed.scene);
+  opacityScene.elements.find(element => element.customData?.locusMap?.role === 'area-title').opacity = 0;
+  const opacityCheck = inspectSavedSemanticScene(singleFixed.projection, opacityScene);
+  const opacityErrors = opacityCheck.diagnostics.filter(item => item.code === 'PAGE_PART_HIDDEN');
+  assert(opacityErrors.some(item => item.message === 'Protected page role area-title must remain effectively visible.'));
+  assert.equal(opacityErrors.some(item => item.message.includes('layout.grid.gap[1]')), false);
+
+  const contrastScene = structuredClone(singleFixed.scene);
+  const areaShape = contrastScene.elements.find(element => element.customData?.locusMap?.role === 'area-shape');
+  const areaTitle = contrastScene.elements.find(element => element.customData?.locusMap?.role === 'area-title');
+  areaTitle.strokeColor = areaShape.backgroundColor;
+  const contrastCheck = inspectSavedSemanticScene(singleFixed.projection, contrastScene);
+  const contrastErrors = contrastCheck.diagnostics.filter(item => item.code === 'PAGE_PART_HIDDEN');
+  assert(contrastErrors.some(item => item.message === 'Protected page role area-title must visibly contrast with its painted background.'));
+  assert.equal(contrastErrors.some(item => item.message.includes('layout.grid.gap[1]')), false);
+
+  // 4. Non-grid (auto) layout area header overlap keeps the clean existing message without a grid gap hint.
+  const autoFixture = preparedSource({
+    schemaVersion: 1,
+    id: 'auto-area-collision',
+    profile: 'editorial-v1',
+    title: 'Auto Area Collision',
+    accent: 'bottom_card',
+    nodes: [
+      { id: 'top_card', label: 'Top Card', body: 'Card A' },
+      { id: 'bottom_card', label: 'Bottom Card', body: 'Card B' },
+    ],
+    relations: [{ id: 'r1', from: 'top_card', to: 'bottom_card', kind: 'data' }],
+    areas: [{ id: 'area_lower', title: 'Lower Area', nodes: ['bottom_card'] }],
+    layout: { mode: 'auto', routing: 'orthogonal' },
+  });
+  const autoScene = structuredClone(autoFixture.scene);
+  const autoAreaTitle = autoScene.elements.find(element => element.customData?.locusMap?.role === 'area-title');
+  const autoTopShape = autoScene.elements.find(element => element.id === 'lm:node:top_card:shape');
+  autoTopShape.x = autoAreaTitle.x - 4;
+  autoTopShape.y = autoAreaTitle.y - 4;
+  const autoCheck = inspectSavedSemanticScene(autoFixture.projection, autoScene);
+  const autoHidden = autoCheck.diagnostics.filter(item => item.code === 'PAGE_PART_HIDDEN');
+  assert(autoHidden.some(item => item.message === 'Protected page role area-title is fully painted behind opaque shape lm:node:top_card:shape.'));
+  assert.equal(autoHidden.some(item => item.message.includes('layout.grid.gap[1]')), false);
+});
