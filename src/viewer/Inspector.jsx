@@ -58,12 +58,12 @@ function useDetailPreview(focus, detailTarget, resolveDetailPreview) {
 }
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
+export function Inspector({ model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null), unlockResizeRef = useRef(null);
   const reading = useInspectorReadingSettings(cardRef, () => unlockResizeRef.current?.());
   const { headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, unlockResize } =
-    useInspectorPosition(cardRef, getPlacement, JSON.stringify([model.id, focus.kind, focus.id]), positions, reading.values);
+    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values);
   unlockResizeRef.current = unlockResize;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
@@ -102,8 +102,8 @@ export function Inspector({ model, originalBinding, indexes, focus, assetUrls, d
   return <>
     <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
     <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{
-      '--lm-inspector-width': Math.min(reading.values.width, position?.maxWidth ?? Infinity) + 'px',
-      '--lm-inspector-height': Math.min(reading.values.height, position?.maxHeight ?? Infinity) + 'px',
+      '--lm-inspector-width': reading.values.width + 'px',
+      '--lm-inspector-height': reading.values.height + 'px',
       '--lm-inspector-zoom': reading.values.zoom / 100,
       ...(position && { left: position.x, top: position.y, transform: 'none' }),
     }}>

@@ -652,13 +652,17 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       || byId.get(semanticElementId(validFocus.kind, validFocus.id));
     if (!element) return null;
     const stage = stageRef.current.getBoundingClientRect();
+    const offsetLeft = Number.isFinite(state.offsetLeft) ? state.offsetLeft : stage.left;
+    const offsetTop = Number.isFinite(state.offsetTop) ? state.offsetTop : stage.top;
+    const normalizedState = offsetLeft === state.offsetLeft && offsetTop === state.offsetTop
+      ? state : { ...state, offsetLeft, offsetTop };
     const viewportBox = shape => {
       const painted = shape.containerId ? boundTextBox(shape, byId.get(shape.containerId)) : null;
       const box = sceneBounds([painted ? { ...shape, ...painted } : shape]);
       if (!box) return null;
-      const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, state);
-      const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, state);
-      return { x: start.x - stage.left, y: start.y - stage.top, width: end.x - start.x, height: end.y - start.y };
+      const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, normalizedState);
+      const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, normalizedState);
+      return { x: start.x - offsetLeft, y: start.y - offsetTop, width: end.x - start.x, height: end.y - start.y };
     };
     const obstacles = visibleModel.nodes.flatMap(node => {
       const shape = byId.get(semanticElementId('node', node.id));
@@ -728,7 +732,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
-      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
+      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, releasedInspectorPosition } from './inspectorPosition.js';
+import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, releasedInspectorPosition, resolveInspectorOpenPosition } from './inspectorPosition.js';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -9,47 +9,87 @@ function measure(card) {
   return { box, stage, clipped, x: box.left - stage.left, y: box.top - stage.top };
 }
 
-export function useInspectorPosition(cardRef, getPlacement, placementKey, positions, preferredSize) {
+export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey, positions, preferredSize) {
   const headerRef = useRef(null), returnRef = useRef(null), dragRef = useRef(null);
   const manuallyMoved = useRef(false), focusAfterReturn = useRef(false);
+  const autoAnchorKeyRef = useRef(null), lastStageSizeRef = useRef(null);
+  const prevFocusKeyRef = useRef(focusKey), unparkingRef = useRef(false);
+  const focusKeyRef = useRef(focusKey);
+  focusKeyRef.current = focusKey;
   const placementRef = useRef(getPlacement), preferredSizeRef = useRef(preferredSize);
   placementRef.current = getPlacement;
   preferredSizeRef.current = preferredSize;
   const [position, setPosition] = useState(null), [dragging, setDragging] = useState(false);
   const [exposure, setExposure] = useState('inside');
-  const parked = position?.parkedFor === placementKey;
+  const exposureRef = useRef('inside');
+  exposureRef.current = exposure;
+  const parked = position?.parkedFor === focusKey;
+  const parkedRef = useRef(false);
+  parkedRef.current = parked;
 
-  const placeBeside = useCallback(saved => {
-    const stage = cardRef.current.parentElement.getBoundingClientRect();
+  const targetSize = useCallback(stage => {
     const preferred = preferredSizeRef.current;
-    const size = {
-      width: Math.max(0, Math.min(preferred.width, stage.width - 24, saved?.maxWidth ?? Infinity)),
-      height: Math.max(0, Math.min(preferred.height, stage.height - 24, saved?.maxHeight ?? Infinity)),
+    return {
+      width: Math.max(0, Math.min(preferred.width, stage.width - 24)),
+      height: Math.max(0, Math.min(preferred.height, stage.height - 24)),
     };
-    manuallyMoved.current = Boolean(saved);
-    if (saved) {
-      setPosition({ ...saved, ...clampInspectorPosition(saved, size, stage, 0), key: placementKey });
-    } else {
-      const { anchor, obstacles } = placementRef.current?.() ?? {};
-      setPosition({ ...placeInspectorBeside(anchor, size, stage, obstacles), key: placementKey });
-    }
-  }, [cardRef, placementKey]);
+  }, []);
+
+  const placeBeside = useCallback((remember = true) => {
+    const stage = cardRef.current.parentElement.getBoundingClientRect();
+    lastStageSizeRef.current = { width: stage.width, height: stage.height };
+    const size = targetSize(stage);
+    const { anchor, obstacles } = placementRef.current?.() ?? {};
+    const next = placeInspectorBeside(anchor, size, stage, obstacles);
+    manuallyMoved.current = false;
+    autoAnchorKeyRef.current = focusKeyRef.current;
+    if (remember) positions?.set(diagramKey, { x: next.x, y: next.y, manual: false });
+    setPosition({ x: next.x, y: next.y, key: diagramKey });
+  }, [cardRef, diagramKey, positions, targetSize]);
+
+  const placeOnOpen = useCallback(saved => {
+    const stage = cardRef.current.parentElement.getBoundingClientRect();
+    lastStageSizeRef.current = { width: stage.width, height: stage.height };
+    const size = targetSize(stage);
+    const { anchor, obstacles } = placementRef.current?.() ?? {};
+    const next = resolveInspectorOpenPosition(saved, anchor, size, stage, obstacles);
+    manuallyMoved.current = next.manual;
+    autoAnchorKeyRef.current = !next.manual && !next.reused ? focusKeyRef.current : null;
+    positions?.set(diagramKey, { x: next.x, y: next.y, manual: next.manual });
+    setPosition({ x: next.x, y: next.y, key: diagramKey });
+  }, [cardRef, diagramKey, positions, targetSize]);
 
   const unlockResize = useCallback(() => {
     const card = cardRef.current;
     manuallyMoved.current = true;
+    autoAnchorKeyRef.current = null;
     setPosition(previous => {
       const current = previous ?? (card ? (() => { const { x, y } = measure(card); return { x, y }; })() : null);
       if (!current) return previous;
-      const unlocked = { x: current.x, y: current.y };
-      positions?.set(placementKey, unlocked);
-      return { ...unlocked, key: placementKey };
+      const locked = { x: current.x, y: current.y, manual: true };
+      positions?.set(diagramKey, locked);
+      return { x: current.x, y: current.y, key: diagramKey };
     });
-  }, [cardRef, positions, placementKey]);
+  }, [cardRef, positions, diagramKey]);
 
   useBrowserLayoutEffect(() => {
-    if (cardRef.current) placeBeside(positions?.get(placementKey));
-  }, [cardRef, placementKey, placeBeside, positions]);
+    prevFocusKeyRef.current = focusKeyRef.current;
+    unparkingRef.current = false;
+    if (cardRef.current) placeOnOpen(positions?.get(diagramKey));
+  }, [cardRef, diagramKey, placeOnOpen, positions]);
+
+  // Keep an open, visible inspector stationary when switching items. Only
+  // recover placement when the reader selects another item while the card is
+  // explicitly parked or completely offscreen.
+  useBrowserLayoutEffect(() => {
+    if (prevFocusKeyRef.current === focusKey) return;
+    prevFocusKeyRef.current = focusKey;
+    const hidden = Boolean(position?.parkedFor && position.parkedFor !== focusKey) || exposureRef.current === 'outside';
+    if (cardRef.current && hidden) {
+      unparkingRef.current = true;
+      placeOnOpen(positions?.get(diagramKey));
+    }
+  }, [cardRef, diagramKey, focusKey, position?.parkedFor, placeOnOpen, positions]);
 
   const syncBounds = useCallback(() => {
     const card = cardRef.current;
@@ -59,6 +99,7 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
     const outside = rect => rect.right <= stage.left || rect.left >= stage.right || rect.bottom <= stage.top || rect.top >= stage.bottom;
     let visible = 'inside';
     if (clipped) visible = outside(box) ? 'outside' : outside(header) ? 'body-only' : 'partial';
+    exposureRef.current = visible;
     setExposure(visible);
   }, [cardRef]);
 
@@ -66,18 +107,43 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
     if (!card) return;
+    const initialStage = card.parentElement.getBoundingClientRect();
+    if (!lastStageSizeRef.current) lastStageSizeRef.current = { width: initialStage.width, height: initialStage.height };
     const observer = new ResizeObserver(entries => {
-      if (!manuallyMoved.current && entries.some(entry => entry.target === card.parentElement)) placeBeside();
+      if (entries.some(entry => entry.target === card.parentElement)) {
+        const stage = card.parentElement.getBoundingClientRect();
+        const prev = lastStageSizeRef.current;
+        const stageResized = !prev
+          || Math.abs(stage.width - prev.width) >= 0.5
+          || Math.abs(stage.height - prev.height) >= 0.5;
+        lastStageSizeRef.current = { width: stage.width, height: stage.height };
+        if (stageResized) {
+          if (!manuallyMoved.current && autoAnchorKeyRef.current === focusKeyRef.current) {
+            placeBeside(true);
+          } else if (!parkedRef.current && exposureRef.current === 'inside') {
+            const size = targetSize(stage);
+            const padding = manuallyMoved.current ? 0 : 12;
+            setPosition(current => {
+              if (!current) return current;
+              const clamped = clampInspectorPosition(current, size, stage, padding);
+              if (clamped.x === current.x && clamped.y === current.y) return current;
+              positions?.set(diagramKey, { x: clamped.x, y: clamped.y, manual: manuallyMoved.current });
+              return { ...current, x: clamped.x, y: clamped.y };
+            });
+          }
+        }
+      }
       syncBounds();
     });
     observer.observe(card.parentElement); observer.observe(card);
     return () => observer.disconnect();
-  }, [cardRef, placeBeside, syncBounds]);
+  }, [cardRef, diagramKey, placeBeside, positions, syncBounds, targetSize]);
 
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
     if (!card) return;
-    const settled = manuallyMoved.current && !dragging && position?.key === placementKey;
+    if (!parked && exposure !== 'outside') unparkingRef.current = false;
+    const settled = manuallyMoved.current && !dragging && !unparkingRef.current && position?.key === diagramKey;
     const cardUnavailable = parked || (settled && exposure === 'outside');
     const headerUnavailable = settled && exposure === 'body-only';
     const unavailable = cardUnavailable ? card : headerUnavailable ? headerRef.current : null;
@@ -91,13 +157,14 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
       focusAfterReturn.current = false;
       headerRef.current.focus({ preventScroll: true });
     }
-  }, [cardRef, dragging, exposure, parked, position, placementKey]);
+  }, [cardRef, dragging, exposure, parked, position, diagramKey]);
 
   function recover() {
     stopDrag();
     focusAfterReturn.current = true;
-    positions?.delete(placementKey);
-    placeBeside();
+    unparkingRef.current = false;
+    positions?.delete(diagramKey);
+    placeBeside(false);
   }
 
   const stopDrag = useCallback(() => {
@@ -106,20 +173,19 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
     setDragging(false);
     if (drag?.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
   }, []);
-  const moveTo = useCallback((x, y, parked, limits) => {
-    const { maxWidth, maxHeight } = limits ?? {};
-    const moved = { x, y, maxWidth, maxHeight };
-    if (!parked) positions?.set(placementKey, moved);
-    setPosition({ ...moved, key: placementKey, parkedFor: parked ? placementKey : undefined });
-  }, [positions, placementKey]);
+  const moveTo = useCallback((x, y, nextParked) => {
+    autoAnchorKeyRef.current = null;
+    if (!nextParked) positions?.set(diagramKey, { x, y, manual: true });
+    setPosition({ x, y, key: diagramKey, parkedFor: nextParked ? focusKey : undefined });
+  }, [positions, diagramKey, focusKey]);
   const finishDrag = useCallback(event => {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
     if (event.type === 'pointerup' && (event.clientX !== drag.clientX || event.clientY !== drag.clientY)) {
       const { box, stage } = measure(cardRef.current);
       manuallyMoved.current = true;
-      const { x, y, parked } = releasedInspectorPosition(drag, event, box, stage);
-      moveTo(x, y, parked, drag.position);
+      const { x, y, parked: nextParked } = releasedInspectorPosition(drag, event, box, stage);
+      moveTo(x, y, nextParked);
     }
     stopDrag();
   }, [cardRef, moveTo, stopDrag]);
@@ -128,6 +194,7 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
       const drag = dragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
       manuallyMoved.current = true;
+      autoAnchorKeyRef.current = null;
       setPosition({ ...drag.position, x: drag.x + event.clientX - drag.clientX, y: drag.y + event.clientY - drag.clientY });
     };
     window.addEventListener('pointermove', move);
@@ -162,7 +229,7 @@ export function useInspectorPosition(cardRef, getPlacement, placementKey, positi
     const { x, y, box, stage } = measure(cardRef.current);
     const next = { x: x + offset.x, y: y + offset.y };
     const outside = next.x >= stage.width || next.x + box.width <= 0 || next.y >= stage.height || next.y + box.height <= 0;
-    moveTo(next.x, next.y, outside, position);
+    moveTo(next.x, next.y, outside);
   }
   return { headerRef, returnRef, position, dragging, parked, showReturn: parked || exposure !== 'inside',
     startDrag, finishDrag, moveByKeyboard, recover, unlockResize };

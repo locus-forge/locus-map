@@ -148,16 +148,22 @@ readable without dimming or making the card transparent against a dark canvas.
 Its light color-scheme is scoped to the card, not the official editor.
 
 The inspector is a nonmodal, opaque overlay above the entire official
-editor stacking context and the highlight layer. It opens beside the selected
-item, preferring the right side or the space below it. It can open at a smaller
-size when the canvas is tight. If no clear space fits, it covers as little of
-the selection as possible. Other visible cards also influence the placement.
-An unavailable anchor uses a canvas-edge fallback. Once open, the reader can
-immediately resize or drag the inspector freely within stage bounds—including
-over diagram elements—without first moving it or staying locked to the initial
-gap size; `Home` or **Return Inspector** restores the default placement. Its
-sticky header shows the selected item title alongside borderless circular
-Back/Settings/Close controls and a soft **Path** pill while content scrolls.
+editor stacking context and the highlight layer. It defaults to a wide reading
+card (`760 × 720 px`, capped to stage bounds on narrow or short viewports) and
+keeps its full preferred size instead of shrinking into a tight gap beside a
+card. While the inspector is already open, selecting another card or following
+a connection keeps the window stationary and replaces only its content. After
+closing, reopening on the same diagram restores the diagram's last window
+position unless that rect would substantially cover the newly selected item
+(more than 35% of its area) and a clearer side is available—in which case it
+moves beside the selection while keeping the reader's preferred size. An unavailable anchor uses a
+canvas-edge fallback. Once open, the reader can immediately resize or drag the
+inspector freely within stage bounds—including over diagram elements—without
+first moving it; `Home` or **Return Inspector** clears the diagram's saved
+position and places the card beside the current selection at its preferred
+size. Its sticky header shows the selected item title alongside borderless
+circular Back/Settings/Close controls and a soft **Path** pill while content
+scrolls.
 
 ### Minimalist viewer chrome
 
@@ -277,9 +283,9 @@ not trap Tab. On narrow screens its width and scrollable height stay within the
 canvas.
 
 The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. Connections in this diagram and Sources start collapsed. Expand Connections to read compact directional rows or follow a relationship. Back restores the previous disclosure, focus and scroll position. The gear opens **Reading settings** to adjust its width, height
-and text zoom. The default size is 640 × 500 pixels, constrained to the canvas.
+and text zoom. The default size is 760 × 720 pixels, constrained to the canvas.
 The canvas keeps its own zoom. Desktop readers can also drag the resize corner.
-The browser remembers these three settings for the viewer hostname in the current
+Once customized, the browser remembers these three settings for the viewer hostname in the current
 browser profile, including when the next launch selects a different port. They
 apply across documents on that host. With cookies disabled, the fallback uses
 storage for the same host and port. With all storage disabled, controls operate
@@ -293,9 +299,11 @@ card, release the pointer at the edge. **Return Inspector** appears on the visib
 canvas as soon as the card extends beyond an edge. Click it or focus it and
 press Enter to bring the same card back beside the selection. Its scroll
 position, open sections and reading settings are preserved. Home on the handle
-also returns the card. A completed move is remembered for that item in the
-current diagram session, including when the Inspector is closed and reopened.
-Home and Return Inspector clear the remembered position. Reloading the page
+also returns the card. Window placement is remembered per diagram in the
+current session, including when the Inspector is closed and reopened, unless
+reopening would cover more than 35% of the newly selected item and a clearer
+position is available. Switching items while a visible Inspector is open keeps
+it stationary. Home and Return Inspector clear the remembered position. Reloading the page
 starts a fresh session. Position and evidence controls are local UI state.
 
 The selected outline or arrow is drawn with a heavier stroke in its existing
