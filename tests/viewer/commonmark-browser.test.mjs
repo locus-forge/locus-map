@@ -11,8 +11,8 @@ import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { savedTaskFixture } from '../tasks/saved-document-fixture.mjs';
 import { gardenSource } from '../../examples/compact-tree/map.mjs';
 
-test('CommonMark, legacy Inspectors and reading trees work in the official browser viewer', {
-  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1.' : false, timeout: 240_000,
+test('CommonMark, legacy Inspectors and reading companions work in the official browser viewer', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1.' : false, timeout: 380_000,
 }, async () => {
   const owned = await realpath(await mkdtemp(join(tmpdir(), 'map-commonmark-browser-')));
   let receive, taskFixture;
@@ -44,10 +44,10 @@ test('CommonMark, legacy Inspectors and reading trees work in the official brows
     taskFixture = await savedTaskFixture(owned);
     await server.listen();
     const executable = (await resolveBrowserExecutable()).path;
-    for (const [index, page] of ['reading-tree-browser', 'commonmark-browser', 'inspector-browser'].entries()) {
+    for (const [index, page] of ['reading-table-browser', 'reading-table-browser?narrow', 'reading-tree-browser', 'commonmark-browser', 'inspector-browser'].entries()) {
       const profile = join(owned, 'profile-' + index), completed = new Promise(resolve => { receive = resolve; });
-      const result = await runBrowserUntilResult({ executable, profile, viewport: { width: 1600, height: 1000 }, timeoutMs: 70_000,
-        maxBuffer: 1024 * 1024, completed, url: `http://127.0.0.1:${server.httpServer.address().port}/tests/viewer/${page}.html` });
+      const result = await runBrowserUntilResult({ executable, profile, viewport: { width: page.endsWith('?narrow') ? 700 : 1600, height: 1000 }, timeoutMs: 70_000,
+        maxBuffer: 1024 * 1024, completed, url: `http://127.0.0.1:${server.httpServer.address().port}/tests/viewer/${page.replace('-browser', '-browser.html')}` });
       assert.equal(result.ok, true, JSON.stringify(result));
       console.log(JSON.stringify({ page, ...result }));
     }

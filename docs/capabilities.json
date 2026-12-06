@@ -32,6 +32,7 @@
         "Title-first editorial-v4 and c4-modern-v2 cards admit decision nodes, as do editorial-v3 and c4-modern-v1. These profiles and editorial-v2 support per-node catalog icons, shapes and badges. The viewer hydrates installed Draw artwork by full file ID, including the role ink of architecture icons, after v4 admission and exports standalone images.",
         "In editorial-v2 an author can omit the accent and repeat negative, caution or positive tones. Native legend samples follow the corresponding cards.",
         "The opt-in task-card-v1 profile displays header metadata, a complete title, description and optional expected outcome. These are authored source fields, not verified completion claims or inferred dependencies.",
+        "A JSON source can declare a readingTable with ordered rows, filter options and cells. The viewer shares node details between table and canvas.",
         "An optional readingTree declares ordered ownership edges for a foldable View projection. Edit and Save retain the full admitted drawing.",
         "The compiler creates one semantic view. C4 Component notation selects vocabulary and appearance; source areas are reading areas, not canonical contains ownership.",
         "The source subset has flow/data/call/dependency relations, without canonical contains or sequence/order. Do not infer a different family from a profile name.",
@@ -42,7 +43,7 @@
         { "path": "docs/PLANTUML-SOURCE.md" }
       ],
       "implementation": [
-        { "path": "src/authoring/diagramSource.js", "line": 31 },
+        { "path": "src/authoring/diagramSource.js", "line": 51 },
         { "path": "src/authoring/buildDiagram.mjs", "line": 62 }
       ],
       "examples": [
@@ -227,7 +228,7 @@
       ],
       "implementation": [
         { "path": "src/contract/validation.js", "line": 23 },
-        { "path": "src/authoring/diagramSource.js", "line": 102 },
+        { "path": "src/authoring/diagramSource.js", "line": 118 },
         { "path": "src/authoring/excalidrawDsl.js", "line": 28 }
       ],
       "evidence": {
