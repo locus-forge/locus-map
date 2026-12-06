@@ -10,12 +10,14 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 async function publishSurface(recordPath, record) {
   const temporary = recordPath + '.' + randomUUID() + '.tmp';
   const file = await open(temporary, 'wx', 0o600);
+  let closed = false;
   try {
     await file.writeFile(JSON.stringify(record) + '\n');
+    closed = true;
     await file.close();
     await rename(temporary, recordPath);
   } finally {
-    await file.close();
+    if (!closed) await file.close().catch(() => {});
     await rm(temporary, { force: true });
   }
 }
@@ -94,6 +96,7 @@ async function worker(config) {
   const began = Date.now();
   let viewer,
     closing = false,
+    ready = false,
     watcher,
     deadline,
     hardStop;
@@ -118,11 +121,13 @@ async function worker(config) {
     clearTimeout(deadline);
     try {
       await viewer?.close({ force: true });
-      await write({ state: 'closed', reason, url: viewer?.url ?? null });
+      if (ready) await write({ state: 'closed', reason, url: viewer?.url ?? null });
+      else await writing;
       clearTimeout(hardStop);
       process.exitCode = 0;
     } catch (error) {
-      await write({ state: 'failed', reason: error.message }).catch(() => {});
+      if (ready) await write({ state: 'failed', reason: error.message }).catch(() => {});
+      clearTimeout(hardStop);
       process.exitCode = 1;
     }
   };
@@ -139,6 +144,7 @@ async function worker(config) {
     await write({ state: 'running', url: viewer.url });
     if (closing) return;
     process.send?.({ kind: 'ready', url: viewer.url, pid: process.pid });
+    ready = true;
     let inspecting = false;
     watcher = setInterval(async () => {
       if (inspecting || closing) return;
@@ -175,8 +181,19 @@ async function worker(config) {
       }
     }, 250);
   } catch (error) {
-    process.send?.({ kind: 'error', message: error.message });
-    await stop('startup_failed');
+    // Before readiness, the parent owns failure publication and immediately SIGKILLs the worker.
+    closing = true;
+    clearInterval(watcher);
+    clearTimeout(deadline);
+    clearTimeout(hardStop);
+    await viewer?.close({ force: true }).catch(() => {});
+    await writing;
+    if (process.connected) {
+      try {
+        process.send?.({ kind: 'error', message: error.message });
+      } catch {}
+    }
+    process.exitCode = 1;
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === self && process.argv[2] === '--worker')

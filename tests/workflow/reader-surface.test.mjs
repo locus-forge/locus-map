@@ -106,6 +106,7 @@ test('closing during a held running publication cannot return a late ready or re
   assert.equal(record.state, 'failed');
   assert.equal(record.runId, config.runId);
   assert.equal(record.callId, config.callId);
+  assert.deepEqual((await readdir(resolve(config.recordPath, '..'))).filter(name => name.endsWith('.tmp')), []);
   await assert.rejects(startReaderSurface(config), { code: 'READER_ALREADY_STARTED' });
 });
 test('permanently corrupt surface JSON stays a visible consumer failure', async t => {
@@ -176,5 +177,70 @@ test('startup failure is finite and leaves a failed attempt instead of a reusabl
   config.filePath += '.missing';
   await assert.rejects(startReaderSurface(config), { code: 'READER_START_FAILED' });
   assert.equal((await waitClosed(config)).state, 'failed');
+  assert.deepEqual((await readdir(resolve(config.recordPath, '..'))).filter(name => name.endsWith('.tmp')), []);
   await assert.rejects(startReaderSurface(config), { code: 'READER_ALREADY_STARTED' });
+});
+test('startup failure does not race a worker closed publication or leave temporary files', async (t) => {
+  const config = await setup(t);
+  config.filePath += '.missing';
+  await writeFile(config.recordPath + '.hold-state', 'closed');
+  const fork = childProcess.fork;
+  let delayedKill;
+  t.mock.method(childProcess, 'fork', (path, args, options) => {
+    const child = fork(path, args, {
+      ...options,
+      execArgv: ['--import', fileURLToPath(new URL('./reader-publication-hook.mjs', import.meta.url))],
+    });
+    const kill = child.kill.bind(child);
+    // Give any post-error worker write time to open a temp file before SIGKILL lands.
+    child.kill = (signal) => {
+      if (child.exitCode !== null || child.signalCode !== null) return false;
+      delayedKill = setTimeout(() => kill(signal), 150);
+      child.once('close', () => clearTimeout(delayedKill));
+      return true;
+    };
+    return child;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    clearTimeout(delayedKill);
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await assert.rejects(startReaderSurface(config), { code: 'READER_START_FAILED' });
+  const entries = await readdir(resolve(config.recordPath, '..'));
+  assert.deepEqual(entries.filter((name) => name.endsWith('.tmp')), []);
+  assert.equal(entries.includes('surface.json.held'), false);
+  const record = JSON.parse(await readFile(config.recordPath, 'utf8'));
+  assert.equal(record.state, 'failed');
+  assert.equal(record.runId, config.runId);
+  assert.equal(record.callId, config.callId);
+});
+test('failed parent publication closes its temp handle once and still removes the temp file on close error', async (t) => {
+  const config = await setup(t);
+  config.filePath += '.missing';
+  const originalOpen = fs.open;
+  let closeCalls = 0;
+  t.mock.method(fs, 'open', async (...args) => {
+    const handle = await originalOpen(...args);
+    const originalClose = handle.close.bind(handle);
+    handle.close = async () => {
+      closeCalls += 1;
+      await originalClose();
+      throw Object.assign(new Error('Close failed'), { code: 'EIO' });
+    };
+    return handle;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await assert.rejects(startReaderSurface(config), (error) => {
+    assert.equal(error.code, 'EIO');
+    assert.equal(error.cause?.code, 'READER_START_FAILED');
+    return true;
+  });
+  assert.equal(closeCalls, 1);
+  assert.deepEqual((await readdir(resolve(config.recordPath, '..'))).filter((name) => name.endsWith('.tmp')), []);
 });
