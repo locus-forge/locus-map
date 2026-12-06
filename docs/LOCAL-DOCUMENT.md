@@ -188,13 +188,13 @@ Viewer Save writes the diagram only. Agents follow the [revision workflow](../sk
 
 ## What Save does
 
-**Save** writes edits to the active file shown above the map. The server checks the whole document, the original scenes of semantic admission, and that the model, chain, and embedded assets are unchanged. Moves and style are permitted; substituting a label, role, direction, or model does not become an admissible edit.
+**Save** writes edits to the active file shown above the map. The server checks the whole document (including any embedded canvas attachments), the original scenes of semantic admission, and that the model, embedded assets, and semantic chain structure are unchanged (while deriving updated page geometry and below-note offsets from admitted scenes when page elements move). Moves and style are permitted; substituting a label, role, direction, or model does not become an admissible edit.
 
 A temporary file is created in the same directory and replaces the previous one through `rename`. Before the replacement, a separate restore copy is kept; it is not rolled back automatically. Success appears after readback of the written result. A second Save uses the new revision. Edits made while waiting for the response remain on screen and are marked unsaved.
 
 If the response is lost after a possible write, the client only rereads the document. A match with the sent snapshot confirms that snapshot. Different content means a conflict; an unavailable read leaves the outcome unknown. There is no repeated write and no blind rollback. Local edits are available in the window; **Download a copy** lets you save a separate portable file before reopening.
 
-Start the local viewer with an explicit source repository to enable **Open in Zed** on attached Markdown and HTML. For example, from the source repository:
+Start the local viewer with an explicit source repository to enable **Open in Zed** on attached Markdown, HTML and canvas sources. For example, from the source repository:
 
 ```sh
 locus-map view --project .locus-map/project.json --source-root . --read-only

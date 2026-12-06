@@ -13,6 +13,7 @@ const strokes = {
   share: 'm9 15 6-6m-7 3-2 2a3.5 3.5 0 0 0 5 5l3-3m2-4 2-2a3.5 3.5 0 0 0-5-5l-3 3',
   readable: 'm3 18 5-13 5 13M5 14h6m3-3c5-3 6 1 6 3v4m0-5c-7-1-7 7 0 3',
   fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  popout: 'M7 17 17 7M9 7h8v8',
 };
 
 export function ControlIcon({ name }) {

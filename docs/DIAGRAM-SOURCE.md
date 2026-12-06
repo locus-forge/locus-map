@@ -46,10 +46,12 @@ fits its height to the content. Existing sizes retain their geometry.
 ## Package reading files with the diagram
 
 Pass `--details-files materials.json` alongside `--source` to attach an existing
-Markdown note or static HTML report to a node or relationship. Keep the title
-and visible relationship label in the diagram source. The index names the
-stable element ID. The first file in the element’s list is its primary document. Inspector shows the
-optional authored note, then that document. Subsequent files have separate disclosures.
+Markdown note, static HTML report, or canvas diagram (`.locus-map.json`,
+`.excalidraw`, `.puml`, `.map.json`, or `.mjs`) to a node or relationship. Keep
+the title and visible relationship label in the diagram source. The index names
+the stable element ID. The first file in the element’s list is its primary
+document. Inspector shows the optional authored note, then that document.
+Subsequent files have separate disclosures.
 
 ```json
 {
@@ -79,9 +81,21 @@ Packaged file paths resolve from the index directory. Image paths resolve from t
 own Markdown or HTML file and must stay within that directory tree. Use local
 PNG, JPEG or WebP files. HTML can also contain embedded base64 raster images.
 Missing files, out-of-tree references and unavailable local images fail the build.
-Use up to 12 files per element, 128 files in total and 512,000 characters of reading text across the document.
+Use up to 12 files per element, 128 files in total, 16 distinct canvas attachments
+(at depth 1—an attached canvas cannot itself carry canvas attachments), and
+512,000 characters of reading text across the document.
 Packaged Markdown files above 16,384 characters share a 32,000-token parsing budget
 (blocks and inline tokens). The build reports a limit error if the complete file cannot fit.
+
+Pre-built `.locus-map.json` bundles and native `.excalidraw` drawings are
+admitted directly (with transient drawing state stripped). Canvas authoring
+sources (`.puml`, `.map.json`, and `.mjs`) are compiled and validated alongside
+parent preflight checks, then laid out using the same resolved browser executable
+inside the parent's `check.json` failure-reporting boundary (each child and parent
+build runs its own browser session). Build-time `.mjs` canvas
+sources run once from the admitted local bytes as trusted authoring code in a
+Node subprocess with the builder's permissions. Record the original source file in
+`sourcePaths` when readers should see **Copy path** and **Open in Zed**.
 
 Open the card to read Markdown and its charts. The primary HTML report opens inline with its static text, headings, tables and figures.
 For a large report, assign its original path first and use **Open full original HTML** in a bound viewer. Report styles,

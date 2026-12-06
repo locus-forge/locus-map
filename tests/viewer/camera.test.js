@@ -104,3 +104,22 @@ test('readable task framing leaves the first title at the leading edge despite d
     if (card.width * camera.zoom.value <= width - 24) assert(left + card.width * camera.zoom.value <= width - 12);
   }
 });
+
+test('sceneBounds and fitCamera handle 160,000 points across admitted lines without stack overflow', () => {
+  const points = Array.from({ length: 10_000 }, (_, idx) => [idx * 0.25, (idx % 20) * 2]);
+  const elements = Array.from({ length: 16 }, (_, lineIdx) => ({
+    id: `line-${lineIdx}`,
+    type: 'line',
+    x: 10,
+    y: lineIdx * 50,
+    width: 2499.75,
+    height: 38,
+    angle: 0,
+    points,
+  }));
+  const bounds = sceneBounds(elements);
+  assert.deepEqual(bounds, { minX: 10, minY: 0, maxX: 2509.75, maxY: 788 });
+  const camera = fitCamera(elements, { width: 800, height: 600, scrollX: 0, scrollY: 0, zoom: { value: 1 } });
+  assert.ok(Number.isFinite(camera.zoom.value) && camera.zoom.value > 0);
+  assert.ok(Number.isFinite(camera.scrollX) && Number.isFinite(camera.scrollY));
+});

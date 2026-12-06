@@ -3,10 +3,8 @@ import { constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { loadChainBundle, loadChainBundleForRebuild } from './chain.js';
+import { deriveSavedChain, loadChainBundle, loadChainBundleForRebuild } from './chain.js';
 import { BUNDLE_LIMITS, canonicalJson } from './safety.js';
-import { projectView } from '../adapter/chain.js';
-import { inspectSavedSemanticScene } from '../adapter/semanticAdmission.js';
 import { loadSketch } from './sketch.js';
 
 export class DocumentError extends Error {
@@ -22,11 +20,27 @@ const fail = (code, message) => { throw new DocumentError(code, message); };
 const identity = stat => `${stat.dev}:${stat.ino}`;
 const stamp = stat => `${identity(stat)}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
 
-function requireSameDocument(original, candidate) {
+function authoredChain(chain) {
+  const copy = structuredClone(chain);
+  for (const { page } of copy.views) {
+    if (!page) continue;
+    delete page.geometry;
+    for (const note of page.notes ?? []) delete note.groupOffset;
+  }
+  return copy;
+}
+
+async function requireSameDocument(original, candidate) {
   if (canonicalJson(original.model) !== canonicalJson(candidate.model)
-    || canonicalJson(original.chain) !== canonicalJson(candidate.chain)
+    || canonicalJson(authoredChain(original.chain)) !== canonicalJson(authoredChain(candidate.chain))
+    || original.canvases.size !== candidate.canvases.size
     || original.assets.size !== candidate.assets.size) {
     fail('DOCUMENT_SCOPE', 'The model and the view set must belong to the open document.');
+  }
+  for (const [id, canvas] of original.canvases) {
+    const next = candidate.canvases.get(id);
+    if (!next || next.format !== canvas.format) fail('DOCUMENT_SCOPE', 'The embedded canvases must belong to the open document.');
+    if (canvas.format === 'locus-map') await requireSameDocument(canvas.loaded, next.loaded);
   }
   for (const [key, asset] of original.assets) {
     const next = candidate.assets.get(key);
@@ -35,12 +49,14 @@ function requireSameDocument(original, candidate) {
       fail('DOCUMENT_SCOPE', 'The asset content of the open document must not be changed.');
     }
   }
-  for (const view of original.chain.views) {
-    const result = inspectSavedSemanticScene(projectView(original.model, original.chain, view.id), candidate.scenes[view.id], {
-      baselineScene: original.scenes[view.id],
-      sourceDescription: original.model.description,
-    });
-    if (!result.valid) fail('SEMANTIC_DRIFT', 'The scene changes the meaning or required elements of the open document.');
+  let expected;
+  try { expected = await deriveSavedChain(original.model, original.chain, candidate.scenes, original.scenes); }
+  catch (error) {
+    if (error.code === 'SEMANTIC_DRIFT') fail(error.code, error.message);
+    throw error;
+  }
+  if (canonicalJson(expected) !== canonicalJson(candidate.chain)) {
+    fail('DOCUMENT_SCOPE', 'The page geometry and note offsets must match the saved scenes.');
   }
 }
 
@@ -251,12 +267,12 @@ export async function openLocalDocument({ filePath, readOnly = false, io = fs, p
       } else if (!projectFile && nextIdentity === previousIdentity
         && loaded.model.id === original.model.id && loaded.chain.rootViewId === original.chain.rootViewId) {
         original = loaded;
-      } else requireSameDocument(original, loaded);
+      } else await requireSameDocument(original, loaded);
       return loaded.bundle;
     },
     async prepare(text) {
       const candidate = await loadChainBundle(text);
-      requireSameDocument(original, candidate);
+      await requireSameDocument(original, candidate);
       return candidate.bundle;
     },
   });

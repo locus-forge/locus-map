@@ -223,9 +223,25 @@ a labeled group. Open details deliberately with **Options → Inspect**. Clickin
 the canvas again closes the Inspector.
 
 Closing the card returns focus to its opener or to the canvas. Its Back control
-revisits cards inspected on that canvas. When the selected element has a linked
-diagram, the card also offers an action labeled with the target's title.
-Activating it opens the target in the same tab. The destination can be a view
+revisits cards inspected on that canvas. Attached canvas files (`kind: "canvas"`)
+render inline inside the Inspector using a view-only official Excalidraw preview
+(the primary attachment mounts immediately; supporting attachments mount lazily
+when expanded) with **Fit** and **↗** pop-out controls. When an element also
+has a linked `↘` diagram, the same compact preview appears alongside its
+**↘** target action: same-file views preview from the current session drafts,
+and cross-document project links fetch strictly read-only previews through
+`GET /api/project/document` without acquiring a write lock. Inspector text-zoom
+settings scale prose blocks while canvas previews stay at native zoom (`1`).
+When focus is inside a preview stage, `Escape` lets active preview menus or
+dialogs close first or moves focus out of the preview stage instead of closing
+the Inspector on the first press. Clicking **↗** on an attached canvas opens it
+full-screen in the same window (supporting View/Edit, Save through the outer
+document session and file lock, child **Inspector**, internal multi-view child
+traversal, and `SceneEditPrompt` provenance naming `canvasId`, `attachment`, and
+`sourcePath`) while keeping the parent viewer suspended in place so its camera,
+undo history, and selected card caption survive return. A compact single-line
+`←` return pill integrates into the existing location row (or header breadcrumb
+when no location row is shown), reserving zero extra vertical chrome rows. Activating a `↘` destination opens the target in the same tab. The destination can be a view
 in this file or a view in another registered project document. Project
 addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
 **Inspect card** opens its details. The document title stays at the top throughout the visit.

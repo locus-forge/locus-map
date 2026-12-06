@@ -34,10 +34,27 @@ function diagnosticsOf(error) {
     path: String(row.path ?? '/'),
     message: String(row.message ?? error.message),
     ...(row.severity === undefined ? {} : { severity: row.severity }),
+    ...(row.viewId === undefined ? {} : { viewId: row.viewId }),
     ...(row.ids === undefined ? {} : { ids: row.ids }),
     ...(row.sourcePath === undefined ? {} : { sourcePath: row.sourcePath, line: row.line, column: row.column }),
   }));
   return [{ code: String(error?.code ?? 'BUILD_FAILED'), path: '/', message: String(error?.message ?? 'Build failed.') }];
+}
+
+function attributeChildFailure(error, name) {
+  const prefix = `/canvases/${name}`;
+  const diagnostics = diagnosticsOf(error).map(({ viewId, ...row }) => {
+    if (row.path === prefix || row.path.startsWith(`${prefix}/`)) return { ...row, severity: row.severity ?? 'error' };
+    const suffix = row.path !== '/' ? (row.path.startsWith('/') ? row.path : `/${row.path}`) : '';
+    const label = viewId ? `${name} · ${viewId}` : name;
+    return {
+      ...row,
+      severity: row.severity ?? 'error',
+      path: `${prefix}${viewId ? `/views/${viewId}` : ''}${suffix}`,
+      message: row.message.startsWith(`[${name}`) ? row.message : `[${label}] ${row.message}`,
+    };
+  });
+  return new MapAuthoringError(diagnostics);
 }
 
 const diagnosticCheck = diagnostic => ({
@@ -119,7 +136,29 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     throw error;
   }
   let { model, chain } = compiled;
-  const materials = detailsFilesPath === undefined ? undefined : await readDetailsFiles(detailsFilesPath, model);
+  let browserResolution, selectedBrowser;
+  const ensureBrowser = () => browserResolution ??= Promise.resolve().then(async () => {
+    selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
+    return selectedBrowser;
+  });
+  const buildInBrowser = async (model, chain) => browserBuilder({
+    projectRoot, model, chain, staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
+    browser: await ensureBrowser(), chromiumPath, viewport: { width: 1600, height: 1000 }, timeoutMs,
+  });
+  const buildCanvas = async ({ name, model, chain }) => {
+    try {
+      const child = await buildInBrowser(model, chain);
+      admitBuiltDelivery(child, chain.views.map(view => view.id), { viewportFramed: true });
+      const errors = child.layoutDiagnostics.flatMap(row => row.diagnostics
+        .filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning')
+        .map(item => ({ ...item, viewId: item.viewId ?? row.viewId, severity: item.severity ?? 'error' })));
+      if (errors.length) throw new MapAuthoringError(errors);
+      return { bundle: child.bundle };
+    } catch (error) {
+      throw attributeChildFailure(error, name);
+    }
+  };
+  const materials = detailsFilesPath === undefined ? undefined : await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
   const withReadingFiles = candidate => materials ? parseAndValidate({
     ...candidate, assets: { ...candidate.assets, ...materials.metadata }, reading: materials.reading,
   }) : candidate;
@@ -131,7 +170,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   const stage = await createOutputStage(out);
 
   const pngName = `${source.id}.png`, bundleName = `${source.id}.locus-map.json`;
-  let selectedBrowser, browser, imageBuffer, published = false, publishing = false, checkRows = [];
+  let browser, imageBuffer, published = false, publishing = false, checkRows = [];
 
   const publishFailure = async (error, existingChecks = []) => {
     if (published) return;
@@ -157,19 +196,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
 
   try {
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
-    selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
-    browser = structuredClone(await browserBuilder({
-      projectRoot,
-      model,
-      chain,
-      staticDelivery: false,
-      frameToViewport: true,
-      style, handwrittenCardFill,
-      browser: selectedBrowser,
-      chromiumPath,
-      viewport: { width: 1600, height: 1000 },
-      timeoutMs,
-    }));
+    if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
+    browser = structuredClone(await buildInBrowser(model, chain));
     const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true });
     imageBuffer = delivery.imageBuffers[viewId];
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
@@ -216,6 +244,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       model = withReadingFiles(model);
       browser.bundle = await saveChainBundle({
         model, chain: original.chain, scenes: original.scenes, assets: new Map([...original.assets, ...materials.assets]),
+        ...(materials.canvases.size && { canvases: materials.canvases }),
       });
     }
     const stagedBundlePath = resolve(stage, bundleName);

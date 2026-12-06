@@ -9,7 +9,7 @@
 .lm-rail-toggle:focus-visible { outline-offset: -2px; }
 .lm-chain-header button { border: 1px solid transparent; border-radius: 8px; color: var(--lm-text); background: transparent; cursor: pointer; }
 .lm-chain-header button:hover { background: var(--lm-accent-soft); }
-.lm-chain-breadcrumb { display: flex; flex: 1; gap: 7px; min-width: 0; border-left: 1px solid var(--lm-border); padding-left: 14px; color: var(--lm-muted); font-size: 13px; }
+.lm-chain-breadcrumb { display: flex; align-items: center; flex: 1; gap: 7px; min-width: 0; border-left: 1px solid var(--lm-border); padding-left: 14px; color: var(--lm-muted); font-size: 13px; }
 .lm-chain-header > .lm-chain-breadcrumb:first-child,
 .lm-chain-header > .lm-chain-actions:first-child { border-left: 0; padding-left: 0; }
 .lm-chain-breadcrumb button, .lm-chain-breadcrumb > span[aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 260px; }
@@ -47,6 +47,9 @@
 .lm-view-number { color: var(--lm-muted); font-size: 11px; line-height: 19px; }
 .lm-rail-note { border-top: 1px solid var(--lm-border); padding: 14px 16px; margin: 0; color: var(--lm-muted); font-size: 12px; }
 .lm-chain-layout { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.lm-canvas-stack { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lm-canvas-layer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lm-canvas-suspended { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 .lm-chain-heading { flex: none; padding: 18px 24px 12px; }
 .lm-chain-heading h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; }
 .lm-chain-heading p { margin: 5px 0 0; max-width: 850px; color: var(--lm-muted); font-size: 13px; line-height: 1.45; }
@@ -71,6 +74,20 @@
 }
 .lm-document-location .lm-return-source { flex: none; border: 0; border-radius: 4px; color: var(--lm-accent); background: var(--lm-surface); cursor: pointer; }
 .lm-document-location .lm-return-source:hover { background: var(--lm-accent-soft); }
+.lm-return-source.lm-return-pill,
+.lm-chain-header .lm-return-source.lm-return-pill,
+.lm-document-location .lm-return-source.lm-return-pill {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto;
+  height: 24px; min-height: 24px; max-width: clamp(5rem, 22vw, 13rem);
+  padding: 0 8px 0 6px; border: 1px solid var(--lm-border); border-radius: 999px;
+  color: var(--lm-accent); background: var(--lm-surface);
+  font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+.lm-return-source.lm-return-pill:hover,
+.lm-chain-header .lm-return-source.lm-return-pill:hover,
+.lm-document-location .lm-return-source.lm-return-pill:hover { background: var(--lm-accent-soft); }
+.lm-return-source.lm-return-pill .lm-control-icon { width: 13px; height: 13px; flex: none; }
+.lm-return-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .lm-regeneration { flex: 0 0 auto; max-height: 36vh; overflow: auto; margin: 0 12px 8px; padding: 10px 14px; border: 1px solid #bac7d5; border-radius: 8px; background: #f5f8fc; color: #172b43; font-size: 13px; }
 .lm-regeneration > summary { font-weight: 650; cursor: pointer; }

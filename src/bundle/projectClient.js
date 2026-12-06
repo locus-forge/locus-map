@@ -1,5 +1,5 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
-import { isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
+import { loadSketch, isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
 import { confirmDocumentSave, failure, originalMaterialOpener, validRevision } from './localDocumentClient.js';
 
@@ -59,14 +59,30 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     return { code: reason.code, message: reason.message, ...(lock && { lock }) };
   };
 
-  const validateSketch = (value, map) => {
+  const validateSketch = (value, map, { requireReadOnly = false } = {}) => {
     if (value?.project !== id || value.map !== map || !isSketchPath(map) || value.relativePath !== map
-      || value.kind !== 'sketch' || value.bundle?.type !== 'excalidraw' || value.bundle?.version !== 2
-      || !Array.isArray(value.bundle.elements) || !validRevision(value.revision) || typeof value.readOnly !== 'boolean'
-      || (!capability && !value.readOnly)) throw invalid();
+      || value.kind !== 'sketch' || !validRevision(value.revision) || typeof value.readOnly !== 'boolean'
+      || ((requireReadOnly || !capability) && value.readOnly !== true)) throw invalid();
     const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
-    return { ...value, ...(readOnlyReason !== undefined ? { readOnlyReason } : {}), path: map };
+    try {
+      return {
+        ...value,
+        ...(readOnlyReason !== undefined ? { readOnlyReason } : {}),
+        path: map,
+        bundle: loadSketch(canonicalJson(value.bundle)),
+      };
+    } catch { throw invalid(); }
   };
+
+  function validateResponse(value, map, bound, { requireReadOnly = false } = {}) {
+    const modelId = value?.bundle?.model?.id;
+    if (value?.kind === 'sketch' || value?.project !== id || value.map !== map || !validPath(value.relativePath)
+      || (bound?.path && value.relativePath !== bound.path) || !validRevision(value.revision)
+      || typeof value.readOnly !== 'boolean' || ((requireReadOnly || !capability) && value.readOnly !== true)
+      || !validId(modelId) || (bound?.modelId && modelId !== bound.modelId)) throw invalid();
+    const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
+    return { ...value, ...(readOnlyReason !== undefined ? { readOnlyReason } : {}), path: value.relativePath };
+  }
 
   const unconfirmedCreate = () => failure('SKETCH_CREATE_UNCONFIRMED',
     'The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
@@ -102,7 +118,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         const bound = bindings.get(item.id);
         if (bound && ((!library && bound.modelId && bound.modelId !== item.modelId)
           || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
-        documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path });
+        documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
       }
       if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validAddress(link.to)
         || [link.sourceNodeLabel, link.targetNodeLabel].some(label => label !== undefined && typeof label !== 'string'))) throw invalid();
@@ -111,6 +127,14 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         for (const [map, binding] of documents) bindings.set(map, binding);
       }
       return catalog;
+    },
+    async previewDocument(map) {
+      if (!validProjectDocumentId(map)) throw invalid();
+      const bound = bindings.get(map);
+      const value = await readResponse(await request(endpoint('/document', map), { method: 'GET' }));
+      const sketch = bound?.kind ? bound.kind === 'sketch' : value?.kind === 'sketch';
+      return sketch ? validateSketch(value, map, { requireReadOnly: true })
+        : validateResponse(value, map, bound, { requireReadOnly: true });
     },
     async openInZed(map) {
       const response = await readResponse(await request(endpoint('/zed', map), {
@@ -166,18 +190,9 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       const documentEndpoint = endpoint('/document', map);
       const registered = bindings.get(map);
       let bound = registered;
-      const validateResponse = value => {
-        const modelId = value?.bundle?.model?.id;
-        if (value?.kind === 'sketch' || value?.project !== id || value.map !== map || !validPath(value.relativePath)
-          || (bound?.path && value.relativePath !== bound.path) || !validRevision(value.revision)
-          || typeof value.readOnly !== 'boolean' || (!capability && !value.readOnly)
-          || !validId(modelId) || (bound?.modelId && modelId !== bound.modelId)) throw invalid();
-        const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
-        return { ...value, ...(readOnlyReason !== undefined ? { readOnlyReason } : {}), path: value.relativePath };
-      };
       async function readWith(options, url = documentEndpoint) {
-        const result = validateResponse(await readResponse(await request(url, options)));
-        bound = { modelId: result.bundle.model.id, path: result.path };
+        const result = validateResponse(await readResponse(await request(url, options)), map, bound);
+        bound = { modelId: result.bundle.model.id, path: result.path, kind: 'map' };
         if (bindings.get(map) === registered) bindings.set(map, bound);
         return result;
       }
@@ -186,7 +201,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         read: () => capability ? readWith({ method: 'POST', headers: auth }, endpoint('/open', map)) : readWith(),
         save({ revision, text }) {
           return confirmDocumentSave({
-            text, validateResponse,
+            text, validateResponse: value => validateResponse(value, map, bound),
             read: () => readWith({ headers: auth }),
             send: () => request(documentEndpoint, { method: 'POST', headers: {
               ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,

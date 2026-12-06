@@ -2,6 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { hasHtmlOriginal, reportTags } from '../../contract/readingMaterials.js';
 import { ReadingMarkdown } from './ReadingMarkdown.jsx';
 
+export function StaticCanvasPreview({ title, onOpenFull, compact = false }) {
+  const displayTitle = title || 'Diagram preview';
+  return <section className="lm-canvas-preview" data-compact={compact || undefined} aria-label={`Canvas preview: ${displayTitle}`}>
+    <header className="lm-canvas-preview-bar">
+      <span className="lm-canvas-preview-title" title={displayTitle}>{displayTitle}</span>
+      {onOpenFull && <div className="lm-canvas-preview-actions">
+        <button type="button" className="lm-canvas-open-full" aria-label={`Open full canvas: ${displayTitle}`}
+          title={`Open full canvas: ${displayTitle}`} onClick={onOpenFull}>↗</button>
+      </div>}
+    </header>
+    <p className="lm-canvas-preview-fallback" role="status">Canvas preview is unavailable.</p>
+  </section>;
+}
+
 function reportElement(node, key, assetUrls) {
   if (typeof node === 'string') return node;
   if (node.tag === 'img') {
@@ -72,7 +86,7 @@ function MaterialSource({ file, id, binding }) {
   </footer>;
 }
 
-function Material({ file, id, assetUrls, binding }) {
+function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
   const source = <MaterialSource file={file} id={id} binding={binding} />;
   const href = hasHtmlOriginal(file) && reportAddress(binding?.originalReports?.[id]);
   const original = href && <a className="lm-open-original" href={href} target="_blank" rel="noopener noreferrer">Open full original HTML ↗</a>;
@@ -80,6 +94,18 @@ function Material({ file, id, assetUrls, binding }) {
   if (file.kind === 'original') return <>
     <p>This document is available as a separate original.{unavailable} {original}</p>{source}
   </>;
+  if (file.kind === 'canvas') {
+    const canvas = canvasAttachments?.get?.(file.canvasId) ?? null;
+    const canvasTitle = file.title || file.name;
+    return <article className="lm-reading-canvas" aria-label={canvasTitle}>
+      <PreviewComponent
+        canvas={canvas}
+        title={canvasTitle}
+        onOpenFull={onOpenCanvas ? () => onOpenCanvas(file.canvasId, file) : undefined}
+      />
+      {source}
+    </article>;
+  }
   return <article aria-label={file.name}>
     {file.kind === 'report' && <p className="lm-material-source">Static HTML view. Interactive content and the original layout are omitted.{unavailable} {original}</p>}
     {file.kind === 'markdown'
@@ -97,15 +123,17 @@ function SupportingMaterial({ id, title, initiallyOpen, children }) {
   </details>;
 }
 
-export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [] }) {
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
   const ids = reading?.items[elementId];
   if (!ids?.length) return null;
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     {ids.map((id, index) => {
       const file = reading.files[id];
-      const material = <Material file={file} id={id} assetUrls={assetUrls} binding={originalBinding} />;
+      const material = <Material file={file} id={id} assetUrls={assetUrls} binding={originalBinding}
+        canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} PreviewComponent={PreviewComponent} />;
+      const summaryTitle = file.kind === 'canvas' ? (file.title || file.sourcePath || file.name) : (file.sourcePath || file.name);
       return index === 0 ? <section key={id} aria-label="Primary document">{material}</section>
-        : <SupportingMaterial key={id} id={id} title={file.sourcePath || file.name} initiallyOpen={openMaterials.includes(id)}>{material}</SupportingMaterial>;
+        : <SupportingMaterial key={id} id={id} title={summaryTitle} initiallyOpen={openMaterials.includes(id)}>{material}</SupportingMaterial>;
     })}
   </section>;
 }

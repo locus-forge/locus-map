@@ -20,10 +20,15 @@ export function zoomAtCenter(appState, requestedZoom) {
 
 /** Keep primary node names at least 14 CSS pixels in the reading frame. */
 export function readableZoomFloor(elements) {
-  const names = elements.filter(element => element.type === 'text' && !element.isDeleted
-    && element.customData?.locusMap?.kind === 'node'
-    && ['name', 'label'].includes(element.customData.locusMap.role));
-  return Math.min(MAX_ZOOM, Math.max(0.6, ...names.map(element => 14 / element.fontSize)));
+  let floor = 0.6;
+  for (const element of elements) {
+    if (element.type === 'text' && !element.isDeleted
+      && element.customData?.locusMap?.kind === 'node'
+      && ['name', 'label'].includes(element.customData.locusMap.role)) {
+      floor = Math.max(floor, 14 / element.fontSize);
+    }
+  }
+  return Math.min(MAX_ZOOM, floor);
 }
 
 const rotate = (point, centre, angle) => {
@@ -35,32 +40,54 @@ const rotate = (point, centre, angle) => {
 
 /** Axis-aligned graph bounds for deterministic framing and fit measurements. */
 export function sceneBounds(elements) {
-  const points = [];
-  const byId = new Map(elements.filter(Boolean).map(element => [element.id, element]));
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let hasPoint = false;
+  const include = (x, y) => {
+    hasPoint = true;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  const byId = new Map();
+  for (const element of elements) {
+    if (element) byId.set(element.id, element);
+  }
   for (const source of elements) {
     const bound = source?.type === 'text' && source.containerId
       ? boundTextBox(source, byId.get(source.containerId)) : null;
     const element = bound ? { ...source, ...bound } : source;
-    if (!element || element.isDeleted || ![element.x, element.y].every(Number.isFinite)) continue;
+    if (!element || element.isDeleted || !Number.isFinite(element.x) || !Number.isFinite(element.y)) continue;
     const angle = Number.isFinite(element.angle) ? element.angle : 0;
-    if (Array.isArray(element.points) && element.points.length && element.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))) {
-      const localX = element.points.map(point => point[0]), localY = element.points.map(point => point[1]);
-      const centre = [element.x + (Math.min(...localX) + Math.max(...localX)) / 2, element.y + (Math.min(...localY) + Math.max(...localY)) / 2];
-      points.push(...element.points.map(point => rotate([element.x + point[0], element.y + point[1]], centre, angle)));
+    if (Array.isArray(element.points) && element.points.length
+      && element.points.every(pt => Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]))) {
+      let localMinX = Infinity, localMinY = Infinity, localMaxX = -Infinity, localMaxY = -Infinity;
+      for (const [px, py] of element.points) {
+        if (px < localMinX) localMinX = px;
+        if (py < localMinY) localMinY = py;
+        if (px > localMaxX) localMaxX = px;
+        if (py > localMaxY) localMaxY = py;
+      }
+      const centre = [element.x + (localMinX + localMaxX) / 2, element.y + (localMinY + localMaxY) / 2];
+      for (const [px, py] of element.points) {
+        const [rx, ry] = rotate([element.x + px, element.y + py], centre, angle);
+        include(rx, ry);
+      }
       continue;
     }
-    if (![element.width, element.height].every(Number.isFinite)) continue;
+    if (!Number.isFinite(element.width) || !Number.isFinite(element.height)) continue;
     const centre = [element.x + element.width / 2, element.y + element.height / 2];
-    points.push(...[
+    for (const corner of [
       [element.x, element.y],
       [element.x + element.width, element.y],
       [element.x + element.width, element.y + element.height],
       [element.x, element.y + element.height],
-    ].map(point => rotate(point, centre, angle)));
+    ]) {
+      const [rx, ry] = rotate(corner, centre, angle);
+      include(rx, ry);
+    }
   }
-  if (!points.length) return null;
-  const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  return hasPoint ? { minX, minY, maxX, maxY } : null;
 }
 
 /** Choose whole-view fit when it remains readable; otherwise anchor the
