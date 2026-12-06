@@ -170,7 +170,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     return () => { installation?.dispose(); };
   }, [active?.installation]);
 
-  async function transition(entry, position, refresh = false) {
+  async function transition(entry, position, { refresh = false, retryWrite = false } = {}) {
     attemptRef.current?.abort();
     const attempt = new AbortController();
     attemptRef.current = attempt;
@@ -233,7 +233,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       const sameVisit = sameRoute && source.entry.route.node === route.node;
       let reopen = sameRoute && source.session.snapshot().writeBlocked;
       let refreshed;
-      if (sameRoute && refresh && !reopen) {
+      if (sameRoute && (refresh || retryWrite) && !reopen) {
         refreshed = await wait((sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)).read());
         reopen = refreshed.revision !== source.session.savedRevision ||
           (targetClient.canWrite && !refreshed.readOnly) !== (sketch ? source.session.canSave : source.installation.binding.writable);
@@ -244,11 +244,25 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const applyLocation = source.editor.prepareLocation?.(route.node);
         const visitIndex = changedNode ? position : position ?? history.currentIndex;
         if (!history.commit(entry, visitIndex)) throw new Error('The browser address changed during navigation.');
+        let lockChanged = false;
         if (refreshed && !sketch) {
           source.installation.binding.originals = refreshed.originals;
           source.installation.binding.originalReports = refreshed.originalReports;
+          const nextReason = typeof refreshed.readOnlyReason === 'string'
+            ? refreshed.readOnlyReason
+            : typeof refreshed.readOnlyReason?.message === 'string'
+              ? refreshed.readOnlyReason.message
+              : undefined;
+          const nextCode = typeof refreshed.readOnlyReason?.code === 'string' ? refreshed.readOnlyReason.code : undefined;
+          const nextLock = refreshed.readOnlyReason?.lock;
+          lockChanged = source.installation.binding.readOnlyReason !== nextReason
+            || source.installation.binding.readOnlyCode !== nextCode
+            || JSON.stringify(source.installation.binding.readOnlyLock) !== JSON.stringify(nextLock);
+          source.installation.binding.readOnlyReason = nextReason;
+          source.installation.binding.readOnlyCode = nextCode;
+          source.installation.binding.readOnlyLock = nextLock;
         }
-        if (changedNode || position !== undefined || source.entry.returnTo !== entry.returnTo) {
+        if (changedNode || lockChanged || position !== undefined || source.entry.returnTo !== entry.returnTo) {
           const updated = { ...source, entry };
           activeRef.current = updated;
           flushSync(() => setActive(updated));
@@ -303,7 +317,13 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             installation.binding = {
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalReports: saved.originalReports,
               writable: targetClient.canWrite && !saved.readOnly,
-              readOnlyReason: saved.readOnlyReason?.message ?? saved.readOnlyReason,
+              readOnlyReason: typeof saved.readOnlyReason === 'string'
+                ? saved.readOnlyReason
+                : typeof saved.readOnlyReason?.message === 'string'
+                  ? saved.readOnlyReason.message
+                  : undefined,
+              readOnlyCode: typeof saved.readOnlyReason?.code === 'string' ? saved.readOnlyReason.code : undefined,
+              readOnlyLock: saved.readOnlyReason?.lock,
             };
           }
         }
@@ -311,7 +331,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (!installation.scenes.has(viewId)) throw new Error('The document has no such diagram.');
         const session = inFile ? source.session : createChainEditorSession(installation);
         await stage({
-          installation, session, viewId,
+          installation, session, viewId, canWrite: targetClient.canWrite,
           camera: sameRoute ? source.editor.cameraForVisit?.() : history.cameraFor(route, projectId),
           canBack: position === undefined ? Boolean(source) || history.canBack : position > 0,
           restoreDraft: Boolean(inFile && session.hasChanged(viewId)),
@@ -374,7 +394,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         while (client) {
           // Every staged editor must match a read made after its installation.
           const latest = await wait(client.read());
-          if (latest.revision === saved.revision && latest.readOnly === saved.readOnly && latest.path === saved.path) break;
+          if (latest.revision === saved.revision && latest.readOnly === saved.readOnly && latest.path === saved.path
+            && JSON.stringify(latest.readOnlyReason) === JSON.stringify(saved.readOnlyReason)) break;
           if (restaged) throw new Error('The document keeps changing. Try opening it again.');
           releaseStage();
           saved = latest;
@@ -536,7 +557,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const source = activeRef.current?.entry;
     const insideSubpage = sameProjectRoute(source?.route, route) && !sameProjectRoute(source.returnTo?.route, route) && !sameProjectRoute(sectionEntry(catalogRef.current, route, contents), route);
     const returnTo = origin ?? (insideSubpage ? source.returnTo : null);
-    const committed = await transition({ route, returnTo }, undefined, true);
+    const committed = await transition({ route, returnTo }, undefined, { refresh: true });
     const current = activeRef.current;
     if (committed && railOpen && window.innerWidth <= 600 && sameProjectRoute(current?.entry.route, route)
       && current.entry.route.node === route.node) {
@@ -638,7 +659,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       project={{ projectTabs, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: projectReturnTarget(visible ? catalog : slot.catalog, slot.entry.route, slot.entry.returnTo, visible ? contents : slot.contents, slot.installation), route: slot.entry.route, contents: visible ? contents : slot.contents, catalog: visible ? catalog : slot.catalog, railOpen, toggleRail, navigate, back: history.back,
         libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
         openProjectInZed: () => openInZed(), openMapInZed: () => openInZed(slot.entry.route?.map),
-        canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination) }}
+        canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination),
+        canWrite: slot.canWrite, opening: Boolean(pending),
+        retryWrite: () => transition(slot.entry, undefined, { retryWrite: true }) }}
       fileError={visible ? message : null} rebuildAvailable={Boolean(rebuildInput)}
       onOpen={openFile} onRebuild={rebuild} onDismissError={dismissMessage}
       onFileError={failure => { if (slot.session === activeRef.current?.session) setError(failure); }} />}
@@ -650,7 +673,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const configuredInputs = monitoredMap && projects?.find(item => item.id === selectedId)?.inputMaps?.includes(monitoredMap);
   return <div ref={host} className="lm-chain-host lm-project-host">
     {configuredInputs && <MapInputNotice key={selectedId + ':' + monitoredMap} workspace={workspace} project={selectedId} documentId={monitoredMap}
-      session={active.session} refreshDocument={() => transition(active.entry, undefined, true)} />}
+      session={active.session} refreshDocument={() => transition(active.entry, undefined, { refresh: true })} />}
     <input ref={input} className="lm-chain-file-input" type="file" accept=".json,.locus-map.json,application/json" aria-label="Choose a chain file"
       onChange={event => {
         const [file] = event.target.files ?? [];

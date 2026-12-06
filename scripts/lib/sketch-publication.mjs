@@ -18,7 +18,7 @@ export async function publishSketch({ library, map, text, check, io = fs }) {
   await io.access(library.path, constants.W_OK);
   const filename = path.join(library.path, map);
   const parentCheck = () => check(false);
-  const lock = await acquireDocumentLock(filename, { io, checkParents: parentCheck }).catch(error => {
+  const lock = await acquireDocumentLock(filename, { io, checkParents: parentCheck, role: 'sketch-create' }).catch(error => {
     if (error.code === 'DOCUMENT_LOCKED') throw collision();
     throw error;
   });

@@ -5,6 +5,7 @@ import { exportChainBundleBlob } from '../../src/bundle/chainBrowser.js';
 import { generateInstallation } from '../../src/viewer/chainInstallation.js';
 import { ProjectViewChainViewer } from '../../src/viewer/ProjectViewChainViewer.jsx';
 import { createProjectHistory } from '../../src/viewer/projectNavigation.js';
+import { checkWriteLockRetry } from '../viewer/write-lock-retry-browser.jsx';
 import '../../src/app.css';
 
 const project = 'test-project';
@@ -684,6 +685,9 @@ async function runViewer() {
   assert(openedInZed.length === 4 && openedInZed[3] === undefined, 'could not open the project without an active document');
   failedRoot.unmount();
   shortRail.remove();
+
+  stage = 'project write lock banner and guarded retry';
+  await checkWriteLockRetry({ catalog, bundle });
 
   await post('/__project-fixture', { catalog, bundle });
   sessionStorage.setItem(phaseKey, 'write-launch');

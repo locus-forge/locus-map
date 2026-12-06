@@ -35,12 +35,37 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     return body;
   }
 
+  const lockRoles = new Set(['writer', 'viewer', 'build', 'task-build', 'sketch-create']);
+  const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+  const sanitizeReadOnlyReason = (reason, readOnly) => {
+    if (reason === undefined) return undefined;
+    if (!readOnly) throw invalid();
+    if (typeof reason === 'string' && reason.trim()) return { message: reason };
+    if (!reason || typeof reason !== 'object' || Array.isArray(reason)
+      || typeof reason.code !== 'string' || !reason.code.trim()
+      || typeof reason.message !== 'string' || !reason.message.trim()) throw invalid();
+    let lock;
+    if (reason.lock && typeof reason.lock === 'object' && !Array.isArray(reason.lock)) {
+      const pid = Number.isInteger(reason.lock.pid) && reason.lock.pid > 0 && reason.lock.pid <= 0x7fffffff ? reason.lock.pid : undefined;
+      const role = lockRoles.has(reason.lock.role) ? reason.lock.role : undefined;
+      const createdAt = typeof reason.lock.createdAt === 'string' && isoTimestamp.test(reason.lock.createdAt)
+        && Number.isFinite(Date.parse(reason.lock.createdAt)) ? reason.lock.createdAt : undefined;
+      const stale = typeof reason.lock.stale === 'boolean' ? reason.lock.stale : undefined;
+      if (pid !== undefined || role !== undefined || createdAt !== undefined || stale !== undefined) {
+        lock = { ...(pid !== undefined && { pid }), ...(role !== undefined && { role }),
+          ...(createdAt !== undefined && { createdAt }), ...(stale !== undefined && { stale }) };
+      }
+    }
+    return { code: reason.code, message: reason.message, ...(lock && { lock }) };
+  };
+
   const validateSketch = (value, map) => {
     if (value?.project !== id || value.map !== map || !isSketchPath(map) || value.relativePath !== map
       || value.kind !== 'sketch' || value.bundle?.type !== 'excalidraw' || value.bundle?.version !== 2
       || !Array.isArray(value.bundle.elements) || !validRevision(value.revision) || typeof value.readOnly !== 'boolean'
       || (!capability && !value.readOnly)) throw invalid();
-    return { ...value, path: map };
+    const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
+    return { ...value, ...(readOnlyReason !== undefined ? { readOnlyReason } : {}), path: map };
   };
 
   const unconfirmedCreate = () => failure('SKETCH_CREATE_UNCONFIRMED',
@@ -147,7 +172,8 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
           || (bound?.path && value.relativePath !== bound.path) || !validRevision(value.revision)
           || typeof value.readOnly !== 'boolean' || (!capability && !value.readOnly)
           || !validId(modelId) || (bound?.modelId && modelId !== bound.modelId)) throw invalid();
-        return { ...value, path: value.relativePath };
+        const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
+        return { ...value, ...(readOnlyReason !== undefined ? { readOnlyReason } : {}), path: value.relativePath };
       };
       async function readWith(options, url = documentEndpoint) {
         const result = validateResponse(await readResponse(await request(url, options)));
