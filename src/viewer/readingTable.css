@@ -1,0 +1,47 @@
+.lm-reading-mode, .lm-table-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; background: var(--lm-surface); }
+.lm-reading-mode { border-bottom: 1px solid var(--lm-border); }
+.lm-reading-mode button, .lm-table-filters button, .lm-docked-inspector > header button {
+  font: inherit; padding: 4px 12px; border: 1px solid var(--lm-border); border-radius: 6px; background: var(--lm-surface); color: var(--lm-text); cursor: pointer;
+}
+.lm-reading-mode [aria-pressed=true], .lm-table-filters [aria-pressed=true] { border-color: var(--lm-accent); background: var(--lm-accent-soft); }
+.lm-reading-body { position: relative; flex: 1; min-height: 0; }
+.lm-reading-body > .lm-chain-canvas, .lm-reading-split { position: absolute; inset: 0; }
+.lm-reading-body > .lm-chain-canvas[aria-hidden=true] { visibility: hidden; pointer-events: none; }
+.lm-reading-split { display: grid; align-content: start; overflow: auto; background: var(--lm-surface); }
+.lm-reading-split[hidden] { display: none; }
+.lm-reading-index { min-width: 0; overflow-x: auto; }
+.lm-table-filters button { border-radius: 1em; }
+.lm-table-filters span { color: var(--lm-muted); font-variant-numeric: tabular-nums; }
+.lm-reading-index table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.lm-reading-index :is(td, th) { padding: 7px 12px; border-bottom: 1px solid var(--lm-border); text-align: left; overflow-wrap: anywhere; }
+.lm-reading-index th { color: var(--lm-muted); font-weight: 600; }
+.lm-reading-index [data-align=right] { text-align: right; font-variant-numeric: tabular-nums; }
+.lm-reading-index tr[data-divider] td { border-top: 2px solid var(--lm-muted); }
+.lm-reading-index tbody tr { cursor: pointer; }
+.lm-reading-index tr[data-current] { background: var(--lm-accent-soft); }
+.lm-reading-index td button { font: inherit; text-align: inherit; color: inherit; border: 0; padding: 0; background: transparent; cursor: pointer; min-width: 1em; min-height: 1em; }
+.lm-reading-index small { display: block; color: var(--lm-muted); }
+.lm-reading-index [data-tone] { --tone: var(--lm-muted); border-radius: 4px; padding: 2px 5px; background: color-mix(in srgb, var(--tone) 15%, transparent); }
+.lm-reading-index [data-tone=ok] { --tone: #209864; }
+.lm-reading-index [data-tone=bad] { --tone: #cf4a46; }
+.lm-reading-index [data-tone=warn] { --tone: #bd8500; }
+.lm-reading-index [data-tone=info] { --tone: var(--lm-accent); }
+.lm-docked-inspector {
+  --lm-surface: #fff; --lm-border: #dbe3eb; --lm-text: #173044; --lm-muted: #5a6d7f; --lm-accent: #1d4e89; --lm-accent-soft: #eef5fc;
+  container-type: inline-size; padding: 16px; border-top: 1px solid var(--lm-border); min-width: 0; overflow-wrap: anywhere;
+  background: #fff; color: var(--lm-text); color-scheme: light;
+}
+.lm-docked-inspector > header { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; align-items: center; margin-bottom: 12px; }
+.lm-docked-inspector > header h2 { font-size: 16px; margin: 0; }
+.lm-docked-inspector > header button { align-self: center; color: var(--lm-accent); background: var(--lm-accent-soft); }
+@media (min-width: 960px) {
+  .lm-reading-split { align-content: stretch; grid-template-rows: minmax(0, 1fr); }
+  .lm-reading-split:has(.lm-docked-inspector) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .lm-docked-inspector { overflow: auto; border-top: 0; border-left: 1px solid var(--lm-border); }
+}
+
+/* Match the canvas controls. The evidence card keeps the Inspector's paper surface. */
+.lm-chain-layout:has(.lm-viewer[data-theme=dark]) :is(.lm-reading-split, .lm-reading-index, .lm-reading-mode) {
+  --lm-surface: #232329; --lm-border: #50505d; --lm-text: #e2e8f0; --lm-muted: #b8bfca; --lm-accent: #93b9db; --lm-accent-soft: #383842;
+  color: var(--lm-text); background: var(--lm-surface);
+}

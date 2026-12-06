@@ -1,13 +1,13 @@
 import { parseStoredMarkdown, readingTextLimit, readingTokenLimit } from './readingMarkdown.js';
 import { isMarkdownText } from '@locus-forge/locus-draw/source';
-import { isPortablePath, isReservedKey } from './safety.js';
+import { isPlainText, isPortablePath, isReservedKey } from './safety.js';
 
 export const hasHtmlOriginal = file => (file?.kind === 'report' || file?.kind === 'original')
   && typeof file.sourcePath === 'string' && /\.html?$/iu.test(file.sourcePath);
 
 // Saved reports contain text, these inert elements, and references to bundle images.
 export const reportTags = new Set('div p h1 h2 h3 h4 h5 h6 blockquote pre code strong em b i sub sup del ul ol li dl dt dd table caption thead tbody tfoot tr th td figure figcaption br hr'.split(' '));
-export const readingLimits = Object.freeze({ files: 128, perItem: 12, nodes: 12000, depth: 20, text: readingTextLimit });
+export const readingLimits = Object.freeze({ files: 128, canvases: 16, perItem: 12, nodes: 12000, depth: 20, text: readingTextLimit });
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (value, allowed) => object(value) && Object.keys(value).every(k => allowed.includes(k));
 const id = s => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(s) && !isReservedKey(s);
@@ -50,6 +50,7 @@ export function validateReadingMaterials(reading, model, report) {
     }
     return n.children.every(child => validNode(child, depth + 1));
   }
+  const canvasIds = new Set();
   for (const [key, f] of files) {
     if (f?.kind === 'original') {
       if (!id(key) || !used.has(key) || !fields(f, ['kind', 'sourcePath']) || !isPortablePath(f.sourcePath)) {
@@ -70,12 +71,27 @@ export function validateReadingMaterials(reading, model, report) {
         valid = Boolean(parsed) && extendedMarkdownTokens <= readingTokenLimit;
         characters += f.text.length;
       }
+    } else if (valid && f.kind === 'canvas') {
+      valid = fields(f, ['kind', 'name', 'canvasId', 'format', 'title', 'sourceFormat', 'sourcePath'])
+        && id(f.canvasId) && !canvasIds.has(f.canvasId) && canvasIds.size < readingLimits.canvases
+        && ['locus-map', 'excalidraw'].includes(f.format)
+        && typeof f.title === 'string' && Boolean(f.title.trim()) && f.title.length <= 256 && isPlainText(f.title)
+        && (!own(f, 'sourceFormat') || ['mjs', 'puml', 'map-json', 'locus-map', 'excalidraw'].includes(f.sourceFormat));
+      canvasIds.add(f.canvasId);
     } else if (valid) {
       valid = f.kind === 'report' && fields(f,['kind','name','content','sourcePath']) && Array.isArray(f.content)
         && f.content.length > 0 && f.content.every(n => validNode(n, 0));
     }
     if (!valid || characters > readingLimits.text) error('/files/'+key, 'Invalid, unused or oversized reading file.');
   }
+}
+
+export function readingCanvasEntries(model) {
+  return Object.entries(model?.reading?.files ?? {})
+    .filter(([, file]) => file?.kind === 'canvas')
+    .map(([id, { canvasId, format, title, name, sourceFormat, sourcePath }]) =>
+      ({ id, canvasId, format, title, name, sourceFormat, sourcePath }))
+    .sort((a, b) => a.canvasId < b.canvasId ? -1 : Number(a.canvasId > b.canvasId));
 }
 
 export function projectReadingMaterials(reading, elements, assetIds) {

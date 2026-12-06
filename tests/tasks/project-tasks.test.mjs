@@ -104,10 +104,21 @@ test('operator-only HTTP reads use the selected repository and task ID, distingu
   await fs.mkdir(distDir);
   await fs.writeFile(path.join(distDir, 'index.html'), 'Viewer');
   await fs.mkdir(path.join(repo, 'empty'));
-  const file = path.join(base, 'registry.json');
-  const sources = [source, { name: 'Missing', path: 'missing' }, { name: 'Empty', path: 'empty' }];
-  const projects = [{ name: 'Maps', root: 'maps', sourceRoot: 'repository', taskSources: sources }, { name: 'Sibling', root: 'repository' }];
-  await fs.writeFile(file, JSON.stringify({ version: 1, projects }));
+  const file = path.join(base, 'registry.toml');
+  const tomlSources = [source, { name: 'Missing', path: 'missing' }, { name: 'Empty', path: 'empty' }]
+    .map(item => `{ name = ${JSON.stringify(item.name)}, path = ${JSON.stringify(item.path)}${item.includeArchived ? ', includeArchived = true' : ''} }`)
+    .join(', ');
+  await fs.writeFile(file, `[[projects]]
+name = "Maps"
+folder = "maps"
+source_root = "repository"
+taskSources = [${tomlSources}]
+
+[[projects]]
+name = "Sibling"
+folder = "repository"
+source_root = "repository"
+`);
   const registry = await readProjectRegistry(mapRoot, file);
   const viewer = await startMapViewer({ registry, readOnly: true, distDir });
   t.after(() => viewer.close({ force: true }));

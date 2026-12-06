@@ -22,11 +22,20 @@ the edited scene together in a portable `.locus-map.json` document.
 
 ## Install from npm
 
-Use Node.js 22.16 or later and npm. In the project you want to map, install
-Map and run its setup check. npm automatically installs the exact Locus Draw
-version declared by Map. The package includes the viewer.
+Use Node.js 22.16 or later and npm. Install Map globally to run `locus-map` from
+any repository, run it directly with `npx`, or install it inside a project. npm
+automatically installs the exact Locus Draw version declared by Map. The package
+includes the viewer.
 
 ```sh
+# Install once globally:
+npm install -g @locus-forge/locus-map
+locus-map doctor
+
+# Or run without installing globally:
+npx @locus-forge/locus-map doctor
+
+# Or install inside one project:
 npm install @locus-forge/locus-map
 npm exec --no -- locus-map doctor
 ```
@@ -49,6 +58,12 @@ The installed package includes the editable map shown above. Open the local
 address printed by the command and click a card to inspect it.
 
 ```sh
+# With a global install:
+locus-map view \
+  "$(npm root -g)/@locus-forge/locus-map/docs/assets/locus-map-repository.locus-map.json" \
+  --read-only
+
+# Or with a project-local install:
 npm exec --no -- locus-map view \
   "$(npm root)/@locus-forge/locus-map/docs/assets/locus-map-repository.locus-map.json" \
   --read-only
@@ -56,13 +71,13 @@ npm exec --no -- locus-map view \
 
 ### Register the agent skills
 
-For Codex or Claude Code, use Node.js 22.20 or later to install the three skills
+For Codex or Claude Code, use Node.js 22.20 or later to install the four skills
 into the current project.
 
 ```sh
 npm exec --yes --package=skills@1.9.0 -- skills add \
   ./node_modules/@locus-forge/locus-map \
-  --skill locus-map locus-map-primitives locus-map-research --agent codex claude-code --yes
+  --skill locus-map locus-map-draft locus-map-primitives locus-map-research --agent codex claude-code --yes
 ```
 
 Open a new agent session in the project. Repeat registration after a Map
@@ -82,7 +97,7 @@ to arrange the canvas, then save and reopen the document to continue from the
 saved layout. Map checks scene edits against the model before saving. See
 [viewing and saving](docs/LOCAL-DOCUMENT.md).
 
-See [Choose a Locus Map skill](skills/README.md) for the authoring, primitives and research entry points.
+See [Choose a Locus Map skill](skills/README.md) for the authoring, drafting, primitives and research entry points.
 For several related documents, use a
 [project catalog](docs/LOCAL-DOCUMENT.md#open-a-project). See the
 [documentation index](docs/index.md) for more authoring routes and contracts.

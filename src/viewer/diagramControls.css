@@ -40,7 +40,7 @@
 .lm-viewer[data-mode="view"] .App-toolbar-content > .dropdown-menu--mobile { left: auto; right: 0; width: min(260px, calc(100cqw - 28px)); }
 /* View links and fold handles sit above the editor canvas, including its
    native mobile menu. Suspend those hotspots until the menu closes. */
-.lm-viewer-stage:has(.dropdown-menu--mobile) > .lm-drilldowns { visibility: hidden; }
+.lm-viewer-stage:has(.dropdown-menu--mobile) > :is(.lm-drilldowns, .lm-drilldown-tooltips) { visibility: hidden; }
 @container (max-width: 210px) {
   .lm-viewer[data-mode="view"] .App-bottom-bar > .Island:has(.App-toolbar-content > .main-menu-trigger) { margin-bottom: 74px; }
 }

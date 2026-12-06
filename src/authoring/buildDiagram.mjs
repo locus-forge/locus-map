@@ -34,10 +34,27 @@ function diagnosticsOf(error) {
     path: String(row.path ?? '/'),
     message: String(row.message ?? error.message),
     ...(row.severity === undefined ? {} : { severity: row.severity }),
+    ...(row.viewId === undefined ? {} : { viewId: row.viewId }),
     ...(row.ids === undefined ? {} : { ids: row.ids }),
     ...(row.sourcePath === undefined ? {} : { sourcePath: row.sourcePath, line: row.line, column: row.column }),
   }));
   return [{ code: String(error?.code ?? 'BUILD_FAILED'), path: '/', message: String(error?.message ?? 'Build failed.') }];
+}
+
+function attributeChildFailure(error, name) {
+  const prefix = `/canvases/${name}`;
+  const diagnostics = diagnosticsOf(error).map(({ viewId, ...row }) => {
+    if (row.path === prefix || row.path.startsWith(`${prefix}/`)) return { ...row, severity: row.severity ?? 'error' };
+    const suffix = row.path !== '/' ? (row.path.startsWith('/') ? row.path : `/${row.path}`) : '';
+    const label = viewId ? `${name} · ${viewId}` : name;
+    return {
+      ...row,
+      severity: row.severity ?? 'error',
+      path: `${prefix}${viewId ? `/views/${viewId}` : ''}${suffix}`,
+      message: row.message.startsWith(`[${name}`) ? row.message : `[${label}] ${row.message}`,
+    };
+  });
+  return new MapAuthoringError(diagnostics);
 }
 
 const diagnosticCheck = diagnostic => ({
@@ -57,6 +74,41 @@ const mainPathMissing = checks => checks.some(row => row.code === 'MAIN_PATH_MIS
   message: 'No LM_MainPath is declared: automatic layout has no reading path to place and the main-path checks did not run. '
     + 'Declare LM_MainPath("entry ... result"), or record "Main path and roles: none — <reason>" in handoff.md for a view without one flow.',
 }] : [];
+
+const DETOUR_RULES = {
+  EDGE_ROUTE_DETOUR: {
+    defaultLimit: 4,
+    describe: (ratio, maxRatio, ids) => `Relation detour exceeds ${ratio}× direct distance `
+      + `(max ${maxRatio}×; relations: ${ids}). `
+      + 'Inspect the rendered route for an unnecessary outer detour or obstructing header text before publishing.',
+  },
+  ADJACENT_EDGE_DETOUR: {
+    defaultLimit: 2.5,
+    describe: (ratio, maxRatio, ids) => `Adjacent relation detour exceeds ${ratio}× card gap or abandoned facing sides `
+      + `(max ${maxRatio}×; relations: ${ids}). `
+      + 'Inspect ports and intervening headers/obstacles before publishing.',
+  },
+};
+
+/** Surface excessive or adjacent route detours in diagnostics and stderr alongside MAIN_PATH_MISSING. */
+export const routeDetours = checks => checks
+  .filter(row => Object.hasOwn(DETOUR_RULES, row.code) && !row.passed)
+  .map(row => {
+    const rule = DETOUR_RULES[row.code];
+    const ratio = row.limit?.maxRatio ?? rule.defaultLimit;
+    const maxRatio = row.value?.maxRatio ?? 'unknown';
+    const ids = row.ids?.length ? row.ids.join(', ') : 'unknown';
+    return {
+      code: row.code,
+      severity: 'warning',
+      path: row.ids?.length === 1 ? `/relations/${row.ids[0]}` : '/relations',
+      ids: row.ids ?? [],
+      message: rule.describe(ratio, maxRatio, ids),
+    };
+  });
+
+const hasDiagnostic = (list, code, ids) => list.some(item =>
+  item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
 export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
@@ -84,7 +136,29 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     throw error;
   }
   let { model, chain } = compiled;
-  const materials = detailsFilesPath === undefined ? undefined : await readDetailsFiles(detailsFilesPath, model);
+  let browserResolution, selectedBrowser;
+  const ensureBrowser = () => browserResolution ??= Promise.resolve().then(async () => {
+    selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
+    return selectedBrowser;
+  });
+  const buildInBrowser = async (model, chain) => browserBuilder({
+    projectRoot, model, chain, staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
+    browser: await ensureBrowser(), chromiumPath, viewport: { width: 1600, height: 1000 }, timeoutMs,
+  });
+  const buildCanvas = async ({ name, model, chain }) => {
+    try {
+      const child = await buildInBrowser(model, chain);
+      admitBuiltDelivery(child, chain.views.map(view => view.id), { viewportFramed: true });
+      const errors = child.layoutDiagnostics.flatMap(row => row.diagnostics
+        .filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning')
+        .map(item => ({ ...item, viewId: item.viewId ?? row.viewId, severity: item.severity ?? 'error' })));
+      if (errors.length) throw new MapAuthoringError(errors);
+      return { bundle: child.bundle };
+    } catch (error) {
+      throw attributeChildFailure(error, name);
+    }
+  };
+  const materials = detailsFilesPath === undefined ? undefined : await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
   const withReadingFiles = candidate => materials ? parseAndValidate({
     ...candidate, assets: { ...candidate.assets, ...materials.metadata }, reading: materials.reading,
   }) : candidate;
@@ -96,7 +170,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   const stage = await createOutputStage(out);
 
   const pngName = `${source.id}.png`, bundleName = `${source.id}.locus-map.json`;
-  let selectedBrowser, browser, imageBuffer, published = false, publishing = false, checkRows = [];
+  let browser, imageBuffer, published = false, publishing = false, checkRows = [];
 
   const publishFailure = async (error, existingChecks = []) => {
     if (published) return;
@@ -122,19 +196,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
 
   try {
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
-    selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
-    browser = structuredClone(await browserBuilder({
-      projectRoot,
-      model,
-      chain,
-      staticDelivery: false,
-      frameToViewport: true,
-      style, handwrittenCardFill,
-      browser: selectedBrowser,
-      chromiumPath,
-      viewport: { width: 1600, height: 1000 },
-      timeoutMs,
-    }));
+    if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
+    browser = structuredClone(await buildInBrowser(model, chain));
     const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true });
     imageBuffer = delivery.imageBuffers[viewId];
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
@@ -167,9 +230,11 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       ]);
     }
 
-    const pathDiagnostics = mainPathMissing(evaluation.checks);
-    sourceDiagnostics.push(...legendDiagnostics, ...pathDiagnostics);
-    for (const diagnostic of [...legendDiagnostics, ...pathDiagnostics]) onDiagnostic(diagnostic);
+    const postCheckDiagnostics = [
+      ...legendDiagnostics,
+      ...mainPathMissing(evaluation.checks),
+      ...routeDetours(evaluation.checks),
+    ];
 
     if (materials) {
       const original = await loadChainBundle(browser.bundle);
@@ -179,6 +244,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       model = withReadingFiles(model);
       browser.bundle = await saveChainBundle({
         model, chain: original.chain, scenes: original.scenes, assets: new Map([...original.assets, ...materials.assets]),
+        ...(materials.canvases.size && { canvases: materials.canvases }),
       });
     }
     const stagedBundlePath = resolve(stage, bundleName);
@@ -202,6 +268,12 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!comparison.matches) throw new MapAuthoringError([{
       code: 'BROWSER_RESTORE_CHANGED', path: '/browser/restore', message: JSON.stringify(comparison.views.filter(item => !item.matches)),
     }]);
+
+    // Defer warning emission until post-check restore succeeds so failures report each warning once via catch.
+    for (const diagnostic of postCheckDiagnostics) {
+      sourceDiagnostics.push(diagnostic);
+      onDiagnostic(diagnostic);
+    }
 
     evaluation.checks.push(
       { code: 'SEMANTIC_ADMISSION', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
@@ -238,7 +310,15 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     // Once at the final boundary: routing attempts may each fail, but the missing path is one fact.
     const missing = mainPathMissing(checkRows);
     if (!published && missing.length && Array.isArray(error?.diagnostics)
-      && !error.diagnostics.some(item => item.code === 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
+      && !hasDiagnostic(sourceDiagnostics, 'MAIN_PATH_MISSING')
+      && !hasDiagnostic(error.diagnostics, 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
+    for (const detour of routeDetours(checkRows)) {
+      if (!published && Array.isArray(error?.diagnostics)
+        && !hasDiagnostic(sourceDiagnostics, detour.code, detour.ids)
+        && !hasDiagnostic(error.diagnostics, detour.code, detour.ids)) {
+        error.diagnostics.push(detour);
+      }
+    }
     if (!publishing && !published) await publishFailure(error);
     throw error;
   } finally {

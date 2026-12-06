@@ -56,7 +56,7 @@ test('the research route maps five logical phases; the handoff follows the sourc
   assert.match(sequence, /machine/i);
   const handoff = await read(path.join(skillRoot, 'assets/artifact-handoff.md'));
   for (const field of ['Current source:', 'Latest build:', 'Claims:', 'Reopen:']) assert.ok(handoff.includes(field), field);
-  assert.match(handoff, /scripts\/open-map\.mjs --document/);
+  assert.match(handoff, /scripts\/locus-map\.mjs view/);
 });
 
 test('documented reader-task and threshold examples parse with exactly the shared fields', async () => {

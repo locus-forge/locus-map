@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { inspectSavedSemanticScene, isGuideElement, projectView, semanticElementId } from '../../src/adapter/index.js';
 import { readableZoomFloor, REFERENCE_CANVAS, sceneBounds } from '../../src/viewer/camera.js';
+import { drilldownSizing } from '../../src/viewer/geometry.js';
 import { ViewChainViewer } from '../../src/viewer/ViewChainViewer.jsx';
 import { exportImageBlob } from '../../src/bundle/browser.js';
 import { currentScene } from '../../src/viewer/sceneState.js';
@@ -160,13 +161,15 @@ async function assertDrilldownAttachment(chain) {
         const dx = side * shape.width * zoom / 2, dy = -shape.height * zoom / 2;
         return {x:cx + dx * Math.cos(angle) - dy * Math.sin(angle),y:cy + dx * Math.sin(angle) + dy * Math.cos(angle)};
       });
-      const size = Math.min(shape.width,shape.height)*zoom<100 ? 22 : 28;
+      const { hit: size } = drilldownSizing(shape, zoom);
       if (!corners.some(p => p.x-size/2>=canvas.left && p.x+size/2<=canvas.right
         && p.y-size/2>=canvas.top && p.y+size/2<=canvas.bottom)) continue;
       const title = chain.views.find(view => view.id === link.toViewId).title;
       const button = [...document.querySelectorAll('.lm-drilldown button')].find(b => b.getAttribute('aria-label') === `Open diagram: ${title}`);
       if (!button) return false;
+      if (!button.querySelector('svg.lm-drilldown-icon') || getComputedStyle(button).borderTopWidth !== '0px') return false;
       const box = button.getBoundingClientRect();
+      if (box.width < 22 || box.height < 22) return false;
       if (!corners.some(p => Math.hypot(p.x - box.left - box.width / 2, p.y - box.top - box.height / 2) < 1)) return false;
       checked++;
     }

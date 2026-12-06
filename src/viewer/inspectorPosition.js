@@ -1,4 +1,5 @@
 const INSET = 12;
+const OVERLAP_RELOCATE_RATIO = 0.35;
 
 /** Coordinates are local to the viewer stage, never part of a saved scene. */
 export function clampInspectorPosition(position, card, stage, padding = INSET) {
@@ -32,6 +33,14 @@ export function inspectorKeyOffset(key, largeStep = false) {
     ArrowUp: { x: 0, y: -step }, ArrowDown: { x: 0, y: step } }[key] || null;
 }
 
+export function rectOverlapArea(first, second) {
+  if (!first || !second) return 0;
+  return Math.max(0, Math.min(first.x + first.width, second.x + second.width) - Math.max(first.x, second.x))
+    * Math.max(0, Math.min(first.y + first.height, second.y + second.height) - Math.max(first.y, second.y));
+}
+
+/** Place the full preferred card size inside the stage, minimizing anchor overlap
+ * instead of shrinking the reading card into a narrow gap. */
 export function placeInspectorBeside(anchor, card, stage, obstacles = []) {
   if (!anchor) return clampInspectorPosition({ x: stage.width - card.width - INSET, y: 16 }, card, stage);
   const gap = 16;
@@ -41,39 +50,53 @@ export function placeInspectorBeside(anchor, card, stage, obstacles = []) {
     { x: right, y: anchor.y }, { x: anchor.x, y: below },
     { x: left - card.width, y: anchor.y }, { x: anchor.x, y: above - card.height },
   ];
-  const overlap = (p, target) => Math.max(0, Math.min(p.x + p.width, target.x + target.width) - Math.max(p.x, target.x))
-    * Math.max(0, Math.min(p.y + p.height, target.y + target.height) - Math.max(p.y, target.y));
-  const candidate = (point, size = card, inset = INSET) => ({ ...clampInspectorPosition(point, size, stage, inset), ...size });
-  const beside = positions.map(point => candidate(point));
-  // Shrink on the constrained axis before falling back to a position over the card.
-  const fitted = (spacing, inset, minWidth = 280, minHeight = 180) => {
-    const r = anchor.x + anchor.width + spacing, b = anchor.y + anchor.height + spacing;
-    const l = anchor.x - spacing, a = anchor.y - spacing;
-    const rightWidth = Math.min(card.width, stage.width - r - inset);
-    const belowHeight = Math.min(card.height, stage.height - b - inset);
-    const leftWidth = Math.min(card.width, l - inset);
-    const aboveHeight = Math.min(card.height, a - inset);
-    return [
-      { x: r, y: anchor.y, width: rightWidth, height: card.height },
-      { x: anchor.x, y: b, width: card.width, height: belowHeight },
-      { x: l - leftWidth, y: anchor.y, width: leftWidth, height: card.height },
-      { x: anchor.x, y: a - aboveHeight, width: card.width, height: aboveHeight },
-    ].filter(({ width, height }) => width >= Math.min(minWidth, card.width) && height >= Math.min(minHeight, card.height))
-      .map(({ x, y, width, height }) => candidate({ x, y }, { width, height }, inset));
-  };
+  const candidate = point => ({ ...clampInspectorPosition(point, card, stage, INSET), ...card });
+  const beside = positions.map(candidate);
   const corners = [
     { x: 0, y: 0 }, { x: stage.width, y: 0 },
     { x: 0, y: stage.height }, { x: stage.width, y: stage.height },
-  ].map(point => candidate(point));
-  const rank = points => points.map(point => ({
-    point, coveredAnchor: overlap(point, anchor), lostArea: card.width * card.height - point.width * point.height,
-    coveredOthers: obstacles.reduce((area, obstacle) => area + overlap(point, obstacle), 0),
+  ].map(candidate);
+  const effectiveAnchor = {
+    x: anchor.x,
+    y: anchor.y,
+    width: Math.max(1, anchor.width),
+    height: Math.max(1, anchor.height),
+  };
+  const chosen = [...beside, ...corners].map(point => ({
+    point,
+    coveredAnchor: rectOverlapArea(point, effectiveAnchor),
+    coveredOthers: obstacles.reduce((area, obstacle) => area + rectOverlapArea(point, obstacle), 0),
   })).reduce((best, next) =>
-    (next.coveredAnchor - best.coveredAnchor || next.coveredOthers - best.coveredOthers || next.lostArea - best.lostArea) < 0
-      ? next : best);
-  let chosen = rank([...beside, ...fitted(gap, INSET), ...corners]);
-  if (chosen.coveredAnchor) chosen = rank([...fitted(3, 0, 260, 144), chosen.point]);
-  if (chosen.coveredAnchor) chosen = rank([...fitted(0, 0, 260, 144), chosen.point]);
-  const { x, y, width, height } = chosen.point;
-  return { x, y, ...(width < card.width && { maxWidth: width }), ...(height < card.height && { maxHeight: height }) };
+    (next.coveredAnchor - best.coveredAnchor || next.coveredOthers - best.coveredOthers) < 0 ? next : best);
+  return { x: chosen.point.x, y: chosen.point.y };
+}
+
+/** Reuse the diagram's remembered window placement when reopening unless it
+ * significantly covers the clicked item and a clearer position is available. */
+export function resolveInspectorOpenPosition(saved, anchor, card, stage, obstacles = []) {
+  if (!saved) {
+    return { ...placeInspectorBeside(anchor, card, stage, obstacles), manual: false, reused: false };
+  }
+  const padding = saved.manual ? 0 : INSET;
+  const clamped = clampInspectorPosition(saved, card, stage, padding);
+  if (!anchor) {
+    return { ...clamped, manual: Boolean(saved.manual), reused: true };
+  }
+  const effectiveAnchor = {
+    x: anchor.x,
+    y: anchor.y,
+    width: Math.max(1, anchor.width),
+    height: Math.max(1, anchor.height),
+  };
+  const anchorArea = effectiveAnchor.width * effectiveAnchor.height;
+  const savedOverlap = rectOverlapArea({ ...clamped, ...card }, effectiveAnchor);
+  if (savedOverlap / anchorArea <= OVERLAP_RELOCATE_RATIO) {
+    return { ...clamped, manual: Boolean(saved.manual), reused: true };
+  }
+  const fresh = placeInspectorBeside(anchor, card, stage, obstacles);
+  const freshOverlap = rectOverlapArea({ ...fresh, ...card }, effectiveAnchor);
+  if (freshOverlap < savedOverlap) {
+    return { ...fresh, manual: false, reused: false };
+  }
+  return { ...clamped, manual: Boolean(saved.manual), reused: true };
 }

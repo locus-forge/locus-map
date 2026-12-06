@@ -31,7 +31,7 @@ async function sketchBrowser(t) {
     }
   });
   const home = join(root, 'home');
-  const maps = join(home, '.locusmap', 'maps');
+  const maps = join(home, '.locus-map', 'maps');
   await fs.mkdir(home);
   const launch = async (args, override) => {
     await viewer?.close();
@@ -98,7 +98,7 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await button('New drawing').click(wait);
   await page.waitForFunction(oldCanvas => !oldCanvas.isConnected, untouched);
   await canvas().waitFor(wait);
-  await assert.rejects(fs.stat(join(home, '.locusmap')), { code: 'ENOENT' });
+  await assert.rejects(fs.stat(join(home, '.locus-map')), { code: 'ENOENT' });
   await canvas().click({ position: { x: 390, y: 240 } });
   await draw('rectangle', 290, 270, 490, 380);
   await status('Unsaved changes');
@@ -205,6 +205,20 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await page.goto((await launch()).href);
   await button(russian).click(wait);
   await page.locator('.lm-project-active article').getByRole('region', { name: russian, exact: true }).waitFor(wait);
+  assert.equal(await button('View').getAttribute('aria-pressed'), 'true');
+  assert.equal(await button('Edit').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.lm-project-active [data-testid="toolbar-rectangle"]').count(), 0);
+  const zoomStatus = page.locator('.lm-project-active output[aria-label="Current zoom"]');
+  await zoomStatus.waitFor(wait);
+  const beforeZoom = await zoomStatus.textContent();
+  await button('Zoom in').click(wait);
+  assert.notEqual(await zoomStatus.textContent(), beforeZoom);
+  await button('Fit').click(wait);
+  await button('Edit').click(wait);
+  assert.equal(await button('Edit').getAttribute('aria-pressed'), 'true');
+  await page.locator('.lm-project-active [data-testid="toolbar-rectangle"]').waitFor(wait);
+  await button('View').click(wait);
+  assert.equal(await button('View').getAttribute('aria-pressed'), 'true');
   await status('Saved');
   const writing = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project/document'
     && response.request().method() === 'POST');
@@ -223,7 +237,7 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   const downloading = page.waitForEvent('download');
   await button('Download a copy').click(wait);
   assert.equal((await downloading).suggestedFilename(), russian + '.excalidraw');
-  assert.equal(await button('Save drawing').count(), 0);
+  assert.equal(await button('Save drawing').isDisabled(), true);
 });
 
 test('ambiguous first save, refresh ordering, and failed drawing installation keep the actual draft', browserOptions, async t => {
@@ -231,8 +245,8 @@ test('ambiguous first save, refresh ordering, and failed drawing installation ke
   const team = join(root, 'team');
   await fs.mkdir(team);
   await fs.mkdir(join(team, 'records'));
-  await fs.mkdir(join(home, '.locusmap'));
-  await fs.writeFile(join(home, '.locusmap', 'projects.toml'), `[[projects]]
+  await fs.mkdir(join(home, '.locus-map'));
+  await fs.writeFile(join(home, '.locus-map', 'projects.toml'), `[[projects]]
 name = "Personal"
 folder = "maps"
 [[projects]]
@@ -335,18 +349,10 @@ taskSources = [{ name = "Team work", path = "records" }]
   assert.equal(await button('Tasks').count(), 0);
 });
 
-test('legacy Tasks links and Map IDs ending in .excalidraw still open their own surfaces', browserOptions, async t => {
-  const { root, home, launch, page, status, button } = await sketchBrowser(t);
+test('topic directories open maps and resolve original HTML materials', browserOptions, async t => {
+  const { root, launch, page } = await sketchBrowser(t);
   const loose = join(root, '.locus-map');
   await fs.mkdir(loose);
-  const entry = join(root, 'legacy.json');
-  await fs.writeFile(entry, JSON.stringify({ version: 1, projects: [{ name: 'Legacy', root: '.' }] }));
-  const legacy = await launch(['--port', '0'], entry);
-  legacy.hash += '&section=tasks';
-  await page.goto(legacy.href);
-  await status('No task source configured. Add taskSources to this project in the local registry.');
-  await button('Maps').click(wait);
-  assert.equal(await button('Tasks').count(), 1);
 
   const input = documentInput();
   input.model.reading = { items: { [input.model.nodes[0].id]: ['source'] },
@@ -354,15 +360,14 @@ test('legacy Tasks links and Map IDs ending in .excalidraw still open their own 
   const html = '<!doctype html><title>Original evidence</title>';
   await fs.writeFile(join(root, 'original.html'), html);
   await fs.writeFile(join(loose, 'legacy.locus-map.json'), await saveChainBundle(input));
-  const catalog = join(loose, 'project.json');
-  await fs.writeFile(catalog, JSON.stringify({
-    version: 1, id: 'legacy', entry: { map: 'legacy.excalidraw', view: 'overview' },
-    documents: [{ id: 'legacy.excalidraw', modelId: input.model.id, path: 'legacy.locus-map.json' }], links: [],
+  const topicManifest = join(loose, 'topic.json');
+  await fs.writeFile(topicManifest, JSON.stringify({
+    version: 1, title: 'Legacy topic', entry: { map: 'legacy.locus-map.json', view: 'overview' },
   }));
-  const explicit = await launch(['--project', catalog, '--source-root', root, '--port', '0']);
+  const explicit = await launch([loose, '--source-root', root, '--port', '0']);
   const read = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project/open');
   await page.goto(explicit.href);
-  await page.locator('.lm-project-active article[data-map-id="legacy.excalidraw"][data-view-id="overview"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="legacy.locus-map.json"][data-view-id="overview"] canvas.interactive').waitFor(wait);
   const packet = await (await read).json();
   const report = await page.context().newPage();
   assert.equal((await report.goto(packet.originalReports.source)).status(), 200);
@@ -411,7 +416,7 @@ test('named libraries keep the top row and anchor the contents toggle across wor
   const { root, home, launch, page, button, canvas, draw, status } = await sketchBrowser(t);
   const primary = join(root, 'forecast'), second = join(root, 'locus-repo'), emptyLocal = join(root, 'empty-local');
   const primaryLib = join(primary, '.locus-map'), secondLib = join(second, '.locus-map');
-  await fs.mkdir(join(home, '.locusmap'), { recursive: true });
+  await fs.mkdir(join(home, '.locus-map'), { recursive: true });
   await fs.mkdir(join(primaryLib, 'Release Candidate 3'), { recursive: true });
   await fs.mkdir(join(primary, '.tasks'), { recursive: true });
   await fs.mkdir(join(secondLib, 'overview'), { recursive: true });
@@ -421,7 +426,7 @@ test('named libraries keep the top row and anchor the contents toggle across wor
   const savedMap = await documentText();
   await fs.writeFile(join(primaryLib, 'Release Candidate 3', 'tree.locus-map.json'), savedMap);
   await fs.writeFile(join(secondLib, 'overview', 'map.locus-map.json'), savedMap);
-  await fs.writeFile(join(home, '.locusmap', 'projects.toml'), `[[projects]]
+  await fs.writeFile(join(home, '.locus-map', 'projects.toml'), `[[projects]]
 name = "Forecast Service"
 folder = ${JSON.stringify(primaryLib)}
 source_root = ${JSON.stringify(primary)}
@@ -519,7 +524,15 @@ folder = "maps"
   }
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto((await launch()).href);
+  const workspaceUrl = await launch();
+  // Navigating directly to the bare root URL opens the workspace tabs in read-only mode (no Open chain file dead-end, no #write=).
+  await page.goto(workspaceUrl.origin + '/');
+  await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
+  await button('Forecast Service').waitFor(wait);
+  // Selecting a tab by directory via /?cwd=... jumps straight to the matching configured library in read-only mode.
+  await page.goto(`${workspaceUrl.origin}/?cwd=${encodeURIComponent(second)}`);
+  await page.locator('.lm-project-active article[data-map-id="overview/map.locus-map.json"] canvas.interactive').waitFor(wait);
+  await page.goto(workspaceUrl.href);
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
   await button('Forecast Service').waitFor(wait);
   const { before: savedBefore } = await assertAnchoredToggle('saved-map@1280');

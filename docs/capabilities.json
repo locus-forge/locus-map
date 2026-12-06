@@ -26,12 +26,13 @@
       "description": "Ordinary packet-free Draw source build. PlantUML is the text input; schema-v1 .map.json is the compatibility input. Both use the same Map compiler.",
       "limits": [
         "Draw bounds actual label placement work. A label-search refusal identifies the exhausted resource, the relationship being processed and diagram-wide label counts; see the source guide linked below.",
-        "The optional --details-files index assigns local Markdown and static HTML to nodes or relations. The document packages reading text, tables and raster figures with the associated view. A {sourcePath} item links a repository original without packaging its content. Optional sourcePaths record the origins of embedded files. With --source-root, the bound local viewer opens an available original in Zed and assigned HTML on an isolated read-only report origin. The optional authored note precedes the first assigned document. Markdown renders pipe tables and LaTeX formulas and hides leading YAML metadata in the reader.",
+        "The optional --details-files index assigns local Markdown, static HTML, and depth-1 canvas files (.locus-map.json, .excalidraw, .puml, .map.json, .mjs; up to 16 distinct canvases) to nodes or relations. The document packages reading text, tables, raster figures, and admitted canvas payloads with the associated view. A {sourcePath} item links a repository original without packaging its content. Optional sourcePaths record the origins of embedded files. With --source-root, the bound local viewer opens an available original in Zed and assigned HTML on an isolated read-only report origin. Build-time .mjs canvas sources execute once from admitted bytes as trusted authoring code. The optional authored note precedes the first assigned document. Markdown renders pipe tables and LaTeX formulas and hides leading YAML metadata in the reader.",
         "Handwritten text and optional hatched card fill are independent of the semantics and relationship strokes.",
         "Draw owns the source language, source profiles and examples. Resolve @locus-forge/locus-draw/skill using the linked PlantUML guide rather than copying its catalog.",
         "Title-first editorial-v4 and c4-modern-v2 cards admit decision nodes, as do editorial-v3 and c4-modern-v1. These profiles and editorial-v2 support per-node catalog icons, shapes and badges. The viewer hydrates installed Draw artwork by full file ID, including the role ink of architecture icons, after v4 admission and exports standalone images.",
         "In editorial-v2 an author can omit the accent and repeat negative, caution or positive tones. Native legend samples follow the corresponding cards.",
         "The opt-in task-card-v1 profile displays header metadata, a complete title, description and optional expected outcome. These are authored source fields, not verified completion claims or inferred dependencies.",
+        "A JSON source can declare a readingTable with ordered rows, filter options and cells. The viewer shares node details between table and canvas.",
         "An optional readingTree declares ordered ownership edges for a foldable View projection. Edit and Save retain the full admitted drawing.",
         "The compiler creates one semantic view. C4 Component notation selects vocabulary and appearance; source areas are reading areas, not canonical contains ownership.",
         "The source subset has flow/data/call/dependency relations, without canonical contains or sequence/order. Do not infer a different family from a profile name.",
@@ -42,7 +43,7 @@
         { "path": "docs/PLANTUML-SOURCE.md" }
       ],
       "implementation": [
-        { "path": "src/authoring/diagramSource.js", "line": 31 },
+        { "path": "src/authoring/diagramSource.js", "line": 51 },
         { "path": "src/authoring/buildDiagram.mjs", "line": 62 }
       ],
       "examples": [
@@ -143,6 +144,23 @@
       "docs": [{ "path": "docs/LOCAL-DOCUMENT.md" }]
     },
     {
+      "text": "The Inspector renders attached depth-1 canvas diagrams (.locus-map.json, .excalidraw, and compiled sources) and linked ↘ detail targets inline via the official view-only Excalidraw preview (fetching cross-document project previews read-only without acquiring a write lock). Full-screen ↗ pop-out editing, internal child view return, and child SceneEditPrompt provenance save through the outer document's single file lock and revision while keeping parent camera and located-card state intact and placing the compact ← return pill in the existing location or breadcrumb row.",
+      "implementation": [
+        { "path": "src/contract/readingMaterials.js" },
+        { "path": "src/authoring/readDetailsFiles.mjs" },
+        { "path": "src/bundle/chain.js" },
+        { "path": "src/bundle/localDocument.mjs" },
+        { "path": "src/viewer/Inspector.jsx" },
+        { "path": "src/viewer/ViewChainViewer.jsx" },
+        { "path": "src/viewer/SceneEditPrompt.jsx" }
+      ],
+      "docs": [
+        { "path": "docs/DIAGRAM-SOURCE.md" },
+        { "path": "docs/BUNDLE-FORMAT.md" },
+        { "path": "docs/VIEWER.md" }
+      ]
+    },
+    {
       "text": "Explicit positions and routes are admitted only for semantic/decision. component/sequence retain family placement; presentation areas do not create contains relations.",
       "implementation": [
         { "path": "src/contract/validation.js", "line": 204 },
@@ -210,7 +228,7 @@
       ],
       "implementation": [
         { "path": "src/contract/validation.js", "line": 23 },
-        { "path": "src/authoring/diagramSource.js", "line": 102 },
+        { "path": "src/authoring/diagramSource.js", "line": 118 },
         { "path": "src/authoring/excalidrawDsl.js", "line": 28 }
       ],
       "evidence": {

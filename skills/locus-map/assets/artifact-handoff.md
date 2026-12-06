@@ -11,6 +11,7 @@ audience:
 outputLanguage:
 Must show:                each item the request names -> where the reader sees it; or omitted, and who decided
 View choice:              type/profile and composition, and why; each rejected real alternative and what it hides
+Component checkpoint:     approved (<specimen>) | skipped — <reason> | n/a (Pi)
 Orientation:              TB | LR; prefer TB for directed graphs with no required orientation; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
                           or none — <reason> when the view has no ordered stages and no single flow
@@ -26,7 +27,7 @@ Unknowns kept visible:
 Claims:                   unverified | accepted research evidence: <link>
 Open/edit/save/reopen:     actual result, or not checked
 Reader understanding:     first answers and separate assessment, or untested
-- Reopen: `locus-map view DIAGRAM_FILE` from the target project. For a development checkout, record the working directory and the exact `node scripts/open-map.mjs --document ABSOLUTE_FILE` invocation.
+- Reopen: `locus-map view DIAGRAM_NAME` (or `npx @locus-forge/locus-map view DIAGRAM_NAME`) from the target project root when delivered under `.locus-map/`; for custom destinations outside `.locus-map/`, record the working directory and delivered file path (`locus-map view DELIVERED_FILE`). For an unpublished Map checkout, record `node <checkout>/scripts/locus-map.mjs view ...` with the same target.
 Next action:
 ```
 

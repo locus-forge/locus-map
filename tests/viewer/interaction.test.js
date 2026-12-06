@@ -6,7 +6,7 @@ import { parseAndValidate, indexModel } from '../../src/contract/index.js';
 import { boundTextBox, semanticElementId, inspectSemanticDrift, resolveSemanticSelection } from '../../src/adapter/index.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
-import { drilldownAnchor, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
+import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
 import { currentScene, sameInstallation } from '../../src/viewer/sceneState.js';
 import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
 import { directedPath } from '../../src/viewer/directedPath.js';
@@ -360,6 +360,22 @@ test('rotated miniature drilldowns try both card corners at every viewport edge'
   assert.equal(placeDrilldownButton([{x:-100,y:-100},{x:-80,y:-80}],size,stage),null,'do not invent a target for an offscreen card');
 });
 
+test('drilldownSizing scales visual badge down at overview zoom while keeping >= 22px hit target', () => {
+  const card = { width: 400, height: 200 };
+  const full = drilldownSizing(card, 1);
+  const medium = drilldownSizing(card, 0.6);
+  const overview = drilldownSizing(card, 0.33);
+  const tiny = drilldownSizing(card, 0.2);
+  const micro = drilldownSizing(card, 0.05);
+  assert.deepEqual(full, { hit: 28, visual: 24 });
+  assert.ok(medium.visual < full.visual && medium.visual > overview.visual);
+  assert.ok(overview.visual <= 14 && overview.hit >= 22, JSON.stringify(overview));
+  assert.deepEqual(tiny, { hit: 22, visual: 12 });
+  assert.deepEqual(micro, { hit: 22, visual: 12 });
+  const fallback = drilldownSizing(undefined, 0.33);
+  assert.ok(fallback.visual <= 14 && fallback.hit >= 22, JSON.stringify(fallback));
+});
+
 test('minimalist Inspector chrome, free resize, muted structural groups, and Edit-only area warnings', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
   const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
@@ -376,6 +392,12 @@ test('minimalist Inspector chrome, free resize, muted structural groups, and Edi
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top button\s*\{[^}]*border: 0; background: transparent/s);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);
   assert.match(rail, /data-non-navigable=\{nonNavigable \|\| undefined\}/);
+  assert.match(rail, /data-node-anchor=\{nodeAnchor \|\| undefined\}/);
+  assert.match(rail, /aria-current=\{selected \? \(nodeAnchor \? 'location' : 'page'\) : undefined\}/);
+  assert.match(rail, /'Card on this page'/);
   assert.match(chainCss, /\.lm-tree-destination\[aria-disabled="true"\]\s*\{[^}]*color: var\(--lm-muted\); opacity: \.68; cursor: default/s);
+  assert.match(chainCss, /\.lm-tree-destination:disabled\s*\{[^}]*color: var\(--lm-muted\); opacity: \.68; cursor: default/s);
   assert.match(chainCss, /\.lm-tree-destination\[data-group-entry\]\s*\{[^}]*color: var\(--lm-muted\); opacity: \.72/s);
+  assert.match(chainCss, /\.lm-tree-row\[data-node-anchor\]\s*\{[^}]*color: var\(--lm-muted\)/s);
+  assert.match(chainCss, /\.lm-tree-row\[data-node-anchor\] strong\s*\{[^}]*font-size: 11\.5px; font-weight: 400; line-height: 16px/s);
 });

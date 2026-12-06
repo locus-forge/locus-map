@@ -131,7 +131,7 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
       if (!artifactPath(document, artifact) || path.dirname(path.resolve(bundlePath)) !== path.resolve(outputDir)) throw new Error('Unexpected candidate for the build input record.');
       const artifactVersion = await localFileVersion(library.path, artifact);
       if (!artifactVersion) throw new Error('The verified build output is missing.');
-      const lock = await acquireDocumentLock(record, { checkParents: guard });
+      const lock = await acquireDocumentLock(record, { checkParents: guard, role: 'build' });
       try {
         const data = { format: 'locus-map.build-inputs', version: 1, document, artifact, artifactVersion, workingRoot, recipe, inputs: source.inputs, versions: before };
         const text = JSON.stringify(data) + '\n';

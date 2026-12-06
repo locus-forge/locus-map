@@ -24,13 +24,24 @@ test('camera zoom clamps to official bounds without accumulated floating point s
   assert.equal(zoomAtCenter({ ...state, zoom: { value: MIN_ZOOM } }, MIN_ZOOM).scrollX, 0);
 });
 
-test('Readable uses primary live node names to maintain its 14 CSS-pixel floor', () => {
-  const name = (fontSize, role = 'name', kind = 'node') => ({ type: 'text', fontSize, customData: { locusMap: { kind, role } } });
-  assert.equal(readableZoomFloor([name(24), name(15, 'type'), name(10, 'label', 'edge')]), 0.6);
-  assert.equal(readableZoomFloor([name(10, 'label'), name(20)]), 1.4);
-  assert.equal(readableZoomFloor([name(10), { ...name(1), isDeleted: true }]), 1.4);
+test('Readable keeps primary live node names at 14px and card body text at 12.5px', () => {
+  const text = (fontSize, role = 'name', kind = 'node') => ({ type: 'text', fontSize, customData: { locusMap: { kind, role } } });
+  assert.equal(readableZoomFloor([text(24), text(15, 'type'), text(10, 'label', 'edge')]), 0.6);
+  assert.equal(readableZoomFloor([text(10, 'label'), text(20)]), 1.4);
+  assert.equal(readableZoomFloor([text(10), { ...text(1), isDeleted: true }]), 1.4);
   assert.equal(readableZoomFloor([]), 0.6);
-  assert.equal(readableZoomFloor([name(1)]), 14);
+  assert.equal(readableZoomFloor(null), 0.6);
+  assert.equal(readableZoomFloor([text(1)]), 14);
+  assert.equal(readableZoomFloor([text(0.1)]), MAX_ZOOM);
+  // Editorial (20/14) and C4 (24/16, 20/15, 28/24) profiles.
+  assert.equal(readableZoomFloor([text(20, 'name'), text(14, 'responsibility')]), 12.5 / 14);
+  assert.equal(readableZoomFloor([text(20, 'name'), text(14, 'outcome')]), 12.5 / 14);
+  assert.equal(readableZoomFloor([text(24, 'name'), text(16, 'body')]), 12.5 / 16);
+  assert.equal(readableZoomFloor([text(20, 'name'), text(15, 'responsibility')]), 12.5 / 15);
+  assert.equal(readableZoomFloor([text(28, 'name'), text(24, 'responsibility')]), 0.6);
+  assert.equal(readableZoomFloor([text(20, 'name'), { ...text(10, 'description'), isDeleted: true }]), 0.7);
+  // Non-finite, non-positive, or malformed elements are ignored safely.
+  assert.equal(readableZoomFloor([null, text(NaN, 'name'), text(0, 'responsibility'), text(-12, 'body'), text(Infinity, 'name'), text(20, 'name')]), 0.7);
 });
 
 test('first framing fits a readable whole view and otherwise anchors its top-left start', () => {
@@ -103,4 +114,23 @@ test('readable task framing leaves the first title at the leading edge despite d
     assert(left >= 0 && left <= 72);
     if (card.width * camera.zoom.value <= width - 24) assert(left + card.width * camera.zoom.value <= width - 12);
   }
+});
+
+test('sceneBounds and fitCamera handle 160,000 points across admitted lines without stack overflow', () => {
+  const points = Array.from({ length: 10_000 }, (_, idx) => [idx * 0.25, (idx % 20) * 2]);
+  const elements = Array.from({ length: 16 }, (_, lineIdx) => ({
+    id: `line-${lineIdx}`,
+    type: 'line',
+    x: 10,
+    y: lineIdx * 50,
+    width: 2499.75,
+    height: 38,
+    angle: 0,
+    points,
+  }));
+  const bounds = sceneBounds(elements);
+  assert.deepEqual(bounds, { minX: 10, minY: 0, maxX: 2509.75, maxY: 788 });
+  const camera = fitCamera(elements, { width: 800, height: 600, scrollX: 0, scrollY: 0, zoom: { value: 1 } });
+  assert.ok(Number.isFinite(camera.zoom.value) && camera.zoom.value > 0);
+  assert.ok(Number.isFinite(camera.scrollX) && Number.isFinite(camera.scrollY));
 });

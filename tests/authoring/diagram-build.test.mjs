@@ -5,8 +5,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
-import { DIAGRAM_READABILITY, evaluateDiagramChecks } from '../../src/authoring/diagramChecks.js';
+import { buildDiagram, routeDetours } from '../../src/authoring/buildDiagram.mjs';
+import { DIAGRAM_READABILITY, evaluateDiagramChecks, inspectTitleWraps } from '../../src/authoring/diagramChecks.js';
+import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
 import { textExceedsSlot } from '../../src/authoring/diagramText.js';
 
 const sourcePath = new URL('../fixtures/authoring/diagram-source-a.map.json', import.meta.url).pathname;
@@ -412,3 +414,380 @@ for (const shared of [false, true]) {
   assert.deepEqual(scene, before);
  });
 }
+
+test('buildDiagram surfaces EDGE_ROUTE_DETOUR warnings when a relation detours >4x direct distance and stays silent on a clean direct route', async t => {
+  const c4Source = {
+    schemaVersion: 1,
+    id: 'detour-check',
+    title: 'Detour surfacing check',
+    question: 'Does a large route detour surface in diagnostics?',
+    profile: 'c4-reference-v1',
+    mainPath: ['a', 'b'],
+    nodes: [
+      { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
+      { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
+    ],
+    relations: [
+      { id: 'r-ab', from: 'a', to: 'b', label: 'calls' },
+    ],
+    layout: { mode: 'explicit', positions: { a: { x: 80, y: 80 }, b: { x: 520, y: 80 } } },
+    page: { legend: false },
+  };
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-build-detour-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const inputPath = join(directory, 'detour.map.json');
+  await writeFile(inputPath, JSON.stringify(c4Source));
+
+  for (const [name, points, expectWarning, fitZoom] of [
+    ['detoured-restore-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.8],
+    ['detoured-reader-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.3],
+    ['direct', [[0, 0], [176, 0]], false, 0.8],
+  ]) {
+    const outDir = join(directory, name);
+    let capturedViewId;
+    const browserBuilder = async ({ chain }) => {
+      const viewId = chain.rootViewId;
+      capturedViewId = viewId;
+      return {
+        ok: true, mode: 'build', viewport: DIAGRAM_READABILITY.viewport, staticDelivery: false,
+        scenes: {
+          [viewId]: {
+            elements: [
+              { ...shape('lm:node:a:shape', 'a', 80, 80), width: 264, height: 112, customData: { locusMap: { kind: 'node', role: 'shape', semanticId: 'a' }, locusMapPresentation: 'c4-reference-v1' } },
+              { ...shape('lm:node:b:shape', 'b', 520, 80), width: 264, height: 112, customData: { locusMap: { kind: 'node', role: 'shape', semanticId: 'b' }, locusMapPresentation: 'c4-reference-v1' } },
+              arrow('lm:edge:r-ab:arrow', 'r-ab', 344, 136, points),
+            ],
+            appState: {}, files: {},
+          },
+        },
+        images: { [viewId]: Buffer.from('diagnostic-png').toString('base64') },
+        checks: [{ viewId, testDouble: true }],
+        layoutDiagnostics: [{ viewId, diagnostics: [] }],
+        diagramMeasurements: { [viewId]: passingMeasurement({ fitZoom }) },
+      };
+    };
+    const emitted = [];
+    let caught;
+    await assert.rejects(
+      buildDiagram({ sourcePath: inputPath, outputDir: outDir, chromiumPath: '/unused' }, {
+        browserBuilder,
+        browserRestorer: async () => ({
+          ok: false, mode: 'restore', viewport: { width: 1600, height: 1000 },
+          scenes: { [capturedViewId]: { elements: [], appState: {}, files: {} } }, checks: [],
+        }),
+        onDiagnostic: item => emitted.push(item),
+      }),
+      error => { caught = error; return true; },
+    );
+    const report = JSON.parse(await readFile(join(outDir, 'check.json'), 'utf8'));
+    const checkRow = report.checks.find(row => row.code === 'EDGE_ROUTE_DETOUR');
+    const adjacentRow = report.checks.find(row => row.code === 'ADJACENT_EDGE_DETOUR');
+    assert.equal(checkRow.passed, !expectWarning);
+    assert.deepEqual(adjacentRow.limit, { maxRatio: 2.5 });
+    const expectedCount = expectWarning ? 1 : 0;
+    assert.equal(caught.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR' && row.severity === 'warning').length, expectedCount);
+    assert.equal(report.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR' && row.severity === 'warning').length, expectedCount);
+    assert.equal(emitted.filter(row => row.code === 'EDGE_ROUTE_DETOUR').length, 0);
+    if (fitZoom < 0.55) {
+      assert.ok(caught.diagnostics.some(row => row.code === 'DIAGRAM_CHECK_FAILED'));
+      assert.ok(caught.diagnostics.some(row => row.code === 'FIT_ZOOM_MIN'));
+    } else {
+      assert.ok(caught.diagnostics.some(row => row.code === 'OFFICIAL_RENDER'));
+    }
+    if (expectWarning) {
+      const diag = report.diagnostics.find(row => row.code === 'EDGE_ROUTE_DETOUR');
+      assert.equal(diag.path, '/relations/r-ab');
+      assert.deepEqual(diag.ids, ['r-ab']);
+    }
+  }
+});
+
+test('routeDetours formats ADJACENT_EDGE_DETOUR warnings alongside EDGE_ROUTE_DETOUR', () => {
+  const diagnostics = routeDetours([
+    { code: 'EDGE_ROUTE_DETOUR', severity: 'warning', passed: true, ids: [], value: { count: 0, maxRatio: 0 }, limit: { maxRatio: 4 } },
+    { code: 'ADJACENT_EDGE_DETOUR', severity: 'warning', passed: false, ids: ['r-engine-server'], value: { count: 1, maxRatio: 3.12 }, limit: { maxRatio: 2.5 } },
+  ]);
+  assert.deepEqual(diagnostics.map(d => ({ code: d.code, severity: d.severity, path: d.path, ids: d.ids })), [
+    { code: 'ADJACENT_EDGE_DETOUR', severity: 'warning', path: '/relations/r-engine-server', ids: ['r-engine-server'] },
+  ]);
+  assert.match(diagnostics[0].message, /2\.5× card gap.*3\.12×.*r-engine-server/);
+});
+
+test('passing source CLI build calls onDiagnostic for EDGE_ROUTE_DETOUR and omits it for direct routes', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-cli-detour-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const exec = promisify(execFile);
+  const base = {
+    schemaVersion: 1,
+    id: 'detour-cli',
+    title: 'Detour CLI surfacing',
+    question: 'Does a passing build report EDGE_ROUTE_DETOUR?',
+    profile: 'c4-reference-v1',
+    mainPath: ['a', 'b'],
+    nodes: [
+      { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
+      { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
+    ],
+    layout: { mode: 'explicit', routing: 'orthogonal', positions: { a: { x: 80, y: 80 }, b: { x: 520, y: 80 } } },
+    page: { legend: false },
+  };
+  for (const [name, relations, expectWarning] of [
+    ['detoured', [{ id: 'r-ab', from: 'a', to: 'b', label: 'calls', ports: { from: { side: 'bottom', at: 0.5 }, to: { side: 'bottom', at: 0.5 } }, route: { waypoints: [{ x: 212, y: 1200 }, { x: 652, y: 1200 }] } }], true],
+    ['direct', [{ id: 'r-ab', from: 'a', to: 'b', label: 'calls', ports: { from: { side: 'right', at: 0.5 }, to: { side: 'left', at: 0.5 } } }], false],
+  ]) {
+    const input = join(directory, `${name}.map.json`), output = join(directory, `${name}-out`);
+    await writeFile(input, JSON.stringify({ ...base, relations }));
+    const { stderr } = await exec(process.execPath, [
+      '--loader', new URL('../helpers/default-routing-loader.mjs', import.meta.url).pathname,
+      'scripts/build-map.mjs', '--source', input, '--out-dir', output,
+    ], { cwd: new URL('../../', import.meta.url).pathname, timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+    const report = JSON.parse(await readFile(join(output, 'check.json'), 'utf8'));
+    assert.equal(report.render, 'passed');
+    const expectedCount = expectWarning ? 1 : 0;
+    assert.equal(report.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR' && row.severity === 'warning').length, expectedCount);
+    assert.equal(stderr.match(/EDGE_ROUTE_DETOUR/g)?.length ?? 0, expectedCount);
+  }
+});
+
+test('late restore failure after passing reader checks emits EDGE_ROUTE_DETOUR and MAIN_PATH_MISSING once without duplicates', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-cli-late-fail-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const exec = promisify(execFile);
+  const { pathToFileURL } = await import('node:url');
+  const helperBrowserUrl = new URL('../helpers/default-routing-browser.mjs', import.meta.url).href;
+  const browserDoublePath = join(directory, 'restore-fail-browser.mjs');
+  const loaderPath = join(directory, 'restore-fail-loader.mjs');
+  await writeFile(browserDoublePath, [
+    `export { runBrowserBuild } from ${JSON.stringify(helperBrowserUrl)};`,
+    'export async function runBrowserRestore({ viewport }) {',
+    '  return { ok: false, mode: "restore", viewport, scenes: {}, checks: [] };',
+    '}',
+  ].join('\n'));
+  await writeFile(loaderPath, [
+    'export async function resolve(specifier, context, nextResolve) {',
+    '  if (specifier === "./browserBuild.mjs" && /\\/buildDiagram\\.mjs$/.test(context.parentURL ?? ""))',
+    `    return { url: ${JSON.stringify(pathToFileURL(browserDoublePath).href)}, shortCircuit: true };`,
+    '  return nextResolve(specifier, context);',
+    '}',
+  ].join('\n'));
+  const input = join(directory, 'late-fail.map.json'), output = join(directory, 'out');
+  await writeFile(input, JSON.stringify({
+    schemaVersion: 1,
+    id: 'detour-late-fail',
+    title: 'Late restore failure check',
+    question: 'Does a late restore error duplicate warnings?',
+    profile: 'c4-reference-v1',
+    nodes: [
+      { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
+      { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
+    ],
+    relations: [
+      { id: 'r-ab', from: 'a', to: 'b', label: 'calls', ports: { from: { side: 'bottom', at: 0.5 }, to: { side: 'bottom', at: 0.5 } }, route: { waypoints: [{ x: 212, y: 1200 }, { x: 652, y: 1200 }] } },
+    ],
+    layout: { mode: 'explicit', routing: 'orthogonal', positions: { a: { x: 80, y: 80 }, b: { x: 520, y: 80 } } },
+    page: { legend: false },
+  }));
+  let failed;
+  try {
+    await exec(process.execPath, [
+      '--loader', loaderPath, 'scripts/build-map.mjs', '--source', input, '--out-dir', output,
+    ], { cwd: new URL('../../', import.meta.url).pathname, timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+  } catch (error) { failed = error; }
+  assert.ok(failed && failed.code !== 0);
+  const report = JSON.parse(await readFile(join(output, 'check.json'), 'utf8'));
+  assert.equal(report.status, 'failed');
+  assert.equal(report.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR').length, 1);
+  assert.equal(report.diagnostics.filter(row => row.code === 'MAIN_PATH_MISSING').length, 1);
+  assert.equal((failed.stderr.match(/EDGE_ROUTE_DETOUR/g) ?? []).length, 1);
+  assert.equal((failed.stderr.match(/MAIN_PATH_MISSING/g) ?? []).length, 1);
+  assert.ok(failed.stderr.includes('BUILD_FAILURE') || failed.stderr.includes('VIEW') || failed.stderr.includes('BROWSER_RESTORE'));
+});
+
+test('TITLE_WRAP_WARNING flags awkward wraps without failing builds or nagging over balanced/explicit breaks', () => {
+  const cardShape = (semanticId, width, x = 0, type = 'rectangle') => ({
+    id: `shape_${semanticId}`, type, x, y: 0, width, height: 160, angle: 0, isDeleted: false,
+    customData: { locusMap: { kind: 'node', role: 'shape', semanticId } },
+  });
+  const titleText = (semanticId, text, width, { fontSize = 20, originalText = text.replace(/\n/gu, ' '), x = 0 } = {}) => ({
+    id: `name_${semanticId}`, type: 'text', x: x + 18, y: 18, width, height: text.split('\n').length * fontSize * 1.25,
+    angle: 0, text, originalText, fontSize, isDeleted: false,
+    customData: { locusMap: { kind: 'node', role: 'name', semanticId } },
+  });
+
+  const editorialModel = {
+    presentationProfile: 'editorial-v4',
+    nodes: [
+      { id: 'single', label: 'Задача Prediction: 208 опытов' },
+      { id: 'balanced', label: 'Итог 208 опытов: RMSE ≠ деньги' },
+      { id: 'balanced_wide_rect', label: 'Глава 3: Сравнение моделей по метрикам качества' },
+      { id: 'explicit', label: 'Первая строка\nВторая' },
+      { id: 'narrow_fits_wide', label: 'Глава 1: Ранний рынок M5' },
+      { id: 'orphan_wide', label: 'Глава 7: Дневной прогноз h1 (серия T-376)' },
+      { id: 'three_lines', label: 'Очень длинный заголовок карточки который не поместился даже в две строки' },
+    ],
+    edges: [],
+  };
+  const scene = {
+    elements: [
+      cardShape('single', 420, 0),
+      titleText('single', 'Задача Prediction: 208 опытов', 356, { x: 0 }),
+
+      cardShape('balanced', 320, 500, 'line'),
+      titleText('balanced', 'Итог 208 опытов:\nRMSE ≠ деньги', 236, { x: 500 }),
+
+      cardShape('balanced_wide_rect', 420, 900),
+      titleText('balanced_wide_rect', 'Глава 3: Сравнение моделей\nпо метрикам качества', 356, { x: 900 }),
+
+      cardShape('explicit', 320, 1400),
+      titleText('explicit', 'Первая строка\nВторая', 256, { originalText: 'Первая строка\nВторая', x: 1400 }),
+
+      cardShape('narrow_fits_wide', 320, 1800),
+      titleText('narrow_fits_wide', 'Глава 1: Ранний\nрынок M5', 256, { x: 1800 }),
+
+      cardShape('orphan_wide', 420, 2200),
+      titleText('orphan_wide', 'Глава 7: Дневной прогноз h1 (серия\nT-376)', 356, { x: 2200 }),
+
+      cardShape('three_lines', 320, 2700),
+      titleText('three_lines', 'Очень длинный заголовок\nкарточки который не\nпоместился даже в две строки', 256, { x: 2700 }),
+    ],
+  };
+
+  const result = evaluateDiagramChecks({
+    model: editorialModel,
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(result.passed, true, 'TITLE_WRAP_WARNING must remain a warning and never fail the build');
+  const warning = result.checks.find(row => row.code === 'TITLE_WRAP_WARNING');
+  assert.equal(warning.severity, 'warning');
+  assert.equal(warning.passed, false);
+  assert.deepEqual(warning.ids, ['narrow_fits_wide', 'orphan_wide', 'three_lines']);
+  assert.equal(warning.value.count, 3);
+  assert.equal(warning.value.maxLines, 3);
+  assert.ok(warning.value.maxExtraWidthPx > 0);
+
+  const byId = new Map(warning.details.map(item => [item.id, item]));
+  assert.ok(byId.get('narrow_fits_wide').reasons.includes('wider-size-fits'));
+  assert.equal(byId.get('narrow_fits_wide').suggestedSize, 'extra-wide');
+  assert.deepEqual(byId.get('orphan_wide').reasons, ['orphan-wrap']);
+  assert.equal(byId.get('orphan_wide').suggestedSize, undefined);
+  assert.ok(byId.get('orphan_wide').extraWidthPx > 0);
+  assert.deepEqual(byId.get('three_lines').reasons, ['many-lines']);
+  assert.equal(byId.get('three_lines').suggestedSize, 'extra-wide');
+
+  const clean = evaluateDiagramChecks({
+    model: { presentationProfile: 'editorial-v4', nodes: [{ id: 'single', label: 'Короткий тайтл' }], edges: [] },
+    scene: { elements: [cardShape('single', 420, 0), titleText('single', 'Короткий тайтл', 356, { x: 0 })] },
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  const cleanWarning = clean.checks.find(row => row.code === 'TITLE_WRAP_WARNING');
+  assert.deepEqual(cleanWarning, {
+    code: 'TITLE_WRAP_WARNING',
+    severity: 'warning',
+    passed: true,
+    ids: [],
+    value: { count: 0, maxLines: 1, maxExtraWidthPx: 0 },
+    limit: { maxCount: 0 },
+  });
+});
+
+test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced wraps, hyphens, C4 wide, and handwritten metrics', () => {
+  const renderScene = (profile, nodes, style) => {
+    const compiled = compileDiagramSource({
+      schemaVersion: 1,
+      id: 'wrap-draw-check',
+      title: 'Title wrap real Draw check',
+      question: 'Do title wrap diagnostics match real Draw 0.4.0 output?',
+      profile,
+      nodes,
+      relations: [],
+      layout: {
+        mode: 'explicit',
+        positions: Object.fromEntries(nodes.map((node, index) => [node.id, { x: index * 480, y: 0 }])),
+      },
+      page: { legend: false },
+    });
+    const elements = createSceneSkeleton(compiled.model, {}, style ? { style } : undefined);
+    return { model: compiled.model, scene: { elements } };
+  };
+
+  // 1. Canonical C4 data store (cylinder composite card): never classified as standard rectangle -> no wider-size-fits or suggestedSize.
+  const c4Store = renderScene('c4-reference-v1', [
+    { id: 'store', kind: 'store', label: 'Customer payment routing log', body: 'Stores routing log.' },
+  ]);
+  assert.deepEqual(inspectTitleWraps(c4Store.model, c4Store.scene), []);
+
+  // 2. Editorial composite cards (decision hexagon, artifact document) + hyphen wrap + balanced single-word wraps + short orphan.
+  const editorial = renderScene('editorial-v4', [
+    { id: 'dec', kind: 'decision', label: 'Решение: остановить торги', body: 'Gate.' },
+    { id: 'doc', kind: 'artifact', label: 'Customer payment routing log', body: 'Spec.' },
+    { id: 'hyph', kind: 'component', label: 'Management-Authorization-Reconciliation', body: 'Sync.' },
+    { id: 'bal_en', kind: 'component', size: 'extra-wide', label: 'CustomerTransaction AuthorizationService', body: 'Auth.' },
+    { id: 'bal_ru_1', kind: 'component', size: 'extra-wide', label: 'Проверка устойчивости кросс-валидации', body: 'Check.' },
+    { id: 'bal_ru_2', kind: 'component', size: 'extra-wide', label: 'Высокопроизводительная маршрутизация', body: 'Route.' },
+    { id: 'orphan', kind: 'component', size: 'extra-wide', label: 'Глава 7: Дневной прогноз h1 (серия T-376)', body: 'Tail.' },
+  ]);
+  const editorialFindings = inspectTitleWraps(editorial.model, editorial.scene);
+  assert.deepEqual(editorialFindings.map(item => item.id).sort(), ['hyph', 'orphan']);
+  const hyphFinding = editorialFindings.find(item => item.id === 'hyph');
+  assert.ok(hyphFinding.reasons.includes('wider-size-fits'));
+  assert.equal(hyphFinding.suggestedSize, 'extra-wide');
+  assert.ok(hyphFinding.extraWidthPx <= 100, `hyphen title deficit (${hyphFinding.extraWidthPx}) must reflect originalText without a synthetic space`);
+  const orphanFinding = editorialFindings.find(item => item.id === 'orphan');
+  assert.deepEqual(orphanFinding.reasons, ['orphan-wrap']);
+  assert.equal(orphanFinding.suggestedSize, undefined);
+
+  // Confirm Draw actually fits the hyphen title on 1 line at extra-wide.
+  const editorialWideHyph = renderScene('editorial-v4', [
+    { id: 'hyph', kind: 'component', size: 'extra-wide', label: 'Management-Authorization-Reconciliation', body: 'Sync.' },
+  ]);
+  assert.deepEqual(inspectTitleWraps(editorialWideHyph.model, editorialWideHyph.scene), []);
+
+  // Verify recovered slot width on centered decision hexagon avoids inflated extraWidthPx when a hexagon title has 3+ lines.
+  const hexThreeLines = renderScene('editorial-v4', [
+    { id: 'hex_long', kind: 'decision', label: 'Решение: остановить все активные торговые стратегии', body: 'Gate.' },
+  ]);
+  const hexFinding = inspectTitleWraps(hexThreeLines.model, hexThreeLines.scene);
+  assert.equal(hexFinding.length, 1);
+  assert.deepEqual(hexFinding[0].reasons, ['many-lines']);
+  assert.equal(hexFinding[0].suggestedSize, undefined);
+
+  // 3. C4 modern-v2 positive and negative cases verified against actual Draw rendering at normal (280) and wide (360).
+  const c4Normal = renderScene('c4-modern-v2', [
+    { id: 'fits_wide', kind: 'component', label: 'Payment Settlement Hub', body: 'Routes payments.' },
+    { id: 'still_wraps', kind: 'component', label: 'Payment Settlement Gateway', body: 'Routes payments.' },
+  ]);
+  const c4NormalFindings = new Map(inspectTitleWraps(c4Normal.model, c4Normal.scene).map(item => [item.id, item]));
+  assert.deepEqual(c4NormalFindings.get('fits_wide').reasons, ['wider-size-fits']);
+  assert.equal(c4NormalFindings.get('fits_wide').suggestedSize, 'wide');
+  assert.deepEqual(c4NormalFindings.get('still_wraps').reasons, ['many-lines']);
+  assert.equal(c4NormalFindings.get('still_wraps').suggestedSize, 'wide');
+
+  const c4Wide = renderScene('c4-modern-v2', [
+    { id: 'fits_wide', kind: 'component', size: 'wide', label: 'Payment Settlement Hub', body: 'Routes payments.' },
+    { id: 'still_wraps', kind: 'component', size: 'wide', label: 'Payment Settlement Gateway', body: 'Routes payments.' },
+    { id: 'bal_c4', kind: 'component', size: 'wide', label: 'Authentication Microservice', body: 'Handles auth.' },
+  ]);
+  const c4WideFindings = inspectTitleWraps(c4Wide.model, c4Wide.scene);
+  assert.deepEqual(c4WideFindings.map(item => item.id), ['still_wraps']);
+  assert.deepEqual(c4WideFindings[0].reasons, ['orphan-wrap']);
+  assert.equal(c4WideFindings[0].suggestedSize, undefined);
+
+  // 4. Handwritten style (Excalifont fontFamily: 5) uses handwritten metrics consistently.
+  const handwritten = renderScene('editorial-v4', [
+    { id: 'hw_fits_wide', kind: 'component', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
+  ], 'handwritten');
+  const hwName = handwritten.scene.elements.find(el => el.customData?.locusMap?.role === 'name');
+  assert.equal(hwName.fontFamily, 5);
+  assert.ok(hwName.text.includes('\n'), 'handwritten title should wrap at 320px');
+  const hwFindings = inspectTitleWraps(handwritten.model, handwritten.scene);
+  assert.equal(hwFindings.length, 1);
+  assert.ok(hwFindings[0].reasons.includes('wider-size-fits'));
+  assert.equal(hwFindings[0].suggestedSize, 'extra-wide');
+  const handwrittenWide = renderScene('editorial-v4', [
+    { id: 'hw_fits_wide', kind: 'component', size: 'extra-wide', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
+  ], 'handwritten');
+  assert.deepEqual(inspectTitleWraps(handwrittenWide.model, handwrittenWide.scene), []);
+});
