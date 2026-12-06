@@ -16,6 +16,17 @@ import './viewChain.css';
 
 const EMPTY_ASSETS = Object.freeze({});
 
+function writeLockMessage({ readOnlyReason, readOnlyLock }) {
+  const { pid, role, createdAt, stale } = readOnlyLock ?? {};
+  const date = new Date(createdAt);
+  const since = Number.isFinite(date.getTime()) ? `since ${date.toLocaleString()}` : null;
+  const details = [pid && `PID ${pid}`, role, since].filter(Boolean).join(' · ');
+  const owner = details ? ` (${details})` : '';
+  return stale
+    ? `The recorded process${owner} is no longer running. Remove the stale lock file, then retry.`
+    : `${readOnlyReason}${details ? ` Owner${owner}.` : ''}`;
+}
+
 export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismiss }) {
   if (!error) return null;
   const message = error.diagnostics?.[0]?.message || error.message;
@@ -237,6 +248,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
 
   const workspace = project?.route && project.catalog.workspace;
   const binding = installation.binding;
+  const locked = binding && !binding.writable && binding.readOnlyCode === 'DOCUMENT_LOCKED';
+  const retryWrite = locked && project?.route && project.canWrite;
   const compactHeader = project?.compactHeader;
   const showLocation = Boolean(binding || project?.libraryActions || compactHeader);
   const fileStatus = saveStatus || (binding?.writable ? 'Файл результата' : 'Только чтение');
@@ -262,8 +275,10 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   </>;
 
   const documentNotices = <>
-  {(saveStatus || binding?.readOnlyReason || writeBlocked) && binding && <div className="lm-save-status" role="status">{saveStatus || binding.readOnlyReason}
+  {(saveStatus || binding?.readOnlyReason || writeBlocked || locked) && binding && <div className="lm-save-status" role="status">
+    {locked ? <span>{writeLockMessage(binding)}{saveStatus && ` ${saveStatus}`}</span> : saveStatus || binding.readOnlyReason}
     {project?.route && writeBlocked && <button type="button" onClick={() => project.navigate(project.route)}>Reopen file</button>}
+    {retryWrite && <button type="button" disabled={project.opening} onClick={project.retryWrite}>Retry write access</button>}
   </div>}
   <div className="lm-scene-warning-target" ref={setStatusTarget} />
   <RegenerationComparison comparison={comparison} dirty={dirty} candidatePath={installation.binding?.path} />

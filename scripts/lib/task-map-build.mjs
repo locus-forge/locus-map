@@ -59,7 +59,7 @@ export async function buildTaskDocument({ root = '.', tasksDir, map, includeArch
       throw new Error('Task facts or the project author module changed during the build. Rebuild the map.');
     }
   }
-  const lock = await acquireDocumentLock(dest, { checkParents: checkParent });
+  const lock = await acquireDocumentLock(dest, { checkParents: checkParent, role: 'task-build' });
   async function publishTaskDocument(stage, out, { last, bundleName }) {
     await lock.check();
     const temp = join(parent, '.locus-map-' + randomUUID() + '.tmp');

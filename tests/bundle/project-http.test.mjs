@@ -132,8 +132,12 @@ test('lazy writer coordinates concurrent opens, confirms only its file, and reco
   const competitor = await fixture.start();
   const competingRead = await competitor.client.document('detail').read();
   assert.equal(competingRead.readOnly, true);
-  assert.equal(competingRead.readOnlyReason.code, 'DOCUMENT_LOCKED');
-  assert.equal(competingRead.readOnlyReason.message.includes(fixture.root), false);
+  const { createdAt } = JSON.parse(await fs.readFile(lock(fixture.detail), 'utf8'));
+  assert.deepEqual(competingRead.readOnlyReason, {
+    code: 'DOCUMENT_LOCKED', message: 'The document is open for writing in another viewer.',
+    lock: { pid: process.pid, role: 'viewer', createdAt, stale: false },
+  });
+  assert.equal(JSON.stringify(competingRead).includes(fixture.root), false);
   const calls = [];
   const reconnectingClient = createProjectClient({ url: viewer.url, fetcher: async (url, options) => {
     const result = await viewer.fetcher(url, options);
@@ -188,6 +192,34 @@ test('read-only file falls back without a lock, and a lost lock invalidates auth
   const fallback = await document.read();
   assert.equal(fallback.readOnly, true);
   assert.equal(fallback.readOnlyReason.code, 'DOCUMENT_LOCKED');
+  assert.equal((await document.read()).readOnly, false);
+});
+
+test('the writable project client can retry contention without restarting the viewer', async t => {
+  const fixture = await setup(t);
+  const owner = await fixture.start();
+  await owner.client.document('detail').read();
+  const competitor = await fixture.start();
+  const requests = [];
+  const client = createProjectClient({ url: competitor.url, fetcher: (url, options) => {
+    requests.push([options.method, new URL(url).pathname]);
+    return competitor.fetcher(url, options);
+  } });
+  const document = client.document('detail');
+  const locked = await document.read();
+  assert.equal(locked.readOnly, true);
+  assert.equal(locked.readOnlyReason.lock.role, 'viewer');
+  const edited = await styledDocument();
+  await fs.writeFile(fixture.detail, edited);
+  await owner.close();
+  const opened = await document.read();
+  assert.equal(opened.readOnly, false);
+  assert.equal(opened.readOnlyReason, undefined);
+  assert.notEqual(opened.revision, locked.revision);
+  assert.deepEqual(opened.bundle, JSON.parse(edited));
+  assert.deepEqual(requests, [['POST', '/api/project/open'], ['POST', '/api/project/open']]);
+  const saved = await document.save({ revision: opened.revision, text: await styledDocument(undefined, '#00ff00') });
+  assert.equal(saved.outcome, 'confirmed');
 });
 
 test('the scoped file can read back its new identity after rename succeeds without acknowledgement', async t => {

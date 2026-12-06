@@ -72,7 +72,14 @@ function parseCatalog(text) {
 
 const diagnostic = (code, message) => ({ code, message });
 const writeLimit = error => {
-  if (error.code === 'DOCUMENT_LOCKED') return diagnostic('DOCUMENT_LOCKED', 'The document is open for writing in another viewer.');
+  if (error.code === 'DOCUMENT_LOCKED') {
+    const reason = diagnostic('DOCUMENT_LOCKED', 'The document is open for writing in another viewer.');
+    if (error.lock) {
+      const { pid, role, createdAt, stale } = error.lock;
+      reason.lock = { pid, role, createdAt, stale };
+    }
+    return reason;
+  }
   if (['READ_ONLY', 'EACCES', 'EPERM', 'EROFS'].includes(error.code)) {
     return diagnostic('READ_ONLY', 'The document or its directory is read-only.');
   }
@@ -460,11 +467,16 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       if (!sketch && !member.document.modelId) await read(map);
       if (closing) throw new DocumentError('OWNER_CLOSED', 'The project viewer is closing.');
       try {
-        member.writer ??= await (sketch ? openSketchWriter(member.file) : openLocalDocument({ projectFile: member.file, modelId: member.document.modelId }));
+        member.writer ??= await (sketch ? openSketchWriter(member.file)
+          : openLocalDocument({ projectFile: member.file, modelId: member.document.modelId, role: 'viewer' }));
         return scoped(map, member, await member.writer.read({ requireWrite: true }));
       } catch (error) {
         const readOnlyReason = writeLimit(error);
         if (!readOnlyReason) throw error;
+        if (error.code === 'DOCUMENT_LOCKED' && member.writer) {
+          await closeWriter(member);
+          member.writer = undefined;
+        }
         return { ...await read(map), readOnlyReason };
       }
     }),
