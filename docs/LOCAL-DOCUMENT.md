@@ -35,15 +35,14 @@ path. An empty library still lets you open the project in Zed or choose a file.
 ## Open a saved document
 
 ```sh
-locus-map view /full/path/map.locus-map.json
+# From the project root (topic name or relative/absolute path)
+locus-map view <diagram>
+locus-map view .locus-map/<diagram>/<diagram>.locus-map.json
 ```
 
-`locus-map` is the installed command (`./node_modules/.bin/locus-map` in an npm
-project); `locus-map doctor` reports whether the viewer is ready. In a source
-checkout, run `npm run build` once and then `node scripts/locus-map.mjs` with the
-same arguments. After a build, open the actual `bundlePath` it reports.
+`locus-map` is the installed command (globally via `npm install -g @locus-forge/locus-map` or `./install.sh`, `./node_modules/.bin/locus-map` in an npm project, or `npx @locus-forge/locus-map` without installing); `locus-map doctor` reports whether the viewer is ready. In an unpublished source checkout, run `npm run build` once and then `node scripts/locus-map.mjs` with the same arguments. After a build, open the delivered topic or the actual `bundlePath` it reports.
 
-The command prints an address on `127.0.0.1` with a free port. The address's `document` parameter contains the actual absolute path; spaces and Cyrillic are encoded in the usual URL way. Keep the process running while the map is needed in the browser. `Ctrl+C` releases the write permission. `--port` selects the port explicitly; `--read-only` opens read-only access for a reviewer.
+The command prints an address on `127.0.0.1` with a free port (and also accepts same-origin requests on `localhost` on the same port for local previews). The address's `document` parameter contains the actual absolute path; spaces and Cyrillic are encoded in the usual URL way. Keep the process running while the map is needed in the browser. `Ctrl+C` releases the write permission. `--port` selects the port explicitly; `--read-only` opens read-only access for a reviewer.
 
 The address opens the saved scenes through the same [chain bundle admission](BUNDLE-FORMAT.md) as a manual import. Layout is not recomputed. A wrong path or an unsupported document produces a rejection; there is no fallback subject-matter map. Without a document, the application offers to open a file; old `?example=` addresses no longer select demos.
 
@@ -86,7 +85,11 @@ containing the catalog. Register the delivered copy of each file so that
 older builds in adjacent folders stay outside the project.
 
 ```sh
-# From the project root
+# From the project root: open .locus-map/project.json
+locus-map view --project
+
+# Or open a named topic catalog (.locus-map/<topic>/project.json) or explicit file
+locus-map view <topic>
 locus-map view --project .locus-map/project.json
 ```
 
@@ -167,7 +170,7 @@ never enter the folder. Unique evidence is not left in /tmp; closing the chat do
 Sources are read from the checkout where the work started, other repositories from their main checkout; another
 worktree is used only on the user's request.
 
-Opening uses the command above with an absolute path, including spaces. The presence of the library does not
+Opening uses the command above with a topic name or a relative/absolute path, including spaces. The presence of the library does not
 install the viewer: an available product with dist is needed. An old localhost URL may become stale; a repeated `view`
 issues a new address and loads the ready scene without layout. Project mode lists the members of the supplied catalog.
 A new generation creates a sibling revision without replacing the previous file with user edits.
@@ -194,9 +197,10 @@ A temporary file is created in the same directory and replaces the previous one 
 
 If the response is lost after a possible write, the client only rereads the document. A match with the sent snapshot confirms that snapshot. Different content means a conflict; an unavailable read leaves the outcome unknown. There is no repeated write and no blind rollback. Local edits are available in the window; **Download a copy** lets you save a separate portable file before reopening.
 
-Start the local viewer with an explicit source repository to enable **Open in Zed** on attached Markdown, HTML and canvas sources. For example, from the source repository:
+Isolated `locus-map view` launches targeting files under `.locus-map/` or the launch directory infer `--source-root` automatically to enable **Open in Zed** on attached Markdown, HTML and canvas sources. Pass `--source-root DIR` to bind a different source checkout, or `--no-source-root` to disable original-file links:
 
 ```sh
+locus-map view --project --read-only
 locus-map view --project .locus-map/project.json --source-root . --read-only
 ```
 

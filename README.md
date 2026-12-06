@@ -22,11 +22,20 @@ the edited scene together in a portable `.locus-map.json` document.
 
 ## Install from npm
 
-Use Node.js 22.16 or later and npm. In the project you want to map, install
-Map and run its setup check. npm automatically installs the exact Locus Draw
-version declared by Map. The package includes the viewer.
+Use Node.js 22.16 or later and npm. Install Map globally to run `locus-map` from
+any repository, run it directly with `npx`, or install it inside a project. npm
+automatically installs the exact Locus Draw version declared by Map. The package
+includes the viewer.
 
 ```sh
+# Install once globally:
+npm install -g @locus-forge/locus-map
+locus-map doctor
+
+# Or run without installing globally:
+npx @locus-forge/locus-map doctor
+
+# Or install inside one project:
 npm install @locus-forge/locus-map
 npm exec --no -- locus-map doctor
 ```
@@ -49,6 +58,12 @@ The installed package includes the editable map shown above. Open the local
 address printed by the command and click a card to inspect it.
 
 ```sh
+# With a global install:
+locus-map view \
+  "$(npm root -g)/@locus-forge/locus-map/docs/assets/locus-map-repository.locus-map.json" \
+  --read-only
+
+# Or with a project-local install:
 npm exec --no -- locus-map view \
   "$(npm root)/@locus-forge/locus-map/docs/assets/locus-map-repository.locus-map.json" \
   --read-only
