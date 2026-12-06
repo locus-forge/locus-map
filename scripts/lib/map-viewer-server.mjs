@@ -282,7 +282,13 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
     }
   });
   const sockets = new Set();
-  server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+  let closing;
+  let serverClosed = false;
+  server.on('connection', socket => {
+    if (closing) { socket.destroy(); return; }
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   try {
@@ -308,8 +314,6 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
   if (registry) fragment.set('workspace', discovery);
   launch.hash = fragment.toString();
   const url = launch.href;
-  let closing;
-  let serverClosed = false;
   const destroyConnections = () => {
     server.closeAllConnections?.();
     for (const socket of sockets) socket.destroy();
@@ -323,6 +327,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         closing = (async () => {
           const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
           server.closeIdleConnections?.();
+          for (const socket of sockets) if (socket.bytesRead === 0 && !socket._httpMessage) socket.destroy();
           if (force) destroyConnections();
           try { await Promise.all([closed, reports?.close()]); }
           finally {

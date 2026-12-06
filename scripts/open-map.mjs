@@ -54,22 +54,35 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     process.exit(1);
   }
   process.stdout.write(`${viewer.url}\n`);
+  const rawClose = viewer.close.bind(viewer);
+  const detachSignals = () => {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+  };
+  let closePromise;
+  const close = options => {
+    const promise = rawClose(options);
+    if (!closePromise) closePromise = promise.finally(detachSignals);
+    return closePromise;
+  };
   let closing = false;
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => {
+  async function onSignal() {
     if (closing) {
-      viewer.close({ force: true }).catch(() => {});
+      close({ force: true }).catch(() => {});
       return;
     }
     closing = true;
     const forceTimer = setTimeout(() => {
-      viewer.close({ force: true }).catch(() => {});
+      close({ force: true }).catch(() => {});
     }, shutdownGraceMs);
     forceTimer.unref();
-    try { await viewer.close(); process.exitCode = 0; }
+    try { await close(); process.exitCode = 0; }
     catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 1; }
     finally { clearTimeout(forceTimer); }
-  });
-  return viewer;
+  }
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+  return { ...viewer, close };
 }
 
 function isMainModule() {

@@ -9,6 +9,7 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { startOriginalReportServer } from '../../scripts/lib/original-report-server.mjs';
+import { runOpenMap } from '../../scripts/open-map.mjs';
 import { documentText } from '../fixtures/document.mjs';
 
 const openMapScript = fileURLToPath(new URL('../../scripts/open-map.mjs', import.meta.url));
@@ -49,6 +50,40 @@ async function withTimeout(promise, ms, label) {
   }
 }
 
+async function openPreconnectSocket(t, address) {
+  const socket = net.createConnection({ host: address.hostname, port: Number(address.port) });
+  t.after(() => socket.destroy());
+  await withTimeout(new Promise((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.once('error', reject);
+  }), 2000, '0-byte preconnect TCP connect');
+  socket.on('error', () => {});
+  return socket;
+}
+
+function waitForContinue(socket) {
+  return withTimeout(new Promise((resolve, reject) => {
+    let buffer = '';
+    const cleanup = () => {
+      socket.off('data', onData);
+      socket.off('error', onError);
+      socket.off('close', onClose);
+    };
+    const onData = chunk => {
+      buffer += chunk.toString('utf8');
+      if (buffer.includes('100 Continue')) {
+        cleanup();
+        resolve();
+      }
+    };
+    const onError = error => { cleanup(); reject(error); };
+    const onClose = () => { cleanup(); reject(new Error('Socket closed before HTTP 100 Continue')); };
+    socket.on('data', onData);
+    socket.once('error', onError);
+    socket.once('close', onClose);
+  }), 2000, 'HTTP 100 Continue');
+}
+
 async function spawnOpenMap(t, { filePath, distDir, shutdownGraceMs, readOnly = true }) {
   const launcher = `
     import { runOpenMap } from ${JSON.stringify(pathToFileURL(openMapScript).href)};
@@ -69,8 +104,12 @@ async function spawnOpenMap(t, { filePath, distDir, shutdownGraceMs, readOnly = 
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  t.after(() => {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGKILL');
+      await withTimeout(exited, 2000, 'open-map SIGKILL cleanup').catch(() => {});
+    }
   });
 
   let stdout = '';
@@ -92,7 +131,7 @@ async function spawnOpenMap(t, { filePath, distDir, shutdownGraceMs, readOnly = 
   return { child, url, getStderr: () => stderr };
 }
 
-test('startMapViewer.close() resolves promptly while a client holds idle HTTP/1.1 keep-alive connections', async t => {
+test('startMapViewer.close() resolves promptly while clients hold idle keep-alive and 0-byte preconnect sockets', async t => {
   const { distDir, filePath } = await createFixture(t);
   const viewer = await startMapViewer({ filePath, readOnly: true, distDir });
   const agent = new http.Agent({ keepAlive: true, keepAliveMsecs: 60000 });
@@ -109,13 +148,16 @@ test('startMapViewer.close() resolves promptly while a client holds idle HTTP/1.
   // Confirm an idle keep-alive socket is currently held open in the client pool.
   assert.ok(Object.values(agent.freeSockets).some(list => list.length > 0), 'expected an open keep-alive socket in agent pool');
 
+  // Hold a 0-byte speculative preconnect TCP socket like Chromium opens.
+  await openPreconnectSocket(t, address);
+
   const fetched = await fetch(endpoint);
   assert.equal(fetched.status, 200);
   await fetched.json();
 
   const started = Date.now();
-  await withTimeout(viewer.close(), 1500, 'startMapViewer.close() with keep-alive sockets');
-  assert.ok(Date.now() - started < 1500, 'close() should not wait for Node keepAliveTimeout');
+  await withTimeout(viewer.close(), 1200, 'startMapViewer.close() with keep-alive and 0-byte preconnect sockets');
+  assert.ok(Date.now() - started < 1200, 'close() should not wait for keepAliveTimeout or headersTimeout');
 });
 
 test('startMapViewer.close() preserves an active request until upgraded to force', async t => {
@@ -137,7 +179,8 @@ test('startMapViewer.close() preserves an active request until upgraded to force
   }), 2000, 'raw TCP connect');
   socket.on('error', () => {});
 
-  // Send request headers with an incomplete body so the server has an active in-flight request.
+  // Wait for HTTP 100 Continue so the server has deterministically accepted and entered the POST handler.
+  const continued = waitForContinue(socket);
   socket.write([
     `POST ${query} HTTP/1.1`,
     `Host: ${address.host}`,
@@ -145,14 +188,14 @@ test('startMapViewer.close() preserves an active request until upgraded to force
     'Content-Type: application/json',
     `X-Locus-Write: ${token}`,
     'X-Locus-Revision: rev',
+    'Expect: 100-continue',
     'Content-Length: 100',
     'Connection: keep-alive',
     '',
-    '{',
+    '',
   ].join('\r\n'));
-
-  // Give the server a tick to accept and parse the request headers.
-  await new Promise(resolve => setTimeout(resolve, 60));
+  await continued;
+  socket.write('{');
 
   let settled = false;
   const firstClose = viewer.close().then(() => { settled = true; });
@@ -164,7 +207,7 @@ test('startMapViewer.close() preserves an active request until upgraded to force
   assert.equal(settled, true);
 });
 
-test('open-map.mjs exits cleanly and promptly on SIGTERM while a client holds an idle keep-alive socket', async t => {
+test('open-map.mjs exits cleanly and promptly on SIGTERM while clients hold idle keep-alive and 0-byte preconnect sockets', { skip: process.platform === 'win32' }, async t => {
   const { distDir, filePath } = await createFixture(t);
   const { child, url, getStderr } = await spawnOpenMap(t, { filePath, distDir, shutdownGraceMs: 1500 });
   const agent = new http.Agent({ keepAlive: true, keepAliveMsecs: 60000 });
@@ -177,6 +220,9 @@ test('open-map.mjs exits cleanly and promptly on SIGTERM while a client holds an
   assert.equal(raw.status, 200);
   assert.ok(Object.values(agent.freeSockets).some(list => list.length > 0), 'expected an open keep-alive socket');
 
+  // Hold a 0-byte speculative preconnect TCP socket alongside the idle keep-alive pool.
+  await openPreconnectSocket(t, address);
+
   const fetched = await fetch(endpoint);
   assert.equal(fetched.status, 200);
   await fetched.json();
@@ -185,13 +231,13 @@ test('open-map.mjs exits cleanly and promptly on SIGTERM while a client holds an
   const started = Date.now();
   child.kill('SIGTERM');
 
-  const result = await withTimeout(exited, 2000, 'open-map SIGTERM exit with keep-alive');
+  const result = await withTimeout(exited, 2000, 'open-map SIGTERM exit with keep-alive and 0-byte preconnect sockets');
   assert.equal(result.code, 0, `expected exit code 0, stderr: ${getStderr()}`);
   assert.equal(result.signal, null);
-  assert.ok(Date.now() - started < 1200, 'idle keep-alive sockets should close immediately before the force grace timer');
+  assert.ok(Date.now() - started < 1200, 'idle keep-alive and 0-byte preconnect sockets should close immediately before the 1500ms force grace timer');
 });
 
-test('open-map.mjs force-closes stalled active sockets after the shutdown grace period on SIGTERM', async t => {
+test('open-map.mjs force-closes stalled active sockets after the shutdown grace period on SIGTERM', { skip: process.platform === 'win32' }, async t => {
   const { distDir, filePath } = await createFixture(t);
   const { child, url, getStderr } = await spawnOpenMap(t, { filePath, distDir, shutdownGraceMs: 250, readOnly: false });
   const address = new URL(url);
@@ -205,7 +251,8 @@ test('open-map.mjs force-closes stalled active sockets after the shutdown grace 
   }), 2000, 'raw TCP connect');
   socket.on('error', () => {});
 
-  // Keep a partial save request in-flight so closeIdleConnections() leaves it alone until grace expires.
+  // Wait for HTTP 100 Continue so the server is deterministically waiting on the incomplete POST body.
+  const continued = waitForContinue(socket);
   socket.write([
     `POST /api/document?document=${encodeURIComponent(filePath)} HTTP/1.1`,
     `Host: ${address.host}`,
@@ -213,12 +260,13 @@ test('open-map.mjs force-closes stalled active sockets after the shutdown grace 
     'Content-Type: application/json',
     `X-Locus-Write: ${token}`,
     'X-Locus-Revision: rev',
+    'Expect: 100-continue',
     'Content-Length: 100',
     '',
-    '{',
+    '',
   ].join('\r\n'));
-
-  await new Promise(resolve => setTimeout(resolve, 60));
+  await continued;
+  socket.write('{');
 
   const exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
   const started = Date.now();
@@ -229,6 +277,21 @@ test('open-map.mjs force-closes stalled active sockets after the shutdown grace 
   assert.equal(result.code, 0, `expected exit code 0, stderr: ${getStderr()}`);
   assert.equal(result.signal, null);
   assert.ok(elapsed >= 200, `expected shutdown to respect grace period before force-closing (elapsed=${elapsed}ms)`);
+});
+
+test('runOpenMap() detaches SIGINT and SIGTERM listeners once viewer.close() settles', async t => {
+  const { distDir, filePath } = await createFixture(t);
+  const sigintBefore = process.listenerCount('SIGINT');
+  const sigtermBefore = process.listenerCount('SIGTERM');
+  const viewer = await runOpenMap(['--document', filePath, '--read-only', '--port', '0'], { distDir });
+  t.after(() => viewer.close({ force: true }));
+
+  assert.equal(process.listenerCount('SIGINT'), sigintBefore + 1);
+  assert.equal(process.listenerCount('SIGTERM'), sigtermBefore + 1);
+
+  await withTimeout(viewer.close(), 1500, 'runOpenMap viewer.close()');
+  assert.equal(process.listenerCount('SIGINT'), sigintBefore);
+  assert.equal(process.listenerCount('SIGTERM'), sigtermBefore);
 });
 
 test('startOriginalReportServer.close() resolves promptly while a client holds an idle keep-alive socket', async t => {
