@@ -15,10 +15,29 @@ import { ProjectTabs } from './ProjectTabs.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { SketchCanvas, createSketchSession } from './SketchCanvas.jsx';
 import { sketchView } from '../bundle/sketch.js';
+import { NETWORK_SERVER_HINT, attachFileErrorContext, isNetworkFetchError, targetFilePath } from './fileError.js';
 
+const EXPLICIT_FILE_PATH = Symbol('explicitFilePath');
 const offersTasks = project => Boolean(project?.legacy || project?.taskSources?.length);
 const unfinishedEdit = () => new Error('Finish the current edit and try opening the diagram again.');
 const editFailure = editor => editor?.lastError?.() ?? unfinishedEdit();
+
+function tagFailure(error, filePath) {
+  const next = error instanceof Error ? Object.assign(new Error(error.message), error) : new Error(String(error));
+  if (error instanceof Error) {
+    next.name = error.name;
+    if (error.cause !== undefined) next.cause = error.cause;
+  }
+  next[EXPLICIT_FILE_PATH] = filePath ?? null;
+  return next;
+}
+
+function slotFilePath(slot, catalog) {
+  if (!slot) return null;
+  if (slot.sketch) return targetFilePath(catalog, slot.entry?.route, { saved: slot.session?.binding });
+  const file = slot.installation?.fileName ? { name: slot.installation.fileName } : undefined;
+  return targetFilePath(catalog, slot.entry?.route, { saved: slot.installation?.binding, file });
+}
 
 function labelFor(catalog, route) {
   const address = `${route.map}/${route.view}`;
@@ -26,9 +45,15 @@ function labelFor(catalog, route) {
   return title ? `${title} (${address})` : address;
 }
 
-function describeFailure(label, error) {
+function describeFailure(label, error, filePath, { explicitPath = false } = {}) {
   const cause = error.diagnostics?.[0] ?? error;
-  return Object.assign(new Error(`Could not open ${label}. ${cause.message}`), { code: cause.code ?? error.code });
+  const resolvedPath = explicitPath ? (filePath || undefined) : (error.filePath || filePath || undefined);
+  const hint = error.hint ?? (isNetworkFetchError(error) || isNetworkFetchError(cause) ? NETWORK_SERVER_HINT : undefined);
+  return Object.assign(new Error(`Could not open ${label}. ${cause.message}`), {
+    code: cause.code ?? error.code,
+    ...(resolvedPath && { filePath: resolvedPath }),
+    ...(hint && { hint }),
+  });
 }
 
 function catalogWithAdmittedMember(catalog, route, installation) {
@@ -178,17 +203,45 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const { signal } = attempt;
     const aborted = new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
     const source = activeRef.current;
+    const sourceCatalog = catalogRef.current;
     const projectId = entry?.project ?? selected.current;
     const switching = projectId !== selected.current;
     const targetClient = workspace?.client(projectId) ?? projectClient;
-    let index = catalogRef.current;
+    let index = switching ? null : catalogRef.current;
     let route = entry?.route;
     const label = entry?.sketchDraft ? 'a new drawing' : switching ? (projectsRef.current?.find(item => item.id === projectId)?.name ?? 'the project')
       : route ? labelFor(index, route) : entry?.file?.name ?? 'the chain file';
     const opener = document.activeElement;
     let owned;
     let slot;
+    let saved;
+    let sameRoute = false;
+    let inFile = false;
     let prompted = false;
+    const sourceFilePath = () => (!source || source.editor?.hasOpenCanvas?.() ? null : slotFilePath(source, sourceCatalog));
+    const runAttributed = async (operation, filePath) => {
+      try { return await operation(); }
+      catch (failure) {
+        if (signal.aborted) throw failure;
+        throw tagFailure(failure, filePath);
+      }
+    };
+    const flushSource = async () => {
+      const ok = await runAttributed(() => wait(source.editor.flush()), sourceFilePath());
+      if (!ok) throw tagFailure(editFailure(source.editor), sourceFilePath());
+    };
+    const captureSource = () => {
+      let ok;
+      try { ok = source.editor.capture(); }
+      catch (failure) { throw tagFailure(failure, sourceFilePath()); }
+      if (!ok) throw tagFailure(editFailure(source.editor), sourceFilePath());
+    };
+    const commitHistory = (nextEntry, visitIndex, message) => {
+      let committed;
+      try { committed = history.commit(nextEntry, visitIndex); }
+      catch (failure) { throw tagFailure(failure, null); }
+      if (!committed) throw tagFailure(new Error(message), null);
+    };
     const startingWrite = source?.session.latestWrite;
     let observedWrite = startingWrite?.result ? startingWrite : null;
     const wait = async promise => {
@@ -206,13 +259,15 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     setPrompt(null);
     setPending(label);
     try {
-      if (position === undefined) await wait(history.restore());
-      if (!entry) throw new Error('This history entry is no longer available.');
+      if (position === undefined) await runAttributed(() => wait(history.restore()), null);
+      if (!entry) throw tagFailure(new Error('This history entry is no longer available.'), null);
       let unavailable;
       if (switching || (!index && entry.project)) {
         try { index = await wait(targetClient.readCatalog({ signal })); }
         catch (failure) {
-          if (failure.code !== 'PROJECT_UNAVAILABLE' || (source && route && !switching)) throw failure;
+          if (failure.code !== 'PROJECT_UNAVAILABLE' || (source && route && !switching)) {
+            throw tagFailure(failure, switching ? null : (catalogRef.current?.library?.path ?? null));
+          }
           entry = { ...entry, unavailableRoute: route };
           route = null;
           unavailable = failure;
@@ -230,7 +285,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (sketch && (!index?.library?.sketches || (route && (route.view !== sketchView || route.node)))) {
         throw new Error('The address must identify a drawing in the selected library.');
       }
-      const sameRoute = !switching && sameProjectRoute(source?.entry.route, route);
+      sameRoute = !switching && sameProjectRoute(source?.entry.route, route);
       const sameVisit = sameRoute && source.entry.route.node === route.node;
       let reopen = sameRoute && source.session.snapshot().writeBlocked;
       let refreshed;
@@ -241,10 +296,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
       if (sameRoute && !reopen) {
         const changedNode = source.entry.route.node !== route.node;
-        if (!await wait(source.editor.flush())) throw editFailure(source.editor);
+        await flushSource();
         const applyLocation = source.editor.prepareLocation?.(route.node);
         const visitIndex = changedNode ? position : position ?? history.currentIndex;
-        if (!history.commit(entry, visitIndex)) throw new Error('The browser address changed during navigation.');
+        commitHistory(entry, visitIndex, 'The browser address changed during navigation.');
         let lockChanged = false;
         if (refreshed && !sketch) {
           source.installation.binding.originals = refreshed.originals;
@@ -273,9 +328,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         return true;
       }
 
-      const inFile = !switching && !reopen && route && source?.entry.route?.map === route.map;
+      inFile = !switching && !reopen && route && source?.entry.route?.map === route.map;
       const client = route && (!inFile || sketch) ? (sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)) : null;
-      if (source && !await wait(source.editor.flush())) throw editFailure(source.editor);
+      if (source) await flushSource();
 
       async function stage(editorInfo) {
         const ready = new Promise((resolve, reject) => {
@@ -339,49 +394,61 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         });
       };
 
-      let saved = refreshed ?? (client ? await wait(client.read()) : null);
+      saved = refreshed ?? (client ? await wait(client.read()) : null);
       if (!entry.empty) await prepare(saved);
       while (true) {
         let departureVersion;
         if (source && !inFile) {
-          if (!await wait(source.editor.flush())) throw editFailure(source.editor);
+          await flushSource();
           const pendingSave = source.session.pendingSave;
           if (pendingSave) {
-            const result = await wait(pendingSave);
-            if (result.error) throw result.error;
-            if (!await wait(source.editor.flush())) throw editFailure(source.editor);
+            const result = await runAttributed(() => wait(pendingSave), sourceFilePath());
+            if (result.error) throw tagFailure(result.error, sourceFilePath());
+            await flushSource();
           }
           const write = source.session.latestWrite;
           if (write && write !== observedWrite) {
-            const result = await wait(write.promise);
-            if (result.error) throw result.error;
+            const result = await runAttributed(() => wait(write.promise), sourceFilePath());
+            if (result.error) throw tagFailure(result.error, sourceFilePath());
             observedWrite = write;
           }
           departureVersion = source.session.version;
           if (source.session.snapshot().dirty) {
             prompted = true;
-            const { action, version } = await wait(new Promise(resolve => {
+            const { action, version } = await wait(new Promise((resolve, reject) => {
               setPrompt({
                 label, canSave: source.session.canSave,
                 choose: action => {
-                  if (action !== 'stay') source.editor.capture();
+                  if (action !== 'stay') {
+                    try { source.editor.capture(); }
+                    catch (failure) { reject(tagFailure(failure, sourceFilePath())); return; }
+                  }
                   resolve({ action, version: source.session.version });
                 },
                 download: async () => {
-                  if (!await source.editor.flush() || signal.aborted) return;
-                  const { error: failure } = await source.session.save({ copy: true });
-                  if (!signal.aborted && failure) setError(failure);
+                  try {
+                    const ok = await source.editor.flush();
+                    if (signal.aborted) return;
+                    if (!ok) {
+                      reject(tagFailure(editFailure(source.editor), sourceFilePath()));
+                      return;
+                    }
+                    const { error: failure } = await source.session.save({ copy: true });
+                    if (!signal.aborted && failure) reject(tagFailure(failure, sourceFilePath()));
+                  } catch (failure) {
+                    if (!signal.aborted) reject(tagFailure(failure, sourceFilePath()));
+                  }
                 },
               });
             }));
             setPrompt(null);
             if (action === 'stay') return;
-            if (!await wait(source.editor.flush())) throw editFailure(source.editor);
+            await flushSource();
             if (source.session.version !== version) continue;
             departureVersion = version;
             if (action === 'save') {
-              const result = await wait(source.session.save());
-              if (result.error) throw result.error;
+              const result = await runAttributed(() => wait(source.session.save()), sourceFilePath());
+              if (result.error) throw tagFailure(result.error, sourceFilePath());
               if (!result.confirmed) {
                 if (source.sketch) return;
                 continue;
@@ -403,15 +470,14 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           await prepare(saved);
           restaged = true;
         }
-        if (source && !source.editor.capture()) throw editFailure(source.editor);
+        if (source) captureSource();
         if (source && !inFile && (source.session.version !== departureVersion || source.session.pendingSave
           || source.session.latestWrite !== observedWrite)) continue;
 
         const currentIndex = !switching && catalogRef.current?.project === index?.project ? catalogRef.current : index;
         const nextCatalog = route && !inFile && !sketch ? catalogWithAdmittedMember(currentIndex, route, slot.installation) : currentIndex;
-        if (!history.commit(entry, reopen && sameVisit ? (position ?? history.currentIndex) : position)) {
-          throw new Error('The browser address changed during navigation. Choose the diagram again.');
-        }
+        commitHistory(entry, reopen && sameVisit ? (position ?? history.currentIndex) : position,
+          'The browser address changed during navigation. Choose the diagram again.');
         if (source) history.rememberCamera(source.entry.route, source.editor.cameraForVisit?.(), selected.current);
         // Publish the admitted editor, Save binding and selected URL in the same turn.
         owned = undefined;
@@ -442,8 +508,17 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
     } catch (failure) {
       if (!signal.aborted) {
-        const nextError = describeFailure(label, failure);
-        if (entry?.file && !entry.rebuild && failure.code === 'UNSUPPORTED_MAPPING_VERSION' && failure.rebuildAvailable) {
+        const explicitPath = Boolean(failure && typeof failure === 'object' && (EXPLICIT_FILE_PATH in failure || failure.nestedCanvas));
+        const filePath = failure?.nestedCanvas
+          ? null
+          : explicitPath
+            ? failure[EXPLICIT_FILE_PATH]
+            : targetFilePath(index, route ?? entry?.unavailableRoute, {
+              saved: saved ?? ((sameRoute || inFile) ? (source?.sketch ? source.session?.binding : source?.installation?.binding) : undefined),
+              file: entry?.file,
+            });
+        const nextError = describeFailure(label, failure, filePath, { explicitPath });
+        if (!explicitPath && entry?.file && !entry.rebuild && failure.code === 'UNSUPPORTED_MAPPING_VERSION' && failure.rebuildAvailable) {
           nextError.rebuildFile = entry.file;
         }
         setError(nextError);
@@ -484,7 +559,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (disposed) return;
         history.selectSection(false);
         setTasksOpen(false);
-        setWorkspaceError(failure);
+        setWorkspaceError(attachFileErrorContext(failure));
       });
     const visit = (entry, position, url) => {
       if (position === null && activeRef.current) {
@@ -528,7 +603,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       try {
         const route = new URL(launchUrl).searchParams.has('project') ? readProjectRoute(launchUrl, projectClient.id, null) : null;
         transition({ project: projectClient.id, route });
-      } catch (failure) { setError(failure); }
+      } catch (failure) { setError(attachFileErrorContext(failure)); }
     } else projectClient.readCatalog().then(loaded => {
       if (disposed) return;
       // Library launch IDs are unique. An explicit catalog may reuse an ID
@@ -542,7 +617,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (!new URL(launchUrl).searchParams.has('project')) return;
       const route = readProjectRoute(launchUrl, projectClient.id, loaded.entry);
       if (route) return transition({ route });
-    }).catch(failure => { if (!disposed) setError(failure); });
+    }).catch(failure => { if (!disposed) setError(attachFileErrorContext(failure)); });
     return () => {
       disposed = true;
       mounted.current = false;
@@ -573,7 +648,15 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const owner = activeRef.current;
     const projectId = selected.current;
     (workspace?.client(projectId) ?? projectClient).openInZed(map).catch(failure => {
-      if (mounted.current && projectId === selected.current && owner === activeRef.current) setError(failure);
+      if (mounted.current && projectId === selected.current && owner === activeRef.current) {
+        const ownerSaved = owner?.entry?.route?.map === map
+          ? (owner.sketch ? owner.session?.binding : owner.installation?.binding)
+          : undefined;
+        const filePath = map
+          ? targetFilePath(catalogRef.current, { map }, { saved: ownerSaved })
+          : catalogRef.current?.workspace?.projectPath;
+        setError(attachFileErrorContext(failure, filePath));
+      }
     });
   };
   const toggleGroup = folder => setCollapsedGroups(previous => {
@@ -596,7 +679,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       setCatalog(refreshed);
       dismissError();
     } catch (failure) {
-      if (isCurrent()) setError(failure);
+      if (isCurrent()) setError(attachFileErrorContext(failure, catalogRef.current?.library?.path));
     } finally {
       if (isCurrent()) {
         refreshRef.current = null;
@@ -690,6 +773,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       aria-hidden={!visible || undefined} inert={!visible ? '' : undefined}>
       {slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
         onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={setError}
+        fileMessage={visible ? <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
         side={librarySide('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
         location={visible && <>

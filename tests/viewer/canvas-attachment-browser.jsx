@@ -517,12 +517,15 @@ async function runStandalone() {
   card().querySelector('.lm-details-section .lm-details-action').click();
   await until(() => Boolean(host.querySelector('.lm-chain-file-message')),
     'Failed child install error did not surface via FileMessage');
+  assert(!host.querySelector('.lm-chain-file-path'), 'Failed child canvas install error must not bleed parent diagram path');
   assert(host.querySelector('.lm-shell-controls')?.hasAttribute('inert'), '.lm-shell-controls was not inert after failed child install');
   assert(activeChildLayer()?.hasAttribute('inert'), 'Child canvas layer was not inert after failed child install');
   assert(host.querySelector('.lm-mode button')?.disabled === true, 'Mode buttons remained enabled after failed child install');
   assert(host.querySelector('button[aria-label="Save chain file"]')?.disabled === true, 'Save remained enabled after failed child install');
   assert(savedBundles.length === 0, 'Save ran unexpectedly after failed child install');
-  host.querySelector('.lm-chain-file-message button')?.click();
+  const dismissAlert = () => [...host.querySelectorAll('.lm-chain-file-message button')]
+    .find(btn => (btn.getAttribute('aria-label') || btn.textContent.trim()) === 'Dismiss');
+  dismissAlert()?.click();
   await until(() => !host.querySelector('.lm-chain-file-message'), 'Could not dismiss failed child install error');
   getReturnPill().click();
   await until(() => host.querySelector('.lm-chain-breadcrumb [aria-current]')?.textContent === 'Sub-Flow Root'
@@ -603,10 +606,11 @@ async function runStandalone() {
     supportingDeferred.querySelector('.lm-canvas-open-full').click();
     await until(() => host.querySelector('.lm-chain-file-message')?.textContent.includes('Deferred sketch camera failure.'),
       'Deferred EmbeddedExcalidrawEditor failure did not surface via FileMessage');
+    assert(!host.querySelector('.lm-chain-file-path'), 'Deferred EmbeddedExcalidrawEditor failure must not bleed parent diagram path');
     assert(host.querySelector('.lm-shell-controls')?.hasAttribute('inert'), '.lm-shell-controls was not inert after deferred sketch failure');
     assert(activeChildLayer()?.hasAttribute('inert'), 'Child sketch layer was not inert after deferred sketch failure');
     assert(saveButton.disabled === true, 'Save remained enabled after deferred sketch failure');
-    host.querySelector('.lm-chain-file-message button')?.click();
+    dismissAlert()?.click();
     await until(() => !host.querySelector('.lm-chain-file-message'), 'Could not dismiss deferred sketch failure');
     getReturnPill().click();
     await until(() => !host.querySelector('.lm-view-chain')?.dataset.openCanvas, 'Did not recover from deferred sketch failure');
@@ -663,6 +667,7 @@ async function runStandalone() {
   assert(savedBundles.length === 1, 'Save proceeded despite rejected embedded drawing');
   assert(host.querySelector('.lm-chain-file-message')?.textContent.includes('Invalid drawing geometry.'),
     `Save masked rejected drawing error: ${host.querySelector('.lm-chain-file-message')?.textContent}`);
+  assert(!host.querySelector('.lm-chain-file-path'), 'Rejected embedded drawing error must not bleed parent diagram path');
 
   // Return pill MUST also be blocked while rejected drawing persists (proves lastSerializedRef was NOT advanced!).
   getReturnPill().click();

@@ -258,9 +258,38 @@ async function runViewer() {
   const action = card.querySelector('.lm-details-action');
   const arrow = card.querySelector('[aria-label^="Open diagram:"]');
   assert(action?.textContent === 'Details file › Support map' && arrow?.textContent === '↘', 'Inspector must expose both target controls');
-  assert(active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]'), 'overlay lacks equivalent accessible action');
+  const drilldown = active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]');
+  assert(drilldown, 'overlay lacks equivalent accessible action');
+  assert(drilldown.querySelector('svg.lm-drilldown-icon') && getComputedStyle(drilldown).borderTopWidth === '0px',
+    'overlay drilldown must use a borderless SVG arrow control');
+  const drilldownBox = drilldown.getBoundingClientRect();
+  assert(drilldownBox.width >= 22 && drilldownBox.height >= 22, 'overlay drilldown hit target shrank below 22px');
   card.querySelector('[aria-label="Close details"]').click();
   assert(document.activeElement === editor(), 'closing mouse Inspector did not return to the canvas');
+  drilldown.focus();
+  await until(() => active().querySelector('.lm-drilldown-tooltips [role="tooltip"]'), 'drilldown tooltip did not render in its top layer');
+  assert(Number(getComputedStyle(active().querySelector('.lm-drilldown-tooltips')).zIndex)
+    > Number(getComputedStyle(active().querySelector('.lm-drilldowns')).zIndex),
+    'drilldown tooltip layer must sit above drilldown buttons');
+  const tooltipBeforePan = active().querySelector('.lm-drilldown-tooltips [role="tooltip"]').getBoundingClientRect().left;
+  const scrollBeforePan = api.getAppState().scrollX;
+  api.updateScene({ appState: { scrollX: scrollBeforePan + 80 } });
+  await until(() => {
+    const tooltip = active().querySelector('.lm-drilldown-tooltips [role="tooltip"]');
+    return tooltip && Math.abs(tooltip.getBoundingClientRect().left - tooltipBeforePan) > 10;
+  }, 'drilldown tooltip did not stay aligned during canvas pan');
+  // Panning the active target completely offscreen must clear active state so panning back does not resurrect a stuck tooltip.
+  api.updateScene({ appState: { scrollX: scrollBeforePan - 5000 } });
+  await until(() => !active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]')
+    && !active().querySelector('.lm-drilldown-tooltips [role="tooltip"]'),
+  'offscreen pan did not hide the drilldown button and tooltip');
+  api.updateScene({ appState: { scrollX: scrollBeforePan } });
+  await until(() => active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]'),
+    'panning back did not restore the drilldown button');
+  await delay(60);
+  assert(!active().querySelector('.lm-drilldown-tooltips [role="tooltip"]'),
+    'panning a previously active drilldown back into view resurrected a stuck tooltip');
+  editor().focus();
   const plain = await choose('store');
   assert(!plain.querySelector('.lm-details-action'), 'an ordinary card invented a project link');
 
@@ -355,6 +384,10 @@ async function runViewer() {
   await until(prompt, 'opening an admitted target bypassed the departure choice');
   button('Save and open', prompt()).click();
   await until(() => error()?.includes('Target was removed'), 'fresh read refusal after Save was not visible');
+  assert(active().querySelector('.lm-chain-file-path code')?.textContent === 'nested/overview.locus-map.json',
+    'target read failure did not show the target diagram path');
+  assert(active().querySelector('.lm-chain-copy-path[aria-label="Copy file path"]'),
+    'target read failure lacked a copy-path button');
   assert(sourceEditor === editor() && sourceCard.isConnected && route() === `details/${home}`
     && JSON.stringify(camera()) === JSON.stringify(sourceCamera), 'target refusal replaced source state');
   assert(writes.at(-1).map === 'details' && writes.at(-1).revision === '2' && status()?.includes('Сохранено'),
@@ -372,6 +405,22 @@ async function runViewer() {
   await delay(120);
   assert(route() === `details/${detail}` && !document.querySelector('.lm-project-staged'), 'superseded response became visible');
   readHook = () => {};
+
+  stage = 'A->B departure save failure attributes path strictly to source A';
+  await paint('#f1f1f2');
+  writeHook = () => { throw new TypeError('Failed to fetch'); };
+  row('overview', home).click();
+  await until(prompt, 'dirty A->B switch did not prompt before departure save');
+  button('Save and open', prompt()).click();
+  await until(() => error()?.includes('Failed to fetch'), 'departure save network failure was not visible');
+  assert(error()?.includes('The local viewer server may be unreachable or stopped.'),
+    'network fetch failure did not include local viewer server guidance');
+  assert(active().querySelector('.lm-chain-file-path code')?.textContent === 'nested/details.locus-map.json',
+    `A->B save failure attributed wrong file path: ${active().querySelector('.lm-chain-file-path code')?.textContent}`);
+  assert(route() === `details/${detail}`, 'failed A->B departure save left diagram A');
+  button('Dismiss', active().querySelector('.lm-chain-file-message')).click();
+  await until(() => !error(), 'failed A->B error did not dismiss');
+  writeHook = () => {};
 
   stage = 'reopen the active project document after a conflicting save';
   const visitCount = history.length;
@@ -540,7 +589,9 @@ async function runViewer() {
   history.replaceState(heldState, '', location.href);
   readHook = () => {};
   active().querySelector('[aria-label="Close details"]').click();
-  active().querySelector('.lm-chain-file-message button').click();
+  assert(!active().querySelector('.lm-chain-file-path'),
+    'browser history error must stay pathless rather than showing a file path');
+  button('Dismiss', active().querySelector('.lm-chain-file-message')).click();
   await paint('#fafafb');
   cardRow('missing').click();
   await until(() => error() || prompt(), 'missing node click was ignored');
