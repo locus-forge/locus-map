@@ -157,13 +157,13 @@ repository. From the Map checkout, run:
 ```
 
 The installer builds the viewer and installs the command under `~/.local/bin`.
-Add that directory to `PATH` if needed. By default the installer enables all three
+Add that directory to `PATH` if needed. By default the installer enables all four
 Map skills for Codex and Claude Code. On the first install use `--codex` or
 `--claude` to select one host. To install under a separate home, pass `--home` with an
 existing absolute directory and add its `.local/bin` to `PATH`. Open a new
 agent session and run `locus-map doctor` from the project you want to map.
 
-Re-run the installer to update. An existing two-skill generation gains the primitives skill for its registered hosts. It refuses occupied destinations, changed
+Re-run the installer to update. Existing two- or three-skill generations gain the added skills for their registered hosts. It refuses occupied destinations, changed
 installation links, linked destination parents and conflicting commands on
 PATH. The installation record lives in the active release under
 `~/.local/share/locus-map`. To return to a retained release, remove any links

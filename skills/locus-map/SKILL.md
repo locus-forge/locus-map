@@ -1,19 +1,20 @@
 ---
 name: locus-map
-description: "Creates or revises a connected editable diagram from project sources, records diagram feedback and reuses the project’s drawing preferences."
+description: "Creates or revises Draw visual boards, connected semantic maps, or researched architecture views in Locus Map, records feedback and reuses preferences."
 ---
 
 # locus-map
 
-Answer the reader's question with one diagram. Draw owns its language and geometry.
-Canvas operations: `skills/locus-map-primitives/SKILL.md`. In Pi use only assigned methods.
-Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`. Resolve paths from `productRoot` in `"$MAP_BIN" doctor --json`.
-Prebuilt npm viewer: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
+Answer the reader's question with the fitting visual structure in Locus Map. Draw owns genres and geometry.
+Draft options: `skills/locus-map-draft/SKILL.md`. Primitives: `skills/locus-map-primitives/SKILL.md`. Pi: assigned methods only.
+Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `scripts/locus-map.mjs`. Resolve paths via `productRoot` in `"$MAP_BIN" doctor --json`.
+Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Create or revise
 
-Outside Pi duties, read the project's optional `.locus-map/preferences.md`. To revise a map, open its sibling
-`<name>.feedback.md` and follow [Revise a diagram from feedback](references/revise.md).
+Outside Pi, pick structure first via [visual composition](references/visual-composition.md):
+draft 1–4 options (`locus-map-draft`), build a Draw `.excalidraw` board, or follow sections 1–6 for `.locus-map.json`.
+Read `.locus-map/preferences.md`; to revise, use `<name>.feedback.md` and [Revise a diagram from feedback](references/revise.md).
 In Pi, Build reads preferences only if assigned. The current request takes precedence.
 
 ## 1. Frame one diagram
@@ -54,9 +55,9 @@ An unsupported notation needs an explicit limit, a bounded alternative and agree
   question → mechanism → source review → build/open → reader trial. Authorized Pi runs:
   [Pi handoff](references/pi-handoff.md); stopped-run reuse: `docs/PI-WORKFLOW.md`.
 
-The route sets evidence requirements, not the subject: it can depict research or Pi without executing it.
-An instruction not to run Pi limits the method only.
-Do not combine research flags with `--source` or silently promote a source draft to a verified result.
+Route sets evidence rules, not subject: it can depict research/Pi without running it.
+Not running Pi limits method only.
+Never mix research flags with `--source` or promote a draft to verified.
 Outside Pi duties, check [component checkpoint](references/component-checkpoint.md) before authoring when its triggers apply.
 
 ## 3. Author the selected source view through Draw
@@ -94,8 +95,8 @@ Checkout: `npm run build` once; npm: use the included viewer:
 ```
 
 Reopen by topic or relative path (`--source-root` is automatic). Never save `#write=`.
-Open the printed address in the selected browser. `docs/LOCAL-DOCUMENT.md` owns Open, Save and regeneration.
-On a copy outside the folder root, check that it opens, a complete card moves, Save succeeds and reopening keeps it.
+Open the printed URL in browser; `docs/LOCAL-DOCUMENT.md` owns Open, Save and regeneration.
+On a copy outside folder root, check open, whole-card move, Save and reopen.
 Presentation edits may be retained; changes to labels, identity or relation direction are refused by design.
 A build proves no viewer opening, saved change or reader understanding; record those separately.
 
@@ -114,4 +115,4 @@ Return the folder (`.puml`, document, `README.md` with the verified reopen comma
 inspected PNG and check report; show the PNG itself where the reply can display images. State the source revision, claims
 state, remaining warnings, checks actually performed and any `Must show` item not shown, with who decided it.
 A source build is `claims: "unverified"` even when it renders and saves correctly. Human acceptance remains separate.
-For a neutral source reproduction, read the [library examples](assets/examples/README.md); research-family examples stay with the research skill.
+Neutral examples: [library examples](assets/examples/README.md); research examples stay with research.

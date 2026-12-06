@@ -36,6 +36,7 @@ async function doctor(json) {
     productRoot: root,
     docsRoot: join(root, 'docs'),
     mapSkillPath: join(root, 'skills/locus-map/SKILL.md'),
+    draftSkillPath: join(root, 'skills/locus-map-draft/SKILL.md'),
     primitivesSkillPath: join(root, 'skills/locus-map-primitives/SKILL.md'),
     researchSkillPath: join(root, 'skills/locus-map-research/SKILL.md'),
     drawSkillPath: null,
@@ -61,7 +62,7 @@ async function doctor(json) {
   } catch (error) { result.reasons.push(error.message); }
 
   try {
-    await Promise.all([join(result.docsRoot, 'DIAGRAM-SOURCE.md'), result.mapSkillPath, result.primitivesSkillPath, result.researchSkillPath]
+    await Promise.all([join(result.docsRoot, 'DIAGRAM-SOURCE.md'), result.mapSkillPath, result.draftSkillPath, result.primitivesSkillPath, result.researchSkillPath]
       .map(async path => {
         if (!(await stat(path)).isFile()) throw new Error(`Expected a file at ${path}.`);
       }));
