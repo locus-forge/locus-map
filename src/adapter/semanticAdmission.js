@@ -1,8 +1,8 @@
 import { isModernProfile, isTitleFirstProfile } from '@locus-forge/locus-draw/source';
 import { mappingVersionForView } from '../contract/documentVersions.js';
-import { handwrittenElement, hasHandwrittenText } from '@locus-forge/locus-draw/scene';
+import { handwrittenElement, hasHandwrittenText, presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
 import { inspectPresentation } from '@locus-forge/locus-draw/geometry';
-import { toDrawInput,decodeDrawSnapshot } from './drawProjection.js';
+import { toDrawInput, decodeDrawSnapshot } from './drawProjection.js';
 import { ARCHIMATE_PROFILE, archimateModelDiagnostics } from '../contract/archimateNotation.js';
 import { STRUCTURE_PROFILE, SCENARIO_PROFILE, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
 import { isDiagramPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
@@ -39,6 +39,7 @@ const MAPPING_KEYS = ['kind', 'modelId', 'role', 'semanticId', 'version'];
 const NODE_ROLES = new Set(['shape', 'lifeline', 'name', 'type', 'tag', 'technology', 'responsibility', 'badge', 'outcome', 'outcome-rule', 'claim', 'icon-body', 'icon-detail', 'icon-tab', 'card-fold', 'badge-shape', 'icon-image', 'icon-badge', 'card-outline', 'card-cap', 'tag-shape', 'external']);
 const EDGE_ROLES = new Set(['arrow', 'label', 'label-mask']);
 const AREA_HEADER_ROLES = new Set(['area-title', 'area-subtitle', 'area-note']);
+const MAX_GRID_GAP = 240;
 const TIER_ROLES = ['type', 'tag', 'name', 'technology', 'responsibility', 'badge', 'outcome', 'claim', 'external'];
 const ICON_ROLES = ['icon-body', 'icon-detail', 'icon-tab', 'card-fold', 'badge-shape', 'icon-image', 'icon-badge', 'card-outline', 'card-cap', 'tag-shape', 'outcome-rule'];
 const active = element => element && !element.isDeleted;
@@ -477,32 +478,70 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     }
     return members;
   };
+  let cachedEffectiveVerticalGap;
+  const effectiveVerticalGap = () => {
+    if (cachedEffectiveVerticalGap !== undefined) return cachedEffectiveVerticalGap;
+    if (Number.isFinite(model.layout?.grid?.gap?.[1])) {
+      cachedEffectiveVerticalGap = model.layout.grid.gap[1];
+      return cachedEffectiveVerticalGap;
+    }
+    try {
+      const sizes = new Map(model.nodes.map(node => [node.id, nodeSize(node, family, false, template)]));
+      const drawModel = { ...toDrawInput(model, { template, includeGuide: false }), presentationProfile: model.presentationProfile };
+      const resolved = drawPresentation.resolveGridLayout(drawModel, sizes);
+      if (Number.isFinite(resolved?.gap?.[1])) {
+        cachedEffectiveVerticalGap = resolved.gap[1];
+        return cachedEffectiveVerticalGap;
+      }
+    } catch { /* Fall back to profile default when grid layout cannot be resolved. */ }
+    cachedEffectiveVerticalGap = template.id === 'c4-reference-v1' ? 80 : 64;
+    return cachedEffectiveVerticalGap;
+  };
   const gridAreaCollisionHint = (element, role, cover) => {
     if (!AREA_HEADER_ROLES.has(role) || model.layout?.mode !== 'grid') return '';
     const coverMapping = cover?.customData?.locusMap;
-    if (coverMapping?.kind !== 'node' || coverMapping.role !== 'shape') return '';
+    const isNodeCover = coverMapping?.kind === 'node' && coverMapping.role === 'shape';
+    const isAreaCover = coverMapping?.kind === 'page' && coverMapping.role === 'area-shape';
+    if (!isNodeCover && !isAreaCover) return '';
     const cells = model.layout?.grid?.cells;
-    const coverCell = cells?.[coverMapping.semanticId];
-    if (!Array.isArray(coverCell) || !Number.isFinite(coverCell[0])) return '';
     const area = protectedParts.get(element.id)?.area;
     if (!area) return '';
     const areas = Array.isArray(model.layout?.areas) ? model.layout.areas : [];
     const areasById = new Map(areas.map(item => [item.id, item]));
+    const areaAncestors = new Set();
+    for (let cursor = area; cursor && !areaAncestors.has(cursor.id); cursor = areasById.get(cursor.parentId)) {
+      areaAncestors.add(cursor.id);
+    }
     let areaMinRow = Infinity;
     for (const nodeId of collectAreaMembers(areas, area)) {
       const cell = cells?.[nodeId];
       if (Array.isArray(cell) && Number.isFinite(cell[0])) areaMinRow = Math.min(areaMinRow, cell[0]);
     }
-    if (!(coverCell[0] < areaMinRow)) return '';
-    const areaShape = byId.get(areaElementId(model, area.id, 'shape'));
-    const areaTop = active(areaShape) && Number.isFinite(areaShape.y) ? areaShape.y : element.y;
-    let upperBottom = cover.y + cover.height;
-    if (!Number.isFinite(areaTop) || !Number.isFinite(upperBottom)) return '';
-    const areaAncestors = new Set();
-    for (let cursor = area; cursor && !areaAncestors.has(cursor.id); cursor = areasById.get(cursor.parentId)) {
-      areaAncestors.add(cursor.id);
+    if (!Number.isFinite(areaMinRow)) return '';
+    let coverRow = -Infinity;
+    let coverArea;
+    if (isNodeCover) {
+      const coverCell = cells?.[coverMapping.semanticId];
+      if (!Array.isArray(coverCell) || !Number.isFinite(coverCell[0])) return '';
+      coverRow = coverCell[0];
+      coverArea = areas.find(candidate => candidate.nodeIds?.includes(coverMapping.semanticId));
+    } else {
+      coverArea = protectedParts.get(cover.id)?.area;
+      if (!coverArea || areaAncestors.has(coverArea.id)) return '';
+      for (const nodeId of collectAreaMembers(areas, coverArea)) {
+        const cell = cells?.[nodeId];
+        if (Array.isArray(cell) && Number.isFinite(cell[0])) coverRow = Math.max(coverRow, cell[0]);
+      }
     }
-    const coverArea = areas.find(candidate => candidate.nodeIds?.includes(coverMapping.semanticId));
+    if (!(coverRow < areaMinRow)) return '';
+    const coverBottom = cover.y + cover.height;
+    if (!Number.isFinite(coverBottom)) return '';
+    const areaShape = byId.get(areaElementId(model, area.id, 'shape'));
+    if (!active(areaShape) || !Number.isFinite(areaShape.y)) {
+      return ` (grid row collision above area "${area.id}": separate the areas across rows)`;
+    }
+    const areaTop = areaShape.y;
+    let requiredIncrease = (coverBottom - areaTop) / (areaMinRow - coverRow);
     for (let cursor = coverArea; cursor; cursor = areasById.get(cursor.parentId)) {
       if (areaAncestors.has(cursor.id)) break;
       let upperMaxRow = -Infinity;
@@ -513,16 +552,14 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
       if (!(upperMaxRow < areaMinRow)) continue;
       const upperShape = byId.get(areaElementId(model, cursor.id, 'shape'));
       if (active(upperShape) && Number.isFinite(upperShape.y) && Number.isFinite(upperShape.height)) {
-        upperBottom = Math.max(upperBottom, upperShape.y + upperShape.height);
+        requiredIncrease = Math.max(requiredIncrease, (upperShape.y + upperShape.height - areaTop) / (areaMinRow - upperMaxRow));
       }
     }
-    const overlap = upperBottom - areaTop;
-    if (!(overlap > 0)) return '';
-    const rowDelta = areaMinRow - coverCell[0];
-    const currentGap = Number.isFinite(model.layout?.grid?.gap?.[1])
-      ? model.layout.grid.gap[1]
-      : (template.id === 'c4-reference-v1' ? 80 : 64);
-    const minGap = Math.ceil(currentGap + overlap / rowDelta);
+    if (!(requiredIncrease > 0)) return '';
+    const minGap = Math.ceil(effectiveVerticalGap() + requiredIncrease);
+    if (minGap > MAX_GRID_GAP) {
+      return ` (grid row collision above area "${area.id}": separate the areas across rows; required vertical gap exceeds the ${MAX_GRID_GAP} px grid limit)`;
+    }
     return ` (grid row collision above area "${area.id}": increase layout.grid.gap[1] to at least ${minGap} px, or separate the areas across rows)`;
   };
   if (isDiagramPresentationProfile(template.id)) {

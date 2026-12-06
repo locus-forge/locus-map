@@ -677,4 +677,108 @@ test('grid area header collision emits actionable minimum vertical gap hint with
   const autoHidden = autoCheck.diagnostics.filter(item => item.code === 'PAGE_PART_HIDDEN');
   assert(autoHidden.some(item => item.message === 'Protected page role area-title is fully painted behind opaque shape lm:node:top_card:shape.'));
   assert.equal(autoHidden.some(item => item.message.includes('layout.grid.gap[1]')), false);
+
+  // 5. Missing lower area shape omits numeric gap target and gives only separation guidance.
+  const missingShapeScene = structuredClone(single.scene);
+  missingShapeScene.elements.find(element => element.customData?.locusMap?.role === 'area-shape').isDeleted = true;
+  const missingShapeCheck = inspectSavedSemanticScene(single.projection, missingShapeScene);
+  const missingShapeHints = missingShapeCheck.diagnostics.filter(
+    item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('separate the areas across rows'),
+  );
+  assert.equal(missingShapeHints.length, 1);
+  assert.equal(missingShapeHints[0].message.includes('layout.grid.gap[1]'), false);
+
+  // 6. Required gap exceeding the 240 px schema limit never suggests an invalid gap number.
+  const capped = makeGridCollision(240, singleArea);
+  const cappedScene = structuredClone(capped.scene);
+  const cappedTitle = cappedScene.elements.find(element => element.customData?.locusMap?.role === 'area-title');
+  const cappedShape = cappedScene.elements.find(element => element.customData?.locusMap?.role === 'area-shape');
+  const cappedTop = cappedScene.elements.find(element => element.id === 'lm:node:top_card:shape');
+  cappedTitle.y = cappedTop.y + cappedTop.height - 10;
+  cappedShape.y = cappedTitle.y - 14;
+  const cappedCheck = inspectSavedSemanticScene(capped.projection, cappedScene);
+  const cappedHints = cappedCheck.diagnostics.filter(
+    item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('240 px grid limit'),
+  );
+  assert.equal(cappedHints.length, 1);
+  assert.equal(cappedHints[0].message.includes('layout.grid.gap[1]'), false);
+
+  // 7. Upper area spanning rows 0..1 above row-2 area uses (areaMinRow - upperMaxRow) rather than coverCell[0].
+  const multiRowUpper = preparedSource({
+    schemaVersion: 1,
+    id: 'multi-row-upper-area',
+    profile: 'editorial-v1',
+    title: 'Multi-Row Upper Area',
+    accent: 'bottom_card',
+    nodes: [
+      { id: 'r0_card', label: 'Row 0 Card', body: 'Top' },
+      { id: 'r1_card', label: 'Row 1 Card', body: 'Middle' },
+      { id: 'bottom_card', label: 'Row 2 Card', body: 'Bottom' },
+    ],
+    relations: [
+      { id: 'r1', from: 'r0_card', to: 'r1_card', kind: 'data' },
+      { id: 'r2', from: 'r1_card', to: 'bottom_card', kind: 'data' },
+    ],
+    areas: [
+      { id: 'area_upper', title: 'Upper Area', nodes: ['r0_card', 'r1_card'] },
+      { id: 'area_lower', title: 'Lower Area', subtitle: 'Row 2 header', nodes: ['bottom_card'] },
+    ],
+    layout: {
+      mode: 'grid',
+      routing: 'orthogonal',
+      gap: [48, 24],
+      cells: { r0_card: [0, 0], r1_card: [1, 0], bottom_card: [2, 0] },
+    },
+  });
+  const multiScene = structuredClone(multiRowUpper.scene);
+  const multiLowerTitle = multiScene.elements.find(element => element.id === 'lm:area:multi-row-upper-area:area_lower:title');
+  const multiLowerShape = multiScene.elements.find(element => element.id === 'lm:area:multi-row-upper-area:area_lower:shape');
+  const multiUpperShape = multiScene.elements.find(element => element.id === 'lm:area:multi-row-upper-area:area_upper:shape');
+  const multiR0 = multiScene.elements.find(element => element.id === 'lm:node:r0_card:shape');
+  // Simulate cover by row-0 shape while upper area extends through row 1.
+  multiR0.height = (multiLowerTitle.y + 8) - multiR0.y;
+  const multiCheck = inspectSavedSemanticScene(multiRowUpper.projection, multiScene);
+  const multiHint = multiCheck.diagnostics.find(
+    item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
+  );
+  assert(multiHint);
+  const expectedByUpperRow = Math.ceil(24 + (multiUpperShape.y + multiUpperShape.height - multiLowerShape.y) / 1);
+  const suggestedMultiGap = Number(multiHint.message.match(/at least (\d+) px/)[1]);
+  assert(suggestedMultiGap >= expectedByUpperRow, `expected >= ${expectedByUpperRow}, got ${suggestedMultiGap}`);
+
+  // 8. Omitted layout.grid.gap uses the effective resolved vertical gap (never shrinks below auto-widened gap).
+  const autoWidened = preparedSource({
+    schemaVersion: 1,
+    id: 'auto-widened-grid-gap',
+    profile: 'editorial-v1',
+    title: 'Auto Widened Grid Gap',
+    accent: 'bottom_card',
+    nodes: [
+      { id: 'top_card', label: 'Top Card', body: 'Row 0' },
+      { id: 'bottom_card', label: 'Bottom Card', body: 'Row 1' },
+    ],
+    relations: [
+      { id: 'r1', from: 'top_card', to: 'bottom_card', kind: 'data', label: 'Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6' },
+    ],
+    areas: [
+      { id: 'area_upper', title: 'Upper Area', nodes: ['top_card'] },
+      { id: 'area_lower', title: 'Lower Area', subtitle: 'Subtitle 1\nSubtitle 2\nSubtitle 3\nSubtitle 4\nSubtitle 5', nodes: ['bottom_card'] },
+    ],
+    layout: {
+      mode: 'grid',
+      routing: 'orthogonal',
+      cells: { top_card: [0, 0], bottom_card: [1, 0] },
+    },
+  });
+  const widenedTop = autoWidened.scene.elements.find(element => element.id === 'lm:node:top_card:shape');
+  const widenedBottom = autoWidened.scene.elements.find(element => element.id === 'lm:node:bottom_card:shape');
+  const effectiveGap = widenedBottom.y - (widenedTop.y + widenedTop.height);
+  assert(effectiveGap > 64, `expected auto-widened gap > 64, got ${effectiveGap}`);
+  const widenedCheck = inspectSavedSemanticScene(autoWidened.projection, autoWidened.scene);
+  const widenedHint = widenedCheck.diagnostics.find(
+    item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
+  );
+  assert(widenedHint, `expected PAGE_PART_HIDDEN gap hint on auto-widened grid (effectiveGap=${effectiveGap}, diagnostics=${JSON.stringify(widenedCheck.diagnostics)})`);
+  const suggestedWidenedGap = Number(widenedHint.message.match(/at least (\d+) px/)[1]);
+  assert(suggestedWidenedGap > effectiveGap, `expected > effectiveGap ${effectiveGap}, got ${suggestedWidenedGap}`);
 });
