@@ -20,9 +20,10 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   const capability = otherTokens.length ? null : token;
   const bindings = new Map();
   let catalogRequest = 0;
-  const endpoint = (suffix = '', map) => {
+  const endpoint = (suffix = '', map, extra) => {
     const search = new URLSearchParams({ project: id });
     if (map !== undefined) search.set('map', map);
+    if (extra) for (const [key, value] of Object.entries(extra)) if (value !== undefined) search.set(key, value);
     return `${address.origin}/api/project${suffix}?${search}`;
   };
   const request = (url, options) => fetcher(url, { cache: 'no-store', redirect: 'error', ...options });
@@ -112,6 +113,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         if (sketch && Array.isArray(item?.views) && (item.views.length > 1 || item.views.some(view => view?.id !== sketchView))) throw invalid();
         if (!mapIdValid || !modelIdValid || documents.has(item.id)
           || (item.relativePath !== undefined && !validMemberPath(item.relativePath))
+          || (item.sourcePath !== undefined && !isPortablePath(item.sourcePath))
           || typeof item.title !== 'string' || !['available', 'unavailable'].includes(item.status)
           || !Array.isArray(item.views) || item.views.some(view => !validId(view?.id) || typeof view.title !== 'string'
             || typeof view.family !== 'string' || !Number.isInteger(view.depth) || view.depth < 0)) throw invalid();
@@ -136,8 +138,8 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       return sketch ? validateSketch(value, map, { requireReadOnly: true })
         : validateResponse(value, map, bound, { requireReadOnly: true });
     },
-    async openInZed(map) {
-      const response = await readResponse(await request(endpoint('/zed', map), {
+    async openInZed(map, target) {
+      const response = await readResponse(await request(endpoint('/zed', map, target && target !== 'document' ? { target } : undefined), {
         method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
       }));
       if (response?.opened !== true) throw invalid();

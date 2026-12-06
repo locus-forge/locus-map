@@ -4,137 +4,90 @@ updated: "2026-11-26T22:37:02Z"
 
 # Viewing and saving the result file
 
-For launch modes, named project tabs and agent instructions, see [Start the local viewer](VIEWER-LAUNCH.md). The local viewer opens the project library, a saved `.locus-map.json` file, or an explicit project catalog. **Save** writes the current document. Single-file mode also supports
-comparing a regenerated candidate with the previous version.
+For launch modes, `~/.locus-map/projects.toml`, **Viewer settings**, named project tabs and agent instructions, see [Start the local viewer](VIEWER-LAUNCH.md). The local viewer opens the workspace library, a topic directory, or a saved `.locus-map.json` file. **Save** writes the current document. Single-file mode also supports comparing a regenerated candidate with the previous version.
 
 ## Browse the project library
 
-Run the following from the directory that contains the project's `.locus-map`.
+Run the following from the directory that contains the project's `.locus-map` (or open your running `8181` workspace):
 
 ```sh
 locus-map view --local
 ```
 
-Open the address printed by the launcher. The library finds finished
-`*.locus-map.json` files under `.locus-map` and selects the first readable map
-in name order. The left rail groups documents by their first folder under
-`.locus-map`. Each document keeps its own views. Place the deliverable file
-outside working and archive folders. The scan skips `artifacts/`, `archive/`,
-`builds/`, legacy `build-N/`, `preflight/` and `viewer-check/` folders, hidden
-entries and symbolic links. Select **Refresh library** to discover added or moved files without replacing the open editor. To define cross-document links and a specific initial view, use an
-[explicit project catalog](#open-a-project).
+Open the address printed by the launcher. The library recursively discovers finished `*.locus-map.json` maps and `*.excalidraw` drawings up to eight levels deep under `.locus-map/` and selects the first readable non-draft map in order. Nested folders directly form the **Contents** tree (`<topic>/<subtopic>/<subtopic>.locus-map.json` — do not insert an intermediate `pages/` folder). A leaf folder containing only its namesake document collapses into a single row titled by `model.title`.
 
-The location bar shows the project name and map folder on one line. Each name
-sits beside its editor icon. Hover or focus either control to see its full
-target path. Narrow windows shorten the names while keeping both icons visible. When a release copy is opened with `--source-root`, the folder icon opens
-that declared source directory in Zed. In isolated mode the folder icon opens the launch directory. In a named TOML library it opens the registered folder unless `source_root` is set. The adjacent file icon opens the active JSON at its registered
-location. Both actions work in a read-only session when Zed is available. An
-unavailable source directory leaves the document action independent. An imported file has no bound project
-path. An empty library still lets you open the project in Zed or choose a file.
+Place deliverable files outside working and archive folders. The scan skips `artifacts/`, `archive/`, `builds/`, legacy `build-N/`, `materials/`, `preflight/` and `viewer-check/` folders, hidden entries and symbolic links at every depth. Active review templates live under `<topic>/drafts/<variant>/<variant>.locus-map.json`, which appears as a dedicated **Drafts** (`DRAFT`) subgroup at the bottom of its topic (expanded while no final map exists, collapsed once the final map is delivered, and hidden once moved to `<topic>/archive/drafts/`). Select **Refresh library** to discover added or moved files without replacing the open editor. To define cross-document links, custom ordering, explicit source bindings, or custom navigation groups, add an optional [topic manifest](#open-a-project) (`topic.json`).
+
+The location bar shows the project name, a readable topic/variant breadcrumb (with a `DRAFT` pill for items inside `drafts/`), and when an authored source file (`.mjs`, `.puml`, `.map.json`) is resolved beside the map or via `topic.json#sources`, a **Source** button to open it directly in Zed. Hover or focus any control to see its full target path. Narrow windows shorten the names while keeping all icons visible. When opened with `--source-root` or `source_root` in `projects.toml`, the folder icon opens that declared source directory in Zed; otherwise it opens the library. The document icon opens the active saved file at its registered location. All editor actions work in a read-only session when Zed is available. An unavailable source directory leaves the document action independent. An imported file has no bound project path. An empty library still lets you open the project in Zed or choose a file.
 
 ## Open a saved document
 
 ```sh
 # From the project root (topic name or relative/absolute path)
-locus-map view <diagram>
-locus-map view .locus-map/<diagram>/<diagram>.locus-map.json
+locus-map view <topic>
+locus-map view .locus-map/<topic>/<topic>.locus-map.json
 ```
 
 `locus-map` is the installed command (globally via `npm install -g @locus-forge/locus-map` or `./install.sh`, `./node_modules/.bin/locus-map` in an npm project, or `npx @locus-forge/locus-map` without installing); `locus-map doctor` reports whether the viewer is ready. In an unpublished source checkout, run `npm run build` once and then `node scripts/locus-map.mjs` with the same arguments. After a build, open the delivered topic or the actual `bundlePath` it reports.
 
-The command prints an address on `127.0.0.1` with a free port (and also accepts same-origin requests on `localhost` on the same port for local previews). The address's `document` parameter contains the actual absolute path; spaces and Cyrillic are encoded in the usual URL way. Keep the process running while the map is needed in the browser. `Ctrl+C` releases the write permission. `--port` selects the port explicitly; `--read-only` opens read-only access for a reviewer.
+The command prints an address on `127.0.0.1` with a free port (and also accepts same-origin requests on `localhost` on the same port for local previews). The address's `document` parameter contains the actual absolute path; spaces and Cyrillic are encoded in the usual URL way. Keep the process running while the map is needed in the browser. `Ctrl+C` releases the write permission. `--port` selects the port explicitly; `--read-only` disables writes and locks process-wide.
 
 The address opens the saved scenes through the same [chain bundle admission](BUNDLE-FORMAT.md) as a manual import. Layout is not recomputed. A wrong path or an unsupported document produces a rejection; there is no fallback subject-matter map. Without a document, the application offers to open a file; old `?example=` addresses no longer select demos.
 
-To give another browser on the same computer the current saved view, open
-the **Share saved diagram** link icon in the toolbar. Choose **Copy address** or **Open
-saved diagram in a new tab**. Save first to include pending edits. The link
-carries the document or project and view IDs and grants read access while the
-viewer process is running. A file imported with **Open** only exists in that
-tab. Download a copy and launch the saved file with `locus-map view FILE` to
-give it an address.
+To give another browser on the same computer the current saved view, open the **Share saved diagram** link icon in the toolbar. Choose **Copy address** or **Open saved diagram in a new tab**. Save first to include pending edits. The link carries the document or project and view IDs and grants read access while the viewer process is running. A file imported with **Open** only exists in that tab. Download a copy and launch the saved file with `locus-map view FILE` to give it an address.
 
 ## Open a project
 
-Create `.locus-map/project.json` beside the folders containing the delivered
-Map documents. This example connects the `viewer` element on an overview to
-the detail canvas in a second file.
+Nested topic folders need no manifest to appear in **Contents**. Add an optional `topic.json` inside any topic folder (at any depth) only when you want a custom folder title, explicit entry view, child ordering, `modelId` pins, authored `sources`, cross-document `links` (`↘`), or custom `navigation` groups. `topic.json` overlays independently discovered documents under its folder — it never requires re-listing every file in a `documents` array.
 
 ```json
 {
   "version": 1,
-  "id": "architecture",
-  "entry": { "map": "overview", "view": "context" },
-  "documents": [
-    { "id": "overview", "modelId": "context", "path": "overview/overview.locus-map.json" },
-    { "id": "viewer", "modelId": "drilldown", "path": "workflows/viewer/viewer.locus-map.json" }
-  ],
+  "title": "Architecture",
+  "entry": { "map": "overview/overview.locus-map.json", "view": "context" },
+  "order": ["overview", "workflows"],
+  "models": {
+    "overview/overview.locus-map.json": "context",
+    "workflows/viewer/viewer.locus-map.json": "drilldown"
+  },
+  "sources": {
+    "overview/overview.locus-map.json": "overview/overview.puml"
+  },
   "links": [
     {
-      "from": { "map": "overview", "view": "context", "trigger": "viewer" },
-      "to": { "map": "viewer", "view": "drilldown" }
+      "from": { "map": "overview/overview.locus-map.json", "view": "context", "trigger": "viewer" },
+      "to": { "map": "workflows/viewer/viewer.locus-map.json", "view": "drilldown" }
     }
   ]
 }
 ```
 
-Choose a stable `id` for each document. Copy its `modelId` from the saved
-file's `model.id` and its view IDs from `chain.views`. A trigger is a node or
-relation ID on the source view. Member paths resolve from the directory
-containing the catalog. Register the delivered copy of each file so that
-older builds in adjacent folders stay outside the project.
+Every `map` path in `topic.json` is a portable relative path below the folder containing `topic.json`. A trigger is a node or relation ID on the source view. When `models` pins a `modelId`, a replaced file with a different model ID will not inherit stale links or navigation entries.
 
 ```sh
-# From the project root: open .locus-map/project.json
-locus-map view --project
-
-# Or open a named topic catalog (.locus-map/<topic>/project.json) or explicit file
+# From the project root: open a topic folder (.locus-map/<topic>/ or explicit topic.json)
 locus-map view <topic>
-locus-map view --project .locus-map/project.json
+locus-map view .locus-map/<topic>/topic.json
 ```
 
-Open the printed address. The section title opens the entry diagram. Its arrow
-shows or hides the children. Drag the sidebar border or focus it and use the
-arrow keys to adjust its width. The toolbar toggle restores the chosen width.
-The header shows the saved document title and folder. The rail uses single-line labels and identifies the active page or its collapsed branch. Topic groups start folded in a library. Following an address opens the necessary ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload. The bound JSON file remains
-the target of document actions. For repeated titles, hover or focus the row to see its document and labeled view ID. Click a
-mapped node or relation to open its floating Inspector. Activate the named
-diagram action to open its target in this tab. Browser Back and Forward return
-to visited canvases. Links inside a single file continue to come from its
-own view chain.
+Open the printed address (or open the registered tab on `127.0.0.1:8181`). The section title opens the entry diagram. Its arrow shows or hides the children. Drag the sidebar border or focus it and use the arrow keys to adjust its width. The toolbar toggle restores the chosen width. The header shows the saved document title. The rail uses single-line labels and identifies the active page or its collapsed branch. Following an address opens the necessary ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload. For repeated titles, hover or focus the row to see its document and labeled view ID. Click a mapped node or relation to open its floating Inspector. Activate the named diagram action to open its target in this tab. Browser Back and Forward return to visited canvases. Links inside a single file continue to come from its own view chain.
 
-To open a canvas in another tab on the same machine, copy its address from
-the open project. For this example the detail address ends in
-`/?project=architecture&map=viewer&view=drilldown`. A direct visit or reload
-of this address opens read-only. The private launch address enables writing
-for that tab. Keep the process running to use its addresses. To move a file,
-update its registered path and relaunch the project with the same IDs.
-The server remembers the identity of each registered file. If another
-process replaces a member with a new file at the same path, relaunch the
-project to register that version.
-
-To browse all delivered folders, run `locus-map view --local` from the project root.
-Each first-level folder with saved documents owns a section. Its optional
-`project.json` supplies the entry, links and contents for files found in that
-folder. A folder without a catalog uses its namesake document when present,
-then a directly contained document, then the first available nested document.
-The root model title names the section, with the folder name as fallback.
-An explicit `--project` launch uses only its registered documents.
+To open a canvas in another tab on the same machine, copy its address from the open project. A direct visit or reload of this address opens read-only. The private launch address enables writing for that tab. Keep the process running to use its addresses. The server remembers the identity of each registered file. If another process replaces a member with a new file at the same path, refresh or reopen to register that version.
 
 ### Open a named card from the project contents
 
-An explicit project catalog can include an optional `navigation` array. By default, omit `navigation` or list only diagram pages (`{ "map", "view" }`, optionally grouped) so the sidebar reflects real canvases without in-page jumps. Groups have a title and ordered children. Selecting the title opens the first available descendant in that order. Put the intended entry first. The separate arrow expands or collapses the group. A leaf names a registered map and view; add an optional `"node"` anchor in that view only when the reader explicitly requests sidebar jumps to cards inside a page. The sidebar takes a leaf’s name from the saved view or card, and renders card anchors visually smaller and muted (`data-node-anchor`, `aria-current="location"` when selected) so they remain distinct from page destinations. Give each destination one place in the contents. Views omitted from the authored list appear in the same contents tree.
+A `topic.json` manifest can include an optional `navigation` array to group or sort destinations and optionally expose in-page card anchors (`{ "map", "view", "node" }`). Groups have a title and ordered children. Selecting the title opens the first available descendant in that order. Put the intended entry first. The separate arrow expands or collapses the group. The sidebar takes a leaf’s name from the saved view or card, and renders card anchors visually smaller and muted (`data-node-anchor`, `aria-current="location"` when selected) so they remain distinct from page destinations. Give each destination one place in `navigation`. Discovered views omitted from `navigation` still appear in the same contents tree.
 
 ```json
 "navigation": [
   { "title": "Forecast reliability", "children": [
-    { "map": "signals", "view": "comparison" },
-    { "map": "signals", "view": "comparison", "node": "timing" }
+    { "map": "signals/signals.locus-map.json", "view": "comparison" },
+    { "map": "signals/signals.locus-map.json", "view": "comparison", "node": "timing" }
   ] }
 ]
 ```
 
-Selecting a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. The back arrow beside the document location leads to the originating block. Its tooltip names the destination. A direct link uses the authored link to that card or view, preferring its section entry as the source. If no source link is described, it offers the section entry itself. Its read-only address includes `&node=timing`. Reload and browser Back restore the destination. A project link may also specify `node` in its `to` address. An address containing only the map and view opens the whole diagram. Unavailable contents destinations appear disabled. Each path can contain up to eight entries, including its leaf. A catalog can contain up to 2,048 contents entries.
+Selecting a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. The back arrow beside the document location leads to the originating block. Its tooltip names the destination. A direct link uses the authored link to that card or view, preferring its enclosing topic entry as the source. If no source link is described, it offers the topic entry itself. Reload and browser Back restore the destination. A topic link may also specify `node` in its `to` address. An address containing only the map and view opens the whole diagram. Unavailable contents destinations appear disabled. Each path can contain up to eight entries, including its leaf. A manifest can contain up to 2,048 contents entries.
 
 Selecting the active page in the sidebar checks its current revision. A changed
 page uses the normal unsaved-changes choice; an unchanged page keeps the
@@ -200,8 +153,8 @@ If the response is lost after a possible write, the client only rereads the docu
 Isolated `locus-map view` launches targeting files under `.locus-map/` or the launch directory infer `--source-root` automatically to enable **Open in Zed** on attached Markdown, HTML and canvas sources. Pass `--source-root DIR` to bind a different source checkout, or `--no-source-root` to disable original-file links:
 
 ```sh
-locus-map view --project --read-only
-locus-map view --project .locus-map/project.json --source-root . --read-only
+locus-map view --local --read-only
+locus-map view <topic> --source-root . --read-only
 ```
 
 The same option works with a saved document and with original-only references declared in the details index. The viewer resolves each declared `sourcePath` under that root and opens the existing regular file with the host's `zed` command. Both the editor action and **Copy path** work independently of Save permission. Imported files retain their packaged reading materials. Opening an original in Zed requires the file-backed viewer, the declared root and Zed on its executable path.

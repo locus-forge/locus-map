@@ -83,7 +83,7 @@ try {
   // leave its opener usable rather than synthesizing or restoring a demo.
   render();
   await until(() => document.querySelector('.lm-chain-startup button:not(:disabled)'), 'empty opener unavailable');
-  assert(host.textContent.includes('Откройте сохранённую карту проекта.'), 'empty instruction missing');
+  assert(host.textContent.includes('Open a saved project map.'), 'empty instruction missing');
   assert(!document.querySelector('.lm-view-chain'), 'empty app installed a demo');
   await feedFileValue(undefined);
   assert(!document.querySelector('.lm-view-chain'), 'cancel installed a diagram');

@@ -7,7 +7,7 @@ import { openLocalDocument, openLocalDocumentForComparison, DocumentError } from
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
-import { openProjectCatalog, openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
+import { openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
 import { startOriginalReportServer } from './original-report-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
 import { findZed, openInZed } from './zed.mjs';
@@ -76,16 +76,16 @@ async function saveInput(request) {
   return { revision, text: await jsonBody(request) };
 }
 
-/** Serves the assigned file or project, alongside a snapshot of compiled assets. */
-export async function startMapViewer({ filePath, projectPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, distDir = defaultDist }) {
-  if ([filePath, projectPath, libraryRoot, registry].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath !== undefined)) {
-    throw new DocumentError('INVALID_PATH', 'Choose one document, project catalog, or project library.');
+/** Serves the assigned file, topic folder, or workspace registry alongside compiled assets. */
+export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, distDir = defaultDist }) {
+  if ([filePath, topicPath, libraryRoot, registry].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath !== undefined)) {
+    throw new DocumentError('INVALID_PATH', 'Choose one document, topic directory, or project library.');
   }
   const singleOriginals = await originalMaterials(sourceRoot);
   let reports;
   const assets = await staticFiles(distDir);
-  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot })
-    : projectPath ? await openProjectCatalog({ projectPath, sourceRoot }) : null;
+  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sketches: true })
+    : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sketches: true, scoped: true }) : null;
   const zed = registry || singleProject?.editorPaths ? await findZed() : null;
   const previous = previousDocumentPath === undefined ? null : await openLocalDocumentForComparison({ filePath: previousDocumentPath });
   let document;
@@ -101,26 +101,88 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
   const discovery = registry && randomBytes(32).toString('hex');
-  const readOnlyWorkspaceLocation = entryId => `/?${new URLSearchParams({ project: entryId }).toString()}#workspace=${encodeURIComponent(discovery)}`;
+  const readOnlyWorkspaceLocation = (entryId, route) => {
+    const params = new URLSearchParams({ project: entryId });
+    if (route?.map) params.set('map', route.map);
+    if (route?.view) params.set('view', route.view);
+    if (route?.node) params.set('node', route.node);
+    return `/?${params.toString()}#workspace=${encodeURIComponent(discovery)}`;
+  };
   const singleContext = { project: singleProject, originals: singleOriginals };
   const projectMode = Boolean(singleProject || registry);
   const describe = (snapshot, originals) => originals && snapshot.kind !== 'sketch' ? originals.describe(snapshot, reports) : snapshot;
   let origin;
+  let boundPort = port;
   let allowedHosts;
   const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
+  const isWorkspaceOperator = request => Boolean(registry && authenticated(request.headers['x-locus-workspace'], discovery));
+
+  async function buildRuntimeInfo(request) {
+    const base = {
+      version: 1,
+      host: '127.0.0.1',
+      port: boundPort,
+      requestedPort: port,
+      pid: process.pid,
+      serverReadOnly: readOnly,
+      sessionWritable: canWrite(request),
+      zedAvailable: Boolean(zed),
+    };
+    if (registry) {
+      if (!isWorkspaceOperator(request)) {
+        return {
+          ...base,
+          launchMode: 'shared',
+          zedAvailable: false,
+          config: null,
+          target: null,
+          sourceRoot: null,
+          projects: [],
+        };
+      }
+      return {
+        ...base,
+        launchMode: 'workspace',
+        config: {
+          source: registry.configSource,
+          path: registry.configPath,
+          exists: registry.configExists,
+        },
+        target: null,
+        sourceRoot: null,
+        projects: await registry.runtimeProjects(),
+      };
+    }
+    return {
+      ...base,
+      launchMode: singleProject ? (singleProject.library?.scoped ? 'topic' : 'local-library') : 'single-document',
+      config: {
+        source: 'cli-target',
+        path: null,
+        exists: false,
+      },
+      target: singleProject?.library?.path ?? document?.path ?? null,
+      sourceRoot: sourceRoot ?? null,
+      projects: [],
+    };
+  }
+
   // A comparison failure never changes the confirmation of the main read/save.
   async function withComparison(saved, requestOrigin = origin) {
     if (!previous) return saved;
     let comparison;
     try {
       const snapshot = await previous.read();
-      comparison = { status: 'available', scope: 'saved-documents',
+      comparison = {
+        status: 'available', scope: 'saved-documents',
         previous: { path: previous.path, url: snapshot.loaded.scenes ? `${requestOrigin}/?document=${encodeURIComponent(previous.path)}` : null },
         report: compareMapDocuments({ previous: snapshot.loaded, candidate: await loadChainBundle(JSON.stringify(saved.bundle)) }),
       };
     } catch (error) {
-      comparison = { status: 'unavailable', scope: 'saved-documents', code: error.code ?? 'COMPARISON_ERROR',
-        message: 'Comparison unavailable; open it again. ' + error.message, previous: { path: previous.path, url: null } };
+      comparison = {
+        status: 'unavailable', scope: 'saved-documents', code: error.code ?? 'COMPARISON_ERROR',
+        message: 'Comparison unavailable; open it again. ' + error.message, previous: { path: previous.path, url: null },
+      };
     }
     return { ...saved, comparison };
   }
@@ -146,6 +208,28 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       if (!rawPath.startsWith('/') || rawPath !== url.pathname || /%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('\\')) {
         return json(404, { code: 'PATH_REFUSED', message: 'Unknown asset path.', outcome: 'rejected' });
       }
+      if (url.pathname === '/api/runtime') {
+        if (request.method !== 'GET') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+        if (request.headers['sec-fetch-site'] === 'cross-site') {
+          return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
+        }
+        return json(200, await buildRuntimeInfo(request));
+      }
+      if (url.pathname === '/api/runtime/zed') {
+        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== 'open-in-zed') {
+          return json(403, { message: 'Open Zed from this local viewer.' });
+        }
+        if (registry && !isWorkspaceOperator(request)) {
+          return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to access configuration.' });
+        }
+        if (!zed) return json(409, { message: 'The Zed command is unavailable on the viewer host.' });
+        if (!registry?.configExists || !registry?.file) {
+          return json(404, { message: 'No configuration file exists on disk for this launch.' });
+        }
+        try { await openInZed(zed, [registry.file]); }
+        catch { return json(409, { message: 'Zed could not open the configuration file.' }); }
+        return json(200, { opened: true });
+      }
       if (registry && url.pathname === '/api/entry') {
         if (request.method !== 'GET') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
         if (request.headers['sec-fetch-site'] === 'cross-site') {
@@ -154,13 +238,13 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         return json(200, { project: registry.entry, workspace: discovery });
       }
       if (registry && url.pathname === '/api/projects') {
-        if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
+        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to switch projects.' });
         }
         return json(200, { projects: registry.list });
       }
       if (registry && url.pathname === '/api/project/map-inputs') {
-        if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
+        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open the project from its operator launch address.' });
         }
         const query = url.searchParams;
@@ -168,7 +252,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         return json(200, await registry.readMapInputs(query.get('project'), query.get('map')));
       }
       if (registry && url.pathname === '/api/project/tasks') {
-        if (request.method !== 'GET' || !authenticated(request.headers['x-locus-workspace'], discovery)) {
+        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open Tasks from the operator launch address.' });
         }
         const query = url.searchParams;
@@ -204,7 +288,11 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         }
         const query = url.searchParams;
         const map = query.get('map');
-        if (!query.has('project') || query.size !== (map === null ? 1 : 2)) {
+        const target = query.get('target') ?? 'document';
+        const allowedKeys = new Set(['project', ...(map !== null ? ['map'] : []), ...(query.has('target') ? ['target'] : [])]);
+        if (!query.has('project') || !['document', 'source'].includes(target)
+          || (target === 'source' && map === null)
+          || [...query.keys()].some(key => !allowedKeys.has(key) || query.getAll(key).length !== 1)) {
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
         const { project } = await context();
@@ -212,12 +300,12 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
         if (!zed) return json(409, { message: 'The Zed command is unavailable on the viewer host.' });
-        const paths = await project.editorPaths(map);
+        const paths = await project.editorPaths(map, target);
         try { await openInZed(zed, paths); }
         catch { return json(409, { message: 'Zed could not open the requested project or map.' }); }
         return json(200, { opened: true });
       }
-      if (registry && url.pathname === '/api/project/sketch') {
+      if ((registry || singleProject?.library?.sketches) && url.pathname === '/api/project/sketch') {
         if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
         if (request.headers.origin !== requestOrigin || !canWrite(request)) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to create a drawing.', outcome: 'rejected' });
@@ -251,7 +339,8 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
         if (reading) {
           if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals));
           const catalog = await project.catalog(refresh);
-          return json(200, { ...catalog,
+          return json(200, {
+            ...catalog,
             ...(project.library && { library: { ...project.library, zedAvailable: Boolean(zed) } }),
             ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
           });
@@ -280,10 +369,29 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
       if (registry && url.pathname === '/' && url.search !== '') {
         const keys = [...url.searchParams.keys()];
-        const validSelector = keys.length > 0 && keys.every(key => (key === 'cwd' || key === 'tab') && url.searchParams.getAll(key).length === 1);
+        const hasSelector = keys.includes('cwd') || keys.includes('tab');
+        const allowedKeys = new Set(['cwd', 'tab', 'map', 'view', 'node']);
+        const validSelector = hasSelector && keys.every(key => allowedKeys.has(key) && url.searchParams.getAll(key).length === 1);
         if (validSelector) {
           const targetId = await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
-          response.writeHead(302, { Location: readOnlyWorkspaceLocation(targetId) });
+          const requestedMap = url.searchParams.get('map');
+          let requestedView = url.searchParams.get('view');
+          const requestedNode = url.searchParams.get('node');
+          let route;
+          if (requestedMap) {
+            try {
+              const { project } = await registry.get(targetId);
+              const catalog = await project.catalog(!project.includes(requestedMap));
+              const member = catalog.documents.find(doc => doc.id === requestedMap);
+              if (member?.views?.length) {
+                requestedView ??= member.views[0].id;
+                if (member.views.some(view => view.id === requestedView)) {
+                  route = { map: requestedMap, view: requestedView, ...(requestedNode && { node: requestedNode }) };
+                }
+              }
+            } catch { /* Fall back to selecting the tab entry when deep-link map is unavailable. */ }
+          }
+          response.writeHead(302, { Location: readOnlyWorkspaceLocation(targetId, route) });
           response.end();
           return;
         }
@@ -294,8 +402,10 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       response.end(request.method === 'HEAD' ? undefined : asset.bytes);
     } catch (error) {
       const problem = (singleProject || registry) ? projectDiagnostic(error) : { code: error.code ?? 'DOCUMENT_ERROR', message: error.message };
-      const status = { BODY_LIMIT: 413, CONTENT_TYPE: 415, DOCUMENT_CHANGED: 409, NAME_CONFLICT: 409, SKETCH_CREATE_UNCONFIRMED: 409,
-        ...((singleProject || registry) && { DOCUMENT_MISSING: 404, PROJECT_UNAVAILABLE: 409, PROJECT_ADDRESS_NOT_FOUND: 404, READ_ONLY: 403 }) };
+      const status = {
+        BODY_LIMIT: 413, CONTENT_TYPE: 415, DOCUMENT_CHANGED: 409, NAME_CONFLICT: 409, SKETCH_CREATE_UNCONFIRMED: 409,
+        ...((singleProject || registry) && { DOCUMENT_MISSING: 404, PROJECT_UNAVAILABLE: 409, PROJECT_ADDRESS_NOT_FOUND: 404, READ_ONLY: 403 }),
+      };
       json(status[problem.code] ?? 400, { ...problem, outcome: error.outcome ?? 'rejected' });
     }
   });
@@ -319,7 +429,7 @@ export async function startMapViewer({ filePath, projectPath, libraryRoot, regis
       server.once('error', reject);
       server.listen(port, '127.0.0.1', resolve);
     });
-    const boundPort = server.address().port;
+    boundPort = server.address().port;
     origin = `http://127.0.0.1:${boundPort}`;
     allowedHosts = new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
   } catch (error) { await reports?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close(); throw error; }

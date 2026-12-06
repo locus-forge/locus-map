@@ -205,7 +205,6 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await page.goto((await launch()).href);
   await button(russian).click(wait);
   await page.locator('.lm-project-active article').getByRole('region', { name: russian, exact: true }).waitFor(wait);
-  await status('Saved');
   assert.equal(await button('View').getAttribute('aria-pressed'), 'true');
   assert.equal(await button('Edit').getAttribute('aria-pressed'), 'false');
   assert.equal(await page.locator('.lm-project-active [data-testid="toolbar-rectangle"]').count(), 0);
@@ -238,7 +237,7 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   const downloading = page.waitForEvent('download');
   await button('Download a copy').click(wait);
   assert.equal((await downloading).suggestedFilename(), russian + '.excalidraw');
-  assert.equal(await button('Save drawing').count(), 0);
+  assert.equal(await button('Save drawing').isDisabled(), true);
 });
 
 test('ambiguous first save, refresh ordering, and failed drawing installation keep the actual draft', browserOptions, async t => {
@@ -350,18 +349,10 @@ taskSources = [{ name = "Team work", path = "records" }]
   assert.equal(await button('Tasks').count(), 0);
 });
 
-test('legacy Tasks links and Map IDs ending in .excalidraw still open their own surfaces', browserOptions, async t => {
-  const { root, home, launch, page, status, button } = await sketchBrowser(t);
+test('topic directories open maps and resolve original HTML materials', browserOptions, async t => {
+  const { root, launch, page } = await sketchBrowser(t);
   const loose = join(root, '.locus-map');
   await fs.mkdir(loose);
-  const entry = join(root, 'legacy.json');
-  await fs.writeFile(entry, JSON.stringify({ version: 1, projects: [{ name: 'Legacy', root: '.' }] }));
-  const legacy = await launch(['--port', '0'], entry);
-  legacy.hash += '&section=tasks';
-  await page.goto(legacy.href);
-  await status('No task source configured. Add taskSources to this project in the local registry.');
-  await button('Maps').click(wait);
-  assert.equal(await button('Tasks').count(), 1);
 
   const input = documentInput();
   input.model.reading = { items: { [input.model.nodes[0].id]: ['source'] },
@@ -369,15 +360,14 @@ test('legacy Tasks links and Map IDs ending in .excalidraw still open their own 
   const html = '<!doctype html><title>Original evidence</title>';
   await fs.writeFile(join(root, 'original.html'), html);
   await fs.writeFile(join(loose, 'legacy.locus-map.json'), await saveChainBundle(input));
-  const catalog = join(loose, 'project.json');
-  await fs.writeFile(catalog, JSON.stringify({
-    version: 1, id: 'legacy', entry: { map: 'legacy.excalidraw', view: 'overview' },
-    documents: [{ id: 'legacy.excalidraw', modelId: input.model.id, path: 'legacy.locus-map.json' }], links: [],
+  const topicManifest = join(loose, 'topic.json');
+  await fs.writeFile(topicManifest, JSON.stringify({
+    version: 1, title: 'Legacy topic', entry: { map: 'legacy.locus-map.json', view: 'overview' },
   }));
-  const explicit = await launch(['--project', catalog, '--source-root', root, '--port', '0']);
+  const explicit = await launch([loose, '--source-root', root, '--port', '0']);
   const read = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project/open');
   await page.goto(explicit.href);
-  await page.locator('.lm-project-active article[data-map-id="legacy.excalidraw"][data-view-id="overview"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="legacy.locus-map.json"][data-view-id="overview"] canvas.interactive').waitFor(wait);
   const packet = await (await read).json();
   const report = await page.context().newPage();
   assert.equal((await report.goto(packet.originalReports.source)).status(), 200);

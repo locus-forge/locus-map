@@ -66,11 +66,35 @@ export function qualifiedDetailTargets(catalog, route, installation) {
 }
 
 export function sectionEntry(catalog, route, contents) {
+  const rootSection = catalog?.sections?.find(section => section.folder === '' && section.entry);
+  if (rootSection) return rootSection.entry;
+  if (!catalog?.library || catalog.library.scoped) return catalog?.entry ?? null;
+  if (!route.map.includes('/')) return null;
+  const topFolder = route.map.split('/')[0];
+  const topSection = catalog?.sections?.find(section => section.folder === topFolder && section.entry);
+  if (topSection) return topSection.entry;
+  if (contents?.rows?.length) {
+    const mapDir = route.map.slice(0, route.map.lastIndexOf('/'));
+    let shallowest = null;
+    const visit = items => {
+      for (const item of items) {
+        if (item.folderPath && (mapDir === item.folderPath || mapDir.startsWith(item.folderPath + '/'))) {
+          if (item.available && item.map && !item.groupFallback) {
+            shallowest = { map: item.map, view: item.view };
+            return;
+          }
+          if (item.children) visit(item.children);
+          if (shallowest) return;
+        }
+      }
+    };
+    visit(contents.rows);
+    if (shallowest) return shallowest;
+  }
   const folder = contents?.locations.get(route.map);
   const row = folder && contents.rows.find(item => item.folder === folder);
-  if (row) return row.available ? { map: row.map, view: row.view } : null;
-  if (catalog?.library && !route.map.includes('/')) return null;
-  return catalog?.sections?.find(section => section.folder === route.map.split('/')[0])?.entry ?? catalog?.entry;
+  if (row) return row.available && !row.groupFallback ? { map: row.map, view: row.view } : null;
+  return null;
 }
 
 export function projectReturnTarget(catalog, route, origin, contents, installation) {

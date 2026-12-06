@@ -60,57 +60,48 @@ async function inferSourceRoot(mode, targetPath, cwd) {
   return undefined;
 }
 
-async function resolveTopicTarget(target, cwd, { projectFlag }) {
+async function resolveTopicTarget(target, cwd) {
   const direct = path.resolve(cwd, target);
   const directKind = await statKind(direct);
   if (directKind === 'file') {
-    const isCatalog = projectFlag || path.basename(direct) === 'project.json';
-    return { mode: isCatalog ? 'project' : 'document', targetPath: direct };
+    const base = path.basename(direct);
+    if (base === 'topic.json' || base.toLowerCase().endsWith('.excalidraw')) {
+      return { mode: 'topic', targetPath: path.dirname(direct) };
+    }
+    return { mode: 'document', targetPath: direct };
   }
   if (directKind === 'dir') {
-    const catalog = path.join(direct, 'project.json');
-    if (await statKind(catalog) === 'file') return { mode: 'project', targetPath: catalog };
-    const name = path.basename(direct);
-    if (!projectFlag && name === '.locus-map') return { mode: 'library', targetPath: path.dirname(direct) };
-    if (name !== '.locus-map') {
-      const namesake = path.join(direct, `${name}.locus-map.json`);
-      if (await statKind(namesake) === 'file') return { mode: 'document', targetPath: namesake };
+    if (path.basename(direct) === '.locus-map') {
+      return { mode: 'library', targetPath: path.dirname(direct) };
     }
-    if (!isBareTopicName(target) || name === '.locus-map') {
-      throw new Error(name === '.locus-map'
-        ? `Cannot find "project.json" in "${target}".`
-        : `Cannot find "project.json" or "${name}.locus-map.json" in "${target}".`);
-    }
+    return { mode: 'topic', targetPath: direct };
   }
   if (isBareTopicName(target)) {
-    const candidates = [
-      { mode: 'project', targetPath: path.resolve(cwd, '.locus-map', target, 'project.json') },
-      { mode: 'document', targetPath: path.resolve(cwd, '.locus-map', target, `${target}.locus-map.json`) },
-      { mode: 'document', targetPath: path.resolve(cwd, '.locus-map', `${target}.locus-map.json`) },
-      ...(target === 'project'
-        ? [{ mode: 'project', targetPath: path.resolve(cwd, '.locus-map', 'project.json') }]
-        : []),
-    ];
-    for (const candidate of candidates) {
-      if (await statKind(candidate.targetPath) === 'file') return candidate;
+    const topicDir = path.resolve(cwd, '.locus-map', target);
+    const topicDirKind = await statKind(topicDir);
+    if (topicDirKind === 'dir') {
+      return { mode: 'topic', targetPath: topicDir };
+    }
+    const directDoc = path.resolve(cwd, '.locus-map', `${target}.locus-map.json`);
+    if (await statKind(directDoc) === 'file') {
+      return { mode: 'document', targetPath: directDoc };
     }
     throw new Error(
-      `Cannot find ${projectFlag ? 'project or diagram' : 'diagram or project'} "${target}". `
-      + `Checked "${target}", ".locus-map/${target}/project.json", ".locus-map/${target}/${target}.locus-map.json", and ".locus-map/${target}.locus-map.json".`,
+      `Cannot find topic or diagram "${target}". `
+      + `Checked "${target}", ".locus-map/${target}/", and ".locus-map/${target}.locus-map.json".`,
     );
   }
-  return { mode: projectFlag ? 'project' : 'document', targetPath: direct };
+  return { mode: 'document', targetPath: direct };
 }
 
 /**
- * Parse `locus-map view` CLI arguments, resolve topic/project shorthands relative
+ * Parse `locus-map view` CLI arguments, resolve topic/document shorthands relative
  * to `cwd`, and return the canonical `open-map.mjs` argument list.
  */
 export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   const resolvedCwd = path.resolve(cwd);
   const seen = new Set();
   let local = false;
-  let hasProject = false;
   let positional;
   let sourceRoot;
   let noSourceRoot = false;
@@ -121,6 +112,7 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
     if (token === '--document') throw new Error('Pass the document as the first argument to view.');
+    if (token === '--project') throw new Error('The --project flag was removed. Pass a topic directory, topic.json, or use "locus-map view --local".');
     if (!token.startsWith('-')) {
       if (positional !== undefined) throw new Error(usage);
       positional = token;
@@ -131,7 +123,6 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
     if (token === '--local') { local = true; continue; }
     if (token === '--read-only') { readOnly = true; continue; }
     if (token === '--no-source-root') { noSourceRoot = true; continue; }
-    if (token === '--project') { hasProject = true; continue; }
     const value = args[++index];
     if (!value || value.startsWith('-')) throw new Error(usage);
     if (token === '--source-root') sourceRoot = path.resolve(resolvedCwd, value);
@@ -145,23 +136,12 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   }
 
   if (sourceRoot !== undefined && noSourceRoot) throw new Error(usage);
-  if (hasProject && local) throw new Error(usage);
+  if (local && positional !== undefined) throw new Error(usage);
 
   let mode;
   let targetPath;
-  if (hasProject) {
-    if (positional === undefined) {
-      const rootCatalog = path.resolve(resolvedCwd, '.locus-map', 'project.json');
-      if (await statKind(rootCatalog) !== 'file') {
-        throw new Error('Cannot find root project catalog ".locus-map/project.json". Pass a catalog file, topic name, or use "locus-map view --local".');
-      }
-      mode = 'project';
-      targetPath = rootCatalog;
-    } else {
-      ({ mode, targetPath } = await resolveTopicTarget(positional, resolvedCwd, { projectFlag: true }));
-    }
-  } else if (positional !== undefined) {
-    ({ mode, targetPath } = await resolveTopicTarget(positional, resolvedCwd, { projectFlag: false }));
+  if (positional !== undefined) {
+    ({ mode, targetPath } = await resolveTopicTarget(positional, resolvedCwd));
   } else {
     const isolated = local || sourceRoot !== undefined || noSourceRoot;
     mode = isolated ? 'library' : 'user-projects';

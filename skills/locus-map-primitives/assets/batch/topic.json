@@ -1,55 +1,48 @@
 {
   "version": 1,
-  "id": "batch-library",
+  "title": "Batch library",
   "entry": {
-    "map": "intake",
+    "map": "intake/intake.locus-map.json",
     "view": "intake"
   },
-  "documents": [
-    {
-      "id": "intake",
-      "modelId": "intake",
-      "path": "intake/intake.locus-map.json"
-    },
-    {
-      "id": "rules",
-      "modelId": "rules",
-      "path": "rules/rules.locus-map.json"
-    }
-  ],
+  "order": ["intake", "rules"],
+  "models": {
+    "intake/intake.locus-map.json": "intake",
+    "rules/rules.locus-map.json": "rules"
+  },
   "links": [
     {
       "from": {
-        "map": "intake",
+        "map": "intake/intake.locus-map.json",
         "view": "intake",
         "trigger": "check"
       },
       "to": {
-        "map": "rules",
+        "map": "rules/rules.locus-map.json",
         "view": "rules",
         "node": "context"
       }
     },
     {
       "from": {
-        "map": "intake",
+        "map": "intake/intake.locus-map.json",
         "view": "intake",
         "trigger": "store"
       },
       "to": {
-        "map": "rules",
+        "map": "rules/rules.locus-map.json",
         "view": "rules",
         "node": "unique"
       }
     },
     {
       "from": {
-        "map": "rules",
+        "map": "rules/rules.locus-map.json",
         "view": "rules",
         "trigger": "context"
       },
       "to": {
-        "map": "intake",
+        "map": "intake/intake.locus-map.json",
         "view": "intake",
         "node": "check"
       }

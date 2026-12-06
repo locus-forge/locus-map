@@ -9,7 +9,7 @@ export const DEFAULT_SHUTDOWN_GRACE_MS = 1500;
 
 export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdownGraceMs = DEFAULT_SHUTDOWN_GRACE_MS } = {}) {
   let filePath;
-  let projectPath;
+  let topicPath;
   let libraryRoot;
   let registryRoot;
   let previousDocumentPath;
@@ -18,8 +18,9 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
   let port;
   const usage = `Usage:
   node scripts/open-map.mjs --document /full/path/map.locus-map.json [--previous-document /full/path/previous.locus-map.json] [--source-root DIR] [--read-only] [--port 4181]
-  node scripts/open-map.mjs --project /full/path/project.json [--source-root DIR] [--read-only] [--port 4181]
-  node scripts/open-map.mjs --library /full/path/project [--source-root DIR] [--read-only] [--port 4181]`;
+  node scripts/open-map.mjs --topic /full/path/topic-dir [--source-root DIR] [--read-only] [--port 4181]
+  node scripts/open-map.mjs --library /full/path/project [--source-root DIR] [--read-only] [--port 4181]
+  node scripts/open-map.mjs --user-projects /full/path/cwd [--read-only] [--port 8181]`;
   const seen = new Set();
   for (let index = 0; index < args.length; index++) {
     const option = args[index];
@@ -30,7 +31,7 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     const value = args[++index];
     if (!value || value.startsWith('--')) throw new Error(usage);
     if (option === '--document') filePath = value;
-    else if (option === '--project') projectPath = value;
+    else if (option === '--topic') topicPath = value;
     else if (option === '--user-projects') registryRoot = value;
     else if (option === '--library') libraryRoot = value;
     else if (option === '--previous-document') previousDocumentPath = value;
@@ -38,8 +39,8 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     else if (option === '--port' && /^[0-9]+$/.test(value)) port = Number(value);
     else throw new Error(usage);
   }
-  if ([filePath, projectPath, libraryRoot, registryRoot].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath)
-    || [filePath, projectPath, libraryRoot, registryRoot, previousDocumentPath].some(value => value !== undefined && !path.isAbsolute(value))
+  if ([filePath, topicPath, libraryRoot, registryRoot].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath)
+    || [filePath, topicPath, libraryRoot, registryRoot, previousDocumentPath].some(value => value !== undefined && !path.isAbsolute(value))
     || (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535))) {
     throw new Error(usage);
   }
@@ -47,8 +48,15 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
   try {
     const registry = registryRoot && await readWorkspaceRegistry(registryRoot);
     port ??= registry ? registry.port ?? 8181 : 0;
-    viewer = await startMapViewer({ filePath, projectPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly, port, ...(distDir ? { distDir } : {}) });
+    viewer = await startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly, port, ...(distDir ? { distDir } : {}) });
     if (registry?.file) console.error(`Using project registry ${registry.file}`);
+    if (registry?.unregisteredHint) {
+      const { name, folder, sourceRoot: src } = registry.unregisteredHint;
+      console.error(
+        `Current checkout is not registered in ${registry.configPath}. Add this stanza and restart the viewer, or run "locus-map view --local":\n`
+        + `[[projects]]\nname = ${JSON.stringify(name)}\nfolder = ${JSON.stringify(folder)}\nsource_root = ${JSON.stringify(src)}`,
+      );
+    }
   } catch (error) {
     console.error(error.code === 'EADDRINUSE'
       ? `Port ${port} is in use. Reuse your running viewer${registryRoot ? ` at http://127.0.0.1:${port}/?cwd=${encodeURIComponent(registryRoot)}` : ''} or choose another --port.`

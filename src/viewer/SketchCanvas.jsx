@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
-import { sketchSettings } from '../bundle/sketch.js';
+import { SavedDiagramLink } from './SavedDiagramLink.jsx';
+import { sketchSettings, sketchView } from '../bundle/sketch.js';
 import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 
@@ -118,7 +119,10 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
   return session;
 }
 
-export function SketchCanvas({ session, active, onInstalled, onInstallError, controls, side, error, fileMessage, openFile, onFileError, route, location, compactHeader, returnTo }) {
+export function SketchCanvas({
+  session, active, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
+  openFile, onFileError, route, location, compactHeader, returnTo, canBack, onBack, savedAddress, viewerSettings,
+}) {
   const host = useRef(null);
   const api = useRef(null);
   const editor = useRef(null);
@@ -258,8 +262,12 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
     if (result.error && !session.snapshot().error) onFileError(result.error);
   }
   const documentName = session.binding?.map.split('/').at(-1).slice(0, -'.excalidraw'.length) ?? 'New drawing';
+  const saveDisabled = saving || !session.canSave || (!session.binding && !dirty);
+  const saveTitle = session.canSave ? 'Save drawing' : (session.binding?.readOnlyReason?.message ?? 'Read-only drawing');
   const documentControls = <>
-    <div className="lm-chain-breadcrumb" title={documentName}>{documentName}</div>
+    <nav className="lm-chain-breadcrumb" aria-label="Drawing title">
+      <span aria-current="page" title={documentName}>{documentName}</span>
+    </nav>
     <div className="lm-viewer-toolbar" role="toolbar" aria-label="Drawing interaction">
       <div className="lm-mode" role="group" aria-label="Mode">
         <button type="button" aria-pressed={mode === 'view'} disabled={!ready} onClick={() => changeMode('view')}>View</button>
@@ -267,31 +275,39 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
       </div>
     </div>
     <div className="lm-chain-actions" role="group" aria-label="Drawing actions">
+      {canBack && onBack && <button className="lm-chain-back lm-icon-button" type="button" title="Back to previous diagram" aria-label="Back to previous diagram" onClick={onBack}><ControlIcon name="back" /></button>}
       <button className="lm-icon-button" type="button" aria-label="Open chain file" title="Open chain file" onClick={openFile}><ControlIcon name="open" /></button>
-      {session.canSave && <button type="button" disabled={saving || (!session.binding && !dirty)} onClick={() => save(false)}>Save drawing</button>}
+      <button className="lm-icon-button" type="button" aria-label="Save drawing" title={saveTitle} disabled={saveDisabled} onClick={() => save(false)}><ControlIcon name="save" /></button>
       {session.canRecover && <button type="button" disabled={saving} onClick={() => save(false, true)}>Check saved drawing</button>}
       <button className="lm-icon-button" type="button" aria-label="Download a copy" title="Download a copy"
         disabled={saving} onClick={() => save(true)}><ControlIcon name="download" /></button>
+      <SavedDiagramLink key={route?.map ?? 'sketch'} group="lm-sketch-actions" address={savedAddress} dirty={dirty}
+        status={session.binding ? (session.binding.readOnly ? 'Read-only' : 'Saved drawing') : null}
+        readOnlyReason={session.binding?.readOnly ? session.binding.readOnlyReason?.message : null} />
     </div>
   </>;
 
   const returnLabel = returnTo && `Return to ${returnTo.title}`;
   const sourceBack = returnTo && <button type="button" className="lm-return-source lm-return-pill" title={returnLabel} aria-label={returnLabel}
     onClick={returnTo.onReturn}><ControlIcon name="back" /><span className="lm-return-label">{returnTo.title}</span></button>;
+  const alertStatus = (!fileMessage && error?.message) || saveError?.message
+    || (unfinished ? 'Finish the current drawing edit and try again.' : session.binding?.readOnlyReason?.message || null);
+  const inlineStatus = !alertStatus
+    ? (saving ? 'Saving drawing…' : dirty ? 'Unsaved changes' : session.binding ? (session.binding.readOnly ? 'Read-only drawing' : 'Saved') : null)
+    : null;
 
-  return <article className="lm-view-chain" data-view-id="sketch" data-map-id={route?.map}>
+  return <article className="lm-view-chain" data-view-id={sketchView} data-map-id={route?.map}>
     <header className="lm-chain-header">
       {controls}
       {!compactHeader && documentControls}
+      {viewerSettings}
     </header>
     <div className="lm-chain-current lm-current-with-location">
-      <div className="lm-document-location">{sourceBack}{location}</div>
+      <div className="lm-document-location">{sourceBack}{location}{inlineStatus && <span className="lm-save-status-inline" role="status">{inlineStatus}</span>}</div>
+      {railToggle}
       <div className="lm-document-chrome">
         {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
-        {(saveError || (!fileMessage && error) || unfinished || dirty || saving || session.binding) && <p className="lm-save-status" role="status">
-          {(!fileMessage && error?.message) || saveError?.message || (unfinished ? 'Finish the current drawing edit and try again.' : saving ? 'Saving drawing…' : dirty ? 'Unsaved changes'
-            : session.binding?.readOnly ? session.binding.readOnlyReason?.message ?? 'Download a copy to keep edits.' : 'Saved')}
-        </p>}
+        {alertStatus && <p className="lm-save-status" role="status">{alertStatus}</p>}
         {fileMessage}
       </div>
       {side}

@@ -11,15 +11,14 @@ import { bindMapInputs, parseMapSources } from './project-map-inputs.mjs';
 import { originalMaterials } from './original-materials.mjs';
 
 function parse(text, file, home) {
-  const legacy = path.extname(file).toLowerCase() !== '.toml';
-  const config = legacy ? JSON.parse(text) : parseToml(text);
-  if (legacy && (config?.version !== 1 || !Array.isArray(config.projects))) {
-    throw new Error('Expected version 1 and a projects array.');
+  if (path.extname(file).toLowerCase() !== '.toml') {
+    throw new Error('Legacy projects.json registries are no longer supported. Migrate to ~/.locus-map/projects.toml.');
   }
-  if (!legacy && Object.keys(config).some(key => !['port', 'projects'].includes(key))) {
+  const config = parseToml(text);
+  if (Object.keys(config).some(key => !['port', 'projects'].includes(key))) {
     throw new Error('Expected port and projects settings.');
   }
-  const { port } = legacy ? {} : config;
+  const { port } = config;
   if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) {
     throw new Error('Port must be an integer from 0 to 65535.');
   }
@@ -33,21 +32,57 @@ function parse(text, file, home) {
     function directory(key) {
       const value = entry[key];
       if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error(`Invalid ${key} for "${name}".`);
-      return !legacy && value.startsWith('~/') ? path.resolve(home, value.slice(2)) : path.resolve(path.dirname(file), value);
+      return value.startsWith('~/') ? path.resolve(home, value.slice(2)) : path.resolve(path.dirname(file), value);
     }
-    const sourceKey = legacy ? 'sourceRoot' : 'source_root';
-    if (!legacy && Object.keys(entry).some(key => !['name', 'folder', sourceKey, 'mapSources', 'taskSources'].includes(key))) {
+    if (Object.keys(entry).some(key => !['name', 'folder', 'source_root', 'mapSources', 'taskSources'].includes(key))) {
       throw new Error(`Unexpected setting for "${name}".`);
     }
     const mapSources = parseMapSources(entry.mapSources);
     const taskSources = parseTaskSources(entry.taskSources);
-    const sourceRoot = Object.hasOwn(entry, sourceKey) ? directory(sourceKey) : undefined;
-    if (!legacy && (mapSources.length || taskSources.length) && !sourceRoot) {
+    const sourceRoot = Object.hasOwn(entry, 'source_root') ? directory('source_root') : undefined;
+    if ((mapSources.length || taskSources.length) && !sourceRoot) {
       throw new Error(`Set source_root for "${name}" before registering source inputs or tasks.`);
     }
-    return { name, ...(legacy ? { root: directory('root') } : { folder: directory('folder') }), sourceRoot, mapSources, taskSources };
+    return { name, folder: directory('folder'), sourceRoot, mapSources, taskSources };
   });
   return { projects, port };
+}
+
+function directoryMatchDepth(candidate, root) {
+  if (!root || !candidate) return -1;
+  if (candidate === root) return root.length + 1_000_000;
+  const relative = path.relative(root, candidate);
+  if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return -1;
+  return root.length;
+}
+
+function matchProject(all, resolvedDir, resolvedLib) {
+  let best = null;
+  let bestScore = -1;
+  for (const item of all) {
+    const libExact = item.library.path === resolvedDir || item.library.path === resolvedLib;
+    if (libExact) return item;
+    const score = Math.max(
+      directoryMatchDepth(resolvedDir, item.library.path),
+      directoryMatchDepth(resolvedDir, item.source?.path),
+    );
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+  return bestScore >= 0 ? best : null;
+}
+
+async function inspectDirectoryStatus(dir) {
+  if (!dir) return null;
+  if (dir.identity) {
+    const current = await captureDirectory(dir.path, false);
+    if (!current.identity) return current.missing ? 'missing' : 'inaccessible';
+    return current.identity === dir.identity ? 'available' : 'replaced';
+  }
+  if (dir.missing && dir.admitMissing) return 'creatable';
+  return dir.missing ? 'missing' : 'inaccessible';
 }
 
 /** Read the selected config. A launch without configured tabs adds its own defaults. */
@@ -55,39 +90,47 @@ export async function readProjectRegistry(cwd, file) {
   return loadRegistry(cwd, file, false);
 }
 
-export async function readWorkspaceRegistry(cwd) {
-  return loadRegistry(cwd, undefined, true);
+export async function readWorkspaceRegistry(cwd, file) {
+  return loadRegistry(cwd, file, true);
 }
 
 async function loadRegistry(cwd, file, workspace) {
   const home = os.homedir();
   const override = process.env.LOCUS_MAP_PROJECTS_FILE;
-  const candidates = file ? [path.resolve(cwd, file)]
-    : override ? [path.resolve(cwd, override)]
-      : ['projects.toml', 'projects.json'].map(name => path.join(home, '.locus-map', name));
+  const defaultToml = path.join(home, '.locus-map', 'projects.toml');
+  const candidate = file ? path.resolve(cwd, file)
+    : override ? path.resolve(cwd, override)
+      : defaultToml;
   let config = { projects: [] };
   let selectedFile;
-  for (const candidate of candidates) {
-    let text;
-    try { text = await fs.readFile(candidate, 'utf8'); }
-    catch (error) {
-      if (error.code === 'ENOENT' && !(override && !file)) continue;
+  let text;
+  try { text = await fs.readFile(candidate, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT' && !file && !override) {
+      const legacyJson = path.join(home, '.locus-map', 'projects.json');
+      const hasLegacy = await fs.access(legacyJson).then(() => true, () => false);
+      if (hasLegacy) {
+        throw new Error(`Found legacy ${legacyJson} without ${defaultToml}. Migrate your entries to ~/.locus-map/projects.toml.`);
+      }
+    } else {
       throw new Error(`Cannot read ${candidate}. Use locus-map view --local for the current project.`, { cause: error });
     }
+  }
+  if (text !== undefined) {
     try { config = parse(text, candidate, home); }
     catch (error) {
       throw new Error(`Invalid project registry ${candidate}: ${error.message} Use locus-map view --local for the current project.`, { cause: error });
     }
     selectedFile = candidate;
-    break;
   }
   if (!workspace && !config.projects.length) return null;
+  const configSource = file ? 'explicit-file' : override ? 'env-override' : selectedFile ? 'home-toml' : 'defaults';
   try {
     const realHome = await fs.realpath(home).catch(() => path.resolve(home));
     const current = await fs.realpath(cwd);
     const conventional = path.join(current, '.locus-map');
     const currentLibrary = await fs.realpath(conventional).catch(() => conventional);
-    const entries = config.projects;
+    const entries = [...config.projects];
     const personalMaps = path.join(realHome, '.locus-map', 'maps');
     const homePersonalMaps = path.join(home, '.locus-map', 'maps');
     if (!entries.length) {
@@ -96,34 +139,45 @@ async function loadRegistry(cwd, file, workspace) {
         const present = await captureDirectory(conventional, false);
         if (present.identity) {
           const name = path.basename(current) || current;
-          entries.push({ name: name === 'Personal' ? 'Personal (.locus-map)' : name, folder: currentLibrary, mapSources: [], taskSources: [] });
+          entries.push({ name: name === 'Personal' ? 'Personal (.locus-map)' : name, folder: currentLibrary, sourceRoot: current, mapSources: [], taskSources: [] });
         }
       }
     }
     const libraries = new Set(), identities = new Set();
     const projects = new Map();
     for (const entry of entries) {
-      const root = entry.root && await captureDirectory(entry.root);
       const isPersonalFolder = entry.folder === personalMaps || entry.folder === homePersonalMaps;
-      const library = root ? await captureDirectory(path.join(root.path, '.locus-map'), false)
-        : isPersonalFolder ? await bindPersonalLibrary(home) : await captureDirectory(entry.folder);
-      if (libraries.has(library.path) || (library.identity && identities.has(library.identity))) throw new Error(`Duplicate ${root ? 'root' : 'folder'} for "${entry.name}".`);
+      const library = isPersonalFolder ? await bindPersonalLibrary(home) : await captureDirectory(entry.folder);
+      if (libraries.has(library.path) || (library.identity && identities.has(library.identity))) {
+        throw new Error(`Duplicate folder for "${entry.name}".`);
+      }
       libraries.add(library.path);
       if (library.identity) identities.add(library.identity);
       const source = entry.sourceRoot ? await captureDirectory(entry.sourceRoot) : null;
-      const repository = source ?? root ?? library;
+      const repository = source ?? library;
       const id = 'library-' + randomUUID();
-      const readTasks = await bindTaskSources(root ?? repository, repository, entry.taskSources);
+      const readTasks = await bindTaskSources(library, repository, entry.taskSources);
       const mapInputs = await bindMapInputs(repository, library, entry.mapSources, selectedFile);
-      projects.set(id, { id, name: entry.name, root, library, source, taskSources: entry.taskSources, inputMaps: entry.mapSources.map(row => row.document), mapInputs, readTasks });
+      projects.set(id, { id, name: entry.name, library, source, taskSources: entry.taskSources, inputMaps: entry.mapSources.map(row => row.document), mapInputs, readTasks });
     }
     const all = [...projects.values()];
-    const direct = all.find(item => item.root?.path === current || item.library.path === current || item.library.path === currentLibrary);
-    const selected = direct ?? all.find(item => item.source?.path === current) ?? all[0];
+    const matched = matchProject(all, current, currentLibrary);
+    const selected = matched ?? all[0];
+    const currentHasLibrary = !matched && current !== realHome && Boolean((await captureDirectory(conventional, false)).identity);
     let closing = false;
     return {
-      file: selectedFile, port: config.port,
+      file: selectedFile,
+      configSource,
+      configPath: selectedFile ?? defaultToml,
+      configExists: Boolean(selectedFile),
+      port: config.port,
       entry: selected.id,
+      matchedCurrent: Boolean(matched),
+      unregisteredHint: currentHasLibrary ? {
+        name: path.basename(current) || current,
+        folder: conventional,
+        sourceRoot: current,
+      } : null,
       async resolveEntry({ cwd: requestedCwd, tab } = {}) {
         if (typeof tab === 'string' && tab.trim()) {
           const normalized = tab.trim();
@@ -135,21 +189,41 @@ async function loadRegistry(cwd, file, workspace) {
           const resolved = await fs.realpath(requestedCwd).catch(() => path.resolve(requestedCwd));
           const requestedConventional = path.join(resolved, '.locus-map');
           const resolvedLib = await fs.realpath(requestedConventional).catch(() => requestedConventional);
-          const directMatch = all.find(item => item.root?.path === resolved || item.library.path === resolved || item.library.path === resolvedLib);
-          const matched = directMatch ?? all.find(item => item.source?.path === resolved);
-          if (matched) return matched.id;
+          const found = matchProject(all, resolved, resolvedLib);
+          if (found) return found.id;
         }
         return selected.id;
       },
       get list() {
-        return all.map(({ id, name, root, library, taskSources, inputMaps }) => ({ id, name, ...(root && { legacy: true }), ...(inputMaps.length && { inputMaps }), ...(taskSources.length && { taskSources }),
-          available: Boolean((!root || root.identity) && (library.identity || (library.missing && (root || library.admitMissing)))) }));
+        return all.map(({ id, name, library, taskSources, inputMaps }) => ({
+          id, name,
+          ...(inputMaps.length && { inputMaps }),
+          ...(taskSources.length && { taskSources }),
+          available: Boolean(library.identity || (library.missing && library.admitMissing)),
+        }));
+      },
+      async runtimeProjects() {
+        return Promise.all(all.map(async item => {
+          const folderStatus = await inspectDirectoryStatus(item.library);
+          const sourceStatus = item.source ? await inspectDirectoryStatus(item.source) : null;
+          return {
+            id: item.id,
+            name: item.name,
+            folder: item.library.path,
+            folderStatus,
+            sourceRoot: item.source?.path ?? null,
+            sourceStatus,
+            available: folderStatus === 'available' || folderStatus === 'creatable',
+            mapSourcesCount: item.inputMaps.length,
+            taskSourcesCount: item.taskSources.length,
+          };
+        }));
       },
       hasOriginals: all.some(item => item.source?.identity),
       async startMapInputRecord(document, options) {
-        const matches = all.filter(item => (item.root?.path === current || item.source?.path === current) && item.inputMaps.includes(document));
-        if (matches.length !== 1) throw new Error('Run from the project root or its declared source directory with one matching mapSources entry.');
-        return matches[0].mapInputs.startRecording(document, options, matches[0].root?.path === current ? 'project' : 'source');
+        const matches = all.filter(item => item.source?.path === current && item.inputMaps.includes(document));
+        if (matches.length !== 1) throw new Error('Run from the declared source_root directory with one matching mapSources entry.');
+        return matches[0].mapInputs.startRecording(document, options, 'source');
       },
       async readMapInputs(id, document) {
         const item = projects.get(id);
@@ -171,12 +245,18 @@ async function loadRegistry(cwd, file, workspace) {
       async get(id) {
         const item = projects.get(id);
         if (!item) throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'Unknown project for this launch.');
-        const check = () => checkLibraryDirectory(item.library, item.root);
+        const check = () => checkLibraryDirectory(item.library, null);
         await check();
         if (closing) throw new DocumentError('OWNER_CLOSED', 'The viewer is closing.');
         item.opening ??= (async () => {
-          const project = await openProjectLibrary({ id, binding: { root: item.root, library: item.library }, name: item.name, sourceRoot: item.source?.path,
-            workspaceIdentity: item.source?.identity, sketches: true });
+          const project = await openProjectLibrary({
+            id,
+            binding: { root: null, library: item.library },
+            name: item.name,
+            sourceRoot: item.source?.path,
+            workspaceIdentity: item.source?.identity,
+            sketches: true,
+          });
           try {
             const originals = item.source && await originalMaterials(item.source.path, item.source.identity);
             await check();
@@ -199,6 +279,6 @@ async function loadRegistry(cwd, file, workspace) {
       },
     };
   } catch (error) {
-    throw new Error(`Invalid project registry ${selectedFile ?? "defaults"}: ${error.message} Use locus-map view --local for the current project.`, { cause: error });
+    throw new Error(`Invalid project registry ${selectedFile ?? 'defaults'}: ${error.message} Use locus-map view --local for the current project.`, { cause: error });
   }
 }

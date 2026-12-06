@@ -58,7 +58,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     const selected = current?.item === item;
     const containsCurrent = hiddenBy === key;
     const toggle = Boolean(item.children?.length || item.notice);
-    const groupEntry = Boolean(item.children && !item.folder);
+    const groupEntry = Boolean(item.groupFallback && !item.folder);
     const nodeAnchor = Boolean(!item.children && item.node);
     const member = members.get(item.map);
     const onCurrentView = Boolean(item.map === route?.map && item.view === route?.view);
@@ -68,11 +68,18 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     const description = [item.folder || contents.describe(item), onPage, target && 'Open: ' + target,
       containsCurrent && (current.item.node ? 'Contains current card: ' : 'Contains current page: ') + current.item.title].filter(Boolean).join(' · ');
     const title = [item.title, description].filter(Boolean).join(' — ');
-    const label = <span className="lm-tree-label"><strong>{item.title}</strong>{item.folder && <small>{item.folder}</small>}</span>;
+    const label = <span className="lm-tree-label">
+      <span className="lm-tree-title-row">
+        <strong>{item.title}</strong>
+        {item.draftGroup && <span className="lm-draft-pill">DRAFT</span>}
+      </span>
+      {item.folder && <small>{item.folder}</small>}
+    </span>;
     const nonNavigable = Boolean((!item.map && toggle) || (item.map && !item.available));
     return <div key={key} className={item.children ? 'lm-library-group' : 'lm-library-leaf'}>
       <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
         data-root={Boolean(item.folder) || undefined} data-group={Boolean(item.children) || undefined}
+        data-draft-group={Boolean(item.draftGroup) || undefined}
         data-node-anchor={nodeAnchor || undefined}
         data-non-navigable={nonNavigable || undefined}
         data-selected={selected || undefined} data-active-branch={containsCurrent || undefined} data-current-row={(selected || containsCurrent) || undefined}>

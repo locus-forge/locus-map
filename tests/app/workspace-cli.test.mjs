@@ -66,7 +66,7 @@ test('workspace ports honor configuration and explicit overrides, and old launch
   await assert.rejects(launch([]), new RegExp(`Port ${port} is in use.*--port`));
   const isolated = await launch(['--local', '--port', '0']);
   assert.notEqual(isolated.url.port, String(port));
-  assert.equal((await client(isolated.url).readCatalog()).library.sketches, false);
+  assert.equal((await client(isolated.url).readCatalog()).library.sketches, true);
   const free = await launch(['--port', '0']);
   assert.notEqual(free.url.port, String(port));
   assert.equal((await projects(free.url)).status, 200);

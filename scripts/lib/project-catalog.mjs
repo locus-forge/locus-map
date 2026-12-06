@@ -9,65 +9,121 @@ import { isSketchPath, loadSketch, sketchFilename, sketchNameError, sketchView }
 import { captureDirectory, directoryIdentity, checkLibraryDirectory } from './library-directory.mjs';
 import { publishSketch } from './sketch-publication.mjs';
 
-
-const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000 };
+const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: 8 };
 const validId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
+const isMapPath = value => isPortablePath(value) && value.endsWith('.locus-map.json');
+const isTopicDocPath = value => isMapPath(value) || isSketchPath(value);
+const isChildName = value => typeof value === 'string' && value.length > 0 && value.length <= 128
+  && !value.includes('/') && !value.includes('\\') && !value.startsWith('.') && value !== '.' && value !== '..' && !isReservedKey(value);
 const linkKey = ({ map, view, trigger }) => `${map}\0${view}\0${trigger}`;
 
-function parseCatalog(text) {
-  const requireCatalog = (condition, message) => {
+const allowedTopicKeys = ['version', 'title', 'entry', 'order', 'models', 'sources', 'links', 'navigation'];
+
+export function parseTopicManifest(text) {
+  const requireManifest = (condition, message) => {
     if (!condition) throw new DocumentError('INVALID_PROJECT', message);
   };
-  const catalog = JSON.parse(text);
+  const manifest = JSON.parse(text);
   rejectDuplicateJsonKeys(text);
-  exactKeys(catalog, ['version', 'id', 'entry', 'documents', 'links', ...(Object.hasOwn(catalog ?? {}, 'navigation') ? ['navigation'] : [])], 'Project catalog');
-  requireCatalog(catalog.version === 1 && validId(catalog.id), 'Expected a version 1 project with a stable ID.');
-  const checkAddress = (address, fields, label) => {
+  requireManifest(manifest && typeof manifest === 'object' && !Array.isArray(manifest), 'Topic manifest must be a JSON object.');
+  const presentKeys = allowedTopicKeys.filter(key => Object.hasOwn(manifest, key));
+  exactKeys(manifest, ['version', ...presentKeys.filter(key => key !== 'version')], 'Topic manifest');
+  requireManifest(manifest.version === 1, 'Expected a version 1 topic manifest.');
+
+  let title;
+  if (Object.hasOwn(manifest, 'title')) {
+    requireManifest(typeof manifest.title === 'string' && manifest.title.trim() && manifest.title.length <= 256, 'Topic title must be a non-empty string.');
+    title = manifest.title.trim();
+  }
+
+  const checkAddress = (address, fields, label, pathCheck = isMapPath) => {
+    requireManifest(address && typeof address === 'object' && !Array.isArray(address), `${label} must be an object.`);
     exactKeys(address, fields, label);
-    requireCatalog(fields.every(field => validId(address[field])), `${label} must use stable IDs.`);
+    for (const field of fields) {
+      if (field === 'map') requireManifest(pathCheck(address.map), `${label} must use a portable relative document path.`);
+      else requireManifest(validId(address[field]), `${label} must use stable IDs.`);
+    }
   };
-  checkAddress(catalog.entry, ['map', 'view'], 'Project entry');
-  requireCatalog(Array.isArray(catalog.documents) && catalog.documents.length > 0
-    && catalog.documents.length <= limits.documents, `Expected 1–${limits.documents} project documents.`);
-  const ids = new Set(), paths = new Set();
-  for (const document of catalog.documents) {
-    exactKeys(document, ['id', 'modelId', 'path'], 'Project document');
-    requireCatalog(validId(document.id) && validId(document.modelId), 'Project documents must use stable IDs.');
-    requireCatalog(isPortablePath(document.path) && document.path.endsWith('.locus-map.json'),
-      'Project documents must use portable relative .locus-map.json paths.');
-    requireCatalog(!ids.has(document.id) && !paths.has(document.path), 'Project document IDs and paths must be unique.');
-    ids.add(document.id);
-    paths.add(document.path);
+
+  let entry;
+  if (Object.hasOwn(manifest, 'entry')) {
+    checkAddress(manifest.entry, ['map', 'view'], 'Topic entry', isTopicDocPath);
+    entry = manifest.entry;
   }
-  requireCatalog(Array.isArray(catalog.links) && catalog.links.length <= limits.links, `Expected at most ${limits.links} project links.`);
-  for (const link of catalog.links) {
-    exactKeys(link, ['from', 'to'], 'Project link');
-    checkAddress(link.from, ['map', 'view', 'trigger'], 'Project link source');
-    checkAddress(link.to, Object.hasOwn(link.to ?? {}, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Project link target');
+
+  let order;
+  if (Object.hasOwn(manifest, 'order')) {
+    requireManifest(Array.isArray(manifest.order) && manifest.order.length > 0 && manifest.order.length <= limits.documents,
+      'Topic order must be a non-empty list of child names.');
+    const seen = new Set();
+    for (const name of manifest.order) {
+      requireManifest(isChildName(name) && !seen.has(name), 'Topic order entries must be unique child folder or file names.');
+      seen.add(name);
+    }
+    order = manifest.order;
   }
-  if (Object.hasOwn(catalog, 'navigation')) {
+
+  const models = new Map();
+  if (Object.hasOwn(manifest, 'models')) {
+    requireManifest(manifest.models && typeof manifest.models === 'object' && !Array.isArray(manifest.models),
+      'Topic models must map relative map paths to model IDs.');
+    const entries = Object.entries(manifest.models);
+    requireManifest(entries.length <= limits.documents, `Expected at most ${limits.documents} model pins.`);
+    for (const [docPath, modelId] of entries) {
+      requireManifest(isMapPath(docPath) && validId(modelId), 'Topic models must map portable .locus-map.json paths to stable model IDs.');
+      models.set(docPath, modelId);
+    }
+  }
+
+  const sources = new Map();
+  if (Object.hasOwn(manifest, 'sources')) {
+    requireManifest(manifest.sources && typeof manifest.sources === 'object' && !Array.isArray(manifest.sources),
+      'Topic sources must map relative map paths to relative source files.');
+    const entries = Object.entries(manifest.sources);
+    requireManifest(entries.length <= limits.documents, `Expected at most ${limits.documents} source bindings.`);
+    for (const [docPath, sourcePath] of entries) {
+      requireManifest(isMapPath(docPath) && isPortablePath(sourcePath), 'Topic sources must use portable relative paths.');
+      sources.set(docPath, sourcePath);
+    }
+  }
+
+  const links = [];
+  if (Object.hasOwn(manifest, 'links')) {
+    requireManifest(Array.isArray(manifest.links) && manifest.links.length <= limits.links, `Expected at most ${limits.links} topic links.`);
+    for (const link of manifest.links) {
+      exactKeys(link, ['from', 'to'], 'Topic link');
+      checkAddress(link.from, ['map', 'view', 'trigger'], 'Topic link source', isMapPath);
+      checkAddress(link.to, Object.hasOwn(link.to ?? {}, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Topic link target', isMapPath);
+      links.push(link);
+    }
+  }
+
+  let navigation;
+  if (Object.hasOwn(manifest, 'navigation')) {
     const targets = new Set();
     let count = 0;
     const visit = (items, depth) => {
-      requireCatalog(Array.isArray(items) && items.length && depth <= 8, 'Navigation needs nonempty groups within eight levels.');
+      requireManifest(Array.isArray(items) && items.length && depth <= limits.maxDepth, 'Navigation needs nonempty groups within eight levels.');
       for (const item of items) {
-        requireCatalog(++count <= 2048 && item && typeof item === 'object', 'Invalid or oversized project navigation.');
+        requireManifest(++count <= 2048 && item && typeof item === 'object', 'Invalid or oversized topic navigation.');
         if (Object.hasOwn(item, 'children')) {
           exactKeys(item, ['title', 'children'], 'Navigation group');
-          requireCatalog(typeof item.title === 'string' && item.title.trim() && item.title.length <= 256, 'Navigation groups need a title.');
+          requireManifest(typeof item.title === 'string' && item.title.trim() && item.title.length <= 256, 'Navigation groups need a title.');
           visit(item.children, depth + 1);
         } else {
-          checkAddress(item, Object.hasOwn(item, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Navigation destination');
+          checkAddress(item, Object.hasOwn(item, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Navigation destination', isTopicDocPath);
           const key = JSON.stringify([item.map, item.view, item.node]);
-          requireCatalog(ids.has(item.map) && !targets.has(key), 'Navigation needs one location per registered destination.');
+          requireManifest(!targets.has(key), 'Navigation needs one location per destination.');
           targets.add(key);
         }
       }
     };
-    visit(catalog.navigation, 1);
+    visit(manifest.navigation, 1);
+    navigation = manifest.navigation;
   }
-  return catalog;
+
+  return { version: 1, title, entry, order, models, sources, links, navigation };
 }
 
 const diagnostic = (code, message) => ({ code, message });
@@ -188,27 +244,46 @@ async function editorWorkspace(directory, sourceDeclared, expectedIdentity) {
   };
 }
 
-export async function openProjectCatalog({ projectPath, sourceRoot }) {
-  if (!path.isAbsolute(projectPath)) throw new DocumentError('INVALID_PROJECT', 'An absolute project catalog path is required.');
-  const directory = path.dirname(projectPath);
-  const identity = await directoryIdentity(directory);
-  const projectRoot = { path: await fs.realpath(directory), identity };
-  const manifest = await openStableDocumentFile({ filePath: path.join(projectRoot.path, path.basename(projectPath)), projectRoot, maxBytes: limits.bytes });
-  const catalog = parseCatalog((await manifest.read()).text);
-  const parts = projectRoot.path.split(path.sep);
-  const marker = parts.lastIndexOf('.locus-map');
-  const folder = marker < 0 ? path.basename(projectRoot.path) : parts.slice(marker).join('/');
-  const workspace = sourceRoot && await editorWorkspace(sourceRoot, true);
-  return openProject({ projectRoot, catalog, folder, manifestIdentity: manifest.identity, workspace: workspace && (() => workspace) });
+async function resolveSafeSourceFile(libraryPath, relativeSourcePath) {
+  if (!isPortablePath(relativeSourcePath)) return null;
+  const fullPath = path.join(libraryPath, ...relativeSourcePath.split('/'));
+  try {
+    const stat = await fs.lstat(fullPath);
+    if (!stat.isFile()) return null;
+    const real = await fs.realpath(fullPath);
+    const rel = path.relative(libraryPath, real);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+    return real;
+  } catch {
+    return null;
+  }
 }
 
-const excludedLibraryDirectories = new Set(['archive', 'artifacts', 'builds', 'preflight', 'viewer-check']);
+async function findSiblingSource(libraryPath, docRelativePath) {
+  const dir = path.posix.dirname(docRelativePath);
+  const stem = path.posix.basename(docRelativePath, '.locus-map.json');
+  const candidates = [`${stem}.mjs`, `${stem}.puml`, `${stem}.map.json`, 'gen.mjs', 'build.mjs'];
+  for (const name of candidates) {
+    const rel = dir === '.' ? name : `${dir}/${name}`;
+    const full = await resolveSafeSourceFile(libraryPath, rel);
+    if (full) return rel;
+  }
+  return null;
+}
+
+const excludedLibraryDirectories = new Set(['archive', 'artifacts', 'builds', 'materials', 'preflight', 'viewer-check']);
 const libraryWorkDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
 
-export async function openProjectLibrary({ directory, sourceRoot, workspaceIdentity, binding, name, sketches = false, id = `library-${randomUUID()}` }) {
-  if (!binding && !path.isAbsolute(directory)) throw new DocumentError('INVALID_PROJECT', 'An absolute project directory is required.');
-  const root = binding ? binding.root : await captureDirectory(directory);
-  const library = binding?.library ?? await captureDirectory(path.join(root.path, '.locus-map'), false);
+export async function openProjectLibrary({ directory, libraryDirectory, sourceRoot, workspaceIdentity, binding, name, sketches = true, scoped = false, id = `library-${randomUUID()}` }) {
+  if (!binding && !libraryDirectory && !path.isAbsolute(directory)) {
+    throw new DocumentError('INVALID_PROJECT', 'An absolute project directory is required.');
+  }
+  if (libraryDirectory && !path.isAbsolute(libraryDirectory)) {
+    throw new DocumentError('INVALID_PROJECT', 'An absolute library directory is required.');
+  }
+  const root = binding ? binding.root : libraryDirectory ? null : await captureDirectory(directory);
+  const library = binding?.library
+    ?? (libraryDirectory ? await captureDirectory(libraryDirectory) : await captureDirectory(path.join(root.path, '.locus-map'), false));
   if (!binding && !library.identity && !library.missing) {
     throw new DocumentError('INVALID_PROJECT', 'The project library must be a regular directory.');
   }
@@ -224,9 +299,19 @@ export async function openProjectLibrary({ directory, sourceRoot, workspaceIdent
     return result;
   };
   return openProject({
-    projectRoot: library, catalog: { id, documents: [], links: [] },
-    library: { name: name ?? path.basename(root?.path ?? library.path), folder: path.basename(library.path), path: library.path, sketches },
-    workspace, scan, publish: sketches ? (map, text) => publishSketch({ library, map, text, check }) : undefined,
+    projectRoot: library,
+    catalog: { id, documents: [], links: [] },
+    library: {
+      name: name ?? path.basename(root?.path ?? library.path),
+      folder: path.basename(library.path),
+      path: library.path,
+      sketches,
+      scoped: Boolean(scoped || libraryDirectory),
+    },
+    workspace,
+    scan,
+    check,
+    publish: sketches ? (map, text) => publishSketch({ library, map, text, check }) : undefined,
   });
 }
 
@@ -235,7 +320,9 @@ async function discoverLibrary(projectRoot, sketches) {
   const documents = [];
   const manifests = [];
   let entriesSeen = 0;
+
   async function discover(parts = []) {
+    if (parts.length > limits.maxDepth) return;
     const folder = path.join(libraryPath, ...parts);
     if (await fs.realpath(folder) !== folder) return;
     const entries = await fs.readdir(folder, { withFileTypes: true });
@@ -249,7 +336,7 @@ async function discoverLibrary(projectRoot, sketches) {
       const relativePath = child.join('/');
       if (!isPortablePath(relativePath)) continue;
       if (item.isDirectory() && !libraryWorkDirectory(item.name)) await discover(child);
-      else if (parts.length === 1 && item.isFile() && item.name === 'project.json') manifests.push({ folder: parts[0], relativePath });
+      else if (item.isFile() && item.name === 'topic.json') manifests.push({ folder: parts.join('/'), relativePath });
       else if (item.isFile() && (item.name.endsWith('.locus-map.json') || (sketches && isSketchPath(relativePath)))) {
         if (documents.length === limits.documents) throw new DocumentError('INVALID_PROJECT', `Expected at most ${limits.documents} library documents.`);
         documents.push({ id: relativePath, path: relativePath, sketch: isSketchPath(relativePath) });
@@ -257,35 +344,59 @@ async function discoverLibrary(projectRoot, sketches) {
     }
   }
   if (identity !== null) await discover();
-  const sections = [], diagnostics = [];
-  const folders = new Set(documents.map(document => document.path.split('/')[0]));
+
+  const sections = [];
+  const diagnostics = [];
+  const explicitSources = new Map();
+  const folderDepth = folder => (folder ? folder.split('/').length : 0);
+  // Process shallower manifests first so deeper (more specific) topic.json overrides source bindings cleanly.
+  manifests.sort((a, b) => folderDepth(a.folder) - folderDepth(b.folder));
+
   for (const { folder, relativePath } of manifests) {
-    if (!folders.has(folder)) continue;
+    const prefix = folder ? folder + '/' : '';
+    const hasMembers = documents.some(doc => !folder || doc.path.startsWith(prefix));
+    if (!hasMembers) continue;
     try {
       const file = await openStableDocumentFile({ filePath: path.join(libraryPath, relativePath), projectRoot, maxBytes: limits.bytes });
-      const authored = parseCatalog((await file.read()).text);
-      const paths = new Map(authored.documents.map(member => [member.id, folder + '/' + member.path]));
-      // A folder catalog describes routes only among independently discovered files.
-      const qualify = address => {
-        const map = paths.get(address.map);
-        return map ? { ...address, map } : null;
-      };
+      const authored = parseTopicManifest((await file.read()).text);
+      const qualifyPath = rel => prefix + rel;
+      const qualify = address => ({ ...address, map: qualifyPath(address.map) });
       const qualifyItem = item => item.children ? { ...item, children: item.children.map(qualifyItem) } : qualify(item);
-      const section = { folder, entry: qualify(authored.entry), navigation: authored.navigation?.map(qualifyItem) };
-      if (!section.entry) throw new DocumentError('INVALID_PROJECT', 'Unknown section entry.');
-      const qualifiedLinks = authored.links.map(link => ({ from: qualify(link.from), to: qualify(link.to) }))
-        .filter(link => link.from && link.to);
-      const identities = authored.documents.map(member => [paths.get(member.id), member.modelId]);
-      sections.push({ ...section, identities, links: qualifiedLinks });
+
+      const identities = [...authored.models.entries()].map(([rel, modelId]) => [qualifyPath(rel), modelId]);
+      for (const [docRel, sourceRel] of authored.sources.entries()) {
+        explicitSources.set(qualifyPath(docRel), qualifyPath(sourceRel));
+      }
+      sections.push({
+        folder,
+        ...(authored.title && { title: authored.title }),
+        ...(authored.entry && { entry: qualify(authored.entry) }),
+        ...(authored.order && { order: authored.order }),
+        ...(authored.navigation && { navigation: authored.navigation.map(qualifyItem) }),
+        identities,
+        links: authored.links.map(link => ({ from: qualify(link.from), to: qualify(link.to) })),
+      });
     } catch {
-      diagnostics.push({ code: 'FOLDER_CATALOG_UNAVAILABLE', message: 'Could not use the folder contents.', folder });
+      diagnostics.push({ code: 'FOLDER_CATALOG_UNAVAILABLE', message: 'Could not use the topic manifest.', folder });
     }
   }
+
+  for (const doc of documents) {
+    if (doc.sketch) continue;
+    const declared = explicitSources.get(doc.path);
+    if (declared) {
+      const full = await resolveSafeSourceFile(libraryPath, declared);
+      if (full) { doc.sourcePath = declared; continue; }
+    }
+    const sibling = await findSiblingSource(libraryPath, doc.path);
+    if (sibling) doc.sourcePath = sibling;
+  }
+
   return { documents, sections, diagnostics };
 }
 
 async function openProject({ projectRoot, catalog: { id: project, entry, documents, links, navigation }, manifestIdentity,
-  library, workspace, folder, scan, publish }) {
+  library, workspace, folder, scan, check, publish }) {
   let members = new Map();
   const identities = new Set(manifestIdentity ? [manifestIdentity] : []);
   let closing = false;
@@ -300,10 +411,15 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     return next;
   }
   const closeWriter = member => member.writer?.close();
-  async function register({ id, modelId, path: relativePath, sketch }) {
+  async function register({ id, modelId, path: relativePath, sketch, sourcePath }) {
     const retained = members.get(id);
-    if (retained?.file) return retained;
-    const member = { document: { id, modelId, relativePath, ...(sketch && { kind: 'sketch' }) } };
+    if (retained?.file) {
+      retained.document.sourcePath = sourcePath;
+      return retained;
+    }
+    const member = {
+      document: { id, modelId, relativePath, ...(sketch && { kind: 'sketch' }), ...(sourcePath && { sourcePath }) },
+    };
     try {
       member.file = await openStableDocumentFile({ filePath: path.join(projectRoot.path, relativePath), projectRoot });
     } catch (error) { member.registrationError = error; return member; }
@@ -339,9 +455,15 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     return member;
   }
   function scoped(map, member, { revision, readOnly, bundle, outcome }) {
-    const { document: { relativePath, kind }, file } = member;
-    return { project, map, relativePath, ...(kind && { kind }),
-      ...(workspace && { documentPath: file.path }), revision, readOnly, bundle, ...(outcome && { outcome }) };
+    const { document: { relativePath, kind, sourcePath }, file } = member;
+    return {
+      project, map, relativePath,
+      ...(kind && { kind }),
+      ...(sourcePath && { sourcePath }),
+      ...(workspace && { documentPath: file.path }),
+      revision, readOnly, bundle,
+      ...(outcome && { outcome }),
+    };
   }
   async function read(map, authorized = false) {
     const member = memberFor(map);
@@ -371,12 +493,15 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       const title = path.posix.basename(map, sketch ? '.excalidraw' : '.locus-map.json');
       try {
         const { bundle } = await read(map);
-        summaries.set(map, sketch ? { row: { ...member.document, title, status: 'available',
-          views: [{ id: sketchView, title, family: sketchView, depth: 0 }] }, triggers: new Map(), internal: new Set() } : summarize(member.document, bundle));
-      }
-      catch (error) {
-        summaries.set(map, { row: { ...member.document, title: library ? title : map, status: 'unavailable', views: [], diagnostic: projectDiagnostic(error) },
-          triggers: new Map(), internal: new Set() });
+        summaries.set(map, sketch ? {
+          row: { ...member.document, title, status: 'available', views: [{ id: sketchView, title, family: sketchView, depth: 0 }] },
+          triggers: new Map(), internal: new Set(),
+        } : summarize(member.document, bundle));
+      } catch (error) {
+        summaries.set(map, {
+          row: { ...member.document, title: library ? title : map, status: 'unavailable', views: [], diagnostic: projectDiagnostic(error) },
+          triggers: new Map(), internal: new Set(),
+        });
       }
     }
     const resolveNavigation = item => {
@@ -389,18 +514,31 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       return { ...item, title: title || item.node || item.view, available: Boolean(title) };
     };
     const rows = [...summaries.values()].map(summary => summary.row);
-    const first = library && (rows.find(row => row.status === 'available' && row.kind !== 'sketch') ?? rows.find(row => row.status === 'available'));
+    const isDraftDoc = row => /(?:^|\/)drafts\//i.test(row.relativePath ?? '');
+    const first = library && (
+      rows.find(row => row.status === 'available' && row.kind !== 'sketch' && !isDraftDoc(row))
+      ?? rows.find(row => row.status === 'available' && row.kind !== 'sketch')
+      ?? rows.find(row => row.status === 'available')
+    );
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
+    let rootEntry = null;
     const qualified = sections?.map(section => {
       const unavailable = new Set(section.identities.filter(([map, modelId]) => {
         const row = summaries.get(map)?.row;
         return !row || row.status !== 'available' || row.modelId !== modelId;
       }).map(([map]) => map));
-      const rootUnavailable = unavailable.has(section.entry.map)
-        || !summaries.get(section.entry.map)?.row.views.some(view => view.id === section.entry.view);
-      if (unavailable.size || rootUnavailable) sectionDiagnostics.push({ code: 'FOLDER_CONTENTS_INCOMPLETE',
-        message: 'Some folder destinations are missing or no longer match their declared model.', folder: section.folder });
+      const rootUnavailable = Boolean(section.entry && (
+        unavailable.has(section.entry.map)
+        || !summaries.get(section.entry.map)?.row.views.some(view => view.id === section.entry.view)
+      ));
+      if (unavailable.size || rootUnavailable) {
+        sectionDiagnostics.push({
+          code: 'FOLDER_CONTENTS_INCOMPLETE',
+          message: 'Some topic destinations are missing or no longer match their declared model.',
+          folder: section.folder,
+        });
+      }
       const retain = item => {
         if (item.children) {
           const children = item.children.flatMap(retain);
@@ -414,17 +552,27 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         if (unavailable.has(link.from.map) || (unavailable.has(link.to.map) && summaries.has(link.to.map))) continue;
         qualifiedLinks.push(link);
       }
-      return { folder: section.folder, entry: section.entry, navigation: section.navigation?.flatMap(retain),
-        ...(rootUnavailable && { rootUnavailable }) };
+      if (section.folder === '' && section.entry && !rootUnavailable) rootEntry = section.entry;
+      return {
+        folder: section.folder,
+        ...(section.title && { title: section.title }),
+        ...(section.entry && { entry: section.entry }),
+        ...(section.order && { order: section.order }),
+        ...(section.navigation && { navigation: section.navigation.flatMap(retain) }),
+        ...(rootUnavailable && { rootUnavailable }),
+      };
     });
     const admitted = admitLinks(qualifiedLinks, summaries);
     return {
       ...(folder && { folder }),
       ...(workspace && { workspace: (await workspace()).info }),
       ...(qualified && { sections: qualified }),
-      project, entry: entry ?? (first ? { map: first.id, view: first.views[0].id } : null),
+      project,
+      entry: entry ?? rootEntry ?? (first ? { map: first.id, view: first.views[0].id } : null),
       ...(navigation && { navigation: navigation.map(resolveNavigation) }),
-      documents: rows, links: admitted.links, diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
+      documents: rows,
+      links: admitted.links,
+      diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
     };
   }
 
@@ -454,9 +602,16 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     }),
     ...(workspace && {
       workspace: (await workspace()).info,
-      editorPaths: map => serial(async () => {
+      editorPaths: (map, target = 'document') => serial(async () => {
         if (map === null) return [await (await workspace()).openProjectPath()];
         const member = memberFor(map);
+        if (target === 'source') {
+          if (check) await check();
+          if (!member.document.sourcePath) throw new DocumentError('DOCUMENT_MISSING', 'No authored source file is bound to this map.');
+          const verified = await resolveSafeSourceFile(projectRoot.path, member.document.sourcePath);
+          if (!verified) throw new DocumentError('DOCUMENT_MISSING', 'The authored source file is unavailable.');
+          return [verified];
+        }
         await member.file.read();
         return [member.file.path];
       }),
