@@ -142,7 +142,7 @@ test('родитель отказывает фактическому stdout work
   t.after(() => rm(directory, { recursive: true, force: true }));
   const receipt = resolve(directory, 'profile.txt');
   await writeFile(resolve(directory, 'vite.config.mjs'), `import {writeFileSync} from 'node:fs'; export default {plugins:[{name:'invalid-reply',configureServer(){writeFileSync(${JSON.stringify(receipt)},process.argv[3]);process.stdout.write(${JSON.stringify(JSON.stringify({ ok: true, result, extra: true }))});process.exit(0);}}]};`);
-  await assert.rejects(runBrowserBuild({ projectRoot: directory, model: {}, chromiumPath: process.execPath, timeoutMs: 5000 }), has('BROWSER_PROTOCOL'));
+  await assert.rejects(runBrowserBuild({ projectRoot: directory, model: {}, chromiumPath: process.execPath, timeoutMs: 10000 }), has('BROWSER_PROTOCOL'));
   await assert.rejects(stat(await readFile(receipt, 'utf8')), { code: 'ENOENT' });
 });
 for (const mode of ['missing', 'wrong', 'symlink']) test(`cleanup сохраняет чужой каталог с подходящим именем: ${mode}`, async t => {

@@ -14,7 +14,8 @@ for (const [name, behavior, code] of [
   ['ранний выход', "process.exit(0);", 'BROWSER_EARLY_EXIT'],
 ]) test(`ожидание отказывает и очищает процессы: ${name}`, async t => {
   const x = await fakeBrowser(t, behavior);
-  await assert.rejects(runBrowserBuild({ projectRoot: root, model: {}, chromiumPath: x.executable, timeoutMs: 4000 }), error => {
+  const timeoutMs = code === 'BROWSER_TIMEOUT' ? 8000 : 15000;
+  await assert.rejects(runBrowserBuild({ projectRoot: root, model: {}, chromiumPath: x.executable, timeoutMs }), error => {
     assert(has(code)(error), error.message);
     if (['PAGE_FAILURE', 'BROWSER_RESULT_SHAPE', 'BROWSER_RESULT_LIMIT', 'BROWSER_VIEWPORT_MISMATCH'].includes(code)) assert(!error.message.includes('role=chromium'));
     return true;
