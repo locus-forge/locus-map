@@ -28,9 +28,10 @@ current working directory; use an executable file, not an `.app` directory. Inva
 fallback. No browser is downloaded. See [discovery order and diagnostics](../README.md#browser-discovery-for-builds).
 The separate research Pi workflow still requires `chromiumPath`.
 
-Choose `c4-modern-v2` for an architecture card with the name above bracketed role and technology.
-Choose `editorial-v4` for a sequence of actions. An ordinary component action shows its name and
-any authored technology, with an optional responsibility below. Both profiles accept decision nodes,
+Choose `c4-reference-v1` as the default for standard C4 architecture overviews (low-chroma C4 palette, cylinder stores, dashed boundaries, no decorative badges or extra icons).
+Choose `editorial-v4` for a sequence of actions or workflow pipeline: an ordinary component action shows its name and
+any authored technology, with an optional responsibility below, while keeping neutral base cards unless explicit emphasis is warranted.
+Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. Both `editorial-v4` and modern C4 accept decision nodes,
 as do `c4-modern-v1` and `editorial-v3`. All four and `editorial-v2` accept per-node
 `iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
 and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
@@ -289,9 +290,13 @@ keep `condition` for the Inspector's dedicated “Only when” section.
 
 Area checks also warn when a relation between two members leaves their painted
 area (`AREA_ROUTE_OUTSIDE`), when a route is more than 4× its direct orthogonal
-endpoint distance (`EDGE_ROUTE_DETOUR`), and when a relation label or its mask
+endpoint distance (`EDGE_ROUTE_DETOUR`), when an unobstructed adjacent pair
+detours more than 2.5× its gap or abandons its facing sides
+(`ADJACENT_EDGE_DETOUR`), and when a relation label or its mask
 comes within four scene units of an area boundary stroke
-(`AREA_LABEL_BOUNDARY`). Legitimate arrow traversal remains allowed.
+(`AREA_LABEL_BOUNDARY`). Failing `EDGE_ROUTE_DETOUR` and `ADJACENT_EDGE_DETOUR`
+checks are also emitted in build `diagnostics` and printed to stderr without
+failing the build by themselves. Legitimate arrow traversal remains allowed.
 `AREA_NOTE_BOUNDARY` is a build error when any area contour crosses the measured
 text box of a page note or an area note. It checks every area regardless of the
 note's declared membership or placement (`below` or `cell`), using the visible

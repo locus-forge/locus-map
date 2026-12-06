@@ -30,7 +30,7 @@ hand-offs, decisions, stores. A request that names nothing specific needs no lis
 requested diagram type. Dropping an item, merging requested steps or replacing the subject is a narrowing: return it
 to the user with the options. A brief that delegates the diagram passes this frame unchanged.
 
-For a standalone source draft, trace the caller and its handoffs using [one connected diagram](references/connected-diagram.md). Read its destination rules before adding ↘.
+For a standalone source draft, trace caller/handoffs via [one connected diagram](references/connected-diagram.md) and its ↘ destination rules.
 Use the [diagram folder and source checkout](references/folder.md).
 
 ## 2. Choose the family and route from the registry
@@ -48,15 +48,16 @@ An unsupported notation needs an explicit limit, a bounded alternative and agree
 - **Source draft (default when sufficient):** `source` admits only `semantic`, including `.puml` C4 Component
   vocabulary and reading areas. Read sources/callers; keep each planned node/relation, `path:line` evidence and
   unresolved claims in `facts.md`. Imports, citations and rendering do not establish truth. Continue with sections 3–6.
-- **Research route:** verified claims, component/sequence/decision families, the ArchiMate application subset,
-  or the full author/reviewer/reader flow, subject to registry and profile admission.
-  Use `skills/locus-map-research/SKILL.md` and the [research authoring order](references/authoring-order.md):
-  question → mechanism → independent source review → build/open → reader understanding. For an authorized Pi run,
-  read [the Pi handoff](references/pi-handoff.md); for reuse after a stopped run, follow `docs/PI-WORKFLOW.md`.
+- **Research route:** verified claims, component/sequence/decision, ArchiMate subset,
+  or author/reviewer/reader flow, per registry admission.
+  Use `skills/locus-map-research/SKILL.md` and [research authoring order](references/authoring-order.md):
+  question → mechanism → source review → build/open → reader trial. Authorized Pi runs:
+  [Pi handoff](references/pi-handoff.md); stopped-run reuse: `docs/PI-WORKFLOW.md`.
 
 The route sets evidence requirements, not the subject: it can depict research or Pi without executing it.
 An instruction not to run Pi limits the method only.
 Do not combine research flags with `--source` or silently promote a source draft to a verified result.
+Outside Pi duties, check [component checkpoint](references/component-checkpoint.md) before authoring when its triggers apply.
 
 ## 3. Author the selected source view through Draw
 
@@ -67,7 +68,7 @@ Keep the selected family, route and `Must show` on the agreed surface; Draw refi
 Budgets cannot remove required content. A semantic conflict returns to selection and its source owner.
 
 For a source draft choose direction before placement using the main reading path guidance in `docs/DIAGRAM-SOURCE.md`.
-Keep the authored `.puml` with its preview stub, or retain the schema-v1 input and generator for JSON-only features such as a foldable tree.
+Keep the `.puml` and preview stub, or keep schema-v1 input and generator for JSON-only features (such as a foldable tree).
 Before building, reconcile each shown responsibility, relation, guard and boundary with the actual sources.
 A semantic correction returns to the source/facts and, on the research route, its required review. A geometry-only
 repair stays in the authoring/build loop. Moving a card in the viewer cannot establish a new semantic claim.
@@ -80,9 +81,9 @@ repair stays in the authoring/build loop. Moving a card in the viewer cannot est
 
 See [build environment](references/build-environment.md) for browser/outputs/preflight. Run preflight before building; include it in build briefs.
 
-Inspect the build's PNG and check report. Compare the starting action, real handoffs and final outcome with the verbatim request and `Must show`.
-Keep inputs near their consumers. Use `--multi-screen` when the flow needs more space at reading zoom. Whole-map Fit gives orientation.
-Repair the authored source and build into the next directory. Follow [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
+Inspect the build's PNG and check report against the request, real handoffs and `Must show`.
+Keep inputs near consumers; use `--multi-screen` if reading zoom needs space. Whole-map Fit gives orientation.
+Repair source into the next build directory via [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
 
 ## 5. Open, edit and reopen
 

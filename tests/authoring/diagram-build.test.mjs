@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
+import { buildDiagram, routeDetours } from '../../src/authoring/buildDiagram.mjs';
 import { DIAGRAM_READABILITY, evaluateDiagramChecks } from '../../src/authoring/diagramChecks.js';
 import { textExceedsSlot } from '../../src/authoring/diagramText.js';
 
@@ -412,3 +412,191 @@ for (const shared of [false, true]) {
   assert.deepEqual(scene, before);
  });
 }
+
+test('buildDiagram surfaces EDGE_ROUTE_DETOUR warnings when a relation detours >4x direct distance and stays silent on a clean direct route', async t => {
+  const c4Source = {
+    schemaVersion: 1,
+    id: 'detour-check',
+    title: 'Detour surfacing check',
+    question: 'Does a large route detour surface in diagnostics?',
+    profile: 'c4-reference-v1',
+    mainPath: ['a', 'b'],
+    nodes: [
+      { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
+      { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
+    ],
+    relations: [
+      { id: 'r-ab', from: 'a', to: 'b', label: 'calls' },
+    ],
+    layout: { mode: 'explicit', positions: { a: { x: 80, y: 80 }, b: { x: 520, y: 80 } } },
+    page: { legend: false },
+  };
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-build-detour-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const inputPath = join(directory, 'detour.map.json');
+  await writeFile(inputPath, JSON.stringify(c4Source));
+
+  for (const [name, points, expectWarning, fitZoom] of [
+    ['detoured-restore-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.8],
+    ['detoured-reader-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.3],
+    ['direct', [[0, 0], [176, 0]], false, 0.8],
+  ]) {
+    const outDir = join(directory, name);
+    let capturedViewId;
+    const browserBuilder = async ({ chain }) => {
+      const viewId = chain.rootViewId;
+      capturedViewId = viewId;
+      return {
+        ok: true, mode: 'build', viewport: DIAGRAM_READABILITY.viewport, staticDelivery: false,
+        scenes: {
+          [viewId]: {
+            elements: [
+              { ...shape('lm:node:a:shape', 'a', 80, 80), width: 264, height: 112, customData: { locusMap: { kind: 'node', role: 'shape', semanticId: 'a' }, locusMapPresentation: 'c4-reference-v1' } },
+              { ...shape('lm:node:b:shape', 'b', 520, 80), width: 264, height: 112, customData: { locusMap: { kind: 'node', role: 'shape', semanticId: 'b' }, locusMapPresentation: 'c4-reference-v1' } },
+              arrow('lm:edge:r-ab:arrow', 'r-ab', 344, 136, points),
+            ],
+            appState: {}, files: {},
+          },
+        },
+        images: { [viewId]: Buffer.from('diagnostic-png').toString('base64') },
+        checks: [{ viewId, testDouble: true }],
+        layoutDiagnostics: [{ viewId, diagnostics: [] }],
+        diagramMeasurements: { [viewId]: passingMeasurement({ fitZoom }) },
+      };
+    };
+    const emitted = [];
+    let caught;
+    await assert.rejects(
+      buildDiagram({ sourcePath: inputPath, outputDir: outDir, chromiumPath: '/unused' }, {
+        browserBuilder,
+        browserRestorer: async () => ({
+          ok: false, mode: 'restore', viewport: { width: 1600, height: 1000 },
+          scenes: { [capturedViewId]: { elements: [], appState: {}, files: {} } }, checks: [],
+        }),
+        onDiagnostic: item => emitted.push(item),
+      }),
+      error => { caught = error; return true; },
+    );
+    const report = JSON.parse(await readFile(join(outDir, 'check.json'), 'utf8'));
+    const checkRow = report.checks.find(row => row.code === 'EDGE_ROUTE_DETOUR');
+    const adjacentRow = report.checks.find(row => row.code === 'ADJACENT_EDGE_DETOUR');
+    assert.equal(checkRow.passed, !expectWarning);
+    assert.deepEqual(adjacentRow.limit, { maxRatio: 2.5 });
+    const expectedCount = expectWarning ? 1 : 0;
+    assert.equal(caught.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR' && row.severity === 'warning').length, expectedCount);
+    assert.equal(report.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR' && row.severity === 'warning').length, expectedCount);
+    assert.equal(emitted.filter(row => row.code === 'EDGE_ROUTE_DETOUR').length, 0);
+    if (fitZoom < 0.55) {
+      assert.ok(caught.diagnostics.some(row => row.code === 'DIAGRAM_CHECK_FAILED'));
+      assert.ok(caught.diagnostics.some(row => row.code === 'FIT_ZOOM_MIN'));
+    } else {
+      assert.ok(caught.diagnostics.some(row => row.code === 'OFFICIAL_RENDER'));
+    }
+    if (expectWarning) {
+      const diag = report.diagnostics.find(row => row.code === 'EDGE_ROUTE_DETOUR');
+      assert.equal(diag.path, '/relations/r-ab');
+      assert.deepEqual(diag.ids, ['r-ab']);
+    }
+  }
+});
+
+test('routeDetours formats ADJACENT_EDGE_DETOUR warnings alongside EDGE_ROUTE_DETOUR', () => {
+  const diagnostics = routeDetours([
+    { code: 'EDGE_ROUTE_DETOUR', severity: 'warning', passed: true, ids: [], value: { count: 0, maxRatio: 0 }, limit: { maxRatio: 4 } },
+    { code: 'ADJACENT_EDGE_DETOUR', severity: 'warning', passed: false, ids: ['r-engine-server'], value: { count: 1, maxRatio: 3.12 }, limit: { maxRatio: 2.5 } },
+  ]);
+  assert.deepEqual(diagnostics.map(d => ({ code: d.code, severity: d.severity, path: d.path, ids: d.ids })), [
+    { code: 'ADJACENT_EDGE_DETOUR', severity: 'warning', path: '/relations/r-engine-server', ids: ['r-engine-server'] },
+  ]);
+  assert.match(diagnostics[0].message, /2\.5× card gap.*3\.12×.*r-engine-server/);
+});
+
+test('passing source CLI build calls onDiagnostic for EDGE_ROUTE_DETOUR and omits it for direct routes', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-cli-detour-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const exec = promisify(execFile);
+  const base = {
+    schemaVersion: 1,
+    id: 'detour-cli',
+    title: 'Detour CLI surfacing',
+    question: 'Does a passing build report EDGE_ROUTE_DETOUR?',
+    profile: 'c4-reference-v1',
+    mainPath: ['a', 'b'],
+    nodes: [
+      { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
+      { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
+    ],
+    layout: { mode: 'explicit', routing: 'orthogonal', positions: { a: { x: 80, y: 80 }, b: { x: 520, y: 80 } } },
+    page: { legend: false },
+  };
+  for (const [name, relations, expectWarning] of [
+    ['detoured', [{ id: 'r-ab', from: 'a', to: 'b', label: 'calls', ports: { from: { side: 'bottom', at: 0.5 }, to: { side: 'bottom', at: 0.5 } }, route: { waypoints: [{ x: 212, y: 1200 }, { x: 652, y: 1200 }] } }], true],
+    ['direct', [{ id: 'r-ab', from: 'a', to: 'b', label: 'calls', ports: { from: { side: 'right', at: 0.5 }, to: { side: 'left', at: 0.5 } } }], false],
+  ]) {
+    const input = join(directory, `${name}.map.json`), output = join(directory, `${name}-out`);
+    await writeFile(input, JSON.stringify({ ...base, relations }));
+    const { stderr } = await exec(process.execPath, [
+      '--loader', new URL('../helpers/default-routing-loader.mjs', import.meta.url).pathname,
+      'scripts/build-map.mjs', '--source', input, '--out-dir', output,
+    ], { cwd: new URL('../../', import.meta.url).pathname, timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+    const report = JSON.parse(await readFile(join(output, 'check.json'), 'utf8'));
+    assert.equal(report.render, 'passed');
+    const expectedCount = expectWarning ? 1 : 0;
+    assert.equal(report.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR' && row.severity === 'warning').length, expectedCount);
+    assert.equal(stderr.match(/EDGE_ROUTE_DETOUR/g)?.length ?? 0, expectedCount);
+  }
+});
+
+test('late restore failure after passing reader checks emits EDGE_ROUTE_DETOUR and MAIN_PATH_MISSING once without duplicates', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-cli-late-fail-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const exec = promisify(execFile);
+  const { pathToFileURL } = await import('node:url');
+  const helperBrowserUrl = new URL('../helpers/default-routing-browser.mjs', import.meta.url).href;
+  const browserDoublePath = join(directory, 'restore-fail-browser.mjs');
+  const loaderPath = join(directory, 'restore-fail-loader.mjs');
+  await writeFile(browserDoublePath, [
+    `export { runBrowserBuild } from ${JSON.stringify(helperBrowserUrl)};`,
+    'export async function runBrowserRestore({ viewport }) {',
+    '  return { ok: false, mode: "restore", viewport, scenes: {}, checks: [] };',
+    '}',
+  ].join('\n'));
+  await writeFile(loaderPath, [
+    'export async function resolve(specifier, context, nextResolve) {',
+    '  if (specifier === "./browserBuild.mjs" && /\\/buildDiagram\\.mjs$/.test(context.parentURL ?? ""))',
+    `    return { url: ${JSON.stringify(pathToFileURL(browserDoublePath).href)}, shortCircuit: true };`,
+    '  return nextResolve(specifier, context);',
+    '}',
+  ].join('\n'));
+  const input = join(directory, 'late-fail.map.json'), output = join(directory, 'out');
+  await writeFile(input, JSON.stringify({
+    schemaVersion: 1,
+    id: 'detour-late-fail',
+    title: 'Late restore failure check',
+    question: 'Does a late restore error duplicate warnings?',
+    profile: 'c4-reference-v1',
+    nodes: [
+      { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
+      { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
+    ],
+    relations: [
+      { id: 'r-ab', from: 'a', to: 'b', label: 'calls', ports: { from: { side: 'bottom', at: 0.5 }, to: { side: 'bottom', at: 0.5 } }, route: { waypoints: [{ x: 212, y: 1200 }, { x: 652, y: 1200 }] } },
+    ],
+    layout: { mode: 'explicit', routing: 'orthogonal', positions: { a: { x: 80, y: 80 }, b: { x: 520, y: 80 } } },
+    page: { legend: false },
+  }));
+  let failed;
+  try {
+    await exec(process.execPath, [
+      '--loader', loaderPath, 'scripts/build-map.mjs', '--source', input, '--out-dir', output,
+    ], { cwd: new URL('../../', import.meta.url).pathname, timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+  } catch (error) { failed = error; }
+  assert.ok(failed && failed.code !== 0);
+  const report = JSON.parse(await readFile(join(output, 'check.json'), 'utf8'));
+  assert.equal(report.status, 'failed');
+  assert.equal(report.diagnostics.filter(row => row.code === 'EDGE_ROUTE_DETOUR').length, 1);
+  assert.equal(report.diagnostics.filter(row => row.code === 'MAIN_PATH_MISSING').length, 1);
+  assert.equal((failed.stderr.match(/EDGE_ROUTE_DETOUR/g) ?? []).length, 1);
+  assert.equal((failed.stderr.match(/MAIN_PATH_MISSING/g) ?? []).length, 1);
+  assert.ok(failed.stderr.includes('BUILD_FAILURE') || failed.stderr.includes('VIEW') || failed.stderr.includes('BROWSER_RESTORE'));
+});
