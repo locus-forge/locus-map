@@ -1,3 +1,4 @@
+import { projectView } from '../adapter/chain.js';
 import { hydrateScene } from './catalogFiles.js';
 import { inspectImage } from './assets.js';
 import { loadChainBundle, saveChainBundle } from './chain.js';
@@ -47,10 +48,33 @@ export async function createAssetUrls(assets) {
 
 /** Stage a complete chain file and every local asset URL before installation. */
 export async function prepareChainBundle(input) {
-  const loaded = await loadChainBundle(input);
+  return prepareLoadedChainBundle(await loadChainBundle(input));
+}
+
+async function prepareLoadedChainBundle(loaded) {
   const scenes = Object.fromEntries(await Promise.all(Object.entries(loaded.scenes).map(async ([id, scene]) => [id, await hydrateScene(scene)])));
   const lease = await createAssetUrls(loaded.assets);
-  return { ...loaded, scenes, assetUrls: lease.urls, dispose: lease.dispose };
+  const leases = [lease];
+  const dispose = () => leases.forEach(item => item.dispose());
+  const canvases = new Map();
+  try {
+    for (const [id, entry] of loaded.canvases) {
+      if (entry.format === 'excalidraw') {
+        canvases.set(id, entry);
+        continue;
+      }
+      const child = await prepareLoadedChainBundle(entry.loaded);
+      leases.push(child);
+      const { bundle, model, chain, assetUrls, assets } = child;
+      const projected = new Map(chain.views.map(view => [view.id, projectView(model, chain, view.id)]));
+      canvases.set(id, { id, format: entry.format, bundle, model, chain, projected,
+        scenes: new Map(Object.entries(child.scenes)), assetUrls, assets });
+    }
+    return { ...loaded, scenes, canvases, assetUrls: lease.urls, dispose };
+  } catch (error) {
+    dispose();
+    throw error;
+  }
 }
 
 /** No download side effect; the caller chooses filename/destination. */

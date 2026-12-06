@@ -8,12 +8,13 @@ import { createChainEditorSession } from './chainEditorSession.js';
 import { ProjectLocation } from './ProjectLocation.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { chainDetailTargets, destinationTitle, qualifiedDetailTargets } from './projectNavigation.js';
-import { DiagramViewer } from './DiagramViewer.jsx';
+import * as DiagramViewerModule from './DiagramViewer.jsx';
 import { RegenerationComparison } from './RegenerationComparison.jsx';
 import { cameraFromAppState, createViewChainState } from './viewChainState.js';
 import './theme.css';
 import './viewChain.css';
 
+const { DiagramViewer, EmbeddedExcalidrawEditor } = DiagramViewerModule;
 const EMPTY_ASSETS = Object.freeze({});
 
 function writeLockMessage({ readOnlyReason, readOnlyLock }) {
@@ -128,7 +129,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
     setBusy(true);
     try {
       const source = await loadChainBundleForRebuild(rebuildInput);
-      const next = await generateInstallation(source.model, source.chain, source.assets);
+      const next = await generateInstallation(source.model, source.chain, source.assets, source.canvases);
       if (request !== requestRef.current) next.dispose();
       else { detachDocumentAddress(); install(next); }
     } catch (failure) {
@@ -164,6 +165,13 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const { saving, saveStatus, writeBlocked, comparison, dirty } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
   const api = useRef(null);
   const editor = useRef(null);
+  const canvasApiRef = useRef(null);
+  const canvasEditorRef = useRef(null);
+  const canvasStatusRef = useRef('idle');
+  const canvasTransitionRef = useRef(0);
+  const [openCanvas, setOpenCanvas] = useState(null);
+  const openCanvasRef = useRef(null);
+  openCanvasRef.current = openCanvas;
   const [viewId, setViewId] = useState(startView);
   const [scene, setScene] = useState(() => session.scenes.get(startView));
   const [initialCamera, setInitialCamera] = useState(stage?.camera ?? null);
@@ -202,16 +210,238 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     ? qualifiedDetailTargets(project.catalog, project.route, installation)
     : chainDetailTargets(installation.chain, viewId), [installation, viewId, project?.catalog, project?.route]);
   const currentCamera = useCallback(() => cameraFromAppState(api.current?.getAppState()), []);
+  const activeCanvas = openCanvas ? installation.canvases?.get?.(openCanvas.canvasId) ?? null : null;
+  const canvasOpen = Boolean(openCanvas && activeCanvas);
+  const canvasLocked = Boolean(canvasOpen && openCanvas.status !== 'ready');
+  const markCanvasStatus = (transitionId, nextStatus) => {
+    setOpenCanvas(prev => prev && prev.transitionId === transitionId && prev.status !== nextStatus
+      ? { ...prev, status: nextStatus }
+      : prev);
+  };
+  const activeCanvasView = activeCanvas?.format === 'locus-map' && openCanvas?.viewId
+    ? activeCanvas.chain.views.find(item => item.id === openCanvas.viewId) ?? null
+    : null;
+  const canvasAttachments = useMemo(() => {
+    if (!installation.canvases?.size) return null;
+    const merged = new Map();
+    for (const [id, entry] of installation.canvases.entries()) {
+      if (entry.format === 'locus-map') {
+        const rootViewId = entry.chain?.rootViewId;
+        const draftScene = rootViewId ? session.getCanvasScene?.(id, rootViewId) : undefined;
+        const scenes = new Map(entry.scenes);
+        if (rootViewId && draftScene) scenes.set(rootViewId, draftScene);
+        merged.set(id, {
+          ...entry,
+          viewId: rootViewId,
+          model: entry.projected?.get?.(rootViewId) ?? entry.model,
+          scene: draftScene ?? entry.scenes?.get?.(rootViewId),
+          scenes,
+        });
+      } else if (entry.format === 'excalidraw') {
+        const draftDrawing = session.getCanvasDrawing?.(id);
+        merged.set(id, {
+          ...entry,
+          drawing: draftDrawing ?? entry.drawing,
+        });
+      } else {
+        merged.set(id, entry);
+      }
+    }
+    return merged;
+  }, [installation, session, openCanvas]);
+  const projectResolveDetailPreview = project?.resolveDetailPreview;
+  const projectRouteMap = project?.route?.map;
+  const resolveDetailPreview = useCallback(async target => {
+    if (!target || target.disabled) return null;
+    const destination = target.destination;
+    if (destination?.to && projectRouteMap && destination.to.map !== projectRouteMap) {
+      return projectResolveDetailPreview ? projectResolveDetailPreview(target) : null;
+    }
+    const targetViewId = destination?.to?.view ?? target.viewId;
+    if (!targetViewId) return null;
+    const targetModel = installation.projected.get(targetViewId);
+    const targetScene = session.scenes.get(targetViewId) ?? installation.scenes.get(targetViewId);
+    if (!targetModel || !targetScene) return null;
+    return {
+      format: 'locus-map',
+      model: targetModel,
+      scene: targetScene,
+      assetUrls: installation.assetUrls,
+      title: target.title,
+    };
+  }, [installation, session, projectResolveDetailPreview, projectRouteMap]);
+  const openCanvasAttachment = useCallback(async (canvasId, context) => {
+    const target = installation.canvases?.get?.(canvasId);
+    if (!target) return;
+    if (editor.current && !await editor.current.flush()) {
+      onFileError?.(editor.current.lastError?.() ?? new Error('Finish the current edit before opening the canvas.'));
+      return;
+    }
+    const parentCamera = currentCamera();
+    const targetViewId = target.format === 'locus-map' ? target.chain.rootViewId : null;
+    const file = context?.file
+      ?? Object.values(installation.model.reading?.files ?? {}).find(item => item.kind === 'canvas' && item.canvasId === canvasId)
+      ?? null;
+    const targetController = target.format === 'locus-map' ? createViewChainState(target.chain, targetViewId) : null;
+    const title = file?.title || file?.name
+      || (target.format === 'locus-map' ? target.model?.title : null) || canvasId;
+    const returnLabelTitle = view?.title || installation.model.title;
+    canvasEditorRef.current = null;
+    canvasApiRef.current = null;
+    canvasStatusRef.current = 'loading';
+    setOpenCanvas({
+      transitionId: ++canvasTransitionRef.current,
+      status: 'loading',
+      canvasId,
+      title,
+      file,
+      controller: targetController,
+      viewId: targetViewId,
+      initialCamera: null,
+      scene: target.format === 'locus-map'
+        ? (session.getCanvasScene?.(canvasId, targetViewId) ?? target.scenes.get(targetViewId))
+        : null,
+      restoreDraft: target.format === 'locus-map'
+        ? Boolean(session.hasCanvasChanged?.(canvasId, targetViewId))
+        : false,
+      drawing: target.format === 'excalidraw'
+        ? (session.getCanvasDrawing?.(canvasId) ?? target.drawing)
+        : null,
+      returnTo: { viewId, title: returnLabelTitle },
+      parentCamera,
+    });
+  }, [installation, session, currentCamera, view, viewId, onFileError]);
+  const closeOpenCanvas = useCallback(async () => {
+    if (canvasEditorRef.current && !await canvasEditorRef.current.flush()) {
+      onFileError?.(canvasEditorRef.current.lastError?.() ?? new Error('Finish the current edit before returning to the parent diagram.'));
+      return;
+    }
+    canvasTransitionRef.current++;
+    canvasEditorRef.current = null;
+    canvasApiRef.current = null;
+    canvasStatusRef.current = 'idle';
+    openCanvasRef.current = null;
+    setOpenCanvas(null);
+    requestAnimationFrame(() => {
+      api.current?.refresh?.();
+      editor.current?.focus?.();
+    });
+  }, [onFileError]);
+  const backInOpenCanvas = useCallback(async () => {
+    const currentOpen = openCanvasRef.current;
+    if (!currentOpen?.controller || !activeCanvas || activeCanvas.format !== 'locus-map') return;
+    if (canvasEditorRef.current && !await canvasEditorRef.current.flush()) {
+      onFileError?.(canvasEditorRef.current.lastError?.() ?? new Error('Finish the current edit before changing views.'));
+      return;
+    }
+    const camera = canvasStatusRef.current === 'ready'
+      ? cameraFromAppState(canvasApiRef.current?.getAppState())
+      : null;
+    if (!currentOpen.controller.back(camera)) return;
+    const nextViewId = currentOpen.controller.currentViewId;
+    canvasEditorRef.current = null;
+    canvasStatusRef.current = 'loading';
+    const transitionId = ++canvasTransitionRef.current;
+    setOpenCanvas(prev => prev ? {
+      ...prev,
+      transitionId,
+      status: 'loading',
+      viewId: nextViewId,
+      initialCamera: prev.controller?.cameraFor(nextViewId) ?? null,
+      scene: session.getCanvasScene?.(prev.canvasId, nextViewId) ?? activeCanvas.scenes.get(nextViewId),
+      restoreDraft: Boolean(session.hasCanvasChanged?.(prev.canvasId, nextViewId)),
+    } : prev);
+  }, [activeCanvas, session, onFileError]);
+  const inspectCanvasScene = useCallback((viewModel, candidate) => {
+    if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.viewId) {
+      return inspectSavedSemanticScene(viewModel, candidate);
+    }
+    return inspectSavedSemanticScene(viewModel, candidate, {
+      baselineScene: activeCanvas.scenes.get(openCanvas.viewId),
+      sourceDescription: activeCanvas.model.description,
+    });
+  }, [activeCanvas, openCanvas?.viewId]);
+  const resolveCanvasSelection = useCallback((viewModel, candidate, selectedIds) => {
+    if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.viewId) {
+      return resolveSavedSemanticSelection(viewModel, candidate, selectedIds);
+    }
+    return resolveSavedSemanticSelection(viewModel, candidate, selectedIds, {
+      baselineScene: activeCanvas.scenes.get(openCanvas.viewId),
+      sourceDescription: activeCanvas.model.description,
+    });
+  }, [activeCanvas, openCanvas?.viewId]);
+  const resolveCanvasDetailPreview = useCallback(async target => {
+    if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.canvasId || !target || target.disabled) return null;
+    const targetViewId = target.destination?.to?.view ?? target.viewId;
+    const targetModel = activeCanvas.projected.get(targetViewId);
+    const targetScene = session.getCanvasScene?.(openCanvas.canvasId, targetViewId) ?? activeCanvas.scenes.get(targetViewId);
+    if (!targetModel || !targetScene) return null;
+    return {
+      format: 'locus-map',
+      model: targetModel,
+      scene: targetScene,
+      assetUrls: activeCanvas.assetUrls,
+      title: target.title,
+    };
+  }, [activeCanvas, openCanvas?.canvasId, session]);
+  const canvasDetailTargets = useMemo(() => (
+    activeCanvas?.format === 'locus-map' && openCanvas?.viewId
+      ? chainDetailTargets(activeCanvas.chain, openCanvas.viewId)
+      : undefined
+  ), [activeCanvas, openCanvas?.viewId]);
+  const canvasEditSource = useMemo(() => {
+    if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.viewId) return undefined;
+    return {
+      elements: activeCanvas.scenes.get(openCanvas.viewId)?.elements ?? [],
+      target: {
+        document: installation.binding?.path ?? installation.fileName,
+        ...(project?.catalog?.project ? { projectId: project.catalog.project } : {}),
+        ...(project?.route?.map ? { mapId: project.route.map } : {}),
+        canvasId: openCanvas.canvasId,
+        ...(openCanvas.file?.name ? { attachment: openCanvas.file.name } : {}),
+        ...(openCanvas.file?.sourcePath ? { sourcePath: openCanvas.file.sourcePath } : {}),
+        modelId: activeCanvas.model.id,
+        viewId: openCanvas.viewId,
+        title: activeCanvasView?.title || openCanvas.title,
+      },
+    };
+  }, [
+    activeCanvas,
+    activeCanvasView?.title,
+    openCanvas?.canvasId,
+    openCanvas?.file?.name,
+    openCanvas?.file?.sourcePath,
+    openCanvas?.viewId,
+    openCanvas?.title,
+    installation.binding?.path,
+    installation.fileName,
+    project?.catalog?.project,
+    project?.route?.map,
+  ]);
   const installView = useCallback(targetViewId => {
+    canvasTransitionRef.current++;
+    canvasEditorRef.current = null;
+    canvasApiRef.current = null;
+    canvasStatusRef.current = 'idle';
+    openCanvasRef.current = null;
+    setOpenCanvas(null);
     editor.current = null;
     setViewId(targetViewId);
     setScene(session.scenes.get(targetViewId));
     setInitialCamera(controller.cameraFor(targetViewId));
   }, [controller, session]);
   const navigateLocal = async change => {
-    const origin = editor.current;
-    if (origin && !await origin.flush()) { onFileError(new Error('Finish the current edit before changing views.')); return; }
-    if (editor.current === origin && change(currentCamera())) installView(controller.currentViewId);
+    if (openCanvasRef.current && canvasStatusRef.current === 'loading') {
+      onFileError?.(new Error('Wait for the canvas to finish loading before changing views.'));
+      return;
+    }
+    const activeEditor = openCanvasRef.current ? canvasEditorRef.current : editor.current;
+    if (activeEditor && !await activeEditor.flush()) {
+      onFileError?.(activeEditor.lastError?.() ?? new Error('Finish the current edit before changing views.'));
+      return;
+    }
+    const origin = openCanvasRef.current ? canvasEditorRef.current : editor.current;
+    if (origin === activeEditor && change(openCanvasRef.current ? openCanvasRef.current.parentCamera : currentCamera())) installView(controller.currentViewId);
   };
   const navigate = target => navigateLocal(camera => controller.navigate(target, camera));
   const selectView = target => {
@@ -224,8 +454,15 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   };
   const save = async ({ copy = false } = {}) => {
     onDismissError();
-    if (editor.current && !await editor.current.flush()) {
-      onFileError(new Error('Finish the current edit before saving.'));
+    if (openCanvasRef.current && (canvasStatusRef.current !== 'ready' || !canvasEditorRef.current)) {
+      onFileError?.(new Error(canvasStatusRef.current === 'failed'
+        ? 'Return to a loaded view before saving.'
+        : 'Wait for the canvas to finish loading before saving.'));
+      return;
+    }
+    const activeEditor = openCanvasRef.current ? canvasEditorRef.current : editor.current;
+    if (activeEditor && !await activeEditor.flush()) {
+      onFileError?.(activeEditor.lastError?.() ?? new Error('Finish the current edit before saving.'));
       return;
     }
     const { error } = await session.save({ copy });
@@ -255,22 +492,35 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const compactHeader = project?.compactHeader;
   const showLocation = Boolean(binding || project?.libraryActions || compactHeader);
   const fileStatus = saveStatus || (binding?.writable ? 'Файл результата' : 'Только чтение');
-  const returnLabel = returnTarget && `Return to ${returnTitle}`;
-  const sourceBack = returnTarget && <button type="button" className="lm-return-source lm-icon-button" title={returnLabel} aria-label={returnLabel}
-    onClick={() => project.navigate(returnTarget.route)}><ControlIcon name="back" /></button>;
+  const childPreviousId = activeCanvas?.format === 'locus-map' ? openCanvas?.controller?.previousViewId : null;
+  const childPreviousView = childPreviousId ? activeCanvas.chain.views.find(item => item.id === childPreviousId) ?? null : null;
+  const activeCanvasTitle = activeCanvasView?.title || openCanvas?.title;
+  const effectiveReturnTarget = canvasOpen
+    ? (childPreviousView
+      ? { title: childPreviousView.title, onReturn: backInOpenCanvas }
+      : { title: openCanvas.returnTo.title, onReturn: closeOpenCanvas })
+    : returnTarget
+      ? { title: returnTitle, onReturn: () => project.navigate(returnTarget.route) }
+      : null;
+  const returnLabel = effectiveReturnTarget && `Return to ${effectiveReturnTarget.title}`;
+  const sourceBack = effectiveReturnTarget && <button type="button" className="lm-return-source lm-return-pill" title={returnLabel} aria-label={returnLabel}
+    onClick={effectiveReturnTarget.onReturn}><ControlIcon name="back" /><span className="lm-return-label">{effectiveReturnTarget.title}</span></button>;
   const downloadLabel = 'Download a copy';
 
   const documentControls = <>
-    <nav className="lm-chain-breadcrumb" aria-label={savedDocument ? 'Document title' : 'View breadcrumb'}>
-      {savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
+    <nav className="lm-chain-breadcrumb" aria-label={canvasOpen ? 'Canvas title' : savedDocument ? 'Document title' : 'View breadcrumb'}>
+      {!showLocation && sourceBack}
+      {canvasOpen
+        ? <span aria-current="page" title={activeCanvasTitle}>{activeCanvasTitle}</span>
+        : savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
     </nav>
-    <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} />
+    <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} inert={canvasLocked ? '' : undefined} />
     <div className="lm-chain-actions" role="group" aria-label="Chain file actions">
       {(previous || project?.canBack) && <button className="lm-chain-back lm-icon-button" type="button" title={previous ? `Back to ${previous.title}` : 'Back to previous diagram'} aria-label="Back to previous diagram" onClick={back}><ControlIcon name="back" /></button>}
       <button className="lm-icon-button" type="button" disabled={busy} aria-label="Open chain file" title="Open chain file" onClick={onOpen}><ControlIcon name="open" /></button>
-      <button className="lm-icon-button" type="button" disabled={saving || (!stage && busy) || writeBlocked || (binding && !binding.writable)} aria-label={binding ? 'Save chain file' : downloadLabel}
+      <button className="lm-icon-button" type="button" disabled={saving || canvasLocked || (!stage && busy) || writeBlocked || (binding && !binding.writable)} aria-label={binding ? 'Save chain file' : downloadLabel}
         title={binding ? (binding.writable ? 'Save chain file' : binding.readOnlyReason || 'Read-only file') : downloadLabel} onClick={save}><ControlIcon name={binding ? 'save' : 'download'} /></button>
-      {binding && <button className="lm-icon-button" type="button" disabled={saving || (!stage && busy)} title={downloadLabel} aria-label={downloadLabel} onClick={() => save({ copy: true })}><ControlIcon name="download" /></button>}
+      {binding && <button className="lm-icon-button" type="button" disabled={saving || canvasLocked || (!stage && busy)} title={downloadLabel} aria-label={downloadLabel} onClick={() => save({ copy: true })}><ControlIcon name="download" /></button>}
       <SavedDiagramLink key={viewId} group={toolbarId} address={typeof window !== 'undefined' && savedDiagramAddress(window.location, binding, project, viewId)} dirty={dirty}
         status={binding && fileStatus} readOnlyReason={!binding?.writable && binding?.readOnlyReason} />
     </div>
@@ -295,7 +545,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   </details>}
   </>;
 
-  return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map}>
+  return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
     <header className="lm-chain-header">
       {project?.projectTabs ?? <div className="lm-chain-brand">Locus Map</div>}
       {!compactHeader && documentControls}
@@ -303,7 +553,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     {!showLocation && documentNotices}
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">
-        {binding && sourceBack}
+        {sourceBack}
         {binding && (workspace ? <ProjectLocation workspace={workspace} folder={folder} documentPath={binding.documentPath}
           onOpenProject={project.openProjectInZed} onOpenDocument={project.openMapInZed} />
           : <span title={binding.path}>{folder || binding.path}</span>)}{project?.libraryActions}
@@ -324,31 +574,189 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         <p className="lm-rail-note">Select a diagram to explore it. Use ↘ on a card to follow its detailed process.</p>
       </aside>)}
       <div className="lm-chain-layout">
-        {(locatedNode || (!binding && returnTarget) || showViewTrail) && <div className="lm-route-context">
-          {!binding && sourceBack}
-          {showViewTrail && <nav className="lm-view-trail" aria-label="View breadcrumb">View: {viewTrail}</nav>}
+        {!canvasOpen && (locatedNode || (showViewTrail && !effectiveReturnTarget)) && <div className="lm-route-context">
+          {showViewTrail && !effectiveReturnTarget && <nav className="lm-view-trail" aria-label="View breadcrumb">View: {viewTrail}</nav>}
           {locatedNode && <span role="status" className="lm-located-node" data-node-id={locatedNode.id}>Selected card: <strong>{locatedNode.label}</strong></span>}
           {locatedNode && <span ref={setInspectActionTarget} />}
         </div>}
-        {!view.page && <div className="lm-chain-heading"><h1>{view.title}</h1>{view.question && <p>{view.question}</p>}</div>}
-        <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
-          <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
-            toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
-            inspectScene={inspectInstalledScene} resolveSelection={resolveInstalledSelection} restoreDraft={stage?.restoreDraft ?? scene !== installation.scenes.get(viewId)}
-            onReady={value => {
-              api.current = value;
-              if (!stage || stage.active) session.rememberGridDefaults(viewId, value);
-              onReady?.(value);
-            }}
-            onInstalled={stage || view.readingTree ? value => {
-              editor.current = value;
-              stage?.onInstalled(value);
-            } : undefined}
-            onInstallError={stage?.onInstallError}
-            onSceneChange={next => {
-              if (!stage || stage.active) session.change(viewId, next, api.current);
-            }} />
-        </section>
+        <div className="lm-canvas-stack">
+          <div className={canvasOpen ? 'lm-canvas-layer lm-canvas-suspended' : 'lm-canvas-layer'}
+            aria-hidden={canvasOpen || undefined} inert={canvasOpen ? '' : undefined}>
+            {!view.page && <div className="lm-chain-heading"><h1>{view.title}</h1>{view.question && <p>{view.question}</p>}</div>}
+            <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
+              <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
+                suspended={canvasOpen}
+                toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
+                canvasAttachments={canvasAttachments} onOpenCanvas={openCanvasAttachment} resolveDetailPreview={resolveDetailPreview}
+                inspectScene={inspectInstalledScene} resolveSelection={resolveInstalledSelection} restoreDraft={stage?.restoreDraft ?? scene !== installation.scenes.get(viewId)}
+                onReady={value => {
+                  api.current = value;
+                  if (!stage || stage.active) session.rememberGridDefaults(viewId, value);
+                  onReady?.(value);
+                }}
+                onInstalled={stage || view.readingTree ? value => {
+                  editor.current = value;
+                  stage?.onInstalled({
+                    ...value,
+                    capture: () => {
+                      if (!openCanvasRef.current) return value.capture();
+                      if (canvasStatusRef.current === 'failed') return true;
+                      if (canvasStatusRef.current === 'ready') return canvasEditorRef.current?.capture() ?? false;
+                      return false;
+                    },
+                    flush: async () => {
+                      if (!openCanvasRef.current) return value.flush();
+                      if (canvasStatusRef.current === 'failed') return true;
+                      if (canvasStatusRef.current === 'ready') return canvasEditorRef.current ? canvasEditorRef.current.flush() : false;
+                      return false;
+                    },
+                    lastError: () => {
+                      if (!openCanvasRef.current) return value.lastError?.() ?? null;
+                      return canvasEditorRef.current?.lastError?.()
+                        ?? (canvasStatusRef.current === 'loading' ? new Error('Wait for the canvas to finish loading before changing views.') : null);
+                    },
+                    prepareLocation: (id, camera) => {
+                      const applyParent = value.prepareLocation?.(id, camera);
+                      return () => {
+                        const wasCanvasOpen = Boolean(openCanvasRef.current);
+                        if (wasCanvasOpen) {
+                          canvasTransitionRef.current++;
+                          canvasEditorRef.current = null;
+                          canvasApiRef.current = null;
+                          canvasStatusRef.current = 'idle';
+                          openCanvasRef.current = null;
+                          setOpenCanvas(null);
+                        }
+                        applyParent?.();
+                        requestAnimationFrame(() => {
+                          value.api?.refresh?.();
+                          if (wasCanvasOpen) value.focus?.();
+                        });
+                      };
+                    },
+                    focus: () => (openCanvasRef.current ? canvasEditorRef.current?.focus?.() : value.focus?.()),
+                    resizeVisit: () => (openCanvasRef.current ? canvasEditorRef.current?.resizeVisit?.() : value.resizeVisit?.()),
+                    cameraForVisit: () => (openCanvasRef.current ? openCanvasRef.current.parentCamera : value.cameraForVisit?.()),
+                  });
+                } : undefined}
+                onInstallError={stage?.onInstallError}
+                onSceneChange={next => {
+                  if (!stage || stage.active) session.change(viewId, next, api.current);
+                }} />
+            </section>
+          </div>
+          {canvasOpen && (
+            <div className="lm-canvas-layer" inert={canvasLocked ? '' : undefined}>
+              <section className="lm-chain-canvas" aria-label={`${activeCanvasTitle} canvas`}>
+                {activeCanvas.format === 'locus-map' ? (
+                  <DiagramViewer
+                    key={`canvas:${openCanvas.canvasId}`}
+                    transitioning={canvasLocked}
+                    editSource={canvasEditSource}
+                    sourceDescription={activeCanvas.model.description}
+                    model={activeCanvas.projected.get(openCanvas.viewId)}
+                    scene={openCanvas.scene}
+                    readingTree={activeCanvasView?.readingTree}
+                    initialCamera={openCanvas.initialCamera ?? null}
+                    toolbarTarget={toolbarTarget}
+                    statusTarget={statusTarget}
+                    assetUrls={activeCanvas.assetUrls}
+                    detailTargets={canvasDetailTargets}
+                    resolveDetailPreview={resolveCanvasDetailPreview}
+                    inspectorPositions={session.inspectorPositions}
+                    onOpenDetails={async targetView => {
+                      if (canvasStatusRef.current !== 'ready') return;
+                      const nextViewId = typeof targetView === 'string' ? targetView : targetView?.to?.view;
+                      if (!nextViewId || !activeCanvas.scenes.has(nextViewId)) return;
+                      if (canvasEditorRef.current && !await canvasEditorRef.current.flush()) {
+                        onFileError?.(canvasEditorRef.current.lastError?.() ?? new Error('Finish the current edit before changing views.'));
+                        return;
+                      }
+                      if (canvasStatusRef.current !== 'ready') return;
+                      const currentOpen = openCanvasRef.current;
+                      if (!currentOpen?.controller) return;
+                      const camera = cameraFromAppState(canvasApiRef.current?.getAppState());
+                      if (!currentOpen.controller.navigate(nextViewId, camera)) return;
+                      canvasEditorRef.current = null;
+                      canvasStatusRef.current = 'loading';
+                      const transitionId = ++canvasTransitionRef.current;
+                      setOpenCanvas(prev => prev ? {
+                        ...prev,
+                        transitionId,
+                        status: 'loading',
+                        viewId: nextViewId,
+                        initialCamera: prev.controller?.cameraFor(nextViewId) ?? null,
+                        scene: session.getCanvasScene?.(prev.canvasId, nextViewId) ?? activeCanvas.scenes.get(nextViewId),
+                        restoreDraft: Boolean(session.hasCanvasChanged?.(prev.canvasId, nextViewId)),
+                      } : prev);
+                    }}
+                    inspectScene={inspectCanvasScene}
+                    resolveSelection={resolveCanvasSelection}
+                    restoreDraft={Boolean(openCanvas.restoreDraft)}
+                    onReady={value => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId) return;
+                      canvasApiRef.current = value;
+                    }}
+                    onInstalled={value => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId) return;
+                      canvasEditorRef.current = value;
+                      canvasApiRef.current = value.api;
+                      canvasStatusRef.current = 'ready';
+                      markCanvasStatus(openCanvas.transitionId, 'ready');
+                    }}
+                    onInstallError={failure => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId) return;
+                      canvasEditorRef.current = null;
+                      canvasApiRef.current = null;
+                      canvasStatusRef.current = 'failed';
+                      markCanvasStatus(openCanvas.transitionId, 'failed');
+                      onFileError?.(failure);
+                    }}
+                    onSceneChange={next => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId || canvasStatusRef.current === 'failed') return;
+                      session.changeCanvasScene?.(openCanvas.canvasId, openCanvas.viewId, next, canvasApiRef.current);
+                    }}
+                  />
+                ) : (
+                  <EmbeddedExcalidrawEditor
+                    key={`canvas:${openCanvas.canvasId}`}
+                    drawing={openCanvas.drawing}
+                    title={openCanvas.title}
+                    toolbarTarget={toolbarTarget}
+                    onHydrated={hydratedJson => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId) return;
+                      session.rememberCanvasDrawingBaseline?.(openCanvas.canvasId, hydratedJson);
+                    }}
+                    onChangeDrawing={nextJson => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId || canvasStatusRef.current === 'failed') return;
+                      session.changeCanvasDrawing?.(openCanvas.canvasId, nextJson);
+                    }}
+                    onEditor={value => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId) return;
+                      canvasEditorRef.current = value;
+                      canvasApiRef.current = value?.api ?? null;
+                      if (value) {
+                        canvasStatusRef.current = 'ready';
+                        markCanvasStatus(openCanvas.transitionId, 'ready');
+                      } else if (canvasStatusRef.current === 'ready') {
+                        canvasStatusRef.current = 'loading';
+                        markCanvasStatus(openCanvas.transitionId, 'loading');
+                      }
+                    }}
+                    onError={failure => {
+                      if (openCanvasRef.current?.transitionId !== openCanvas.transitionId || canvasTransitionRef.current !== openCanvas.transitionId) return;
+                      if (!canvasEditorRef.current) {
+                        canvasStatusRef.current = 'failed';
+                        markCanvasStatus(openCanvas.transitionId, 'failed');
+                      }
+                      onFileError?.(failure);
+                    }}
+                  />
+                )}
+              </section>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   </article>;

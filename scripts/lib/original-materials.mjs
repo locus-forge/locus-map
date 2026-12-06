@@ -24,7 +24,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
 
   async function locate(file) {
     if (!projectRoot) return { reason: 'The declared source root is unavailable. Restart the viewer with its repository directory.' };
-    if (!isPortablePath(file?.sourcePath) || !['markdown', 'report', 'original'].includes(file.kind)) {
+    if (!isPortablePath(file?.sourcePath) || !['markdown', 'report', 'original', 'canvas'].includes(file.kind)) {
       return { reason: unavailable };
     }
     const candidate = path.join(root, file.sourcePath);

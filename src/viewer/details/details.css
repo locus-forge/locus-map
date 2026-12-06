@@ -152,7 +152,14 @@
 .lm-source-observation code { overflow-wrap: anywhere; }
 .lm-source-warning { padding: 10px 12px; border-radius: 8px; background: #fff8ed; line-height: 1.5; }
 
-.lm-inspector-content { zoom: var(--lm-inspector-zoom, 1); }
+/* Keep Excalidraw preview stages unzoomed (zoom: 1) so pointer hit coordinates stay exact. */
+.lm-inspector-content:not(:has(.lm-canvas-preview)) { zoom: var(--lm-inspector-zoom, 1); }
+.lm-inspector-content:has(.lm-canvas-preview) > :not(.lm-reading-files):not(.lm-details-section),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files > :not(:has(.lm-canvas-preview)),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files > section:has(.lm-canvas-preview) > :not(.lm-canvas-preview):not(:has(.lm-canvas-preview)),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files > details:has(.lm-canvas-preview) > :not(.lm-canvas-preview):not(:has(.lm-canvas-preview)),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files article:has(.lm-canvas-preview) > :not(.lm-canvas-preview),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-details-section > :not(.lm-canvas-preview) { zoom: var(--lm-inspector-zoom, 1); }
 .lm-reading-settings { min-width: 0; margin: 12px 0; border: 1px solid var(--lm-border); border-radius: 6px; }
 .lm-reading-settings label { display: grid; grid-template-columns: 5em minmax(52px, 1fr) 4.5em; gap: 6px; align-items: center; }
 .lm-reading-settings input { width: 100%; min-width: 0; }
@@ -198,3 +205,25 @@
 .lm-reading-files :is(th, td) { border: 1px solid var(--lm-border); padding: .3em .6em; }
 .lm-markdown-source pre { overflow-x: auto; }
 .lm-inspector .lm-open-original { display: inline-block; font-size: 14px; padding-block: 4px; }
+
+.lm-canvas-preview { zoom: 1; margin: 8px 0; border: 1px solid var(--lm-border); border-radius: 8px; overflow: hidden; background: #fff; }
+.lm-canvas-preview-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--lm-border); background: #f8fafc; font-size: 12px; line-height: 16px; color: var(--lm-text); }
+.lm-canvas-preview-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-canvas-preview-actions { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.lm-inspector .lm-canvas-preview-bar button { display: inline-flex; align-items: center; justify-content: center; height: 24px; min-height: 24px; padding: 0 7px; border: 1px solid var(--lm-border); border-radius: 5px; background: #fff; color: #334155; font-size: 11.5px; font-weight: 500; line-height: 1; }
+.lm-inspector .lm-canvas-preview-bar button:hover:not(:disabled) { background: var(--lm-accent-soft); color: #0f172a; }
+.lm-inspector .lm-canvas-preview-bar .lm-canvas-open-full { width: 24px; padding: 0; }
+.lm-canvas-open-full svg { width: 14px; height: 14px; }
+.lm-canvas-preview-stage { position: relative; width: 100%; height: 268px; overflow: hidden; background: #fff; isolation: isolate; }
+.lm-canvas-preview[data-compact] .lm-canvas-preview-stage { height: 210px; }
+.lm-canvas-preview-fallback { margin: 0; padding: 14px 12px; color: var(--lm-muted); font-size: 12px; line-height: 1.5; }
+.lm-canvas-preview-stage .excalidraw .App-bottom-bar,
+.lm-canvas-preview-stage .excalidraw .App-menu_bottom,
+.lm-canvas-preview-stage .excalidraw .App-menu_top,
+.lm-canvas-preview-stage .excalidraw .zoom-actions,
+.lm-canvas-preview-stage .excalidraw .footer-center,
+.lm-canvas-preview-stage .excalidraw .HelpDialog,
+.lm-canvas-preview-stage .excalidraw .layer-ui__wrapper__footer,
+.lm-canvas-preview-stage .excalidraw .layer-ui__wrapper__top-right,
+.lm-canvas-preview-stage .excalidraw .main-menu-trigger,
+.lm-canvas-preview-stage .excalidraw .HintViewer { display: none !important; }

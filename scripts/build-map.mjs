@@ -23,7 +23,7 @@ Result file paths in stdout JSON (outputDir, bundlePath, pngPath, checkPath, sou
 current working directory; API paths are absolute. Pass an absolute path, e.g. "$PWD/<bundlePath>", to open-map --document
 and --previous-document. Import diagnostics may still carry the absolute source path.
 The separate research Pi workflow still requires chromiumPath.
---details-files is only for --source. Each element lists packaged Markdown or HTML paths, or {sourcePath} entries for originals.
+--details-files is only for --source. Each element lists packaged Markdown, HTML or canvas (.locus-map.json, .excalidraw, .puml, .map.json, .mjs) paths, or {sourcePath} entries for originals.
 Open an original in Zed by starting the viewer with --source-root DIR.
 --citation-bindings is only for --source: exact citation keys map to local source scopes.
 API/stdout and check.json include citationChecks; omitted bindings are unbound. Valid ranges never verify meaning.

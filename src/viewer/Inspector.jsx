@@ -1,7 +1,7 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
-import { ReadingFiles } from './details/ReadingFiles.jsx';
+import { ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
 import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
 import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
@@ -21,7 +21,7 @@ function CitedSources({ sources }) {
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose }) {
+export function Inspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
   const sourceRef = useRef(null), cardRef = useRef(null), unlockResizeRef = useRef(null);
   const reading = useInspectorReadingSettings(cardRef, () => unlockResizeRef.current?.());
@@ -30,6 +30,34 @@ export function Inspector({ model, originalBinding, indexes, focus, assetUrls, d
   unlockResizeRef.current = unlockResize;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
+  const [detailPreview, setDetailPreview] = useState(null);
+  const detailTargetRef = useRef(detailTarget);
+  detailTargetRef.current = detailTarget;
+  const resolveDetailPreviewRef = useRef(resolveDetailPreview);
+  resolveDetailPreviewRef.current = resolveDetailPreview;
+  const detailPreviewKey = detailTarget && !detailTarget.disabled && typeof resolveDetailPreview === 'function'
+    ? JSON.stringify([focus.kind, focus.id, detailTarget.viewId ?? null, detailTarget.destination?.to?.map ?? null, detailTarget.destination?.to?.view ?? null, detailTarget.destination?.to?.node ?? null])
+    : null;
+  useEffect(() => {
+    if (!detailPreviewKey) { setDetailPreview(null); return; }
+    let cancelled = false;
+    let owned = null;
+    setDetailPreview(null);
+    Promise.resolve(resolveDetailPreviewRef.current?.(detailTargetRef.current)).then(result => {
+      if (cancelled) {
+        result?.dispose?.();
+        return;
+      }
+      owned = result ?? null;
+      setDetailPreview(owned);
+    }).catch(() => {
+      if (!cancelled) setDetailPreview(null);
+    });
+    return () => {
+      cancelled = true;
+      owned?.dispose?.();
+    };
+  }, [detailPreviewKey]);
   const taskPreview = originalBinding?.previews?.get(focus.id);
   const taskDocument = useTaskDocument(taskPreview, originalBinding?.readOriginal);
   const waitingToRestore = Boolean(restoreState && taskPreview && !taskDocument);
@@ -73,6 +101,7 @@ export function Inspector({ model, originalBinding, indexes, focus, assetUrls, d
         : <button type="button" className="lm-details-action" title={detailTarget.question || detailTarget.title} onClick={openDetail}>↘ {detailTarget.title}</button>}
       {detailTarget.question && <p className="lm-detail-question">{detailTarget.question}</p>}
       {detailTarget.diagnostic && <p className="lm-detail-question">{detailTarget.diagnostic}</p>}
+      {detailPreview && <PreviewComponent compact canvas={detailPreview} title={detailPreview.title || detailTarget.title} onOpenFull={openDetail} />}
     </section>;
   const citedSources = Array.isArray(item.sources) ? item.sources : [];
   const sourceCount = citedSources.length + item.evidence.length;
@@ -115,7 +144,8 @@ export function Inspector({ model, originalBinding, indexes, focus, assetUrls, d
     </blockquote>}
     {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
       <TaskDocument task={taskPreview} document={taskDocument} />
-    </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls} />}
+    </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
+      canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent} />}
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }

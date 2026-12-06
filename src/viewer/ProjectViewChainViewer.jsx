@@ -1,10 +1,10 @@
 import { RailToggle } from './ControlIcon.jsx';
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
-import { createProjectHistory, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute } from './projectNavigation.js';
+import { createProjectHistory, destinationTitle, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute } from './projectNavigation.js';
 import { createViewChainState } from './viewChainState.js';
 import { FileMessage, InstalledViewChain } from './ViewChainViewer.jsx';
 import { projectContents } from './projectContents.js';
@@ -18,6 +18,7 @@ import { sketchView } from '../bundle/sketch.js';
 
 const offersTasks = project => Boolean(project?.legacy || project?.taskSources?.length);
 const unfinishedEdit = () => new Error('Finish the current edit and try opening the diagram again.');
+const editFailure = editor => editor?.lastError?.() ?? unfinishedEdit();
 
 function labelFor(catalog, route) {
   const address = `${route.map}/${route.view}`;
@@ -240,7 +241,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
       if (sameRoute && !reopen) {
         const changedNode = source.entry.route.node !== route.node;
-        if (!await wait(source.editor.flush())) throw unfinishedEdit();
+        if (!await wait(source.editor.flush())) throw editFailure(source.editor);
         const applyLocation = source.editor.prepareLocation?.(route.node);
         const visitIndex = changedNode ? position : position ?? history.currentIndex;
         if (!history.commit(entry, visitIndex)) throw new Error('The browser address changed during navigation.');
@@ -274,7 +275,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
 
       const inFile = !switching && !reopen && route && source?.entry.route?.map === route.map;
       const client = route && (!inFile || sketch) ? (sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)) : null;
-      if (source && !await wait(source.editor.flush())) throw unfinishedEdit();
+      if (source && !await wait(source.editor.flush())) throw editFailure(source.editor);
 
       async function stage(editorInfo) {
         const ready = new Promise((resolve, reject) => {
@@ -305,7 +306,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (!inFile) {
           if (entry.rebuild) {
             const bundle = await loadChainBundleForRebuild(entry.file);
-            installation = await generateInstallation(bundle.model, bundle.chain, bundle.assets);
+            installation = await generateInstallation(bundle.model, bundle.chain, bundle.assets, bundle.canvases);
           } else {
             installation = await openChainBundle(route ? saved.bundle : entry.file);
           }
@@ -343,12 +344,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       while (true) {
         let departureVersion;
         if (source && !inFile) {
-          if (!await wait(source.editor.flush())) throw unfinishedEdit();
+          if (!await wait(source.editor.flush())) throw editFailure(source.editor);
           const pendingSave = source.session.pendingSave;
           if (pendingSave) {
             const result = await wait(pendingSave);
             if (result.error) throw result.error;
-            if (!await wait(source.editor.flush())) throw unfinishedEdit();
+            if (!await wait(source.editor.flush())) throw editFailure(source.editor);
           }
           const write = source.session.latestWrite;
           if (write && write !== observedWrite) {
@@ -375,7 +376,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             }));
             setPrompt(null);
             if (action === 'stay') return;
-            if (!await wait(source.editor.flush())) throw unfinishedEdit();
+            if (!await wait(source.editor.flush())) throw editFailure(source.editor);
             if (source.session.version !== version) continue;
             departureVersion = version;
             if (action === 'save') {
@@ -402,7 +403,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           await prepare(saved);
           restaged = true;
         }
-        if (source && !source.editor.capture()) throw unfinishedEdit();
+        if (source && !source.editor.capture()) throw editFailure(source.editor);
         if (source && !inFile && (source.session.version !== departureVersion || source.session.pendingSave
           || source.session.latestWrite !== observedWrite)) continue;
 
@@ -627,6 +628,41 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     navigate(target.destination.to, { route: { map: slot.entry.route.map, view: slot.entry.route.view, ...(node && { node: node.id }) },
       title: node?.label || slot.installation.model.title });
   };
+  const resolveDetailPreview = useCallback(async target => {
+    const destination = target?.destination;
+    if (!destination?.to?.map || target.disabled) return null;
+    const targetClient = workspace?.client(selected.current) ?? projectClient;
+    if (typeof targetClient?.previewDocument !== 'function') return null;
+    let previewInstallation = null;
+    try {
+      const saved = await targetClient.previewDocument(destination.to.map);
+      if (!saved?.bundle) return null;
+      if (saved.kind === 'sketch') {
+        return { format: 'excalidraw', drawing: saved.bundle, title: target.title };
+      }
+      previewInstallation = await openChainBundle(saved.bundle);
+      const targetViewId = destination.to.view ?? previewInstallation.chain.rootViewId;
+      const targetModel = previewInstallation.projected.get(targetViewId);
+      const targetScene = previewInstallation.scenes.get(targetViewId);
+      if (!targetModel || !targetScene) {
+        previewInstallation.dispose();
+        return null;
+      }
+      const owned = previewInstallation;
+      previewInstallation = null;
+      return {
+        format: 'locus-map',
+        model: targetModel,
+        scene: targetScene,
+        assetUrls: owned.assetUrls,
+        title: target.title,
+        dispose: () => owned.dispose(),
+      };
+    } catch {
+      previewInstallation?.dispose?.();
+      return null;
+    }
+  }, [workspace, projectClient]);
   const openFile = () => input.current?.click();
   const rebuild = () => transition({ file: rebuildInput, rebuild: true });
   const showTasks = open => {
@@ -642,30 +678,39 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     <button type="button" aria-pressed={!tasksOpen} onClick={() => showTasks(false)}>Maps</button>
     <button type="button" aria-pressed={tasksOpen} disabled={Boolean(prompt || pending)} onClick={() => showTasks(true)}>Tasks</button>
   </nav>}</>;
-  const renderSlot = (slot, visible) => <div key={slot.key} className={visible ? 'lm-project-active' : 'lm-project-staged'}
-    aria-hidden={!visible || undefined} inert={!visible ? '' : undefined}>
-    {slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
-      onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={setError}
-      compactHeader={compactHeader}
-      side={librarySide('lm-sketch-contents-' + slot.key, visible ? catalog : slot.catalog, slot.entry.route, visible ? contents : slot.contents, visible)}
-      location={visible && <>
-        {catalog?.workspace && <ProjectLocation workspace={catalog.workspace}
-          documentPath={slot.session.binding?.documentPath} folder={slot.session.binding?.path}
-          documentLabel="Open drawing in Zed" onOpenProject={() => openInZed()} onOpenDocument={() => openInZed(slot.entry.route?.map)} />}
-        {libraryActions}
-      </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session}
-      stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
-        onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
-      project={{ projectTabs, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: projectReturnTarget(visible ? catalog : slot.catalog, slot.entry.route, slot.entry.returnTo, visible ? contents : slot.contents, slot.installation), route: slot.entry.route, contents: visible ? contents : slot.contents, catalog: visible ? catalog : slot.catalog, railOpen, toggleRail, navigate, back: history.back,
-        libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
-        openProjectInZed: () => openInZed(), openMapInZed: () => openInZed(slot.entry.route?.map),
-        canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination),
-        canWrite: slot.canWrite, opening: Boolean(pending),
-        retryWrite: () => transition(slot.entry, undefined, { retryWrite: true }) }}
-      fileError={visible ? message : null} rebuildAvailable={Boolean(rebuildInput)}
-      onOpen={openFile} onRebuild={rebuild} onDismissError={dismissMessage}
-      onFileError={failure => { if (slot.session === activeRef.current?.session) setError(failure); }} />}
-  </div>;
+  const renderSlot = (slot, visible) => {
+    const slotCatalog = visible ? catalog : slot.catalog;
+    const slotContents = visible ? contents : slot.contents;
+    const slotReturnTo = projectReturnTarget(slotCatalog, slot.entry.route, slot.entry.returnTo, slotContents, slot.installation);
+    const sketchReturn = slotReturnTo ? {
+      title: destinationTitle(slotCatalog?.documents?.find(doc => doc.id === slotReturnTo.route.map), slotReturnTo.route.view, slotReturnTo.title),
+      onReturn: () => navigate(slotReturnTo.route),
+    } : null;
+    return <div key={slot.key} className={visible ? 'lm-project-active' : 'lm-project-staged'}
+      aria-hidden={!visible || undefined} inert={!visible ? '' : undefined}>
+      {slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
+        onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={setError}
+        compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
+        side={librarySide('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
+        location={visible && <>
+          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace}
+            documentPath={slot.session.binding?.documentPath} folder={slot.session.binding?.path}
+            documentLabel="Open drawing in Zed" onOpenProject={() => openInZed()} onOpenDocument={() => openInZed(slot.entry.route?.map)} />}
+          {libraryActions}
+        </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session}
+        stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
+          onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
+        project={{ projectTabs, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
+          libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
+          openProjectInZed: () => openInZed(), openMapInZed: () => openInZed(slot.entry.route?.map),
+          canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination),
+          resolveDetailPreview, canWrite: slot.canWrite, opening: Boolean(pending),
+          retryWrite: () => transition(slot.entry, undefined, { retryWrite: true }) }}
+        fileError={visible ? message : null} rebuildAvailable={Boolean(rebuildInput)}
+        onOpen={openFile} onRebuild={rebuild} onDismissError={dismissMessage}
+        onFileError={failure => { if (slot.session === activeRef.current?.session) setError(failure); }} />}
+    </div>;
+  };
 
   const startupFileMessage = <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)}
     onRebuild={rebuild} onDismiss={dismissMessage} />;
