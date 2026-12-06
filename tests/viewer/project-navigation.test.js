@@ -370,3 +370,44 @@ test('projectContents preserves a document sharing a stem with a subfolder and i
   assert(siblingCollision.destination({ map: 'billing/topic.locus-map.json', view: 'root' }), 'sibling doc sharing subfolder stem must not be dropped');
   assert(siblingCollision.destination({ map: 'billing/topic/child.locus-map.json', view: 'root' }), 'subfolder sharing sibling doc stem must remain');
 });
+
+test('projectReturnTarget resolves root topic.json entry and incoming link for collapsed subtopic leaves', () => {
+  const intakeRoute = { map: 'intake/intake.locus-map.json', view: 'intake' };
+  const rulesRoute = { map: 'rules/rules.locus-map.json', view: 'rules', node: 'unique' };
+  const scopedCatalog = {
+    library: { folder: 'batch', scoped: true },
+    entry: intakeRoute,
+    documents: [
+      {
+        id: 'intake/intake.locus-map.json',
+        relativePath: 'intake/intake.locus-map.json',
+        status: 'available',
+        title: 'Batch intake',
+        views: [{ id: 'intake', title: 'Batch intake', depth: 0 }],
+      },
+      {
+        id: 'rules/rules.locus-map.json',
+        relativePath: 'rules/rules.locus-map.json',
+        status: 'available',
+        title: 'Batch rules',
+        views: [{ id: 'rules', title: 'Batch rules', depth: 0 }],
+      },
+    ],
+    sections: [
+      { folder: '', title: 'Batch library', entry: intakeRoute, order: ['intake', 'rules'] },
+    ],
+    links: [
+      {
+        from: { map: 'intake/intake.locus-map.json', view: 'intake', trigger: 'store' },
+        to: { map: 'rules/rules.locus-map.json', view: 'rules', node: 'unique' },
+        sourceNodeLabel: 'Store unique rows',
+      },
+    ],
+  };
+  const scopedContents = projectContents(scopedCatalog);
+  assert.deepEqual(projectReturnTarget(scopedCatalog, rulesRoute, null, scopedContents), {
+    route: { map: 'intake/intake.locus-map.json', view: 'intake', node: 'store' },
+    title: 'Store unique rows',
+  });
+  assert.equal(projectReturnTarget(scopedCatalog, intakeRoute, null, scopedContents), null);
+});
