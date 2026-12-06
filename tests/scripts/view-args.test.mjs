@@ -23,80 +23,69 @@ async function workspace(t) {
   await mkdir(external, { recursive: true });
 
   const files = {
-    rootCatalog: path.join(project, '.locus-map', 'project.json'),
+    rootTopic: path.join(project, '.locus-map', 'topic.json'),
     rootView: path.join(project, '.locus-map', 'overview.locus-map.json'),
-    multiCatalog: path.join(project, '.locus-map', 'multi', 'project.json'),
+    multiTopic: path.join(project, '.locus-map', 'multi', 'topic.json'),
     multiDoc: path.join(project, '.locus-map', 'multi', 'multi.locus-map.json'),
     singleDoc: path.join(project, '.locus-map', 'single', 'single.locus-map.json'),
-    billingCatalog: path.join(project, '.locus-map', 'billing', 'project.json'),
+    billingTopic: path.join(project, '.locus-map', 'billing', 'topic.json'),
     billingCode: path.join(project, 'billing', 'index.js'),
     dotDotNotesDoc: path.join(project, '..notes', 'map.locus-map.json'),
     taskDoc: path.join(project, '.tasks', 'map.locus-map.json'),
-    customCatalog: path.join(project, 'custom-catalog.json'),
     externalDoc: path.join(external, 'downloaded.locus-map.json'),
   };
   await Promise.all(Object.values(files).map(file => writeFile(file, '{}\n')));
   return { root, project, other, external, files };
 }
 
-test('resolves root catalog, topic catalogs, single-canvas topics and root views from cwd', async t => {
+test('resolves topic folders, topic.json, library dirs, and single documents from cwd', async t => {
   const { project, files } = await workspace(t);
   const run = args => resolveViewArgs(args, { cwd: project, usage });
 
-  // Root .locus-map/project.json via --project (no arg), explicit path, directory, or bare "project"
-  for (const args of [['--project'], ['--project', '--read-only'], ['.locus-map/project.json'], ['.locus-map'], ['project'], ['--project', 'project']]) {
-    const resolved = await run(args);
-    assert.equal(resolved.mode, 'project', JSON.stringify(args));
-    assert.equal(resolved.targetPath, files.rootCatalog, JSON.stringify(args));
-    assert.equal(resolved.sourceRoot, project, JSON.stringify(args));
-  }
+  // Passing .locus-map opens library mode rooted at checkout
+  const dirLibrary = await run(['.locus-map']);
+  assert.equal(dirLibrary.mode, 'library');
+  assert.equal(dirLibrary.targetPath, project);
+  assert.equal(dirLibrary.sourceRoot, project);
 
-  // Multi-canvas topic (.locus-map/multi/project.json wins over multi.locus-map.json), in any flag order
+  // Passing .locus-map/topic.json opens the .locus-map directory as a topic
+  const rootTopicRes = await run(['.locus-map/topic.json']);
+  assert.equal(rootTopicRes.mode, 'topic');
+  assert.equal(rootTopicRes.targetPath, path.join(project, '.locus-map'));
+  assert.equal(rootTopicRes.sourceRoot, project);
+
+  // Multi-canvas topic (.locus-map/multi) opens as a topic directory in any flag order
+  const multiDir = path.join(project, '.locus-map', 'multi');
   for (const args of [
     ['multi'],
-    ['--project', 'multi'],
-    ['--project', '--read-only', 'multi'],
-    ['multi', '--project'],
     ['.locus-map/multi'],
+    ['.locus-map/multi/topic.json'],
     ['--read-only', '--port', '8181', 'multi'],
   ]) {
     const resolved = await run(args);
-    assert.equal(resolved.mode, 'project', JSON.stringify(args));
-    assert.equal(resolved.targetPath, files.multiCatalog, JSON.stringify(args));
+    assert.equal(resolved.mode, 'topic', JSON.stringify(args));
+    assert.equal(resolved.targetPath, multiDir, JSON.stringify(args));
     assert.equal(resolved.sourceRoot, project, JSON.stringify(args));
   }
 
-  // Ordinary source directory matching a topic name does not hide .locus-map/<topic>/project.json;
-  // explicit ./billing remains the directory form and fails when missing catalog/diagram files.
-  for (const args of [['billing'], ['--project', 'billing']]) {
+  // Single-canvas topic folder (.locus-map/single/) opens as topic directory; explicit file opens document
+  const singleDir = path.join(project, '.locus-map', 'single');
+  for (const args of [['single'], ['.locus-map/single']]) {
     const resolved = await run(args);
-    assert.equal(resolved.mode, 'project', JSON.stringify(args));
-    assert.equal(resolved.targetPath, files.billingCatalog, JSON.stringify(args));
+    assert.equal(resolved.mode, 'topic', JSON.stringify(args));
+    assert.equal(resolved.targetPath, singleDir, JSON.stringify(args));
     assert.equal(resolved.sourceRoot, project, JSON.stringify(args));
   }
-  await assert.rejects(run(['./billing']), /Cannot find "project\.json" or "billing\.locus-map\.json" in "\.\/billing"/);
-
-  // Standard single-canvas topic (.locus-map/single/single.locus-map.json)
-  for (const args of [['single'], ['--project', 'single'], ['.locus-map/single'], ['--local', 'single']]) {
-    const resolved = await run(args);
-    assert.equal(resolved.mode, 'document', JSON.stringify(args));
-    assert.equal(resolved.targetPath, files.singleDoc, JSON.stringify(args));
-    assert.equal(resolved.sourceRoot, project, JSON.stringify(args));
-  }
+  const explicitSingle = await run(['.locus-map/single/single.locus-map.json']);
+  assert.equal(explicitSingle.mode, 'document');
+  assert.equal(explicitSingle.targetPath, files.singleDoc);
+  assert.equal(explicitSingle.sourceRoot, project);
 
   // Root-level view (.locus-map/overview.locus-map.json)
-  for (const args of [['overview'], ['--project', 'overview']]) {
-    const resolved = await run(args);
-    assert.equal(resolved.mode, 'document', JSON.stringify(args));
-    assert.equal(resolved.targetPath, files.rootView, JSON.stringify(args));
-    assert.equal(resolved.sourceRoot, project, JSON.stringify(args));
-  }
-
-  // Explicit custom catalog filename with --project
-  const custom = await run(['--project', 'custom-catalog.json']);
-  assert.equal(custom.mode, 'project');
-  assert.equal(custom.targetPath, files.customCatalog);
-  assert.equal(custom.sourceRoot, project);
+  const rootView = await run(['overview']);
+  assert.equal(rootView.mode, 'document');
+  assert.equal(rootView.targetPath, files.rootView);
+  assert.equal(rootView.sourceRoot, project);
 
   // Isolated --local library opens entire .locus-map with inferred sourceRoot
   const local = await run(['--local', '--port', '0']);
@@ -104,23 +93,14 @@ test('resolves root catalog, topic catalogs, single-canvas topics and root views
   assert.equal(local.targetPath, project);
   assert.equal(local.sourceRoot, project);
   assert.deepEqual(local.openArgs, ['--library', project, '--source-root', project, '--port', '0']);
-
-  // Without a root project.json, passing .locus-map falls back to library mode
-  await rm(files.rootCatalog);
-  const dirLibrary = await run(['.locus-map']);
-  assert.equal(dirLibrary.mode, 'library');
-  assert.equal(dirLibrary.targetPath, project);
-  assert.equal(dirLibrary.sourceRoot, project);
-  await assert.rejects(run(['--project']), /Cannot find root project catalog/);
-  await assert.rejects(run(['--project', '.locus-map']), /Cannot find "project\.json" in "\.locus-map"/);
 });
 
 test('infers --source-root safely across canonical paths, symlinks, overrides and --no-source-root', async t => {
   const { root, project, other, external, files } = await workspace(t);
 
   // Target under <project>/.locus-map/ launched from another cwd still infers <project>
-  const crossCwd = await resolveViewArgs([files.multiCatalog], { cwd: other, usage });
-  assert.equal(crossCwd.mode, 'project');
+  const crossCwd = await resolveViewArgs([files.multiTopic], { cwd: other, usage });
+  assert.equal(crossCwd.mode, 'topic');
   assert.equal(crossCwd.sourceRoot, project);
 
   // Target inside cwd outside .locus-map (including directories starting with "..") infers cwd
@@ -166,7 +146,7 @@ test('infers --source-root safely across canonical paths, symlinks, overrides an
   // --no-source-root disables automatic inference
   const disabled = await resolveViewArgs(['multi', '--no-source-root'], { cwd: project, usage });
   assert.equal(disabled.sourceRoot, undefined);
-  assert.deepEqual(disabled.openArgs, ['--project', files.multiCatalog]);
+  assert.deepEqual(disabled.openArgs, ['--topic', path.join(project, '.locus-map', 'multi')]);
 
   // Default workspace launch keeps --user-projects with no injected --source-root
   const workspaceLaunch = await resolveViewArgs(['--read-only', '--port', '8181'], { cwd: project, usage });
@@ -175,20 +155,21 @@ test('infers --source-root safely across canonical paths, symlinks, overrides an
   assert.deepEqual(workspaceLaunch.openArgs, ['--user-projects', project, '--read-only', '--port', '8181']);
 });
 
-test('rejects invalid combinations, missing topics, and misplaced flags cleanly', async t => {
+test('rejects invalid combinations, removed --project flag, missing topics, and misplaced flags cleanly', async t => {
   const { project } = await workspace(t);
   const run = args => resolveViewArgs(args, { cwd: project, usage });
 
-  await assert.rejects(run(['missing-topic']), /Checked "missing-topic".*\.locus-map\/missing-topic\/project\.json/);
+  await assert.rejects(run(['missing-topic']), /Checked "missing-topic".*\.locus-map\/missing-topic\//);
   await assert.rejects(run(['--document', 'single']), /Pass the document as the first argument/);
+  await assert.rejects(run(['--project']), /--project flag was removed/);
+  await assert.rejects(run(['--project', 'multi']), /--project flag was removed/);
   await assert.rejects(run(['-r']), /Usage:/);
   await assert.rejects(run(['--local', '-h']), /Usage:/);
+  await assert.rejects(run(['--local', 'single']), /Usage:/);
   await assert.rejects(run(['--source-root', '-x', 'multi']), /Usage:/);
   await assert.rejects(run(['--port', '--local', '4180']), /Usage:/);
   await assert.rejects(run(['--source-root', '.', '--no-source-root']), /Usage:/);
-  await assert.rejects(run(['--project', 'multi', 'single']), /Usage:/);
-  await assert.rejects(run(['--project', 'multi', '--local']), /Usage:/);
-  await assert.rejects(run(['--project', 'multi', '--previous-document', '.tasks/map.locus-map.json']), /Usage:/);
+  await assert.rejects(run(['multi', '--previous-document', '.tasks/map.locus-map.json']), /Usage:/);
   await assert.rejects(run(['single', '--port', '99999']), /Usage:/);
   await assert.rejects(run(['single', '--read-only', '--read-only']), /Usage:/);
 });

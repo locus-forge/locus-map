@@ -17,9 +17,13 @@ test('declared map inputs keep their recorded versions across viewer restarts an
   await fs.writeFile(source, 'throw new Error("Observation must never execute this module")');
   await fs.writeFile(dependency, 'export default 1');
   await fs.writeFile(published, 'old saved document');
-  const file = path.join(root, 'registry.json');
-  await fs.writeFile(file, JSON.stringify({ version: 1, projects: [{ name: 'Work', root: '.',
-    mapSources: [{ document: map, inputs: ['example.mjs', 'data.mjs'] }] }] }));
+  const file = path.join(root, 'registry.toml');
+  await fs.writeFile(file, `[[projects]]
+name = "Work"
+folder = ".locus-map"
+source_root = "."
+mapSources = [{ document = ${JSON.stringify(map)}, inputs = ["example.mjs", "data.mjs"] }]
+`);
   const open = () => readProjectRegistry(root, file);
   const registry = await open();
   t.after(() => registry.close());
@@ -75,8 +79,13 @@ test('ordinary CLI records a verified source build and an open registry sees the
   const source = 'example.map.json', input = 'example.mjs';
   await fs.copyFile(new URL('../fixtures/authoring/diagram-source-a.map.json', import.meta.url), path.join(root, source));
   await fs.writeFile(path.join(root, input), 'throw new Error("Tracked input was executed")');
-  const config = path.join(root, 'registry.json');
-  await fs.writeFile(config, JSON.stringify({ version: 1, projects: [{ name: 'Demo', root: '.', mapSources: [{ document: map, inputs: [source, input] }] }] }));
+  const config = path.join(root, 'registry.toml');
+  await fs.writeFile(config, `[[projects]]
+name = "Demo"
+folder = ".locus-map"
+source_root = "."
+mapSources = [{ document = ${JSON.stringify(map)}, inputs = [${JSON.stringify(source)}, ${JSON.stringify(input)}] }]
+`);
   const registry = await readProjectRegistry(root, config);
   t.after(() => registry.close());
   const { stdout } = await promisify(execFile)(process.execPath, [

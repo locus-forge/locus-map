@@ -14,43 +14,67 @@ import { documentText, styledDocument } from '../fixtures/document.mjs';
 const exec = promisify(execFile);
 const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
 
+function tomlFor(projects, port) {
+  const lines = [];
+  if (port !== undefined) lines.push(`port = ${port}`);
+  for (const item of projects) {
+    lines.push('[[projects]]');
+    if (item.name !== undefined) lines.push(`name = ${JSON.stringify(item.name)}`);
+    if (item.folder !== undefined) lines.push(`folder = ${JSON.stringify(item.folder)}`);
+    if (item.source_root !== undefined) lines.push(`source_root = ${JSON.stringify(item.source_root)}`);
+    if (item.mapSources !== undefined) lines.push(`mapSources = ${JSON.stringify(item.mapSources)}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 async function fixture(t) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-registry-')));
   t.after(() => fs.rm(base, { recursive: true, force: true }));
-  const dir = path.join(base, '.locus-map'), file = path.join(dir, 'projects.json');
+  const dir = path.join(base, '.locus-map'), file = path.join(dir, 'projects.toml');
   await fs.mkdir(dir);
   const distDir = path.join(base, 'dist');
   await fs.mkdir(distDir);
   await fs.writeFile(path.join(distDir, 'index.html'), 'Viewer');
-  const entries = ['A', 'B'].map(name => ({ name, root: '../' + name }));
+  const entries = ['A', 'B'].map(name => ({ name, folder: '../' + name + '/.locus-map', source_root: '../' + name }));
   const roots = entries.map(({ name }) => path.join(base, name));
   for (const root of roots) await fs.mkdir(path.join(root, '.locus-map'), { recursive: true });
-  const config = projects => fs.writeFile(file, JSON.stringify({ version: 1, projects }));
+  const config = (projects, port) => fs.writeFile(file, tomlFor(projects, port));
   return { base, dir, file, entries, roots, distDir, config };
 }
 
-test('registry resolves ordered named roots relative to its file and binds each root at launch', async t => {
-  const { base, file, entries, roots, config } = await fixture(t);
-  assert.equal(await readProjectRegistry(base, file), null);
+test('TOML registry resolves ordered named folders, matches nested cwd, and rejects legacy projects.json', async t => {
+  const { base, dir, file, entries, roots, config } = await fixture(t);
   await config([]);
   assert.equal(await readProjectRegistry(base, file), null);
-  await config([{ ...entries[0], sourceRoot: '../B' }, entries[1], { name: ' Offline ', root: '../offline' }]);
+  await config([{ ...entries[0], source_root: '../B' }, entries[1], { name: ' Offline ', folder: '../offline/.locus-map' }]);
   const registry = await readProjectRegistry(roots[1], file);
   assert.deepEqual(registry.list.map(row => row.name), ['A', 'B', 'Offline']);
   assert.equal(registry.entry, registry.list[1].id);
   assert.deepEqual(registry.list.map(row => row.available), [true, true, false]);
+  const runtime = await registry.runtimeProjects();
+  assert.deepEqual(runtime.map(row => row.folderStatus), ['available', 'available', 'missing']);
+  // Nested subdirectory under a registered checkout matches that project.
+  const nestedCwd = path.join(roots[1], '.locus-map', 'sub');
+  await fs.mkdir(nestedCwd, { recursive: true });
+  assert.equal(await registry.resolveEntry({ cwd: nestedCwd }), registry.list[1].id);
+
   await fs.rename(path.join(roots[1], '.locus-map'), path.join(roots[1], 'old'));
   await fs.mkdir(path.join(roots[1], '.locus-map'));
   await assert.rejects(registry.get(registry.entry), { code: 'PROJECT_UNAVAILABLE' });
   await assert.rejects(registry.get(registry.list[2].id), { code: 'PROJECT_UNAVAILABLE' });
   assert.equal((await (await registry.get(registry.list[0].id)).project.catalog()).entry, null);
   await registry.close();
-  await fs.symlink(roots[0], path.join(base, 'alias'));
-  for (const extra of [{ name: ' A ', root: '../other' }, { name: 'Alias', root: '../alias' }, { root: '../missing' }]) {
+
+  await fs.symlink(path.join(roots[0], '.locus-map'), path.join(base, 'alias-lib'));
+  for (const extra of [{ name: ' A ', folder: '../other' }, { name: 'Alias', folder: '../alias-lib' }, { folder: '../missing' }]) {
     await config([...entries, extra]);
     await assert.rejects(readProjectRegistry(base, file), /view --local/);
   }
-  await fs.writeFile(file, '{');
+  const legacyJson = path.join(dir, 'projects.json');
+  await fs.writeFile(legacyJson, JSON.stringify({ version: 1, projects: [] }));
+  await assert.rejects(readProjectRegistry(base, legacyJson), /Legacy projects\.json registries are no longer supported/);
+
+  await fs.writeFile(file, '[[projects]\n');
   const options = { cwd: roots[0], env: { ...process.env, HOME: base } };
   for (const args of [['--help'], ['view', '--help'], ['view', '-h']]) {
     assert.match((await exec(process.execPath, [cli, ...args], options)).stdout, /view/);
@@ -59,7 +83,7 @@ test('registry resolves ordered named roots relative to its file and binds each 
   await assert.rejects(exec(process.execPath, [cli, 'view', '--port', '--local', '4180'], options), /Usage:/);
 });
 
-test('one operator discovers both libraries; equal map names keep distinct read, save and share bindings', async t => {
+test('one operator discovers both libraries, exposes /api/runtime safely, and supports deep-link /?cwd=&map=', async t => {
   const { base, file, entries, roots, distDir, config } = await fixture(t);
   const map = 'overview.locus-map.json';
   const paths = roots.map(root => path.join(root, '.locus-map', map));
@@ -71,10 +95,24 @@ test('one operator discovers both libraries; equal map names keep distinct read,
   try {
     const url = new URL(viewer.url);
     const index = url.origin + '/api/projects';
-    const authorized = { headers: { 'X-Locus-Workspace': new URLSearchParams(url.hash.slice(1)).get('workspace') } };
+    const workspaceToken = new URLSearchParams(url.hash.slice(1)).get('workspace');
+    const authorized = { headers: { 'X-Locus-Workspace': workspaceToken } };
     assert.equal((await fetch(index)).status, 403);
     const { projects } = await (await fetch(index, authorized)).json();
     assert.deepEqual(projects.map(row => row.name), ['A', 'B']);
+
+    // /api/runtime exposes config & projects to workspace operator, but hides host paths from shared links.
+    const runtimeOperator = await (await fetch(url.origin + '/api/runtime', authorized)).json();
+    assert.equal(runtimeOperator.launchMode, 'workspace');
+    assert.equal(runtimeOperator.config.path, file);
+    assert.equal(runtimeOperator.config.exists, true);
+    assert.equal(runtimeOperator.projects.length, 2);
+    assert.equal(runtimeOperator.projects[0].folder, path.join(roots[0], '.locus-map'));
+    const runtimeShared = await (await fetch(url.origin + '/api/runtime')).json();
+    assert.equal(runtimeShared.launchMode, 'shared');
+    assert.equal(runtimeShared.config, null);
+    assert.deepEqual(runtimeShared.projects, []);
+
     const [a, b] = projects.map(({ id }) => {
       const address = new URL(url);
       address.searchParams.set('project', id);
@@ -92,21 +130,33 @@ test('one operator discovers both libraries; equal map names keep distinct read,
     assert.deepEqual(JSON.parse(await fs.readFile(paths[1], 'utf8')), JSON.parse(edited));
     const share = createProjectClient({ url: url.origin + '/?project=' + projects[1].id });
     assert.equal((await share.document(map).read()).readOnly, true);
-    // Bare root serves index.html (preserving history.state on detached-import reloads);
-    // /api/entry and /?cwd=/tab expose read-only workspace browsing without #write=.
+
     const bareRoot = await fetch(url.origin + '/', { redirect: 'manual' });
     assert.equal(bareRoot.status, 200);
     const entry = await (await fetch(url.origin + '/api/entry')).json();
     assert.equal(entry.project, projects[0].id);
-    assert.equal(entry.workspace, new URLSearchParams(url.hash.slice(1)).get('workspace'));
+    assert.equal(entry.workspace, workspaceToken);
     assert.equal(Object.hasOwn(entry, 'write'), false);
     assert.equal((await fetch(url.origin + '/api/entry', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+
     const byCwd = await fetch(url.origin + '/?cwd=' + encodeURIComponent(roots[1]), { redirect: 'manual' });
     assert.equal(byCwd.status, 302);
     const byCwdUrl = new URL(byCwd.headers.get('location'), url.origin);
     assert.equal(byCwdUrl.searchParams.get('project'), projects[1].id);
     assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).get('workspace'), entry.workspace);
     assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).has('write'), false);
+
+    // Deep-link /?cwd=...&map=... auto-discovers newly added maps and fills default view.
+    const freshMap = 'topic/fresh.locus-map.json';
+    await fs.mkdir(path.join(roots[1], '.locus-map', 'topic'), { recursive: true });
+    await fs.writeFile(path.join(roots[1], '.locus-map', freshMap), original);
+    const deepLink = await fetch(url.origin + '/?cwd=' + encodeURIComponent(roots[1]) + '&map=' + encodeURIComponent(freshMap), { redirect: 'manual' });
+    assert.equal(deepLink.status, 302);
+    const deepUrl = new URL(deepLink.headers.get('location'), url.origin);
+    assert.equal(deepUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(deepUrl.searchParams.get('map'), freshMap);
+    assert.equal(deepUrl.searchParams.get('view'), 'overview');
+
     const byTab = await fetch(url.origin + '/?tab=B', { redirect: 'manual' });
     assert.equal(byTab.status, 302);
     const byTabUrl = new URL(byTab.headers.get('location'), url.origin);
@@ -126,7 +176,7 @@ test('unavailable libraries stay isolated and a changed source only disables its
   const damaged = path.join(roots[1], '.locus-map');
   await fs.rmdir(damaged);
   await fs.writeFile(damaged, 'not a directory');
-  await config([{ ...entries[0], sourceRoot: '../source' }, entries[1]]);
+  await config([{ ...entries[0], source_root: '../source' }, entries[1]]);
   const registry = await readProjectRegistry(base, file);
   try {
     await fs.rename(source, source + '-moved');
@@ -140,9 +190,8 @@ test('unavailable libraries stay isolated and a changed source only disables its
   } finally { await registry.close(); }
 });
 
-test('TOML has precedence, opens its folders directly, and scopes source actions to declared checkouts', async t => {
-  const { base, dir, file, entries, roots, config, distDir } = await fixture(t);
-  await config(entries);
+test('TOML opens folders directly, scopes source actions, and avoids home collision', async t => {
+  const { base, dir, roots, distDir } = await fixture(t);
   const named = path.join(base, 'A', 'Drawings Anywhere');
   await fs.mkdir(named);
   await fs.copyFile(new URL('../fixtures/authoring/plantuml/a.puml', import.meta.url), path.join(roots[0], 'a.puml'));
@@ -164,7 +213,6 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
   assert.match(cliResult.stdout, /8181/);
   const { spawnSync } = await import('node:child_process');
   const moduleUrl = new URL('../../scripts/lib/project-registry.mjs', import.meta.url).href;
-  // os.homedir is an input to the actual reader. The test process's home stays untouched.
   const report = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { readWorkspaceRegistry } from ${JSON.stringify(moduleUrl)};
     const registry = await readWorkspaceRegistry(process.cwd());
@@ -173,9 +221,9 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
   { cwd: roots[0], env: { ...process.env, HOME: base, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
   assert.equal(report.status, 0, report.stderr);
   assert.deepEqual(JSON.parse(report.stdout), { file: toml, port: 8088, selected: 'From source' });
+
   for (const bad of ['port = 70000', text.replace('source_root = "../A"', ''), text.replace('../B/.locus-map', named)]) {
     const invalid = path.join(dir, 'invalid.toml');
-    // The last case uses two distinct spellings of the same canonical directory.
     await fs.writeFile(invalid, bad.replace('~/A/Drawings Anywhere', named));
     await assert.rejects(readProjectRegistry(base, invalid), /Invalid project registry/);
   }
@@ -185,9 +233,8 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
   try {
     const launch = new URL(viewer.url);
     const [bare, contextual] = registry.list;
-    const get = id => registry.get(id);
-    const direct = await get(bare.id);
-    const linked = await get(contextual.id);
+    const direct = await registry.get(bare.id);
+    const linked = await registry.get(contextual.id);
     assert.equal((await direct.project.catalog()).entry.map, map);
     assert.deepEqual(await direct.project.editorPaths(null), [named]);
     assert.equal(direct.originals, null);
@@ -197,7 +244,6 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
     assert.equal((await registry.readMapInputs(contextual.id, map)).status, 'unchanged-since-open');
     const client = createProjectClient({ url: launch.href });
     assert.deepEqual((await client.readCatalog()).documents, []);
-    assert.equal((await readProjectRegistry(base, file)).list[0].name, 'A');
   } finally { await viewer.close(); }
 
   // Launching from HOME without projects.toml must not auto-add ~/.locus-map as a duplicate project tab.

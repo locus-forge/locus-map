@@ -36,6 +36,10 @@ An executor changes only the paths assigned to its task. A single integration ow
 - `.tasks/`, `.reports/`, `.local/`: ignored execution state and evidence.
 - `node_modules/`, `dist/`, `public/fonts/`, `public/licenses/`, `public/layout-runtime/`: ignored dependencies and generated output.
 
+### Legacy layout migration
+
+Legacy `project.json`, `pages/` wrapper folders, `~/.locus-map/projects.json`, generic `draft.*` filenames, and `.viewer.toml` registries have been removed. When touching an older `.locus-map/` library, migrate it in place: move `pages/<subtopic>/` directly under `<topic>/<subtopic>/`; replace `project.json` with an optional `topic.json` (`title`, `entry`, `order`, `models`, `sources`, `links`, `navigation`) or delete it when nested folders suffice; keep active drafts under `<topic>/drafts/<variant>/<variant>.locus-map.json` (and move finished drafts to `<topic>/archive/drafts/`); delete `.viewer.toml` and register the library once in `~/.locus-map/projects.toml`.
+
 ## Safety and checks
 
 Do not allow hidden semantic changes from the scene into the model: placement and presentation style may change, but changes to labels, identity, and relation direction in the scene must be detected and reconciled with the model. A modified embedded model that conforms to the contract is a different semantic document; it still requires the usual reconciliation with sources and review. Manifest hashes do not confirm its authenticity. Validate URLs, portable asset paths, archive structure, and versions before use. Do not store selection, highlighting, or interface card state in semantic data or the scene. Scene embedding on export is off by default. Freshness checks compare source identity; unchanged bytes do not prove semantic truth.

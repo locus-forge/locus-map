@@ -1,127 +1,78 @@
-# Divergence axes, draft formats, and Locus Map preview
+# Divergence axes and dummy templates
 
-Use this reference during `locus-map-draft` to pick the right number of variants, enforce real
-structural diversity, preview drafts in Locus Map without polluting the main library, and preserve
-the evidence boundary.
+Use this reference during `locus-map-draft` to pick the right number of template candidates, keep
+drafts as lightweight annotated dummy wireframes (without reading full repositories upfront), and
+keep Canvas primary (without hijacking it with `readingTable`).
 
-## Choose the number of drafts (N = 1..4)
+For viewer launch and `projects.toml`, see `docs/VIEWER-LAUNCH.md`.
+For nested topic folders, `drafts/`, excluded directories, and optional `topic.json`, see
+`docs/LOCAL-DOCUMENT.md`.
+For choosing between `.locus-map.json` and visual-only `.excalidraw` charts, see
+`skills/locus-map/references/visual-composition.md`.
+
+## Choose the number of drafts (N = 1..3, max 4)
 
 | Count | When to use | Typical scenario |
 | --- | --- | --- |
-| `0` (skip) | Reader question and visual form are already clear | Explicit C4 diagram request, targeted chart, or feedback revision of an existing map. Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`. |
-| `1` | Structure is plausible, but layout density or framing needs quick validation | Confirming one non-standard board composition before collecting full details or running research. |
-| `2` | Exactly one clear design trade-off competes | Process flow vs. metrics matrix, or single dense Draw canvas vs. connected Map graph with Inspector. |
-| `3` (default) | Open-ended request with an understandable domain | Covers the main space cleanly: 1) flow or story, 2) measurements or comparison, 3) structure or decisions. |
-| `4` (max) | Broad multi-faceted topic or explicit request for 4 options | Hard ceiling: more than four images overwhelm side-by-side comparison and strain local browser renders. |
+| `0` (skip) | Layout and card schema are already agreed | Explicit C4 diagram, targeted chart, or revision of an existing map. Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`. |
+| `1` | One specific layout needs validation before filling data | Confirming one multi-column dummy template with slot provenance before scanning ~200 files. |
+| `2` | Two layout archetypes compete | Compact side-by-side outliner vs. structured multi-column card grid (both `.locus-map.json`). |
+| `3` (default) | Open layout choice for a multi-block report or overview | Three distinct Canvas layouts using the same dummy-template contract (e.g., WBS direction columns, compact status lists / foldable `readingTree`, and 4-column semantic grid with areas). |
+| `4` (max) | Explicit user request for 4 options | Hard ceiling: more than four images overwhelm side-by-side comparison. |
 
-**Single-agent fallback:** when subagents are unavailable or disallowed, keep the selected count N
-(`1–4`, defaulting to `2–3` when the user did not request a specific number), generate the variants
-sequentially in isolated subfolders, and check each new script against `session.md` so later
-variants do not repeat earlier layouts.
+**Single-agent fallback:** when subagents are unavailable or disallowed, author `1–3` candidates
+sequentially in isolated subfolders under `TOPIC/drafts/VARIANT_SLUG/` so each candidate tests
+a distinct layout archetype rather than a cosmetic color swap.
 
-## Four structural divergence axes
+## Annotated dummy-template rule (save tokens, show provenance)
 
-Do not ask multiple workers to "visualize X your own way" with identical prompts; that converges
-on nearly identical box-and-arrow diagrams with cosmetic color differences. Design divergence upfront
-by requiring every pair of concepts to differ on at least two structural axes:
+During drafting, do **not** read hundreds of source files or replace the user's review with finished
+data-dense dashboards unless the user explicitly asked for real slices:
+
+1. **Label every slot with its contract:** on each card, branch, or section block, write
+   `[What goes here ← source path or field · who/how fills it]` (plus at most 1 brief format hint),
+   and attach the full slot specification in clickable Inspector Markdown under `materials/`.
+2. **Keep Canvas compact and multi-column:** for multiple directions or categories, place branches
+   **side-by-side** (e.g., 3–4 columns) instead of one long vertical scroll column.
+3. **Always declare `page` on-canvas:** declare `page` (`title`, `eyebrow`) so every template opens
+   flush in the unified viewer chrome without extra HTML heading shifts.
+4. **Never substitute Canvas with `readingTable`:** `readingTable` defaults to `defaultMode: "table"`,
+   which hides the Canvas behind a full-screen table. Do **not** add `readingTable` during drafting
+   unless the user explicitly asks for a table-first view (if requested alongside a canvas, set
+   `defaultMode: "canvas"` when Canvas should open first).
+
+## Three structural divergence axes
+
+Require candidates to differ on at least two structural axes (never cosmetic colors), while keeping
+all candidates in interactive `.locus-map.json` by default:
 
 | Axis | Contrasting choices |
 | --- | --- |
-| 1. Inference lens | Mechanism / flow ("how data moves") vs. comparison ("what improved and why") vs. chronology / causality ("what changed over time") vs. ownership / structure ("who owns what") |
-| 2. Visual grammar | Quantitative chart or matrix (`heatmap`, `waterfall`, `line`, `scatter`, `quadrant`) vs. freeform board (`Scene`, `textBox`, frames) vs. connected card graph (`editorial-v4`, `c4-reference-v1`; `c4-modern-v2` opt-in only) vs. ordered interaction or timeline (`sequence`, `timeline`, `story-map`) |
-| 3. Unit of meaning | Pipeline steps vs. hypotheses and findings vs. metric slices vs. software components or decisions |
-| 4. Delivery surface & route | Self-contained `.excalidraw` visual via Draw (`locus-map`) vs. clickable `.locus-map.json` with Inspector reading materials vs. R0–R7 verified map (`locus-map-research`) |
-
-### Worked example: four variants for an ML experiment
-
-1. **Experiment discussion board** (`draft.mjs` → `.excalidraw`): left column holds hypothesis and
-   success criteria; center shows slice behavior and anonymized error examples; right side frames
-   competing explanations and next checks.
-2. **Methodology verification map** (`draft.puml` / `draft.map.json` → `.locus-map.json`,
-   `editorial-v4`): shows split → threshold tuning → evaluation with an explicit caveat on canvas,
-   attaching LaTeX formulas, split dates, PNG figures, and static HTML reports in Inspector via
-   `--details-files`.
-3. **Metrics comparison canvas** (`draft.mjs` or `draft.puml` → `.excalidraw`): pairs headline
-   deltas with a weekly trend and a slice `heatmap` or additive `waterfall`, composed with Draw and
-   `embedSvg`.
-4. **Topic index** (`draft.map.json` / `project.json` preview): splits overview from per-topic
-   detail views when stakeholders revisit data, thresholds, and error slices independently.
+| 1. Layout archetype | Multi-column WBS direction tree (`grid` columns + vertical chains) vs. compact side-by-side status lists / foldable `readingTree` vs. 4-column semantic grid with grouped `areas` (`editorial-v4`, `c4-reference-v1`; `c4-modern-v2` opt-in only) |
+| 2. Visual density | Compact single-line pills/rows (`badge` rollups + status tones) vs. slim annotated cards vs. structured multi-slot cards with Inspector deep-dives |
+| 3. Detail depth on click | Short inline slot note on card + full template Markdown checklist (`--details-files`) vs. linked subtopic drill-downs (`topic.json` `links`) vs. foldable branch overview (`readingTree`) |
 
 ## Draft worker brief and budget
 
-- Put each worker in its own folder `vN-SLUG/` with zero shared mutable files.
-- Export or build each render pass into a fresh `vN-SLUG/builds/PASS/` directory (`builds/` is
-  skipped by library discovery and prevents `OUTPUT_EXISTS` / `OUTPUT_OVERLAPS_INPUT`), then copy
-  the inspected scene/bundle and PNG to `vN-SLUG/draft.excalidraw` (or `vN-SLUG/draft.locus-map.json`)
-  and `vN-SLUG/draft.png`.
+- Put each candidate in `TOPIC/drafts/VARIANT_SLUG/` with zero shared mutable files:
+  - `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`) — authored generator/source (auto-bound to **Source** in Zed)
+  - `VARIANT_SLUG.locus-map.json` — built interactive map with descriptive `model.title` (never `draft.*`)
+  - `VARIANT_SLUG.png` — inspected render
+  - `materials/` — dummy Markdown slot contracts + `materials.json` (skipped by library scan)
+  - `builds/1/` — build output directory (skipped by library scan; avoids `OUTPUT_EXISTS`)
 - Pass the shared Framing Packet (verbatim request, audience, `outputLanguage`, `Must show`,
-  `provided-facts`, `missing-or-unverified`), the assigned concept's four axes, and a short
-  anti-clone list of the other concepts.
-- Keep drafts lean: 5–10 core blocks, 1–2 render passes, visible `DRAFT · CONCEPT V1` (etc.) canvas
-  badge, and `[example]` / `[TBD]` markers on unverified values. Avoid angle-bracket tokens, which
-  trigger Draw `INVALID_TEXT` and R5–R7 HTML-tag checks.
-- Inspect every `draft.png` directly before presenting it. If 1 of the N workers fails to render,
-  present the completed drafts and report the failed concept separately rather than blocking.
-
-## Format selection: Draw vs lightweight Map source
-
-- **Draw (`draft.mjs` or `draft.puml`) → `draft.excalidraw` + `draft.png`**: resolve
-  `@locus-forge/locus-draw/skill` via `drawSkillPath` from `"$MAP_BIN" doctor --json`. Read its
-  `references/diagram-types.md`, `references/javascript-authoring.md`, and
-  `references/javascript-layout.md`. Draw splits its 53 catalog categories across JS API
-  (`heatmap`, `waterfall`, `radar`, `sankey`, custom `Scene` + `nodeCard` + `embedSvg`) and
-  PlantUML transfer (`bar`, `line`, `scatter`, `quadrant`, `timeline`, `story-map`, etc.); follow
-  the chosen catalog row's actual authoring language. Export into `vN-SLUG/builds/1/` and copy
-  `scene.excalidraw` and `scene.png` to `vN-SLUG/draft.excalidraw` and `vN-SLUG/draft.png`.
-- **Lightweight Map source (`"$MAP_BIN" build --source`) → `draft.locus-map.json` + `draft.png`**:
-  produces a `semantic` card graph (`draft`, `claims: "unverified"`). Use `draft.puml` for standard
-  cards, or schema-v1 `draft.map.json` when JSON-only features such as `readingTree` or
-  `readingTable` (`docs/DIAGRAM-SOURCE.md`) are central. Build into `vN-SLUG/builds/1/`, then copy
-  the bundle and PNG to `vN-SLUG/draft.locus-map.json` and `vN-SLUG/draft.png`. Omit
-  `citations.json`, `--record-for`, and viewer move/save/reopen checks during drafting.
-- **Current workspace limits (`docs/LOCAL-DOCUMENT.md`, `docs/VIEWER-LAUNCH.md`)**: `.excalidraw`
-  sketches edit and save natively in workspace mode, but have no Inspector panel and cannot serve
-  as `project.json` `↘` targets yet. Do not prototype a `sequence` or `component` research map
-  with `build --source`; sketch its structure in Draw and note that full Inspector support uses
-  `skills/locus-map-research/SKILL.md`.
-
-## Preview drafts in Locus Map
-
-Drafts under `artifacts/drafts/SESSION_ID/` are automatically excluded from normal library scans
-because `artifacts/` is skipped (`docs/LOCAL-DOCUMENT.md`). To let the user inspect, pan, and
-move components across both `.excalidraw` and `.locus-map.json` drafts in one viewer window without
-touching `~/.locus-map/projects.toml` or port `8181`, write a hidden `.viewer.toml` inside the
-session folder:
-
-```toml
-[[projects]]
-name = "Drafts: TOPIC"
-folder = "."
-```
-
-Launch with:
-
-```sh
-LOCUS_MAP_PROJECTS_FILE=DIR/artifacts/drafts/SESSION_ID/.viewer.toml \
-  "$MAP_BIN" view --port 0
-```
-
-Because workspace registry mode enables sketch discovery alongside `.locus-map.json` bundles
-(`docs/VIEWER-LAUNCH.md`) while skipping `builds/` subfolders, every `vN-SLUG/draft.*` appears once
-in **Contents**. When a user edits a draft in the viewer:
-
-- For a `.excalidraw` sketch, they click **Save drawing**; read back `vN-SLUG/draft.excalidraw` as
-  layout guidance for the final build.
-- For a `.locus-map.json` draft, they click **Save chain file**; read back
-  `vN-SLUG/draft.locus-map.json` as layout guidance for the final build.
+  `provided-facts`, `missing-or-unverified`), the assigned axes, and an anti-clone note.
+- Keep drafts lean: 1–2 render passes, visible `DRAFT · CONCEPT` badge, and `[slot ← source]` / `[TBD]`
+  tags. Avoid angle-bracket tokens, which trigger Draw `INVALID_TEXT` and R5–R7 HTML-tag checks.
+- Omit `citations.json`, `--record-for`, and move/save/reopen checks during drafting.
+- Inspect every `VARIANT_SLUG.png` directly before presenting it.
 
 ## Evidence firewall
 
-1. Never cite any draft source, scene, or placeholder number inside `facts.md`, `citations.json`,
+1. Never cite any file under `drafts/` or `archive/` inside `facts.md`, `citations.json`,
    `sourceBindings`, or R4 `sources`, and never pass draft files or `chosen-direction.md` through
    `--snapshot-documents` or final `--details-files`.
 2. Never rename or copy a draft `.locus-map.json` into the topic root as a finished deliverable.
 3. On `skills/locus-map-research/SKILL.md`, keep draft artifacts out of R1–R5 source investigation;
    only R0 receives the verbatim request framing and R6 receives `chosen-direction.md`. In native
-   Pi runs (`locus-map-compact`), restrict any draft layout guidance to `duties: ["authorBuild"]`
-   so `researchAuthor` stays unbiased.
+   Pi runs (`locus-map-compact`), restrict draft layout guidance to `duties: ["authorBuild"]`.

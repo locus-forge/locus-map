@@ -1,5 +1,6 @@
 import { ControlIcon, RailToggle } from './ControlIcon.jsx';
 import { SavedDiagramLink, savedDiagramAddress } from './SavedDiagramLink.jsx';
+import { ViewerSettings } from './ViewerSettings.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react';
 import { inspectSavedSemanticScene, resolveSavedSemanticSelection } from '../adapter/index.js';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
@@ -201,7 +202,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         }} />
       : <div className="lm-chain-startup">
         <FileMessage error={error} rebuildAvailable={Boolean(rebuildInput)} busy={busy} onRebuild={rebuild} onDismiss={dismissError} />
-        {!error && <div className="lm-empty" role="status">{busy ? 'Открытие карты…' : 'Откройте сохранённую карту проекта.'}</div>}
+        {!error && <div className="lm-empty" role="status">{busy ? 'Opening map…' : 'Open a saved project map.'}</div>}
         <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>Open chain file</button>
       </div>}
   </div>;
@@ -539,6 +540,10 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const returnTitle = returnTarget && destinationTitle(project.catalog.documents.find(doc => doc.id === returnTarget.route.map),
     returnTarget.route.view, returnTarget.title);
   const folder = project?.route && project.contents?.locations.get(project.route.map);
+  const breadcrumbText = project?.route && project.contents?.breadcrumbs?.get(project.route.map);
+  const isDraft = Boolean(project?.route && project.contents?.isDraft?.has(project.route.map));
+  const activeMember = project?.route && project.catalog?.documents?.find(doc => doc.id === project.route.map);
+  const sourcePath = activeMember?.sourcePath ?? installation.binding?.sourcePath;
   const previous = controller.previousViewId ? viewById.get(controller.previousViewId) : null;
 
   const workspace = project?.route && project.catalog.workspace;
@@ -547,7 +552,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const retryWrite = locked && project?.route && project.canWrite;
   const compactHeader = project?.compactHeader;
   const showLocation = Boolean(binding || project?.libraryActions || compactHeader);
-  const fileStatus = saveStatus || (binding?.writable ? 'Файл результата' : 'Только чтение');
+  const fileStatus = saveStatus || (binding?.writable ? 'Saved file' : 'Read-only');
   const childPreviousId = activeCanvas?.format === 'locus-map' ? openCanvas?.controller?.previousViewId : null;
   const childPreviousView = childPreviousId ? activeCanvas.chain.views.find(item => item.id === childPreviousId) ?? null : null;
   const activeCanvasTitle = activeCanvasView?.title || openCanvas?.title;
@@ -667,18 +672,22 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       }} />
   </section>;
 
+  const standaloneSettings = !project && binding ? <ViewerSettings canWrite={Boolean(binding.writable)} /> : null;
+
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
     <header className="lm-chain-header">
       {project?.projectTabs ?? <div className="lm-chain-brand">Locus Map</div>}
       {!compactHeader && documentControls}
+      {project?.viewerSettings ?? standaloneSettings}
     </header>
     {!showLocation && documentNotices}
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">
         {sourceBack}
-        {binding && (workspace ? <ProjectLocation workspace={workspace} folder={folder} documentPath={binding.documentPath}
-          onOpenProject={project.openProjectInZed} onOpenDocument={project.openMapInZed} />
-          : <span title={binding.path}>{folder || binding.path}</span>)}{project?.libraryActions}
+        {binding && (workspace ? <ProjectLocation workspace={workspace} folder={folder} breadcrumb={breadcrumbText} isDraft={isDraft}
+          documentPath={binding.documentPath} sourcePath={sourcePath}
+          onOpenProject={project.openProjectInZed} onOpenDocument={project.openMapInZed} onOpenSource={project.openSourceInZed} />
+          : <span title={binding.path}>{breadcrumbText || folder || binding.path}</span>)}{project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
       {showLocation && <div className="lm-document-chrome">

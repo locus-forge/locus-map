@@ -20,7 +20,7 @@ const { ViewChainViewer } = await import(`data:text/javascript;base64,${Buffer.f
 
 test('empty viewer markup offers an enabled opener, not a demo or endless preparation', () => {
   const html = renderToStaticMarkup(React.createElement(ViewChainViewer));
-  assert.match(html, /Откройте сохранённую карту проекта/);
+  assert.match(html, /Open a saved project map/);
   assert.match(html, /Choose a chain file/);
   assert.match(html, /<button type="button">Open chain file<\/button>/);
   assert.doesNotMatch(html, /Preparing|lm-view-chain|Save chain file/);

@@ -26,8 +26,8 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    Ordinary `.puml`/schema-v1 `.map.json` use `source` and produce `semantic` only (`sequence` is admitted on
    the `research` route via `--single-diagram`, not `--source`; never silently substitute one for the other —
    clarify the tradeoff during the component checkpoint, or use standalone Draw `.excalidraw` if an unverified
-   sequence sketch is explicitly agreed, noting that `.excalidraw` files cannot be registered or linked in
-   `project.json` and carry no Inspector `details` or `sources`). C4 Component vocabulary and reading areas are not canonical `contains`
+   sequence sketch is explicitly agreed, noting that `.excalidraw` files cannot be linked in `topic.json`
+   `links` or `models` and carry no Inspector `details` or `sources`). C4 Component vocabulary and reading areas are not canonical `contains`
    ownership. Source profiles belong to Draw; resolve them through `docs/PLANTUML-SOURCE.md` and the installed
    Draw skill. `docs/DIAGRAM-SOURCE.md` owns Map source admission. Other families and verified claims use
    `research`; the ArchiMate application subset also keeps that workflow.

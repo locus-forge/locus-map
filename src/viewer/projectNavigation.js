@@ -66,11 +66,26 @@ export function qualifiedDetailTargets(catalog, route, installation) {
 }
 
 export function sectionEntry(catalog, route, contents) {
+  if (contents?.rows?.length) {
+    const mapDir = route.map.includes('/') ? route.map.slice(0, route.map.lastIndexOf('/')) : '';
+    let best = null;
+    const visit = items => {
+      for (const item of items) {
+        if (item.folderPath && (mapDir === item.folderPath || mapDir.startsWith(item.folderPath + '/'))) {
+          if (item.available && item.map && !item.groupFallback) best = { map: item.map, view: item.view };
+        }
+        if (item.children) visit(item.children);
+      }
+    };
+    visit(contents.rows);
+    if (best) return best;
+  }
   const folder = contents?.locations.get(route.map);
   const row = folder && contents.rows.find(item => item.folder === folder);
-  if (row) return row.available ? { map: row.map, view: row.view } : null;
+  if (row) return row.available && !row.groupFallback ? { map: row.map, view: row.view } : null;
   if (catalog?.library && !route.map.includes('/')) return null;
-  return catalog?.sections?.find(section => section.folder === route.map.split('/')[0])?.entry ?? catalog?.entry;
+  const rootSection = catalog?.sections?.find(section => section.folder === route.map.split('/')[0]);
+  return rootSection?.entry ?? (catalog?.library ? null : catalog?.entry);
 }
 
 export function projectReturnTarget(catalog, route, origin, contents, installation) {
