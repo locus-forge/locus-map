@@ -268,14 +268,16 @@ test('localhost on the same loopback port is accepted while cross-origin loopbac
   const localhostOrigin = `http://${localhostHost}`;
   const documentQuery = `/api/document?document=${encodeURIComponent(server.filePath)}`;
 
-  // Subdomain of localhost and cross-origin between localhost and 127.0.0.1 are refused.
+  // Subdomain of localhost, wrong port, and cross-origin between localhost and 127.0.0.1 are refused.
   assert.equal(await rawRequest(server.address, '/', { Host: `evil.localhost:${port}` }), 403);
+  const wrongPort = Number(port) === 65535 ? 65534 : Number(port) + 1;
+  assert.equal(await rawRequest(server.address, '/', { Host: `localhost:${wrongPort}` }), 403);
   assert.equal(await rawRequest(server.address, '/', { Host: localhostHost, Origin: server.address.origin }), 403);
   assert.equal(await rawRequest(server.address, '/', { Host: server.address.host, Origin: localhostOrigin }), 403);
 
-  // GET over Host: localhost:<port> succeeds and emits a matching localhost comparison URL.
+  // GET over Host: LOCALHOST:<port> (case-insensitive) succeeds and emits a matching lowercase localhost comparison URL.
   const readRes = await new Promise((resolve, reject) => {
-    const req = http.request({ hostname: server.address.hostname, port, path: documentQuery, headers: { Host: localhostHost } }, res => {
+    const req = http.request({ hostname: server.address.hostname, port, path: documentQuery, headers: { Host: `LOCALHOST:${port}` } }, res => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', chunk => { body += chunk; });
@@ -285,6 +287,12 @@ test('localhost on the same loopback port is accepted while cross-origin loopbac
   });
   assert.equal(readRes.status, 200);
   assert.equal(new URL(readRes.body.comparison.previous.url).origin, localhostOrigin);
+
+  // POST save with mismatched loopback Origin is refused.
+  assert.equal(await rawRequest(server.address, documentQuery, {
+    Host: localhostHost, Origin: server.address.origin, 'Content-Type': 'application/json',
+    'X-Locus-Write': server.token, 'X-Locus-Revision': readRes.body.revision,
+  }, 'POST'), 403);
 
   // POST save with matching Host: localhost:<port> and Origin: http://localhost:<port> succeeds.
   const nextText = await styledDocument();

@@ -58,6 +58,12 @@ The installed package includes the editable map shown above. Open the local
 address printed by the command and click a card to inspect it.
 
 ```sh
+# With a global install:
+locus-map view \
+  "$(npm root -g)/@locus-forge/locus-map/docs/assets/locus-map-repository.locus-map.json" \
+  --read-only
+
+# Or with a project-local install:
 npm exec --no -- locus-map view \
   "$(npm root)/@locus-forge/locus-map/docs/assets/locus-map-repository.locus-map.json" \
   --read-only

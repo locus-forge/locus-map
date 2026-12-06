@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 async function statKind(filePath) {
@@ -10,6 +10,23 @@ async function statKind(filePath) {
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null;
     throw error;
+  }
+}
+
+async function canonicalPath(filePath) {
+  let current = path.resolve(filePath);
+  const suffix = [];
+  while (true) {
+    try {
+      const resolved = await realpath(current);
+      return suffix.length ? path.join(resolved, ...suffix.reverse()) : resolved;
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(filePath);
+      suffix.push(path.basename(current));
+      current = parent;
+    }
   }
 }
 
@@ -31,14 +48,15 @@ function enclosingLibraryRoot(targetPath) {
 
 function isInsideDirectory(candidate, directory) {
   const relative = path.relative(directory, candidate);
-  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
+  return Boolean(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-function inferSourceRoot(mode, targetPath, cwd) {
-  if (mode === 'library') return targetPath;
-  const fromLibrary = enclosingLibraryRoot(targetPath);
+async function inferSourceRoot(mode, targetPath, cwd) {
+  const [realTarget, realCwd] = await Promise.all([canonicalPath(targetPath), canonicalPath(cwd)]);
+  if (mode === 'library') return realTarget;
+  const fromLibrary = enclosingLibraryRoot(realTarget);
   if (fromLibrary) return fromLibrary;
-  if (isInsideDirectory(targetPath, cwd)) return cwd;
+  if (isInsideDirectory(realTarget, realCwd)) return realCwd;
   return undefined;
 }
 
@@ -58,16 +76,18 @@ async function resolveTopicTarget(target, cwd, { projectFlag }) {
       const namesake = path.join(direct, `${name}.locus-map.json`);
       if (await statKind(namesake) === 'file') return { mode: 'document', targetPath: namesake };
     }
-    throw new Error(projectFlag
-      ? `Cannot find "project.json" in "${target}".`
-      : `Cannot find "project.json" or "${name}.locus-map.json" in "${target}".`);
+    if (!isBareTopicName(target) || name === '.locus-map') {
+      throw new Error(name === '.locus-map'
+        ? `Cannot find "project.json" in "${target}".`
+        : `Cannot find "project.json" or "${name}.locus-map.json" in "${target}".`);
+    }
   }
   if (isBareTopicName(target)) {
     const candidates = [
       { mode: 'project', targetPath: path.resolve(cwd, '.locus-map', target, 'project.json') },
       { mode: 'document', targetPath: path.resolve(cwd, '.locus-map', target, `${target}.locus-map.json`) },
       { mode: 'document', targetPath: path.resolve(cwd, '.locus-map', `${target}.locus-map.json`) },
-      ...(!projectFlag && target === 'project'
+      ...(target === 'project'
         ? [{ mode: 'project', targetPath: path.resolve(cwd, '.locus-map', 'project.json') }]
         : []),
     ];
@@ -91,7 +111,6 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   const seen = new Set();
   let local = false;
   let hasProject = false;
-  let projectTarget;
   let positional;
   let sourceRoot;
   let noSourceRoot = false;
@@ -102,7 +121,7 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
     if (token === '--document') throw new Error('Pass the document as the first argument to view.');
-    if (!token.startsWith('--')) {
+    if (!token.startsWith('-')) {
       if (positional !== undefined) throw new Error(usage);
       positional = token;
       continue;
@@ -112,14 +131,9 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
     if (token === '--local') { local = true; continue; }
     if (token === '--read-only') { readOnly = true; continue; }
     if (token === '--no-source-root') { noSourceRoot = true; continue; }
-    if (token === '--project') {
-      hasProject = true;
-      const next = args[index + 1];
-      if (next && !next.startsWith('--')) projectTarget = args[++index];
-      continue;
-    }
+    if (token === '--project') { hasProject = true; continue; }
     const value = args[++index];
-    if (!value || value.startsWith('--')) throw new Error(usage);
+    if (!value || value.startsWith('-')) throw new Error(usage);
     if (token === '--source-root') sourceRoot = path.resolve(resolvedCwd, value);
     else if (token === '--previous-document') previousDocument = path.resolve(resolvedCwd, value);
     else if (token === '--port') {
@@ -131,12 +145,12 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   }
 
   if (sourceRoot !== undefined && noSourceRoot) throw new Error(usage);
-  if (hasProject && (positional !== undefined || local)) throw new Error(usage);
+  if (hasProject && local) throw new Error(usage);
 
   let mode;
   let targetPath;
   if (hasProject) {
-    if (projectTarget === undefined) {
+    if (positional === undefined) {
       const rootCatalog = path.resolve(resolvedCwd, '.locus-map', 'project.json');
       if (await statKind(rootCatalog) !== 'file') {
         throw new Error('Cannot find root project catalog ".locus-map/project.json". Pass a catalog file, topic name, or use "locus-map view --local".');
@@ -144,7 +158,7 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
       mode = 'project';
       targetPath = rootCatalog;
     } else {
-      ({ mode, targetPath } = await resolveTopicTarget(projectTarget, resolvedCwd, { projectFlag: true }));
+      ({ mode, targetPath } = await resolveTopicTarget(positional, resolvedCwd, { projectFlag: true }));
     }
   } else if (positional !== undefined) {
     ({ mode, targetPath } = await resolveTopicTarget(positional, resolvedCwd, { projectFlag: false }));
@@ -158,7 +172,7 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
 
   const effectiveSourceRoot = mode === 'user-projects'
     ? undefined
-    : sourceRoot ?? (noSourceRoot ? undefined : inferSourceRoot(mode, targetPath, resolvedCwd));
+    : sourceRoot ?? (noSourceRoot ? undefined : await inferSourceRoot(mode, targetPath, resolvedCwd));
 
   const openArgs = [`--${mode}`, targetPath];
   if (previousDocument !== undefined) openArgs.push('--previous-document', previousDocument);
