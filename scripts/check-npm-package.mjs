@@ -190,9 +190,10 @@ async function main() {
     assert(doctor.buildReady && doctor.viewReady, 'Installed doctor must admit build and the included viewer.');
     assert.equal(doctor.draw.status, 'npm-version');
     assert.equal(doctor.mapSkillPath, fromMap.resolve('@locus-forge/locus-map/skill'));
+    assert.equal(doctor.draftSkillPath, fromMap.resolve('@locus-forge/locus-map/draft-skill'));
     assert.equal(doctor.primitivesSkillPath, fromMap.resolve('@locus-forge/locus-map/primitives-skill'));
     assert.equal(doctor.researchSkillPath, fromMap.resolve('@locus-forge/locus-map/research-skill'));
-    for (const path of [doctor.mapSkillPath, doctor.primitivesSkillPath, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) await readFile(path);
+    for (const path of [doctor.mapSkillPath, doctor.draftSkillPath, doctor.primitivesSkillPath, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) await readFile(path);
     assert((await readFile(doctor.mapSkillPath, 'utf8')).includes('docs/VIEWER-LAUNCH.md'));
     await checkPrimitiveNavigation({ bin, options, doctor, drawRoot, executable });
     const registryDir = join(home, '.locusmap');

@@ -71,13 +71,13 @@ npm exec --no -- locus-map view \
 
 ### Register the agent skills
 
-For Codex or Claude Code, use Node.js 22.20 or later to install the three skills
+For Codex or Claude Code, use Node.js 22.20 or later to install the four skills
 into the current project.
 
 ```sh
 npm exec --yes --package=skills@1.9.0 -- skills add \
   ./node_modules/@locus-forge/locus-map \
-  --skill locus-map locus-map-primitives locus-map-research --agent codex claude-code --yes
+  --skill locus-map locus-map-draft locus-map-primitives locus-map-research --agent codex claude-code --yes
 ```
 
 Open a new agent session in the project. Repeat registration after a Map
@@ -97,7 +97,7 @@ to arrange the canvas, then save and reopen the document to continue from the
 saved layout. Map checks scene edits against the model before saving. See
 [viewing and saving](docs/LOCAL-DOCUMENT.md).
 
-See [Choose a Locus Map skill](skills/README.md) for the authoring, primitives and research entry points.
+See [Choose a Locus Map skill](skills/README.md) for the authoring, drafting, primitives and research entry points.
 For several related documents, use a
 [project catalog](docs/LOCAL-DOCUMENT.md#open-a-project). See the
 [documentation index](docs/index.md) for more authoring routes and contracts.

@@ -59,6 +59,7 @@
   "exports": {
     "./package.json": "./package.json",
     "./skill": "./skills/locus-map/SKILL.md",
+    "./draft-skill": "./skills/locus-map-draft/SKILL.md",
     "./primitives-skill": "./skills/locus-map-primitives/SKILL.md",
     "./research-skill": "./skills/locus-map-research/SKILL.md"
   },

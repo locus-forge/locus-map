@@ -28,7 +28,7 @@ An executor changes only the paths assigned to its task. A single integration ow
 - `tests/fixtures/`: test data for contracts, layout, and explicit layout.
 - `scripts/`: deterministic build and check entry points.
 - `docs/`: product documentation shipped in the npm package; start at [the documentation index](docs/index.md). [The documentation contract](docs/AGENTS.md#where-text-belongs) says where instructions belong instead.
-- `skills/`: the three shipped Map skills (authoring, primitives and research); `.locus-pi/workflows/`: the Pi workflow.
+- `skills/`: the four shipped Map skills (authoring, drafting, primitives and research); `.locus-pi/workflows/`: the Pi workflow.
 - `tests/`: Markdown beside the tests holds source-checkout verification and debugging guides, starting at [the verification guides](tests/README.md); the package ships none of them.
 - `licenses/`: third-party component notices.
 - `.locus/`: optional local configuration and working notes for the Locus developer tools.

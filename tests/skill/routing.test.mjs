@@ -21,7 +21,7 @@ async function instructionFiles(overrides = new Map()) {
     const targets = [...source.matchAll(/(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)/g)]
       .map(([, href]) => href).filter(href => !/^https:\/\//.test(href))
       .map(href => path.relative(root, path.resolve(root, path.dirname(file), href.split('#')[0])));
-    targets.push(...[...source.matchAll(/`((?:(?:docs|src|scripts)\/|skills\/locus-map(?:-research|-primitives)?\/)[^`\s]+\.(?:md|json|mjs|js))`/g)]
+    targets.push(...[...source.matchAll(/`((?:(?:docs|src|scripts)\/|skills\/locus-map(?:-research|-primitives|-draft)?\/)[^`\s]+\.(?:md|json|mjs|js))`/g)]
       .map(([, target]) => target));
     const required = file === 'skills/locus-map/SKILL.md'
       ? ['docs/capabilities.json', 'skills/locus-map/references/selection.md']

@@ -30,7 +30,7 @@ async function filesBelow(directory) {
   return results;
 }
 
-for (const name of ['locus-map', 'locus-map-primitives']) {
+for (const name of ['locus-map', 'locus-map-draft', 'locus-map-primitives']) {
   const skillRoot = path.join(root, 'skills', name);
   const mainPath = path.join(skillRoot, 'SKILL.md');
   test(name + ' follows the compact two-field Locus profile', async () => {
@@ -157,6 +157,9 @@ test('Map authors through the installed Draw skill and preserves legacy example 
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
   assert.ok((await stat(new URL('references/plantuml.md', drawSkill))).isFile());
   assert.ok((await stat(new URL('references/source-schema.md', drawSkill))).isFile());
+  for (const reference of ['references/diagram-types.md', 'references/javascript-authoring.md', 'references/javascript-layout.md']) {
+    assert.ok((await stat(new URL(reference, drawSkill))).isFile(), `Missing Draw reference: ${reference}`);
+  }
   for (const name of ['c4', 'editorial', 'minimal']) {
     const text = await read(new URL(`assets/examples/${name}.puml`, drawSkill));
     const imported = parsePlantumlSource(text);
@@ -325,4 +328,26 @@ test('workflow card slot guidance matches Draw plain-text MARKUP validation and 
     error => error.diagnostics?.some(item => item.code === 'PROFILE_KIND'),
     'c4-reference-v1 must reject tone/badge overrides with PROFILE_KIND'
   );
+});
+
+test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeholders, and respects canonical C4 defaults', async () => {
+  const pkg = JSON.parse(await read(path.join(root, 'package.json')));
+  assert.equal(pkg.exports['./draft-skill'], './skills/locus-map-draft/SKILL.md');
+
+  const doctorRun = spawnSync(process.execPath, [path.join(root, 'scripts/locus-map.mjs'), 'doctor', '--json'], {
+    cwd: root, encoding: 'utf8', timeout: 10000,
+  });
+  assert.ifError(doctorRun.error);
+  const doctor = JSON.parse(doctorRun.stdout);
+  assert.equal(doctor.draftSkillPath, path.join(root, 'skills/locus-map-draft/SKILL.md'));
+
+  const draftFiles = await filesBelow(path.join(root, 'skills/locus-map-draft'));
+  for (const file of draftFiles.filter(entry => entry.endsWith('.md'))) {
+    const content = await read(file);
+    assert.doesNotMatch(content, /<[A-Za-z][^>\n]*>/u, `Avoid angle-bracket markup placeholders in ${path.relative(root, file)}`);
+  }
+
+  const divergence = await read(path.join(root, 'skills/locus-map-draft/references/divergence-and-formats.md'));
+  assert.match(divergence, /c4-reference-v1/);
+  assert.match(divergence, /c4-modern-v2`?\s+opt-in only/i);
 });

@@ -10,8 +10,9 @@ import { parseArgs } from 'node:util';
 import { withoutRepositoryEnv } from './pre-push.mjs';
 
 const usage = 'Usage: ./install.sh [--home ABSOLUTE_DIRECTORY] [--codex] [--claude]';
-const legacySkillNames = ['locus-map', 'locus-map-research'];
-const skillNames = [...legacySkillNames, 'locus-map-primitives'];
+const v1SkillNames = ['locus-map', 'locus-map-research'];
+const v2SkillNames = [...v1SkillNames, 'locus-map-primitives'];
+const skillNames = [...v2SkillNames, 'locus-map-draft'];
 const sourcePaths = [
   '.npmrc', 'package.json', 'package-lock.json', 'index.html', 'vite.config.js',
   'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
@@ -65,13 +66,14 @@ function readActive(store, active) {
     throw new Error(`Active Map installation is not owned by this installer: ${active}`);
   }
   const record = JSON.parse(readFileSync(manifest, 'utf8'));
-  if (![1, 2].includes(record?.schemaVersion) || record.generation !== generation || !Array.isArray(record.hosts)
+  if (![1, 2, 3].includes(record?.schemaVersion) || record.generation !== generation || !Array.isArray(record.hosts)
     || !record.hosts.length || record.hosts.some(host => !Object.hasOwn(hostPaths, host))
     || !record.links || typeof record.links !== 'object' || Array.isArray(record.links)) {
     throw new Error(`Installation record is invalid: ${manifest}`);
   }
   // Each generation owns exactly the links its installer could have created.
-  const expected = targets(record.hosts, record.schemaVersion === 1 ? legacySkillNames : skillNames);
+  const priorSkillNames = record.schemaVersion === 1 ? v1SkillNames : record.schemaVersion === 2 ? v2SkillNames : skillNames;
+  const expected = targets(record.hosts, priorSkillNames);
   if (Object.keys(record.links).length !== expected.size || [...expected.keys()].some(name => !Object.hasOwn(record.links, name))) {
     throw new Error(`Installation record is invalid: ${manifest}`);
   }
@@ -188,7 +190,7 @@ async function install(home, requestedHosts) {
     await prepare(source, staging, env, cancellation.signal);
     cancellation.signal.throwIfAborted();
     const generation = basename(staging);
-    const record = { schemaVersion: 2, generation, hosts, links: {} };
+    const record = { schemaVersion: 3, generation, hosts, links: {} };
     verifyTargets(home, active, links, prior);
     if (readLink(active) !== prior.generation || (!prior.generation && pathState(active))) {
       throw new Error(`Active installation changed while preparing: ${active}`);
