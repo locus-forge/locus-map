@@ -415,3 +415,26 @@ A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
 The failing row is also printed to stderr and listed in the build diagnostics.
 It never fails the build, because a view without one flow must still build; the
 Map skill decides whether such a view may be delivered.
+
+## Reading table
+
+A schema-v1 JSON source can include a top-level `readingTable`. Map compiles it
+into the schema-v3 view alongside the optional `readingTree`. For example, a
+view containing node `review` can include this companion.
+
+```json
+{
+  "columns": [{"id": "step", "label": "Step"}, {"id": "count", "label": "Files", "align": "right"}],
+  "filters": {"options": [{"id": "ready", "label": "Ready"}]},
+  "rows": [{"nodeId": "review", "filter": "ready", "cells": {"step": "Review", "count": {"text": "2", "subtext": "attached", "tone": "info"}}}]
+}
+```
+
+Declare 1–8 columns and 1–500 rows in display order. Each row chooses a distinct
+node from the view and supplies at least one declared column. Columns and filter
+options have unique stable IDs. Column labels allow 120 characters. Filters
+accept 1–16 options and an optional `allLabel`; filter labels allow 64 characters.
+A cell holds plain text or an object with required `text`, optional `subtext`
+(both up to 256 characters), and optional `tone` (`ok`, `bad`, `warn`, `info`,
+`neutral`). Set `dividerBefore: true` to separate a row visually. Set
+`defaultMode` to `canvas` to open the diagram first. The default is `table`.

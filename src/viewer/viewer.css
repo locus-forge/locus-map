@@ -1,10 +1,10 @@
 .lm-viewer { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; color: #173044; background: #fff; font: 14px/1.45 var(--lm-font); }
 .lm-viewer *, .lm-viewer *::before, .lm-viewer *::after { box-sizing: border-box; }
-.lm-viewer-toolbar button, .lm-viewer-toolbar select, .lm-inspector button { font: inherit; }
-.lm-viewer-toolbar button, .lm-viewer-toolbar select, .lm-inspector button { color: #173044; background: #fff; border: 1px solid #becbd6; border-radius: 6px; padding: 7px 10px; }
-.lm-viewer-toolbar button, .lm-inspector button { cursor: pointer; }
-.lm-viewer-toolbar button:disabled, .lm-inspector button:disabled { cursor: default; opacity: .5; }
-.lm-viewer-toolbar button:focus-visible, .lm-viewer-toolbar select:focus-visible, .lm-viewer-toolbar summary:focus-visible, .lm-path-result button:focus-visible, .lm-inspector button:focus-visible, .lm-inspector a:focus-visible, .lm-inspector summary:focus-visible, .lm-viewer-stage:focus-visible { outline: 3px solid #2865c7; outline-offset: 3px; }
+.lm-viewer-toolbar button, .lm-viewer-toolbar select, :is(.lm-inspector, .lm-docked-inspector) button { font: inherit; }
+.lm-viewer-toolbar button, .lm-viewer-toolbar select, :is(.lm-inspector, .lm-docked-inspector) button { color: #173044; background: #fff; border: 1px solid #becbd6; border-radius: 6px; padding: 7px 10px; }
+.lm-viewer-toolbar button, :is(.lm-inspector, .lm-docked-inspector) button { cursor: pointer; }
+.lm-viewer-toolbar button:disabled, :is(.lm-inspector, .lm-docked-inspector) button:disabled { cursor: default; opacity: .5; }
+.lm-viewer-toolbar button:focus-visible, .lm-viewer-toolbar select:focus-visible, .lm-viewer-toolbar summary:focus-visible, .lm-path-result button:focus-visible, :is(.lm-inspector, .lm-docked-inspector) :is(button, a, summary):focus-visible, .lm-viewer-stage:focus-visible { outline: 3px solid #2865c7; outline-offset: 3px; }
 .lm-viewer-toolbar { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; background: #fff; border-bottom: 1px solid #dbe3eb; }
 .lm-mode { display: flex; gap: 3px; }
 .lm-mode button[aria-pressed="true"] { background: #173044; color: #fff; }

@@ -421,3 +421,16 @@ The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
 For editorial diagrams, expand the diagram key beneath the canvas to see the current card fills and relationship strokes. The accent identifies the author’s emphasized card. Declared legend labels describe their sampled treatments. Diagonal card hatching is drawn separately from the relationship line.
+
+## Reading a table alongside the diagram
+
+Views with a [reading table](DIAGRAM-SOURCE.md#reading-table) offer **Table**
+and **Diagram**. Filter buttons show row counts. Select a row or use the arrow
+keys and Enter to read its note, files and sources in the docked Inspector.
+**Show in diagram ↘** reveals the node, expands any folded ancestors and opens
+its canvas Inspector. Switching to Diagram also frames the selected row.
+Returning to Table highlights the inspected node when it has a row and clears
+a filter that hides it. A project link to a specific node opens the canvas
+directly. The editor stays mounted while the table is open. Save and reopen
+retain the authored table and its default mode. Reading selections and filters
+belong to the current visit.

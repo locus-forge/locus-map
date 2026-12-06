@@ -16,7 +16,7 @@ const { outputFiles } = await build({
   external: ['react'],
 });
 const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
-const { Inspector } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { Inspector, DockedInspector } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/contract/component.json', import.meta.url)));
 const selfMap = () => {
   const model = JSON.parse(readFileSync(new URL('../fixtures/chain/model.json', import.meta.url)));
@@ -40,7 +40,7 @@ const sectionPosition = (html, name) => html.indexOf(`data-card-section="${name}
 test('native-page views omit the duplicate HTML heading while older views retain it', () => {
   const source = readFileSync(new URL('../../src/viewer/ViewChainViewer.jsx', import.meta.url), 'utf8');
   assert.match(source, /\{!view\.page && <div className="lm-chain-heading">/);
-  assert.match(source, /<section className="lm-chain-canvas" aria-label=\{`\$\{view\.title\} diagram`\}>/);
+  assert.match(source, /<section\s+className="lm-chain-canvas"[^<>]*?aria-label=\{`\$\{view\.title\} diagram`\}>/);
 });
 
 test('schema A node card follows the approved section order without legacy headings', () => {
@@ -100,7 +100,27 @@ test('contract card text contains no model, edge or view IDs and no legacy displ
   const nodeText = visibleText(render(overview, 'node', 'node-system', { detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' }, onOpenDetails() {} }));
   const detail = projectView(model, chain, 'request-sequence');
   const edgeText = visibleText(render(detail, 'edge', 'message-store'));
-  for (const text of [nodeText, edgeText]) {
+  const dockedNodeHtml = renderToStaticMarkup(React.createElement(DockedInspector, {
+    model: overview, indexes: indexModel(overview), focus: { kind: 'node', id: 'node-system' },
+    detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' }, onChoose() {}, onOpenDetails() {}, onShowDiagram() {},
+  }));
+  const { model: diagramModel } = compileDiagramSource({
+    schemaVersion: 1, id: 'docked-edge-check', profile: 'editorial-v1', title: 'Docked Edge Check', accent: 'target-node',
+    nodes: [
+      { id: 'source-node', label: 'Source Node', body: 'Start' },
+      { id: 'target-node', label: 'Target Node', body: 'End' },
+    ],
+    relations: [{ id: 'unnamed-rel', from: 'source-node', to: 'target-node', kind: 'data', label: '' }],
+    layout: { mode: 'auto', routing: 'curved' },
+  });
+  const dockedEdgeHtml = renderToStaticMarkup(React.createElement(DockedInspector, {
+    model: diagramModel, indexes: indexModel(diagramModel), focus: { kind: 'edge', id: 'unnamed-rel' },
+    onChoose() {}, onOpenDetails() {}, onShowDiagram() {},
+  }));
+  assert.ok(dockedEdgeHtml.includes('aria-label="Source Node → Target Node"'), 'DockedInspector should compute fallback aria-label for unlabeled edges');
+  assert.ok(dockedEdgeHtml.includes('<h2>Source Node → Target Node</h2>'), 'DockedInspector should compute fallback heading for unlabeled edges');
+  assert.equal(visibleText(dockedEdgeHtml).includes('unnamed-rel'), false);
+  for (const text of [nodeText, edgeText, visibleText(dockedNodeHtml)]) {
     for (const id of [model.id, ...model.nodes.map(item => item.id), ...model.edges.map(item => item.id), ...chain.views.map(view => view.id)]) assert.equal(text.includes(id), false, id);
     assert.equal(/\b(?:V\d+|A\d{2}|G\d{2})\b/u.test(text), false);
     assert.equal(text.includes('Claim: current'), false);
