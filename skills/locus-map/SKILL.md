@@ -88,14 +88,16 @@ Repair source into the next build directory via [checks and repairs](references/
 
 ## 5. Open, edit and reopen
 
-Checkout: `npm run build` once; npm: use the included viewer:
+Checkout: `npm run build` once; npm includes the viewer.
+Standard launch (port `8181`, `~/.locus-map/projects.toml`, selects current tab):
 
 ```sh
-"$MAP_BIN" view <diagram>
+"$MAP_BIN" view
 ```
 
-Reopen by topic or relative path (`--source-root` is automatic). Never save `#write=`.
-Open the printed URL in browser; `docs/LOCAL-DOCUMENT.md` owns Open, Save and regeneration.
+Running `8181`: open `http://127.0.0.1:8181/?cwd=<dir>` or **Refresh library**.
+Isolated topic: `"$MAP_BIN" view <diagram>`. Never save `#write=`.
+See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
 On a copy outside folder root, check open, whole-card move, Save and reopen.
 Presentation edits may be retained; changes to labels, identity or relation direction are refused by design.
 A build proves no viewer opening, saved change or reader understanding; record those separately.

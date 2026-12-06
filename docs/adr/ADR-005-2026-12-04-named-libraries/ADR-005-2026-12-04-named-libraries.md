@@ -9,7 +9,7 @@ accepted: "2026-12-04"
 
 ## Decision
 
-Register direct library folders in `~/.locusmap/projects.toml`. A tab may declare a separate source checkout for originals, build inputs, and Tasks. Show Tasks for configured sources. JSON v1 keeps its project roots, source bindings and Tasks switch.
+Register direct library folders in `~/.locus-map/projects.toml`. A tab may declare a separate source checkout for originals, build inputs, and Tasks. Show Tasks for configured sources. JSON v1 keeps its project roots, source bindings and Tasks switch.
 
 The ordinary viewer uses loopback port 8181 by default. Its launch URL grants workspace access and, when enabled, file writes for the current process.
 

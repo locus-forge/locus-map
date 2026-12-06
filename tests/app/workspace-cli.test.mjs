@@ -48,7 +48,7 @@ test('workspace ports honor configuration and explicit overrides, and old launch
     await defaultViewer.close();
   }
 
-  const library = join(root, '.locus-map'), configDir = join(home, '.locusmap');
+  const library = join(root, '.locus-map'), configDir = join(home, '.locus-map');
   await fs.mkdir(library);
   const current = await launch();
   const { projects: choices } = await (await projects(current.url)).json();
@@ -93,7 +93,7 @@ test('a personal library adopts an agent-created directory once and enforces ske
   const viewer = await launch();
   const owner = client(viewer.url);
   assert.deepEqual((await owner.readCatalog()).documents, []);
-  const library = join(home, '.locusmap', 'maps');
+  const library = join(home, '.locus-map', 'maps');
   const nested = join(library, 'Agent pages');
   await fs.mkdir(nested, { recursive: true });
   await fs.writeFile(join(nested, 'valid.locus-map.json'), await documentText());

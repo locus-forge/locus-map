@@ -63,7 +63,8 @@ async function loadRegistry(cwd, file, workspace) {
   const home = os.homedir();
   const override = process.env.LOCUS_MAP_PROJECTS_FILE;
   const candidates = file ? [path.resolve(cwd, file)]
-    : override ? [path.resolve(cwd, override)] : ['projects.toml', 'projects.json'].map(name => path.join(home, '.locusmap', name));
+    : override ? [path.resolve(cwd, override)]
+      : ['projects.toml', 'projects.json'].map(name => path.join(home, '.locus-map', name));
   let config = { projects: [] };
   let selectedFile;
   for (const candidate of candidates) {
@@ -82,24 +83,30 @@ async function loadRegistry(cwd, file, workspace) {
   }
   if (!workspace && !config.projects.length) return null;
   try {
+    const realHome = await fs.realpath(home).catch(() => path.resolve(home));
     const current = await fs.realpath(cwd);
     const conventional = path.join(current, '.locus-map');
     const currentLibrary = await fs.realpath(conventional).catch(() => conventional);
     const entries = config.projects;
+    const personalMaps = path.join(realHome, '.locus-map', 'maps');
+    const homePersonalMaps = path.join(home, '.locus-map', 'maps');
     if (!entries.length) {
-      entries.push({ name: 'Personal', folder: path.join(home, '.locusmap', 'maps'), mapSources: [], taskSources: [] });
-      const present = await captureDirectory(conventional, false);
-      if (present.identity) {
-        const name = path.basename(current) || current;
-        entries.push({ name: name === 'Personal' ? 'Personal (.locus-map)' : name, folder: currentLibrary, mapSources: [], taskSources: [] });
+      entries.push({ name: 'Personal', folder: personalMaps, mapSources: [], taskSources: [] });
+      if (current !== realHome) {
+        const present = await captureDirectory(conventional, false);
+        if (present.identity) {
+          const name = path.basename(current) || current;
+          entries.push({ name: name === 'Personal' ? 'Personal (.locus-map)' : name, folder: currentLibrary, mapSources: [], taskSources: [] });
+        }
       }
     }
     const libraries = new Set(), identities = new Set();
     const projects = new Map();
     for (const entry of entries) {
       const root = entry.root && await captureDirectory(entry.root);
+      const isPersonalFolder = entry.folder === personalMaps || entry.folder === homePersonalMaps;
       const library = root ? await captureDirectory(path.join(root.path, '.locus-map'), false)
-        : entry.folder === path.join(home, '.locusmap', 'maps') ? await bindPersonalLibrary(home) : await captureDirectory(entry.folder);
+        : isPersonalFolder ? await bindPersonalLibrary(home) : await captureDirectory(entry.folder);
       if (libraries.has(library.path) || (library.identity && identities.has(library.identity))) throw new Error(`Duplicate ${root ? 'root' : 'folder'} for "${entry.name}".`);
       libraries.add(library.path);
       if (library.identity) identities.add(library.identity);
@@ -117,6 +124,23 @@ async function loadRegistry(cwd, file, workspace) {
     return {
       file: selectedFile, port: config.port,
       entry: selected.id,
+      async resolveEntry({ cwd: requestedCwd, tab } = {}) {
+        if (typeof tab === 'string' && tab.trim()) {
+          const normalized = tab.trim();
+          const byName = all.find(item => item.name === normalized)
+            ?? all.find(item => item.name.toLowerCase() === normalized.toLowerCase());
+          if (byName) return byName.id;
+        }
+        if (typeof requestedCwd === 'string' && requestedCwd.trim() && !requestedCwd.includes('\0') && path.isAbsolute(requestedCwd)) {
+          const resolved = await fs.realpath(requestedCwd).catch(() => path.resolve(requestedCwd));
+          const requestedConventional = path.join(resolved, '.locus-map');
+          const resolvedLib = await fs.realpath(requestedConventional).catch(() => requestedConventional);
+          const directMatch = all.find(item => item.root?.path === resolved || item.library.path === resolved || item.library.path === resolvedLib);
+          const matched = directMatch ?? all.find(item => item.source?.path === resolved);
+          if (matched) return matched.id;
+        }
+        return selected.id;
+      },
       get list() {
         return all.map(({ id, name, root, library, taskSources, inputMaps }) => ({ id, name, ...(root && { legacy: true }), ...(inputMaps.length && { inputMaps }), ...(taskSources.length && { taskSources }),
           available: Boolean((!root || root.identity) && (library.identity || (library.missing && (root || library.admitMissing)))) }));

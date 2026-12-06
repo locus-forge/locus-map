@@ -185,7 +185,8 @@ async function main() {
     assert.match((await exec(bin, ['--help'], options)).stdout, /view --help/);
     const guide = join(mapRoot, 'docs/VIEWER-LAUNCH.md');
     assert((await exec(bin, ['view', '--help'], options)).stdout.includes(guide));
-    assert((await readFile(guide, 'utf8')).includes('~/.locusmap/projects.json'));
+    assert((await readFile(guide, 'utf8')).includes('~/.locus-map/projects.toml'));
+    assert((await readFile(guide, 'utf8')).includes('~/.locus-map/projects.json'));
     const doctor = JSON.parse((await exec(bin, ['doctor', '--json'], options)).stdout);
     assert(doctor.buildReady && doctor.viewReady, 'Installed doctor must admit build and the included viewer.');
     assert.equal(doctor.draw.status, 'npm-version');
@@ -196,7 +197,7 @@ async function main() {
     for (const path of [doctor.mapSkillPath, doctor.draftSkillPath, doctor.primitivesSkillPath, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) await readFile(path);
     assert((await readFile(doctor.mapSkillPath, 'utf8')).includes('docs/VIEWER-LAUNCH.md'));
     await checkPrimitiveNavigation({ bin, options, doctor, drawRoot, executable });
-    const registryDir = join(home, '.locusmap');
+    const registryDir = join(home, '.locus-map');
     await mkdir(registryDir);
     await writeFile(join(registryDir, 'projects.json'), JSON.stringify({ version: 1,
       projects: [{ name: 'Workspace', root: project }, { name: 'Diagrams', root: cwd }] }));

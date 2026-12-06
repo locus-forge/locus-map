@@ -16,7 +16,7 @@ export async function captureDirectory(directory, resolveAlias = true) {
 
 export async function bindPersonalLibrary(home) {
   const root = await fs.realpath(home);
-  const filename = path.join(root, '.locusmap', 'maps');
+  const filename = path.join(root, '.locus-map', 'maps');
   const library = await captureDirectory(filename, false);
   if (library.identity) return library;
   const parent = await captureDirectory(path.dirname(filename), false);

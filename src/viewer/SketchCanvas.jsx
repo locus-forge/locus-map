@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Excalidraw, restore, serializeAsJSON } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
 import { sketchSettings } from '../bundle/sketch.js';
+import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 
 const options = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } };
@@ -22,7 +23,17 @@ async function restoreDrawing(drawing) {
   if (drawing.elements.some(element => !element.isDeleted && retained.get(element.id) !== (element.type === 'draw' ? 'line' : element.type))) {
     throw new Error('Excalidraw could not restore all drawing elements.');
   }
-  return { ...restored, scrollToContent: true };
+  return {
+    ...restored,
+    appState: {
+      ...restored.appState,
+      viewModeEnabled: true,
+      zenModeEnabled: true,
+      exportEmbedScene: false,
+      selectedElementIds: {},
+      selectedGroupIds: {},
+    },
+  };
 }
 
 class SketchInstallBoundary extends React.Component {
@@ -113,7 +124,12 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
   const editor = useRef(null);
   const cursorObserver = useRef(null);
   const nativeEditor = useRef(null);
+  const [mode, setMode] = useState(() => (session.binding ? 'view' : 'edit'));
+  const [ready, setReady] = useState(false);
+  const [zoom, setZoom] = useState(1);
   const [unfinished, setUnfinished] = useState(false);
+  const fitFrame = useRef(null);
+  const switching = useRef(false);
   const { dirty, saving, error: saveError } = useSyncExternalStore(session.subscribe, session.snapshot);
   useEffect(() => {
     const deadline = setTimeout(() => {
@@ -122,7 +138,62 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
     return () => clearTimeout(deadline);
   }, [onInstallError]);
 
-  useEffect(() => () => cursorObserver.current?.disconnect(), []);
+  useEffect(() => () => {
+    cursorObserver.current?.disconnect();
+    if (fitFrame.current !== null) cancelAnimationFrame(fitFrame.current);
+  }, []);
+  function cancelScheduledFit() {
+    if (fitFrame.current !== null) {
+      cancelAnimationFrame(fitFrame.current);
+      fitFrame.current = null;
+    }
+  }
+  function fitDrawing() {
+    cancelScheduledFit();
+    if (!api.current || !host.current) return;
+    const elements = api.current.getSceneElements().filter(element => !element.isDeleted);
+    if (!elements.length) return;
+    api.current.refresh();
+    const rect = host.current.getBoundingClientRect();
+    const state = api.current.getAppState();
+    const width = rect.width || state.width;
+    const height = rect.height || state.height;
+    if (width <= 0 || height <= 0) return;
+    const camera = fitCamera(elements, { ...state, width, height });
+    api.current.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
+    setZoom(camera.zoom.value);
+  }
+  function stepZoom(direction) {
+    cancelScheduledFit();
+    if (!api.current) return;
+    const state = api.current.getAppState();
+    const next = zoomAtCenter(state, state.zoom.value + direction * ZOOM_STEP);
+    api.current.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+    setZoom(next.zoom.value);
+  }
+  async function changeMode(next) {
+    if (!ready || next === mode || switching.current) return;
+    cancelScheduledFit();
+    switching.current = true;
+    try {
+      if (next === 'view' && !await flush()) {
+        setUnfinished(true);
+        return;
+      }
+      setMode(next);
+      api.current?.updateScene({
+        appState: {
+          selectedElementIds: {},
+          selectedGroupIds: {},
+          viewModeEnabled: next === 'view',
+          zenModeEnabled: next === 'view',
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    } finally {
+      switching.current = false;
+    }
+  }
   function captureScene(elements, state, files) {
     const complete = session.capture(elements, state, files, imageToolBusy(host.current), capture);
     if (complete) setUnfinished(false);
@@ -166,6 +237,13 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
       focus: () => host.current?.focus({ preventScroll: true }),
       resizeVisit: () => api.current.refresh(),
     };
+    if (session.binding) {
+      fitFrame.current = requestAnimationFrame(() => {
+        fitFrame.current = null;
+        fitDrawing();
+      });
+    }
+    setReady(true);
     onInstalled(editor.current);
   }
   async function save(download, recover = false) {
@@ -182,6 +260,12 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
   const documentName = session.binding?.map.split('/').at(-1).slice(0, -'.excalidraw'.length) ?? 'New drawing';
   const documentControls = <>
     <div className="lm-chain-breadcrumb" title={documentName}>{documentName}</div>
+    <div className="lm-viewer-toolbar" role="toolbar" aria-label="Drawing interaction">
+      <div className="lm-mode" role="group" aria-label="Mode">
+        <button type="button" aria-pressed={mode === 'view'} disabled={!ready} onClick={() => changeMode('view')}>View</button>
+        <button type="button" aria-pressed={mode === 'edit'} disabled={!ready} onClick={() => changeMode('edit')}>Edit</button>
+      </div>
+    </div>
     <div className="lm-chain-actions" role="group" aria-label="Drawing actions">
       <button className="lm-icon-button" type="button" aria-label="Open chain file" title="Open chain file" onClick={openFile}><ControlIcon name="open" /></button>
       {session.canSave && <button type="button" disabled={saving || (!session.binding && !dirty)} onClick={() => save(false)}>Save drawing</button>}
@@ -212,7 +296,7 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
       </div>
       {side}
       <div className="lm-chain-layout">
-        <section className="lm-chain-canvas lm-sketch-canvas" aria-label={documentName} ref={host} tabIndex={-1}
+        <section className="lm-chain-canvas lm-sketch-canvas" data-mode={mode} aria-label={documentName} ref={host} tabIndex={-1}
           onDropCapture={event => {
             if (!nativeEditor.current?.inert) return;
             event.preventDefault();
@@ -231,8 +315,17 @@ export function SketchCanvas({ session, active, onInstalled, onInstallError, con
               save(!session.canSave);
             }
           }}>
+          {mode === 'view' && <div className="lm-map-controls">
+            <div className="lm-camera" role="group" aria-label="Drawing framing">
+              <button type="button" disabled={zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
+              <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
+              <button type="button" disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
+              <button type="button" title="Fit · show the whole drawing" onClick={fitDrawing}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+            </div>
+          </div>}
           <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={value => { api.current = value; }} initialData={session.initialData}
-            onChange={onChange} UIOptions={options} aiEnabled={false} validateEmbeddable={false}
+            onChange={onChange} onScrollChange={(_x, _y, value) => setZoom(value.value)} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'}
+            UIOptions={options} aiEnabled={false} validateEmbeddable={false}
             onLinkOpen={(_element, event) => event.preventDefault()} langCode="en" /></SketchInstallBoundary></div>
         </section>
       </div>

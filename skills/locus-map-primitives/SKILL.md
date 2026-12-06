@@ -16,7 +16,7 @@ Resolve product paths below from `productRoot` in `locus-map doctor --json`. Its
 | Build a researched view | An author `.mjs` consumes the accepted packet projection. Use the research skill for source bindings and independent admission. |
 | Open or save a canvas | A delivered `.locus-map.json` contains the model, views and scenes. Viewer Save preserves presentation edits. Update facts in the source and rebuild. |
 | Link separate documents | A project catalog names member files, stable addresses and links. Each member keeps its own model and save boundary. |
-| Group project tabs | The user registry `~/.locusmap/projects.toml` names library folders. See `docs/VIEWER-LAUNCH.md`. |
+| Group project tabs | The user registry `~/.locus-map/projects.toml` names library folders. See `docs/VIEWER-LAUNCH.md`. |
 | Select supported input and family | Read the product's `docs/capabilities.json`. It lists routes, profiles and limits. |
 
 Use the library selected by the reader for delivery. The conventional project folder is `.locus-map/DIAGRAM/`.
