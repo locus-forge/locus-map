@@ -707,7 +707,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         <button type="button" disabled={controlsDisabled || zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
         <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
         <button type="button" disabled={controlsDisabled || zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
-        <button type="button" disabled={controlsDisabled} title="Readable · zoom to read node names" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
+        <button type="button" disabled={controlsDisabled} title="Readable · zoom to read card text" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
         <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
       </div>
   </div>;

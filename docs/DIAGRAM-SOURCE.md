@@ -39,7 +39,7 @@ and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
 In `editorial-v2`, `editorial-v3` and `editorial-v4`, omit `accent` for a neutral page. Set `tone` on any number of source nodes to `negative`, `caution` or `positive`. One card can carry either a tone or the existing author accent. State the outcome in the visible tag or body. For an exported legend in the reader’s language, declare one labeled sample per visual treatment in `page.legend`.
 
 For short titles that wrap on the standard editorial card, select
-`$tags="extra-wide"` on an `editorial-v2` node (JSON source field
+`$tags="extra-wide"` on an `editorial-v2` through `editorial-v4` node (JSON source field
 `"size": "extra-wide"`). Draw gives that card a width of 420 scene units and
 fits its height to the content. Existing sizes retain their geometry.
 
@@ -286,7 +286,12 @@ For a source document intended to be read across multiple screens, pass `--multi
 
 The build also checks actual browser text overflow, card/label/page collisions,
 glyph/text overlap, area member escape, unrelated edge crossings, unsupported geometry, semantic
-admission, bundle readback, and official restore. `DETAILS_MISSING` warns for internal nodes and
+admission, bundle readback, and official restore. `TITLE_WRAP_WARNING` warns when a card title
+wraps awkwardly without an explicit author line break: three or more lines (`many-lines`), a
+two-line wrap on a standard rectangular card that would fit on one line at the profile's wider
+card size (`wider-size-fits`), or a trailing short or unbalanced single-word orphan line (`orphan-wrap`),
+reporting each flagged node's `extraWidthPx` deficit and `suggestedSize` when available.
+`DETAILS_MISSING` warns for internal nodes and
 visible labelled relations without Inspector details. `SOURCES_MISSING` warns
 for nodes and relations without cited sources. These warnings do not verify or
 reject the diagram; they identify missing explanatory evidence.

@@ -15,8 +15,17 @@ collisions and semantic checks still gate the build. Check the delivered image a
 its intended size when it is itself a reading surface.
 
 Read the longest short titles at 100% before settling on a profile. A wide
-`c4-reference-v1` card is 320 scene units. For `editorial-v2`, use the explicit `extra-wide`
-size (420 units) when a title wraps unnecessarily. Keep the intended font size. On a research
+`c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360). For
+`editorial-v2` through `editorial-v4`, use `size: "extra-wide"` (420 units,
+PlantUML `$tags="extra-wide"`) whenever titles wrap unnecessarily—especially on
+Russian or descriptive research maps where words are longer (at `extra-wide`, a
+single title line fits roughly 31–34 Cyrillic characters). Keep the intended
+font size; if a title still wraps onto an awkward trailing word at `extra-wide`,
+move parenthetical detail or series/model qualifiers into `technology` (or
+`badge` on profiles that admit node appearance overrides; on canonical
+`c4-reference-v1`, shorten the title, use `technology` for a technology
+qualifier, or move detail to Inspector `details`), and inspect
+`TITLE_WRAP_WARNING` in `check.json`. On a research
 history, state in the legend when an arrow means chronological order. Label
 branching or causal relations with the observation or condition that explains
 the next step. Put supporting evidence in the relationship Inspector.
@@ -65,6 +74,7 @@ supporting cards beside the steps that use them.
 | Code | Means | What to do |
 |---|---|---|
 | `FIT_ZOOM_WARNING` | Overview zoom below 0.70 | Inspect the overview and the intended reading region |
+| `TITLE_WRAP_WARNING` | One or more card titles wrapped awkwardly (`many-lines`: 3+ lines, `wider-size-fits`: a wider profile card size fits the title on one line, or `orphan-wrap`: an unbalanced single leftover word or short stub on line 2); `details[]` lists each node's `extraWidthPx` deficit and `suggestedSize` | Set `size: "extra-wide"` on `editorial-v2`–`editorial-v4` (`size: "wide"` on C4 profiles) when `suggestedSize` is reported, or trim/move parenthetical detail into `technology` (or `badge` only on profiles that admit node appearance overrides; on canonical `c4-reference-v1`, shorten the title, use `technology`, or move detail to Inspector `details`) to eliminate orphan wraps. Keep balanced two-line titles when shortening would lose meaning |
 | `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Retain the overview as an orientation aid and verify each continuation at 100% |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check each flagged element against its source. Add a note for a real condition, payload or consequence. A clear label can stand alone; record the warning instead of adding filler. See [connected diagrams](connected-diagram.md) and the [installed Draw skill](draw-skill.md). |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |

@@ -412,10 +412,12 @@ Every model receives the same public camera controls:
 - The viewer starts in **Fit**, which contains the whole graph and may make text
   smaller; an `initialCamera` replaces that first frame. Zoom stays within
   10%–3000%, so a graph too large to fit at 10% is cropped.
-- **Readable** keeps primary node names at least 14 CSS pixels. A graph whose
-  Fit zoom reaches that scale is shown whole, no larger than 100% unless the names
-  need more; otherwise the graph is framed from its top-left corner at the floor
-  and may require panning.
+- **Readable** keeps primary node names at least 14 CSS pixels and card body
+  text (`responsibility`, `outcome`, `body`, `description`) at least 12.5 CSS
+  pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
+  scale is shown whole, no larger than 100% unless the floor is higher;
+  otherwise the graph is framed from its top-left corner at the floor and may
+  require panning.
 - `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
   pinch zoom stay native editor gestures; the percentage follows them.
 - Both framings exclude the native guide. Camera choices are temporary and emit
