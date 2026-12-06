@@ -781,4 +781,36 @@ test('grid area header collision emits actionable minimum vertical gap hint with
   assert(widenedHint, `expected PAGE_PART_HIDDEN gap hint on auto-widened grid (effectiveGap=${effectiveGap}, diagnostics=${JSON.stringify(widenedCheck.diagnostics)})`);
   const suggestedWidenedGap = Number(widenedHint.message.match(/at least (\d+) px/)[1]);
   assert(suggestedWidenedGap > effectiveGap, `expected > effectiveGap ${effectiveGap}, got ${suggestedWidenedGap}`);
+
+  // 9. Attached grid page note determines an area's top row; rebuilding with suggested minGap clears the collision.
+  const makeNoteAnchoredArea = gapY => preparedSource({
+    schemaVersion: 1,
+    id: 'note-anchored-area',
+    profile: 'editorial-v1',
+    title: 'Note Anchored Area',
+    accent: 'bottom_card',
+    nodes: [
+      { id: 'top_card', label: 'Top Card', body: 'Row 0' },
+      { id: 'bottom_card', label: 'Bottom Card', body: 'Row 2' },
+    ],
+    relations: [{ id: 'r1', from: 'top_card', to: 'bottom_card', kind: 'data' }],
+    areas: [{ id: 'area_lower', title: 'Lower Area', nodes: ['bottom_card'] }],
+    page: { notes: [{ id: 'n1', area: 'area_lower', cell: [1, 0], text: 'Attached grid note in row 1' }] },
+    layout: {
+      mode: 'grid',
+      routing: 'orthogonal',
+      gap: [48, gapY],
+      cells: { top_card: [0, 0], bottom_card: [2, 0] },
+    },
+  });
+  const noteCollision = makeNoteAnchoredArea(24);
+  const noteCheck = inspectSavedSemanticScene(noteCollision.projection, noteCollision.scene);
+  const noteHint = noteCheck.diagnostics.find(
+    item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
+  );
+  assert(noteHint, 'expected PAGE_PART_HIDDEN gap hint for note-anchored area');
+  const noteMinGap = Number(noteHint.message.match(/at least (\d+) px/)[1]);
+  assert(noteMinGap > 44, `expected note-anchored minGap > 44, got ${noteMinGap}`);
+  const noteFixed = makeNoteAnchoredArea(noteMinGap);
+  assert.equal(inspectSavedSemanticScene(noteFixed.projection, noteFixed.scene).valid, true);
 });

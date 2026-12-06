@@ -463,20 +463,35 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     return active(element) && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type)
       && paintOrder.get(element.id) < paintOrder.get(text.id) && paintedOpaqueFill(element) && containsBox(element, text);
   }).at(-1)?.backgroundColor ?? sceneBackground;
-  const collectAreaMembers = (areas, rootArea) => {
+  const collectAreaRowBounds = (areas, rootArea, cells) => {
+    const areaIds = new Set([rootArea?.id]);
     const members = new Set(rootArea?.nodeIds ?? []);
     const queue = [rootArea?.id];
-    const seen = new Set(queue);
     while (queue.length) {
       const currentId = queue.shift();
       for (const candidate of areas) {
-        if (candidate?.parentId !== currentId || seen.has(candidate.id)) continue;
-        seen.add(candidate.id);
+        if (candidate?.parentId !== currentId || areaIds.has(candidate.id)) continue;
+        areaIds.add(candidate.id);
         queue.push(candidate.id);
         for (const nodeId of candidate.nodeIds ?? []) members.add(nodeId);
       }
     }
-    return members;
+    let minRow = Infinity;
+    let maxRow = -Infinity;
+    for (const nodeId of members) {
+      const cell = cells?.[nodeId];
+      if (Array.isArray(cell) && Number.isFinite(cell[0])) {
+        minRow = Math.min(minRow, cell[0]);
+        maxRow = Math.max(maxRow, cell[0]);
+      }
+    }
+    for (const note of model.page?.notes ?? []) {
+      if (areaIds.has(note?.area) && Array.isArray(note.cell) && Number.isFinite(note.cell[0])) {
+        minRow = Math.min(minRow, note.cell[0]);
+        maxRow = Math.max(maxRow, note.cell[0]);
+      }
+    }
+    return { minRow, maxRow };
   };
   let cachedEffectiveVerticalGap;
   const effectiveVerticalGap = () => {
@@ -512,11 +527,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     for (let cursor = area; cursor && !areaAncestors.has(cursor.id); cursor = areasById.get(cursor.parentId)) {
       areaAncestors.add(cursor.id);
     }
-    let areaMinRow = Infinity;
-    for (const nodeId of collectAreaMembers(areas, area)) {
-      const cell = cells?.[nodeId];
-      if (Array.isArray(cell) && Number.isFinite(cell[0])) areaMinRow = Math.min(areaMinRow, cell[0]);
-    }
+    const { minRow: areaMinRow } = collectAreaRowBounds(areas, area, cells);
     if (!Number.isFinite(areaMinRow)) return '';
     let coverRow = -Infinity;
     let coverArea;
@@ -528,10 +539,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     } else {
       coverArea = protectedParts.get(cover.id)?.area;
       if (!coverArea || areaAncestors.has(coverArea.id)) return '';
-      for (const nodeId of collectAreaMembers(areas, coverArea)) {
-        const cell = cells?.[nodeId];
-        if (Array.isArray(cell) && Number.isFinite(cell[0])) coverRow = Math.max(coverRow, cell[0]);
-      }
+      coverRow = collectAreaRowBounds(areas, coverArea, cells).maxRow;
     }
     if (!(coverRow < areaMinRow)) return '';
     const coverBottom = cover.y + cover.height;
@@ -544,11 +552,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     let requiredIncrease = (coverBottom - areaTop) / (areaMinRow - coverRow);
     for (let cursor = coverArea; cursor; cursor = areasById.get(cursor.parentId)) {
       if (areaAncestors.has(cursor.id)) break;
-      let upperMaxRow = -Infinity;
-      for (const nodeId of collectAreaMembers(areas, cursor)) {
-        const cell = cells?.[nodeId];
-        if (Array.isArray(cell) && Number.isFinite(cell[0])) upperMaxRow = Math.max(upperMaxRow, cell[0]);
-      }
+      const { maxRow: upperMaxRow } = collectAreaRowBounds(areas, cursor, cells);
       if (!(upperMaxRow < areaMinRow)) continue;
       const upperShape = byId.get(areaElementId(model, cursor.id, 'shape'));
       if (active(upperShape) && Number.isFinite(upperShape.y) && Number.isFinite(upperShape.height)) {
