@@ -12,9 +12,9 @@ per-node appearance reference and icon catalog.
 | Workflows, pipelines, roadmaps, grouped overviews | `editorial-v4` | `editorial-v2` for light compact cards |
 | Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Simplified editorial profile for multi-column grouped task boards |
 
-- Prefer **`c4-reference-v1`** for architecture overviews: it keeps familiar C4 shapes (blue owned elements, cylinders for data stores, muted grey for external participants, dashed boundaries) without rainbow fills, badges, or icon clutter.
+- Adhere strictly to canonical **`c4-reference-v1`** for standard C4 architecture overviews: use standard C4 roles and its built-in low-chroma palette (blue owned elements, cylinders for data stores, muted grey for external participants, dashed system boundaries) without ad-hoc pastel color overrides, decorative badges, or icon clutter. Use `c4-modern-v2` only when the user explicitly opts into colored modern C4 cards.
 - Keep editorial boards **neutral by default**: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for 1–3 high-signal cards, never as arbitrary decorative variety.
-- Set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view. Leave `iconId` unset to use the profile's default glyph otherwise.
+- On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view. Leave `iconId` unset to use the profile's default glyph otherwise.
 
 ## Minimalist 3-slot card anatomy
 
@@ -23,9 +23,27 @@ Keep cards clean and immediately scannable by matching the profile's actual slot
 1. **Standard C4 (`c4-reference-v1`)**: renders `«role»` stereotype above **`Title` (`label`)** → optional `[Technology]` → **Essence (`body`)** (plus claim status row only when non-current).
 2. **Editorial & modern C4 (`editorial-v4`, `c4-modern-v2`) — minimalist 3-slot layout**:
    - **Title (`label`)**: recognizable entity, action, or task name. On multi-column grouped task boards, put the task ID directly in `label` (for example, `T-264 · Markdown grounding corpus`), not buried in a footer slot.
-   - **One role/metadata line**: either `[Type: Technology]` (`c4-modern-v2`) or one concise editorial `technology` subline (module, key type, or single status/progress value). Never stack `iconId` + `badge` + `[Type: Tech]` + uppercase `tag` + `body` + status on the same card.
-   - **Essence (`body`)**: 1–2 short lines explaining what the element does or delivers. Move detail, file paths, and edge cases to `details` (Inspector).
+   - **One role/metadata line**: either `[Type: Technology]` (`c4-modern-v2`) or one concise editorial `technology` subline (module, code anchor, key type, or single status/progress value). Never stack `iconId` + `badge` + `[Type: Tech]` + uppercase `tag` + `body` + status on the same card.
+   - **Essence (`body`)**: 1–3 short lines explaining what the element does or delivers. Move longer detail, full file paths, and edge cases to `details` (Inspector).
 3. **Canonical task list (`task-card-v1` via `--tasks-dir`)**: header metadata, complete title, description, and optional expected outcome.
+
+### Workflow card slot pattern
+
+For code-backed step-by-step workflow and pipeline diagrams on editorial profiles (preferring `editorial-v4`), use this validated 3-slot structure (authored in the language the user requested):
+
+1. **Line 1 — Title (`label`)**: action-oriented step heading in the form `Step N · <action>` (for example, `Step 1 · Validate submission`, or localized `Шаг N · <действие>`).
+2. **Line 2 — Code anchor (`technology`)**: compact code-location slot in the form `Code: :module → File :: fn()` (or localized `Код: :module → File :: fn()`; in `.puml`, trailing `fn()` emits a benign `TEXT_PREVIEW_DIFFERS` warning while Draw/Map preserves the text literally).
+3. **Line 3+ — Details (`body`)**: 2–3 concise bullet lines using the **Unicode bullet `• ` (`\u2022 `)** (within the 240-character `body` limit; keep extended rationale and edge cases in Inspector `details`). Prefer `editorial-v4` (or set `size: "extra-wide"` / `$tags="extra-wide"` when bullets wrap), because standard-width `editorial-v2` and `editorial-v3` cap `body` at 3 rendered lines total and throw `CARD_TEXT_OVERFLOW` on a 4th wrapped line.
+
+```text
+Step 1 · Validate submission
+Code: :quiz-api → SubmitUseCase :: execute()
+• Checks active attempt and deadline
+• Rejects duplicate answers with 409
+• Persists raw payload before scoring
+```
+
+> **Plain-text bullet rule (`MARKUP` guard):** Never start a line in `body` (or other plain-text fields such as `page.notes` and `page.footer`) with ASCII `- `, `+ `, `* `, or numbered `1. `. In `locus-draw`'s `MARKUP` regex (`src/source/diagramSource.ts`), leading list markers trigger markup rejection and fail validation with `INVALID_TEXT`. Always use Unicode `• ` (`\u2022 ` or literal `• ` in `.map.json` / `.mjs`; literal UTF-8 `• ` in `.puml`, where `\u` escapes fail with `TEXT_ESCAPE_UNSUPPORTED`) for inline bullet lines inside card descriptions/body slots; Markdown `- ` lists belong only in Inspector `details`.
 
 ## Restraint with tags, folded corners, and badges
 
@@ -33,6 +51,12 @@ Keep cards clean and immediately scannable by matching the profile's actual slot
 - **Folded-corner document shape (`shape: "document"` / default `kind: "artifact"` styling)**: preserve source-backed semantics (`kind: "artifact"` stays `"artifact"` — never relabel an artifact as `kind: "component"` just to hide the corner). Instead, set `shape: "card"` on a profile that admits node appearance overrides, or choose a presentation that keeps a plain rectangular silhouette unless distinguishing physical documents/files from runtime components is load-bearing and explained in the legend and anatomy note.
 - **Single status slot & badge discipline**: state status/priority/progress **once** — never duplicate the same state across `badge`, `technology`, and `tag` (for example, `planned · p1` + `Plan reviewed` + `PLAN READY`). In equal-width grids using `editorial-v4` or `c4-modern-v2`, avoid combining `badge` pills with varying title lengths: a badge stays inline next to short titles but drops onto a second line under slightly longer titles, breaking list rhythm.
 
-## Add a bottom card-anatomy annotation
+## Add a card-anatomy reading guide
 
-Whenever a diagram uses non-trivial editorial cards, custom colors, shapes, or dashed/solid border rules, add a compact 1–2 line bottom reading guide near `page.legend` explaining **what each card line, shape, fill, and border means** (for example: `Card anatomy: Title → Module / Status → Responsibility · Dashed border = proposed`). Put this guide in **`page.footer`** on foldable `readingTree` views (or `page.notes` only on non-`readingTree` canvases), because `page.notes` (`role: 'note'`) disables foldable reading-tree projection in the viewer. A shape list in the legend alone does not explain card slots.
+Whenever a diagram uses non-trivial editorial cards, structured workflow slots, custom accents/tones, shapes, or dashed/solid border rules, add a compact reading guide explaining **what each card slot, shape, fill, and border means** — a shape list in `page.legend` alone does not explain card slots:
+
+- **Non-trivial workflow diagrams (recommended):** add a small left-side or top-left **card-anatomy breakdown** note/block (titled in the user's language, for example `Card anatomy (how to read slots)` or localized `Разбор карточки (как читать слоты)`) so readers immediately understand the slot structure (`Step title → Code anchor → • detail bullets`) without guessing. On non-`readingTree` canvases, place this `page.notes` item (`LM_Note`) using a Draw-supported anchor and `• ` (never `- `) bullets:
+  - **Grid layout (`layout.mode: "grid"`):** use an unoccupied left/top-left row cell via `page.notes[].cell: [row, column]` (PlantUML `LM_Note(id, text, $place="cell:<row>,<column>")`, for example `[0, 0]`) inside a column `0` that also contains at least one node in another row — a dedicated note-only column fails with `LAYOUT_COVERAGE`.
+  - **Automatic or explicit layout (`auto` / `explicit`):** `cell` fails with `GRID_CELL_CONFLICT`, unattached `page.notes` always render in the full-width bottom block, and native PlantUML `note left` / `note top` still place below the node with `NOTE_PLACED_BELOW`. Either anchor `below: "<leftmostNodeId>"` (`LM_Note(id, text, $place="below:<node>")`) under a left/top-left card, or use `page.footer` when the guide needs predictable bottom placement.
+  - Keep every `page.notes` block outside all area contours — or set `area` to its enclosing area — and check area clearance on the rendered specimen so it never triggers `AREA_NOTE_BOUNDARY`.
+- **Foldable `readingTree` views and compact bottom guides:** put the 1–2 line reading guide in **`page.footer`** near `page.legend` (for example: `Card anatomy: Title → Code anchor / Status → • Details · Dashed border = proposed`). Never use `page.notes` (`role: 'note'`) on foldable `readingTree` views because it disables foldable reading-tree projection in the viewer.
