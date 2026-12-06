@@ -7,8 +7,7 @@ import { startMapViewer } from '../map-viewer-server.mjs';
 const self = fileURLToPath(import.meta.url);
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
-async function publishSurface(recordPath, record) {
-  const temporary = recordPath + '.' + randomUUID() + '.tmp';
+async function publishSurface(recordPath, record, temporary = recordPath + '.' + randomUUID() + '.tmp') {
   const file = await open(temporary, 'wx', 0o600);
   let closed = false;
   try {
@@ -38,8 +37,9 @@ export async function startReaderSurface(config) {
       throw fail('READER_ALREADY_STARTED', 'This reader call already owns a surface attempt.');
     throw error;
   });
+  const runningTempPath = config.recordPath + '.' + randomUUID() + '.tmp';
   return new Promise((resolveReady, reject) => {
-    const child = fork(self, ['--worker', JSON.stringify(config)], {
+    const child = fork(self, ['--worker', JSON.stringify({ ...config, runningTempPath })], {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       execArgv: [],
     });
@@ -53,6 +53,7 @@ export async function startReaderSurface(config) {
         ? Promise.resolve() : new Promise(resolve => child.once('close', resolve));
       child.kill('SIGKILL');
       await stopped;
+      await rm(runningTempPath, { force: true }).catch(() => {});
       let failure = error;
       try {
         await publishSurface(
@@ -101,7 +102,7 @@ async function worker(config) {
     deadline,
     hardStop;
   let writing = Promise.resolve();
-  const write = (value) => {
+  const write = (value, temporary) => {
     const next = writing.then(() => publishSurface(config.recordPath, {
         schemaVersion: 1,
         runId: config.runId,
@@ -110,7 +111,7 @@ async function worker(config) {
         startedAt: new Date(began).toISOString(),
         expiresAt: new Date(began + config.timeoutMs + 5000).toISOString(),
         ...value,
-      }));
+      }, temporary));
     writing = next.catch(() => {});
     return next;
   };
@@ -141,7 +142,7 @@ async function worker(config) {
       await viewer.close({ force: true });
       return;
     }
-    await write({ state: 'running', url: viewer.url });
+    await write({ state: 'running', url: viewer.url }, config.runningTempPath);
     if (closing) return;
     process.send?.({ kind: 'ready', url: viewer.url, pid: process.pid });
     ready = true;
