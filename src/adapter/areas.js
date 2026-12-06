@@ -23,6 +23,7 @@ const mapParts = (parts) =>
 export const areaElementId = geometry.areaElementId;
 export const areaGroupId = geometry.areaGroupId;
 export const ROUTE_DETOUR_WARN_RATIO = geometry.ROUTE_DETOUR_WARN_RATIO;
+export const ADJACENT_DETOUR_WARN_RATIO = geometry.ADJACENT_DETOUR_WARN_RATIO ?? 2.5;
 export const areaGeometry = geometry.areaGeometry;
 export const canonicalAutoAreaGeometries = (model, ...args) =>
   geometry.canonicalAutoAreaGeometries(presentationInput(model), ...args);

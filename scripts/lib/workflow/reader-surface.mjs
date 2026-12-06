@@ -7,15 +7,16 @@ import { startMapViewer } from '../map-viewer-server.mjs';
 const self = fileURLToPath(import.meta.url);
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
-async function publishSurface(recordPath, record) {
-  const temporary = recordPath + '.' + randomUUID() + '.tmp';
+async function publishSurface(recordPath, record, temporary = recordPath + '.' + randomUUID() + '.tmp') {
   const file = await open(temporary, 'wx', 0o600);
+  let closed = false;
   try {
     await file.writeFile(JSON.stringify(record) + '\n');
+    closed = true;
     await file.close();
     await rename(temporary, recordPath);
   } finally {
-    await file.close();
+    if (!closed) await file.close().catch(() => {});
     await rm(temporary, { force: true });
   }
 }
@@ -36,8 +37,9 @@ export async function startReaderSurface(config) {
       throw fail('READER_ALREADY_STARTED', 'This reader call already owns a surface attempt.');
     throw error;
   });
+  const runningTempPath = config.recordPath + '.' + randomUUID() + '.tmp';
   return new Promise((resolveReady, reject) => {
-    const child = fork(self, ['--worker', JSON.stringify(config)], {
+    const child = fork(self, ['--worker', JSON.stringify({ ...config, runningTempPath })], {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       execArgv: [],
     });
@@ -51,6 +53,7 @@ export async function startReaderSurface(config) {
         ? Promise.resolve() : new Promise(resolve => child.once('close', resolve));
       child.kill('SIGKILL');
       await stopped;
+      await rm(runningTempPath, { force: true }).catch(() => {});
       let failure = error;
       try {
         await publishSurface(
@@ -94,11 +97,12 @@ async function worker(config) {
   const began = Date.now();
   let viewer,
     closing = false,
+    ready = false,
     watcher,
     deadline,
     hardStop;
   let writing = Promise.resolve();
-  const write = (value) => {
+  const write = (value, temporary) => {
     const next = writing.then(() => publishSurface(config.recordPath, {
         schemaVersion: 1,
         runId: config.runId,
@@ -107,7 +111,7 @@ async function worker(config) {
         startedAt: new Date(began).toISOString(),
         expiresAt: new Date(began + config.timeoutMs + 5000).toISOString(),
         ...value,
-      }));
+      }, temporary));
     writing = next.catch(() => {});
     return next;
   };
@@ -118,11 +122,13 @@ async function worker(config) {
     clearTimeout(deadline);
     try {
       await viewer?.close({ force: true });
-      await write({ state: 'closed', reason, url: viewer?.url ?? null });
+      if (ready) await write({ state: 'closed', reason, url: viewer?.url ?? null });
+      else await writing;
       clearTimeout(hardStop);
       process.exitCode = 0;
     } catch (error) {
-      await write({ state: 'failed', reason: error.message }).catch(() => {});
+      if (ready) await write({ state: 'failed', reason: error.message }).catch(() => {});
+      clearTimeout(hardStop);
       process.exitCode = 1;
     }
   };
@@ -136,9 +142,10 @@ async function worker(config) {
       await viewer.close({ force: true });
       return;
     }
-    await write({ state: 'running', url: viewer.url });
+    await write({ state: 'running', url: viewer.url }, config.runningTempPath);
     if (closing) return;
     process.send?.({ kind: 'ready', url: viewer.url, pid: process.pid });
+    ready = true;
     let inspecting = false;
     watcher = setInterval(async () => {
       if (inspecting || closing) return;
@@ -175,8 +182,19 @@ async function worker(config) {
       }
     }, 250);
   } catch (error) {
-    process.send?.({ kind: 'error', message: error.message });
-    await stop('startup_failed');
+    // Before readiness, the parent owns failure publication and immediately SIGKILLs the worker.
+    closing = true;
+    clearInterval(watcher);
+    clearTimeout(deadline);
+    clearTimeout(hardStop);
+    await viewer?.close({ force: true }).catch(() => {});
+    await writing;
+    if (process.connected) {
+      try {
+        process.send?.({ kind: 'error', message: error.message });
+      } catch {}
+    }
+    process.exitCode = 1;
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === self && process.argv[2] === '--worker')

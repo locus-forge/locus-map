@@ -28,9 +28,10 @@ current working directory; use an executable file, not an `.app` directory. Inva
 fallback. No browser is downloaded. See [discovery order and diagnostics](../README.md#browser-discovery-for-builds).
 The separate research Pi workflow still requires `chromiumPath`.
 
-Choose `c4-modern-v2` for an architecture card with the name above bracketed role and technology.
-Choose `editorial-v4` for a sequence of actions. An ordinary component action shows its name and
-any authored technology, with an optional responsibility below. Both profiles accept decision nodes,
+Choose `c4-reference-v1` as the default for standard C4 architecture overviews (low-chroma C4 palette, cylinder stores, dashed boundaries, no decorative badges or extra icons).
+Choose `editorial-v4` for a sequence of actions or workflow pipeline: an ordinary component action shows its name and
+any authored technology, with an optional responsibility below, while keeping neutral base cards unless explicit emphasis is warranted.
+Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. Both `editorial-v4` and modern C4 accept decision nodes,
 as do `c4-modern-v1` and `editorial-v3`. All four and `editorial-v2` accept per-node
 `iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
 and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
@@ -38,17 +39,19 @@ and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
 In `editorial-v2`, `editorial-v3` and `editorial-v4`, omit `accent` for a neutral page. Set `tone` on any number of source nodes to `negative`, `caution` or `positive`. One card can carry either a tone or the existing author accent. State the outcome in the visible tag or body. For an exported legend in the reader’s language, declare one labeled sample per visual treatment in `page.legend`.
 
 For short titles that wrap on the standard editorial card, select
-`$tags="extra-wide"` on an `editorial-v2` node (JSON source field
+`$tags="extra-wide"` on an `editorial-v2` through `editorial-v4` node (JSON source field
 `"size": "extra-wide"`). Draw gives that card a width of 420 scene units and
 fits its height to the content. Existing sizes retain their geometry.
 
 ## Package reading files with the diagram
 
 Pass `--details-files materials.json` alongside `--source` to attach an existing
-Markdown note or static HTML report to a node or relationship. Keep the title
-and visible relationship label in the diagram source. The index names the
-stable element ID. The first file in the element’s list is its primary document. Inspector shows the
-optional authored note, then that document. Subsequent files have separate disclosures.
+Markdown note, static HTML report, or canvas diagram (`.locus-map.json`,
+`.excalidraw`, `.puml`, `.map.json`, or `.mjs`) to a node or relationship. Keep
+the title and visible relationship label in the diagram source. The index names
+the stable element ID. The first file in the element’s list is its primary
+document. Inspector shows the optional authored note, then that document.
+Subsequent files have separate disclosures.
 
 ```json
 {
@@ -78,9 +81,21 @@ Packaged file paths resolve from the index directory. Image paths resolve from t
 own Markdown or HTML file and must stay within that directory tree. Use local
 PNG, JPEG or WebP files. HTML can also contain embedded base64 raster images.
 Missing files, out-of-tree references and unavailable local images fail the build.
-Use up to 12 files per element, 128 files in total and 512,000 characters of reading text across the document.
+Use up to 12 files per element, 128 files in total, 16 distinct canvas attachments
+(at depth 1—an attached canvas cannot itself carry canvas attachments), and
+512,000 characters of reading text across the document.
 Packaged Markdown files above 16,384 characters share a 32,000-token parsing budget
 (blocks and inline tokens). The build reports a limit error if the complete file cannot fit.
+
+Pre-built `.locus-map.json` bundles and native `.excalidraw` drawings are
+admitted directly (with transient drawing state stripped). Canvas authoring
+sources (`.puml`, `.map.json`, and `.mjs`) are compiled and validated alongside
+parent preflight checks, then laid out using the same resolved browser executable
+inside the parent's `check.json` failure-reporting boundary (each child and parent
+build runs its own browser session). Build-time `.mjs` canvas
+sources run once from the admitted local bytes as trusted authoring code in a
+Node subprocess with the builder's permissions. Record the original source file in
+`sourcePaths` when readers should see **Copy path** and **Open in Zed**.
 
 Open the card to read Markdown and its charts. The primary HTML report opens inline with its static text, headings, tables and figures.
 For a large report, assign its original path first and use **Open full original HTML** in a bound viewer. Report styles,
@@ -271,7 +286,12 @@ For a source document intended to be read across multiple screens, pass `--multi
 
 The build also checks actual browser text overflow, card/label/page collisions,
 glyph/text overlap, area member escape, unrelated edge crossings, unsupported geometry, semantic
-admission, bundle readback, and official restore. `DETAILS_MISSING` warns for internal nodes and
+admission, bundle readback, and official restore. `TITLE_WRAP_WARNING` warns when a card title
+wraps awkwardly without an explicit author line break: three or more lines (`many-lines`), a
+two-line wrap on a standard rectangular card that would fit on one line at the profile's wider
+card size (`wider-size-fits`), or a trailing short or unbalanced single-word orphan line (`orphan-wrap`),
+reporting each flagged node's `extraWidthPx` deficit and `suggestedSize` when available.
+`DETAILS_MISSING` warns for internal nodes and
 visible labelled relations without Inspector details. `SOURCES_MISSING` warns
 for nodes and relations without cited sources. These warnings do not verify or
 reject the diagram; they identify missing explanatory evidence.
@@ -289,9 +309,13 @@ keep `condition` for the Inspector's dedicated “Only when” section.
 
 Area checks also warn when a relation between two members leaves their painted
 area (`AREA_ROUTE_OUTSIDE`), when a route is more than 4× its direct orthogonal
-endpoint distance (`EDGE_ROUTE_DETOUR`), and when a relation label or its mask
+endpoint distance (`EDGE_ROUTE_DETOUR`), when an unobstructed adjacent pair
+detours more than 2.5× its gap or abandons its facing sides
+(`ADJACENT_EDGE_DETOUR`), and when a relation label or its mask
 comes within four scene units of an area boundary stroke
-(`AREA_LABEL_BOUNDARY`). Legitimate arrow traversal remains allowed.
+(`AREA_LABEL_BOUNDARY`). Failing `EDGE_ROUTE_DETOUR` and `ADJACENT_EDGE_DETOUR`
+checks are also emitted in build `diagnostics` and printed to stderr without
+failing the build by themselves. Legitimate arrow traversal remains allowed.
 `AREA_NOTE_BOUNDARY` is a build error when any area contour crosses the measured
 text box of a page note or an area note. It checks every area regardless of the
 note's declared membership or placement (`below` or `cell`), using the visible
@@ -396,3 +420,26 @@ A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
 The failing row is also printed to stderr and listed in the build diagnostics.
 It never fails the build, because a view without one flow must still build; the
 Map skill decides whether such a view may be delivered.
+
+## Reading table
+
+A schema-v1 JSON source can include a top-level `readingTable`. Map compiles it
+into the schema-v3 view alongside the optional `readingTree`. For example, a
+view containing node `review` can include this companion.
+
+```json
+{
+  "columns": [{"id": "step", "label": "Step"}, {"id": "count", "label": "Files", "align": "right"}],
+  "filters": {"options": [{"id": "ready", "label": "Ready"}]},
+  "rows": [{"nodeId": "review", "filter": "ready", "cells": {"step": "Review", "count": {"text": "2", "subtext": "attached", "tone": "info"}}}]
+}
+```
+
+Declare 1–8 columns and 1–500 rows in display order. Each row chooses a distinct
+node from the view and supplies at least one declared column. Columns and filter
+options have unique stable IDs. Column labels allow 120 characters. Filters
+accept 1–16 options and an optional `allLabel`; filter labels allow 64 characters.
+A cell holds plain text or an object with required `text`, optional `subtext`
+(both up to 256 characters), and optional `tone` (`ok`, `bad`, `warn`, `info`,
+`neutral`). Set `dividerBefore: true` to separate a row visually. Set
+`defaultMode` to `canvas` to open the diagram first. The default is `table`.

@@ -99,10 +99,13 @@ Optional root fields include `description`, `assets`, `evidence` and `reading`. 
 closed record boundaries are rejected. Presentation coordinates are accepted only
 in the explicit `layout` fields below. Optional `reading.items` assigns ordered
 reading file IDs to semantic element IDs. A path-only entry has exactly `{kind: "original", sourcePath}`, where the path is repository-relative. It carries no embedded content or assets. An embedded entry contains
-a file name and either Markdown with an image-destination-to-asset catalog, or
-a static report tree of text, table cells and figures. Image references use
-the ordinary asset catalog. Each projected view retains the reading files and
-images of its own elements. See [packaging reading files](DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
+a file name and either Markdown with an image-destination-to-asset catalog,
+a static report tree of text, table cells and figures, or a canvas attachment
+reference (`kind: "canvas"`, `canvasId`, `format: "locus-map" | "excalidraw"`, non-blank plain-text `title`, and optional
+`sourceFormat` and `sourcePath`, with its payload stored at depth 1 in
+the bundle's top-level `canvases` catalog). Image references use
+the ordinary asset catalog. Each projected view retains the reading files,
+canvas references and images of its own elements. See [packaging reading files](DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
 
 IDs are 1–128 characters, begin with an ASCII letter or digit, and otherwise use
 ASCII letters/digits or `. _ : -`. `constructor`, `prototype` and `__proto__` are

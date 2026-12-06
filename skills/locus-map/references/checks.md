@@ -3,6 +3,7 @@
 A build that reaches rendering writes `check.json`: `status` (`draft` or `failed`), `claims` (always `unverified` for a source build),
 `render`, `fit` (the zoom a reader gets at 1600×1000 and the smallest rendered text per role) and `checks`.
 Each check has a `code`, `severity`, `passed`, the offending `ids`, its `value` and `limit`.
+`render: "passed"` and `diagnostics: []` are NOT sufficient for readiness: inspect every row in `checks[]` with `passed: false`, including warnings.
 A failed error check means no document was published; the diagnostic PNG beside it, when the render got that
 far, shows what went wrong. Invalid source fails earlier: no directory is created and stderr names the field.
 
@@ -14,8 +15,17 @@ collisions and semantic checks still gate the build. Check the delivered image a
 its intended size when it is itself a reading surface.
 
 Read the longest short titles at 100% before settling on a profile. A wide
-`c4-reference-v1` card is 320 scene units. For `editorial-v2`, use the explicit `extra-wide`
-size (420 units) when a title wraps unnecessarily. Keep the intended font size. On a research
+`c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360). For
+`editorial-v2` through `editorial-v4`, use `size: "extra-wide"` (420 units,
+PlantUML `$tags="extra-wide"`) whenever titles wrap unnecessarily—especially on
+Russian or descriptive research maps where words are longer (at `extra-wide`, a
+single title line fits roughly 31–34 Cyrillic characters). Keep the intended
+font size; if a title still wraps onto an awkward trailing word at `extra-wide`,
+move parenthetical detail or series/model qualifiers into `technology` (or
+`badge` on profiles that admit node appearance overrides; on canonical
+`c4-reference-v1`, shorten the title, use `technology` for a technology
+qualifier, or move detail to Inspector `details`), and inspect
+`TITLE_WRAP_WARNING` in `check.json`. On a research
 history, state in the legend when an arrow means chronological order. Label
 branching or causal relations with the observation or condition that explains
 the next step. Put supporting evidence in the relationship Inspector.
@@ -26,7 +36,7 @@ Open the delivered project in Locus Map. Follow the route from the contents to a
 
 State the comparator and result on the card. Use a negative tone for every observed deterioration, including multiple on a page. Label an unstable gain, an unchanged result, uncertain economics and future work in words. A page with no losses can have zero red cards. Declare representative samples in the exported legend. Check both themes and reopen the saved scene.
 
-Give a named experiment one place under its question and family in the explicit project contents. Attach the protocol and report to its node. If two results fed the experiment, draw and source both labeled relations to the same card in an ordinary view. Reserve foldable reading trees for single-parent canvases. See the project contents example in `docs/LOCAL-DOCUMENT.md`.
+Keep topic contents (`topic.json` `navigation`) focused on diagram pages (saved maps and views, optionally grouped), or omit `navigation` when the default nested folder hierarchy is enough. Add in-page card or experiment anchors (`node`) to `navigation` only when the reader explicitly requests sidebar jumps to individual cards; keep cross-canvas drilldowns in `links` and attach the protocol and report to each node. If two results fed the experiment, draw and source both labeled relations to the same card in an ordinary view. Reserve foldable reading trees for single-parent canvases. See the topic contents guidance in `docs/LOCAL-DOCUMENT.md`.
 For requested soft lines, keep rounded or curved routing while adjusting
 spacing, side ports and lanes. Inspect crossings and detours on the final scene.
 For long notes and reports with figures, see “Package reading files with the
@@ -64,11 +74,13 @@ supporting cards beside the steps that use them.
 | Code | Means | What to do |
 |---|---|---|
 | `FIT_ZOOM_WARNING` | Overview zoom below 0.70 | Inspect the overview and the intended reading region |
+| `TITLE_WRAP_WARNING` | One or more card titles wrapped awkwardly (`many-lines`: 3+ lines, `wider-size-fits`: a wider profile card size fits the title on one line, or `orphan-wrap`: an unbalanced single leftover word or short stub on line 2); `details[]` lists each node's `extraWidthPx` deficit and `suggestedSize` | Set `size: "extra-wide"` on `editorial-v2`–`editorial-v4` (`size: "wide"` on C4 profiles) when `suggestedSize` is reported, or trim/move parenthetical detail into `technology` (or `badge` only on profiles that admit node appearance overrides; on canonical `c4-reference-v1`, shorten the title, use `technology`, or move detail to Inspector `details`) to eliminate orphan wraps. Keep balanced two-line titles when shortening would lose meaning |
 | `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Retain the overview as an orientation aid and verify each continuation at 100% |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check each flagged element against its source. Add a note for a real condition, payload or consequence. A clear label can stand alone; record the warning instead of adding filler. See [connected diagrams](connected-diagram.md) and the [installed Draw skill](draw-skill.md). |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
 | `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |
-| `EDGE_ROUTE_DETOUR`, `AREA_ROUTE_OUTSIDE`, `AREA_LABEL_BOUNDARY`, `EDGE_CROSSING_WARNING`, `COLLINEAR_SHARED_RUN` | The layout reads worse than it could | Use the layout reference in the [installed Draw skill](draw-skill.md) |
+| `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR` | A relation path exceeds 4× the direct card-to-card distance, or an unobstructed neighbour pair detours >2.5× its gap or leaves facing sides | Inspect the rendered route even when `render: "passed"` (failing detour checks are also surfaced in `diagnostics` and stderr) — an outer-perimeter or header-jog detour signals a corridor or area-header obstacle to fix via ports, layout, or Draw routing fixes |
+| `AREA_ROUTE_OUTSIDE`, `AREA_LABEL_BOUNDARY`, `EDGE_CROSSING_WARNING`, `COLLINEAR_SHARED_RUN` | The layout reads worse than it could | Use the layout reference in the [installed Draw skill](draw-skill.md) |
 | `AREA_NONMEMBER_INSIDE` | A card sits inside an area it does not belong to | Move it out, or add it to the area if it really belongs |
 
 Source errors occur before rendering. PlantUML errors name a source path, line and column; JSON errors name a

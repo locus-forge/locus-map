@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import { isPortablePath } from '../../src/contract/safety.js';
 
@@ -46,5 +47,8 @@ export function rebuildCommand({ recipe, inputs, document }, repository, documen
     args.push('--' + key + '=' + argument);
   }
   args.push('--out-dir=' + out, '--record-for=' + document);
-  return 'cd ' + shellArg(workingDirectory) + ' && LOCUS_MAP_PROJECTS_FILE=' + shellArg(registryFile) + ' locus-map build ' + args.map(shellArg).join(' ');
+  const defaultRegistry = path.join(os.homedir(), '.locus-map', 'projects.toml');
+  const envPrefix = registryFile && path.resolve(registryFile) !== path.resolve(defaultRegistry)
+    ? 'LOCUS_MAP_PROJECTS_FILE=' + shellArg(registryFile) + ' ' : '';
+  return 'cd ' + shellArg(workingDirectory) + ' && ' + envPrefix + 'locus-map build ' + args.map(shellArg).join(' ');
 }

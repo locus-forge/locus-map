@@ -38,8 +38,9 @@ A missing question remains absent; it is never copied from the title. A successf
 Map rendering or claim validity. Map's importer does not read includes.
 
 The Draw skill's `references/presentation-profiles.md` compares the profiles and links its specimens.
-Use `LM_Profile("c4-modern-v2")` for title-first C4 cards or `LM_Profile("editorial-v4")`
-for verb-led editorial cards. For either of these or their predecessors (`c4-modern-v1`, `editorial-v3`), `LM_Decision(alias)` marks a declared component. On a supported
+Use `LM_Profile("c4-reference-v1")` as the default for standard C4 architecture overviews,
+`LM_Profile("editorial-v4")` for verb-led editorial workflows, or `LM_Profile("c4-modern-v2")`
+when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v4` or their predecessors (`c4-modern-v1`, `editorial-v3`), `LM_Decision(alias)` marks a declared component. On a supported
 profile, `LM_Icon`, `LM_NodeShape` and `LM_Badge` specify per-node appearance.
 
 ## Compile the Map document

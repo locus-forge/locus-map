@@ -4,6 +4,8 @@ import { inspectSavedSemanticScene, normalizeSavedAuthoredText } from '../adapte
 import { projectView } from '../adapter/chain.js';
 import { parseAndValidateChain } from '../chain/index.js';
 import { parseAndValidate } from '../contract/index.js';
+import { readingCanvasEntries, readingLimits } from '../contract/readingMaterials.js';
+import { loadSketch, sketchSettings } from './sketch.js';
 import { validateAssets } from './assets.js';
 import { sanitizeChainScene } from './scene.js';
 import {
@@ -65,24 +67,50 @@ function enforceScene(model, scene, viewId, baselineScene, sourceDescription) {
   return result;
 }
 
-/** Build a detached, frozen chain file. An editor may provide its
- * admitted scenes as a non-persisted live-drift baseline. */
-export async function createChainBundle({ model: modelInput, chain: chainInput, scenes: sceneInput, baselineScenes: baselineInput, assets = {} }) {
-  // Detach every caller-owned input before the first asynchronous hash. The
-  // editor may keep changing its live scene map while this save is in flight.
-  const parsedModel = validatedModel(modelInput);
-  const chain = validatedChain(chainInput, parsedModel);
-  const viewIds = chain.views.map(view => view.id);
-  const suppliedScenes = inputScenes(sceneInput, viewIds);
-  const scenes = {};
-  for (const view of chain.views) scenes[view.id] = sanitizeChainScene(suppliedScenes.get(view.id), view);
-  const suppliedBaselines = baselineInput === undefined ? null : inputScenes(baselineInput, viewIds);
-  const baselines = suppliedBaselines ? Object.fromEntries(chain.views.map(view => [view.id, sanitizeChainScene(suppliedBaselines.get(view.id), view)])) : null;
-  // validateAssets copies every byte before its first await. Start both async
-  // admissions only after the JSON snapshots above are complete.
-  const modelPromise = admitCueModel(parsedModel);
-  const assetsPromise = validateAssets(parsedModel, assets);
-  const [model, checkedAssets] = await Promise.all([modelPromise, assetsPromise]);
+function canvasPath(id, format) {
+  return `canvases/${id}.${format === 'locus-map' ? 'locus-map.json' : 'excalidraw'}`;
+}
+
+function normalizedDrawing(drawing) {
+  const normalized = copyJson({ ...record(drawing, 'Drawing'), appState: sketchSettings(drawing.appState ?? {}) });
+  return loadSketch(checkSerializedSize(canonicalJson(normalized)));
+}
+
+function refuseNested(input) {
+  record(input, 'Embedded canvas');
+  requireBundle(!readingCanvasEntries(input.model).length && !Object.hasOwn(input, 'canvases')
+    && !Object.hasOwn(input.manifest ?? {}, 'canvases'), 'NESTED_CANVAS_UNSUPPORTED',
+  'An embedded canvas cannot contain canvas attachments.');
+}
+
+async function packCanvases(model, input = {}, baselines) {
+  const entries = readingCanvasEntries(model);
+  const supplied = input instanceof Map ? input : new Map(Object.entries(record(input, 'Canvases')));
+  requireBundle(supplied.size === entries.length && entries.every(e => supplied.has(e.canvasId)),
+    'CANVAS_SET_MISMATCH', 'Canvas payloads must match the reading files.');
+  return Promise.all(entries.map(async ({ canvasId: id, format }) => {
+    const value = supplied.get(id);
+    let payload;
+    if (format === 'excalidraw') {
+      payload = normalizedDrawing(value?.drawing ?? value);
+    } else {
+      const baseline = baselines instanceof Map ? baselines.get(id) : baselines?.[id];
+      const raw = value?.bundle ?? value?.loaded?.bundle ?? (value?.manifest ? value : undefined);
+      const parts = raw === undefined ? value : await loadChainBundle(
+        typeof raw === 'string' ? raw : canonicalJson(copyJson(raw)), { nested: true });
+      // A loaded bundle carries decoded asset bytes and cold-admitted scenes.
+      if (raw === undefined) refuseNested(parts);
+      const { model, chain, scenes, assets } = parts;
+      payload = await createChainBundle({ model, chain, scenes, assets }, {
+        nested: true, baselineScenes: baseline?.scenes ?? baseline,
+      });
+    }
+    return { id, payload, descriptor: { id, format, path: canvasPath(id, format), sha256: await jsonHash(payload) } };
+  }));
+}
+
+/** Recompute persisted page facts from admitted model and scenes, using live baselines when available. */
+export async function deriveSavedChain(model, chain, scenes, baselines, { normalizeText = false } = {}) {
   // A loaded bundle's geometry catalog is a cold-admission cache, not an
   // authority over the next admitted live scene. Re-derive it only after the
   // scene passes the model/template checks below.
@@ -94,7 +122,7 @@ export async function createChainBundle({ model: modelInput, chain: chainInput, 
   for (const view of chain.views) {
     const projected = await admitCueModel(projectView(model, admissionChain, view.id));
     enforceScene(projected, scenes[view.id], view.id, baselines?.[view.id], model.description);
-    normalizeSavedAuthoredText(projected, scenes[view.id], { sourceDescription: model.description });
+    if (normalizeText) normalizeSavedAuthoredText(projected, scenes[view.id], { sourceDescription: model.description });
   }
   const enriched = structuredClone(chain);
   for (const view of enriched.views) {
@@ -103,8 +131,8 @@ export async function createChainBundle({ model: modelInput, chain: chainInput, 
       const { geometry: _geometry, ...page } = view.page;
       view.page = page;
     }
-    const projected = projectView(model, enriched, view.id);
-    const inspected = enforceScene(projected,scenes[view.id],view.id,baselines?.[view.id],model.description);
+    const projected = await admitCueModel(projectView(model, enriched, view.id));
+    const inspected = enforceScene(projected, scenes[view.id], view.id, baselines?.[view.id], model.description);
     const offsets = new Map(Object.entries(inspected.saveGeometry?.noteGroupOffsets ?? {}));
     if (offsets.size) view.page = { ...view.page, notes: (view.page.notes ?? []).map(note => {
       if (!offsets.has(note.id)) return note;
@@ -120,7 +148,31 @@ export async function createChainBundle({ model: modelInput, chain: chainInput, 
     if (!geometry) continue;
     view.page = { ...view.page, geometry };
   }
-  const persistedChain = validatedChain(enriched, model);
+  return validatedChain(enriched, model);
+}
+
+/** Build a detached, frozen chain file. An editor may provide its
+ * admitted scenes as a non-persisted live-drift baseline. */
+export async function createChainBundle(input, options = {}) {
+  if (options.nested) refuseNested(input);
+  const { model: modelInput, chain: chainInput, scenes: sceneInput, assets = {}, canvases, baselineCanvases,
+    baselineScenes: baselineInput = options.baselineScenes } = input;
+  // Detach every caller-owned input before the first asynchronous hash. The
+  // editor may keep changing its live scene map while this save is in flight.
+  const parsedModel = validatedModel(modelInput);
+  const chain = validatedChain(chainInput, parsedModel);
+  const viewIds = chain.views.map(view => view.id);
+  const suppliedScenes = inputScenes(sceneInput, viewIds);
+  const scenes = {};
+  for (const view of chain.views) scenes[view.id] = sanitizeChainScene(suppliedScenes.get(view.id), view);
+  const suppliedBaselines = baselineInput === undefined ? null : inputScenes(baselineInput, viewIds);
+  const baselines = suppliedBaselines ? Object.fromEntries(chain.views.map(view => [view.id, sanitizeChainScene(suppliedBaselines.get(view.id), view)])) : null;
+  // validateAssets copies every byte before its first await. Start both async
+  // admissions only after the JSON snapshots above are complete.
+  const modelPromise = admitCueModel(parsedModel);
+  const assetsPromise = validateAssets(parsedModel, assets);
+  const [model, checkedAssets, canvasRows] = await Promise.all([modelPromise, assetsPromise, packCanvases(parsedModel, canvases, baselineCanvases)]);
+  const persistedChain = await deriveSavedChain(model, chain, scenes, baselines, { normalizeText: true });
   const sceneManifest = [];
   for (const view of chain.views) sceneManifest.push({ viewId: view.id, ...descriptor(scenePath(view.id), await jsonHash(scenes[view.id])) });
   const bundle = {
@@ -130,15 +182,18 @@ export async function createChainBundle({ model: modelInput, chain: chainInput, 
       model: descriptor('model.json', await jsonHash(model)),
       chain: descriptor('chain.json', await jsonHash(persistedChain)),
       scenes: sceneManifest,
+      ...(canvasRows.length && { canvases: canvasRows.map(row => row.descriptor) }),
       assets: [...checkedAssets].map(([key, asset]) => assetDescriptor(key, asset)),
     },
     model,
     chain: persistedChain,
+    ...(canvasRows.length && { canvases: Object.fromEntries(canvasRows.map(row => [row.id, row.payload])) }),
     scenes,
     assets: [...checkedAssets].map(([key, asset]) => ({ key, base64: encodeBase64(asset.bytes) })),
   };
-  checkSerializedSize(canonicalJson(bundle));
-  return freezeJson(bundle);
+  const checked = copyJson(bundle);
+  rejectDuplicateJsonKeys(checkSerializedSize(canonicalJson(checked)));
+  return freezeJson(checked);
 }
 
 export async function saveChainBundle(input) {
@@ -156,8 +211,23 @@ function validateEnvelope(bundle) {
   record(bundle.manifest, 'Manifest');
   const { format, version } = bundle.manifest;
   if (format !== CHAIN_BUNDLE_FORMAT || !isChainBundleVersion(version)) throw versionRefusal(format, version);
-  exactKeys(bundle, ['manifest', 'model', 'chain', 'scenes', 'assets'], 'Chain file');
-  exactKeys(bundle.manifest, ['format', 'version', 'semanticMappingVersion', 'model', 'chain', 'scenes', 'assets'], 'Manifest');
+  const entries = readingCanvasEntries(bundle.model);
+  requireBundle(entries.length <= readingLimits.canvases, 'LIMIT_EXCEEDED', 'The document declares too many canvas attachments.');
+  const extra = entries.length ? ['canvases'] : [];
+  exactKeys(bundle, [...extra, 'manifest', 'model', 'chain', 'scenes', 'assets'], 'Chain file');
+  exactKeys(bundle.manifest, [...extra, 'format', 'version', 'semanticMappingVersion', 'model', 'chain', 'scenes', 'assets'], 'Manifest');
+  if (entries.length) {
+    const payloads = record(bundle.canvases, 'Canvas payloads');
+    requireBundle(Object.keys(payloads).length === entries.length && Array.isArray(bundle.manifest.canvases)
+      && bundle.manifest.canvases.length === entries.length, 'CANVAS_SET_MISMATCH', 'Canvas entries must match the model.');
+    for (const [index, { canvasId, format }] of entries.entries()) {
+      const row = bundle.manifest.canvases[index];
+      exactKeys(row, ['id', 'format', 'path', 'sha256'], 'Manifest canvas');
+      requireBundle(Object.hasOwn(payloads, canvasId) && row.id === canvasId && row.format === format
+        && row.path === canvasPath(canvasId, format) && typeof row.sha256 === 'string' && /^sha256:[a-f0-9]{64}$/.test(row.sha256),
+      'INVALID_MANIFEST', 'Canvas identity, format, path or digest is invalid.');
+    }
+  }
   requireBundle(Number.isSafeInteger(bundle.manifest.semanticMappingVersion) && bundle.manifest.semanticMappingVersion >= 1,
     'INVALID_MANIFEST', 'Manifest semanticMappingVersion must be a positive integer.');
   for (const [key, path] of [['model', 'model.json'], ['chain', 'chain.json']]) {
@@ -207,6 +277,10 @@ async function verifyManifest(bundle) {
     requireBundle(await jsonHash(bundle.scenes[entry.viewId]) === entry.sha256,
       'INTEGRITY_MISMATCH', `Scene ${entry.viewId} bytes do not match the manifest.`);
   }
+  for (const row of bundle.manifest.canvases ?? []) {
+    requireBundle(await jsonHash(bundle.canvases[row.id]) === row.sha256, 'INTEGRITY_MISMATCH',
+      `Canvas ${row.id} bytes do not match the manifest.`);
+  }
   const bytes = new Map();
   let total = 0;
   for (const entry of bundle.assets) {
@@ -221,21 +295,27 @@ async function verifyManifest(bundle) {
   return bytes;
 }
 
-function unsupportedMapping(version) {
+function unsupportedMapping(version, { nested = false, canvasId } = {}) {
+  if (nested) {
+    const error = new BundleError('UNSUPPORTED_MAPPING_VERSION', `Embedded canvas "${canvasId}" uses semantic-mapping version ${String(version)} and cannot be rebuilt through the parent document.`);
+    return Object.assign(error, { rebuildAvailable: false, nestedCanvas: true, detectedMappingVersion: version });
+  }
   const error = new BundleError('UNSUPPORTED_MAPPING_VERSION', `This chain file uses semantic-mapping version ${String(version)}. Rebuild from model with the current mapping rules to open it; manual layout edits will be lost.`);
   error.rebuildAvailable = true;
   error.detectedMappingVersion = version;
   return error;
 }
 
-async function loadChainBundleInternal(input, rebuildOnly) {
+async function loadChainBundleInternal(input, rebuildOnly, { nested = false } = {}) {
   const source = await readBundleInput(input);
   let parsed;
   try { parsed = JSON.parse(source); }
   catch { throw new BundleError('INVALID_JSON', 'Chain file JSON is malformed.'); }
   rejectDuplicateJsonKeys(source);
   const bundle = copyJson(parsed);
+  if (nested) refuseNested(bundle);
   validateEnvelope(bundle);
+  checkSerializedSize(canonicalJson(bundle));
   const supplied = await verifyManifest(bundle);
   const model = await admitCueModel(validatedModel(bundle.model));
   requireBundle(canonicalJson(model) === canonicalJson(bundle.model), 'NONCANONICAL_MODEL', 'The persisted semantic model is not canonical.');
@@ -256,6 +336,23 @@ async function loadChainBundleInternal(input, rebuildOnly) {
     requireBundle(Boolean(asset) && canonicalJson(assetDescriptor(expected.key, asset)) === canonicalJson(expected),
       'INTEGRITY_MISMATCH', 'Asset metadata or bytes do not match the manifest.');
   }
+  const canvases = new Map();
+  for (const { id, format } of bundle.manifest.canvases ?? []) {
+    const payload = bundle.canvases[id];
+    if (format === 'locus-map') {
+      try {
+        const loaded = await loadChainBundle(canonicalJson(payload), { nested: true });
+        canvases.set(id, { id, format, loaded });
+      } catch (error) {
+        if (error.code === 'UNSUPPORTED_MAPPING_VERSION') throw unsupportedMapping(error.detectedMappingVersion, { nested: true, canvasId: id });
+        throw error;
+      }
+    } else {
+      const drawing = normalizedDrawing(payload);
+      requireBundle(canonicalJson(payload) === canonicalJson(drawing), 'NONCANONICAL_CANVAS', 'Drawing contains transient settings.');
+      canvases.set(id, { id, format, drawing: freezeJson(drawing) });
+    }
+  }
   const mappingVersion = bundle.manifest.semanticMappingVersion;
   const required = versionsForDocument(model, chain);
   requireBundle(bundle.manifest.version === required.version, 'UNSUPPORTED_VERSION', 'The bundle version must match the model and view features.');
@@ -263,7 +360,7 @@ async function loadChainBundleInternal(input, rebuildOnly) {
     requireBundle(mappingVersion > 2, 'INVALID_MANIFEST', 'The semantic mapping must match the bundle features.');
     if (!rebuildOnly) throw unsupportedMapping(mappingVersion);
     freezeJson(bundle);
-    return { bundle, model, chain, assets, semanticMappingVersion: mappingVersion };
+    return { bundle, model, chain, assets, canvases, semanticMappingVersion: mappingVersion };
   }
   if (rebuildOnly) throw new BundleError('REBUILD_NOT_REQUIRED', 'This chain file already uses the supported semantic-mapping version.');
   const scenes = {};
@@ -275,12 +372,12 @@ async function loadChainBundleInternal(input, rebuildOnly) {
     scenes[view.id] = freezeJson(scene);
   }
   freezeJson(bundle);
-  return { bundle, model, chain, scenes: freezeJson(scenes), assets, semanticMappingVersion: mappingVersion };
+  return { bundle, model, chain, scenes: freezeJson(scenes), assets, canvases, semanticMappingVersion: mappingVersion };
 }
 
 /** Full chain admission; nothing installable is returned on failure. */
-export async function loadChainBundle(input) {
-  return loadChainBundleInternal(input, false);
+export async function loadChainBundle(input, options) {
+  return loadChainBundleInternal(input, false, options);
 }
 
 /** Admit only the model/chain/assets of an unsupported mapping for explicit rebuild. */

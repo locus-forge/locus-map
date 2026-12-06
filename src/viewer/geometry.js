@@ -46,6 +46,18 @@ export function placeTargetTooltip(point, buttonSize, tooltip, stage) {
   return {left:left-point.x,top:top-point.y};
 }
 
+/** Compute clickable hit-area (>= 22px) and zoom-scaled visual badge size (12-24px) for a drilldown control. */
+export function drilldownSizing(shape, zoom) {
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const screenMin = shape && Number.isFinite(shape.width) && Number.isFinite(shape.height)
+    ? Math.min(shape.width, shape.height) * safeZoom
+    : 120 * safeZoom;
+  const scale = Math.max(0, Math.min(1, (Math.min(safeZoom, screenMin / 120) - 0.25) / 0.75));
+  const visual = Math.round(12 + 12 * scale);
+  const hit = visual <= 16 ? 22 : visual <= 20 ? 24 : 28;
+  return { hit, visual };
+}
+
 /** Prefer a fully visible card-corner anchor, including after node rotation. */
 export function placeDrilldownButton(points, size, stage) {
   const candidates = points.map(point => ({ x: point.x - size / 2, y: point.y - size / 2 }));

@@ -125,8 +125,8 @@ async function checkPrimitiveNavigation({ bin, options, doctor, drawRoot, execut
   const project = join(options.cwd, 'batch-demo');
   const example = join(dirname(doctor.primitivesSkillPath), 'assets/batch/build.mjs');
   await exec(process.execPath, [example, 'javascript', project], options);
-  const catalog = join(project, '.locus-map/batch/project.json');
-  const server = await viewer(bin, ['--project', catalog, '--read-only'], options);
+  const topicDir = join(project, '.locus-map/batch');
+  const server = await viewer(bin, [topicDir, '--read-only'], options);
   let browser;
   try {
     const { chromium } = createRequire(pathToFileURL(join(drawRoot, 'package.json')))('playwright-core');
@@ -134,12 +134,13 @@ async function checkPrimitiveNavigation({ bin, options, doctor, drawRoot, execut
       args: ['--use-mock-keychain', '--password-store=basic'] });
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     const detail = new URL(server.url);
+    const projectId = detail.searchParams.get('project');
     detail.hash = '';
-    detail.search = new URLSearchParams({ project: 'batch-library', map: 'rules', view: 'rules', node: 'unique' }).toString();
+    detail.search = new URLSearchParams({ project: projectId, map: 'rules/rules.locus-map.json', view: 'rules', node: 'unique' }).toString();
     for (const [action, node] of [[/Return to .*Store unique rows/, 'store'], [/Open diagram:.*Batch intake.*Validate batch/, 'check']]) {
       await page.goto(detail.href);
       await page.getByRole('button', { name: action }).first().click({ timeout: 15000 });
-      await page.waitForURL(url => url.searchParams.get('map') === 'intake' && url.searchParams.get('node') === node);
+      await page.waitForURL(url => url.searchParams.get('map') === 'intake/intake.locus-map.json' && url.searchParams.get('node') === node);
     }
   } finally {
     try { await browser?.close(); } finally { await server.close(); }
@@ -185,20 +186,31 @@ async function main() {
     assert.match((await exec(bin, ['--help'], options)).stdout, /view --help/);
     const guide = join(mapRoot, 'docs/VIEWER-LAUNCH.md');
     assert((await exec(bin, ['view', '--help'], options)).stdout.includes(guide));
-    assert((await readFile(guide, 'utf8')).includes('~/.locusmap/projects.json'));
+    assert((await readFile(guide, 'utf8')).includes('~/.locus-map/projects.toml'));
     const doctor = JSON.parse((await exec(bin, ['doctor', '--json'], options)).stdout);
     assert(doctor.buildReady && doctor.viewReady, 'Installed doctor must admit build and the included viewer.');
     assert.equal(doctor.draw.status, 'npm-version');
     assert.equal(doctor.mapSkillPath, fromMap.resolve('@locus-forge/locus-map/skill'));
+    assert.equal(doctor.draftSkillPath, fromMap.resolve('@locus-forge/locus-map/draft-skill'));
     assert.equal(doctor.primitivesSkillPath, fromMap.resolve('@locus-forge/locus-map/primitives-skill'));
     assert.equal(doctor.researchSkillPath, fromMap.resolve('@locus-forge/locus-map/research-skill'));
-    for (const path of [doctor.mapSkillPath, doctor.primitivesSkillPath, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) await readFile(path);
+    for (const path of [doctor.mapSkillPath, doctor.draftSkillPath, doctor.primitivesSkillPath, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) await readFile(path);
     assert((await readFile(doctor.mapSkillPath, 'utf8')).includes('docs/VIEWER-LAUNCH.md'));
     await checkPrimitiveNavigation({ bin, options, doctor, drawRoot, executable });
-    const registryDir = join(home, '.locusmap');
+    const registryDir = join(home, '.locus-map');
     await mkdir(registryDir);
-    await writeFile(join(registryDir, 'projects.json'), JSON.stringify({ version: 1,
-      projects: [{ name: 'Workspace', root: project }, { name: 'Diagrams', root: cwd }] }));
+    await writeFile(join(registryDir, 'projects.toml'), [
+      '[[projects]]',
+      'name = "Workspace"',
+      `folder = ${JSON.stringify(join(project, '.locus-map'))}`,
+      `source_root = ${JSON.stringify(project)}`,
+      '',
+      '[[projects]]',
+      'name = "Diagrams"',
+      `folder = ${JSON.stringify(join(cwd, '.locus-map'))}`,
+      `source_root = ${JSON.stringify(cwd)}`,
+      '',
+    ].join('\n'));
     const registered = await viewer(bin, ['--read-only', '--port', '0'], options);
     try {
       const address = new URL(registered.url);
@@ -208,7 +220,7 @@ async function main() {
       assert.deepEqual((await response.json()).projects.map(item => item.name), ['Workspace', 'Diagrams']);
       await assert.rejects(exec(bin, ['view', '--read-only', '--port', address.port], options), /in use/);
     } finally { await registered.close(); }
-    await writeFile(join(registryDir, 'projects.json'), '{');
+    await writeFile(join(registryDir, 'projects.toml'), '[[projects]\n');
     await assert.rejects(exec(bin, ['view'], options), /view --local/);
     const isolated = await viewer(bin, ['--local', '--read-only'], options);
     try {

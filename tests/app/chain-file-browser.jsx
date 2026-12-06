@@ -83,7 +83,7 @@ try {
   // leave its opener usable rather than synthesizing or restoring a demo.
   render();
   await until(() => document.querySelector('.lm-chain-startup button:not(:disabled)'), 'empty opener unavailable');
-  assert(host.textContent.includes('Откройте сохранённую карту проекта.'), 'empty instruction missing');
+  assert(host.textContent.includes('Open a saved project map.'), 'empty instruction missing');
   assert(!document.querySelector('.lm-view-chain'), 'empty app installed a demo');
   await feedFileValue(undefined);
   assert(!document.querySelector('.lm-view-chain'), 'cancel installed a diagram');
@@ -122,7 +122,9 @@ try {
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
   await until(() => semantic('node', nodeId, 'icon-body')?.x === icon.x, 'official editor did not restore the admitted icon position');
-  document.querySelector('.lm-chain-file-message button:last-of-type')?.click();
+  const dismissButton = () => [...document.querySelectorAll('.lm-chain-file-message button')]
+    .find(item => (item.getAttribute('aria-label') || item.textContent.trim()) === 'Dismiss');
+  dismissButton()?.click();
   await until(() => !document.querySelector('.lm-chain-file-message[role="alert"]'), 'live drift error did not dismiss');
 
   const editedX = original.x + 77;
@@ -169,7 +171,49 @@ try {
   assert(document.querySelector('.lm-chain-file-message').textContent.includes('explained-v3 is retired; re-author the model with explained-v4'),
     'retired v3 file did not explain the required v4 re-authoring path');
   assert(readyCount === beforeRetired, 'retired v3 file replaced the installed viewer');
-  document.querySelector('.lm-chain-file-message button:last-of-type')?.click();
+  assert(document.querySelector('.lm-chain-file-path code')?.textContent === 'retired-v3-chain.locus-map.json',
+    'retired v3 error did not include the target file name');
+  const copyButton = document.querySelector('.lm-chain-copy-path[aria-label="Copy file path"]');
+  assert(copyButton, 'retired v3 error lacked a Copy file path button');
+  const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const copiedTexts = [];
+  let clipboardHandler = async text => { copiedTexts.push(text); };
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: text => clipboardHandler(text),
+    },
+  });
+  try {
+    copyButton.click();
+    await until(() => copyButton.textContent.trim() === 'Copied' && copiedTexts.at(-1) === 'retired-v3-chain.locus-map.json',
+      'Copy file path did not write the filename to clipboard and confirm Copied');
+    clipboardHandler = async () => { throw new Error('Clipboard blocked'); };
+    copyButton.click();
+    await until(() => document.querySelector('.lm-chain-copy-status[role="status"]')?.textContent === 'Select path to copy'
+      && copyButton.textContent.trim() === 'Copy',
+    'rejected clipboard write did not show fallback copy guidance');
+    // Overlapping clicks: an older slow rejection must not overwrite a newer success.
+    let rejectFirst;
+    let calls = 0;
+    clipboardHandler = text => {
+      calls++;
+      if (calls === 1) return new Promise((_, reject) => { rejectFirst = reject; });
+      copiedTexts.push(text);
+      return Promise.resolve();
+    };
+    copyButton.click();
+    copyButton.click();
+    await until(() => copyButton.textContent.trim() === 'Copied', 'newer Copy click did not report Copied');
+    rejectFirst(new Error('Stale clipboard failure'));
+    await sleep(60);
+    assert(copyButton.textContent.trim() === 'Copied' && !document.querySelector('.lm-chain-copy-status'),
+      'stale clipboard rejection overwrote newer Copied state');
+  } finally {
+    if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+    else delete navigator.clipboard;
+  }
+  dismissButton()?.click();
   await until(() => !document.querySelector('.lm-chain-file-message[role="alert"]'), 'retired v3 error did not dismiss');
 
   const picker = document.querySelector('[aria-label="Inspect a diagram item"]');

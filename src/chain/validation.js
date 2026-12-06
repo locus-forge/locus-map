@@ -7,6 +7,8 @@ import { PAGE_QUESTION_CHARACTERS } from '../contract/page.js';
 import { validateLayoutHints } from '../contract/layoutHints.js';
 import { readingTreeProblem } from '@locus-forge/locus-draw/source';
 
+import { readingTableProblem } from '../contract/readingTable.js';
+
 const ROOT_FIELDS = ['schemaVersion', 'rootViewId', 'views', 'links'];
 const VIEW_FIELDS = ['id', 'title', 'family', 'nodeIds', 'edgeIds'];
 const VIEW_OPTIONAL_FIELDS = ['layout', 'page'];
@@ -106,7 +108,7 @@ function inspectChain(input, modelInput) {
   const viewRecords = [];
   for (const [index, view] of (Array.isArray(chain.views) ? chain.views : []).slice(0, maxViews).entries()) {
     const path = `/views/${index}`;
-    let projectable = exactRecord(view, path, [...VIEW_FIELDS, ...(structured ? ['maxNodes'] : []), ...(profiled ? ['presentationProfile'] : ['question'])], [...VIEW_OPTIONAL_FIELDS, 'question', ...(profiled ? ['readingTree'] : [])]);
+    let projectable = exactRecord(view, path, [...VIEW_FIELDS, ...(structured ? ['maxNodes'] : []), ...(profiled ? ['presentationProfile'] : ['question'])], [...VIEW_OPTIONAL_FIELDS, 'question', ...(profiled ? ['readingTree', 'readingTable'] : [])]);
     if (!projectable) continue;
     if (profiled && !isPresentationProfile(view.presentationProfile)) report('PRESENTATION_PROFILE', `${path}/presentationProfile`, `Choose one of: ${ALL_PRESENTATION_PROFILES.join(', ')}.`);
     if ((model.presentationProfile === ARCHIMATE_PROFILE || view.presentationProfile === ARCHIMATE_PROFILE) && (view.presentationProfile !== model.presentationProfile || view.family !== 'semantic')) report('ARCHIMATE_PROFILE', path, 'ArchiMate views must retain the canonical profile and semantic layout.');
@@ -172,6 +174,10 @@ function inspectChain(input, modelInput) {
       }
     }
     viewRecords.push({ view, path, projectable });
+    if (profiled && projectable && Object.hasOwn(view, 'readingTable')) {
+      const problem = readingTableProblem(view.readingTable, nodeList.ids);
+      if (problem) report('INVALID_READING_TABLE', path + '/readingTable', problem);
+    }
     if (projectable && Object.hasOwn(view, 'readingTree')) {
       const problem = view.family !== 'semantic' ? 'A reading tree requires a semantic view.'
         : readingTreeProblem(view.readingTree, nodeList.ids, edgeList.ids.map(id => edges.get(id)));

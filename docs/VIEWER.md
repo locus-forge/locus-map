@@ -148,16 +148,22 @@ readable without dimming or making the card transparent against a dark canvas.
 Its light color-scheme is scoped to the card, not the official editor.
 
 The inspector is a nonmodal, opaque overlay above the entire official
-editor stacking context and the highlight layer. It opens beside the selected
-item, preferring the right side or the space below it. It can open at a smaller
-size when the canvas is tight. If no clear space fits, it covers as little of
-the selection as possible. Other visible cards also influence the placement.
-An unavailable anchor uses a canvas-edge fallback. Once open, the reader can
-immediately resize or drag the inspector freely within stage bounds—including
-over diagram elements—without first moving it or staying locked to the initial
-gap size; `Home` or **Return Inspector** restores the default placement. Its
-sticky header shows the selected item title alongside borderless circular
-Back/Settings/Close controls and a soft **Path** pill while content scrolls.
+editor stacking context and the highlight layer. It defaults to a wide reading
+card (`760 × 720 px`, capped to stage bounds on narrow or short viewports) and
+keeps its full preferred size instead of shrinking into a tight gap beside a
+card. While the inspector is already open, selecting another card or following
+a connection keeps the window stationary and replaces only its content. After
+closing, reopening on the same diagram restores the diagram's last window
+position unless that rect would substantially cover the newly selected item
+(more than 35% of its area) and a clearer side is available—in which case it
+moves beside the selection while keeping the reader's preferred size. An unavailable anchor uses a
+canvas-edge fallback. Once open, the reader can immediately resize or drag the
+inspector freely within stage bounds—including over diagram elements—without
+first moving it; `Home` or **Return Inspector** clears the diagram's saved
+position and places the card beside the current selection at its preferred
+size. Its sticky header shows the selected item title alongside borderless
+circular Back/Settings/Close controls and a soft **Path** pill while content
+scrolls.
 
 ### Minimalist viewer chrome
 
@@ -175,6 +181,10 @@ notes stay primary:
   text (`var(--lm-muted)` with reduced opacity), and suppress clickable-link
   hover affordances on disabled rows so only actual diagram pages read as
   navigation targets.
+- **In-page `Contents` card anchors:** render optional card-anchor rows
+  (`data-node-anchor`, `{map, view, node}`) in a smaller, tighter muted scale
+  with a subtle dot indicator and `aria-current="location"` when selected so
+  readers distinguish in-page jumps from page/canvas destinations.
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
 
@@ -219,9 +229,25 @@ a labeled group. Open details deliberately with **Options → Inspect**. Clickin
 the canvas again closes the Inspector.
 
 Closing the card returns focus to its opener or to the canvas. Its Back control
-revisits cards inspected on that canvas. When the selected element has a linked
-diagram, the card also offers an action labeled with the target's title.
-Activating it opens the target in the same tab. The destination can be a view
+revisits cards inspected on that canvas. Attached canvas files (`kind: "canvas"`)
+render inline inside the Inspector using a view-only official Excalidraw preview
+(the primary attachment mounts immediately; supporting attachments mount lazily
+when expanded) with **Fit** and **↗** pop-out controls. When an element also
+has a linked `↘` diagram, the same compact preview appears alongside its
+**↘** target action: same-file views preview from the current session drafts,
+and cross-document project links fetch strictly read-only previews through
+`GET /api/project/document` without acquiring a write lock. Inspector text-zoom
+settings scale prose blocks while canvas previews stay at native zoom (`1`).
+When focus is inside a preview stage, `Escape` lets active preview menus or
+dialogs close first or moves focus out of the preview stage instead of closing
+the Inspector on the first press. Clicking **↗** on an attached canvas opens it
+full-screen in the same window (supporting View/Edit, Save through the outer
+document session and file lock, child **Inspector**, internal multi-view child
+traversal, and `SceneEditPrompt` provenance naming `canvasId`, `attachment`, and
+`sourcePath`) while keeping the parent viewer suspended in place so its camera,
+undo history, and selected card caption survive return. A compact single-line
+`←` return pill integrates into the existing location row (or header breadcrumb
+when no location row is shown), reserving zero extra vertical chrome rows. Activating a `↘` destination opens the target in the same tab. The destination can be a view
 in this file or a view in another registered project document. Project
 addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
 **Inspect card** opens its details. The document title stays at the top throughout the visit.
@@ -257,9 +283,9 @@ not trap Tab. On narrow screens its width and scrollable height stay within the
 canvas.
 
 The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. Connections in this diagram and Sources start collapsed. Expand Connections to read compact directional rows or follow a relationship. Back restores the previous disclosure, focus and scroll position. The gear opens **Reading settings** to adjust its width, height
-and text zoom. The default size is 640 × 500 pixels, constrained to the canvas.
+and text zoom. The default size is 760 × 720 pixels, constrained to the canvas.
 The canvas keeps its own zoom. Desktop readers can also drag the resize corner.
-The browser remembers these three settings for the viewer hostname in the current
+Once customized, the browser remembers these three settings for the viewer hostname in the current
 browser profile, including when the next launch selects a different port. They
 apply across documents on that host. With cookies disabled, the fallback uses
 storage for the same host and port. With all storage disabled, controls operate
@@ -273,9 +299,11 @@ card, release the pointer at the edge. **Return Inspector** appears on the visib
 canvas as soon as the card extends beyond an edge. Click it or focus it and
 press Enter to bring the same card back beside the selection. Its scroll
 position, open sections and reading settings are preserved. Home on the handle
-also returns the card. A completed move is remembered for that item in the
-current diagram session, including when the Inspector is closed and reopened.
-Home and Return Inspector clear the remembered position. Reloading the page
+also returns the card. Window placement is remembered per diagram in the
+current session, including when the Inspector is closed and reopened, unless
+reopening would cover more than 35% of the newly selected item and a clearer
+position is available. Switching items while a visible Inspector is open keeps
+it stationary. Home and Return Inspector clear the remembered position. Reloading the page
 starts a fresh session. Position and evidence controls are local UI state.
 
 The selected outline or arrow is drawn with a heavier stroke in its existing
@@ -384,10 +412,12 @@ Every model receives the same public camera controls:
 - The viewer starts in **Fit**, which contains the whole graph and may make text
   smaller; an `initialCamera` replaces that first frame. Zoom stays within
   10%–3000%, so a graph too large to fit at 10% is cropped.
-- **Readable** keeps primary node names at least 14 CSS pixels. A graph whose
-  Fit zoom reaches that scale is shown whole, no larger than 100% unless the names
-  need more; otherwise the graph is framed from its top-left corner at the floor
-  and may require panning.
+- **Readable** keeps primary node names at least 14 CSS pixels and card body
+  text (`responsibility`, `outcome`, `body`, `description`) at least 12.5 CSS
+  pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
+  scale is shown whole, no larger than 100% unless the floor is higher;
+  otherwise the graph is framed from its top-left corner at the floor and may
+  require panning.
 - `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
   pinch zoom stay native editor gestures; the percentage follows them.
 - Both framings exclude the native guide. Camera choices are temporary and emit
@@ -401,3 +431,16 @@ The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
 For editorial diagrams, expand the diagram key beneath the canvas to see the current card fills and relationship strokes. The accent identifies the author’s emphasized card. Declared legend labels describe their sampled treatments. Diagonal card hatching is drawn separately from the relationship line.
+
+## Reading a table alongside the diagram
+
+Views with a [reading table](DIAGRAM-SOURCE.md#reading-table) offer **Table**
+and **Diagram**. Filter buttons show row counts. Select a row or use the arrow
+keys and Enter to read its note, files and sources in the docked Inspector.
+**Show in diagram ↘** reveals the node, expands any folded ancestors and opens
+its canvas Inspector. Switching to Diagram also frames the selected row.
+Returning to Table highlights the inspected node when it has a row and clears
+a filter that hides it. A project link to a specific node opens the canvas
+directly. The editor stays mounted while the table is open. Save and reopen
+retain the authored table and its default mode. Reading selections and filters
+belong to the current visit.

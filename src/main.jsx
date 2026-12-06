@@ -85,4 +85,28 @@ function readLaunch() {
   return { documentClient, projectClient, workspace, initialUrl: address.href, initialError };
 }
 
-createRoot(document.getElementById('root')).render(<App launch={readLaunch()} />);
+async function boot() {
+  const root = createRoot(document.getElementById('root'));
+  const launch = readLaunch();
+  if (!launch.projectClient && !launch.documentClient && !launch.initialError && !window.location.search) {
+    try {
+      const response = await fetch('/api/entry', { cache: 'no-store', redirect: 'error' });
+      if (response.ok) {
+        const entry = await response.json();
+        if (typeof entry?.project === 'string' && entry.project) {
+          const target = new URL('/', window.location.origin);
+          target.searchParams.set('project', entry.project);
+          if (typeof entry.workspace === 'string' && entry.workspace) {
+            target.hash = new URLSearchParams({ workspace: entry.workspace }).toString();
+          }
+          window.history.replaceState(window.history.state, '', target);
+          root.render(<App launch={readLaunch()} />);
+          return;
+        }
+      }
+    } catch { /* No workspace entry endpoint; fall back to standalone file opener. */ }
+  }
+  root.render(<App launch={launch} />);
+}
+
+boot();

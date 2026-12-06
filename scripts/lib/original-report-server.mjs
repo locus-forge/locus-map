@@ -36,6 +36,7 @@ export async function startOriginalReportServer(readOriginal) {
     server.listen(0, '127.0.0.1', resolve);
   });
   const host = '127.0.0.1:' + server.address().port;
+  let closing;
   return {
     links(map, files, project) {
       return Object.fromEntries(files.map(([id, sourcePath]) => {
@@ -44,9 +45,12 @@ export async function startOriginalReportServer(readOriginal) {
       }));
     },
     close() {
-      const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      server.closeAllConnections();
-      return closed;
+      return closing ??= (() => {
+        const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        server.closeIdleConnections?.();
+        server.closeAllConnections?.();
+        return closed;
+      })();
     },
   };
 }

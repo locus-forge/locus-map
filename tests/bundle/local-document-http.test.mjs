@@ -260,3 +260,59 @@ test('a shared file address identifies its saved view and grants read access', (
   url.searchParams.set('view', '');
   assert.throws(() => createLocalDocumentClient({ url }), { code: 'INVALID_VIEW' });
 });
+
+test('localhost on the same loopback port is accepted while cross-origin loopback and subdomains are refused', async t => {
+  const server = await setup(t, false, true);
+  const port = server.address.port;
+  const localhostHost = `localhost:${port}`;
+  const localhostOrigin = `http://${localhostHost}`;
+  const documentQuery = `/api/document?document=${encodeURIComponent(server.filePath)}`;
+
+  // Subdomain of localhost, wrong port, and cross-origin between localhost and 127.0.0.1 are refused.
+  assert.equal(await rawRequest(server.address, '/', { Host: `evil.localhost:${port}` }), 403);
+  const wrongPort = Number(port) === 65535 ? 65534 : Number(port) + 1;
+  assert.equal(await rawRequest(server.address, '/', { Host: `localhost:${wrongPort}` }), 403);
+  assert.equal(await rawRequest(server.address, '/', { Host: localhostHost, Origin: server.address.origin }), 403);
+  assert.equal(await rawRequest(server.address, '/', { Host: server.address.host, Origin: localhostOrigin }), 403);
+
+  // GET over Host: LOCALHOST:<port> (case-insensitive) succeeds and emits a matching lowercase localhost comparison URL.
+  const readRes = await new Promise((resolve, reject) => {
+    const req = http.request({ hostname: server.address.hostname, port, path: documentQuery, headers: { Host: `LOCALHOST:${port}` } }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(body) }));
+    });
+    req.on('error', reject); req.end();
+  });
+  assert.equal(readRes.status, 200);
+  assert.equal(new URL(readRes.body.comparison.previous.url).origin, localhostOrigin);
+
+  // POST save with mismatched loopback Origin is refused.
+  assert.equal(await rawRequest(server.address, documentQuery, {
+    Host: localhostHost, Origin: server.address.origin, 'Content-Type': 'application/json',
+    'X-Locus-Write': server.token, 'X-Locus-Revision': readRes.body.revision,
+  }, 'POST'), 403);
+
+  // POST save with matching Host: localhost:<port> and Origin: http://localhost:<port> succeeds.
+  const nextText = await styledDocument();
+  const saveRes = await new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: server.address.hostname, port, path: documentQuery, method: 'POST',
+      headers: {
+        Host: localhostHost, Origin: localhostOrigin, 'Content-Type': 'application/json',
+        'X-Locus-Write': server.token, 'X-Locus-Revision': readRes.body.revision,
+      },
+    }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(body) }));
+    });
+    req.on('error', reject);
+    req.end(nextText);
+  });
+  assert.equal(saveRes.status, 200);
+  assert.equal(saveRes.body.outcome, 'confirmed');
+  assert.equal(new URL(saveRes.body.comparison.previous.url).origin, localhostOrigin);
+});

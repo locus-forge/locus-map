@@ -27,9 +27,9 @@ links it.
 
 Feedback lives beside the delivered document. Follow [Revise a diagram from feedback](revise.md) for the editing workflow and older handoffs.
 
-## Deliver project pages
+## Deliver nested topic maps
 
-When the reader requests separate maps, use `skills/locus-map-primitives/SKILL.md` for the project catalog, trigger and target addresses. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the catalog, its member folders and the verified launch command. Test edits on a copy of the catalog and member files together.
+When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional `topic.json` links, ordering, and navigation. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
 
 ## What stays out
 

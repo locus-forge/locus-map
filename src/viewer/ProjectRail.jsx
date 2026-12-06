@@ -58,18 +58,29 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     const selected = current?.item === item;
     const containsCurrent = hiddenBy === key;
     const toggle = Boolean(item.children?.length || item.notice);
-    const groupEntry = Boolean(item.children && !item.folder);
+    const groupEntry = Boolean(item.groupFallback && !item.folder);
+    const nodeAnchor = Boolean(!item.children && item.node);
     const member = members.get(item.map);
-    const target = item.available && (groupEntry || item.map !== route?.map)
+    const onCurrentView = Boolean(item.map === route?.map && item.view === route?.view);
+    const target = item.available && (groupEntry || item.map !== route?.map || (nodeAnchor && !onCurrentView))
       ? destinationTitle(member, item.view, item.node && contents.destination(item)?.item.title) : '';
-    const description = [item.folder || contents.describe(item), target && 'Open: ' + target,
-      containsCurrent && 'Contains current page: ' + current.item.title].filter(Boolean).join(' · ');
+    const onPage = nodeAnchor && item.available && onCurrentView ? 'Card on this page' : '';
+    const description = [item.folder || contents.describe(item), onPage, target && 'Open: ' + target,
+      containsCurrent && (current.item.node ? 'Contains current card: ' : 'Contains current page: ') + current.item.title].filter(Boolean).join(' · ');
     const title = [item.title, description].filter(Boolean).join(' — ');
-    const label = <span className="lm-tree-label"><strong>{item.title}</strong>{item.folder && <small>{item.folder}</small>}</span>;
-    const nonNavigable = Boolean(!item.map && toggle);
+    const label = <span className="lm-tree-label">
+      <span className="lm-tree-title-row">
+        <strong>{item.title}</strong>
+        {item.draftGroup && <span className="lm-draft-pill">DRAFT</span>}
+      </span>
+      {item.folder && <small>{item.folder}</small>}
+    </span>;
+    const nonNavigable = Boolean((!item.map && toggle) || (item.map && !item.available));
     return <div key={key} className={item.children ? 'lm-library-group' : 'lm-library-leaf'}>
       <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
         data-root={Boolean(item.folder) || undefined} data-group={Boolean(item.children) || undefined}
+        data-draft-group={Boolean(item.draftGroup) || undefined}
+        data-node-anchor={nodeAnchor || undefined}
         data-non-navigable={nonNavigable || undefined}
         data-selected={selected || undefined} data-active-branch={containsCurrent || undefined} data-current-row={(selected || containsCurrent) || undefined}>
         {toggle && <button className="lm-library-group-toggle" type="button"
@@ -83,7 +94,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
           data-group-entry={groupEntry || undefined}
           data-target-map-id={groupEntry ? undefined : item.map} data-target-view-id={groupEntry ? undefined : item.view} data-target-node-id={groupEntry ? undefined : item.node}
           aria-label={item.title} aria-description={description || undefined} data-hint={title}
-          aria-current={selected ? 'page' : undefined}
+          aria-current={selected ? (nodeAnchor ? 'location' : 'page') : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view, ...(item.node && { node: item.node }) })}>{label}</button>}
         {item.diagnostic && <p className="lm-project-unavailable"><strong>{item.title}</strong>{item.diagnostic}</p>}
       </div>
@@ -96,7 +107,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     style={{ '--rail-width': Math.min(width, maximum) + 'px' }}>
     <div className="lm-rail-heading"><h2>Contents</h2>
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
-        title={current.item.title}>Show current page</button>}
+        title={current.item.title}>{current.item.node ? 'Show current card' : 'Show current page'}</button>}
     </div>
     <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents" onMouseOver={showHint} onMouseLeave={() => setHint(null)}
       onFocus={showHint} onBlur={() => setHint(null)} onClick={() => setHint(null)}

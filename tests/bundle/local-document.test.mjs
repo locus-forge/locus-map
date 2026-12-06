@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
+import { acquireDocumentLock, openLocalDocument } from '../../src/bundle/localDocument.mjs';
 import { documentInput, documentText, styledDocument } from '../fixtures/document.mjs';
 import { saveChainBundle } from '../../src/bundle/chain.js';
 
@@ -22,7 +22,14 @@ test('один писатель, две редакции и точное чте�
   t.after(() => owner.close());
   const first = await owner.read();
   assert.equal(JSON.stringify(first.bundle), JSON.stringify(JSON.parse(text)));
-  await assert.rejects(openLocalDocument({ filePath: filename }), { code: 'DOCUMENT_LOCKED' });
+  const lockPath = path.join(folder, `.${path.basename(filename)}.locus-map.lock`);
+  const payload = JSON.parse(await fs.readFile(lockPath, 'utf8'));
+  assert.deepEqual(payload, { pid: process.pid, owner: payload.owner, path: filename, host: os.hostname(), role: 'viewer', createdAt: payload.createdAt });
+  assert.match(payload.owner, /^[a-f0-9-]{36}$/u);
+  assert.equal(new Date(payload.createdAt).toISOString(), payload.createdAt);
+  await assert.rejects(openLocalDocument({ filePath: filename }), {
+    code: 'DOCUMENT_LOCKED', lock: { pid: process.pid, role: 'viewer', createdAt: payload.createdAt, stale: false },
+  });
   const reader = await openLocalDocument({ filePath: filename, readOnly: true });
   t.after(() => reader.close());
   await assert.rejects(reader.save({ revision: first.revision, text }), { code: 'READ_ONLY' });
@@ -37,6 +44,62 @@ test('один писатель, две редакции и точное чте�
   await owner.save({ revision: saved.revision, text: second });
   assert.equal(await fs.readFile(filename, 'utf8'), second);
   assert.ok(!(await fs.readdir(folder)).some(name => name.endsWith('.tmp')));
+});
+
+test('lock staleness requires a missing local process and an elapsed grace period', async t => {
+  const { filename, folder } = await setup(t);
+  const lockPath = path.join(folder, `.${path.basename(filename)}.locus-map.lock`);
+  const pid = 51854;
+  let probeError = 'ESRCH';
+  const probe = t.mock.method(process, 'kill', (recordedPid, signal) => {
+    assert.equal(recordedPid, pid);
+    assert.equal(signal, 0);
+    throw Object.assign(new Error(probeError), { code: probeError });
+  });
+  const legacy = { pid, owner: 'legacy', path: filename };
+  const old = new Date(Date.now() - 60_000);
+  const expectLock = async (text, time, expected, probeCount) => {
+    await fs.writeFile(lockPath, text);
+    await fs.utimes(lockPath, time, time);
+    const { mtime } = await fs.stat(lockPath);
+    await assert.rejects(acquireDocumentLock(filename), error => {
+      assert.equal(error.code, 'DOCUMENT_LOCKED');
+      assert.ok(error.message.endsWith(lockPath));
+      assert.deepEqual(error.lock, { pid: undefined, role: undefined, createdAt: mtime.toISOString(), ...expected });
+      return true;
+    });
+    assert.equal(probe.mock.callCount(), probeCount);
+    assert.equal(await fs.readFile(lockPath, 'utf8'), text);
+  };
+  await expectLock('', new Date(), { stale: false }, 0);
+  await expectLock(JSON.stringify(legacy), new Date(), { pid, stale: false }, 0);
+  await expectLock(JSON.stringify(legacy), old, { pid, stale: true }, 1);
+  const createdAt = new Date().toISOString();
+  const current = { ...legacy, host: os.hostname(), role: 'task-build', createdAt };
+  await expectLock(JSON.stringify(current), old, { pid, role: 'task-build', createdAt, stale: true }, 2);
+  probeError = 'EPERM';
+  await expectLock(JSON.stringify(current), old, { pid, role: 'task-build', createdAt, stale: false }, 3);
+  probeError = 'ESRCH';
+  await expectLock(JSON.stringify({ ...current, host: `${os.hostname()}-remote` }), old, { pid, role: 'task-build', createdAt, stale: false }, 3);
+  await expectLock(JSON.stringify({ ...current, pid: -1, role: filename, createdAt: filename }), old, { stale: false }, 3);
+  await expectLock('{', old, { stale: false }, 3);
+});
+
+test('symlink, hard link, and oversized lock files block writes without being read', async t => {
+  const { filename, folder } = await setup(t);
+  const lockPath = path.join(folder, `.${path.basename(filename)}.locus-map.lock`);
+  const target = path.join(folder, 'owner.json');
+  const text = JSON.stringify({ pid: process.pid, role: 'viewer' });
+  await fs.writeFile(target, text);
+  const io = { ...fs, open: t.mock.fn(fs.open) };
+  for (const create of [() => fs.symlink(target, lockPath), () => fs.link(target, lockPath),
+    () => fs.writeFile(lockPath, text.padEnd(4097, ' '))]) {
+    await create();
+    await assert.rejects(acquireDocumentLock(filename, { io }), { code: 'DOCUMENT_LOCKED', lock: undefined });
+    await fs.unlink(lockPath);
+  }
+  assert.equal(io.open.mock.callCount(), 3, 'only the exclusive acquisition attempts opened the lock path');
+  assert.equal(await fs.readFile(target, 'utf8'), text);
 });
 
 test('внешняя правка требует повторного чтения и не перезаписывается старой редакцией', async t => {

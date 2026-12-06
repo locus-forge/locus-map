@@ -1,7 +1,9 @@
+import { presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
 import { isModernProfile } from '@locus-forge/locus-draw/source';
 import { inspectDiagramLayout } from './diagramLayoutChecks.js';
-import { inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
+import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
 import { inspectPageLayout } from '../adapter/page.js';
+import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
 import { C4_REFERENCE_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 
 export const DIAGRAM_READABILITY = Object.freeze({
@@ -88,6 +90,124 @@ function conditionInLabel(edge) {
   return pattern.test(normalizedConditionText(edge.label ?? ''));
 }
 
+const TITLE_ORPHAN_LINE_RATIO = 0.35;
+const TITLE_SINGLE_WORD_BALANCE_RATIO = 0.55;
+const TITLE_NAME_ROLES = new Set(['name', 'label']);
+const COMPOSITE_CARD_ROLES = new Set(['card-outline', 'card-fold', 'card-cap']);
+
+function profileWiderCardOption(profile) {
+  if (!profile || !supportedCardPresentation(profile)) return null;
+  const template = savedCardTemplate(profile);
+  const baseWidth = template?.card?.width;
+  if (!Number.isFinite(baseWidth)) return null;
+  if (Number.isFinite(template?.extraWide?.width) && template.extraWide.width > baseWidth) {
+    return { size: 'extra-wide', width: template.extraWide.width };
+  }
+  if (Number.isFinite(template?.card?.wideWidth) && template.card.wideWidth > baseWidth) {
+    return { size: 'wide', width: template.card.wideWidth };
+  }
+  return null;
+}
+
+/** Flag awkward automatic title wraps without nagging over intentional breaks or balanced two-line titles. */
+export function inspectTitleWraps(model, scene) {
+  const elements = Array.isArray(scene?.elements) ? scene.elements : [];
+  const shapesById = new Map();
+  const compositeIds = new Set();
+  const outlinesById = new Map();
+  const foldsById = new Set();
+  const glyphIds = new Set();
+  for (const element of elements) {
+    const mapping = element?.customData?.locusMap;
+    if (element?.isDeleted || mapping?.kind !== 'node') continue;
+    if (mapping.role === 'shape') shapesById.set(mapping.semanticId, element);
+    if (COMPOSITE_CARD_ROLES.has(mapping.role)) compositeIds.add(mapping.semanticId);
+    if (mapping.role === 'card-outline') outlinesById.set(mapping.semanticId, element);
+    if (mapping.role === 'card-fold') foldsById.add(mapping.semanticId);
+    if (typeof mapping.role === 'string' && mapping.role.startsWith('icon-')) glyphIds.add(mapping.semanticId);
+  }
+  const nodesById = new Map((model?.nodes ?? []).map(node => [node.id, node]));
+  const profile = model?.presentationProfile;
+  const widerOption = profileWiderCardOption(profile);
+  const templateCard = profile && supportedCardPresentation(profile) ? savedCardTemplate(profile)?.card : null;
+  const findings = [];
+  for (const element of elements) {
+    const mapping = element?.customData?.locusMap;
+    if (element?.type !== 'text' || element.isDeleted || mapping?.kind !== 'node' || !TITLE_NAME_ROLES.has(mapping.role)) continue;
+    if (typeof element.text !== 'string' || !Number.isFinite(element.fontSize) || element.fontSize <= 0) continue;
+    const lines = element.text.replace(/\r\n?/gu, '\n').split('\n').map(line => line.trim()).filter(Boolean);
+    if (lines.length <= 1) continue;
+    const modelNode = nodesById.get(mapping.semanticId);
+    const explicitBreak = (typeof modelNode?.label === 'string' && /[\r\n]/u.test(modelNode.label))
+      || (typeof element.originalText === 'string' && /[\r\n]/u.test(element.originalText));
+    if (explicitBreak) continue;
+
+    const rawSingleLine = typeof element.originalText === 'string' && element.originalText.trim()
+      ? element.originalText
+      : typeof modelNode?.label === 'string' && modelNode.label.trim()
+        ? modelNode.label
+        : lines.join(' ');
+    const singleLineText = rawSingleLine.replace(/\s+/gu, ' ').trim();
+    const singleLineWidth = drawPresentation.renderedTextWidth(singleLineText, element.fontSize, element.fontFamily);
+    const lineWidths = lines.map(line => drawPresentation.renderedTextWidth(line, element.fontSize, element.fontFamily));
+    const firstLineWidth = Math.max(1, lineWidths[0] ?? 0);
+    const lastLine = lines.at(-1) ?? '';
+    const lastLineWords = lastLine ? lastLine.split(/\s+/u) : [];
+    const lastLineWidth = lineWidths.at(-1) ?? 0;
+
+    const shape = shapesById.get(mapping.semanticId);
+    const cardWidth = Number.isFinite(shape?.width) ? shape.width : null;
+    let recoveredSlotWidth = 0;
+    const needsSlotRecovery = (element.textAlign === 'center' && drawPresentation.isTitleFirstProfile(profile))
+      || (Boolean(profile) && !isDiagramPresentationProfile(profile));
+    if (needsSlotRecovery && cardWidth !== null && templateCard && Number.isFinite(templateCard.padding)) {
+      const cut = Math.min(24, cardWidth * 0.12);
+      const outline = outlinesById.get(mapping.semanticId);
+      const hasFold = foldsById.has(mapping.semanticId);
+      const isHexagon = Boolean(outline && Number.isFinite(shape?.x) && outline.x > shape.x + 0.5);
+      const iconSpace = glyphIds.has(mapping.semanticId) && Number.isFinite(templateCard.glyphSize)
+        ? templateCard.glyphSize + (templateCard.glyphGap ?? 0)
+        : 0;
+      recoveredSlotWidth = Math.max(0, cardWidth - 2 * (templateCard.padding + (isHexagon ? cut : 0)) - (hasFold ? cut : 0) - iconSpace);
+    }
+    const allocatedWidth = Math.max(
+      Number.isFinite(element.width) && element.width > 0 ? element.width : 0,
+      recoveredSlotWidth,
+      firstLineWidth,
+    );
+    const extraWidthPx = Math.max(1, Math.ceil(singleLineWidth - allocatedWidth));
+
+    const isStandardRect = shape?.type === 'rectangle'
+      && shape.strokeColor !== 'transparent'
+      && !compositeIds.has(mapping.semanticId);
+    const hasWiderOption = Boolean(widerOption && isStandardRect && cardWidth !== null && widerOption.width > cardWidth + 1);
+    const widerSizeFits = hasWiderOption && extraWidthPx <= widerOption.width - cardWidth;
+
+    const referenceWidth = Math.max(allocatedWidth, firstLineWidth);
+    const slotRatio = lastLineWidth / referenceWidth;
+    const singleWordOrphan = lastLineWords.length === 1
+      && lastLineWidth / firstLineWidth < TITLE_SINGLE_WORD_BALANCE_RATIO;
+
+    const reasons = [];
+    if (lines.length >= 3) reasons.push('many-lines');
+    if (lines.length === 2 && widerSizeFits) reasons.push('wider-size-fits');
+    if (lines.length === 2 && (singleWordOrphan || slotRatio < TITLE_ORPHAN_LINE_RATIO)) {
+      reasons.push('orphan-wrap');
+    }
+    if (!reasons.length) continue;
+
+    findings.push({
+      id: mapping.semanticId,
+      lines: lines.length,
+      reasons,
+      cardWidth: cardWidth === null ? null : Math.round(cardWidth),
+      extraWidthPx,
+      ...(hasWiderOption ? { suggestedSize: widerOption.size } : {}),
+    });
+  }
+  return findings;
+}
+
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
 export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen = false }) {
   const checks = mainPathChecks(model, scene, mainPath);
@@ -119,6 +239,23 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   checks.push(check('FONT_MEASUREMENT', 'error', browserMeasurement?.fontsAvailable === true, [], browserMeasurement?.fontsAvailable ?? null, true));
   const overflows = browserMeasurement?.overflows ?? [];
   checks.push(check('CARD_TEXT_OVERFLOW', 'error', overflows.length === 0, overflows.map(row => row.id), overflows.length, 0));
+
+  const titleWraps = inspectTitleWraps(model, scene);
+  checks.push({
+    ...check(
+      'TITLE_WRAP_WARNING',
+      'warning',
+      titleWraps.length === 0,
+      titleWraps.map(row => row.id),
+      {
+        count: titleWraps.length,
+        maxLines: titleWraps.length ? Math.max(...titleWraps.map(row => row.lines)) : 1,
+        maxExtraWidthPx: titleWraps.length ? Math.max(...titleWraps.map(row => row.extraWidthPx)) : 0,
+      },
+      { maxCount: 0 },
+    ),
+    ...(titleWraps.length ? { details: titleWraps } : {}),
+  });
 
   if (isDiagramPresentationProfile(model.presentationProfile)) {
     const missingDetails = [
@@ -164,6 +301,11 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   checks.push(check('EDGE_ROUTE_DETOUR', 'warning', detours.length === 0, detours.flatMap(item => item.ids ?? []),
     { count: detours.length, maxRatio: detours.length ? Math.max(...detours.map(item => item.value)) : 0 },
     { maxRatio: ROUTE_DETOUR_WARN_RATIO }));
+  const adjacentDetours = areaDiagnostics.filter(item => item.code === 'ADJACENT_EDGE_DETOUR');
+  checks.push(check('ADJACENT_EDGE_DETOUR', 'warning', adjacentDetours.length === 0,
+    adjacentDetours.flatMap(item => item.ids ?? []),
+    { count: adjacentDetours.length, maxRatio: adjacentDetours.length ? Math.max(...adjacentDetours.map(item => item.value)) : 0 },
+    { maxRatio: adjacentDetours[0]?.limit ?? ADJACENT_DETOUR_WARN_RATIO }));
   const pageCollisions = inspectPageLayout(model, scene.elements);
   checks.push(check('PAGE_GRAPH_COLLISION', 'error', pageCollisions.length === 0,
     pageCollisions.flatMap(item => item.ids ?? []), pageCollisions.length, 0));

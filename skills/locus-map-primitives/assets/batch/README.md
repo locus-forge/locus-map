@@ -2,14 +2,14 @@
 
 The [batch importer](run-batch.mjs) calls the [filter](accept-batch.mjs) and stores eligible rows. Run `node validation/run-batch.mjs` from either generated project to reproduce the comparison. Read it alongside the [protocol](protocol.md) and [four-row comparison](results.html). The [PlantUML intake](intake.puml) and its [JavaScript equivalent](sources.mjs) tell the same story on one canvas. The optional second canvas expands its validation rules.
 
-From a project with Map installed, run the [example builder](build.mjs). Use two new directories to compare the source formats. Each invocation retains the input, the build artifacts, the reading materials and the [catalog](project.json).
+From a project with Map installed, run the [example builder](build.mjs). Use two new directories to compare the source formats. Each invocation retains the input, the build artifacts, the reading materials and the [topic manifest](topic.json).
 
 ```sh
 BIN="$(pwd)/node_modules/.bin/locus-map"
 EXAMPLE="$(node -p "require('node:path').join(require('node:path').dirname(require.resolve('@locus-forge/locus-map/primitives-skill')), 'assets/batch/build.mjs')")"
 node "$EXAMPLE" plantuml batch-puml
 node "$EXAMPLE" javascript batch-js
-"$BIN" view --project batch-puml/.locus-map/batch/project.json --source-root batch-puml
+"$BIN" view batch-puml/.locus-map/batch --source-root batch-puml
 ```
 
 Open the printed address. Repeat with `batch-js` as both the project directory and original source root.

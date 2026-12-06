@@ -1,5 +1,5 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
-import { isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
+import { loadSketch, isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
 import { confirmDocumentSave, failure, originalMaterialOpener, validRevision } from './localDocumentClient.js';
 
@@ -20,9 +20,10 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   const capability = otherTokens.length ? null : token;
   const bindings = new Map();
   let catalogRequest = 0;
-  const endpoint = (suffix = '', map) => {
+  const endpoint = (suffix = '', map, extra) => {
     const search = new URLSearchParams({ project: id });
     if (map !== undefined) search.set('map', map);
+    if (extra) for (const [key, value] of Object.entries(extra)) if (value !== undefined) search.set(key, value);
     return `${address.origin}/api/project${suffix}?${search}`;
   };
   const request = (url, options) => fetcher(url, { cache: 'no-store', redirect: 'error', ...options });
@@ -35,13 +36,54 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     return body;
   }
 
-  const validateSketch = (value, map) => {
-    if (value?.project !== id || value.map !== map || !isSketchPath(map) || value.relativePath !== map
-      || value.kind !== 'sketch' || value.bundle?.type !== 'excalidraw' || value.bundle?.version !== 2
-      || !Array.isArray(value.bundle.elements) || !validRevision(value.revision) || typeof value.readOnly !== 'boolean'
-      || (!capability && !value.readOnly)) throw invalid();
-    return { ...value, path: map };
+  const lockRoles = new Set(['writer', 'viewer', 'build', 'task-build', 'sketch-create']);
+  const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+  const sanitizeReadOnlyReason = (reason, readOnly) => {
+    if (reason === undefined) return undefined;
+    if (!readOnly) throw invalid();
+    if (typeof reason === 'string' && reason.trim()) return { message: reason };
+    if (!reason || typeof reason !== 'object' || Array.isArray(reason)
+      || typeof reason.code !== 'string' || !reason.code.trim()
+      || typeof reason.message !== 'string' || !reason.message.trim()) throw invalid();
+    let lock;
+    if (reason.lock && typeof reason.lock === 'object' && !Array.isArray(reason.lock)) {
+      const pid = Number.isInteger(reason.lock.pid) && reason.lock.pid > 0 && reason.lock.pid <= 0x7fffffff ? reason.lock.pid : undefined;
+      const role = lockRoles.has(reason.lock.role) ? reason.lock.role : undefined;
+      const createdAt = typeof reason.lock.createdAt === 'string' && isoTimestamp.test(reason.lock.createdAt)
+        && Number.isFinite(Date.parse(reason.lock.createdAt)) ? reason.lock.createdAt : undefined;
+      const stale = typeof reason.lock.stale === 'boolean' ? reason.lock.stale : undefined;
+      if (pid !== undefined || role !== undefined || createdAt !== undefined || stale !== undefined) {
+        lock = { ...(pid !== undefined && { pid }), ...(role !== undefined && { role }),
+          ...(createdAt !== undefined && { createdAt }), ...(stale !== undefined && { stale }) };
+      }
+    }
+    return { code: reason.code, message: reason.message, ...(lock && { lock }) };
   };
+
+  const validateSketch = (value, map, { requireReadOnly = false } = {}) => {
+    if (value?.project !== id || value.map !== map || !isSketchPath(map) || value.relativePath !== map
+      || value.kind !== 'sketch' || !validRevision(value.revision) || typeof value.readOnly !== 'boolean'
+      || ((requireReadOnly || !capability) && value.readOnly !== true)) throw invalid();
+    const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
+    try {
+      return {
+        ...value,
+        ...(readOnlyReason !== undefined ? { readOnlyReason } : {}),
+        path: map,
+        bundle: loadSketch(canonicalJson(value.bundle)),
+      };
+    } catch { throw invalid(); }
+  };
+
+  function validateResponse(value, map, bound, { requireReadOnly = false } = {}) {
+    const modelId = value?.bundle?.model?.id;
+    if (value?.kind === 'sketch' || value?.project !== id || value.map !== map || !validPath(value.relativePath)
+      || (bound?.path && value.relativePath !== bound.path) || !validRevision(value.revision)
+      || typeof value.readOnly !== 'boolean' || ((requireReadOnly || !capability) && value.readOnly !== true)
+      || !validId(modelId) || (bound?.modelId && modelId !== bound.modelId)) throw invalid();
+    const readOnlyReason = sanitizeReadOnlyReason(value.readOnlyReason, value.readOnly);
+    return { ...value, ...(readOnlyReason !== undefined ? { readOnlyReason } : {}), path: value.relativePath };
+  }
 
   const unconfirmedCreate = () => failure('SKETCH_CREATE_UNCONFIRMED',
     'The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
@@ -71,13 +113,14 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         if (sketch && Array.isArray(item?.views) && (item.views.length > 1 || item.views.some(view => view?.id !== sketchView))) throw invalid();
         if (!mapIdValid || !modelIdValid || documents.has(item.id)
           || (item.relativePath !== undefined && !validMemberPath(item.relativePath))
+          || (item.sourcePath !== undefined && !isPortablePath(item.sourcePath))
           || typeof item.title !== 'string' || !['available', 'unavailable'].includes(item.status)
           || !Array.isArray(item.views) || item.views.some(view => !validId(view?.id) || typeof view.title !== 'string'
             || typeof view.family !== 'string' || !Number.isInteger(view.depth) || view.depth < 0)) throw invalid();
         const bound = bindings.get(item.id);
         if (bound && ((!library && bound.modelId && bound.modelId !== item.modelId)
           || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
-        documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path });
+        documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
       }
       if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validAddress(link.to)
         || [link.sourceNodeLabel, link.targetNodeLabel].some(label => label !== undefined && typeof label !== 'string'))) throw invalid();
@@ -87,8 +130,16 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       }
       return catalog;
     },
-    async openInZed(map) {
-      const response = await readResponse(await request(endpoint('/zed', map), {
+    async previewDocument(map) {
+      if (!validProjectDocumentId(map)) throw invalid();
+      const bound = bindings.get(map);
+      const value = await readResponse(await request(endpoint('/document', map), { method: 'GET' }));
+      const sketch = bound?.kind ? bound.kind === 'sketch' : value?.kind === 'sketch';
+      return sketch ? validateSketch(value, map, { requireReadOnly: true })
+        : validateResponse(value, map, bound, { requireReadOnly: true });
+    },
+    async openInZed(map, target) {
+      const response = await readResponse(await request(endpoint('/zed', map, target && target !== 'document' ? { target } : undefined), {
         method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
       }));
       if (response?.opened !== true) throw invalid();
@@ -141,17 +192,9 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       const documentEndpoint = endpoint('/document', map);
       const registered = bindings.get(map);
       let bound = registered;
-      const validateResponse = value => {
-        const modelId = value?.bundle?.model?.id;
-        if (value?.kind === 'sketch' || value?.project !== id || value.map !== map || !validPath(value.relativePath)
-          || (bound?.path && value.relativePath !== bound.path) || !validRevision(value.revision)
-          || typeof value.readOnly !== 'boolean' || (!capability && !value.readOnly)
-          || !validId(modelId) || (bound?.modelId && modelId !== bound.modelId)) throw invalid();
-        return { ...value, path: value.relativePath };
-      };
       async function readWith(options, url = documentEndpoint) {
-        const result = validateResponse(await readResponse(await request(url, options)));
-        bound = { modelId: result.bundle.model.id, path: result.path };
+        const result = validateResponse(await readResponse(await request(url, options)), map, bound);
+        bound = { modelId: result.bundle.model.id, path: result.path, kind: 'map' };
         if (bindings.get(map) === registered) bindings.set(map, bound);
         return result;
       }
@@ -160,7 +203,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         read: () => capability ? readWith({ method: 'POST', headers: auth }, endpoint('/open', map)) : readWith(),
         save({ revision, text }) {
           return confirmDocumentSave({
-            text, validateResponse,
+            text, validateResponse: value => validateResponse(value, map, bound),
             read: () => readWith({ headers: auth }),
             send: () => request(documentEndpoint, { method: 'POST', headers: {
               ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,

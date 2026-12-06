@@ -1,11 +1,10 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { loadChainBundle, loadChainBundleForRebuild } from './chain.js';
+import { deriveSavedChain, loadChainBundle, loadChainBundleForRebuild } from './chain.js';
 import { BUNDLE_LIMITS, canonicalJson } from './safety.js';
-import { projectView } from '../adapter/chain.js';
-import { inspectSavedSemanticScene } from '../adapter/semanticAdmission.js';
 import { loadSketch } from './sketch.js';
 
 export class DocumentError extends Error {
@@ -21,11 +20,27 @@ const fail = (code, message) => { throw new DocumentError(code, message); };
 const identity = stat => `${stat.dev}:${stat.ino}`;
 const stamp = stat => `${identity(stat)}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
 
-function requireSameDocument(original, candidate) {
+function authoredChain(chain) {
+  const copy = structuredClone(chain);
+  for (const { page } of copy.views) {
+    if (!page) continue;
+    delete page.geometry;
+    for (const note of page.notes ?? []) delete note.groupOffset;
+  }
+  return copy;
+}
+
+async function requireSameDocument(original, candidate) {
   if (canonicalJson(original.model) !== canonicalJson(candidate.model)
-    || canonicalJson(original.chain) !== canonicalJson(candidate.chain)
+    || canonicalJson(authoredChain(original.chain)) !== canonicalJson(authoredChain(candidate.chain))
+    || original.canvases.size !== candidate.canvases.size
     || original.assets.size !== candidate.assets.size) {
     fail('DOCUMENT_SCOPE', 'The model and the view set must belong to the open document.');
+  }
+  for (const [id, canvas] of original.canvases) {
+    const next = candidate.canvases.get(id);
+    if (!next || next.format !== canvas.format) fail('DOCUMENT_SCOPE', 'The embedded canvases must belong to the open document.');
+    if (canvas.format === 'locus-map') await requireSameDocument(canvas.loaded, next.loaded);
   }
   for (const [key, asset] of original.assets) {
     const next = candidate.assets.get(key);
@@ -34,12 +49,14 @@ function requireSameDocument(original, candidate) {
       fail('DOCUMENT_SCOPE', 'The asset content of the open document must not be changed.');
     }
   }
-  for (const view of original.chain.views) {
-    const result = inspectSavedSemanticScene(projectView(original.model, original.chain, view.id), candidate.scenes[view.id], {
-      baselineScene: original.scenes[view.id],
-      sourceDescription: original.model.description,
-    });
-    if (!result.valid) fail('SEMANTIC_DRIFT', 'The scene changes the meaning or required elements of the open document.');
+  let expected;
+  try { expected = await deriveSavedChain(original.model, original.chain, candidate.scenes, original.scenes); }
+  catch (error) {
+    if (error.code === 'SEMANTIC_DRIFT') fail(error.code, error.message);
+    throw error;
+  }
+  if (canonicalJson(expected) !== canonicalJson(candidate.chain)) {
+    fail('DOCUMENT_SCOPE', 'The page geometry and note offsets must match the saved scenes.');
   }
 }
 
@@ -154,15 +171,61 @@ export async function openLocalDocumentForComparison({ filePath, io = fs }) {
   };
 }
 
+const lockRoles = new Set(['writer', 'viewer', 'build', 'task-build', 'sketch-create']);
+const maxLockBytes = 4096;
+const lockGraceMs = 5000;
+const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
+async function readLockInfo(io, lockPath, checkParents) {
+  await checkParents?.();
+  const link = await io.lstat(lockPath);
+  if (!link.isFile() || link.isSymbolicLink() || link.nlink !== 1 || link.size > maxLockBytes) return;
+  const handle = await io.open(lockPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stamp(stat) !== stamp(link)) return;
+    const bytes = Buffer.alloc(stat.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) return;
+      offset += bytesRead;
+    }
+    const named = await io.lstat(lockPath);
+    if (named.nlink !== 1 || stamp(named) !== stamp(stat)) return;
+    await checkParents?.();
+
+    let parsed;
+    try { parsed = JSON.parse(bytes.toString('utf8')); }
+    catch { /* Unreadable metadata still leaves the document locked. */ }
+    const pid = Number.isInteger(parsed?.pid) && parsed.pid > 0 && parsed.pid <= 0x7fffffff ? parsed.pid : undefined;
+    const role = lockRoles.has(parsed?.role) ? parsed.role : undefined;
+    const timestamp = parsed?.createdAt;
+    const time = typeof timestamp === 'string' && isoTimestamp.test(timestamp) ? Date.parse(timestamp) : NaN;
+    const createdAt = Number.isFinite(time) ? new Date(time).toISOString() : stat.mtime.toISOString();
+    const host = parsed?.host;
+    const local = host === undefined || host === '' || host === os.hostname();
+    let stale = false;
+    if (pid !== undefined && local && Date.now() - stat.mtimeMs >= lockGraceMs) {
+      try { process.kill(pid, 0); }
+      catch (error) { stale = error.code === 'ESRCH'; }
+    }
+    return { pid, role, createdAt, stale };
+  } finally { await handle.close(); }
+}
+
 // Builders and editors must reserve the same file, including its first publication.
-export async function acquireDocumentLock(filename, { io = fs, checkParents } = {}) {
+export async function acquireDocumentLock(filename, { io = fs, checkParents, role = 'writer' } = {}) {
+  if (!lockRoles.has(role)) throw new TypeError(`Unsupported document lock role: ${String(role)}`);
   await checkParents?.();
   const lockPath = path.join(path.dirname(filename), `.${path.basename(filename)}.locus-map.lock`);
   let handle;
   try { handle = await io.open(lockPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600); }
   catch (error) {
-    if (error.code === 'EEXIST') fail('DOCUMENT_LOCKED', `The document is already open for writing. Close its view or finish the active build: ${lockPath}`);
-    throw error;
+    if (error.code !== 'EEXIST') throw error;
+    const failure = new DocumentError('DOCUMENT_LOCKED', `The document is already open for writing. Close its view or finish the active build: ${lockPath}`);
+    failure.lock = await readLockInfo(io, lockPath, checkParents).catch(() => undefined);
+    throw failure;
   }
   let token;
   const owned = async () => {
@@ -177,7 +240,9 @@ export async function acquireDocumentLock(filename, { io = fs, checkParents } = 
   try {
     try {
       token = identity(await handle.stat());
-      await handle.writeFile(JSON.stringify({ pid: process.pid, owner: randomUUID(), path: filename }));
+      await handle.writeFile(JSON.stringify({
+        pid: process.pid, owner: randomUUID(), path: filename, host: os.hostname(), role, createdAt: new Date().toISOString(),
+      }));
     }
     finally { await handle.close(); }
   } catch (error) { if (token) await release(); throw error; }
@@ -186,14 +251,14 @@ export async function acquireDocumentLock(filename, { io = fs, checkParents } = 
   } };
 }
 
-export async function openLocalDocument({ filePath, readOnly = false, io = fs, projectFile, modelId }) {
+export async function openLocalDocument({ filePath, readOnly = false, io = fs, projectFile, modelId, role = 'viewer' }) {
   const file = projectFile ?? await openStableDocumentFile({ filePath, io });
   let original;
   function checkModel(loaded) {
     if (modelId !== undefined && loaded.model.id !== modelId) fail('MODEL_ID_MISMATCH', 'The document model does not match the project catalog.');
   }
   return openDocumentWriter(file, {
-    readOnly, io, projectFile,
+    readOnly, io, projectFile, role,
     async load(text, { opening, identity: nextIdentity, previousIdentity }) {
       const loaded = await loadChainBundle(text);
       if (opening || (projectFile && modelId !== undefined)) {
@@ -202,12 +267,12 @@ export async function openLocalDocument({ filePath, readOnly = false, io = fs, p
       } else if (!projectFile && nextIdentity === previousIdentity
         && loaded.model.id === original.model.id && loaded.chain.rootViewId === original.chain.rootViewId) {
         original = loaded;
-      } else requireSameDocument(original, loaded);
+      } else await requireSameDocument(original, loaded);
       return loaded.bundle;
     },
     async prepare(text) {
       const candidate = await loadChainBundle(text);
-      requireSameDocument(original, candidate);
+      await requireSameDocument(original, candidate);
       return candidate.bundle;
     },
   });
@@ -215,13 +280,13 @@ export async function openLocalDocument({ filePath, readOnly = false, io = fs, p
 
 export function openSketchWriter(file, lock, io = fs) {
   return openDocumentWriter(file, {
-    projectFile: file, io, readOnly: false, load: loadSketch, prepare: loadSketch, lock,
+    projectFile: file, io, readOnly: false, load: loadSketch, prepare: loadSketch, lock, role: 'viewer',
   });
 }
 
 /** One file owner. The queue and revisions protect its clients;
  * rename does not isolate from an uncoordinated external writer. */
-async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepare, lock }) {
+async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepare, lock, role }) {
   const filename = file.path, directory = file.directory, readStable = file.read;
   let closed = false;
   let closing = false;
@@ -256,7 +321,7 @@ async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepa
         await checkPermissions(await readStable());
         await file.checkParents();
       }
-      lock ??= await acquireDocumentLock(filename, { io, checkParents: projectFile && file.checkParents });
+      lock ??= await acquireDocumentLock(filename, { io, checkParents: projectFile && file.checkParents, role });
     }
     const initial = await readStable();
     const bundle = await load(initial.text, { opening: true });

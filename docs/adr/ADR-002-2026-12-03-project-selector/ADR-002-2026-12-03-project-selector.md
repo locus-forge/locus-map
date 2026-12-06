@@ -9,7 +9,7 @@ accepted: "2026-12-03"
 
 ## Decision
 
-Use one project selector in the viewer header. List every entry from the operator's `~/.locusmap/projects.json` in registry order, using its configured display name. Selecting an entry opens the canvas or map library for its configured folder in the running viewer. Remove the separate **Maps / Tasks** switch.
+Use one project selector in the viewer header. List every entry from the operator's `~/.locus-map/projects.json` in registry order, using its configured display name. Selecting an entry opens the canvas or map library for its configured folder in the running viewer. Remove the separate **Maps / Tasks** switch.
 
 Each entry names a project, its repository root and the folder to display. Resolve relative repository roots from the registry directory and folder paths from the declared repository root. Several entries may share a repository root. The [viewer launch guide](../../VIEWER-LAUNCH.md#register-project-tabs), reachable from `locus-map view --help` and the Map skills, is the owner of the instructions for adding a folder.
 

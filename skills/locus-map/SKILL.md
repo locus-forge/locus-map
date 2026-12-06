@@ -1,19 +1,20 @@
 ---
 name: locus-map
-description: "Creates or revises a connected editable diagram from project sources, records diagram feedback and reuses the project’s drawing preferences."
+description: "Creates or revises Draw visual boards, connected semantic maps, or researched architecture views in Locus Map, records feedback and reuses preferences."
 ---
 
 # locus-map
 
-Answer the reader's question with one diagram. Draw owns its language and geometry.
-Canvas operations: `skills/locus-map-primitives/SKILL.md`. In Pi use only assigned methods.
-Use installed `MAP_BIN` or `<checkout>/scripts/locus-map.mjs`. Resolve Map paths from `productRoot` in `"$MAP_BIN" doctor --json`.
-Prebuilt npm viewer: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
+Answer the reader's question with the fitting visual structure in Locus Map. Draw owns genres and geometry.
+Draft options: `skills/locus-map-draft/SKILL.md`. Primitives: `skills/locus-map-primitives/SKILL.md`. Pi: assigned methods only.
+Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `scripts/locus-map.mjs`. Resolve paths via `productRoot` in `"$MAP_BIN" doctor --json`.
+Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Create or revise
 
-Outside Pi duties, read the project's optional `.locus-map/preferences.md`. To revise a map, open its sibling
-`<name>.feedback.md` and follow [Revise a diagram from feedback](references/revise.md).
+Outside Pi, pick structure first via [visual composition](references/visual-composition.md):
+draft 1–4 options (`locus-map-draft`), build a Draw `.excalidraw` board, or follow sections 1–6 for `.locus-map.json`.
+Read `.locus-map/preferences.md`; to revise, use `<name>.feedback.md` and [Revise a diagram from feedback](references/revise.md).
 In Pi, Build reads preferences only if assigned. The current request takes precedence.
 
 ## 1. Frame one diagram
@@ -30,7 +31,7 @@ hand-offs, decisions, stores. A request that names nothing specific needs no lis
 requested diagram type. Dropping an item, merging requested steps or replacing the subject is a narrowing: return it
 to the user with the options. A brief that delegates the diagram passes this frame unchanged.
 
-For a standalone source draft, trace the caller and its handoffs using [one connected diagram](references/connected-diagram.md). Read its destination rules before adding ↘.
+For a standalone source draft, trace caller/handoffs via [one connected diagram](references/connected-diagram.md) and its ↘ destination rules.
 Use the [diagram folder and source checkout](references/folder.md).
 
 ## 2. Choose the family and route from the registry
@@ -48,15 +49,16 @@ An unsupported notation needs an explicit limit, a bounded alternative and agree
 - **Source draft (default when sufficient):** `source` admits only `semantic`, including `.puml` C4 Component
   vocabulary and reading areas. Read sources/callers; keep each planned node/relation, `path:line` evidence and
   unresolved claims in `facts.md`. Imports, citations and rendering do not establish truth. Continue with sections 3–6.
-- **Research route:** verified claims, component/sequence/decision families, the ArchiMate application subset,
-  or the full author/reviewer/reader flow, subject to registry and profile admission.
-  Use `skills/locus-map-research/SKILL.md` and the [research authoring order](references/authoring-order.md):
-  question → mechanism → independent source review → build/open → reader understanding. For an authorized Pi run,
-  read [the Pi handoff](references/pi-handoff.md); for reuse after a stopped run, follow `docs/PI-WORKFLOW.md`.
+- **Research route:** verified claims, component/sequence/decision, ArchiMate subset,
+  or author/reviewer/reader flow, per registry admission.
+  Use `skills/locus-map-research/SKILL.md` and [research authoring order](references/authoring-order.md):
+  question → mechanism → source review → build/open → reader trial. Authorized Pi runs:
+  [Pi handoff](references/pi-handoff.md); stopped-run reuse: `docs/PI-WORKFLOW.md`.
 
-The route sets evidence requirements, not the subject: it can depict research or Pi without executing it.
-An instruction not to run Pi limits the method only.
-Do not combine research flags with `--source` or silently promote a source draft to a verified result.
+Route sets evidence rules, not subject: it can depict research/Pi without running it.
+Not running Pi limits method only.
+Never mix research flags with `--source` or promote a draft to verified.
+Outside Pi duties, check [component checkpoint](references/component-checkpoint.md) before authoring when its triggers apply.
 
 ## 3. Author the selected source view through Draw
 
@@ -67,7 +69,7 @@ Keep the selected family, route and `Must show` on the agreed surface; Draw refi
 Budgets cannot remove required content. A semantic conflict returns to selection and its source owner.
 
 For a source draft choose direction before placement using the main reading path guidance in `docs/DIAGRAM-SOURCE.md`.
-Keep the authored `.puml` with its preview stub, or retain the schema-v1 input and generator for JSON-only features such as a foldable tree.
+Keep the `.puml` and preview stub, or keep schema-v1 input and generator for JSON-only features (such as a foldable tree).
 Before building, reconcile each shown responsibility, relation, guard and boundary with the actual sources.
 A semantic correction returns to the source/facts and, on the research route, its required review. A geometry-only
 repair stays in the authoring/build loop. Moving a card in the viewer cannot establish a new semantic claim.
@@ -80,21 +82,23 @@ repair stays in the authoring/build loop. Moving a card in the viewer cannot est
 
 See [build environment](references/build-environment.md) for browser/outputs/preflight. Run preflight before building; include it in build briefs.
 
-Inspect the build's PNG and check report. Compare the starting action, real handoffs and final outcome with the verbatim request and `Must show`.
-Keep inputs near their consumers. Use `--multi-screen` when the flow needs more space at reading zoom. Whole-map Fit gives orientation.
-Repair the authored source and build into the next directory. Follow [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
+Inspect the build's PNG and check report against the request, real handoffs and `Must show`.
+Keep inputs near consumers; use `--multi-screen` if reading zoom needs space. Whole-map Fit gives orientation.
+Repair source into the next build directory via [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
 
 ## 5. Open, edit and reopen
 
-Checkout: `npm run build` once; npm: use the included viewer:
+Checkout: `npm run build` once; npm includes the viewer.
+Standard launch (port `8181`, `~/.locus-map/projects.toml`, selects current tab):
 
 ```sh
-"$MAP_BIN" view /ABSOLUTE/DIR/<diagram>.locus-map.json
+"$MAP_BIN" view
 ```
 
-Reopen by absolute path. Never save the printed address (`#write=` grants Save).
-Open the printed address in the selected browser. `docs/LOCAL-DOCUMENT.md` owns Open, Save and regeneration.
-On a copy outside the folder root, check that it opens, a complete card moves, Save succeeds and reopening keeps it.
+Running `8181`: open `http://127.0.0.1:8181/?cwd=<dir>` or **Refresh library**.
+Isolated topic: `"$MAP_BIN" view <diagram>`. Never save `#write=`.
+See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
+On a copy outside folder root, check open, whole-card move, Save and reopen.
 Presentation edits may be retained; changes to labels, identity or relation direction are refused by design.
 A build proves no viewer opening, saved change or reader understanding; record those separately.
 
@@ -113,4 +117,4 @@ Return the folder (`.puml`, document, `README.md` with the verified reopen comma
 inspected PNG and check report; show the PNG itself where the reply can display images. State the source revision, claims
 state, remaining warnings, checks actually performed and any `Must show` item not shown, with who decided it.
 A source build is `claims: "unverified"` even when it renders and saves correctly. Human acceptance remains separate.
-For a neutral source reproduction, read the [library examples](assets/examples/README.md); research-family examples stay with the research skill.
+Neutral examples: [library examples](assets/examples/README.md); research examples stay with research.

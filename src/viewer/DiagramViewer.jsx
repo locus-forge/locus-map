@@ -15,6 +15,9 @@ import { currentScene, documentDraftElements, sameInstallation } from './sceneSt
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
+import { CanvasPreview } from './details/CanvasPreview.jsx';
+export { CanvasPreview };
+export { EmbeddedExcalidrawEditor } from './EmbeddedExcalidrawEditor.jsx';
 import { DiagramGuide } from './DiagramGuide.jsx';
 import { sketchState, setSketch } from '../adapter/drawingStyle.js';
 import { legendReferencedNodeIds } from '../adapter/page.js';
@@ -97,12 +100,13 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
 
 /** Generic official editor host. Scene is an installation input, NOT a controlled
  * onChange value. Keep its reference stable until deliberately installing again. */
-export function DiagramViewer({ model, scene, viewOnly = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
-  inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
+export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
+  canvasAttachments, onOpenCanvas, resolveDetailPreview,
+  inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
   const retained = useRef(null);
   const callbacks = useRef(null);
-  callbacks.current = { onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget };
+  callbacks.current = { suspended, transitioning, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview };
   useEffect(() => {
     let cancelled = false;
     async function stage() {
@@ -132,12 +136,13 @@ export function DiagramViewer({ model, scene, viewOnly = false, initialFraming =
   return <div style={{ height: '100%', width: '100%', position: 'relative' }}>
     {error && !current && <div className="lm-open-error" role="alert" style={{ position: 'absolute', top: 0, right: 0, zIndex: 6, maxWidth: '30rem', padding: 8, background: '#fff', border: '1px solid #b42318' }}>Open failed. {error.code || error.diagnostics?.[0]?.code}: {error.message} <button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
     {current ? <InstalledViewer viewOnly={viewOnly} initialFraming={initialFraming} editSource={current.editSource} originalBinding={current.originalBinding} sourceDescription={current.sourceDescription} model={current.model} scene={current.scene} readingTree={current.readingTree} initialCamera={current.initialCamera} assetUrls={current.assetUrls ?? EMPTY_URLS}
-      inspectScene={current.inspectScene} draftDrift={current.draftDrift} resolveSelection={current.resolveSelection} replacementError={!sameInput ? error : null} onDismissReplacementError={() => setError(null)} {...current.callbacks} /> : <div className="lm-empty">Preparing diagram…</div>}
+      inspectScene={current.inspectScene} draftDrift={current.draftDrift} resolveSelection={current.resolveSelection} replacementError={!sameInput ? error : null} onDismissReplacementError={() => setError(null)} {...current.callbacks} suspended={suspended} transitioning={transitioning} /> : <div className="lm-empty">Preparing diagram…</div>}
   </div>;
 }
 
-function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
-  inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
+function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
+  canvasAttachments, onOpenCanvas, resolveDetailPreview,
+  inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
   const legendNodes = useMemo(() => legendReferencedNodeIds(model), [model]);
   const [drawingStyle, setDrawingStyle] = useState(() => sketchState(scene?.elements, legendNodes));
@@ -147,6 +152,9 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
   const focus = inspection.focus;
+  useLayoutEffect(() => {
+    if (focus?.kind === 'node') onSelectNode?.(focus.id);
+  }, [focus, onSelectNode]);
   const [locatedNode, setLocatedNode] = useState(null);
   const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
   const [areaWarnings, setAreaWarnings] = useState([]);
@@ -154,7 +162,12 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
   const stageRef = useRef(null), returnFocusRef = useRef(null);
   const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
   const spaceRef = useRef(false), gestureRef = useRef(createGestureTracker());
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
+  const transitioningRef = useRef(transitioning);
+  transitioningRef.current = transitioning;
   const readyApiRef = useRef(null), driftKeyRef = useRef('');
+  const lastNativeSelection = useRef(null);
   const routeHistoryRef = useRef(new Map());
   const localInspectorPositions = useMemo(() => new Map(), [model.id]);
   const treeRef = useRef(null), [tree, setTree] = useState(null);
@@ -174,7 +187,7 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     const prepared = prepareReadingTree(model, readingTree, elements);
     if (prepared) showTree(prepared, prepared.project());
   }, [model, readingTree, showTree]);
-  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
+  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
   const indexed = useMemo(() => {
     try { return { indexes: indexModel(model), error: null }; }
     catch (error) { return { indexes: null, error }; }
@@ -210,6 +223,7 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     stageRef.current?.focus({ preventScroll: true });
   }, []);
   const close = useCallback(() => { clearInspection(); restoreOpener(); }, [clearInspection, restoreOpener]);
+  useEffect(() => { if (suspended || transitioning) clearInspection(); }, [suspended, transitioning, clearInspection]);
   const refusalFocusRef = useRef(false);
   if (replacementError && stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) refusalFocusRef.current = true;
   useLayoutEffect(() => {
@@ -290,6 +304,15 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     setTheme(appState.theme === 'dark' ? 'dark' : 'light');
     setZoom(appState.zoom.value);
     const result = repaired ? latest.inspectScene(latest.model, latest.draftElements(elements)) : incoming;
+    if (latest.onSelectNode && latest.mode === 'edit' && result.valid) {
+      const ids = Object.keys(appState.selectedElementIds ?? {}).filter(id => appState.selectedElementIds[id]);
+      const key = JSON.stringify(ids);
+      if (key !== lastNativeSelection.current && ids.length) {
+        const selected = singleSelection(latest.resolveSelection(latest.model, latest.draftElements(elements), ids));
+        if (selected?.kind === 'node') latest.onSelectNode(selected.id);
+      }
+      lastNativeSelection.current = key;
+    } else lastNativeSelection.current = null;
     const warnings = inspectAreaLayout(latest.model, elements);
     setAreaWarnings(previous => JSON.stringify(previous) === JSON.stringify(warnings) ? previous : warnings);
     setInspection(result);
@@ -430,6 +453,12 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
         api.history.clear();
         const inspectLocated = id => {
           if (treeRef.current && !treeRef.current.state.boxes.has(id)) prepareLocation(id)();
+          if (api.getAppState().activeTool?.type !== 'selection') {
+            flushSync(() => api.updateScene({
+              appState: { activeTool: { type: 'selection', customType: null, locked: false, lastActiveTool: null } },
+              captureUpdate: CaptureUpdateAction.NEVER,
+            }));
+          }
           return choose({ kind: 'node', id });
         };
         installedRef.current = { model, scene, flush, inspectLocated, fitVisit };
@@ -479,8 +508,10 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     const move = event => tracker.move(event);
     const finish = event => tracker.cancel(event);
     const keyboard = event => {
+      if (suspendedRef.current || transitioningRef.current) return;
       if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
       if (event.type === 'keydown' && event.key === 'Escape' && focus && stageRef.current?.contains(document.activeElement)) {
+        if (event.defaultPrevented || event.target?.closest?.('.lm-canvas-preview-stage') || document.activeElement?.closest?.('.lm-canvas-preview-stage')) return;
         event.preventDefault(); event.stopPropagation(); close();
       }
     };
@@ -552,6 +583,8 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     api.updateScene({ appState: zoomAtCenter(state, state.zoom.value + direction * ZOOM_STEP), captureUpdate: CaptureUpdateAction.NEVER });
   };
   const pointerDown = event => {
+    if (transitioning) return;
+    if (event.target?.closest?.('.lm-inspector')) return;
     if (event.target.tagName !== 'CANVAS') return;
     if (mode === 'edit') {
       if (focus) clearInspection();
@@ -560,6 +593,8 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     gestureRef.current.down(event, !loading && !replacementError && !spaceRef.current);
   };
   const pointerUp = event => {
+    if (transitioning) return;
+    if (event.target?.closest?.('.lm-inspector')) return;
     if (mode === 'edit') return;
     const clicked = gestureRef.current.up(event);
     if (!clicked || event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
@@ -576,7 +611,8 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
     if (result.focus) choose(result.focus, undefined, stageRef.current);
     else clearInspection();
   };
-  const inspectionEnabled = !loading && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
+  const controlsDisabled = loading || transitioning;
+  const inspectionEnabled = !controlsDisabled && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
   const validFocus = inspectionEnabled ? focus : null;
   const toggleBranch = id => {
     const current = treeRef.current;
@@ -616,13 +652,17 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
       || byId.get(semanticElementId(validFocus.kind, validFocus.id));
     if (!element) return null;
     const stage = stageRef.current.getBoundingClientRect();
+    const offsetLeft = Number.isFinite(state.offsetLeft) ? state.offsetLeft : stage.left;
+    const offsetTop = Number.isFinite(state.offsetTop) ? state.offsetTop : stage.top;
+    const normalizedState = offsetLeft === state.offsetLeft && offsetTop === state.offsetTop
+      ? state : { ...state, offsetLeft, offsetTop };
     const viewportBox = shape => {
       const painted = shape.containerId ? boundTextBox(shape, byId.get(shape.containerId)) : null;
       const box = sceneBounds([painted ? { ...shape, ...painted } : shape]);
       if (!box) return null;
-      const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, state);
-      const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, state);
-      return { x: start.x - stage.left, y: start.y - stage.top, width: end.x - start.x, height: end.y - start.y };
+      const start = sceneCoordsToViewportCoords({ sceneX: box.minX, sceneY: box.minY }, normalizedState);
+      const end = sceneCoordsToViewportCoords({ sceneX: box.maxX, sceneY: box.maxY }, normalizedState);
+      return { x: start.x - offsetLeft, y: start.y - offsetTop, width: end.x - start.x, height: end.y - start.y };
     };
     const obstacles = visibleModel.nodes.flatMap(node => {
       const shape = byId.get(semanticElementId('node', node.id));
@@ -635,15 +675,15 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
   const panelGroup = toolbarTarget?.id || localToolbarId;
   const toolbar = <>
     <div className="lm-viewer-toolbar" role="toolbar" aria-label="Diagram interaction">
-      {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={loading} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={loading} onClick={() => changeMode('edit')}>Edit</button></div>}
+      {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={controlsDisabled} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={controlsDisabled} onClick={() => changeMode('edit')}>Edit</button></div>}
 
       <details name={panelGroup} className="lm-settings"><summary className="lm-icon-button" title="Options" aria-label="Options"><ControlIcon name="options" /></summary><div className="lm-settings-panel">
-      <label className="lm-picker">Inspect<select aria-label="Inspect a diagram item" disabled={loading || Boolean(drift) || Boolean(replacementError) || Boolean(indexed.error)} value={validFocus ? `${validFocus.kind}:${validFocus.id}` : ''} onChange={event => {
+      <label className="lm-picker">Inspect<select aria-label="Inspect a diagram item" disabled={controlsDisabled || Boolean(drift) || Boolean(replacementError) || Boolean(indexed.error)} value={validFocus ? `${validFocus.kind}:${validFocus.id}` : ''} onChange={event => {
         if (!event.target.value) { close(); return; }
         const [kind, ...id] = event.target.value.split(':'); choose({ kind, id: id.join(':') });
       }}><option value="">Choose an item…</option><optgroup label="Nodes">{visibleModel.nodes.map(node => <option key={node.id} value={`node:${node.id}`}>{personPickerLabel(node)}</option>)}</optgroup><optgroup label="Relations">{visibleModel.edges.map(edge => <option key={edge.id} value={`edge:${edge.id}`}>{edge.label}</option>)}</optgroup></select></label>      <div className="lm-appearance" role="group" aria-label="Drawing appearance">
-        <button type="button" disabled={loading} aria-pressed={drawingStyle === 'mixed' ? 'mixed' : drawingStyle === 'on'} title="Change native block and straight-arrow roughness. Curved routes, text and role glyphs keep their appearance. Mixed means saved styles differ or use another roughness." onClick={toggleSketch}>Sketch: {drawingStyle === 'mixed' ? 'Mixed' : drawingStyle === 'on' ? 'On' : 'Off'}</button>
-        <button className="lm-theme-toggle" type="button" disabled={loading} aria-pressed={theme === 'dark'} aria-label="Dark theme" title="Switch the official editor between light and dark for this session" onClick={toggleTheme}>Theme: {theme === 'dark' ? 'Dark' : 'Light'}</button>
+        <button type="button" disabled={controlsDisabled} aria-pressed={drawingStyle === 'mixed' ? 'mixed' : drawingStyle === 'on'} title="Change native block and straight-arrow roughness. Curved routes, text and role glyphs keep their appearance. Mixed means saved styles differ or use another roughness." onClick={toggleSketch}>Sketch: {drawingStyle === 'mixed' ? 'Mixed' : drawingStyle === 'on' ? 'On' : 'Off'}</button>
+        <button className="lm-theme-toggle" type="button" disabled={controlsDisabled} aria-pressed={theme === 'dark'} aria-label="Dark theme" title="Switch the official editor between light and dark for this session" onClick={toggleTheme}>Theme: {theme === 'dark' ? 'Dark' : 'Light'}</button>
       </div>
       </div></details>
       {!originalBinding?.compactLinks && <details name={panelGroup} className="lm-path-finder"><summary className="lm-icon-button" title="Path" aria-label="Path"><ControlIcon name="path" /></summary><div className="lm-path-controls">
@@ -655,7 +695,7 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
         </select></label>
         <button type="button" disabled={!hasPathChoice} onClick={clearPath}>Clear path</button>
       </div></details>}
-      <span className="lm-hint"><span className="lm-hint-measure" aria-hidden="true">Official editor · changes stay in this scene</span><span>{loading ? 'Loading diagram…' : mode !== 'view' ? 'Official editor · changes stay in this scene' : tree ? 'Click to inspect or fold · drag to pan' : readingTree && !drift ? 'Original layout · positioned drawing elements' : 'Click to inspect · drag to pan'}</span></span>
+      <span className="lm-hint"><span className="lm-hint-measure" aria-hidden="true">Official editor · changes stay in this scene</span><span>{drift && !installedRef.current ? 'Scene could not be installed' : controlsDisabled ? 'Loading diagram…' : mode !== 'view' ? 'Official editor · changes stay in this scene' : tree ? 'Click to inspect or fold · drag to pan' : readingTree && !drift ? 'Original layout · positioned drawing elements' : 'Click to inspect · drag to pan'}</span></span>
     </div>
   </>;
   const warnings = sceneWarnings.length > 0 && !loading && !drift && <span className="lm-scene-warning" role="status">
@@ -664,18 +704,18 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
   const navigationControls = <div className="lm-map-controls">
     {!loading && <Minimap api={api} scene={scene} stageRef={stageRef} initiallyOpen={mode === 'view'} />}
     <div className="lm-camera" role="group" aria-label="Diagram framing">
-        <button type="button" disabled={loading || zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
+        <button type="button" disabled={controlsDisabled || zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
         <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
-        <button type="button" disabled={loading || zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
-        <button type="button" disabled={loading} title="Readable · zoom to read node names" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
-        <button type="button" disabled={loading} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+        <button type="button" disabled={controlsDisabled || zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
+        <button type="button" disabled={controlsDisabled} title="Readable · zoom to read card text" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
+        <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
       </div>
   </div>;
   return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
-    {statusTarget ? createPortal(warnings, statusTarget) : warnings}
-    {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
-    {model.presentationProfile === ARCHIMATE_PROFILE && <DiagramGuide model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
-    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => gestureRef.current.cancel(event)}>
+    {!suspended && (statusTarget ? createPortal(warnings, statusTarget) : warnings)}
+    {!suspended && (toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar)}
+    {!suspended && model.presentationProfile === ARCHIMATE_PROFILE && <DiagramGuide model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
+    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.('.lm-inspector')) gestureRef.current.cancel(event); }}>
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
       {mode === 'view' && navigationControls}
 
@@ -684,21 +724,21 @@ function InstalledViewer({ model, scene, viewOnly, initialFraming, editSource, o
       {drift && !installedRef.current && <div className="lm-drift" role="alert"><strong>Scene could not be installed.</strong><details><summary>Show diagnostics ({drift.diagnostics.length})</summary>
         <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}
       {mode === 'edit' && areaWarnings.length > 0 && <details className="lm-area-warning"><summary>Area layout · {areaWarnings.length}</summary>{areaWarnings.map(warning => <p key={warning.path}>{warning.message}</p>)}</details>}
-      {!loading && !drift && !replacementError && <DrilldownOverlay api={api} stageRef={stageRef} targets={detailTargets} onOpenDetails={onOpenDetails} />}
+      {!loading && !transitioning && !drift && !replacementError && <DrilldownOverlay api={api} stageRef={stageRef} targets={detailTargets} onOpenDetails={onOpenDetails} />}
       {inspectionEnabled && tree && <FoldButtons api={api} stageRef={stageRef} tree={tree} indexes={indexed.indexes} detailTargets={detailTargets} onToggle={toggleBranch} />}
       {inspectionEnabled && hasPathChoice && <PathResultPanel key={JSON.stringify([pathEndpoints, path])} api={api} path={path} message={pathMessage} indexes={indexed.indexes} onClear={clearPath} />}
       {inspectionEnabled && path?.status === 'found' && <HighlightOverlay api={api} path={path} stageRef={stageRef} />}
-      {inspectActionTarget && createPortal(<button type="button" disabled={!inspectionEnabled || !locatedNode}
+      {!suspended && inspectActionTarget && createPortal(<button type="button" disabled={!inspectionEnabled || !locatedNode}
         onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
-      {validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} /></>}
+      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
-    {!loading && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
+    {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
       <SceneEditPrompt api={api} model={model} baseline={openedElements} target={editTarget}
         drift={drift} readDraftElements={readDraftElements} inspectScene={inspectScene} flush={installedRef.current.flush} bound={Boolean(originalBinding)} />}
-    {model.presentationProfile !== ARCHIMATE_PROFILE && <DiagramGuide relationKeys={originalBinding?.relationKeys} model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
+    {!suspended && model.presentationProfile !== ARCHIMATE_PROFILE && <DiagramGuide relationKeys={originalBinding?.relationKeys} model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
   </div>;
 }
 

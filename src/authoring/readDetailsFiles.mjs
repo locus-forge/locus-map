@@ -3,8 +3,11 @@ import { parse } from 'parse5';
 import { parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { isPortablePath } from '../contract/index.js';
-import { readingLimits, reportTags } from '../contract/readingMaterials.js';
+import { readingLimits, reportTags, validateReadingMaterials } from '../contract/readingMaterials.js';
 import { inspectImage } from '../bundle/assets.js';
+import { compileCanvasSourceFile } from './canvasSource.mjs';
+import { createChainBundle, loadChainBundle } from '../bundle/chain.js';
+import { loadSketch, sketchSettings } from '../bundle/sketch.js';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
 import { localRoot, readLocalBytes } from '../freshness/local.js';
 import { MapAuthoringError } from './mapAuthoring.js';
@@ -91,7 +94,7 @@ async function importReport(html, name, image) {
 }
 
 /** Local build input only. Bundle readers receive documents and validated asset bytes, never a filesystem resolver. */
-export async function readDetailsFiles(indexPath, model) {
+export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCanvasBuilds = false } = {}) {
   const indexFile = resolve(indexPath), root = await localRoot(dirname(indexFile));
   let remaining = 32 * 1024 * 1024;
   async function read(name, limit) {
@@ -168,30 +171,68 @@ export async function readDetailsFiles(indexPath, model) {
     originals.set(path, id);
     return id;
   }
+  const canvases = new Map();
+  const pending = [];
+  const canvasExtensions = [
+    ['.locus-map.json', 'locus-map'], ['.map.json', 'map-json'], ['.excalidraw', 'excalidraw'],
+    ['.puml', 'puml'], ['.mjs', 'mjs'],
+  ];
+  async function addCanvas(id, name, extension, sourceFormat) {
+    const n = canvases.size + pending.length + 1;
+    if (n > readingLimits.canvases) fail(name, 'Too many canvas attachments.');
+    const canvasId = 'canvas-' + n;
+    const bytes = await read(name, BUNDLE_LIMITS.bundleBytes);
+    const format = sourceFormat === 'excalidraw' ? 'excalidraw' : 'locus-map';
+    let title;
+    if (sourceFormat === 'locus-map') {
+      const loaded = await loadChainBundle(bytes, { nested: true });
+      title = loaded.model.title;
+      canvases.set(canvasId, { format, bundle: loaded.bundle });
+    } else if (sourceFormat === 'excalidraw') {
+      const drawing = loadSketch(decodeText(bytes, name));
+      drawing.appState = sketchSettings(drawing.appState);
+      title = basename(name).slice(0, -extension.length).trim() || 'Drawing';
+      canvases.set(canvasId, { format, drawing });
+    } else {
+      const compiled = await compileCanvasSourceFile({ filePath: resolve(root, name), bytes, sourceFormat });
+      title = compiled.title;
+      pending.push({ name, canvasId, sourceFormat, source: compiled.source, model: compiled.model, chain: compiled.chain });
+    }
+    files[id] = { kind: 'canvas', name, canvasId, format, title, sourceFormat };
+  }
   async function addFile(request) {
     const name = relativeMaterialPath('.', request);
     if (name.length > 256) fail(name, 'Reading file path exceeds 256 characters.');
     if (documents.has(name)) return documents.get(name);
     const id = nextFileId(name);
     const ext = extname(name).toLowerCase();
-    if (!['.md', '.html', '.htm'].includes(ext)) fail(name, 'Expected a Markdown or HTML file.');
-    const source = decodeText(await read(name, ext === '.md' ? readingLimits.text * 4 : 4 * 1024 * 1024), name);
-    if (ext === '.md') {
-      const parsed = parseReadingMarkdown(source);
-      if (!parsed || !source.trim()) fail(name, 'Invalid or oversized Markdown document.');
-      if (source.length > 16_384) extendedMarkdownTokens += parsed.count;
-      if (extendedMarkdownTokens > readingTokenLimit) fail(name, 'Markdown documents exceed the reading structure limit.');
-      const images = Object.create(null);
-      for (const node of parsed.images) {
-        images[node.destination] = await image(name, node.destination, node.alt);
+    const canvas = canvasExtensions.find(([suffix]) => name.toLowerCase().endsWith(suffix));
+    if (canvas) {
+      try { await addCanvas(id, name, ...canvas); }
+      catch (error) {
+        if (error instanceof MapAuthoringError) throw error;
+        fail(name, error.message);
       }
-      textSize += source.length;
-      files[id] = { kind: 'markdown', name, text: source, images };
     } else {
-      const content = await importReport(source, name, image);
-      const count = n => { ++reportNodes; if (typeof n === 'string') textSize += n.length; else n.children?.forEach(count); };
-      content.forEach(count);
-      files[id] = { kind: 'report', name, content };
+      if (!['.md', '.html', '.htm'].includes(ext)) fail(name, 'Unsupported reading file extension.');
+      const source = decodeText(await read(name, ext === '.md' ? readingLimits.text * 4 : 4 * 1024 * 1024), name);
+      if (ext === '.md') {
+        const parsed = parseReadingMarkdown(source);
+        if (!parsed || !source.trim()) fail(name, 'Invalid or oversized Markdown document.');
+        if (source.length > 16_384) extendedMarkdownTokens += parsed.count;
+        if (extendedMarkdownTokens > readingTokenLimit) fail(name, 'Markdown documents exceed the reading structure limit.');
+        const images = Object.create(null);
+        for (const node of parsed.images) {
+          images[node.destination] = await image(name, node.destination, node.alt);
+        }
+        textSize += source.length;
+        files[id] = { kind: 'markdown', name, text: source, images };
+      } else {
+        const content = await importReport(source, name, image);
+        const count = n => { ++reportNodes; if (typeof n === 'string') textSize += n.length; else n.children?.forEach(count); };
+        content.forEach(count);
+        files[id] = { kind: 'report', name, content };
+      }
     }
     if (reportNodes > readingLimits.nodes || textSize > readingLimits.text) fail(name, 'Reading collection exceeds the content limit.');
     if (Object.hasOwn(sourcePaths, name)) files[id].sourcePath = sourcePaths[name];
@@ -211,5 +252,45 @@ export async function readDetailsFiles(indexPath, model) {
   for (const name of Object.keys(sourcePaths)) {
     if (!documents.has(name)) fail(name, 'Source path refers to an unassigned material.');
   }
-  return { reading: { items, files }, metadata, assets };
+  const reading = { items, files };
+  validateReadingMaterials(reading, { ...model, assets: { ...model.assets, ...metadata } },
+    (_code, path, message) => fail(path, message));
+  async function buildAll(builder) {
+    if (pending.length && typeof builder !== 'function') fail(indexFile, 'Canvas sources require a canvas builder.');
+    for (const entry of pending) {
+      try {
+        const result = await builder(entry);
+        const bundle = result.bundle ?? await createChainBundle(result, { nested: true });
+        const loaded = await loadChainBundle(typeof bundle === 'string' ? bundle : JSON.stringify(bundle), { nested: true });
+        canvases.set(entry.canvasId, { format: 'locus-map', bundle: loaded.bundle });
+      } catch (error) {
+        const prefix = `/canvases/${entry.name}`;
+        if (error instanceof MapAuthoringError && error.diagnostics.length
+          && error.diagnostics.every(item => typeof item.path === 'string' && (item.path === prefix || item.path.startsWith(`${prefix}/`)))) {
+          throw error;
+        }
+        const diagnostics = error instanceof MapAuthoringError && error.diagnostics.length
+          ? error.diagnostics.map(item => {
+            const path = String(item.path ?? '/');
+            const suffix = path !== '/' ? (path.startsWith('/') ? path : `/${path}`) : '';
+            const message = String(item.message ?? '');
+            return {
+              ...item,
+              path: path === prefix || path.startsWith(`${prefix}/`) ? path : `${prefix}${suffix}`,
+              message: message.startsWith(`[${entry.name}`) ? message : `[${entry.name}] ${message}`,
+            };
+          })
+          : [{
+            code: String(error?.code ?? 'INVALID_DETAILS_FILE'),
+            path: prefix,
+            message: `[${entry.name}] ${error?.message ?? 'Child canvas build failed.'}`,
+          }];
+        throw new MapAuthoringError(diagnostics);
+      }
+    }
+  }
+  let building;
+  const buildPendingCanvases = builder => building ??= buildAll(builder);
+  if (!deferCanvasBuilds) await buildPendingCanvases(buildCanvas);
+  return { reading, metadata, assets, canvases, pendingCanvases: pending, buildPendingCanvases };
 }

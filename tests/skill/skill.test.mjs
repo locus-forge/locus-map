@@ -30,7 +30,7 @@ async function filesBelow(directory) {
   return results;
 }
 
-for (const name of ['locus-map', 'locus-map-primitives']) {
+for (const name of ['locus-map', 'locus-map-draft', 'locus-map-primitives']) {
   const skillRoot = path.join(root, 'skills', name);
   const mainPath = path.join(skillRoot, 'SKILL.md');
   test(name + ' follows the compact two-field Locus profile', async () => {
@@ -130,7 +130,7 @@ test('documented commands are the public source build and viewer, and refuse inv
   const commands = [...source.matchAll(/```sh\n([^`]+)```/g)].map(match => match[1].trim());
   assert.equal(commands.length, 2, 'The build and open commands are expected');
   assert.match(commands[0], /^"\$MAP_BIN" build --source \S+ --out-dir \S+$/);
-  assert.match(commands[1], /^"\$MAP_BIN" view \S+$/);
+  assert.match(commands[1], /^"\$MAP_BIN" view(?: \S+)?$/);
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'locus-map-skill-'));
   try {
     const invalid = path.join(temporary, 'invalid.map.json');
@@ -157,6 +157,9 @@ test('Map authors through the installed Draw skill and preserves legacy example 
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
   assert.ok((await stat(new URL('references/plantuml.md', drawSkill))).isFile());
   assert.ok((await stat(new URL('references/source-schema.md', drawSkill))).isFile());
+  for (const reference of ['references/diagram-types.md', 'references/javascript-authoring.md', 'references/javascript-layout.md']) {
+    assert.ok((await stat(new URL(reference, drawSkill))).isFile(), `Missing Draw reference: ${reference}`);
+  }
   for (const name of ['c4', 'editorial', 'minimal']) {
     const text = await read(new URL(`assets/examples/${name}.puml`, drawSkill));
     const imported = parsePlantumlSource(text);
@@ -190,4 +193,161 @@ test('the four documented layout fixtures validate while missing semantic order/
       assert.equal(validateModel(model).valid, false, 'Decision guards must be explicit');
     }
   }
+});
+
+test('workflow card slot guidance matches Draw plain-text MARKUP validation and canonical C4 rules', async () => {
+  const cardPresentation = await read(path.join(root, 'skills/locus-map-primitives/references/card-presentation.md'));
+  const checkpoint = await read(path.join(skillRoot, 'references/component-checkpoint.md'));
+  const selection = await read(path.join(skillRoot, 'references/selection.md'));
+
+  for (const doc of [cardPresentation, checkpoint]) {
+    assert.match(doc, /Step N · <action>/);
+    assert.match(doc, /Code: :module → File :: fn\(\)/);
+    assert.match(doc, /• /);
+    assert.match(doc, /\\u2022 /);
+    assert.match(doc, /TEXT_ESCAPE_UNSUPPORTED/);
+    assert.match(doc, /MARKUP/);
+    assert.match(doc, /src\/source\/diagramSource\.ts/);
+    assert.match(doc, /INVALID_TEXT/);
+    assert.match(doc, /LAYOUT_COVERAGE/);
+    assert.match(doc, /GRID_CELL_CONFLICT/);
+    assert.match(doc, /page\.footer/);
+    assert.match(doc, /page\.notes/);
+  }
+  assert.match(cardPresentation, /CARD_TEXT_OVERFLOW/);
+  assert.match(cardPresentation, /TEXT_PREVIEW_DIFFERS/);
+  for (const doc of [cardPresentation, selection]) {
+    assert.match(doc, /PROFILE_KIND/);
+  }
+  for (const doc of [cardPresentation, checkpoint, selection]) {
+    assert.match(doc, /c4-reference-v1/);
+    assert.match(doc, /pastel color overrides/i);
+  }
+  assert.match(selection, /code-backed workflow/i);
+  assert.match(checkpoint, /code-backed workflow/i);
+
+  const baseWorkflow = {
+    schemaVersion: 1,
+    id: 'workflow-slots-check',
+    title: 'Workflow slots check',
+    profile: 'editorial-v4',
+    nodes: [
+      {
+        id: 'step_1',
+        label: 'Step 1 · Validate submission',
+        technology: 'Code: :quiz-api → SubmitUseCase :: execute()',
+        body: '\u2022 Checks active attempt and deadline\n\u2022 Rejects duplicate answers with 409',
+      },
+      {
+        id: 'step_2',
+        label: 'Step 2 · Persist score',
+        technology: 'Code: :quiz-store → AttemptRepo :: save()',
+        body: '\u2022 Writes scored row atomically',
+      },
+    ],
+    relations: [{ id: 'r1', from: 'step_1', to: 'step_2', label: 'valid payload' }],
+    page: {
+      notes: [
+        {
+          id: 'card_anatomy',
+          text: 'Card anatomy (how to read slots)\n\u2022 Line 1: Step title\n\u2022 Line 2: Code anchor\n\u2022 Line 3+: Key details',
+          cell: [0, 0],
+        },
+      ],
+    },
+    // cell is [row, column]: column 0 contains step_1 at [1, 0], so note cell [0, 0] is valid.
+    layout: { mode: 'grid', cells: { step_1: [1, 0], step_2: [1, 1] } },
+  };
+
+  const admitted = validateDiagramSource(baseWorkflow);
+  const pumlRoundTrip = parsePlantumlSource(printPlantumlSource(admitted));
+  assert.deepEqual(
+    compileDiagramSource(validateDiagramSource(pumlRoundTrip.source)),
+    compileDiagramSource(admitted)
+  );
+  assert.deepEqual(
+    pumlRoundTrip.source.nodes.map(({ id, label, technology, body }) => ({ id, label, technology, body })),
+    admitted.nodes
+  );
+  assert.deepEqual(pumlRoundTrip.source.page.notes, admitted.page.notes);
+  assert.ok(
+    pumlRoundTrip.diagnostics.some(item => item.code === 'TEXT_PREVIEW_DIFFERS') &&
+      pumlRoundTrip.diagnostics.every(item => item.code === 'TEXT_PREVIEW_DIFFERS'),
+    `Expected only benign TEXT_PREVIEW_DIFFERS diagnostics on fn() round-trip: ${JSON.stringify(pumlRoundTrip.diagnostics)}`
+  );
+
+  const dashBody = structuredClone(baseWorkflow);
+  dashBody.nodes[0].body = '- Checks active attempt and deadline\n- Rejects duplicate answers with 409';
+  assert.throws(
+    () => validateDiagramSource(dashBody),
+    error => error.diagnostics?.some(item => item.code === 'INVALID_TEXT' && item.path === '/nodes/0/body'),
+    'Leading "- " in node body must trigger Draw MARKUP INVALID_TEXT'
+  );
+
+  const dashNote = structuredClone(baseWorkflow);
+  dashNote.page.notes[0].text = 'Card anatomy\n- Line 1: Step title';
+  assert.throws(
+    () => validateDiagramSource(dashNote),
+    error => error.diagnostics?.some(item => item.code === 'INVALID_TEXT' && item.path === '/page/notes/0/text'),
+    'Leading "- " in page.notes must trigger Draw MARKUP INVALID_TEXT'
+  );
+
+  const pumlWithUnicodeEscape = printPlantumlSource(admitted).replace('\u2022', '\\u2022');
+  assert.throws(
+    () => parsePlantumlSource(pumlWithUnicodeEscape),
+    error => error.diagnostics?.some(item => item.code === 'TEXT_ESCAPE_UNSUPPORTED'),
+    '\\u2022 escape in .puml must fail with TEXT_ESCAPE_UNSUPPORTED'
+  );
+
+  const emptyNoteColumn = structuredClone(baseWorkflow);
+  emptyNoteColumn.layout = { mode: 'grid', cells: { step_1: [0, 1], step_2: [0, 2] } };
+  assert.throws(
+    () => validateDiagramSource(emptyNoteColumn),
+    error => error.diagnostics?.some(item => item.code === 'LAYOUT_COVERAGE'),
+    'Note cell in an empty dedicated column must fail with LAYOUT_COVERAGE'
+  );
+
+  const noteCellInAuto = structuredClone(baseWorkflow);
+  noteCellInAuto.layout = { mode: 'auto' };
+  assert.throws(
+    () => validateDiagramSource(noteCellInAuto),
+    error => error.diagnostics?.some(item => item.code === 'GRID_CELL_CONFLICT'),
+    'Note cell in auto layout must fail with GRID_CELL_CONFLICT'
+  );
+
+  const c4WithOverrides = {
+    schemaVersion: 1,
+    id: 'c4-overrides-check',
+    title: 'C4 overrides check',
+    profile: 'c4-reference-v1',
+    nodes: [{ id: 'api', label: 'Quiz API', tone: 'positive', badge: 'NEW' }],
+    layout: { mode: 'auto' },
+  };
+  assert.throws(
+    () => validateDiagramSource(c4WithOverrides),
+    error => error.diagnostics?.some(item => item.code === 'PROFILE_KIND'),
+    'c4-reference-v1 must reject tone/badge overrides with PROFILE_KIND'
+  );
+});
+
+test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeholders, and respects canonical C4 defaults', async () => {
+  const pkg = JSON.parse(await read(path.join(root, 'package.json')));
+  assert.equal(pkg.exports['./draft-skill'], './skills/locus-map-draft/SKILL.md');
+
+  const doctorRun = spawnSync(process.execPath, [path.join(root, 'scripts/locus-map.mjs'), 'doctor', '--json'], {
+    cwd: root, encoding: 'utf8', timeout: 10000,
+  });
+  assert.ifError(doctorRun.error);
+  const doctor = JSON.parse(doctorRun.stdout);
+  assert.equal(doctor.draftSkillPath, path.join(root, 'skills/locus-map-draft/SKILL.md'));
+
+  const draftFiles = await filesBelow(path.join(root, 'skills/locus-map-draft'));
+  for (const file of draftFiles.filter(entry => entry.endsWith('.md'))) {
+    const content = await read(file);
+    assert.doesNotMatch(content, /<[A-Za-z][^>\n]*>/u, `Avoid angle-bracket markup placeholders in ${path.relative(root, file)}`);
+  }
+
+  const divergence = await read(path.join(root, 'skills/locus-map-draft/references/divergence-and-formats.md'));
+  assert.match(divergence, /c4-reference-v1/);
+  assert.match(divergence, /c4-modern-v2`?\s+opt-in only/i);
 });

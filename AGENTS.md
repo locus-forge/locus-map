@@ -20,6 +20,7 @@ An executor changes only the paths assigned to its task. A single integration ow
 - `npm run test:browser`: run the existing test runner with `LOCUS_MAP_BROWSER_TESTS=1`; requires a supported browser and stays outside the pre-push hook.
 - `npm run build`: prepare local fonts and layout assets, build the Vite application, and check the WASM assets.
 - `npm run dev`: development server on `127.0.0.1:4180`.
+- `node scripts/locus-map.mjs view`: standard local workspace viewer on `127.0.0.1:8181` using `~/.locus-map/projects.toml`, auto-selecting the current directory's tab. If `8181` is already running, reuse `http://127.0.0.1:8181/?cwd=<project-dir>` instead of launching ad-hoc ports or opening individual `docs/assets/` files.
 
 ## Source map
 
@@ -28,12 +29,16 @@ An executor changes only the paths assigned to its task. A single integration ow
 - `tests/fixtures/`: test data for contracts, layout, and explicit layout.
 - `scripts/`: deterministic build and check entry points.
 - `docs/`: product documentation shipped in the npm package; start at [the documentation index](docs/index.md). [The documentation contract](docs/AGENTS.md#where-text-belongs) says where instructions belong instead.
-- `skills/`: the three shipped Map skills (authoring, primitives and research); `.locus-pi/workflows/`: the Pi workflow.
+- `skills/`: the four shipped Map skills (authoring, drafting, primitives and research); `.locus-pi/workflows/`: the Pi workflow.
 - `tests/`: Markdown beside the tests holds source-checkout verification and debugging guides, starting at [the verification guides](tests/README.md); the package ships none of them.
 - `licenses/`: third-party component notices.
 - `.locus/`: optional local configuration and working notes for the Locus developer tools.
 - `.tasks/`, `.reports/`, `.local/`: ignored execution state and evidence.
 - `node_modules/`, `dist/`, `public/fonts/`, `public/licenses/`, `public/layout-runtime/`: ignored dependencies and generated output.
+
+### Legacy layout migration
+
+Legacy `project.json`, `pages/` wrapper folders, `~/.locus-map/projects.json`, generic `draft.*` filenames, and `.viewer.toml` registries have been removed. When touching an older `.locus-map/` library, migrate it in place: move `pages/<subtopic>/` directly under `<topic>/<subtopic>/`; replace `project.json` with an optional `topic.json` (`title`, `entry`, `order`, `models`, `sources`, `links`, `navigation`) or delete it when nested folders suffice; keep active drafts under `<topic>/drafts/<variant>/<variant>.locus-map.json` (and move finished drafts to `<topic>/archive/drafts/`); delete `.viewer.toml` and register the library once in `~/.locus-map/projects.toml`.
 
 ## Safety and checks
 

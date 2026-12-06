@@ -14,16 +14,23 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    `evidenceMeaning`. It describes existing capabilities; runtime admission remains with the linked owners.
    Read the selected family/route docs, plus shared-limit docs relevant to the requested meaning.
 3. Select for the reader's needed inference, not a keyword. Use `component` for real physical ownership/nesting,
-   `sequence` for an actual common ordered message list, and `decision` for choices, guards and outcomes.
-   `semantic` can explain structure, processes, qualitative data flow and independent parallel steps.
-   "Boundaries" need not mean physical containment; "step by step" need not mean a total message order.
-   Do not invent order between independent branches. A barrier can be explained in text and conditions,
-   but this gives no typed concurrency or checked full-barrier guarantee, in any family.
+   `sequence` for an actual common ordered message/reply list across participant lifelines, and `decision` for
+   choices, guards and outcomes. `semantic` explains structure, step-by-step workflows, branching pipelines,
+   qualitative data flow and independent parallel steps. Keep **Sequence vs Workflow** explicit: a step-by-step
+   processing pipeline with branching decisions and stage areas is a workflow graph (`semantic` on `--source`
+   with an editorial profile), not a UML sequence diagram. "Boundaries" need not mean physical containment;
+   "step by step" need not mean a total message order. Do not invent order between independent branches. A
+   barrier can be explained in text and conditions, but this gives no typed concurrency or checked full-barrier
+   guarantee, in any family.
 4. Check family and route in both directions in the registry, then check the source subset and profile separately.
-   Ordinary `.puml`/schema-v1 `.map.json` use `source` and produce `semantic` only. C4 Component vocabulary and
-   reading areas are not canonical `contains` ownership. Source profiles belong to Draw; resolve them through
-   `docs/PLANTUML-SOURCE.md` and the installed Draw skill. `docs/DIAGRAM-SOURCE.md` owns Map source admission.
-   Other families and verified claims use `research`; the ArchiMate application subset also keeps that workflow.
+   Ordinary `.puml`/schema-v1 `.map.json` use `source` and produce `semantic` only (`sequence` is admitted on
+   the `research` route via `--single-diagram`, not `--source`; never silently substitute one for the other —
+   clarify the tradeoff during the component checkpoint, or use standalone Draw `.excalidraw` if an unverified
+   sequence sketch is explicitly agreed, noting that `.excalidraw` files cannot be linked in `topic.json`
+   `links` or `models` and carry no Inspector `details` or `sources`). C4 Component vocabulary and reading areas are not canonical `contains`
+   ownership. Source profiles belong to Draw; resolve them through `docs/PLANTUML-SOURCE.md` and the installed
+   Draw skill. `docs/DIAGRAM-SOURCE.md` owns Map source admission. Other families and verified claims use
+   `research`; the ArchiMate application subset also keeps that workflow.
    Check `docs/DSL-AUTHORING.md`, `docs/MODEL-CONTRACT.md` and `docs/LANGUAGE-COMPATIBILITY.md` for the actual
    combination. A scenario profile admits semantic/decision; the ArchiMate subset admits semantic only.
    Registry `canonical-model` is a low-level API for caller-supplied models, not another ordinary CLI or a way
@@ -60,8 +67,24 @@ changed research meaning requires renewed independent acceptance. Geometry alone
 
 Run `locus-map doctor --json`. Resolve `references/presentation-profiles.md` relative to
 `drawSkillPath` to compare the installed Draw specimens before selecting the profile and node
-overrides. See [locating the Draw skill](draw-skill.md).
+overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-primitives/references/card-presentation.md`.
 
-Choose `c4-modern-v2` to explain architecture responsibilities and `editorial-v4` to show what each action does.
-Set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view.
-Leave `iconId` unset to use the profile's default glyph otherwise.
+- **Standard C4 architecture overviews (default):** strictly use canonical **`c4-reference-v1`** for Context, Container and
+  Component diagrams. Keep its standard C4 roles and built-in low-chroma palette (blue family for owned
+  systems/containers/components, cylinder for data stores, muted grey for external systems, dashed system boundaries)
+  with no ad-hoc pastel color overrides, decorative badges or extra icons.
+- **Workflows, pipelines and grouped overviews:** choose **`editorial-v4`** (or another Map-admitted editorial
+  profile listed in `docs/capabilities.json` and Draw's `references/presentation-profiles.md`). Keep cards neutral by
+  default and reserve `accent` or `tone` for 1–3 explicit semantic signals. For code-backed workflow steps, follow the
+  3-slot workflow card pattern (action title, code anchor, `• ` plain-text bullets) with a card-anatomy reading guide
+  on non-trivial flows; for grouped task boards, keep `T-xxx · Title` and a single status slot in `technology`.
+- **Colored modern C4 cards (opt-in only):** use **`c4-modern-v2`** only when the user explicitly selects modern
+  colored presentation cards over canonical `c4-reference-v1`.
+- **Canonical local task lists:** use **`task-card-v1`** on `locus-map build --tasks-dir` (see [task maps](task-maps.md)).
+
+On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`;
+`c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone` and root `source.accent` with `PROFILE_KIND` and
+ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates
+sibling nodes of the same role, up to 3–5 explicit icons per view. Leave `iconId` unset to use the profile's default
+glyph otherwise. Follow `skills/locus-map-primitives/references/card-presentation.md` for minimalist 3-slot card
+anatomy, code-backed workflow card slots (`• ` plain-text bullets), and card-anatomy reading guides.

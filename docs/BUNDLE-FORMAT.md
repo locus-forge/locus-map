@@ -86,7 +86,16 @@ roughness, or other presentation choices.
 
 All record boundaries are closed. Unknown fields, missing entries, repeated JSON
 keys, duplicate IDs, noncanonical payloads, unsafe navigation and unsupported
-scene objects fail closed.
+scene objects fail closed. When a document has attached canvases, the envelope
+also includes deterministic `canvases` payloads and `manifest.canvases` digests
+in ascending `canvasId` order (up to 16 entries, paths
+`canvases/<id>.locus-map.json` or `canvases/<id>.excalidraw`, depth 1 only so an
+attached map cannot embed further canvases and fails with
+`NESTED_CANVAS_UNSUPPORTED`, and native drawings stripped to canonical settings).
+Documents without canvas attachments omit both `canvases` keys completely to
+keep their existing wire format. Writer creation (`createChainBundle`) applies
+the same aggregate JSON depth, value-count, key-uniqueness, and UTF-8 size
+budgets enforced on load.
 
 ## Admission order
 
@@ -177,10 +186,14 @@ semantic model itself is not admitted.
 
 An unsupported `semanticMappingVersion` is different: manifest integrity,
 model, chain and assets are still admitted, but the saved scenes are not
-interpreted with unknown mapping rules. The UI offers **Rebuild from model** and
-warns that manual layout edits will be lost. Only that explicit action generates
-every view again with current adapter code, selects the mapping for each view, re-admits
-the resulting file, and installs it. Rebuild never runs silently.
+interpreted with unknown mapping rules. When only the outer document uses an
+unsupported mapping version, the UI offers **Rebuild from model** (warning
+readers that manual layout edits will be lost), carries the admitted embedded
+`canvases` forward, regenerates every outer view with current adapter code,
+re-admits the resulting file, and installs it. If an embedded canvas itself
+uses an unsupported `semanticMappingVersion`, admission fails with
+`UNSUPPORTED_MAPPING_VERSION` and `rebuildAvailable: false` because child
+canvases cannot be rebuilt through the parent document. Rebuild never runs silently.
 
 ## Persistence limits and privacy
 

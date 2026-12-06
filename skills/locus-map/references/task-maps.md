@@ -14,3 +14,8 @@ locus-map view .tasks/map.locus-map.json
 ```
 
 Inspect the rendered canvas, a directed relationship and its original. When changing an existing view, verify that the authored edit appears after the build. The registry and viewer launch instructions live in `docs/VIEWER-LAUNCH.md` under the product root reported by `locus-map doctor --json`.
+
+## Task card discipline (single-column vs grouped overview)
+
+- **Canonical single-column task map (`locus-map build --tasks-dir`, `task-card-v1`)**: use one vertical column; place the task ID in `tag`, normalized status via `primitives.taskCardStatus(task.status, task.archived)` in `technology`, the full canonical title in `label`, a concise summary in `body`, and an optional expected result in `outcome`. Never repeat status in `tag` or `body`.
+- **Grouped multi-column task overview board (simplified `editorial-v4` or newer editorial profile)**: put the task ID directly in `label` (for example, `T-264 · Markdown grounding corpus` or `T-257/258 · Markdown-first import`), state status/priority/progress in **one** metadata slot only (`technology`), and keep `tag` empty unless needed for a single orthogonal axis. Never duplicate status across `badge`, `technology`, and `tag`, and avoid `badge` pills on mixed-length grid titles where row-1 vs row-2 wrapping breaks visual alignment.
