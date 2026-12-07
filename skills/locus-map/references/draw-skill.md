@@ -44,5 +44,4 @@ specimen links within that installed skill.
 
 The chooser compares the installed profiles and links PlantUML, editable scenes and PNG specimens for the editorial and modern C4 profiles (`assets/examples/c4.puml` / `c4.png` illustrates `c4-reference-v1`; `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`).
 Default to `c4-reference-v1` for standard C4 architecture overviews and `editorial-v4` for workflows; use `c4-modern-v2` only when modern colored C4 cards are explicitly selected.
-Set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view.
-Leave `iconId` unset to use the profile's default glyph otherwise.
+For icon selection and appearance boundaries, follow `skills/locus-map-primitives/references/card-presentation.md` at the Map product root.

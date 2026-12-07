@@ -236,7 +236,10 @@ Thresholds and the closed exception list are fixed before placement. Unrepresent
 
 R7 reopens the same sources and checks the facts, the original question, and the sufficiency of the projection.
 It starts from the verbatim request, declared scope and reader tasks, not the projection inventory: required
-dimensions must be on the declared delivery surface. A missing item or a merged distinction returns to R6 when another supported form
+dimensions must be on the declared delivery surface. Compare the proposed grouping, reading order, chronology, adjacency and canvas/page boundaries with
+the original text or sketch as well as content coverage. R7 checks the intent; Build/Reading must verify
+it on the actual output. Geometry success cannot accept a lost spatial requirement.
+A missing item or a merged distinction returns to R6 when another supported form
 or composition would keep it; otherwise the narrowing is the user's decision.
 The reviewer differs from the authors. A finding contains an ID, objects, obligation, significance, the fix owner,
 the required change, and the closure basis. A required open finding forbids acceptance; closure is confirmed

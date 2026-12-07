@@ -44,14 +44,14 @@ An update rebuilds the layout from the source; it never preserves an old arrange
 1. Edit the original `.puml`, authored schema-v1 `.map.json`, or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
    first build, because the build refuses a missing parent directory. Those builds are the revision history: add no
    snapshot folders, stage dumps or second copies of the map. Never edit the saved scene or document with scripts.
-2. Declare the main path. For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
+2. Apply [main-path readiness and exceptions](checks.md#main-reading-path-warnings). For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
    entry/result rows fail), remove every `LM_Cell` and `LM_Position`, because one of them keeps the whole source in
    grid or explicit mode, where the engine does not place the path; remove the `LM_Row` that held the path too. Then
    the engine places the path from `LM_MainPath` and the other cards by their relations. Stop on a failed
-   `MAIN_PATH_MISSING` unless `handoff.md` records `Main path and roles: none — <reason>`.
-   If a source doubles back to fit a viewport, restore one reading direction
-   and let the sequence continue across screens. Use grid or explicit placement
-   where alignment explains the relationships.
+   `MAIN_PATH_MISSING` unless the documented independent-series/non-straight-order exception applies.
+   Repair unintended folding introduced only to fit a viewport. Preserve a requested non-straight order
+   or a compact snake deliberately selected for an open-layout chain, and check every transition.
+   Use grid or explicit placement where alignment explains the relationships.
    Inspect actual forks at reading zoom. Automatic placement can put a side branch beside its parent even when both
    children represent the next stage. When that hides the fork, compare the automatic result with one sibling
    alignment (a row for top-down reading, a column for left-to-right). Keep the same nodes, directed

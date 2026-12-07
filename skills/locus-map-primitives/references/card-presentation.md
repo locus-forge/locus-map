@@ -1,5 +1,9 @@
 # Choose card presentation
 
+Card anatomy and brevity recommendations fill open choices. Keep requested canvas text visible;
+move only supporting detail to Inspector. If a profile cannot express the agreed card, choose an
+admitted alternative or report its exact limit before changing the content or surface.
+
 Run `locus-map doctor --json` and read `references/presentation-profiles.md` relative to the
 returned `drawSkillPath` URL. Compare the Draw specimens, then follow the chooser to its
 per-node appearance reference and icon catalog.
@@ -13,9 +17,9 @@ per-node appearance reference and icon catalog.
 | Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Simplified editorial profile for multi-column grouped task boards |
 
 - Adhere strictly to canonical **`c4-reference-v1`** for standard C4 architecture overviews: use standard C4 roles and its built-in low-chroma palette (blue owned elements, cylinders for data stores, muted grey for external participants, dashed system boundaries) without ad-hoc pastel color overrides, decorative badges, or icon clutter. Use `c4-modern-v2` only when the user explicitly opts into colored modern C4 cards.
-- Keep editorial boards **neutral by default**: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for 1–3 high-signal cards, never as arbitrary decorative variety.
-- On `editorial-v2` through `editorial-v4`, prefer `size: "extra-wide"` (420 units, PlantUML `$tags="extra-wide"`) for ordinary cards when titles wrap—especially in Russian or descriptive research views; on `c4-modern-v2` / `c4-reference-v1`, use `size: "wide"`. When parenthetical qualifiers would leave an awkward trailing orphan on a second title line, move them into `technology` (or `badge` on profiles that admit node appearance overrides; on canonical `c4-reference-v1`, shorten the title, use `technology` for a technology qualifier, or move detail to Inspector `details`), and check `TITLE_WRAP_WARNING` in `check.json`.
-- On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, up to 3–5 explicit icons per view. Leave `iconId` unset to use the profile's default glyph otherwise.
+- Keep editorial boards **neutral by default**: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for explicit semantic meanings, consistently across all matching cards, never as arbitrary decorative variety.
+- For wrapped titles, follow `skills/locus-map/references/checks.md` at the Map product root. Keep requested canvas qualifiers visible; move only supporting detail to Inspector.
+- On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
 
 ## Minimalist 3-slot card anatomy
 

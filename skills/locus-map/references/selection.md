@@ -8,7 +8,8 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
 ## From reader need to an admitted entry
 
 1. Keep the verbatim question, audience, delivery surface and `Must show` from the existing handoff.
-   Preserve requested stages, roles, branches, human participation, stores and distinctions on their agreed surface.
+   Preserve requested stages, roles, branches, human participation, stores and distinctions on their agreed surface,
+   including spatial requirements recorded in `Must show`; defaults below apply only to open choices.
    On research, retain the same content in the existing R0 frame and reader tasks; do not add another requirements schema.
 2. Read the registry's `families`, `routes` (including `entry`), `sharedLimits`, `unsupported` alternatives and
    `evidenceMeaning`. It describes existing capabilities; runtime admission remains with the linked owners.
@@ -75,7 +76,7 @@ overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-pr
   with no ad-hoc pastel color overrides, decorative badges or extra icons.
 - **Workflows, pipelines and grouped overviews:** choose **`editorial-v4`** (or another Map-admitted editorial
   profile listed in `docs/capabilities.json` and Draw's `references/presentation-profiles.md`). Keep cards neutral by
-  default and reserve `accent` or `tone` for 1–3 explicit semantic signals. For code-backed workflow steps, follow the
+  default and reserve `accent` or `tone` for a few explicit semantic meanings, applied consistently to every matching card. For code-backed workflow steps, follow the
   3-slot workflow card pattern (action title, code anchor, `• ` plain-text bullets) with a card-anatomy reading guide
   on non-trivial flows; for grouped task boards, keep `T-xxx · Title` and a single status slot in `technology`.
 - **Colored modern C4 cards (opt-in only):** use **`c4-modern-v2`** only when the user explicitly selects modern
@@ -85,6 +86,6 @@ overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-pr
 On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`;
 `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone` and root `source.accent` with `PROFILE_KIND` and
 ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates
-sibling nodes of the same role, up to 3–5 explicit icons per view. Leave `iconId` unset to use the profile's default
+sibling nodes of the same role, using only as many icons as clarify the requested distinctions. Leave `iconId` unset to use the profile's default
 glyph otherwise. Follow `skills/locus-map-primitives/references/card-presentation.md` for minimalist 3-slot card
 anatomy, code-backed workflow card slots (`• ` plain-text bullets), and card-anatomy reading guides.
