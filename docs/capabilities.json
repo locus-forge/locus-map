@@ -112,8 +112,8 @@
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "In Edit, Prompt copies per-view element changes and scene-coordinate deltas for source reconciliation. Semantic drift still blocks invalid saves.",
-      "implementation": [{ "path": "src/viewer/SceneEditPrompt.jsx" }, { "path": "src/viewer/sceneEditPrompt.js" }],
+      "text": "In Edit, Prompt copies per-view element changes and scene-coordinate deltas for source reconciliation. Semantic views and native sketches export editable before/after scenes, group changes, diagnostics and aligned visual previews for an agent. Semantic drift still blocks invalid saves.",
+      "implementation": [{ "path": "src/viewer/SceneEditPrompt.jsx" }, { "path": "src/viewer/sceneEditPrompt.js" }, { "path": "src/viewer/editHandoff.js" }],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
@@ -122,16 +122,19 @@
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "The workspace listens on port 8181 by default and opens named library folders from the user's TOML registry, with JSON v1 compatibility. Without configuration it shows Personal and any library in the launch directory. Libraries discover portable maps and native Excalidraw drawings. Refresh discovers arrivals while keeping the editor mounted. The first drawing save creates an exclusive file and later saves check its revision. An isolated launch opens the current project's .locus-map library. Library tabs stay above the location bar. The Contents toggle keeps its position at the start of the bar while opening or closing the sidebar. The location bar opens the declared source folder or registered map in Zed. A deep route reveals its row in Contents.",
+      "text": "The workspace listens on port 8181 by default and opens named library folders from the user's TOML registry, with JSON v1 compatibility. Without configuration it shows Personal and any library in the launch directory. Libraries discover portable maps and native Excalidraw drawings. Refresh discovers arrivals while keeping the editor mounted. The first drawing save creates an exclusive file and later saves check its revision. Native drawings have numbered recoverable snapshots, an agent-facing candidate comparison and explicit promotion. The sketch Library offers editable Draw templates and stores personal items in the browser. An isolated launch opens the current project's .locus-map library. Library tabs stay above the location bar. The Contents toggle keeps its position at the start of the bar while opening or closing the sidebar. The location bar opens the declared source folder or registered map in Zed. A deep route reveals its row in Contents.",
       "implementation": [
         { "path": "scripts/lib/project-catalog.mjs" },
         { "path": "scripts/lib/map-viewer-server.mjs" },
+        { "path": "scripts/lib/sketch-candidate.mjs" },
+        { "path": "src/bundle/sketchRevisions.mjs" },
+        { "path": "src/viewer/sketchLibrary.js" },
         { "path": "src/viewer/ProjectRail.jsx" }
       ],
       "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }, { "path": "docs/LOCAL-DOCUMENT.md" }]
     },
     {
-      "text": "The operator can switch between Maps and Tasks when a library has configured task sources. JSON v1 tabs retain the Tasks switch. locus-map build --tasks-dir evaluates the project-owned .mjs and publishes a sibling portable document. Tasks and locus-map view restore the same saved scene. The task index binds its native cards to current local originals. The skill example arranges working and selected archived tasks on a single vertical canvas.",
+      "text": "The operator can switch between Maps and Tasks when a library has configured task sources. JSON v1 tabs retain the Tasks switch. locus-map build --tasks-dir evaluates the project-owned .mjs, publishes a sibling portable document for a known generated version and retains a separate candidate when the working copy differs or its origin is unknown. Tasks and locus-map view restore the same saved scene. The task index binds its native cards to current local originals. The skill example arranges working and selected archived tasks on a single vertical canvas.",
       "implementation": [{ "path": "scripts/lib/project-tasks.mjs" }, { "path": "scripts/lib/task-map-build.mjs" }, { "path": "scripts/build-map.mjs" }, { "path": "src/authoring/buildDiagram.mjs" }, { "path": "src/viewer/chainInstallation.js" }, { "path": "src/viewer/ProjectTasks.jsx" }],
       "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }]
     },

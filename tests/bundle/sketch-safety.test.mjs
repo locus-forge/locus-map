@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadSketch } from '../../src/bundle/sketch.js';
+import { readSketchRevision } from '../../src/bundle/sketchRevisions.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { openProjectLibrary } from '../../scripts/lib/project-catalog.mjs';
 import { directoryIdentity } from '../../scripts/lib/library-directory.mjs';
@@ -88,6 +89,9 @@ test('post-publication cleanup and readback failures preserve an unknown outcome
     await assert.rejects(publishSketch({ library, map, text: encode(drawing), check, io: { ...fs, ...fault } }),
       { code: 'SKETCH_CREATE_UNCONFIRMED', outcome: 'unknown' });
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, map), 'utf8')), expected);
+    const revision = await readSketchRevision({ filePath: path.join(root, map), version: 1 });
+    assert.equal(revision.status, 'pending');
+    assert.deepEqual(JSON.parse(revision.text), drawing);
     await assert.rejects(fs.stat(path.join(root, '.' + map + '.locus-map.lock')), { code: 'ENOENT' });
   }
 });

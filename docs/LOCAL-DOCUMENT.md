@@ -200,6 +200,42 @@ the build it was copied from, which `handoff.md` records as `Current document`. 
 without visible edits, is a difference of unknown origin: the new build stays a candidate beside the old document
 until the user chooses. The move/Save/reopen check runs on a copy outside the folder root for the same reason.
 
+### Native Draw sketches
+
+Generate each JS or PlantUML revision in a fresh build directory. A generator writing directly to a working drawing can overwrite it outside the viewer lock. To register the first generated version, publish its finished scene to a new drawing. Run the example from the diagram folder with the indicated build artifacts already present.
+
+```sh
+locus-map sketch publish board.excalidraw --from artifacts/builds/1/scene.excalidraw --source draw.mjs
+```
+
+**Save drawing** keeps a full numbered revision beside the working file, including its embedded images. History records its parent. Opening an older drawing registers the observed disk contents on the first save. A generated base is known when the drawing was published or a reviewed candidate was promoted. The hidden history directory travels with the drawing if you need these records on another machine. Ordinary Excalidraw files remain portable on their own.
+
+Check the result's paths and any `cleanupWarnings` after a CLI write. A confirmed result with a cleanup warning has already written the scene. If a command reports an unknown outcome, inspect the drawing and its history before retrying.
+
+After editing the drawing, generate the next version in a separate build directory. Inspect the two sets of changes against their common base.
+
+```sh
+locus-map sketch candidate board.excalidraw --candidate artifacts/builds/2/scene.excalidraw --review-dir artifacts/review-2
+```
+
+The review contains three full scenes and `review.json`. You can copy them for inspection. Keep the original review directory in place for promotion. For an existing drawing with no confirmed generated ancestor, supply `--base` with the original generated file. An optional `--source` identifies the author file for the agent. The command reads the supplied files and leaves the working drawing in place.
+
+For comparisons across builds, a generator can assign a stable string to each native part's `customData.locusMapSketchKey`, for example `experiment.search.title`. Use the same key for that part on each build. Duplicate keys or native IDs alone can be ambiguous when a generator adds or reorders shapes. The review retains unresolved changes for the agent. It also records changes in group membership, layout, text and bindings where correspondence is established.
+
+Give the review and the viewer's **Export edits** file to the agent. Carry agreed edits back into the author source, preserve independent source changes, rebuild to a fresh directory, and compare again. Promote the reconciled candidate only after checking it. Close a writable viewer for this drawing before promotion so the CLI can acquire its write lock.
+
+```sh
+locus-map sketch candidate board.excalidraw --candidate artifacts/builds/3/scene.excalidraw --review-dir artifacts/review-3
+locus-map sketch promote board.excalidraw --review-dir artifacts/review-3
+```
+
+Promotion refuses a changed target or changed review inputs inside the review directory. To recover an earlier scene after a later write, list its revisions and restore the desired version to a new file. A pending revision identifies an attempted write whose completion was not confirmed.
+
+```sh
+locus-map sketch history board.excalidraw
+locus-map sketch restore board.excalidraw --version 2 --out recovered.excalidraw
+```
+
 ## Write and access boundary
 
 Each writable document has one file owner. Project mode acquires that owner when the document is opened for editing and keeps it until the project process closes. Its queue and revisions do not let two windows silently overwrite each other's changes. A second process can still open the document read-only. Undetermined ownership after a crash is not removed automatically: first establish that the previous process has ended, and only then delete the ownership file named in the error.

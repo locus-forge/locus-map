@@ -46,7 +46,7 @@ function formatDiagnostic(item) {
 
 function printResult(result) {
   const output = { ...result };
-  for (const key of ['outputDir', 'bundlePath', 'publishedBundlePath', 'pngPath', 'checkPath', 'sourcePath', 'comparisonPath', 'previousSnapshotPath']) {
+  for (const key of ['outputDir', 'bundlePath', 'publishedBundlePath', 'currentBundlePath', 'candidateBundlePath', 'pngPath', 'checkPath', 'sourcePath', 'comparisonPath', 'previousSnapshotPath']) {
     if (output[key] !== undefined) output[key] = relative(process.cwd(), output[key]).split(sep).join('/') || '.';
   }
   console.log(JSON.stringify(output, null, 2));
@@ -130,7 +130,8 @@ async function main() {
 
 try { process.exitCode = await main(); }
 catch (error) {
-  console.error(`build-map: ${error.code ?? 'BUILD_FAILED'}: ${error.message}`);
+  console.error(`build-map: ${error.code ?? 'BUILD_FAILED'}${error.outcome ? ' (' + error.outcome + ')' : ''}: ${error.message}`);
+  for (const warning of error.cleanupWarnings ?? []) console.error(warning);
   for (const item of error.diagnostics ?? []) {
     if (item.path !== '/runtimeIdentity' || item.message !== error.message) console.error(formatDiagnostic(item));
   }

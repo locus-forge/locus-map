@@ -43,9 +43,13 @@ The viewer matches the launch directory (or any subdirectory inside a registered
 
 ## Save a drawing
 
+In a native sketch, switch to **Edit** and open **Library** to insert an editable experiment card or C4 container. Insert a template twice for two independent groups. Add your own selections through Excalidraw's **Add to library**. The viewer remembers the palette, including removals, in the current browser for this viewer origin when browser storage is available. Use the library's export and import controls to move a palette between browsers or origins. The package also ships the defaults as `dist/locus-map.excalidrawlib` under the product root reported by `locus-map doctor --json`.
+
 Open **New drawing** in the desired library. An empty workspace library already opens an editable canvas in **Edit** mode. Saved `.excalidraw` drawings open in **View** mode by default (fitted to the viewport) with a **View / Edit** switch in the header; choose **Edit** to unlock drawing tools. Draw with Excalidraw, then choose **Save drawing** and enter a name. The name prompt shows the destination folder. Saving creates one visible `.excalidraw` file and selects it in the same library. Choose a different name if it already exists. If the first save cannot be confirmed, use **Check saved drawing** to bind to a writable file that matches the sent drawing. Edits made after the attempted save stay in the editor. Canceling or leaving an untouched draft creates no file. On later saves, if the file has changed, download a copy to keep your edits or reopen the drawing to see its disk version.
 
 Finish a text or image edit before saving, downloading or navigating. Open saved drawings from **Contents**. Sketches retain their native shapes, text bindings, arrows, and embedded images. Use **Download a copy** in a read-only session. Use **Stay**, **Save and open** or **Discard and open** when navigating away from an edited drawing.
+
+Use **Export edits** to hand a drawing change to an agent. For version history, recovery and comparison with a regenerated scene, see [native Draw sketches](LOCAL-DOCUMENT.md#native-draw-sketches).
 
 ## Deliver an agent-authored map
 
@@ -123,6 +127,8 @@ locus-map build --tasks-dir .tasks --map map.mjs --include-archived
 ```
 
 Open the same portable file directly with `locus-map view .tasks/map.locus-map.json`. Both routes restore its saved card positions and arrow geometry. To retain the generated source, PNG and check report, pass `--out-dir` with a new directory outside the task source. The build takes the same write lock as the document editor. Close a writable view before rebuilding. If the task facts or author module change during the build, the previous portable file is preserved and the new output directory is discarded.
+
+Check the build result's `publication` field. A value of `published` means the generated task map is current. If the working map has edits or its generated origin is unknown, the build keeps it and returns `candidate` with a separate `candidateBundlePath`. Open the candidate to inspect it. To adopt the newest candidate, close the writable viewer, move the current file to a new archive path and copy the reviewed candidate to the vacated `currentBundlePath`. A subsequent build can publish over that known generated version.
 
 When opening or refreshing Tasks detects outdated inputs, the viewer shows the configured rebuild command beside the last saved diagram. It checks input modification times against the document and validates task bindings. Saving a layout can advance the document timestamp and hide an earlier input edit. If the task IDs and original paths no longer match the local records, the saved scene stays readable and the live task index is unavailable until the next build.
 
