@@ -10,7 +10,7 @@ For nested topic folders, `drafts/`, excluded directories, and optional `topic.j
 For choosing between `.locus-map.json` and visual-only `.excalidraw` charts, see
 `skills/locus-map/references/visual-composition.md`.
 
-## Choose the number of drafts (N = 1..3, max 4)
+## Choose the number of drafts
 
 | Count | When to use | Typical scenario |
 | --- | --- | --- |
@@ -18,11 +18,11 @@ For choosing between `.locus-map.json` and visual-only `.excalidraw` charts, see
 | `1` | One specific layout needs validation before filling data | Confirming one multi-column dummy template with slot provenance before scanning ~200 files. |
 | `2` | Two layout archetypes compete | Compact side-by-side outliner vs. structured multi-column card grid (both `.locus-map.json`). |
 | `3` (default) | Open layout choice for a multi-block report or overview | Three distinct Canvas layouts using the same dummy-template contract (e.g., WBS direction columns, compact status lists / foldable `readingTree`, and 4-column semantic grid with areas). |
-| `4` (max) | Explicit user request for 4 options | Hard ceiling: more than four images overwhelm side-by-side comparison. |
+| Explicit count | The user requests a number | Honor it; group comparisons for readability when useful. |
 
-**Single-agent fallback:** when subagents are unavailable or disallowed, author `1–3` candidates
-sequentially in isolated subfolders under `TOPIC/drafts/VARIANT_SLUG/` so each candidate tests
-a distinct layout archetype rather than a cosmetic color swap.
+**Single-agent fallback:** when subagents are unavailable or disallowed, author the chosen number of candidates
+sequentially in isolated subfolders under `TOPIC/drafts/VARIANT_SLUG/`, varying only open choices
+(layout archetype, density or card treatment) rather than a cosmetic color swap.
 
 ## Annotated dummy-template rule (save tokens, show provenance)
 
@@ -32,8 +32,9 @@ data-dense dashboards unless the user explicitly asked for real slices:
 1. **Label every slot with its contract:** on each card, branch, or section block, write
    `[What goes here ← source path or field · who/how fills it]` (plus at most 1 brief format hint),
    and attach the full slot specification in clickable Inspector Markdown under `materials/`.
-2. **Keep Canvas compact and multi-column:** for multiple directions or categories, place branches
-   **side-by-side** (e.g., 3–4 columns) instead of one long vertical scroll column.
+2. **Preserve the spatial model:** keep requested axes, continuity and grouping. Side-by-side columns
+   suit parallel categories when layout is open; their count follows the content, not the specimen.
+   Let the canvas grow horizontally and vertically at reading scale.
 3. **Always declare `page` on-canvas:** declare `page` (`title`, `eyebrow`) so every template opens
    flush in the unified viewer chrome without extra HTML heading shifts.
 4. **Never substitute Canvas with `readingTable`:** `readingTable` defaults to `defaultMode: "table"`,
@@ -43,8 +44,8 @@ data-dense dashboards unless the user explicitly asked for real slices:
 
 ## Three structural divergence axes
 
-Require candidates to differ on at least two structural axes (never cosmetic colors), while keeping
-all candidates in interactive `.locus-map.json` by default:
+Vary useful unresolved structural choices while keeping fixed requirements. Do not rotate, paginate
+or fold an agreed layout to meet an axis quota. Keep interactive `.locus-map.json` by default:
 
 | Axis | Contrasting choices |
 | --- | --- |

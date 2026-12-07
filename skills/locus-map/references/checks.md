@@ -8,11 +8,19 @@ A failed error check means no document was published; the diagnostic PNG beside 
 far, shows what went wrong. Invalid source fails earlier: no directory is created and stderr names the field.
 
 Preserve the main flow and expand the canvas when the content needs more space.
-Use `--multi-screen` for a source map that extends beyond a readable viewport.
+Use `--multi-screen` only with Map `build --source` for a canvas read by panning. It
+changes Fit/text-at-Fit failures to warnings and adds `TEXT_AT_100_PERCENT_MIN`;
+it neither creates pages nor relaxes schema, attachment, collision or routing limits.
+Research builds and standalone Draw do not accept this Map switch.
 Check the entry, arrows, branch continuations and outcome at 100% in the viewer.
 Use the build PNG at Fit for orientation. Font size at 100%, overflow, routing,
 collisions and semantic checks still gate the build. Check the delivered image at
 its intended size when it is itself a reading surface.
+
+Before accepting geometry, compare the actual composition with the verbatim request and sketch.
+Verify continuity or requested page boundaries, axes, grouping, chronology, adjacency, shared conclusions
+and click destinations. A green report with a missing spatial requirement is not ready.
+Check every reading region, including the last column and the end of long series.
 
 Read the longest short titles at 100% before settling on a profile. A wide
 `c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360). For
@@ -21,7 +29,7 @@ PlantUML `$tags="extra-wide"`) whenever titles wrap unnecessarily—especially o
 Russian or descriptive research maps where words are longer (at `extra-wide`, a
 single title line fits roughly 31–34 Cyrillic characters). Keep the intended
 font size; if a title still wraps onto an awkward trailing word at `extra-wide`,
-move parenthetical detail or series/model qualifiers into `technology` (or
+keep requested canvas qualifiers visible; move only supporting parenthetical detail or series/model qualifiers into `technology` (or
 `badge` on profiles that admit node appearance overrides; on canonical
 `c4-reference-v1`, shorten the title, use `technology` for a technology
 qualifier, or move detail to Inspector `details`), and inspect
@@ -30,7 +38,7 @@ history, state in the legend when an arrow means chronological order. Label
 branching or causal relations with the observation or condition that explains
 the next step. Put supporting evidence in the relationship Inspector.
 
-For a research history, name the study in the page title. Use a declarative hypothesis as the neutral starting card when explaining completed work. Name each experiment after what changed. Put the comparator, observed result and resulting decision where the reader can follow them. Label each arrow with the test, input, inference or chronological order it represents. Trace a path from the starting hypothesis to each experiment, result and decision in the argument. Move an unrelated result to its own view. A gallery of status examples is suitable for testing the renderer.
+For a research history, name the study in the page title. For a hypothesis-led account of completed work, use a declarative hypothesis as the neutral starting card. Name each experiment after what changed. Put the comparator, observed result and resulting decision where the reader can follow them. Label each arrow with the test, input, inference or chronological order it represents. For that argument, trace the supported paths from hypothesis through experiments to results and decisions. Keep independent series in their requested groups; use a separate view for an unrelated result only when the delivery permits it. A gallery of status examples is suitable for testing the renderer.
 
 Open the delivered project in Locus Map. Follow the route from the contents to an experiment and its sources, then read the full canvas at the intended zoom. Lead a research-map demonstration with a verified read-only link on the viewer host and keep its process running.
 
@@ -66,7 +74,7 @@ supporting cards beside the steps that use them.
 | `EDGE_CROSSING_LIMIT` | More than 4 crossing pairs, or more than 20% of the relation pairs that share no endpoint | Reorder cells and free routing corridors. Drop a line only if it carries no requested relation, order, hand-off or guard and preserves the agreed canvas/card surface; placement alone does not replace a required relation. Otherwise repair geometry or return the split/priority choice to the user |
 | `PAGE_GRAPH_COLLISION` | Page text (title, notes, legend) touches the graph | Move notes into empty cells; shorten notes |
 | `AREA_MEMBER_OUTSIDE` | A declared area member sits outside its area | Put members in neighbouring cells |
-| `BUILD_FAILURE` | The build stopped on a product check; `ids` names the product code; a PNG exists only if rendering got that far | Read `diagnostics[].message`: route refusals include repairs in both source formats. For `DECLARED_ROUTE_OBSTRUCTED`, `CURVE_UNREADABLE`, `LAYOUT_RESOURCE_LIMIT`, `PAGE_PART_HIDDEN` and related geometry repairs, use the checks reference in the [installed Draw skill](draw-skill.md). `EDGE_LABEL_ASSOCIATION_CHANGED`: a label sits too far from its own line or nearer another line; give the pair facing ports, move the label with `labelPosition`, or move cells. Other codes: report the message with the source |
+| `BUILD_FAILURE` | The build stopped on a product check; `ids` names the product code; a PNG exists only if rendering got that far | Read `diagnostics[].message` and name the concrete limit and affected requirement before proposing another route or an agreed split: route refusals include repairs in both source formats. For `DECLARED_ROUTE_OBSTRUCTED`, `CURVE_UNREADABLE`, `LAYOUT_RESOURCE_LIMIT`, `PAGE_PART_HIDDEN` and related geometry repairs, use the checks reference in the [installed Draw skill](draw-skill.md). `EDGE_LABEL_ASSOCIATION_CHANGED`: a label sits too far from its own line or nearer another line; give the pair facing ports, move the label with `labelPosition`, or move cells. Other codes: report the message with the source |
 | `SEMANTIC_ADMISSION`, `BUNDLE_READBACK`, `OFFICIAL_RESTORE`, `OFFICIAL_RENDER`, `FONT_MEASUREMENT`, `MEASUREMENT_COMPLETE` | The product could not certify the scene | Not a drawing problem: report the message with the source |
 
 ## Warnings
@@ -74,7 +82,7 @@ supporting cards beside the steps that use them.
 | Code | Means | What to do |
 |---|---|---|
 | `FIT_ZOOM_WARNING` | Overview zoom below 0.70 | Inspect the overview and the intended reading region |
-| `TITLE_WRAP_WARNING` | One or more card titles wrapped awkwardly (`many-lines`: 3+ lines, `wider-size-fits`: a wider profile card size fits the title on one line, or `orphan-wrap`: an unbalanced single leftover word or short stub on line 2); `details[]` lists each node's `extraWidthPx` deficit and `suggestedSize` | Set `size: "extra-wide"` on `editorial-v2`–`editorial-v4` (`size: "wide"` on C4 profiles) when `suggestedSize` is reported, or trim/move parenthetical detail into `technology` (or `badge` only on profiles that admit node appearance overrides; on canonical `c4-reference-v1`, shorten the title, use `technology`, or move detail to Inspector `details`) to eliminate orphan wraps. Keep balanced two-line titles when shortening would lose meaning |
+| `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width guidance above; preserve requested canvas qualifiers and balanced multi-line titles when shortening would lose meaning |
 | `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Retain the overview as an orientation aid and verify each continuation at 100% |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check each flagged element against its source. Add a note for a real condition, payload or consequence. A clear label can stand alone; record the warning instead of adding filler. See [connected diagrams](connected-diagram.md) and the [installed Draw skill](draw-skill.md). |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
@@ -142,17 +150,23 @@ For an ordered chain of wide cards, read “2. Accept a Narrative Decision befor
 | Authorship record | Both `facts.md` and `handoff.md` name the ordered path and roles: entry, steps, result, helpers, records |
 | Crossing repair | Crossings are never removed at the cost of folding the direction |
 
+These straight-path checks apply when one straight main flow answers the request. Independent
+series and intentional non-straight reading orders use the exception below; do not invent a common
+root or reorder the canvas to clear a warning.
+
 Declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
 JSON) with the actual start, each connected step and the final reader-visible
 outcome. Check the direction of the drawn arrows. Start with automatic placement
 and add placement hints when they clarify a specific relationship. For a straight main path, readiness requires
 the four path rows listed below and `MAIN_PATH_MISSING` in `check.json`, each with
-`passed: true`. Any missing row or `passed: false` means not ready, except one
-checked case for `MAIN_PATH_MISSING`: `handoff.md` records
-`Main path and roles: none — <reason>` because the view has no ordered stages and
-no single flow (for example a list of components without a common course); then
-`MAIN_PATH_MISSING` stays an ordinary warning. Warning severity is retained even
-when all pass.
+`passed: true`. Missing or failed rows block a straight-path delivery.
+For independent series or an intentional non-straight order (requested by the user, or a compact
+snake selected for an open-layout chain), omit `LM_MainPath` and record
+`Main path and roles: none — <reason>; reading order: <ordered IDs or groups>` in `handoff.md`.
+Then `MAIN_PATH_MISSING` stays a warning: verify every transition, grouping and outcome directly
+at reading zoom instead of applying straight-axis tests. Preserve all required relations;
+this exception does not waive geometry, readability or semantic checks. Use grid/explicit placement
+for the intended non-straight layout. Warning severity is retained even when straight-path checks pass.
 Draw validates at least
 two distinct, known node IDs. In automatic layout the declaration places the
 graph: Draw lowers it to one `{mainPath}` hint, first in the view's `layout.hints`,

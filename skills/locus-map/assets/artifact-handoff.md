@@ -9,12 +9,13 @@ Request (verbatim):
 reader-question:
 audience:
 outputLanguage:
-Must show:                each item the request names -> where the reader sees it; or omitted, and who decided
+Must show:                named content and spatial requirements (including sketch) -> where/how preserved;
+                          or deviation, and who agreed to it
 View choice:              type/profile and composition, and why; each rejected real alternative and what it hides
 Component checkpoint:     approved (<specimen>) | skipped — <reason> | n/a (Pi)
-Orientation:              TB | LR; prefer TB for directed graphs with no required orientation; reason
+Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
-                          or none — <reason> when the view has no ordered stages and no single flow
+                          or none — <reason>; reading order: <IDs/groups> for independent series or intentional non-straight order
 Source repository and revision:
 Current route:            Draw source draft | accepted Map research route
 Draw skill:               resolved file URL and installed package version

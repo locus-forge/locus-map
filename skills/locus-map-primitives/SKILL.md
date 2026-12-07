@@ -32,6 +32,9 @@ Use [element fields and reading files](references/reading-files.md) to add a sho
 
 ## Which navigation does the reader need?
 
+Choose navigation to match the requested spatial model. A growing continuous canvas does not
+need child pages merely to fit a viewport; use links or nested pages when they serve the request.
+
 - **Within one saved document.** Each view selects existing nodes and edges from one model. A `chain.links` entry names `fromViewId`, a node/edge `trigger` there and `toViewId`.
   These links form an acyclic graph and target views. Return via the ancestor trail, sidebar or visit history.
   The ordinary `build --source` creates one semantic view. Linked views of one model use an admitted author module or canonical integration (`docs/VIEW-CHAIN.md`).
@@ -52,7 +55,8 @@ Use [element fields and reading files](references/reading-files.md) to add a sho
 
 For a single-root semantic tree, use a schema-v1 JSON source with `readingTree.rootId` and `readingTree.edgeIds`.
 List the existing ownership edges in sibling reading order. A second parent, cycle or cross-link needs an ordinary graph to preserve the actual dependencies.
-The compact reading projection lays the tree out left-to-right. Branch controls collapse descendants in View. Edit and Save retain the full drawing.
+The compact reading projection lays the tree out left-to-right. If that conflicts with requested axes or adjacency, use an ordinary graph.
+Branch controls collapse descendants in View. Edit and Save retain the full drawing.
 Use the [installed batch example](assets/batch/README.md) to build linked documents, open an addressed card, read its material and fold one branch.
 
 For per-node bodies, badges and icons, follow [card presentation](references/card-presentation.md).

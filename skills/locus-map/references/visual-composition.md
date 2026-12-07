@@ -9,7 +9,20 @@ For viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse, see `docs/VI
 For nested topic folders, `drafts/`, excluded folders, and optional `topic.json`, see
 `docs/LOCAL-DOCUMENT.md`.
 
+For one long sequential chain with layout left open (for example ten events), compare a
+top-down path with a clearly ordered wrapped/snake layout when the delivery benefits from compactness.
+Keep each transition unambiguous at reading scale. This is a chain-specific choice, not a column,
+width or pagination rule for other diagrams; an explicit user layout takes precedence.
+
 ## Step 0: route by reader need before `selection.md`
+
+Preserve explicit spatial requirements before choosing an archetype: a continuous canvas may grow in
+width and height and be read by panning. A slide, fixed-size image or independent pages is a different
+delivery contract. Examples, profile defaults and sample column counts fill open choices only; they do
+not authorize pagination, a new root/main path, or moving requested canvas content into Inspector.
+Use nested pages when requested or when they serve an open navigation choice without losing required
+adjacency. At a real conflict, name the route, diagnostic/limit and affected requirement, then offer
+options with their losses before changing the agreed surface.
 
 Choose the structure and deliverable before entering [selection](selection.md) or
 `skills/locus-map-research/SKILL.md`:

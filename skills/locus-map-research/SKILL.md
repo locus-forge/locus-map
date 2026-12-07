@@ -63,7 +63,9 @@ and gaps R4 added.
 ## R0 — frame the request
 
 R0 preserves the verbatim request and the coordinator's `delivery`, `sourceScope`, `scopeIn` and `scopeOut`.
-`delivery` declares surfaces, cards/transitions, viewport and assistance. `scopeIn` is included subject/source scope;
+`delivery` declares surfaces, cards/transitions, viewport and assistance. A viewport is not a canvas-size
+limit unless the requested delivery is fixed-size. Preserve spatial requirements in the existing frame,
+reader tasks and later `placementIntent`, including continuity, axes, grouping and adjacency. `scopeIn` is included subject/source scope;
 `scopeOut` lists explicit exclusions, not unmentioned topics. Scope rows are not required canvas labels.
 Choose reader tasks from the request within that frame; together they test its required visible dimensions.
 Coverage is task-based, not a check of `scopeIn` rows. A `trace` is a connected directed path.
