@@ -118,6 +118,8 @@ after values; moves include both coordinates and the displacement in scene units
 Copied elements have distinct native IDs even when their semantic mappings match.
 Undo removes reversed changes. Camera moves, zoom and selection are excluded.
 
+Choose **Export edits** to download a `.locus-map-edits.json` file for an authoring agent. It contains the opened and edited native scenes, target information, the element changes grouped where possible, and any admission diagnostics. Two PNG previews show the affected area with a common frame and scale. The file includes the scenes even when a preview cannot be rendered. A draft that changes a canonical label can be exported for reconciliation while its normal document Save remains blocked. Native sketches also offer **Export edits** in Edit. See [native Draw sketches](LOCAL-DOCUMENT.md#native-draw-sketches) for comparing the saved edits with regenerated output.
+
 Copying keeps the draft in the editor. Send the prompt to the authoring agent,
 who can reconcile the changes with the source and rebuild the document. After a
 bound file is rewritten in place, reload the viewer or reselect the project page

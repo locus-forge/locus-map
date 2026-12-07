@@ -171,7 +171,9 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const routeHistoryRef = useRef(new Map());
   const localInspectorPositions = useMemo(() => new Map(), [model.id]);
   const treeRef = useRef(null), [tree, setTree] = useState(null);
-  const openedElements = editSource?.elements ?? scene.elements;
+  const openedScene = useMemo(() => editSource?.scene ?? (editSource?.elements
+    ? { ...scene, elements: editSource.elements } : scene), [editSource, scene]);
+  const openedElements = openedScene.elements;
   const openedIds = useMemo(() => new Set(openedElements.map(element => element.id)), [openedElements]);
   const draftElements = useCallback(elements => documentDraftElements(elements, openedIds), [openedIds]);
   const readDraftElements = useCallback(() =>
@@ -359,8 +361,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     };
     const flush = async () => {
       const input = stageRef.current?.querySelector('.excalidraw-wysiwyg');
-      if (input && document.activeElement === input) {
-        input.blur();
+      if (input || api.getAppState().editingTextElement) {
+        if (input && document.activeElement === input) input.blur();
         await new Promise(resolve => requestAnimationFrame(resolve));
       }
       return capture();
@@ -736,7 +738,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
-      <SceneEditPrompt api={api} model={model} baseline={openedElements} target={editTarget}
+      <SceneEditPrompt api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}
         drift={drift} readDraftElements={readDraftElements} inspectScene={inspectScene} flush={installedRef.current.flush} bound={Boolean(originalBinding)} />}
     {!suspended && model.presentationProfile !== ARCHIMATE_PROFILE && <DiagramGuide relationKeys={originalBinding?.relationKeys} model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
   </div>;

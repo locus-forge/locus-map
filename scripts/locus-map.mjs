@@ -9,6 +9,7 @@ const root = resolve(import.meta.dirname, '..');
 const usage = `Usage:
   locus-map doctor [--json]
   locus-map build [build-map options]
+  locus-map sketch --help
   locus-map tasks export [--root DIR] [--dir .tasks] [--include-archived]
   locus-map view --help
   locus-map view [--local] [--source-root DIR | --no-source-root] [--read-only] [--port N]
@@ -133,6 +134,12 @@ async function main([command, ...args]) {
     return 0;
   }
   if (command === 'build') return run('build-map.mjs', args);
+  if (command === 'sketch') {
+    const { sketchCommand } = await import('./lib/sketch-command.mjs');
+    const result = await sketchCommand(args);
+    console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    return 0;
+  }
   if (command === 'view') {
     const { resolveViewArgs } = await import('./lib/view-args.mjs');
     const { openArgs } = await resolveViewArgs(args, { cwd: process.cwd(), usage });
@@ -142,4 +149,8 @@ async function main([command, ...args]) {
 }
 
 try { process.exitCode = await main(process.argv.slice(2)); }
-catch (error) { console.error(error.message); process.exitCode = 2; }
+catch (error) {
+  console.error(error.outcome ? `${error.code ?? 'WRITE_FAILED'} (${error.outcome}): ${error.message}` : error.message);
+  for (const warning of error.cleanupWarnings ?? []) console.error(warning);
+  process.exitCode = 2;
+}

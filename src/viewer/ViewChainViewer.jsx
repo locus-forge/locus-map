@@ -234,11 +234,14 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const [toolbarTarget, setToolbarTarget] = useState(null);
   const viewById = useMemo(() => new Map(installation.chain.views.map(view => [view.id, view])), [installation]);
   const view = viewById.get(viewId);
+  const activeMember = project?.route && project.catalog?.documents?.find(doc => doc.id === project.route.map);
+  const sourcePath = activeMember?.sourcePath ?? installation.binding?.sourcePath;
   const editSource = useMemo(() => ({
-    elements: installation.scenes.get(viewId).elements,
-    target: { document: installation.binding?.path ?? installation.fileName, modelId: installation.model.id,
+    scene: installation.scenes.get(viewId),
+    revision: { opened: installation.binding?.revision, known: () => session.savedRevision },
+    target: { document: installation.binding?.path ?? installation.fileName, sourcePath, modelId: installation.model.id,
       projectId: project?.catalog?.project, mapId: project?.route?.map, viewId, title: view.title },
-  }), [installation, viewId, view.title, project?.catalog?.project, project?.route?.map]);
+  }), [installation, session, sourcePath, viewId, view.title, project?.catalog?.project, project?.route?.map]);
   useEffect(() => {
     if (stage || !dirty) return; // Project navigation already owns its unload guard.
     const warn = event => { event.preventDefault(); event.returnValue = true; };
@@ -443,7 +446,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const canvasEditSource = useMemo(() => {
     if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.viewId) return undefined;
     return {
-      elements: activeCanvas.scenes.get(openCanvas.viewId)?.elements ?? [],
+      scene: activeCanvas.scenes.get(openCanvas.viewId),
+      revision: { opened: installation.binding?.revision, known: () => session.savedRevision },
       target: {
         document: installation.binding?.path ?? installation.fileName,
         ...(project?.catalog?.project ? { projectId: project.catalog.project } : {}),
@@ -458,6 +462,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     };
   }, [
     activeCanvas,
+    session,
     activeCanvasView?.title,
     openCanvas?.canvasId,
     openCanvas?.file?.name,
@@ -465,6 +470,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     openCanvas?.viewId,
     openCanvas?.title,
     installation.binding?.path,
+    installation.binding?.revision,
     installation.fileName,
     project?.catalog?.project,
     project?.route?.map,
@@ -542,8 +548,6 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const folder = project?.route && project.contents?.locations.get(project.route.map);
   const breadcrumbText = project?.route && project.contents?.breadcrumbs?.get(project.route.map);
   const isDraft = Boolean(project?.route && project.contents?.isDraft?.has(project.route.map));
-  const activeMember = project?.route && project.catalog?.documents?.find(doc => doc.id === project.route.map);
-  const sourcePath = activeMember?.sourcePath ?? installation.binding?.sourcePath;
   const previous = controller.previousViewId ? viewById.get(controller.previousViewId) : null;
 
   const workspace = project?.route && project.catalog.workspace;

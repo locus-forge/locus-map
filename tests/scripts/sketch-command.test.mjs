@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs, { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { acquireDocumentLock, openSketchWriter, openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
+import { installPreparedFile } from '../../scripts/lib/file-publication.mjs';
+
+const run = promisify(execFile);
+const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
+
+function drawingSource({ firstX, title, secondY }) {
+  return `import { Scene } from ${JSON.stringify(import.meta.resolve('@locus-forge/locus-draw'))};
+const scene = new Scene({ seed: 42, now: 0 });
+const first = scene.rect(${firstX}, 10, 200, 70);
+const label = scene.text(${firstX + 10}, 20, ${JSON.stringify(title)}, { width: 170 });
+scene.group([first, label]);
+const second = scene.rect(400, ${secondY}, 200, 70);
+const edge = scene.arrow([[${firstX + 200},45],[400,${secondY + 35}]]);
+edge.startBinding = { elementId: first.id, focus: 0, gap: 0 };
+edge.endBinding = { elementId: second.id, focus: 0, gap: 0 };
+first.boundElements = second.boundElements = [{ id: edge.id, type: 'arrow' }];
+for (const [key, element] of Object.entries({ first, label, second, edge })) {
+  element.customData = { locusMapSketchKey: key };
+}
+
+scene.write(process.argv[2]);`;
+}
+
+test('file publication reads back ambiguous link and rename outcomes and preserves a competing file', async t => {
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), 'file-publication-')));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const prepared = path.join(dir, 'stage'), target = path.join(dir, 'result');
+  const lost = () => Object.assign(new Error('Lost reply'), { code: 'EIO' });
+  await writeFile(prepared, 'first');
+  const io = { ...fs,
+    async link(from, to) { await fs.link(from, to); throw lost(); },
+    async rename(from, to) { await fs.rename(from, to); throw lost(); },
+  };
+  assert.equal(await installPreparedFile(prepared, target, 'first', null, io), true);
+  await fs.unlink(prepared);
+  const before = await (await openStableDocumentFile({ filePath: target })).read();
+  await writeFile(prepared, 'second');
+  assert.equal(await installPreparedFile(prepared, target, 'second', before.stamp, io), true);
+  assert.equal(await readFile(target, 'utf8'), 'second');
+  await writeFile(prepared, 'third');
+  const refused = { ...fs, rename: async () => { throw lost(); } };
+  const current = await (await openStableDocumentFile({ filePath: target })).read();
+  await assert.rejects(installPreparedFile(prepared, target, 'third', current.stamp, refused), { outcome: 'rejected' });
+  await assert.rejects(installPreparedFile(prepared, target, 'third', before.stamp, refused), { outcome: 'unknown' });
+  assert.equal(await readFile(target, 'utf8'), 'second');
+});
+
+test('the CLI retains saved edits across independent JS builds and promotes the reviewed reconciliation', async t => {
+  const folder = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-cli-')));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const author = path.join(folder, 'draw.mjs');
+  const drawing = path.join(folder, 'board.excalidraw');
+  const sketch = async (...args) => JSON.parse((await run(process.execPath, [cli, 'sketch', ...args], { cwd: folder })).stdout);
+  const generate = async (name, props) => {
+    const dir = path.join(folder, name);
+    await mkdir(dir);
+    await writeFile(author, drawingSource(props));
+    const scene = path.join(dir, 'scene.excalidraw');
+    await run(process.execPath, [author, scene], { cwd: folder });
+    return scene;
+  };
+  const original = { firstX: 10, title: 'First', secondY: 10 };
+  const initial = await generate('initial', original);
+  await sketch('publish', drawing, '--from', initial, '--source', author);
+  await assert.rejects(sketch('publish', drawing, '--from', initial));
+
+  const file = await openStableDocumentFile({ filePath: drawing });
+  const writer = await openSketchWriter(file, await acquireDocumentLock(drawing));
+  try {
+    const current = await writer.read();
+    const [first, label] = current.bundle.elements;
+    first.x += 40;
+    label.x += 40;
+    label.text = label.originalText = 'Reviewed';
+    await writer.save({ revision: current.revision, text: JSON.stringify(current.bundle) });
+  } finally { await writer.close(); }
+  const edited = await readFile(drawing, 'utf8');
+  const history = (await sketch('history', drawing)).revisions;
+  assert.deepEqual(history.map(r => [r.kind, r.parent]), [['generated', null], ['saved', 1]]);
+  await sketch('restore', drawing, '--version', '2', '--out', 'recovered.excalidraw');
+  assert.equal(await readFile(path.join(folder, 'recovered.excalidraw'), 'utf8'), edited);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'recovered.excalidraw'));
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.hidden.excalidraw'), /visible/);
+
+  const changed = await generate('independent', { ...original, secondY: 120 });
+  const review = await sketch('candidate', drawing, '--candidate', changed, '--review-dir', 'review-1');
+  assert.equal(review.sourcePath, author);
+  const rebuilt = await generate('reconciled', { firstX: 50, title: 'Reviewed', secondY: 120 });
+  await sketch('candidate', drawing, '--candidate', rebuilt, '--review-dir', 'review-2');
+  assert.equal(await readFile(drawing, 'utf8'), edited);
+  await sketch('promote', drawing, '--review-dir', 'review-2');
+  const { elements } = JSON.parse(await readFile(drawing, 'utf8'));
+  assert.deepEqual([elements[0].x, elements[1].text, elements[2].y], [50, 'Reviewed', 120]);
+  assert.equal(elements[3].startBinding.elementId, elements[0].id);
+  assert.equal(elements[3].endBinding.elementId, elements[2].id);
+  await assert.rejects(sketch('promote', drawing, '--review-dir', 'review-1'));
+  const next = (await sketch('history', drawing)).revisions.at(-1);
+  assert.equal(next.kind, 'generated');
+  assert.equal(next.parent, 2);
+
+  const injected = path.join(folder, 'fail-lock-release.mjs');
+  await writeFile(injected, `import fs from 'node:fs/promises';
+const unlink = fs.unlink;
+fs.unlink = name => String(name).endsWith('.locus-map.lock')
+  ? Promise.reject(Object.assign(new Error('lock unlink failed'), { code: 'EIO' }))
+  : unlink(name);`);
+  const delivered = await run(process.execPath,
+    ['--import', injected, cli, 'sketch', 'publish', 'other.excalidraw', '--from', rebuilt], { cwd: folder });
+  const result = JSON.parse(delivered.stdout);
+  assert.equal(result.publication, 'created');
+  assert.match(result.cleanupWarnings.join(' '), /lock unlink failed/);
+  assert.equal(JSON.parse(await readFile(result.drawing, 'utf8')).elements[1].text, 'Reviewed');
+});

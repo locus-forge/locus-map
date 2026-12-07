@@ -13,7 +13,7 @@ locus-map build --tasks-dir .tasks --map map.mjs --include-archived
 locus-map view .tasks/map.locus-map.json
 ```
 
-Inspect the rendered canvas, a directed relationship and its original. When changing an existing view, verify that the authored edit appears after the build. The registry and viewer launch instructions live in `docs/VIEWER-LAUNCH.md` under the product root reported by `locus-map doctor --json`.
+Check `publication` in the build result. When it reports `candidate`, inspect `candidateBundlePath` alongside the current edited map and get the owner's choice before replacing it. Inspect the rendered canvas, a directed relationship and its original. When changing an existing view, verify that the authored edit appears after the build. The registry, viewer launch and candidate adoption instructions live in `docs/VIEWER-LAUNCH.md` under the product root reported by `locus-map doctor --json`.
 
 ## Task card discipline (single-column vs grouped overview)
 

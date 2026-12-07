@@ -51,12 +51,12 @@ chart board in **Contents**.
 4. Keep the authored script (`<topic>.mjs` or `<topic>.puml`) and build directories inside
    `artifacts/builds/<n>/` (following [the diagram folder](folder.md)) so normal library scans skip
    working builds (`docs/LOCAL-DOCUMENT.md`).
-5. Export and visually inspect the PNG and `diagnostics.json`, then publish `<topic>.excalidraw`
-   into `<target-project>/.locus-map/TOPIC/` (or the user's named library folder in
-   `docs/VIEWER-LAUNCH.md`) using the replacement rule in
-   [deliverable updates](folder.md#updates): if an existing `<topic>.excalidraw` differs from the
-   last published build (for example, after **Save drawing** edits) or its origin is unknown, keep
-   the rebuilt file as a candidate in `artifacts/` until the user chooses which version to keep.
+5. Export and inspect the PNG and `diagnostics.json`. Use `locus-map sketch publish` to create
+   a new library drawing from the generated scene and record the author file. On later runs, generate
+   into a fresh build directory and use `locus-map sketch candidate`. Read any exported edits and
+   compare both the user's scene and the new build against their generated base. Reconcile the author
+   source, check the next candidate and promote the agreed result. The Native Draw sketches section
+   of `docs/LOCAL-DOCUMENT.md` in the installed Map product lists the commands and recovery steps.
 6. View the delivered board in **Contents** using the standard launch workflow in `docs/VIEWER-LAUNCH.md`
    (`http://127.0.0.1:8181/?cwd=<target-project>` + **Refresh library**, or `locus-map view --local`
    for an unregistered checkout).
