@@ -69,7 +69,10 @@ function readLaunch() {
             if (!clients.has(id)) {
               const target = new URL('/', address.origin);
               target.searchParams.set('project', id);
-              if (write) target.hash = new URLSearchParams({ write }).toString();
+              const nextHash = new URLSearchParams();
+              if (write) nextHash.set('write', write);
+              if (credential) nextHash.set('workspace', credential);
+              if (nextHash.size) target.hash = nextHash.toString();
               clients.set(id, createProjectClient({ url: target.href }));
             }
             return clients.get(id);

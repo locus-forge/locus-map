@@ -10,6 +10,13 @@ import { identity, stamp } from '../../src/bundle/stableDocumentFile.mjs';
 import { readLocalBytes } from '../../src/freshness/local.js';
 import { cleanupPublication, installPreparedFile } from './file-publication.mjs';
 import { directoryIdentity } from './library-directory.mjs';
+import {
+  buildProjectCatalogSnapshot,
+  inferLibraryContext,
+  RESERVED_MAIN_DOC_ID,
+  RESERVED_MAIN_SOURCE_PATH,
+} from './project-catalog.mjs';
+import { recordMainCatalogSnapshot } from './project-map-inputs.mjs';
 
 const generatedHeader = 'locus-map.topic-generated.v1';
 const generatedHeaderLimit = 128;
@@ -207,16 +214,41 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
       }
     }
 
+    const libraryContext = await inferLibraryContext(authorPath);
+    const projectSnapshot = libraryContext
+      ? await buildProjectCatalogSnapshot(libraryContext.libraryRoot, {
+        name: libraryContext.name,
+        folder: libraryContext.folder,
+      })
+      : undefined;
+
     if (outputDir === undefined) scratch = await mkdtemp(join(tmpdir(), 'locus-topic-build-'));
     result = await build({
       ...options,
       sourcePath: authorPath,
       sourceRoot,
+      ...(projectSnapshot !== undefined && { project: projectSnapshot }),
       outputDir: outputDir ?? join(scratch, 'build'),
     }, {
       ...dependencies,
       publishVerified: publishTopicDocument,
     });
+    if (libraryContext?.isReservedMain && delivery?.publication === 'published' && projectSnapshot) {
+      try {
+        await recordMainCatalogSnapshot({
+          libraryPath: libraryContext.libraryRoot,
+          repositoryPath: libraryContext.repositoryRoot,
+          document: RESERVED_MAIN_DOC_ID,
+          sourcePath: RESERVED_MAIN_SOURCE_PATH,
+          topics: projectSnapshot.topics,
+        });
+      } catch (error) {
+        delivery.publicationWarning = [
+          delivery.publicationWarning,
+          'Could not record the main-page project catalog snapshot (' + (error.code ?? error.message ?? 'write failed') + ').',
+        ].filter(Boolean).join(' ');
+      }
+    }
   } catch (error) { failure = error; throw error; }
   finally {
     if (scratch) await cleanupPublication(delivery ?? failure, 'Could not remove the temporary topic build',

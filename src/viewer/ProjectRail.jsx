@@ -87,6 +87,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     return <div key={key} className={toggle ? 'lm-library-group' : 'lm-library-leaf'}>
       <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
         data-root={depth === 0 || undefined}
+        data-main={Boolean(item.isMain) || undefined}
         data-group={toggle || undefined}
         data-draft={Boolean(item.isDraft) || undefined}
         data-unbuilt={Boolean(item.unbuilt) || undefined}

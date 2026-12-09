@@ -188,9 +188,15 @@ notes stay primary:
   individual `DRAFT` pills sorted to the end of their nearest real parent page
   (or at top level when no final parent exists). Unbuilt topics open a dedicated
   status screen with source path, **Open source in Zed**, and a copyable
-  `locus-map build` command without auto-executing `.mjs`. Root, missing-folder,
-  competing-file, and unavailable-document diagnostics appear above the
-  `Contents` list (including in an empty library).
+  `locus-map build` command without auto-executing `.mjs`. When a reserved
+  project main page (`<folder>/main/main.mjs` + `main.locus-map.json`) exists,
+  it opens by default unless `locus-map.toml` overrides `entry`, pins as the
+  first depth-0 row using its `model.title` (never wrapping unrelated topics),
+  binds unambiguous single-document `sources` cards to `↘` drilldowns and
+  Inspector previews in memory, and displays a non-blocking freshness notice
+  with a copyable rebuild command whenever project topics change. Root,
+  missing-folder, competing-file, and unavailable-document diagnostics appear
+  above the `Contents` list (including in an empty library).
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
 

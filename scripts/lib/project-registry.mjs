@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DocumentError } from '../../src/bundle/localDocument.mjs';
 import { parse as parseToml } from 'smol-toml';
-import { openProjectLibrary } from './project-catalog.mjs';
+import { openProjectLibrary, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { bindPersonalLibrary, captureDirectory, checkLibraryDirectory } from './library-directory.mjs';
 import { readLibraryManifest } from './library-manifest.mjs';
 import { bindTaskSources } from './project-tasks.mjs';
@@ -263,6 +263,14 @@ async function loadRegistry(cwd, file, workspace) {
         const item = projects.get(id);
         if (!item) throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'Unknown project for this launch.');
         const result = await item.mapInputs.inspect(document);
+        if (document === RESERVED_MAIN_DOC_ID && ['unconfigured', 'unchanged-since-build', 'unchanged-since-open'].includes(result.status)) {
+          const context = await (item.opening ?? this.get(id)).catch(() => null);
+          const mainFreshness = context?.project?.inspectMainFreshness
+            ? await context.project.inspectMainFreshness()
+            : { status: 'unconfigured' };
+          if (mainFreshness.status === 'project-changed') return mainFreshness;
+          if (result.status === 'unconfigured') return mainFreshness;
+        }
         if (result.status !== 'unchanged-since-build' || !item.opening) return result;
         const { project } = await item.opening;
         const observed = await project.observedVersion(document);

@@ -33,6 +33,97 @@ async function checkDirectory(directory) {
 
 const legacyReceiptName = document => path.posix.join(path.posix.dirname(document), '.' + path.posix.basename(document) + '.build-inputs.json');
 const stateReceiptFileName = (libraryPath, document) => `${createHash('sha256').update(`${libraryPath}\0${document}`).digest('hex')}.build-inputs.json`;
+const mainCatalogReceiptFileName = (libraryPath, document) => `${createHash('sha256').update(`${libraryPath}\0${document}\0project-catalog`).digest('hex')}.build-inputs.json`;
+
+const SHELL_SAFE = /^[a-zA-Z0-9_./:=-]+$/;
+const shellArg = value => (SHELL_SAFE.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'");
+
+function formatMainRebuildCommand({ libraryPath, sourcePath = 'main/main.mjs', displayBase }) {
+  const fullSource = path.join(libraryPath, ...sourcePath.split('/'));
+  let sourceArg = fullSource;
+  if (displayBase) {
+    const rel = path.relative(displayBase, fullSource);
+    if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+      sourceArg = rel.split(path.sep).join('/');
+    }
+  }
+  return `locus-map build --source ${shellArg(sourceArg)}`;
+}
+
+function normalizeMainTopicEntry(topic) {
+  if (!topic || typeof topic !== 'object' || Array.isArray(topic)) return null;
+  if (typeof topic.slug !== 'string' || !topic.slug || typeof topic.title !== 'string'
+    || typeof topic.mapPath !== 'string' || !topic.mapPath
+    || !['map', 'sketch'].includes(topic.kind)
+    || !['available', 'unbuilt', 'unavailable'].includes(topic.status)
+    || (topic.question !== null && topic.question !== undefined && typeof topic.question !== 'string')
+    || (topic.rootViewId !== null && topic.rootViewId !== undefined && typeof topic.rootViewId !== 'string')) {
+    return null;
+  }
+  const rawChildren = topic.children ?? [];
+  if (!Array.isArray(rawChildren)) return null;
+  const children = [];
+  for (const child of rawChildren) {
+    const normalized = normalizeMainTopicEntry(child);
+    if (!normalized) return null;
+    children.push(normalized);
+  }
+  return {
+    slug: topic.slug,
+    title: topic.title,
+    question: topic.question ?? null,
+    mapPath: topic.mapPath,
+    rootViewId: topic.rootViewId ?? null,
+    kind: topic.kind,
+    status: topic.status,
+    children,
+  };
+}
+
+function normalizeMainTopics(topics) {
+  if (!Array.isArray(topics) || topics.length > 128) return null;
+  const out = [];
+  for (const topic of topics) {
+    const normalized = normalizeMainTopicEntry(topic);
+    if (!normalized) return null;
+    out.push(normalized);
+  }
+  return out;
+}
+
+function flattenTopicMap(topics, map = new Map()) {
+  for (const topic of topics ?? []) {
+    map.set(topic.slug, topic);
+    if (topic.children?.length) flattenTopicMap(topic.children, map);
+  }
+  return map;
+}
+
+function diffMainTopics(previousTopics, currentTopics) {
+  const prev = flattenTopicMap(previousTopics);
+  const curr = flattenTopicMap(currentTopics);
+  const added = [];
+  const removed = [];
+  const changed = [];
+  for (const [slug, topic] of curr) {
+    const prior = prev.get(slug);
+    if (!prior) added.push(slug);
+    else if (
+      prior.title !== topic.title
+      || prior.question !== topic.question
+      || prior.mapPath !== topic.mapPath
+      || prior.rootViewId !== topic.rootViewId
+      || prior.kind !== topic.kind
+      || prior.status !== topic.status
+    ) {
+      changed.push(slug);
+    }
+  }
+  for (const slug of prev.keys()) {
+    if (!curr.has(slug)) removed.push(slug);
+  }
+  return { added, removed, changed };
+}
 
 async function mkdirOnce(directory) {
   try { await mkdir(directory, { mode: 0o700 }); }
@@ -280,4 +371,124 @@ export async function prepareBuildInputRecord({ cwd = process.cwd(), document, o
   }
   const mapInputs = await bindMapInputs(repo, lib, manifestResult.manifest.mapSources);
   return mapInputs.startRecording(document, options, 'source');
+}
+
+async function readMainCatalogReceipt(library, repository, document) {
+  // Security invariant: main-page build receipts are read strictly from machine-local state
+  // outside the repository checkout and diagram library, with single-link checks.
+  const stateDir = await resolveStateDirectory(false, { library, repository });
+  if (!stateDir) return null;
+  const bytes = await readLocalBytes(stateDir.path, mainCatalogReceiptFileName(library.path, document), 128 * 1024, { singleLink: true });
+  if (!bytes) return null;
+  const data = JSON.parse(bytes);
+  const topics = normalizeMainTopics(data?.topics);
+  if (
+    data?.format !== 'locus-map.main-build-inputs'
+    || data.version !== 1
+    || data.libraryPath !== library.path
+    || data.document !== document
+    || !isPortablePath(data.sourcePath)
+    || !topics
+  ) {
+    throw new Error('Invalid local main-page build-input record.');
+  }
+  return { ...data, topics };
+}
+
+/**
+ * Record the built `project.topics` snapshot for `<library>/main/main.locus-map.json`
+ * in machine-local state outside git (preserving symlink, single-link, lock, and atomic publish guards).
+ */
+export async function recordMainCatalogSnapshot({
+  libraryPath,
+  repositoryPath,
+  document = 'main/main.locus-map.json',
+  sourcePath = 'main/main.mjs',
+  topics,
+}) {
+  if (!isPortablePath(document) || !isPortablePath(sourcePath)) {
+    throw new Error('Invalid main-page document or source path.');
+  }
+  const normalizedTopics = normalizeMainTopics(topics);
+  if (!normalizedTopics) throw new Error('Invalid project topics snapshot for main-page receipt.');
+  const library = await captureDirectory(libraryPath);
+  if (!library.identity) throw new Error('The diagram library directory is unavailable.');
+  const repository = repositoryPath ? await captureDirectory(repositoryPath, false) : null;
+  const stateDir = await resolveStateDirectory(true, { library, repository: repository?.identity ? repository : null });
+  const relativeRecord = mainCatalogReceiptFileName(library.path, document);
+  const record = path.join(stateDir.path, relativeRecord);
+  const guard = async () => {
+    await Promise.all([
+      checkDirectory(library),
+      checkDirectory(stateDir),
+      ...(repository?.identity ? [checkDirectory(repository)] : []),
+    ]);
+  };
+  await guard();
+  const lock = await acquireDocumentLock(record, { checkParents: guard, role: 'build' });
+  try {
+    const data = {
+      format: 'locus-map.main-build-inputs',
+      version: 1,
+      libraryPath: library.path,
+      document,
+      sourcePath,
+      topics: normalizedTopics,
+    };
+    const text = JSON.stringify(data) + '\n';
+    if (Buffer.byteLength(text) > 128 * 1024) throw new Error('Main-page build-input record exceeds the size limit.');
+    const temp = path.join(stateDir.path, '.main-build-inputs-' + randomUUID() + '.tmp');
+    const handle = await open(temp, 'wx', 0o600);
+    try {
+      try { await handle.writeFile(text); await handle.sync(); }
+      finally { await handle.close(); }
+      await lock.check();
+      await rename(temp, record);
+    } finally {
+      await guard();
+      await rm(temp, { force: true });
+    }
+  } finally {
+    await lock.release();
+  }
+}
+
+/**
+ * Inspect whether the library's discovered `project.topics` changed since `main/main.mjs`
+ * was last built (from machine-local state outside git) or since the viewer opened.
+ * Never executes `main.mjs`.
+ */
+export async function inspectMainCatalogFreshness({
+  library,
+  repository = null,
+  document = 'main/main.locus-map.json',
+  sourcePath = 'main/main.mjs',
+  currentTopics,
+  openBaseline = null,
+  displayBase = null,
+}) {
+  const normalizedCurrent = normalizeMainTopics(currentTopics);
+  if (!normalizedCurrent) return { status: 'unknown' };
+  try {
+    await checkDirectory(library);
+    const repoGuard = repository?.identity ? repository : null;
+    if (repoGuard) await checkDirectory(repoGuard);
+    const receipt = await readMainCatalogReceipt(library, repoGuard, document);
+    const baseline = receipt ? receipt.topics : normalizeMainTopics(openBaseline);
+    if (!baseline) return { status: 'unchanged', sinceBuild: false };
+    if (isDeepStrictEqual(baseline, normalizedCurrent)) {
+      return { status: 'unchanged', sinceBuild: Boolean(receipt) };
+    }
+    const { added, removed, changed } = diffMainTopics(baseline, normalizedCurrent);
+    return {
+      status: 'project-changed',
+      sinceBuild: Boolean(receipt),
+      added,
+      removed,
+      changed,
+      command: formatMainRebuildCommand({ libraryPath: library.path, sourcePath, displayBase }),
+    };
+  } catch {
+    return { status: 'unknown' };
+  }
 }

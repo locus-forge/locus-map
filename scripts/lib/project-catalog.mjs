@@ -1,17 +1,23 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
-import { isPortablePath } from '../../src/contract/safety.js';
+import { deepFreeze, isPortablePath } from '../../src/contract/safety.js';
 import { isSketchPath, loadSketch, sketchNameError, sketchTopicPath, sketchView } from '../../src/bundle/sketch.js';
 import { captureDirectory, directoryIdentity, checkLibraryDirectory } from './library-directory.mjs';
 import { readLibraryManifest } from './library-manifest.mjs';
-import { bindMapInputs } from './project-map-inputs.mjs';
+import { bindMapInputs, inspectMainCatalogFreshness } from './project-map-inputs.mjs';
 import { bindTaskSources } from './project-tasks.mjs';
 import { publishSketch } from './sketch-publication.mjs';
 
 export { parseLibraryManifest } from './library-manifest.mjs';
+
+export const RESERVED_MAIN_DOC_ID = 'main/main.locus-map.json';
+export const RESERVED_MAIN_SKETCH_ID = 'main/main.excalidraw';
+export const RESERVED_MAIN_SOURCE_PATH = 'main/main.mjs';
+export const isReservedMainDocId = id => id === RESERVED_MAIN_DOC_ID || id === RESERVED_MAIN_SKETCH_ID;
 
 const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: 8 };
 const linkKey = ({ map, view, trigger }) => `${map}\0${view}\0${trigger}`;
@@ -115,8 +121,15 @@ function summarize(document, bundle) {
     for (const child of children.get(id)) visit(child, depth + 1);
   };
   visit(chain.rootViewId, 0);
+  const rootView = views.get(chain.rootViewId);
   return {
     row: { ...document, status: 'available', title: model.title, views: rows },
+    question: chain.question ?? rootView?.question ?? model.description ?? null,
+    nodeSources: new Map(
+      model.nodes
+        .filter(node => Array.isArray(node.sources) && node.sources.length > 0)
+        .map(node => [node.id, node.sources]),
+    ),
     nodes: new Map(chain.views.map(view => [view.id, new Set(view.nodeIds)])),
     labels: new Map(model.nodes.map(node => [node.id, node.label])),
     triggers: new Map(chain.views.map(view => [view.id, new Set([...view.nodeIds, ...view.edgeIds])])),
@@ -222,6 +235,8 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   };
   const project = await openProject({
     projectRoot: library,
+    freshnessRepo: root ?? (sourceRoot ? await captureDirectory(sourceRoot, false) : null),
+    displayBase,
     catalog: { id, documents: [], links: [] },
     library: {
       name: name ?? path.basename(root?.path ?? library.path),
@@ -283,7 +298,7 @@ function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
   return `Topic source has not been built yet. Run: [ ! -L ${shellArg(topicDirArg)} ] && [ ! -L ${shellArg(artifactsArg)} ] && [ ! -L ${shellArg(buildsArg)} ] && mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && (tmp=$(mktemp ${shellArg(tmpTemplateArg)}) && trap 'rm -f "$tmp"' EXIT && cat ${shellArg(outArg)}/*.locus-map.json > "$tmp" && ln "$tmp" ${shellArg(mapArg)})`;
 }
 
-async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
+export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
   const { path: libraryPath, identity } = projectRoot;
   const documents = [];
   const diagnostics = [];
@@ -451,10 +466,363 @@ async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSou
   return { documents, sections, diagnostics };
 }
 
-async function openProject({ projectRoot, catalog: { id: project, entry, documents, links }, manifestIdentity,
+const isDraftRelativePath = rel => /(?:^|\/)drafts\//i.test(rel ?? '');
+const isMainFolderPath = rel => rel === 'main' || rel.startsWith('main/');
+
+function docStemName(relativePath) {
+  const base = relativePath.split('/').at(-1) ?? relativePath;
+  if (base.endsWith('.locus-map.json')) return base.slice(0, -'.locus-map.json'.length);
+  if (base.toLowerCase().endsWith('.excalidraw')) return base.slice(0, -'.excalidraw'.length);
+  return base;
+}
+
+function sortSnapshotEntries(entries, order) {
+  const rank = new Map((order ?? []).map((name, index) => [name, index]));
+  const explicitRank = entry => {
+    if (rank.has(entry.sortKey)) return rank.get(entry.sortKey);
+    if (rank.has(entry.originSegment)) return rank.get(entry.originSegment);
+    return Infinity;
+  };
+  return [...entries].sort((a, b) => {
+    const aRank = explicitRank(a);
+    const bRank = explicitRank(b);
+    if (aRank !== bRank) return aRank - bRank;
+    if (a.originSegment !== b.originSegment) return a.originSegment < b.originSegment ? -1 : 1;
+    if (a.subIndex !== b.subIndex) return a.subIndex - b.subIndex;
+    if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? -1 : 1;
+    return a.topic.slug < b.topic.slug ? -1 : Number(a.topic.slug > b.topic.slug);
+  });
+}
+
+function portableTopicMapPath(docId, libraryFolder) {
+  return libraryFolder === '.locus-map' ? `.locus-map/${docId}` : docId;
+}
+
+/**
+ * Derive the deterministic, portable `project.topics` tree from `discoverLibrary` results
+ * and admitted summaries — excluding `main/`, `drafts/`, and ignored directories, sorted by
+ * `locus-map.toml#order`, and flattening cardless grouping folders to match `Contents`.
+ */
+export function buildProjectTopicsTree({ documents, sections = [], summaries, globalUnavailable = new Set(), libraryFolder = '.locus-map' }) {
+  const sectionsByFolder = new Map(sections.map(section => [section.folder ?? '', section]));
+  const createNode = (name, fullPath) => ({ name, fullPath, docs: [], subfolders: new Map() });
+  const rootNode = createNode('', '');
+
+  for (const doc of documents ?? []) {
+    const rel = doc.relativePath ?? doc.path ?? doc.id;
+    if (!rel || isMainFolderPath(rel) || isDraftRelativePath(rel)) continue;
+    const parts = rel.split('/');
+    let cursor = rootNode;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      const nextPath = cursor.fullPath ? `${cursor.fullPath}/${seg}` : seg;
+      if (!cursor.subfolders.has(seg)) cursor.subfolders.set(seg, createNode(seg, nextPath));
+      cursor = cursor.subfolders.get(seg);
+    }
+    cursor.docs.push(doc);
+  }
+
+  function topicFromDoc(doc, folderPath, section) {
+    const docId = doc.id;
+    const summary = summaries.get(docId);
+    const row = summary?.row;
+    const pinBlocked = globalUnavailable.has(docId);
+    const kind = (row?.kind === 'sketch' || doc.sketch) ? 'sketch' : 'map';
+    const rawStatus = row?.status ?? (doc.unbuilt ? 'unbuilt' : doc.competing ? 'unavailable' : 'unavailable');
+    const status = pinBlocked ? 'unavailable' : rawStatus;
+    const rootViewId = status === 'available'
+      ? (row?.views?.[0]?.id ?? (kind === 'sketch' ? sketchView : null))
+      : null;
+    const title = section?.title?.trim()
+      || row?.title?.trim()
+      || doc.title?.trim()
+      || docStemName(docId);
+    const question = status === 'available' ? (summary?.question ?? null) : null;
+    return {
+      slug: folderPath || docStemName(docId),
+      title,
+      question,
+      mapPath: portableTopicMapPath(docId, libraryFolder),
+      rootViewId,
+      kind,
+      status,
+      children: [],
+    };
+  }
+
+  function buildFolder(node) {
+    const section = sectionsByFolder.get(node.fullPath);
+    const isRoot = !node.fullPath;
+    const primaryDoc = isRoot
+      ? null
+      : (node.docs.find(doc => docStemName(doc.relativePath ?? doc.path ?? doc.id) === node.name) ?? node.docs[0] ?? null);
+
+    const childEntries = [];
+    for (const [subName, subNode] of node.subfolders) {
+      const subEntries = buildFolder(subNode);
+      subEntries.forEach((entry, idx) => {
+        const liftedSortKey = entry.wasFlattened ? `${subName}/${entry.sortKey}` : subName;
+        childEntries.push({
+          topic: entry.topic,
+          sortKey: liftedSortKey,
+          originSegment: subName,
+          subIndex: idx,
+        });
+      });
+    }
+    const sorted = sortSnapshotEntries(childEntries, section?.order);
+    if (isRoot) return sorted.map(entry => entry.topic);
+    if (primaryDoc) {
+      const topic = topicFromDoc(primaryDoc, node.fullPath, section);
+      if (sorted.length) topic.children = sorted.map(entry => entry.topic);
+      return [{
+        topic,
+        sortKey: node.name,
+        originSegment: node.name,
+        subIndex: 0,
+        wasFlattened: false,
+      }];
+    }
+    return sorted.map(entry => ({ ...entry, wasFlattened: true }));
+  }
+
+  return buildFolder(rootNode);
+}
+
+function normalizeDiagramSourceRef(source, libraryFolder, summaries) {
+  if (typeof source !== 'string' || !isPortablePath(source)) return null;
+  const isDiagram = value => isPortablePath(value) && (value.endsWith('.locus-map.json') || isSketchPath(value));
+  if (summaries.has(source) && isDiagram(source)) return source;
+  if (source.startsWith('.locus-map/')) {
+    const stripped = source.slice('.locus-map/'.length);
+    return isDiagram(stripped) ? stripped : null;
+  }
+  if (libraryFolder && libraryFolder !== '.locus-map' && source.startsWith(`${libraryFolder}/`)) {
+    const stripped = source.slice(libraryFolder.length + 1);
+    if (isDiagram(stripped)) return stripped;
+  }
+  return isDiagram(source) ? source : null;
+}
+
+function inferMainSourceLinks({ summaries, manualLinkKeys, globalUnavailable, conflictingPins, libraryFolder }) {
+  if (globalUnavailable.has(RESERVED_MAIN_DOC_ID) || conflictingPins.has(RESERVED_MAIN_DOC_ID)) return [];
+  const mainSummary = summaries.get(RESERVED_MAIN_DOC_ID);
+  if (!mainSummary || mainSummary.row.status !== 'available' || !mainSummary.nodeSources?.size) return [];
+  const inferred = [];
+  for (const view of mainSummary.row.views ?? []) {
+    const viewNodes = mainSummary.nodes?.get(view.id);
+    if (!viewNodes) continue;
+    for (const nodeId of viewNodes) {
+      const from = { map: RESERVED_MAIN_DOC_ID, view: view.id, trigger: nodeId };
+      const key = linkKey(from);
+      if (mainSummary.internal.has(key) || manualLinkKeys.has(key)) continue;
+      const sources = mainSummary.nodeSources.get(nodeId);
+      if (!sources?.length) continue;
+      const candidates = new Set();
+      for (const source of sources) {
+        const ref = normalizeDiagramSourceRef(source, libraryFolder, summaries);
+        if (ref) candidates.add(ref);
+      }
+      if (candidates.size !== 1) continue;
+      const [targetId] = candidates;
+      if (targetId === RESERVED_MAIN_DOC_ID) continue;
+      if (globalUnavailable.has(targetId) || conflictingPins.has(targetId)) continue;
+      const target = summaries.get(targetId);
+      if (!target || target.row.status !== 'available' || !target.row.views?.length) continue;
+      inferred.push({
+        from,
+        to: { map: targetId, view: target.row.views[0].id },
+        inferred: true,
+      });
+    }
+  }
+  return inferred;
+}
+
+function isInsideDir(candidate, root) {
+  const rel = path.relative(root, candidate);
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+/**
+ * Infer the enclosing Locus Map library root for a `.mjs` topic source file.
+ * Handles Personal (`~/.locus-map/maps/`), standard repo `.locus-map/`, explicit
+ * `locus-map.toml` libraries, and `<library>/main/main.mjs`.
+ */
+export async function inferLibraryContext(sourceFilePath) {
+  const resolved = await fs.realpath(path.resolve(sourceFilePath)).catch(() => path.resolve(sourceFilePath));
+  const toPosixRel = (base, target) => path.relative(base, target).split(path.sep).join('/');
+
+  const realHome = await fs.realpath(os.homedir()).catch(() => path.resolve(os.homedir()));
+  const personalMaps = path.join(realHome, '.locus-map', 'maps');
+  if (isInsideDir(resolved, personalMaps)) {
+    const rel = toPosixRel(personalMaps, resolved);
+    return {
+      libraryRoot: personalMaps,
+      repositoryRoot: null,
+      folder: 'maps',
+      name: 'Personal',
+      isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+    };
+  }
+
+  // Walk upward to find an enclosing `.locus-map` directory.
+  let cursor = path.dirname(resolved);
+  for (let depth = 0; depth <= limits.maxDepth + 1; depth++) {
+    const parent = path.dirname(cursor);
+    if (path.basename(cursor) === '.locus-map' && parent !== cursor) {
+      const rel = toPosixRel(cursor, resolved);
+      return {
+        libraryRoot: cursor,
+        repositoryRoot: parent,
+        folder: '.locus-map',
+        name: path.basename(parent) || '.locus-map',
+        isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+      };
+    }
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  // Otherwise check ancestors (above the topic folder) for a regular locus-map.toml manifest.
+  cursor = path.dirname(path.dirname(resolved));
+  for (let depth = 0; depth < limits.maxDepth; depth++) {
+    const manifestStat = await fs.lstat(path.join(cursor, 'locus-map.toml')).catch(() => null);
+    if (manifestStat?.isFile() && !manifestStat.isSymbolicLink()) {
+      const rel = toPosixRel(cursor, resolved);
+      const folderName = path.basename(cursor) || cursor;
+      return {
+        libraryRoot: cursor,
+        repositoryRoot: null,
+        folder: folderName,
+        name: folderName,
+        isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+      };
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  // Fallback for `<library>/main/main.mjs` in an external library without locus-map.toml.
+  const topicDir = path.dirname(resolved);
+  if (path.basename(resolved) === 'main.mjs' && path.basename(topicDir) === 'main') {
+    const libraryRoot = path.dirname(topicDir);
+    if (libraryRoot !== topicDir) {
+      const folderName = path.basename(libraryRoot) || libraryRoot;
+      return {
+        libraryRoot,
+        repositoryRoot: null,
+        folder: folderName,
+        name: folderName,
+        isReservedMain: true,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Scan a library with `discoverLibrary` and return a deterministic, deeply frozen,
+ * portable `project` snapshot for `.mjs` build injection (`await author({ ...sourcePrimitives, project })`).
+ */
+export async function buildProjectCatalogSnapshot(libraryPath, { name, folder } = {}) {
+  const library = await captureDirectory(libraryPath, false);
+  const libraryFolder = folder ?? path.basename(library.path);
+  const fallbackName = name ?? (libraryFolder === '.locus-map'
+    ? (path.basename(path.dirname(library.path)) || '.locus-map')
+    : libraryFolder);
+  if (!library.identity) {
+    return deepFreeze({ name: fallbackName, title: null, folder: libraryFolder, topics: [] });
+  }
+  const { documents, sections } = await discoverLibrary(library, {
+    sketches: true,
+    scoped: false,
+    hasAuthorizedSourceRoot: false,
+  });
+  const summaries = new Map();
+  for (const doc of documents) {
+    const rel = doc.path ?? doc.id;
+    if (isMainFolderPath(rel) || isDraftRelativePath(rel)) continue;
+    if (doc.unbuilt) {
+      summaries.set(doc.id, {
+        row: { id: doc.id, relativePath: rel, title: doc.title, status: 'unbuilt', views: [] },
+      });
+      continue;
+    }
+    if (doc.competing) {
+      summaries.set(doc.id, {
+        row: { id: doc.id, relativePath: rel, title: doc.title, status: 'unavailable', views: [] },
+      });
+      continue;
+    }
+    const sketch = Boolean(doc.sketch);
+    const stem = path.posix.basename(doc.id, sketch ? '.excalidraw' : '.locus-map.json');
+    try {
+      const file = await openStableDocumentFile({ filePath: path.join(library.path, rel), projectRoot: library });
+      const { text } = await file.read();
+      if (sketch) {
+        loadSketch(text);
+        summaries.set(doc.id, {
+          row: { id: doc.id, relativePath: rel, kind: 'sketch', title: stem, status: 'available', views: [{ id: sketchView, title: stem, family: sketchView, depth: 0 }] },
+          question: null,
+        });
+      } else {
+        const loaded = await loadChainBundle(text);
+        summaries.set(doc.id, summarize({ id: doc.id, relativePath: rel, modelId: loaded.model.id }, loaded.bundle));
+      }
+    } catch {
+      summaries.set(doc.id, {
+        row: { id: doc.id, relativePath: rel, ...(sketch && { kind: 'sketch' }), title: stem, status: 'unavailable', views: [] },
+        question: null,
+      });
+    }
+  }
+  const allPinnedIdentities = new Map();
+  for (const section of sections ?? []) {
+    for (const [map, modelId] of section.identities ?? []) {
+      let pins = allPinnedIdentities.get(map);
+      if (!pins) {
+        pins = new Set();
+        allPinnedIdentities.set(map, pins);
+      }
+      pins.add(modelId);
+    }
+  }
+  const globalUnavailable = new Set();
+  for (const [map, pins] of allPinnedIdentities.entries()) {
+    if (pins.size > 1) {
+      globalUnavailable.add(map);
+      continue;
+    }
+    const [modelId] = pins;
+    const row = summaries.get(map)?.row;
+    if (!row || row.status !== 'available' || row.modelId !== modelId) {
+      globalUnavailable.add(map);
+    }
+  }
+  const rootSection = sections.find(section => section.folder === '');
+  const topics = buildProjectTopicsTree({
+    documents,
+    sections,
+    summaries,
+    globalUnavailable,
+    libraryFolder,
+  });
+  return deepFreeze({
+    name: rootSection?.title ?? fallbackName,
+    title: rootSection?.title ?? null,
+    folder: libraryFolder,
+    topics,
+  });
+}
+
+async function openProject({ projectRoot, freshnessRepo = null, displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
   let unbuiltSources = new Map();
+  let initialMainTopics = null;
   const identities = new Set(manifestIdentity ? [manifestIdentity] : []);
   let closing = false;
   let queue = Promise.resolve();
@@ -669,8 +1037,12 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
 
     const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
     const isEligibleUnbuiltDefault = row => row.status === 'unbuilt' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const eligibleMain = library && !library.scoped && rows.find(row =>
+      isReservedMainDocId(row.relativePath) && (isEligibleDefault(row) || isEligibleUnbuiltDefault(row)),
+    );
     const first = library && (
-      rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
+      eligibleMain
+      ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
       ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
       ?? rows.find(isEligibleDefault)
       ?? rows.find(row => isEligibleUnbuiltDefault(row) && !isDraftDoc(row))
@@ -681,6 +1053,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       : null;
 
     let rootEntry = null;
+    const manualLinkKeys = new Set(links.map(link => linkKey(link.from)));
     const qualified = sections?.map(section => {
       const unavailable = new Set(section.identities.filter(([map, modelId]) => {
         if (conflictingPins.has(map)) return true;
@@ -703,6 +1076,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         });
       }
       for (const link of section.links) {
+        manualLinkKeys.add(linkKey(link.from));
         // Missing targets can be described by admitLinks. An existing unrelated
         // model at that address must never receive the original link.
         if (globalUnavailable.has(link.from.map) || (globalUnavailable.has(link.to.map) && summaries.has(link.to.map))) continue;
@@ -717,16 +1091,56 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         ...(rootUnavailable && { rootUnavailable }),
       };
     });
+    if (library && !library.scoped) {
+      for (const link of inferMainSourceLinks({
+        summaries,
+        manualLinkKeys,
+        globalUnavailable,
+        conflictingPins,
+        libraryFolder: library.folder,
+      })) {
+        qualifiedLinks.push(link);
+      }
+    }
     const annotatedRows = rows.map(row => (
       globalUnavailable.has(row.id)
         ? { ...row, pinUnavailable: true, ...(conflictingPins.has(row.id) && { pinConflict: true }) }
         : row
     ));
     const admitted = admitLinks(qualifiedLinks, summaries);
+    let mainFreshness;
+    if (library && !library.scoped) {
+      const mainRow = summaries.get(RESERVED_MAIN_DOC_ID)?.row;
+      if (
+        mainRow?.status === 'available'
+        && mainRow.sourcePath === RESERVED_MAIN_SOURCE_PATH
+        && !globalUnavailable.has(RESERVED_MAIN_DOC_ID)
+        && !conflictingPins.has(RESERVED_MAIN_DOC_ID)
+      ) {
+        const currentTopics = buildProjectTopicsTree({
+          documents: discovered.documents,
+          sections,
+          summaries,
+          globalUnavailable,
+          libraryFolder: library.folder,
+        });
+        if (initialMainTopics === null) initialMainTopics = currentTopics;
+        mainFreshness = await inspectMainCatalogFreshness({
+          library: projectRoot,
+          repository: freshnessRepo,
+          document: RESERVED_MAIN_DOC_ID,
+          sourcePath: RESERVED_MAIN_SOURCE_PATH,
+          currentTopics,
+          openBaseline: initialMainTopics,
+          displayBase,
+        });
+      }
+    }
     return {
       ...(folder && { folder }),
       ...(workspace && { workspace: (await workspace()).info }),
       ...(qualified && { sections: qualified }),
+      ...(mainFreshness && { mainFreshness }),
       project,
       entry: entry ?? rootEntry ?? firstEntry,
       documents: annotatedRows,
@@ -743,6 +1157,28 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       const member = members.get(map);
       if (!member) return null;
       return member.writer?.observedVersion() ?? { stamp: member.stamp, revision: member.revision };
+    }),
+    inspectMainFreshness: () => serial(async () => {
+      if (!library || library.scoped) return { status: 'unconfigured' };
+      const member = members.get(RESERVED_MAIN_DOC_ID);
+      if (!member || member.document.sourcePath !== RESERVED_MAIN_SOURCE_PATH) {
+        return { status: 'unconfigured' };
+      }
+      if (check) await check();
+      const snapshot = await buildProjectCatalogSnapshot(projectRoot.path, {
+        name: library.name,
+        folder: library.folder,
+      });
+      if (initialMainTopics === null) initialMainTopics = snapshot.topics;
+      return inspectMainCatalogFreshness({
+        library: projectRoot,
+        repository: freshnessRepo,
+        document: RESERVED_MAIN_DOC_ID,
+        sourcePath: RESERVED_MAIN_SOURCE_PATH,
+        currentTopics: snapshot.topics,
+        openBaseline: initialMainTopics,
+        displayBase,
+      });
     }),
     catalog: (refresh = false) => serial(() => index(refresh)),
     library,

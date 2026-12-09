@@ -112,7 +112,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, sourceRoot, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
   browserResolver = browserBuilder.resolveExecutable,
@@ -137,7 +137,23 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     const sourceBytes = await readFile(sourceFile).catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
     });
-    const executed = await runMjsDiagramSource({ filePath: sourceFile, bytes: sourceBytes, extractMaterials: extractInlineMaterials });
+    let effectiveProject = project;
+    if (effectiveProject === undefined) {
+      const { buildProjectCatalogSnapshot, inferLibraryContext } = await import('../../scripts/lib/project-catalog.mjs');
+      const context = await inferLibraryContext(sourceFile);
+      if (context) {
+        effectiveProject = await buildProjectCatalogSnapshot(context.libraryRoot, {
+          name: context.name,
+          folder: context.folder,
+        });
+      }
+    }
+    const executed = await runMjsDiagramSource({
+      filePath: sourceFile,
+      bytes: sourceBytes,
+      extractMaterials: extractInlineMaterials,
+      ...(effectiveProject !== undefined && { project: effectiveProject }),
+    });
     source = executed.source;
     inlineMaterials = executed.materials;
   } else {

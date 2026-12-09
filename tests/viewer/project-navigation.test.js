@@ -956,3 +956,87 @@ test('stale manifest entry.view falls back to valid namesake parent while keepin
     JSON.stringify(contents.diagnostics),
   );
 });
+
+test('reserved main pins as the first depth-0 sidebar row using model.title without wrapping siblings or attaching Return to', () => {
+  const single = (rel, title, view = 'overview') => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: [{ id: view, title, family: 'semantic', depth: 0 }],
+  });
+
+  const catalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: { map: 'main/main.locus-map.json', view: 'main' },
+    documents: [
+      single('alpha/alpha.locus-map.json', 'Alpha Service'),
+      single('main/main.locus-map.json', 'Architecture Overview', 'main'),
+      single('main/drafts/v2/v2.locus-map.json', 'Overview Draft', 'main'),
+      single('zebra/zebra.locus-map.json', 'Zebra Pipeline'),
+    ],
+    sections: [
+      { folder: '', order: ['zebra', 'alpha'] },
+    ],
+    links: [
+      {
+        from: { map: 'main/main.locus-map.json', view: 'main', trigger: 'alpha' },
+        to: { map: 'alpha/alpha.locus-map.json', view: 'overview' },
+        sourceNodeLabel: 'Alpha Service',
+        inferred: true,
+      },
+      {
+        from: { map: 'alpha/alpha.locus-map.json', view: 'overview', trigger: 'pipe' },
+        to: { map: 'zebra/zebra.locus-map.json', view: 'overview' },
+        sourceNodeLabel: 'Pipeline Handoff',
+      },
+    ],
+  };
+
+  const contents = projectContents(catalog);
+  // main is pinned first at depth 0, followed by zebra then alpha per locus-map.toml#order.
+  assert.deepEqual(
+    contents.rows.map(row => [row.map, row.title, row.depth, Boolean(row.isMain)]),
+    [
+      ['main/main.locus-map.json', 'Architecture Overview', 0, true],
+      ['zebra/zebra.locus-map.json', 'Zebra Pipeline', 0, false],
+      ['alpha/alpha.locus-map.json', 'Alpha Service', 0, false],
+    ],
+  );
+  // main only owns its own drafts, never wrapping sibling root topics.
+  assert.deepEqual(contents.rows[0].children.map(child => child.map), ['main/drafts/v2/v2.locus-map.json']);
+  assert.equal(contents.destination({ map: 'alpha/alpha.locus-map.json', view: 'overview' }).ancestors.length, 0);
+
+  // Direct visit to alpha (inferred link only) does NOT attach a permanent Return to pill.
+  assert.equal(projectReturnTarget(catalog, { map: 'alpha/alpha.locus-map.json', view: 'overview' }, null, contents), null);
+  // Drilling down from main passes explicit origin and DOES show Return to.
+  const drilldownOrigin = { route: { map: 'main/main.locus-map.json', view: 'main', node: 'alpha' }, title: 'Alpha Service' };
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'alpha/alpha.locus-map.json', view: 'overview' }, drilldownOrigin, contents),
+    drilldownOrigin,
+  );
+  // Manual non-inferred [[links]] still provide Return to on direct visit.
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'zebra/zebra.locus-map.json', view: 'overview' }, null, contents),
+    { route: { map: 'alpha/alpha.locus-map.json', view: 'overview', node: 'pipe' }, title: 'Pipeline Handoff' },
+  );
+
+  // main/drafts alone (no main/main.*) is NOT pinned first, and nested a/main is NOT pinned at root.
+  const edgeCases = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('beta/beta.locus-map.json', 'Beta'),
+      single('a/main/main.locus-map.json', 'Nested Main'),
+      single('main/drafts/v1/v1.locus-map.json', 'Main Draft Only'),
+    ],
+    links: [],
+  });
+  assert.deepEqual(
+    edgeCases.rows.map(row => [row.map, Boolean(row.isMain), Boolean(row.isDraft)]),
+    [
+      ['a/main/main.locus-map.json', false, false],
+      ['beta/beta.locus-map.json', false, false],
+      ['main/drafts/v1/v1.locus-map.json', false, true],
+    ],
+  );
+});

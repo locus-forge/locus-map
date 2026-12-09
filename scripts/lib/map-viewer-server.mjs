@@ -7,7 +7,7 @@ import { openLocalDocument, openLocalDocumentForComparison, DocumentError } from
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
-import { openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
+import { openProjectLibrary, projectDiagnostic, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { startOriginalHtmlServer } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
 import { findZed, openInZed } from './zed.mjs';
@@ -285,6 +285,11 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
         const docId = query.get('map');
         const result = await singleProject.mapInputs.inspect(docId);
+        if (docId === RESERVED_MAIN_DOC_ID && ['unconfigured', 'unchanged-since-build', 'unchanged-since-open'].includes(result.status)) {
+          const mainFreshness = await singleProject.inspectMainFreshness();
+          if (mainFreshness.status === 'project-changed') return json(200, mainFreshness);
+          if (result.status === 'unconfigured') return json(200, mainFreshness);
+        }
         if (result.status !== 'unchanged-since-build') return json(200, result);
         const observed = await singleProject.observedVersion(docId);
         if (!observed?.stamp) return json(200, result);
@@ -386,6 +391,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (reading) {
           if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName));
           const catalog = await project.catalog(refresh);
+          const sharedLink = Boolean((registry || hasSingleOperatorSources) && !isWorkspaceOperator(request));
+          const { mainFreshness, ...publicCatalog } = catalog;
           let libraryInfo;
           if (project.library) {
             if (isWorkspaceOperator(request)) {
@@ -396,7 +403,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
             }
           }
           return json(200, {
-            ...catalog,
+            ...publicCatalog,
+            ...(!sharedLink && mainFreshness && { mainFreshness }),
             ...(libraryInfo && { library: libraryInfo }),
             ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
           });

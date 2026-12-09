@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { initMainPage } from '../../scripts/lib/init-main.mjs';
+import { projectView } from '../../src/adapter/chain.js';
+import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { saveChainBundle } from '../../src/bundle/chain.js';
+import { sceneFor } from '../adapter/helpers.js';
+import { launchWorkspace } from '../helpers/workspace-cli.mjs';
+
+const execFileAsync = promisify(execFile);
+const require = createRequire(import.meta.url);
+const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
+const CLI = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
+
+async function makeMapText({ id, title, question }) {
+  const { model, chain } = compileDiagramSource({
+    schemaVersion: 1,
+    id,
+    title,
+    ...(question && { question }),
+    profile: 'editorial-v4',
+    nodes: [{ id: 'core', label: title, kind: 'component' }],
+    relations: [],
+    layout: { mode: 'auto' },
+  });
+  const viewId = chain.rootViewId;
+  const scene = sceneFor(projectView(model, chain, viewId));
+  return saveChainBundle({ model, chain, scenes: { [viewId]: scene } });
+}
+
+const minimalSketch = JSON.stringify({
+  type: 'excalidraw',
+  version: 2,
+  source: 'locus-map',
+  elements: [{
+    id: 'sketch-rect',
+    type: 'rectangle',
+    x: 40,
+    y: 40,
+    width: 180,
+    height: 90,
+    angle: 0,
+    strokeColor: '#1e1e1e',
+    backgroundColor: '#e7f5ff',
+    fillStyle: 'solid',
+    strokeWidth: 2,
+    strokeStyle: 'solid',
+    roughness: 0,
+    opacity: 100,
+    groupIds: [],
+    frameId: null,
+    index: 'a0',
+    roundness: null,
+    seed: 1,
+    version: 1,
+    versionNonce: 1,
+    isDeleted: false,
+    boundElements: null,
+    updated: 1,
+    link: null,
+    locked: false,
+  }],
+  appState: { viewBackgroundColor: '#ffffff' },
+  files: {},
+});
+
+test('reserved main page end-to-end: default entry, pinned first row, source ↘ drilldowns to map & sketch, tab state, and freshness notice', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
+  timeout: 180_000,
+}, async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'map-reserved-main-e2e-')));
+  const stateDir = path.join(base, 'state');
+  const homeDir = path.join(base, 'home');
+  const repo = path.join(base, 'atlas-repo');
+  const lib = path.join(repo, '.locus-map');
+  let workspace, browser;
+  t.after(async () => {
+    await browser?.close();
+    await workspace?.close();
+    await rm(base, { recursive: true, force: true });
+  });
+
+  await mkdir(stateDir, { recursive: true });
+  await mkdir(homeDir, { recursive: true });
+  await mkdir(path.join(lib, 'alpha'), { recursive: true });
+  await mkdir(path.join(lib, 'board'), { recursive: true });
+  await writeFile(path.join(lib, 'alpha', 'alpha.locus-map.json'), await makeMapText({
+    id: 'alpha-overview',
+    title: 'Alpha Pipeline',
+    question: 'How does Alpha ingest events?',
+  }));
+  await writeFile(path.join(lib, 'board', 'board.excalidraw'), minimalSketch);
+  await writeFile(path.join(lib, 'locus-map.toml'), 'version = 1\ntitle = "Atlas Overview"\n');
+
+  // 1. Scaffold and build .locus-map/main/main.mjs with real Chromium build CLI.
+  const initResult = await initMainPage({ cwd: repo });
+  const env = { ...process.env, LOCUS_MAP_STATE_DIR: stateDir };
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    [CLI, 'build', '--source', initResult.displayPath],
+    { cwd: repo, env },
+  );
+  const buildResult = JSON.parse(stdout);
+  assert.equal(buildResult.publication, 'published');
+  assert.equal(buildResult.publishedBundlePath, '.locus-map/main/main.locus-map.json');
+
+  // Poison main.mjs so any accidental viewer auto-execution crashes loudly.
+  await writeFile(initResult.path, 'throw new Error("Viewer must never auto-execute main.mjs");\n');
+
+  // 2. Launch real workspace viewer and open in Chromium.
+  const prevStateDir = process.env.LOCUS_MAP_STATE_DIR;
+  process.env.LOCUS_MAP_STATE_DIR = stateDir;
+  t.after(() => {
+    if (prevStateDir === undefined) delete process.env.LOCUS_MAP_STATE_DIR;
+    else process.env.LOCUS_MAP_STATE_DIR = prevStateDir;
+  });
+
+  workspace = await launchWorkspace({ cwd: repo, home: homeDir });
+  browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', error => t.diagnostic(error.stack));
+
+  await page.goto(workspace.url.href);
+  const rail = page.locator('.lm-project-active > .lm-project-active nav[aria-label="Contents"]');
+
+  // 3. Default entry opens main, pinned first at depth 0 using model.title ("Atlas Overview"), NOT raw "main".
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
+  const rows = await rail.evaluate(nav => [...nav.querySelectorAll('.lm-tree-row')].map(row => ({
+    map: row.querySelector('.lm-tree-destination')?.dataset.targetMapId,
+    title: row.querySelector('strong')?.textContent,
+    depth: row.style.getPropertyValue('--tree-depth').trim(),
+    isMain: row.dataset.main === 'true',
+    isRoot: row.dataset.root === 'true',
+  })));
+  assert.deepEqual(rows, [
+    { map: 'main/main.locus-map.json', title: 'Atlas Overview', depth: '0', isMain: true, isRoot: true },
+    { map: 'alpha/alpha.locus-map.json', title: 'Alpha Pipeline', depth: '0', isMain: false, isRoot: true },
+    { map: 'board/board.excalidraw', title: 'board', depth: '0', isMain: false, isRoot: true },
+  ]);
+
+  // No freshness notice initially.
+  assert.equal(await page.locator('.lm-map-input-notice[data-notice-kind="main-freshness"]').count(), 0);
+
+  // 4. Zero-boilerplate ↘ drilldowns exist for BOTH alpha (.locus-map.json) and board (.excalidraw).
+  const alphaDrilldown = page.locator('.lm-project-active > .lm-project-active .lm-drilldown button[aria-label*="Alpha Pipeline"]');
+  const boardDrilldown = page.locator('.lm-project-active > .lm-project-active .lm-drilldown button[aria-label*="board"]');
+  await alphaDrilldown.waitFor();
+  await boardDrilldown.waitFor();
+
+  // 4a. Inspector renders linked ↘ destination & mini-preview for both map and sketch cards.
+  const activeStage = page.locator('.lm-project-active > .lm-project-active');
+  await activeStage.locator('summary[aria-label="Options"]').click();
+  await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:alpha');
+  const inspector = activeStage.locator('.lm-inspector');
+  await inspector.waitFor();
+  await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'Alpha Pipeline' }).waitFor();
+  await inspector.locator('.lm-details-section .lm-canvas-preview, .lm-details-section .excalidraw').first().waitFor();
+  await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:board');
+  await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'board' }).waitFor();
+  await inspector.locator('.lm-details-section .lm-canvas-preview, .lm-details-section .excalidraw').first().waitFor();
+  await activeStage.locator('summary[aria-label="Options"]').click();
+  await inspector.getByRole('button', { name: 'Close details' }).click();
+  await inspector.waitFor({ state: 'detached' });
+
+  // Click ↘ on Alpha -> opens Alpha Pipeline with Return to pill -> click Return to -> back to main.
+  await alphaDrilldown.click();
+  await rail.locator('[data-target-map-id="alpha/alpha.locus-map.json"][aria-current="page"]').waitFor();
+  const returnPill = page.locator('.lm-project-active > .lm-project-active .lm-return-source');
+  await returnPill.waitFor();
+  await returnPill.click();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
+
+  // Click ↘ on Board -> opens .excalidraw sketch -> click first row in Contents -> back to main.
+  await boardDrilldown.waitFor();
+  await boardDrilldown.click();
+  await rail.locator('[data-target-map-id="board/board.excalidraw"][aria-current="page"]').waitFor();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"]').click();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
+
+  // 5. Clicking Alpha directly in Contents does NOT attach a permanent Return to pill.
+  await rail.locator('[data-target-map-id="alpha/alpha.locus-map.json"]').click();
+  await rail.locator('[data-target-map-id="alpha/alpha.locus-map.json"][aria-current="page"]').waitFor();
+  assert.equal(await page.locator('.lm-project-active > .lm-project-active .lm-return-source').count(), 0);
+
+  // 6. Switching to Personal tab and back preserves last route (Alpha); clicking first row returns to main.
+  const tabs = page.locator('.lm-project-active .lm-project-tabs');
+  await tabs.getByRole('button', { name: 'Personal', exact: true }).click();
+  await tabs.getByRole('button', { name: 'atlas-repo', exact: true }).click();
+  await rail.locator('[data-target-map-id="alpha/alpha.locus-map.json"][aria-current="page"]').waitFor();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"]').click();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
+
+  // 7. Add a new topic on disk, click Refresh library -> new topic appears in Contents AND freshness notice appears!
+  await mkdir(path.join(lib, 'gamma'), { recursive: true });
+  await writeFile(path.join(lib, 'gamma', 'gamma.locus-map.json'), await makeMapText({
+    id: 'gamma-overview',
+    title: 'Gamma Service',
+  }));
+  await page.locator('.lm-project-active > .lm-project-active button[aria-label="Refresh library"]').click();
+  await rail.locator('[data-target-map-id="gamma/gamma.locus-map.json"]').waitFor();
+
+  const notice = page.locator('.lm-map-input-notice[data-notice-kind="main-freshness"]');
+  await notice.waitFor();
+  const noticeText = await notice.textContent();
+  assert.match(noticeText, /Project pages changed/);
+  assert.match(noticeText, /rebuild main/);
+  assert.match(noticeText, /locus-map build --source \.locus-map\/main\/main\.mjs/);
+});

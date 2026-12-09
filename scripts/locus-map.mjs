@@ -8,6 +8,7 @@ import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
 const root = resolve(import.meta.dirname, '..');
 const usage = `Usage:
   locus-map doctor [--json]
+  locus-map init [main] [--dir DIR] [--force]
   locus-map build [build-map options]
   locus-map sketch --help
   locus-map tasks export [--root DIR] [--dir .tasks] [--include-archived]
@@ -133,6 +134,11 @@ async function main([command, ...args]) {
   if (command === 'tasks') {
     const { taskMapCommand } = await import('./lib/task-map-build.mjs');
     await taskMapCommand(args);
+    return 0;
+  }
+  if (command === 'init') {
+    const { initCommand } = await import('./lib/init-main.mjs');
+    console.log(await initCommand(args));
     return 0;
   }
   if (command === 'build') return run('build-map.mjs', args);
