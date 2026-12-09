@@ -55,7 +55,8 @@ function shouldRefreshForRoute(catalog, route) {
   if (!catalog?.library || !route?.map) return false;
   const member = catalog.documents?.find(item => item.id === route.map);
   if (!member) return true;
-  if (member.status === 'unavailable' && member.diagnostic?.code === 'DOCUMENT_CHANGED') return true;
+  if (member.status === 'unavailable' && ['DOCUMENT_CHANGED', 'DOCUMENT_MISSING'].includes(member.diagnostic?.code)) return true;
+  if (member.status === 'unbuilt' && (route.node || (route.view && route.view !== unbuiltView))) return true;
   if (member.status === 'available' && route.view && !member.views?.some(view => view.id === route.view)) return true;
   return false;
 }
@@ -254,7 +255,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     return () => { installation?.dispose(); };
   }, [active?.installation]);
 
-  async function transition(entry, position, { refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false } = {}) {
+  async function transition(entry, position, { refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false } = {}) {
+    refreshRef.current?.abort();
+    refreshRef.current = null;
+    setRefreshing(false);
     attemptRef.current?.abort();
     const attempt = new AbortController();
     attemptRef.current = attempt;
@@ -389,7 +393,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         throw new Error('The address must identify a drawing in the selected library.');
       }
       const replaceUnbuilt = !switching && Boolean(source?.unbuilt) && !unbuilt && !missing && Boolean(route) && source.entry.route?.map === route.map && position === undefined;
-      const replaceMissing = !switching && Boolean(source?.missing) && !missing && Boolean(route) && position === undefined;
+      const replaceMissing = !switching && Boolean(source?.missing) && !missing && Boolean(route) && source.entry.route?.map === route.map && position === undefined;
       sameRoute = !switching && Boolean(source?.missing) === missing && Boolean(source?.unbuilt) === unbuilt && sameProjectRoute(source?.entry.route, route);
       const sameVisit = sameRoute && source.entry.route.node === route.node;
       let reopen = Boolean(forceReopen) || (sameRoute && !unbuilt && !missing && source.session.snapshot().writeBlocked);
@@ -402,7 +406,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (sameRoute && !reopen) {
         const changedNode = source.entry.route.node !== route.node;
         await flushSource();
-        const applyLocation = source.editor.prepareLocation?.(route.node);
+        const skipRelocate = Boolean(preserveViewIfUnchanged && !changedNode);
+        const applyLocation = skipRelocate ? null : source.editor.prepareLocation?.(route.node);
         const visitIndex = changedNode ? position : position ?? history.currentIndex;
         commitHistory(entry, visitIndex, 'The browser address changed during navigation.');
         let lockChanged = false;
@@ -867,7 +872,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const request = new AbortController();
     refreshRef.current = request;
     const id = selected.current;
-    const isCurrent = () => refreshRef.current === request && selected.current === id && mounted.current;
+    const startingSlot = activeRef.current;
+    const startingAttempt = attemptRef.current;
+    const isCurrent = () => refreshRef.current === request && !request.signal.aborted && selected.current === id && mounted.current;
+    const isSameVisit = () => isCurrent() && activeRef.current === startingSlot && attemptRef.current === startingAttempt;
     const targetClient = workspace?.client(id) ?? projectClient;
     setRefreshing(true);
     try {
@@ -875,7 +883,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (!isCurrent()) return;
       catalogRef.current = refreshed;
       setCatalog(refreshed);
-      const current = activeRef.current;
+      if (!isSameVisit()) return;
+      const current = startingSlot;
       if (current?.missing && current.entry?.route?.map) {
         if (!resolveMissingRouteState(refreshed, current.entry.route)) {
           await transition({ project: id, route: current.entry.route }, undefined, { replaceCurrent: true });
@@ -891,19 +900,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       const route = current.entry.route;
       const member = refreshed.documents.find(doc => doc.id === route.map);
       if (isCleanActiveSlot(current)) {
-        if (!member || member.status === 'unavailable') {
+        if (!member || member.status === 'unavailable' || member.status === 'unbuilt') {
           await transition(
             { project: id, route },
             undefined,
             { allowMissing: true, replaceCurrent: true },
-          );
-          return;
-        }
-        if (member.status === 'unbuilt') {
-          await transition(
-            { project: id, route: { map: route.map, view: unbuiltView } },
-            undefined,
-            { replaceCurrent: true },
           );
           return;
         }
@@ -914,7 +915,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         await transition(
           { ...current.entry, project: id, route: nextRoute },
           undefined,
-          { refresh: true, forceReopen: !hasView, replaceCurrent: true },
+          { refresh: true, forceReopen: !hasView, replaceCurrent: true, preserveViewIfUnchanged: true },
         );
         return;
       }
@@ -939,10 +940,20 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         ));
         return;
       }
+      if (member.status === 'unbuilt') {
+        setError(attachFileErrorContext(
+          Object.assign(
+            new Error('The built map file is no longer in the library. Your unsaved edits remain open; download a copy to keep them.'),
+            { code: 'DOCUMENT_MISSING' },
+          ),
+          slotFilePath(current, refreshed),
+        ));
+        return;
+      }
       if (typeof targetClient.previewDocument === 'function' && current.session?.savedRevision) {
         try {
-          const preview = await targetClient.previewDocument(route.map);
-          if (!isCurrent()) return;
+          const preview = await targetClient.previewDocument(route.map, { signal: request.signal });
+          if (!isSameVisit()) return;
           if (preview?.revision && preview.revision !== current.session.savedRevision) {
             setError(attachFileErrorContext(
               Object.assign(
@@ -954,14 +965,16 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             return;
           }
         } catch {
+          if (!isSameVisit()) return;
           // Ignore preview errors here; Save still enforces revision checks on the server.
         }
       }
+      if (!isSameVisit()) return;
       dismissError();
     } catch (failure) {
-      if (isCurrent()) setError(attachFileErrorContext(failure, catalogRef.current?.library?.path));
+      if (isSameVisit()) setError(attachFileErrorContext(failure, catalogRef.current?.library?.path));
     } finally {
-      if (isCurrent()) {
+      if (refreshRef.current === request && mounted.current) {
         refreshRef.current = null;
         setRefreshing(false);
       }
@@ -1116,7 +1129,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         refreshing={refreshing} busy={Boolean(pending)}
         onRefresh={slotCatalog?.library ? refreshLibrary : undefined}
         onNavigate={navigate}
-        location={visible && <>
+        location={visible && Boolean(catalog?.workspace || libraryActions) && <>
           {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
             onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()} />}
           {libraryActions}

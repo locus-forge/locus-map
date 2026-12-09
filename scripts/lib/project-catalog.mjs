@@ -979,22 +979,9 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
           if (changed && !retained.writer) retained.stamp = undefined;
           retained.registrationError = undefined;
         } catch (error) {
-          if (retained.writer) {
-            // Preserve the active writer and its write lock; leave file identity unchanged
-            // so reads/saves report the exact path or identity error until resolved.
-            return retained;
-          }
-          if (error.code === 'DOCUMENT_CHANGED') {
-            try {
-              retained.file = await openStableDocumentFile({ filePath: path.join(projectRoot.path, relativePath), projectRoot });
-              retained.stamp = undefined;
-              retained.registrationError = undefined;
-              return retained;
-            } catch (reopenError) {
-              return { document: retained.document, registrationError: reopenError };
-            }
-          }
-          return { document: retained.document, registrationError: error };
+          // Keep retained.file bound (preserving original parents[]) and never drop an active writer or lock.
+          if (!retained.writer) retained.registrationError = error;
+          return retained;
         }
       }
       return retained;

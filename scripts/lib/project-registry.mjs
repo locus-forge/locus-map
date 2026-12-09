@@ -211,13 +211,16 @@ async function loadRegistry(cwd, file, workspace) {
         folder: conventional,
         sourceRoot: current,
       } : null,
+      resolveTab(tab) {
+        if (typeof tab !== 'string' || !tab.trim()) return null;
+        const normalized = tab.trim();
+        const byName = all.find(item => item.name === normalized)
+          ?? all.find(item => item.name.toLowerCase() === normalized.toLowerCase());
+        return byName ? byName.id : null;
+      },
       async resolveEntry({ cwd: requestedCwd, tab } = {}) {
-        if (typeof tab === 'string' && tab.trim()) {
-          const normalized = tab.trim();
-          const byName = all.find(item => item.name === normalized)
-            ?? all.find(item => item.name.toLowerCase() === normalized.toLowerCase());
-          if (byName) return byName.id;
-        }
+        const matchedTab = this.resolveTab(tab);
+        if (matchedTab) return matchedTab;
         if (typeof requestedCwd === 'string' && requestedCwd.trim() && !requestedCwd.includes('\0') && path.isAbsolute(requestedCwd)) {
           const resolved = await fs.realpath(requestedCwd).catch(() => path.resolve(requestedCwd));
           const requestedConventional = path.join(resolved, '.locus-map');

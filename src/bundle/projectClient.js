@@ -153,12 +153,13 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       }
       return catalog;
     },
-    async previewDocument(map) {
+    async previewDocument(map, { signal } = {}) {
       if (!validProjectDocumentId(map)) throw invalid();
       const bound = bindings.get(map);
       const value = await readResponse(await request(endpoint('/document', map), {
         method: 'GET',
         ...(workspaceCapability && { headers: workspaceAuth }),
+        ...(signal && { signal }),
       }));
       const sketch = bound?.kind ? bound.kind === 'sketch' : value?.kind === 'sketch';
       return sketch ? validateSketch(value, map, { requireReadOnly: true })

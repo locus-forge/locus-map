@@ -1166,3 +1166,27 @@ test('readProjectRoute allowMissingView accepts view-less bookmarks while keepin
   assert.equal(committed.searchParams.get('node'), 'core');
   assert.equal(committed.hash, '');
 });
+
+test('readLaunch captures validated unmatched tab bookmarks safely and strips unsafe/traversal parameters and hashes', () => {
+  const replaced = [];
+  const validMissing = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=MissingProj&map=target%2Ftarget.locus-map.json&view=overview&node=core#workspace=secret'),
+    history: { state: null, replaceState(_state, _title, url) { replaced.push(String(url)); } },
+  });
+  assert.equal(validMissing.projectClient, undefined);
+  assert.equal(validMissing.workspace, undefined);
+  assert.deepEqual(validMissing.missingProject, {
+    tab: 'MissingProj',
+    map: 'target/target.locus-map.json',
+    view: 'overview',
+    node: 'core',
+  });
+  assert.equal(replaced.length, 1);
+  assert.equal(new URL(replaced[0]).hash, '');
+
+  const unsafeMissing = readLaunch({
+    location: new URL(`http://127.0.0.1:8181/?tab=${'x'.repeat(200)}&map=..%2Fescape.locus-map.json&view=__proto__`),
+    history: { state: null, replaceState() {} },
+  });
+  assert.deepEqual(unsafeMissing.missingProject, { tab: null });
+});

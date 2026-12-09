@@ -1629,6 +1629,56 @@ test('refresh revalidates atomically replaced maps, preserves write locks, and s
   assert.equal(savedAfterRecovery.outcome, 'confirmed');
 });
 
+test('replacing a topic parent directory fails refresh with DOCUMENT_CHANGED and never adopts the replacement directory', async t => {
+  const fixture = await setup(t);
+  const topicDir = path.dirname(fixture.detail);
+  const movedDir = path.join(path.dirname(topicDir), 'nested-original');
+
+  // 1. Read-only viewer: replacing the topic parent directory marks the member unavailable across repeated refreshes.
+  const roViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  assert.equal((await roViewer.client.readCatalog()).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  await fs.rename(topicDir, movedDir);
+  await fs.mkdir(topicDir);
+  await fs.writeFile(fixture.detail, fixture.initialText);
+
+  const firstRefresh = await roViewer.client.readCatalog({ refresh: true });
+  const firstRow = firstRefresh.documents.find(doc => doc.id === detailMap);
+  assert.equal(firstRow?.status, 'unavailable');
+  assert.equal(firstRow?.diagnostic?.code, 'DOCUMENT_CHANGED');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'DOCUMENT_CHANGED' });
+
+  // A second refresh MUST still reject the replaced parent directory (never adopting its new dev:ino).
+  const secondRefresh = await roViewer.client.readCatalog({ refresh: true });
+  const secondRow = secondRefresh.documents.find(doc => doc.id === detailMap);
+  assert.equal(secondRow?.status, 'unavailable');
+  assert.equal(secondRow?.diagnostic?.code, 'DOCUMENT_CHANGED');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'DOCUMENT_CHANGED' });
+  await roViewer.close();
+
+  // Restore original directory before checking writable viewer.
+  await fs.rm(topicDir, { recursive: true, force: true });
+  await fs.rename(movedDir, topicDir);
+
+  // 2. Writable viewer: replacing the topic parent directory fails refresh and keeps the writer/lock state intact without adopting the new dir.
+  const rwViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: false });
+  await rwViewer.client.readCatalog();
+  const opened = await rwViewer.client.document(detailMap).read();
+  assert.equal(opened.readOnly, false);
+  await fs.rename(topicDir, movedDir);
+  await fs.mkdir(topicDir);
+  await fs.writeFile(fixture.detail, fixture.initialText);
+
+  const rwRefresh = await rwViewer.client.readCatalog({ refresh: true });
+  assert.equal(rwRefresh.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal(rwRefresh.documents.find(doc => doc.id === detailMap)?.diagnostic?.code, 'DOCUMENT_CHANGED');
+  await assert.rejects(rwViewer.client.document(detailMap).save({ revision: opened.revision, text: fixture.initialText }), { code: 'DOCUMENT_CHANGED' });
+  assert.equal((await fs.lstat(path.join(movedDir, `.${path.basename(fixture.detail)}.locus-map.lock`))).isFile(), true);
+  // Restore original directory so viewer.close() can release the lock cleanly.
+  await fs.rm(topicDir, { recursive: true, force: true });
+  await fs.rename(movedDir, topicDir);
+  await rwViewer.close();
+});
+
 test('standalone deep links preserve missing map addresses without leaking operator tokens and revalidate atomically replaced targets', async t => {
   const fixture = await setup(t);
   const viewer = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: true, readOnly: true });

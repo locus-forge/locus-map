@@ -122,15 +122,18 @@ Choose **Export edits** to download a `.locus-map-edits.json` file for an author
 
 Copying keeps the draft in the editor. Send the prompt to the authoring agent,
 who can reconcile the changes with the source and rebuild the document. In a
-project library, select **Refresh library** or reload the browser to revalidate
-an atomically replaced or in-place rebuilt file and load the updated map while
-preserving the active `map`, `view`, and `node` when they still exist; dirty
-editors retain their unsaved draft and write lock until you save, download a
-copy, or discard edits. For a single-file bound viewer, reload after an in-place
-rewrite or restart the viewer if the file was replaced by a rename. For a manual
-import, use **Open** on the rebuilt document. Reloading discards unsaved edits.
-Saving an allowed layout change is still available independently; the prompt
-continues to compare against the version first opened.
+project library, select **Refresh library** to revalidate an atomically replaced
+or in-place rebuilt file and update a clean active map while preserving `map`,
+`view`, and `node` when they still exist; if the active editor has unsaved
+edits, **Refresh library** keeps the dirty editor open and preserves both the
+in-memory draft and its write lock (reporting that the saved file changed so you
+can keep editing, download a copy, or reselect the page to replace the draft).
+A browser reload also revalidates and displays the current saved file, but
+proceeding with a browser reload discards unsaved in-memory edits. For a
+single-file bound viewer, reload after an in-place rewrite or restart the viewer
+if the file was replaced by a rename. For a manual import, use **Open** on the
+rebuilt document. Saving an allowed layout change is still available
+independently; the prompt continues to compare against the version first opened.
 
 A five-CSS-pixel maximum path displacement distinguishes click from drag,
 including a pointer that returns to its starting position. Multitouch, modified

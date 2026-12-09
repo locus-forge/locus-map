@@ -577,28 +577,34 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         const allowedKeys = new Set(['cwd', 'tab', 'map', 'view', 'node']);
         const validSelector = hasSelector && keys.every(key => allowedKeys.has(key) && url.searchParams.getAll(key).length === 1);
         if (validSelector) {
-          const targetId = await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
-          let route;
-          if (url.searchParams.get('map')) {
-            try {
-              const { project } = await registry.get(targetId);
-              route = await resolveDeepLinkRoute(
-                project,
-                url.searchParams.get('map'),
-                url.searchParams.get('view'),
-                url.searchParams.get('node'),
-              );
-            } catch {
-              route = preservedDeepLinkRoute(
-                url.searchParams.get('map'),
-                url.searchParams.get('view'),
-                url.searchParams.get('node'),
-              );
+          const explicitTab = url.searchParams.has('tab');
+          const matchedTabId = explicitTab ? registry.resolveTab?.(url.searchParams.get('tab')) : null;
+          if (!explicitTab || matchedTabId) {
+            const targetId = matchedTabId ?? await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
+            let route;
+            if (url.searchParams.get('map')) {
+              try {
+                const { project } = await registry.get(targetId);
+                route = await resolveDeepLinkRoute(
+                  project,
+                  url.searchParams.get('map'),
+                  url.searchParams.get('view'),
+                  url.searchParams.get('node'),
+                );
+              } catch {
+                route = preservedDeepLinkRoute(
+                  url.searchParams.get('map'),
+                  url.searchParams.get('view'),
+                  url.searchParams.get('node'),
+                );
+              }
             }
+            response.writeHead(302, { Location: readOnlyProjectLocation(targetId, route) });
+            response.end();
+            return;
           }
-          response.writeHead(302, { Location: readOnlyProjectLocation(targetId, route) });
-          response.end();
-          return;
+          // Explicit unmatched `tab`: fall through to serve index.html (200) without redirecting
+          // to another project or leaking any operator/write credentials.
         }
       }
       if (singleProject && url.pathname === '/' && url.search !== '') {

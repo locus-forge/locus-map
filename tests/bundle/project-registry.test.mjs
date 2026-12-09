@@ -197,6 +197,26 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(byTabUrl.searchParams.get('project'), projects[1].id);
     assert.equal(byTabUrl.hash, '', '/?tab= redirect must never leak operator workspace or write credentials');
 
+    // Explicit unmatched ?tab=... with a map that exists in default project A must NOT redirect to A's map or leak tokens.
+    const unmatchedTab = await fetch(
+      url.origin + '/?tab=UnregisteredTab&map=' + encodeURIComponent(map),
+      { redirect: 'manual' },
+    );
+    assert.equal(unmatchedTab.status, 200);
+    assert.equal(unmatchedTab.headers.get('location'), null);
+    const unmatchedBody = await unmatchedTab.text();
+    assert.ok(!unmatchedBody.includes(workspaceToken), 'unmatched tab response must never leak workspace token');
+
+    // Unmatched ?cwd=... (without explicit tab) keeps existing fallback to the default selected project.
+    const unmatchedCwd = await fetch(
+      url.origin + '/?cwd=' + encodeURIComponent(path.join(base, 'unregistered-dir')),
+      { redirect: 'manual' },
+    );
+    assert.equal(unmatchedCwd.status, 302);
+    const unmatchedCwdUrl = new URL(unmatchedCwd.headers.get('location'), url.origin);
+    assert.equal(unmatchedCwdUrl.searchParams.get('project'), projects[0].id);
+    assert.equal(unmatchedCwdUrl.hash, '');
+
     // A caller bootstrapped from /?cwd= cannot call operator endpoints or host actions.
     const redirectedClient = createProjectClient({
       url: byCwdUrl.href,

@@ -229,3 +229,92 @@ export function MissingMapScreen({
     </div>
   </article>;
 }
+
+export function MissingProjectScreen({
+  missingProject,
+  defaultProject = null,
+  onOpenProject,
+}) {
+  const headingId = useId();
+  const tab = missingProject?.tab ?? null;
+  const map = missingProject?.map ?? null;
+  const view = missingProject?.view ?? null;
+  const node = missingProject?.node ?? null;
+  const hasAddress = Boolean(tab || map || view || node);
+  const defaultName = defaultProject?.name || 'default project';
+
+  return <article className="lm-view-chain lm-missing-screen"
+    data-missing-project-tab={tab || undefined}
+    data-missing-map={map || undefined}
+    data-missing-view={view || undefined}
+    data-missing-node={node || undefined}
+    data-missing-reason="project-not-found">
+    <header className="lm-chain-header">
+      <nav className="lm-chain-breadcrumb" aria-label="Document title">
+        <span aria-current="page" title={tab || 'Unavailable project'}>
+          {tab ? `Project "${tab}"` : 'Unavailable project'}
+        </span>
+      </nav>
+    </header>
+    <div className="lm-chain-current">
+      <div className="lm-chain-layout">
+        <section tabIndex={-1} className="lm-unbuilt-panel lm-missing-panel" aria-labelledby={headingId}>
+          <div className="lm-unbuilt-card lm-missing-card">
+            <div className="lm-unbuilt-heading">
+              <h1 id={headingId}>Requested project tab not found</h1>
+              <span className="lm-draft-pill lm-missing-pill">MISSING</span>
+            </div>
+            <p className="lm-unbuilt-summary" role="alert">
+              {tab
+                ? 'The requested project tab is not registered in this viewer. Another project was not opened automatically.'
+                : 'The requested project tab address is invalid or not registered in this viewer.'}
+            </p>
+            {hasAddress && <div className="lm-unbuilt-section" data-missing-address="true">
+              <h2>Requested address</h2>
+              <dl className="lm-missing-address">
+                {tab && <>
+                  <dt>Project</dt>
+                  <dd><code>{tab}</code></dd>
+                </>}
+                {map && <>
+                  <dt>Map</dt>
+                  <dd><code>{map}</code></dd>
+                </>}
+                {view && <>
+                  <dt>View</dt>
+                  <dd><code>{view}</code></dd>
+                </>}
+                {node && <>
+                  <dt>Card</dt>
+                  <dd><code>{node}</code></dd>
+                </>}
+              </dl>
+            </div>}
+            <div className="lm-missing-actions">
+              {defaultProject?.id && <button type="button" className="lm-unbuilt-primary"
+                onClick={() => onOpenProject?.(defaultProject.id)}>
+                Open {defaultName}
+              </button>}
+            </div>
+            {defaultProject?.id && <div className="lm-unbuilt-section">
+              <h2>Available project</h2>
+              <ul className="lm-missing-list" aria-label="Available projects">
+                <li>
+                  <button type="button" className="lm-missing-choice"
+                    data-choice-project-id={defaultProject.id}
+                    onClick={() => onOpenProject?.(defaultProject.id)}>
+                    <span className="lm-missing-choice-title">
+                      <strong>{defaultName}</strong>
+                      <span className="lm-draft-pill lm-missing-entry-pill">DEFAULT</span>
+                    </span>
+                    <code className="lm-missing-choice-path">/?project={defaultProject.id}</code>
+                  </button>
+                </li>
+              </ul>
+            </div>}
+          </div>
+        </section>
+      </div>
+    </div>
+  </article>;
+}

@@ -162,6 +162,36 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   assert.equal(afterRefreshUrl.searchParams.get('node'), 'core');
   assert.match(await inspectNodeBody('core'), /Rebuilt target body v2/);
 
+  // Unchanged Refresh library must keep an open Inspector open without relocating/closing it.
+  await activeStage.locator('.lm-route-context button', { hasText: 'Inspect card' }).click();
+  await activeStage.locator('.lm-inspector').waitFor();
+  await clickRefreshAndWait();
+  assert.equal(await activeStage.locator('.lm-inspector').isVisible(), true, 'unchanged Refresh library must keep open Inspector visible');
+  await activeStage.locator('.lm-inspector').getByRole('button', { name: 'Close details' }).click();
+  await activeStage.locator('.lm-inspector').waitFor({ state: 'detached' });
+
+  // Built map with namesake .mjs -> removing built JSON while keeping .mjs preserves map/view/node on Refresh,
+  // and restoring the built JSON + Refresh recovers the exact view and selected node.
+  const targetMjs = path.join(lib, 'target', 'target.mjs');
+  await fs.writeFile(targetMjs, 'throw new Error("NEVER EXECUTE TARGET MJS");\n');
+  const parkedForUnbuilt = path.join(base, 'parked-unbuilt-target.locus-map.json');
+  await fs.rename(targetFile, parkedForUnbuilt);
+  await clickRefreshAndWait();
+  const unbuiltMissingScreen = activeStage.locator('.lm-missing-screen');
+  await unbuiltMissingScreen.waitFor();
+  assert.equal(await unbuiltMissingScreen.getAttribute('data-missing-reason'), 'unbuilt-mismatch');
+  const unbuiltUrl = new URL(page.url());
+  assert.equal(unbuiltUrl.searchParams.get('map'), targetMapId);
+  assert.equal(unbuiltUrl.searchParams.get('view'), targetViewId, 'removing built JSON must preserve view bookmark instead of rewriting to view=unbuilt');
+  assert.equal(unbuiltUrl.searchParams.get('node'), 'core', 'removing built JSON must preserve selected node bookmark');
+  await fs.rename(parkedForUnbuilt, targetFile);
+  await unbuiltMissingScreen.locator('.lm-missing-card').getByRole('button', { name: 'Refresh library' }).click();
+  await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
+  await activeStage.locator('.lm-located-node[data-node-id="core"]').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('view'), targetViewId);
+  assert.equal(new URL(page.url()).searchParams.get('node'), 'core');
+  await fs.rm(targetMjs);
+
   // Atomically replace target again -> browser reload (Cmd+R) displays updated content and keeps map/view/node.
   const targetV3 = await makeMapText({
     id: 'demo-target',
@@ -239,7 +269,7 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await clickRefreshAndWait();
   await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
 
-  // Also verify project-less standalone /?map=... missing bookmark and explicit choice to open project entry.
+  // Also verify project-less standalone /?map=... missing bookmark, explicit entry choice, and Back preserving missing bookmark in history.
   await fs.rename(targetFile, parkedTarget);
   standaloneViewer = await launchWorkspace({ cwd: demoRepo, home: homeDir, args: ['--local', '--port', '0', '--read-only'] });
   const standaloneToken = new URLSearchParams(standaloneViewer.url.hash.slice(1)).get('workspace');
@@ -250,10 +280,52 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   if (standaloneToken) assert.ok(!page.url().includes(standaloneToken));
   await missingScreen.getByRole('button', { name: /Open project entry \(Demo Home\)/ }).click();
   await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  // Choosing another map from MissingMapScreen must push history so Back returns to the missing bookmark.
+  await page.goBack();
+  await missingScreen.waitFor();
+  assert.equal(await missingScreen.getAttribute('data-missing-map'), targetMapId);
+  assert.equal(new URL(page.url()).searchParams.get('map'), targetMapId);
 
   await fs.rename(parkedTarget, targetFile);
   await standaloneViewer.close();
   standaloneViewer = null;
+
+  // Unmatched explicit ?tab=... with a map that exists in default project Demo must NOT silently open Demo Home.
+  const unmatchedTabUrl = `${roOrigin}/?tab=UnregisteredTab&map=${encodeURIComponent(homeMapId)}`;
+  await page.goto(unmatchedTabUrl);
+  const missingProjectScreen = page.locator('.lm-missing-screen[data-missing-reason="project-not-found"]');
+  await missingProjectScreen.waitFor();
+  assert.equal(await missingProjectScreen.getAttribute('data-missing-project-tab'), 'UnregisteredTab');
+  assert.equal(await missingProjectScreen.getAttribute('data-missing-map'), homeMapId);
+  assert.equal(new URL(page.url()).searchParams.get('tab'), 'UnregisteredTab');
+  assert.equal(new URL(page.url()).hash, '');
+  assert.ok(!page.url().includes(roToken));
+  assert.equal(await page.locator('[data-map-id]').count(), 0, 'unmatched tab must not silently open another project canvas');
+  await missingProjectScreen.getByRole('button', { name: 'Open Demo' }).click();
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+
+  // Slow refresh + concurrent navigation on a clean map must not cancel the newer navigation.
+  await rail.locator(`[data-target-map-id="${targetMapId}"]`).click();
+  await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
+  const cleanRefreshStarted = Promise.withResolvers();
+  const releaseCleanRefresh = Promise.withResolvers();
+  const cleanRefreshMatcher = url => url.pathname === '/api/project' && url.searchParams.get('refresh') === '1';
+  await page.route(cleanRefreshMatcher, async route => {
+    const response = await route.fetch();
+    cleanRefreshStarted.resolve();
+    await releaseCleanRefresh.promise;
+    try { await route.fulfill({ response }); } catch { /* Aborted by concurrent navigation. */ }
+  }, { times: 1 });
+  await activeStage.locator('button[aria-label="Refresh library"]').click();
+  await cleanRefreshStarted.promise;
+  await rail.locator(`[data-target-map-id="${homeMapId}"]`).click();
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  releaseCleanRefresh.resolve();
+  await page.unroute(cleanRefreshMatcher);
+  await page.waitForTimeout(80);
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  assert.equal(await activeStage.locator('.lm-chain-file-message').count(), 0);
+
   await roWorkspace.close();
   roWorkspace = null;
 
@@ -337,4 +409,29 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
     'External build v4 body',
     'Rejected Save must never clobber the external atomic rebuild on disk',
   );
+
+  // Slow dirty-editor previewDocument check during Refresh + concurrent navigation to Home
+  // must NOT show target's DOCUMENT_CHANGED banner over Home.
+  await activeStage.locator('.lm-chain-file-message button', { hasText: 'Dismiss' }).click();
+  const previewStarted = Promise.withResolvers();
+  const releasePreview = Promise.withResolvers();
+  const previewMatcher = url => url.pathname === '/api/project/document' && url.searchParams.get('map') === targetMapId;
+  await page.route(previewMatcher, async route => {
+    const response = await route.fetch();
+    previewStarted.resolve();
+    await releasePreview.promise;
+    try { await route.fulfill({ response }); } catch { /* Aborted by concurrent navigation. */ }
+  }, { times: 1 });
+  await activeStage.locator('button[aria-label="Refresh library"]').click();
+  await previewStarted.promise;
+  await rail.locator(`[data-target-map-id="${homeMapId}"]`).click();
+  const departure = page.locator('.lm-project-departure');
+  await departure.waitFor();
+  await departure.getByRole('button', { name: 'Discard and open' }).click();
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  releasePreview.resolve();
+  await page.unroute(previewMatcher);
+  await page.waitForTimeout(80);
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  assert.equal(await activeStage.locator('.lm-chain-file-message').count(), 0, 'stale dirty refresh error must never appear over newly navigated map');
 });
