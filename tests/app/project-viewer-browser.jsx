@@ -94,12 +94,11 @@ async function clickNode(id) {
 
 async function runPhone(client, catalog, saved) {
   stage = 'narrow contents must not turn automatic Fit into a manual camera';
-  catalog.navigation = ['actor', 'api'].map(node => ({ map: 'overview', view: home, node, title: node, available: true }));
   history.replaceState(null, '', rootRoute('overview', home));
   const root = createRoot(document.getElementById('root'));
   root.render(<ProjectViewChainViewer projectClient={client} onReady={next => { api = next; }} />);
   const query = selector => active()?.querySelector(selector);
-  const at = (map, node) => current()?.mapId === map && (query('.lm-located-node')?.dataset.nodeId || null) === node
+  const at = (map, view = home) => current()?.mapId === map && current()?.viewId === view
     && !query('aside') && !document.querySelector('.lm-project-pending');
   const openRail = async () => {
     query('.lm-rail-toggle').click();
@@ -112,7 +111,7 @@ async function runPhone(client, catalog, saved) {
     assert(Math.abs(actual - camera()[2]) < .001, 'reader kept Fit from half-width contents');
     return actual;
   };
-  await until(() => at('overview', null) && api && !button('Fit')?.disabled, 'phone overview did not open');
+  await until(() => at('overview', home) && api && !button('Fit')?.disabled, 'phone overview did not open');
   const bounds = selector => query(selector).getBoundingClientRect();
   const header = bounds('.lm-chain-header');
   assert(header.height <= 40 && query('.lm-chain-header').scrollWidth <= innerWidth,
@@ -156,36 +155,36 @@ async function runPhone(client, catalog, saved) {
   toggle.click();
   query('.lm-rail-toggle').click();
   await until(() => !query('aside'), 'phone rail did not close');
-  const full = await checkFit();
-  for (const node of ['actor', 'api']) {
+  let currentFull = await checkFit();
+  for (const targetView of [middle, home]) {
     await openRail();
-    await until(() => camera()[2] < full * .8, 'auto Fit did not respond to the rail');
-    if (node === 'api') saved.get('overview').revision++;
-    query(`[data-target-node-id="${node}"]`).click();
-    await until(() => at('overview', node), 'same-canvas phone route did not settle');
-    await checkFit();
+    await until(() => camera()[2] < currentFull * .8, 'auto Fit did not respond to the rail');
+    if (targetView === home) saved.get('overview').revision++;
+    row('overview', targetView).click();
+    await until(() => at('overview', targetView), 'same-file phone route did not settle');
+    currentFull = await checkFit();
   }
   await openRail();
-  await until(() => camera()[2] < full * .8, 'source was not temporarily fitted to the rail');
+  await until(() => camera()[2] < currentFull * .8, 'source was not temporarily fitted to the rail');
   row('details', home).click();
-  await until(() => at('details', null), 'phone did not cross documents');
+  await until(() => at('details', home), 'phone did not cross documents');
   history.back();
-  await until(() => at('overview', 'api'), 'phone Back did not restore overview');
-  await checkFit();
+  await until(() => at('overview', home), 'phone Back did not restore overview');
+  currentFull = await checkFit();
   api.updateScene({ appState: { zoom: { value: .73 } } });
   await until(() => camera()[2] === .73, 'manual phone zoom did not settle');
   await openRail();
-  query('[data-target-node-id="actor"]').click();
-  await until(() => at('overview', 'actor'), 'manual same-canvas visit failed');
+  row('overview', home).click();
+  await until(() => at('overview', home), 'manual same-canvas visit failed');
   assert(camera()[2] === .73, 'closing the phone rail lost a manual zoom');
   await openRail();
   row('details', home).click();
-  await until(() => at('details', null), 'second phone departure failed');
+  await until(() => at('details', home), 'second phone departure failed');
   history.back();
-  await until(() => at('overview', 'actor'), 'manual Back failed');
+  await until(() => at('overview', home), 'manual Back failed');
   assert(camera()[2] === .73, 'a manual camera returned in automatic Fit');
   root.unmount();
-  await post('/__project-result', { ok: true, phoneFit: full });
+  await post('/__project-result', { ok: true, phoneFit: currentFull });
 }
 
 async function runViewer() {
@@ -244,11 +243,14 @@ async function runViewer() {
   stage = 'bad cold route and separate Inspector action';
   await until(() => error()?.includes('unknown-map') && row('overview', home), 'bad address did not keep available rows');
   const rail = row('overview', home).closest('nav');
-  const rootTitle = chain.views[0].title;
-  assert(rail.innerText.split(rootTitle).length - 1 === 2, 'each of the two same-named canvases must appear only once');
+  assert(rail.querySelectorAll('[data-target-map-id="overview"][data-target-view-id="' + home + '"]').length === 1
+    && rail.querySelectorAll('[data-target-map-id="details"][data-target-view-id="' + home + '"]').length === 1,
+    'each root canvas must appear only once');
   for (const map of ['overview', 'details']) {
-    assert(row(map, home).getAttribute('aria-description').includes(`Document: ${map} (view: ${home})`), 'equal canvas titles must identify their separate destinations');
-    assert(row(map, middle).getAttribute('aria-description').includes(`Document: ${map} (view: ${middle})`), 'visually identical titles must also identify their separate destinations');
+    assert(row(map, middle).getAttribute('aria-description').includes(`Document: ${map} (view: ${middle})`),
+      'visually identical titles must identify their separate destinations');
+    assert(row(map, middle).querySelector('.lm-tree-disambiguator')?.textContent.includes(map),
+      'visually identical titles must show a visible disambiguator');
   }
   row('overview', home).click();
   await arrived('overview', home);
@@ -506,57 +508,21 @@ async function runViewer() {
   assert(current().mapId === 'details' && !document.querySelector('.lm-project-staged'), 'the obsolete overview replaced the cold detail');
   coldRoot.unmount();
 
-  stage = 'grouped map library and Zed actions';
-  stage = 'card links, refreshed revisions and unavailable destinations';
-  const leaf = (map, node) => ({ map, view: home, node, title: node, available: true });
+  stage = 'card links, refreshed revisions and 1-row = 1-page Contents';
   const cardCatalog = { ...catalog, links: [...catalog.links, { from: { map: 'details', view: home, trigger: 'api' },
-    to: { map: 'overview', view: home, node: 'api' }, targetNodeLabel: 'Old target label' }], navigation: [{ title: 'Checks', children: [
-    leaf('overview', 'actor'), leaf('overview', 'api'), leaf('details', 'missing'),
-    { ...leaf('details', 'absent'), available: false },
-  ] }] };
+    to: { map: 'overview', view: home, node: 'api' }, targetNodeLabel: 'Old target label' }] };
   const cardClient = { ...client, readCatalog: async () => cardCatalog };
   readHook = () => {};
   writeHook = () => {};
   const nodeParam = () => new URL(location.href).searchParams.get('node');
   const locatedNode = () => !active()?.querySelector('.lm-inspector') && active()?.querySelector('.lm-located-node')?.dataset.nodeId;
-  const cardRow = id => active().querySelector(`[data-target-node-id="${id}"]`);
   history.replaceState(null, '', rootRoute('overview', home) + '&node=actor');
   const cardRoot = createRoot(document.getElementById('root'));
   cardRoot.render(<ProjectViewChainViewer projectClient={cardClient} onReady={next => { api = next; }} />);
   await until(() => locatedNode() === 'actor', 'cold node address did not locate its card');
   assert(active().querySelector('[aria-label="Document title"]').innerText === model.title, 'cold route replaced the document title');
-  const actorRow = cardRow('actor').closest('.lm-tree-row');
-  const pageRow = row('details', home).closest('.lm-tree-row');
-  const checksToggle = active().querySelector('[aria-label="Collapse Checks"]');
-  const checksRow = checksToggle.closest('.lm-tree-row');
-  assert(actorRow.hasAttribute('data-node-anchor') && !pageRow.hasAttribute('data-node-anchor')
-    && !checksRow.hasAttribute('data-node-anchor'),
-    'card anchor rows must be marked separately from page and group rows');
-  assert(cardRow('actor').getAttribute('aria-current') === 'location'
-    && cardRow('actor').getAttribute('aria-description')?.includes('Card on this page'),
-    'selected in-page card anchor must announce location semantics');
-  assert(cardRow('api').getAttribute('aria-current') === null
-    && cardRow('api').getAttribute('aria-description')?.includes('Card on this page'),
-    'unselected in-page card anchor must retain on-page hint without aria-current');
-  assert(!cardRow('missing').getAttribute('aria-description')?.includes('Card on this page')
-    && cardRow('missing').getAttribute('aria-description')?.includes('Open: '),
-    'cross-document card anchor must announce its target document instead of on-page');
-  const absentRow = cardRow('absent').closest('.lm-tree-row');
-  assert(cardRow('absent').disabled && absentRow.hasAttribute('data-node-anchor')
-    && absentRow.hasAttribute('data-non-navigable')
-    && getComputedStyle(cardRow('absent')).cursor === 'default'
-    && parseFloat(getComputedStyle(cardRow('absent')).opacity) < 1,
-    'unavailable card anchor must render disabled and non-navigable');
-  assert(parseFloat(getComputedStyle(cardRow('actor').querySelector('strong')).fontSize)
-    < parseFloat(getComputedStyle(row('details', home).querySelector('strong')).fontSize),
-    'card anchor rows must render smaller than page destinations');
-  const actorTitle = cardRow('actor').textContent.trim();
-  checksToggle.click();
-  await until(() => checksRow.hasAttribute('data-active-branch')
-    && active().querySelector('[aria-label="Expand Checks"]')?.getAttribute('aria-description')?.includes('Contains current card: ' + actorTitle),
-    'collapsed group containing active card anchor must announce current card');
-  active().querySelector('[aria-label="Expand Checks"]').click();
-  await until(() => Boolean(cardRow('api')), 're-expanding Checks did not restore card anchors');
+  assert(row('overview', home).getAttribute('aria-current') === 'page',
+    'cold card route must highlight its containing page row in 1-row = 1-page Contents');
   const coldZoom = camera()[2];
   button('Fit', active()).click();
   await delay(50);
@@ -572,8 +538,8 @@ async function runViewer() {
   saved.get('overview').bundle = JSON.parse(await (await exportChainBundleBlob({ model: renamedModel, chain, scenes: renamed.scenes, assets: renamed.assets })).text());
   renamed.dispose();
   saved.get('overview').revision++;
-  cardRow('api').click();
-  await until(() => nodeParam() === 'api' && locatedNode() === 'api', 'new file revision lost the requested card address');
+  row('overview', home).click();
+  await until(() => !nodeParam() && !locatedNode(), 'new file revision did not commit active page route');
   assert(Math.abs(camera()[2] - .73) < .001, 'new file revision reset the reader zoom');
   history.back();
   await until(() => nodeParam() === 'actor' && locatedNode() === 'actor', 'Back lost the previous card address');
@@ -582,7 +548,7 @@ async function runViewer() {
   await until(() => active().querySelector('.lm-inspector')?.dataset.semanticId === 'actor', 'previous card was not open');
   const heldCard = active().querySelector('.lm-inspector'), heldCamera = camera();
   readHook = () => history.replaceState(null, '', location.href);
-  cardRow('api').click();
+  row('overview', home).click();
   await until(() => error()?.includes('browser address changed'), 'an unowned history entry accepted a same-canvas visit');
   assert(active().querySelector('.lm-inspector') === heldCard && JSON.stringify(camera()) === JSON.stringify(heldCamera)
     && nodeParam() === 'actor', 'refused navigation mutated the active editor');
@@ -593,9 +559,6 @@ async function runViewer() {
     'browser history error must stay pathless rather than showing a file path');
   button('Dismiss', active().querySelector('.lm-chain-file-message')).click();
   await paint('#fafafb');
-  cardRow('missing').click();
-  await until(() => error() || prompt(), 'missing node click was ignored');
-  assert(!prompt() && nodeParam() === 'actor', 'unavailable card prompted to discard the current draft');
   row('details', home).click();
   await until(prompt, 'label check did not protect the dirty source');
   button('Discard and open', prompt()).click();
@@ -605,18 +568,20 @@ async function runViewer() {
   assert(reverse.querySelector('.lm-details-action').textContent.includes(renamedLabel), 'next action kept the target label from the old revision');
   cardRoot.unmount();
 
-  const firstMap = 'workspace-components/self.locus-map.json';
+  const firstMap = 'workspace-components/workspace-components.locus-map.json';
+  const parentArchMap = 'system-architecture/system-architecture.locus-map.json';
   const secondMap = 'system-architecture/draw/draw.locus-map.json';
   const library = {
     ...catalog, library: { name: 'test library project', zedAvailable: true },
     workspace: { sourceDeclared: true, name: 'source', projectPath: '/fixture/source', projectAvailable: true, zedAvailable: true },
     entry: { map: firstMap, view: home },
-    documents: [firstMap, secondMap].map((id, index) => ({ ...catalog.documents[index], id, relativePath: id })),
+    documents: [
+      { ...catalog.documents[0], id: firstMap, relativePath: firstMap, title: 'Workspace Components' },
+      { ...catalog.documents[1], id: parentArchMap, relativePath: parentArchMap, title: 'System Architecture', views: [catalog.documents[1].views[0]] },
+      { ...catalog.documents[1], id: secondMap, relativePath: secondMap, title: 'Draw Architecture' },
+    ],
     links: [],
   };
-  let nested = { map: secondMap, view: detail, available: true, title: 'Nested destination' };
-  for (let i = 7; i > 0; i--) nested = { title: 'Level ' + i, children: [nested] };
-  library.sections = [{ folder: 'system-architecture', navigation: [nested] }];
   const openedInZed = [];
   const libraryClient = {
     ...client, readCatalog: async () => library,
@@ -665,15 +630,15 @@ async function runViewer() {
   const locationLabels = [...locations.querySelectorAll('.lm-location-name')];
   const editorButtons = [...locations.querySelectorAll('button')];
   const initialHeight = locationStrip.offsetHeight;
-  assert(locationLabels.map(label => label.textContent).join('|') === 'source|.locus-map/workspace-components',
-    'location must show the project name and folder only');
+  assert(locationLabels.map(label => label.textContent).join('|') === `source|${model.title}`,
+    'location must show the project name and real-ancestor breadcrumb');
   assert(!locationStrip.innerText.includes('/fixture/'), 'absolute path is visible in the location strip');
   assert(editorButtons.every((control, i) => control.getAttribute('aria-label').includes(locationLabels[i].textContent)),
     'accessible action names must include their visible labels');
   const fileTools = active().querySelector('.lm-chain-actions');
   const sharing = fileTools.querySelector('details');
   sharing.querySelector('summary').click();
-  assert(fileTools.querySelector('[role="status"]').textContent === 'Только чтение' && sharing.open
+  assert(fileTools.querySelector('[role="status"]').textContent === 'Read-only' && sharing.open
     && new URL(sharing.querySelector('a').href).searchParams.get('map') === firstMap, 'file actions lost read-only state or the saved address');
   sharing.querySelector('summary').click();
   locationStrip.style.width = '200px';
@@ -693,6 +658,10 @@ async function runViewer() {
   group('workspace-components').click();
   await until(() => group('workspace-components').getAttribute('aria-expanded') === 'false' && row(firstMap, home) && !row(firstMap, middle),
     'collapsed group still shows views');
+  // Expand nested Draw Architecture branch under System Architecture, then open its middle view.
+  const drawToggle = row(secondMap, home).closest('.lm-tree-row').querySelector('.lm-library-group-toggle');
+  if (drawToggle.getAttribute('aria-expanded') === 'false') drawToggle.click();
+  await until(() => Boolean(row(secondMap, middle)), 'expanding Draw Architecture did not reveal its subviews');
   row(secondMap, middle).click();
   await arrived(secondMap, middle);
   const fileButton = active().querySelector('[data-editor-action="document"]');
@@ -711,8 +680,8 @@ async function runViewer() {
   active().querySelector('[data-editor-action="document"]').click();
   assert(openedInZed.length === 3 && openedInZed[0] === undefined && openedInZed[1] === firstMap
     && openedInZed[2] === secondMap, 'Zed actions did not follow the committed document');
-  // Cold visit to a valid card with no dedicated rail row. Its page lives
-  // beneath seven authored groups and a folder root and must be visible even at minimum rail width.
+  // Cold visit to a valid card beneath nested real parent pages must auto-expand ancestors
+  // and keep nested indentation visible even at minimum rail width.
   libraryRoot.unmount();
   history.replaceState(null, '', rootRoute(secondMap, detail) + '&node=actor');
   const deepRoot = createRoot(document.getElementById('root'));
@@ -721,9 +690,9 @@ async function runViewer() {
     && row(secondMap, detail)?.getAttribute('aria-current') === 'page', 'unlisted card did not reveal its containing page');
   active().querySelector('[role="separator"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
   await until(() => active().querySelector('aside').offsetWidth === 160, 'could not reach minimum width');
-  const labels = [...active().querySelectorAll('.lm-tree-destination[data-group-entry] strong')];
-  assert(labels.length === 7 && labels.every((label, index) => index === 0 ||
-    label.getBoundingClientRect().left > labels[index - 1].getBoundingClientRect().left), 'deep levels lost their indent at minimum width');
+  const nestedRows = [row(parentArchMap, home), row(secondMap, home), row(secondMap, detail)];
+  assert(nestedRows.every((el, index) => index === 0 || textX(el) > textX(nestedRows[index - 1])),
+    'nested real pages lost their indent at minimum width');
   assert(row(secondMap, detail).getBoundingClientRect().bottom <= row(secondMap, detail).closest('nav').getBoundingClientRect().bottom + 1,
     'unlisted card containing page is below the rail');
   deepRoot.unmount();
@@ -764,7 +733,7 @@ async function runReload() {
       stage = 'clean production reload and pre-reload Back/Forward';
       await arrived('details', detail);
       assert(performance.getEntriesByType('navigation')[0].type === 'reload', 'the detail did not perform a document reload');
-      assert(save().disabled && status() === 'Только чтение', 'reload retained a write right');
+      assert(save().disabled && status() === 'Read-only', 'reload retained a write right');
       sessionStorage.setItem(phaseKey, 'back-after-reload');
       history.back();
       await backAfterReload();

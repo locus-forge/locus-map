@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
-import { createProjectHistory, destinationTitle, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute } from './projectNavigation.js';
+import { createProjectHistory, destinationTitle, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
 import { createViewChainState } from './viewChainState.js';
 import { FileMessage, InstalledViewChain } from './ViewChainViewer.jsx';
 import { projectContents } from './projectContents.js';
@@ -14,6 +14,7 @@ import { ProjectTasks } from './ProjectTasks.jsx';
 import { ProjectTabs } from './ProjectTabs.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { SketchCanvas, createSketchSession } from './SketchCanvas.jsx';
+import { UnbuiltTopicScreen } from './UnbuiltTopicScreen.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { sketchView } from '../bundle/sketch.js';
@@ -43,7 +44,10 @@ function slotFilePath(slot, catalog) {
 
 function labelFor(catalog, route) {
   const address = `${route.map}/${route.view}`;
-  const title = catalog?.documents.find(member => member.id === route.map)?.views.find(view => view.id === route.view)?.title;
+  const member = catalog?.documents.find(item => item.id === route.map);
+  const title = member?.status === 'unbuilt'
+    ? member.title
+    : member?.views.find(view => view.id === route.view)?.title;
   return title ? `${title} (${address})` : address;
 }
 
@@ -68,13 +72,6 @@ function catalogWithAdmittedMember(catalog, route, installation) {
   const documents = catalog.documents.map(member => member.id === route.map
     ? { ...member, modelId: installation.model.id, title: installation.model.title, status: 'available', views } : member);
   const labels = new Map(installation.model.nodes.map(node => [node.id, node.label]));
-  const updateTarget = item => {
-    if (item.children) return { ...item, children: item.children.map(updateTarget) };
-    if (item.map !== route.map) return item;
-    const view = byId.get(item.view);
-    const title = item.node ? view?.nodeIds.includes(item.node) && labels.get(item.node) : view?.title;
-    return { ...item, title: title || item.node || item.view, available: Boolean(title) };
-  };
   const links = catalog.links.map(link => {
     if (link.from.map === route.map) return { ...link, sourceNodeLabel: byId.get(link.from.view)?.nodeIds.includes(link.from.trigger)
       ? labels.get(link.from.trigger) : undefined };
@@ -82,8 +79,7 @@ function catalogWithAdmittedMember(catalog, route, installation) {
       ? labels.get(link.to.node) : undefined };
     return link;
   });
-  return { ...catalog, documents, links, ...(catalog.sections && { sections: catalog.sections.map(section => ({ ...section, navigation: section.navigation?.map(updateTarget) })) }),
-    ...(catalog.navigation && { navigation: catalog.navigation.map(updateTarget) }) };
+  return { ...catalog, documents, links };
 }
 
 function readerPreferences(projectId) {
@@ -178,12 +174,13 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
 
   const activeRoute = active?.entry.route;
   useLayoutEffect(() => {
-    if (!activeRoute) return;
-    const ancestors = contents?.destination(activeRoute)?.ancestors || [];
+    if (!activeRoute || !contents) return;
+    const ancestors = contents.destination(activeRoute)?.ancestors || [];
+    if (!ancestors.length) return;
     setCollapsedGroups(previous => {
       const groups = previous ?? contents.initiallyCollapsed;
       const next = new Set(groups);
-      ancestors.forEach((_, i) => next.delete(ancestors.slice(0, i + 1).join('/')));
+      for (const key of ancestors) next.delete(key);
       return next.size === groups.size ? previous : next;
     });
   }, [activeRoute, contents]);
@@ -191,7 +188,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   useLayoutEffect(() => {
     if (!active) return;
     active.editor.focus();
-    onReady?.(active.editor.api);
+    if (active.editor.api) onReady?.(active.editor.api);
   }, [active]);
   useEffect(() => {
     const installation = active?.installation;
@@ -265,7 +262,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (!entry) throw tagFailure(new Error('This history entry is no longer available.'), null);
       let unavailable;
       if (switching || (!index && entry.project)) {
-        try { index = await wait(targetClient.readCatalog({ signal })); }
+        const refreshCatalog = Boolean(route?.view === unbuiltView);
+        try { index = await wait(targetClient.readCatalog(refreshCatalog ? { refresh: true, signal } : { signal })); }
         catch (failure) {
           if (failure.code !== 'PROJECT_UNAVAILABLE' || (source && route && !switching)) {
             throw tagFailure(failure, switching ? null : (catalogRef.current?.library?.path ?? null));
@@ -283,15 +281,33 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       entry = { ...entry, project: projectId, route, empty: !route && !entry.file && !entry.sketchDraft };
       const member = route && index?.documents.find(item => item.id === route.map);
       if (route && !member) throw new Error('This document is not registered in the project.');
+      let canonicalizedFromUnbuilt = false;
+      if (
+        route
+        && member?.status === 'available'
+        && member.views?.length
+        && route.view === unbuiltView
+        && !route.node
+        && !member.views.some(view => view.id === unbuiltView)
+      ) {
+        route = { map: route.map, view: member.views[0].id };
+        entry = { ...entry, route };
+        canonicalizedFromUnbuilt = true;
+      }
+      const unbuilt = member?.status === 'unbuilt';
+      if (unbuilt && (route.view !== unbuiltView || route.node)) {
+        throw new Error('The address must identify an unbuilt topic source.');
+      }
       const sketch = entry.sketchDraft || member?.kind === 'sketch';
       if (sketch && (!index?.library?.sketches || (route && (route.view !== sketchView || route.node)))) {
         throw new Error('The address must identify a drawing in the selected library.');
       }
-      sameRoute = !switching && sameProjectRoute(source?.entry.route, route);
+      const replaceUnbuilt = !switching && Boolean(source?.unbuilt) && !unbuilt && Boolean(route) && source.entry.route?.map === route.map && position === undefined;
+      sameRoute = !switching && Boolean(source?.unbuilt) === unbuilt && sameProjectRoute(source?.entry.route, route);
       const sameVisit = sameRoute && source.entry.route.node === route.node;
-      let reopen = sameRoute && source.session.snapshot().writeBlocked;
+      let reopen = sameRoute && !unbuilt && source.session.snapshot().writeBlocked;
       let refreshed;
-      if (sameRoute && (refresh || retryWrite) && !reopen) {
+      if (sameRoute && !unbuilt && (refresh || retryWrite) && !reopen) {
         refreshed = await wait((sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)).read());
         reopen = refreshed.revision !== source.session.savedRevision ||
           (targetClient.canWrite && !refreshed.readOnly) !== (sketch ? source.session.canSave : source.installation.binding.writable);
@@ -303,7 +319,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const visitIndex = changedNode ? position : position ?? history.currentIndex;
         commitHistory(entry, visitIndex, 'The browser address changed during navigation.');
         let lockChanged = false;
-        if (refreshed && !sketch) {
+        if (refreshed && !sketch && !unbuilt) {
           source.installation.binding.originals = refreshed.originals;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
@@ -330,8 +346,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         return true;
       }
 
-      inFile = !switching && !reopen && route && source?.entry.route?.map === route.map;
-      const client = route && (!inFile || sketch) ? (sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)) : null;
+      inFile = !switching && !reopen && !unbuilt && !source?.unbuilt && !source?.sketch && route && source?.entry.route?.map === route.map;
+      const client = route && !unbuilt && (!inFile || sketch) ? (sketch ? targetClient.sketch(route.map) : targetClient.document(route.map)) : null;
       if (source) await flushSource();
 
       async function stage(editorInfo) {
@@ -348,6 +364,22 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
 
       const prepare = async saved => {
+        if (unbuilt) {
+          const session = {
+            snapshot: () => ({ dirty: false, saving: false, writeBlocked: false, error: null }),
+            version: 0,
+            pendingSave: null,
+            latestWrite: null,
+            canSave: false,
+          };
+          await stage({
+            unbuilt: true,
+            doc: member,
+            session,
+            canBack: position === undefined ? Boolean(source) || history.canBack : position > 0,
+          });
+          return;
+        }
         if (sketch) {
           const session = await wait(createSketchSession({ saved, client: targetClient, folder: index.library.path, onCreate: confirmed => {
             if (activeRef.current !== slot) return;
@@ -391,7 +423,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         await stage({
           installation, session, viewId, canWrite: targetClient.canWrite,
           camera: sameRoute ? source.editor.cameraForVisit?.() : history.cameraFor(route, projectId),
-          canBack: position === undefined ? Boolean(source) || history.canBack : position > 0,
+          canBack: position === undefined ? (replaceUnbuilt ? history.canBack : Boolean(source) || history.canBack) : position > 0,
           restoreDraft: Boolean(inFile && session.hasChanged(viewId)),
         });
       };
@@ -477,9 +509,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           || source.session.latestWrite !== observedWrite)) continue;
 
         const currentIndex = !switching && catalogRef.current?.project === index?.project ? catalogRef.current : index;
-        const nextCatalog = route && !inFile && !sketch ? catalogWithAdmittedMember(currentIndex, route, slot.installation) : currentIndex;
-        commitHistory(entry, reopen && sameVisit ? (position ?? history.currentIndex) : position,
+        const nextCatalog = route && !inFile && !sketch && !unbuilt ? catalogWithAdmittedMember(currentIndex, route, slot.installation) : currentIndex;
+        const replaceCurrentEntry = (reopen && sameVisit) || replaceUnbuilt;
+        commitHistory(entry, replaceCurrentEntry ? (position ?? history.currentIndex) : position,
           'The browser address changed during navigation. Choose the diagram again.');
+        if (replaceUnbuilt || canonicalizedFromUnbuilt) history.replaceCurrent(entry);
         if (source) history.rememberCamera(source.entry.route, source.editor.cameraForVisit?.(), selected.current);
         // Publish the admitted editor, Save binding and selected URL in the same turn.
         owned = undefined;
@@ -606,20 +640,24 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const route = new URL(launchUrl).searchParams.has('project') ? readProjectRoute(launchUrl, projectClient.id, null) : null;
         transition({ project: projectClient.id, route });
       } catch (failure) { setError(attachFileErrorContext(failure)); }
-    } else projectClient.readCatalog().then(loaded => {
-      if (disposed) return;
-      // Library launch IDs are unique. An explicit catalog may reuse an ID
-      // with a different tree, so its disclosure choices stay in memory.
-      if (loaded.library) setCollapsedGroups(readerPreferences(projectClient.id).groups);
-      catalogRef.current = loaded;
-      setCatalog(loaded);
-      if (pendingVisit && pendingVisit.position !== null) {
-        return visit(pendingVisit.entry, pendingVisit.position, pendingVisit.url);
-      }
-      if (!new URL(launchUrl).searchParams.has('project')) return;
-      const route = readProjectRoute(launchUrl, projectClient.id, loaded.entry);
-      if (route) return transition({ route });
-    }).catch(failure => { if (!disposed) setError(attachFileErrorContext(failure)); });
+    } else {
+      let initialUnbuilt = false;
+      try { initialUnbuilt = new URL(launchUrl).searchParams.get('view') === unbuiltView; } catch { /* Invalid URL is handled below. */ }
+      projectClient.readCatalog(initialUnbuilt ? { refresh: true } : undefined).then(loaded => {
+        if (disposed) return;
+        // Library launch IDs are unique. An explicit catalog may reuse an ID
+        // with a different tree, so its disclosure choices stay in memory.
+        if (loaded.library) setCollapsedGroups(readerPreferences(projectClient.id).groups);
+        catalogRef.current = loaded;
+        setCatalog(loaded);
+        if (pendingVisit && pendingVisit.position !== null) {
+          return visit(pendingVisit.entry, pendingVisit.position, pendingVisit.url);
+        }
+        if (!new URL(launchUrl).searchParams.has('project')) return;
+        const route = readProjectRoute(launchUrl, projectClient.id, loaded.entry);
+        if (route) return transition({ route });
+      }).catch(failure => { if (!disposed) setError(attachFileErrorContext(failure)); });
+    }
     return () => {
       disposed = true;
       mounted.current = false;
@@ -640,8 +678,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     if (committed && railOpen && window.innerWidth <= 600 && sameProjectRoute(current?.entry.route, route)
       && current.entry.route.node === route.node) {
       flushSync(() => setRailOpen(false));
-      current.editor.api.refresh();
-      current.editor.resizeVisit();
+      current.editor.api?.refresh?.();
+      current.editor.resizeVisit?.();
       if (!route.node) current.editor.focus();
     }
   };
@@ -654,8 +692,14 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const ownerSaved = owner?.entry?.route?.map === map
           ? (owner.sketch ? owner.session?.binding : owner.installation?.binding)
           : undefined;
+        const member = map ? catalogRef.current?.documents?.find(item => item.id === map) : null;
+        const sourceBase = catalogRef.current?.library?.path
+          || (catalogRef.current?.library ? (catalogRef.current.library.folder ?? '.locus-map') : catalogRef.current?.folder);
+        const sourceFile = member?.sourcePath
+          ? (sourceBase ? `${sourceBase.replace(/\/+$/u, '')}/${member.sourcePath}` : member.sourcePath)
+          : null;
         const filePath = map
-          ? targetFilePath(catalogRef.current, { map }, { saved: ownerSaved })
+          ? (target === 'source' && sourceFile ? sourceFile : targetFilePath(catalogRef.current, { map }, { saved: ownerSaved }))
           : catalogRef.current?.workspace?.projectPath;
         setError(attachFileErrorContext(failure, filePath));
       }
@@ -807,9 +851,34 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const sketchSavedAddress = typeof window !== 'undefined' && slot.session?.binding && slotCatalog && slot.entry.route
       ? savedDiagramAddress(window.location, slot.session.binding, { catalog: slotCatalog, route: slot.entry.route }, sketchView)
       : null;
+    const unbuiltDoc = slot.unbuilt
+      ? (slotCatalog?.documents?.find(doc => doc.id === slot.entry.route?.map) ?? slot.doc)
+      : null;
+    const unbuiltMapId = unbuiltDoc?.id ?? slot.entry.route?.map;
+    const unbuiltFolder = unbuiltMapId && slotContents?.locations?.get(unbuiltMapId);
+    const unbuiltBreadcrumb = unbuiltMapId && slotContents?.breadcrumbs?.get(unbuiltMapId);
+    const unbuiltIsDraft = Boolean(unbuiltMapId && slotContents?.isDraft?.has(unbuiltMapId));
     return <div key={slot.key} className={visible ? 'lm-project-active' : 'lm-project-staged'}
       aria-hidden={!visible || undefined} inert={!visible ? '' : undefined}>
-      {slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
+      {slot.unbuilt ? <UnbuiltTopicScreen doc={unbuiltDoc} catalog={slotCatalog} active={visible}
+        onInstalled={editor => slot.onInstalled(editor)} controls={projectTabs} openFile={openFile}
+        fileMessage={visible ? <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
+        compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
+        canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
+        viewerSettings={visible && !tasksOpen ? viewerSettings : null}
+        railToggle={libraryRailToggle('lm-unbuilt-contents-' + slot.key, slotCatalog)}
+        side={libraryRailPanel('lm-unbuilt-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
+        isDraft={unbuiltIsDraft}
+        onOpenSource={() => openInZed(unbuiltMapId, 'source')}
+        onOpenBuilt={viewId => navigate({ map: unbuiltMapId, view: viewId })}
+        location={visible && <>
+          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace}
+            folder={unbuiltFolder} breadcrumb={unbuiltBreadcrumb} isDraft={unbuiltIsDraft}
+            sourcePath={unbuiltDoc?.sourcePath} documentLabel="Built map not created yet"
+            onOpenProject={() => openInZed()} onOpenSource={() => openInZed(unbuiltMapId, 'source')} />}
+          {libraryActions}
+        </>} />
+      : slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
         onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={setError}
         fileMessage={visible ? <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
@@ -841,7 +910,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
 
   const startupFileMessage = <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)}
     onRebuild={rebuild} onDismiss={dismissMessage} />;
-  const monitoredMap = !tasksOpen && active?.entry.route?.map;
+  const monitoredMap = !tasksOpen && !active?.unbuilt && active?.entry.route?.map;
   const configuredInputs = monitoredMap && effectiveWorkspace && currentProject?.inputMaps?.includes(monitoredMap);
   return <div ref={host} className="lm-chain-host lm-project-host">
     {configuredInputs && <MapInputNotice key={selectedId + ':' + monitoredMap} workspace={effectiveWorkspace} project={selectedId} documentId={monitoredMap}

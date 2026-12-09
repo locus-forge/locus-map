@@ -168,7 +168,7 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await fs.mkdir(join(maps, 'Agent output'));
   await fs.writeFile(join(maps, 'Agent output', 'Agent output.locus-map.json'), await documentText());
   await button('Refresh library').click(wait);
-  await page.getByText(/maps\/Agent output$/).waitFor(wait);
+  await page.locator('[data-target-map-id="Agent output/Agent output.locus-map.json"]').waitFor(wait);
   await status('Unsaved changes');
   await button('Save drawing').click(wait);
   await status('Saved');

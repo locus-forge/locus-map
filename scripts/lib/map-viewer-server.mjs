@@ -248,12 +248,14 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         catch { return json(409, { message: 'Zed could not open the configuration file.' }); }
         return json(200, { opened: true });
       }
-      if (registry && url.pathname === '/api/entry') {
+      if ((registry || singleProject) && url.pathname === '/api/entry') {
         if (request.method !== 'GET') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
         if (request.headers['sec-fetch-site'] === 'cross-site') {
           return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
         }
-        return json(200, { project: registry.entry, workspace: discovery });
+        return json(200, registry
+          ? { project: registry.entry, workspace: discovery }
+          : { project: singleProject.id });
       }
       if ((registry || hasSingleOperatorSources) && url.pathname === '/api/projects') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
@@ -338,7 +340,9 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
         const { project } = await context();
-        if (query.get('project') !== project.id || (map !== null && !project.includes(map))) {
+        const assigned = map === null
+          || (target === 'source' ? (project.hasSource?.(map) ?? project.includes(map)) : project.includes(map));
+        if (query.get('project') !== project.id || !assigned) {
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
         if (!zed) return json(409, { message: 'The Zed command is unavailable on the viewer host.' });
@@ -418,6 +422,25 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return json(200, await withComparison(confirmed, requestOrigin));
       }
       if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+      const resolveDeepLinkRoute = async (project, requestedMap, requestedView, requestedNode) => {
+        if (!requestedMap) return undefined;
+        try {
+          const catalog = await project.catalog(!project.includes(requestedMap) || requestedView === 'unbuilt');
+          const member = catalog.documents.find(doc => doc.id === requestedMap);
+          if (member?.views?.length) {
+            const view = requestedView ?? member.views[0].id;
+            if (member.views.some(item => item.id === view)) {
+              return { map: requestedMap, view, ...(requestedNode && { node: requestedNode }) };
+            }
+            if (view === 'unbuilt' && !requestedNode) {
+              return { map: requestedMap, view: member.views[0].id };
+            }
+          } else if (member?.status === 'unbuilt' && !requestedNode && (!requestedView || requestedView === 'unbuilt')) {
+            return { map: requestedMap, view: 'unbuilt' };
+          }
+        } catch { /* Fall back to selecting the tab/library entry when deep-link map is unavailable. */ }
+        return undefined;
+      };
       if (registry && url.pathname === '/' && url.search !== '') {
         const keys = [...url.searchParams.keys()];
         const hasSelector = keys.includes('cwd') || keys.includes('tab');
@@ -425,24 +448,35 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         const validSelector = hasSelector && keys.every(key => allowedKeys.has(key) && url.searchParams.getAll(key).length === 1);
         if (validSelector) {
           const targetId = await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
-          const requestedMap = url.searchParams.get('map');
-          let requestedView = url.searchParams.get('view');
-          const requestedNode = url.searchParams.get('node');
           let route;
-          if (requestedMap) {
+          if (url.searchParams.get('map')) {
             try {
               const { project } = await registry.get(targetId);
-              const catalog = await project.catalog(!project.includes(requestedMap));
-              const member = catalog.documents.find(doc => doc.id === requestedMap);
-              if (member?.views?.length) {
-                requestedView ??= member.views[0].id;
-                if (member.views.some(view => view.id === requestedView)) {
-                  route = { map: requestedMap, view: requestedView, ...(requestedNode && { node: requestedNode }) };
-                }
-              }
+              route = await resolveDeepLinkRoute(
+                project,
+                url.searchParams.get('map'),
+                url.searchParams.get('view'),
+                url.searchParams.get('node'),
+              );
             } catch { /* Fall back to selecting the tab entry when deep-link map is unavailable. */ }
           }
           response.writeHead(302, { Location: readOnlyWorkspaceLocation(targetId, route) });
+          response.end();
+          return;
+        }
+      }
+      if (singleProject && url.pathname === '/' && url.search !== '') {
+        const keys = [...url.searchParams.keys()];
+        const allowedKeys = new Set(['map', 'view', 'node']);
+        const validDirectRoute = keys.includes('map') && keys.every(key => allowedKeys.has(key) && url.searchParams.getAll(key).length === 1);
+        if (validDirectRoute) {
+          const route = await resolveDeepLinkRoute(
+            singleProject,
+            url.searchParams.get('map'),
+            url.searchParams.get('view'),
+            url.searchParams.get('node'),
+          );
+          response.writeHead(302, { Location: readOnlyWorkspaceLocation(singleProject.id, route) });
           response.end();
           return;
         }

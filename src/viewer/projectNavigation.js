@@ -4,6 +4,59 @@ import { MIN_ZOOM, MAX_ZOOM } from './fit.js';
 import { isReservedKey } from '../contract/safety.js';
 
 const validId = id => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id) && !isReservedKey(id);
+export const unbuiltView = 'unbuilt';
+export const pageKey = ({ map, view }) => `${map}\0${view}`;
+
+const SHELL_SAFE = /^[A-Za-z0-9._/@:+-]+$/u;
+const shellQuote = value => (SHELL_SAFE.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`);
+const trimSlashes = value => value.replace(/\/+$/u, '');
+
+function posixRelative(fromDir, toPath) {
+  const from = trimSlashes(fromDir).split('/').filter(Boolean);
+  const to = toPath.split('/').filter(Boolean);
+  if (!from.length || !to.length) return null;
+  let shared = 0;
+  while (shared < from.length && shared < to.length && from[shared] === to[shared]) shared++;
+  if (shared !== from.length) return null;
+  const rest = to.slice(shared);
+  return rest.length ? rest.join('/') : null;
+}
+
+export function unbuiltSourceDisplayPath(doc, catalog) {
+  const rel = doc?.sourcePath;
+  if (!rel) return null;
+  const libraryPath = catalog?.library?.path;
+  if (libraryPath) {
+    const normalizedLib = trimSlashes(libraryPath.replace(/\\/gu, '/'));
+    const full = `${normalizedLib}/${rel}`;
+    const projectPath = catalog?.workspace?.projectPath;
+    if (projectPath) {
+      const normalizedProject = trimSlashes(projectPath.replace(/\\/gu, '/'));
+      if (normalizedLib !== normalizedProject) {
+        const relative = posixRelative(normalizedProject, full);
+        if (relative) return relative;
+      }
+    }
+    return full;
+  }
+  const folder = catalog?.library?.folder || '.locus-map';
+  return `${folder}/${rel}`;
+}
+
+export function unbuiltBuildCommand(doc, catalog) {
+  const message = doc?.diagnostic?.message ?? '';
+  const match = /\bRun:\s*(.+)$/u.exec(message);
+  if (match) return match[1].trim();
+  const displayPath = unbuiltSourceDisplayPath(doc, catalog);
+  if (!displayPath) return null;
+  const target = shellQuote(displayPath);
+  if (displayPath.endsWith('.mjs')) {
+    return `locus-map build --source ${target}`;
+  }
+  const slash = displayPath.lastIndexOf('/');
+  const outDir = slash === -1 ? 'artifacts/builds/1' : `${displayPath.slice(0, slash)}/artifacts/builds/1`;
+  return `locus-map build --source ${target} --out-dir ${shellQuote(outDir)}`;
+}
 
 export function readProjectRoute(url, project, entry) {
   const { searchParams } = new URL(url);
@@ -34,7 +87,7 @@ export function chainDetailTargets(chain, viewId) {
 
 /** Keep the document name visible when two files use the same card label. */
 export function destinationTitle(member, view, cardTitle) {
-  const viewTitle = member?.views?.find(item => item.id === view)?.title;
+  const viewTitle = member?.status === 'unbuilt' ? undefined : member?.views?.find(item => item.id === view)?.title;
   return [...new Set([member?.title, viewTitle, cardTitle].filter(Boolean))].join(' › ');
 }
 
@@ -73,37 +126,31 @@ export function sectionEntry(catalog, route, contents) {
     (catalog?.sections ?? []).filter(section => section?.rootUnavailable).map(section => section.folder),
   );
   const isAdmissible = candidate => Boolean(candidate?.map && !pinRejected.has(candidate.map));
+  if (catalog?.library && !catalog.library.scoped && route?.map?.includes('/')) {
+    const sectionsByFolder = new Map(
+      (catalog?.sections ?? [])
+        .filter(section => section.folder && !section.rootUnavailable && isAdmissible(section.entry))
+        .map(section => [section.folder, section.entry]),
+    );
+    const parts = route.map.split('/').slice(0, -1);
+    for (let i = parts.length; i > 0; i--) {
+      const folder = parts.slice(0, i).join('/');
+      if (sectionsByFolder.has(folder)) return sectionsByFolder.get(folder);
+    }
+  }
   const rootSection = catalog?.sections?.find(section => section.folder === '' && !section.rootUnavailable && isAdmissible(section.entry));
   if (rootSection) return rootSection.entry;
   if (!catalog?.library || catalog.library.scoped) return isAdmissible(catalog?.entry) ? catalog.entry : null;
-  if (!route.map.includes('/')) return null;
-  const topFolder = route.map.split('/')[0];
-  const topSection = catalog?.sections?.find(section => section.folder === topFolder && !section.rootUnavailable && isAdmissible(section.entry));
-  if (topSection) return topSection.entry;
-  if (contents?.rows?.length) {
-    const mapDir = route.map.slice(0, route.map.lastIndexOf('/'));
-    let shallowest = null;
-    const visit = items => {
-      for (const item of items) {
-        if (item.folderPath && (mapDir === item.folderPath || mapDir.startsWith(item.folderPath + '/'))) {
-          if (!unavailableFolders.has(item.folderPath) && item.available && item.map && !item.groupFallback && !pinRejected.has(item.map)) {
-            shallowest = { map: item.map, view: item.view };
-            return;
-          }
-          if (item.children) visit(item.children);
-          if (shallowest) return;
-        }
+  if (!route?.map?.includes('/')) return null;
+  const dest = contents?.destination?.(route);
+  if (dest?.ancestors?.length) {
+    for (const ancestorKey of dest.ancestors) {
+      const ancestor = contents.rowByKey?.get(ancestorKey);
+      const ancestorFolder = ancestor?.map?.includes('/') ? ancestor.map.slice(0, ancestor.map.lastIndexOf('/')) : '';
+      if (ancestor?.available && ancestor.map && ancestor.view && !unavailableFolders.has(ancestorFolder) && !pinRejected.has(ancestor.map)) {
+        return { map: ancestor.map, view: ancestor.view };
       }
-    };
-    visit(contents.rows);
-    if (shallowest) return shallowest;
-  }
-  const folder = contents?.locations.get(route.map);
-  const row = folder && contents.rows.find(item => item.folder === folder);
-  if (row) {
-    const rowFolder = row.folderPath ?? (route.map.includes('/') ? route.map.slice(0, route.map.lastIndexOf('/')) : '');
-    return row.available && !row.groupFallback && !unavailableFolders.has(rowFolder) && !pinRejected.has(row.map)
-      ? { map: row.map, view: row.view } : null;
+    }
   }
   return null;
 }
@@ -132,8 +179,13 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
         title: node?.label || chain.views.find(view => view.id === parent).title };
     }
   }
-  return doc?.status === 'available' && doc.views?.some(view => view.id === root.view)
-    ? { route: root, title: doc.title } : null;
+  if (doc?.status === 'available' && doc.views?.some(view => view.id === root.view)) {
+    return { route: root, title: doc.title };
+  }
+  if (doc?.status === 'unbuilt' && root.view === unbuiltView) {
+    return { route: root, title: doc.title };
+  }
+  return null;
 }
 
 /** Browser entries represent visits; only an admitted editor advances the confirmed position. */

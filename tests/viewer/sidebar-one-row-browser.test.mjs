@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
+import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+import { documentText } from '../fixtures/document.mjs';
+import { launchWorkspace } from '../helpers/workspace-cli.mjs';
+
+const require = createRequire(import.meta.url);
+const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
+
+test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routable unbuilt screen, deep-link expansion, and root diagnostics', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1.',
+  timeout: 90000,
+}, async t => {
+  const temporary = await realpath(await mkdtemp(join(tmpdir(), 'map-sidebar-one-row-')));
+  let server, browser;
+  t.after(async () => {
+    await browser?.close();
+    server?.httpServer?.closeAllConnections();
+    await server?.close();
+    await rm(temporary, { recursive: true, force: true });
+  });
+  server = await createServer({
+    root: fileURLToPath(new URL('../..', import.meta.url)),
+    logLevel: 'error',
+    cacheDir: join(temporary, 'vite'),
+    publicDir: join(temporary, 'public'),
+    server: { host: '127.0.0.1', port: 0 },
+  });
+  await server.listen();
+  browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', error => t.diagnostic(error.stack));
+
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/viewer/sidebar-one-row-browser.html`);
+  await page.waitForFunction(() => window.sidebarFixture);
+
+  // 1. Control case: a/api, b/api, a/api/drafts/v1, unbuilt pending, competing diagnostic
+  await page.evaluate(() => window.sidebarFixture.mountControl());
+  const rail = page.locator('.lm-project-active nav[aria-label="Contents"]');
+  await rail.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+
+  const rowSummary = await rail.evaluate(nav => [...nav.querySelectorAll('.lm-tree-destination')].map(btn => ({
+    map: btn.dataset.targetMapId,
+    view: btn.dataset.targetViewId,
+    title: btn.querySelector('strong')?.textContent,
+    disambiguator: btn.querySelector('.lm-tree-disambiguator')?.textContent ?? null,
+    pills: [...btn.querySelectorAll('.lm-draft-pill')].map(p => p.textContent),
+    ariaLabel: btn.getAttribute('aria-label'),
+    current: btn.getAttribute('aria-current'),
+  })));
+  assert.deepEqual(
+    rowSummary.map(row => [row.title, row.disambiguator, row.pills.join(',')]),
+    [
+      ['API', 'a/', ''],
+      ['Subtopic', null, ''],
+      ['V1', null, 'DRAFT'],
+      ['API', 'b/', ''],
+      ['pending', null, 'UNBUILT'],
+    ],
+    JSON.stringify(rowSummary),
+  );
+  assert.equal(await rail.locator('p').count(), 0, 'nav must contain zero non-clickable <p> rows');
+  assert.ok(rowSummary[0].ariaLabel.includes('a/') && rowSummary[3].ariaLabel.includes('b/'), 'disambiguators must be keyboard/screen-reader accessible');
+
+  // Competing primary files diagnostic appears above Contents nav
+  const railDiagnostics = page.locator('.lm-project-active .lm-rail-diagnostics');
+  await railDiagnostics.waitFor();
+  assert.match(await railDiagnostics.textContent(), /Competing primary files in "conflict"/);
+
+  // 2. Click unbuilt .mjs row -> highlights row & opens dedicated status screen with Zed & build command
+  await rail.locator('[data-target-map-id="pending/pending.locus-map.json"]').click();
+  const unbuiltPanel = page.locator('.lm-project-active .lm-unbuilt-screen');
+  await unbuiltPanel.waitFor();
+  await rail.locator('[data-target-map-id="pending/pending.locus-map.json"][aria-current="page"]').waitFor();
+  assert.match(await unbuiltPanel.textContent(), /\.locus-map\/pending\/pending\.mjs/);
+  assert.match(await unbuiltPanel.textContent(), /locus-map build --source \.locus-map\/pending\/pending\.mjs/);
+  await unbuiltPanel.getByRole('button', { name: 'Open source in Zed', exact: true }).click();
+  const zedCalls = await page.evaluate(() => window.sidebarFixture.zedCalls);
+  assert.deepEqual(zedCalls, [{ map: 'pending/pending.locus-map.json', target: 'source' }]);
+
+  // Back/Forward history works cleanly between built map and unbuilt screen
+  await page.goBack();
+  await rail.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+  await page.goForward();
+  await page.locator('.lm-project-active .lm-unbuilt-screen').waitFor();
+
+  // Leaving dirty edits on a built map to click an unbuilt row triggers DepartureChoice
+  await page.goBack();
+  await rail.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+  await page.locator('.lm-project-active .lm-mode button', { hasText: 'Edit' }).click();
+  await page.evaluate(() => window.sidebarFixture.markDirty());
+  await page.locator('.lm-project-active .lm-save-status').waitFor();
+  await rail.locator('[data-target-map-id="pending/pending.locus-map.json"]').click();
+  const departure = page.locator('.lm-project-departure');
+  await departure.waitFor();
+  assert.match(await departure.textContent(), /Unsaved changes/);
+  await departure.getByRole('button', { name: 'Stay' }).click();
+  await departure.waitFor({ state: 'detached' });
+  await rail.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+
+  await rail.locator('[data-target-map-id="pending/pending.locus-map.json"]').click();
+  await departure.waitFor();
+  await departure.getByRole('button', { name: 'Discard and open' }).click();
+  await page.locator('.lm-project-active .lm-unbuilt-screen').waitFor();
+  assert.equal(await page.locator('.lm-project-active .lm-unbuilt-screen').getAttribute('data-map-id'), 'pending/pending.locus-map.json');
+  assert.equal(await page.locator('.lm-project-active .lm-unbuilt-screen').getAttribute('data-view-id'), 'unbuilt');
+
+  // 2b. Unbuilt -> built externally -> Refresh library -> Open built map replaces view=unbuilt history entry so Back returns to a/api
+  const pendingBuiltViewId = await page.evaluate(() => window.sidebarFixture.pendingBuiltViewId);
+  await page.evaluate(() => window.sidebarFixture.markPendingBuilt());
+  await page.locator('.lm-project-active button[aria-label="Refresh library"]').click();
+  await page.locator('.lm-project-active .lm-unbuilt-primary', { hasText: 'Open built map' }).click();
+  await rail.locator(`[data-target-map-id="pending/pending.locus-map.json"][data-target-view-id="${pendingBuiltViewId}"][aria-current="page"]`).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('view'), pendingBuiltViewId, 'Open built map must canonicalize URL view');
+  await page.goBack();
+  await rail.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+
+  // 2c. Reloading a stale ?view=unbuilt URL after the topic is built normalizes cleanly to the built view
+  await page.evaluate(() => {
+    window.sidebarFixture.mountControl(
+      `?project=demo&map=${encodeURIComponent('pending/pending.locus-map.json')}&view=unbuilt`,
+      { builtPending: true },
+    );
+  });
+  await rail.locator(`[data-target-map-id="pending/pending.locus-map.json"][data-target-view-id="${pendingBuiltViewId}"][aria-current="page"]`).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('view'), pendingBuiltViewId, 'Stale ?view=unbuilt reload must canonicalize to built view');
+
+  // 3. Deep link into nested draft expands ancestors, highlights exact row, keeps Return to working,
+  //    and stable collapse keys survive adding an earlier sibling via Refresh library.
+  const nestedDraftViewId = await page.evaluate(() => window.sidebarFixture.nestedDraftViewId);
+  await page.evaluate(viewId => {
+    window.sidebarFixture.mountControl(`?project=demo&map=${encodeURIComponent('a/api/sub/drafts/d1/d1.locus-map.json')}&view=${viewId}`);
+  }, nestedDraftViewId);
+  await rail.locator('[data-target-map-id="a/api/sub/drafts/d1/d1.locus-map.json"][aria-current="page"]').waitFor();
+  const subToggle = rail.locator('[aria-label="Collapse Subtopic"]');
+  assert.equal(await subToggle.getAttribute('aria-expanded'), 'true', 'deep link must auto-expand nested Subtopic ancestor');
+
+  // Return to API works cleanly
+  const returnButton = page.locator('.lm-project-active .lm-return-source');
+  assert.match(await returnButton.getAttribute('aria-label'), /Return to API/);
+  await returnButton.click();
+  await rail.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+
+  // Collapse Subtopic, prepend 0-intro, Refresh library -> Subtopic stays collapsed, Intro stays expanded
+  await rail.locator('[aria-label="Collapse Subtopic"]').click();
+  assert.equal(await rail.locator('[aria-label="Expand Subtopic"]').getAttribute('aria-expanded'), 'false');
+  await page.evaluate(() => window.sidebarFixture.prependIntroForRefresh());
+  await page.locator('.lm-project-active button[aria-label="Refresh library"]').click();
+  await rail.locator('[data-target-map-id="0-intro/0-intro.locus-map.json"]').waitFor();
+  assert.equal(await rail.locator('[aria-label="Expand Subtopic"]').getAttribute('aria-expanded'), 'false',
+    'stable page-address collapse keys must survive prepending a sibling');
+
+  // 4. Empty library displays root + missing-folder diagnostics above Contents
+  await page.evaluate(() => window.sidebarFixture.mountEmptyWithRootDiagnostics());
+  const emptyDiagnostics = page.locator('.lm-rail-diagnostics');
+  await emptyDiagnostics.waitFor();
+  const diagText = await emptyDiagnostics.textContent();
+  assert.match(diagText, /taskSources require a locally authorized source_root/);
+  assert.match(diagText, /Could not parse locus-map\.toml/);
+  assert.match(diagText, /ghost-topic Declared topic folder is missing\./);
+  assert.equal(await page.locator('nav[aria-label="Contents"] .lm-tree-destination').count(), 0);
+});
+
+test('reloading ?project=...&map=...&view=unbuilt against a running server refreshes catalog and opens newly built map', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
+  timeout: 90000,
+}, async t => {
+  const temporary = await realpath(await mkdtemp(join(tmpdir(), 'map-unbuilt-reload-')));
+  let standaloneViewer, workspaceViewer, browser;
+  t.after(async () => {
+    await browser?.close();
+    await standaloneViewer?.close();
+    await workspaceViewer?.close();
+    await rm(temporary, { recursive: true, force: true });
+  });
+
+  const builtText = await documentText();
+  const executablePath = (await resolveBrowserExecutable()).path;
+  browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath,
+    args: ['--disable-gpu', '--use-mock-keychain'],
+  });
+
+  const verifyReloadOnRunningServer = async (projectDir, startUrl) => {
+    const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', error => t.diagnostic(error.stack));
+    try {
+      await page.goto(startUrl);
+      const rail = page.locator('.lm-project-active > .lm-project-active nav[aria-label="Contents"]');
+      const pendingBtn = rail.locator('[data-target-map-id="pending/pending.locus-map.json"]');
+      await pendingBtn.waitFor();
+      await pendingBtn.click();
+      await page.locator('.lm-project-active > .lm-project-active .lm-unbuilt-screen').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('view'), 'unbuilt');
+
+      // Externally build the topic while the viewer server keeps running (no restart, no Refresh click).
+      await writeFile(join(projectDir, '.locus-map', 'pending', 'pending.locus-map.json'), builtText);
+
+      // Browser reload must request ?refresh=1, normalize view=unbuilt -> overview, and render the built map.
+      await page.reload();
+      await rail.locator('[data-target-map-id="pending/pending.locus-map.json"][data-target-view-id="overview"][aria-current="page"]').waitFor();
+      assert.equal(await page.locator('.lm-project-active .lm-unbuilt-screen').count(), 0);
+      assert.equal(new URL(page.url()).searchParams.get('view'), 'overview');
+    } finally {
+      await page.close();
+    }
+  };
+
+  // 1. Standalone viewer mode (startMapViewer) — test literal project-less ?map=...&view=unbuilt reload
+  const standaloneProject = join(temporary, 'standalone');
+  await mkdir(join(standaloneProject, '.locus-map', 'home'), { recursive: true });
+  await mkdir(join(standaloneProject, '.locus-map', 'pending'), { recursive: true });
+  await writeFile(join(standaloneProject, '.locus-map', 'home', 'home.locus-map.json'), builtText);
+  await writeFile(join(standaloneProject, '.locus-map', 'pending', 'pending.mjs'), 'export default {};\n');
+  standaloneViewer = await startMapViewer({ libraryRoot: standaloneProject, port: 0, readOnly: true });
+  {
+    const standaloneOrigin = new URL(standaloneViewer.url).origin;
+    const projectLessUnbuiltUrl = `${standaloneOrigin}/?map=${encodeURIComponent('pending/pending.locus-map.json')}&view=unbuilt`;
+    const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', error => t.diagnostic(error.stack));
+    try {
+      // Loading project-less ?map=...&view=unbuilt before build must open the unbuilt screen.
+      await page.goto(projectLessUnbuiltUrl);
+      const rail = page.locator('.lm-project-active > .lm-project-active nav[aria-label="Contents"]');
+      await page.locator('.lm-project-active > .lm-project-active .lm-unbuilt-screen').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('view'), 'unbuilt');
+
+      // Externally build the topic while the standalone server keeps running.
+      await writeFile(join(standaloneProject, '.locus-map', 'pending', 'pending.locus-map.json'), builtText);
+
+      // Re-opening the literal project-less ?map=...&view=unbuilt URL must refresh the catalog and open overview.
+      await page.goto(projectLessUnbuiltUrl);
+      await rail.locator('[data-target-map-id="pending/pending.locus-map.json"][data-target-view-id="overview"][aria-current="page"]').waitFor();
+      assert.equal(await page.locator('.lm-project-active .lm-unbuilt-screen').count(), 0);
+      assert.equal(new URL(page.url()).searchParams.get('view'), 'overview');
+    } finally {
+      await page.close();
+    }
+  }
+
+  // 2. Workspace viewer mode (locus-map view) — reload ?project=...&map=...&view=unbuilt against running server
+  const workspaceProject = join(temporary, 'workspace');
+  const homeDir = join(temporary, 'home');
+  await mkdir(homeDir, { recursive: true });
+  await mkdir(join(workspaceProject, '.locus-map', 'home'), { recursive: true });
+  await mkdir(join(workspaceProject, '.locus-map', 'pending'), { recursive: true });
+  await writeFile(join(workspaceProject, '.locus-map', 'home', 'home.locus-map.json'), builtText);
+  await writeFile(join(workspaceProject, '.locus-map', 'pending', 'pending.mjs'), 'export default {};\n');
+  workspaceViewer = await launchWorkspace({ cwd: workspaceProject, home: homeDir });
+  await verifyReloadOnRunningServer(workspaceProject, workspaceViewer.url.href);
+});

@@ -996,3 +996,114 @@ test('self-referential mapSources degrades cleanly in openProjectLibrary and har
   await project.catalog(true);
   await assert.rejects(project.editorPaths(overviewMap, 'source'), { code: 'DOCUMENT_MISSING' });
 });
+
+test('Zed opens unbuilt topic source without executing .mjs while rejecting document reads on unbuilt maps', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const fixture = await setup(t);
+  const capture = path.join(fixture.folder, 'zed-unbuilt-args.txt');
+  const executable = path.join(fixture.folder, 'zed');
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [fixture.folder, pathBefore].filter(Boolean).join(path.delimiter);
+  await fs.writeFile(executable, `#!/bin/sh
+printf '%s\\n' "$@" >> '${capture}'
+`, { mode: 0o755 });
+
+  const unbuiltMap = 'pending/pending.locus-map.json';
+  const unbuiltSource = path.join(fixture.root, 'pending', 'pending.mjs');
+  await fs.mkdir(path.dirname(unbuiltSource), { recursive: true });
+  await fs.writeFile(unbuiltSource, 'throw new Error("NEVER EXECUTE UNBUILT MJS");\n');
+
+  const viewer = await fixture.start({ libraryRoot: fixture.folder });
+  const catalog = await viewer.client.readCatalog();
+  const unbuiltRow = catalog.documents.find(doc => doc.id === unbuiltMap);
+  assert.equal(unbuiltRow.status, 'unbuilt');
+  assert.equal(unbuiltRow.sourcePath, 'pending/pending.mjs');
+
+  await viewer.client.openInZed(unbuiltMap, 'source');
+  const args = (await fs.readFile(capture, 'utf8')).trimEnd().split('\n');
+  assert.deepEqual(args, ['--', unbuiltSource]);
+
+  // Document target, document reads, and authenticated POST /api/project/open must stay rejected for unbuilt maps.
+  await assert.rejects(viewer.client.openInZed(unbuiltMap), { code: 'OPEN_FAILED' });
+  await assert.rejects(viewer.client.document(unbuiltMap).read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+  const writeToken = new URLSearchParams(viewer.address.hash.slice(1)).get('write');
+  const openResponse = await viewer.fetcher(viewer.endpoint('/open', unbuiltMap), {
+    method: 'POST',
+    headers: { 'X-Locus-Write': writeToken },
+  });
+  assert.equal(openResponse.status, 404);
+
+  // Hardlinked unbuilt source must be refused without invoking Zed.
+  const hardlinkedAlias = path.join(fixture.folder, 'hardlinked-pending.mjs');
+  await fs.link(unbuiltSource, hardlinkedAlias);
+  await assert.rejects(viewer.client.openInZed(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
+  assert.deepEqual((await fs.readFile(capture, 'utf8')).trimEnd().split('\n'), ['--', unbuiltSource]);
+  await fs.rm(hardlinkedAlias);
+
+  // Intra-library intermediate symlink must be refused without invoking Zed.
+  const realDir = path.join(fixture.root, 'real-pending');
+  await fs.mkdir(realDir, { recursive: true });
+  await fs.writeFile(path.join(realDir, 'pending.mjs'), 'throw new Error("NEVER EXECUTE SYMLINKED MJS");\n');
+  await fs.rm(path.dirname(unbuiltSource), { recursive: true });
+  await fs.symlink(realDir, path.dirname(unbuiltSource));
+  await assert.rejects(viewer.client.openInZed(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
+  assert.deepEqual((await fs.readFile(capture, 'utf8')).trimEnd().split('\n'), ['--', unbuiltSource]);
+});
+
+test('empty library reports missing [topics."ghost"] folder diagnostic and unbuilt-only library selects unbuilt entry', async t => {
+  const fixture = await setup(t);
+  const emptyProject = path.join(fixture.folder, 'empty-with-ghost');
+  await fs.mkdir(path.join(emptyProject, '.locus-map'), { recursive: true });
+  await fs.writeFile(
+    path.join(emptyProject, '.locus-map', 'locus-map.toml'),
+    'version = 1\n\n[topics."ghost"]\ntitle = "Ghost"\norder = ["a", "b"]\n',
+  );
+  const emptyViewer = await fixture.start({ libraryRoot: emptyProject, readOnly: true });
+  const emptyCatalog = await emptyViewer.client.readCatalog();
+  assert.equal(emptyCatalog.entry, null);
+  assert.deepEqual(emptyCatalog.documents, []);
+  assert.ok(
+    emptyCatalog.diagnostics.some(item => item.code === 'FOLDER_CONTENTS_INCOMPLETE' && item.folder === 'ghost'),
+    JSON.stringify(emptyCatalog.diagnostics),
+  );
+
+  // A library with only unbuilt topics falls back to the unbuilt topic as catalog.entry
+  // and emits shell-safe catalog-owned build commands (no <out-dir> redirection).
+  const unbuiltOnly = path.join(fixture.folder, 'unbuilt-only');
+  await fs.mkdir(path.join(unbuiltOnly, '.locus-map', 'solo'), { recursive: true });
+  await fs.writeFile(path.join(unbuiltOnly, '.locus-map', 'solo', 'solo.puml'), '@startuml\n@enduml\n');
+  const unbuiltViewer = await fixture.start({ libraryRoot: unbuiltOnly, readOnly: true });
+  const unbuiltCatalog = await unbuiltViewer.client.readCatalog();
+  assert.deepEqual(unbuiltCatalog.entry, { map: 'solo/solo.locus-map.json', view: 'unbuilt' });
+  assert.doesNotMatch(unbuiltCatalog.documents[0].diagnostic.message, /<out-dir>/);
+  assert.match(unbuiltCatalog.documents[0].diagnostic.message, /locus-map build --source \.locus-map\/solo\/solo\.puml --out-dir \.locus-map\/solo\/artifacts\/builds\/1/);
+  assert.match(unbuiltCatalog.documents[0].diagnostic.message, /mktemp .* && .* && ln "\$tmp" \.locus-map\/solo\/solo\.locus-map\.json/);
+
+  // Standalone /api/entry returns only the project ID (never an operator token) and project-less ?map=...&view=unbuilt redirects cleanly.
+  const entryRes = await fetch(`${unbuiltViewer.address.origin}/api/entry`);
+  assert.equal(entryRes.status, 200);
+  const entryBody = await entryRes.json();
+  assert.deepEqual(entryBody, { project: unbuiltViewer.address.searchParams.get('project') });
+  assert.equal((await fetch(`${unbuiltViewer.address.origin}/api/entry`, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+
+  const directUnbuilt = `${unbuiltViewer.address.origin}/?map=${encodeURIComponent('solo/solo.locus-map.json')}&view=unbuilt`;
+  const beforeBuild = await fetch(directUnbuilt, { redirect: 'manual' });
+  assert.equal(beforeBuild.status, 302);
+  const beforeLoc = new URL(beforeBuild.headers.get('location'), unbuiltViewer.address.origin);
+  assert.equal(beforeLoc.searchParams.get('project'), entryBody.project);
+  assert.equal(beforeLoc.searchParams.get('map'), 'solo/solo.locus-map.json');
+  assert.equal(beforeLoc.searchParams.get('view'), 'unbuilt');
+
+  await fs.writeFile(path.join(unbuiltOnly, '.locus-map', 'solo', 'solo.locus-map.json'), fixture.initialText);
+  const afterBuild = await fetch(directUnbuilt, { redirect: 'manual' });
+  assert.equal(afterBuild.status, 302);
+  const afterLoc = new URL(afterBuild.headers.get('location'), unbuiltViewer.address.origin);
+  assert.equal(afterLoc.searchParams.get('project'), entryBody.project);
+  assert.equal(afterLoc.searchParams.get('map'), 'solo/solo.locus-map.json');
+  assert.equal(afterLoc.searchParams.get('view'), 'overview');
+});
