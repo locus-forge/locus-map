@@ -302,3 +302,112 @@ test('multi-project HTML URLs distinguish tabs with identical relative paths and
   t.after(() => isolated.close({ force: true }));
   assert.ok(isolated.htmlPort > 0 && isolated.htmlPort !== Number(new URL(isolated.url).port));
 });
+
+test('originalMaterials reveals reading files, opens declared referenced sources, and enforces symlink, hardlink, and revocation boundaries', {
+  skip: process.platform === 'win32' && 'The fixture uses a POSIX executable.',
+}, async t => {
+  const outer = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-sources-')));
+  t.after(() => fs.rm(outer, { recursive: true, force: true }));
+  const root = path.join(outer, 'repo');
+  const outsideFile = path.join(outer, 'outside.md');
+  await fs.mkdir(path.join(root, 'docs'), { recursive: true });
+  await fs.writeFile(outsideFile, '# Outside');
+  const docFile = path.join(root, 'docs', 'direction.md');
+  const htmlFile = path.join(root, 'docs', 'summary.html');
+  const evFile = path.join(root, 'docs', 'evidence.md');
+  const unrefFile = path.join(root, 'docs', 'unreferenced.md');
+  const symlinkFile = path.join(root, 'docs', 'link.md');
+  const hardlinkFile = path.join(root, 'docs', 'hardlink.md');
+  await fs.writeFile(docFile, '# Direction');
+  await fs.writeFile(htmlFile, '<!doctype html><p>Summary</p>');
+  await fs.writeFile(evFile, '# Evidence');
+  await fs.writeFile(unrefFile, '# Unreferenced');
+  await fs.symlink(outsideFile, symlinkFile);
+  await fs.link(outsideFile, hardlinkFile);
+
+  const binDir = path.join(outer, 'bin');
+  await fs.mkdir(binDir, { recursive: true });
+  const zedReceipt = path.join(outer, 'zed-receipt');
+  const fmReceipt = path.join(outer, 'fm-receipt');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), '#!/bin/sh\nprintf "%s" "$2" > "$MAP_TEST_ZED_RECEIPT"\n', { mode: 0o700 });
+  await fs.writeFile(path.join(binDir, stubName), '#!/bin/sh\nprintf "%s\\n" "$@" > "$MAP_TEST_FM_RECEIPT"\n', { mode: 0o700 });
+  const prev = { PATH: process.env.PATH, z: process.env.MAP_TEST_ZED_RECEIPT, f: process.env.MAP_TEST_FM_RECEIPT };
+  process.env.PATH = binDir;
+  process.env.MAP_TEST_ZED_RECEIPT = zedReceipt;
+  process.env.MAP_TEST_FM_RECEIPT = fmReceipt;
+  t.after(() => {
+    process.env.PATH = prev.PATH;
+    if (prev.z === undefined) delete process.env.MAP_TEST_ZED_RECEIPT; else process.env.MAP_TEST_ZED_RECEIPT = prev.z;
+    if (prev.f === undefined) delete process.env.MAP_TEST_FM_RECEIPT; else process.env.MAP_TEST_FM_RECEIPT = prev.f;
+  });
+
+  const snapshot = {
+    project: 'proj-1',
+    map: 'strategy/strategy.locus-map.json',
+    bundle: {
+      model: {
+        nodes: [{
+          id: 'goal',
+          sources: ['docs/direction.md', 'docs/summary.html', 'docs/missing.md', 'docs/link.md', 'docs/hardlink.md', '../outside.md'],
+          evidence: ['ev-used'],
+        }],
+        edges: [],
+        evidence: {
+          'ev-used': { state: 'available', source: { type: 'document', path: 'docs/evidence.md' } },
+          'ev-unused': { state: 'available', source: { type: 'document', path: 'docs/unreferenced.md' } },
+        },
+        reading: { files: { primary: { kind: 'markdown', name: 'direction.md', sourcePath: 'docs/direction.md', text: '# Direction', images: {} } } },
+      },
+    },
+  };
+  const service = await originalMaterials(root);
+  const server = await startOriginalHtmlServer((map, kind, id, source) => service.readHtml(snapshot, kind, id, source));
+  t.after(() => server.close());
+  const described = await service.describe(snapshot, server, 'Strategy');
+  assert.equal(described.originalReveals.primary, 'available');
+  assert.equal(described.fileManagerName, process.platform === 'darwin' ? 'Finder' : 'File Manager');
+  assert.equal(described.sourceFiles['docs/direction.md'].zed, 'available');
+  assert.equal(described.sourceFiles['docs/direction.md'].reveal, 'available');
+  assert.equal(described.sourceFiles['docs/evidence.md'].zed, 'available');
+  assert.equal(described.sourceFiles['docs/evidence.md'].reveal, 'available');
+  assert.equal(described.sourceFiles['docs/unreferenced.md'], undefined, 'unreferenced evidence must not be exposed in sourceFiles');
+  assert.equal(described.sourceFiles['../outside.md'], undefined, 'traversal paths must not be exposed in sourceFiles');
+  assert.match(described.sourceFiles['docs/missing.md'].zed, /unavailable/);
+  assert.match(described.sourceFiles['docs/link.md'].zed, /unavailable/);
+  assert.match(described.sourceFiles['docs/hardlink.md'].zed, /unavailable/);
+  assert.equal(typeof described.originalHtmlUrls['source:docs/summary.html'], 'string');
+  assert.equal(await (await fetch(described.originalHtmlUrls['source:docs/summary.html'])).text(), '<!doctype html><p>Summary</p>');
+
+  // Shared-link description omits host action capabilities and file probes while keeping read-only sandboxed HTML URLs.
+  const publicDescribed = await service.describe(snapshot, server, 'Strategy', { includeHostActions: false });
+  assert.equal(publicDescribed.originals, undefined);
+  assert.equal(publicDescribed.originalReveals, undefined);
+  assert.equal(publicDescribed.sourceFiles, undefined);
+  assert.equal(publicDescribed.fileManagerName, undefined);
+  assert.equal(typeof publicDescribed.originalHtmlUrls['source:docs/summary.html'], 'string');
+
+  assert.equal((await service.open(snapshot, 'primary', 'docs/direction.md', { mode: 'reveal' })).opened, true);
+  const expectedFm = process.platform === 'darwin' ? `-R\n${docFile}\n` : `${path.dirname(docFile)}\n`;
+  assert.equal(await fs.readFile(fmReceipt, 'utf8'), expectedFm);
+
+  assert.equal((await service.openSource(snapshot, 'docs/direction.md', { mode: 'zed' })).opened, true);
+  assert.equal(await fs.readFile(zedReceipt, 'utf8'), docFile);
+
+  assert.equal((await service.openSource(snapshot, 'docs/direction.md', { mode: 'reveal' })).opened, true);
+  assert.equal(await fs.readFile(fmReceipt, 'utf8'), expectedFm);
+
+  assert.equal((await service.openSource(snapshot, 'docs/evidence.md', { mode: 'zed' })).opened, true);
+  assert.equal(await fs.readFile(zedReceipt, 'utf8'), evFile);
+
+  // Undeclared, unreferenced, symlinked, hardlinked, and traversal files are refused.
+  await fs.writeFile(path.join(root, 'secret.txt'), 'nope');
+  for (const blocked of ['secret.txt', 'docs/unreferenced.md', 'docs/link.md', 'docs/hardlink.md', '../outside.md']) {
+    assert.match((await service.openSource(snapshot, blocked, { mode: 'zed' })).reason, /unavailable/, `expected zed refusal for ${blocked}`);
+    assert.match((await service.openSource(snapshot, blocked, { mode: 'reveal' })).reason, /unavailable/, `expected reveal refusal for ${blocked}`);
+  }
+
+  // Removing the last node reference revokes openSource for that evidence record too.
+  snapshot.bundle.model.nodes[0].evidence = [];
+  assert.match((await service.openSource(snapshot, 'docs/evidence.md', { mode: 'zed' })).reason, /unavailable/);
+});

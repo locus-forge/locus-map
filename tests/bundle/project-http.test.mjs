@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { openProjectLibrary, parseLibraryManifest } from '../../scripts/lib/project-catalog.mjs';
+import { readProjectRegistry } from '../../scripts/lib/project-registry.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { projectView } from '../../src/adapter/chain.js';
-import { saveChainBundle } from '../../src/bundle/chain.js';
+import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument, openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { sceneFor } from '../adapter/helpers.js';
@@ -1198,4 +1199,214 @@ test('empty library reports missing [topics."ghost"] folder diagnostic and unbui
     JSON.stringify(allConflictCatalog.diagnostics),
   );
   assert.equal(allConflictCatalog.entry, null);
+});
+
+test('file manager reveals source directory, saved document, bound source, and unbuilt source while enforcing origin, action, and link safety', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const fixture = await setup(t);
+  const capture = path.join(fixture.folder, 'fm-args.txt');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const executable = path.join(fixture.folder, stubName);
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [fixture.folder, pathBefore].filter(Boolean).join(path.delimiter);
+  await fs.writeFile(executable, `#!/bin/sh
+printf '%s\\n' "$@" >> '${capture}'
+`, { mode: 0o755 });
+  const sourceRoot = path.join(fixture.folder, 'source project');
+  await fs.mkdir(sourceRoot);
+  const siblingSource = path.join(fixture.root, 'overview', 'nested', 'nested.mjs');
+  await fs.writeFile(siblingSource, 'export default {};\n');
+  const unbuiltMap = 'pending/pending.locus-map.json';
+  const unbuiltSource = path.join(fixture.root, 'pending', 'pending.mjs');
+  await fs.mkdir(path.dirname(unbuiltSource), { recursive: true });
+  await fs.writeFile(unbuiltSource, 'throw new Error("NEVER EXECUTE");\n');
+
+  const viewer = await fixture.start({ libraryRoot: fixture.folder, sourceRoot, readOnly: true });
+  const catalog = await viewer.client.readCatalog();
+  assert.equal(catalog.workspace.fileManagerAvailable, true);
+  assert.equal(catalog.workspace.fileManagerName, process.platform === 'darwin' ? 'Finder' : 'File Manager');
+
+  await viewer.client.revealInFileManager();
+  await viewer.client.revealInFileManager(detailMap);
+  await viewer.client.revealInFileManager(detailMap, 'source');
+  await viewer.client.revealInFileManager(unbuiltMap, 'source');
+  const expected = process.platform === 'darwin'
+    ? [sourceRoot, '-R', fixture.detail, '-R', siblingSource, '-R', unbuiltSource]
+    : [sourceRoot, path.dirname(fixture.detail), path.dirname(siblingSource), path.dirname(unbuiltSource)];
+  const args = () => fs.readFile(capture, 'utf8').then(value => value.trimEnd().split('\n'));
+  assert.deepEqual(await args(), expected);
+
+  // Unbuilt document target, wrong method/action, and extra query parameters are rejected.
+  await assert.rejects(viewer.client.revealInFileManager(unbuiltMap), { code: 'OPEN_FAILED' });
+  const action = viewer.endpoint('/reveal', detailMap);
+  assert.equal((await fetch(action)).status, 403);
+  assert.equal((await viewer.fetcher(action, { method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' } })).status, 403);
+  assert.equal((await viewer.fetcher(`${action}&extra=1`, {
+    method: 'POST', headers: { 'X-Locus-Action': 'open-in-file-manager' },
+  })).status, 404);
+  assert.deepEqual(await args(), expected);
+});
+
+test('shared links cannot trigger host Finder/Zed/source actions or probe host paths, while operator sessions succeed', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'project-shared-guard-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const distDir = path.join(base, 'dist');
+  await fs.mkdir(distDir);
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+
+  const binDir = path.join(base, 'bin');
+  await fs.mkdir(binDir);
+  const logFile = path.join(base, 'actions.log');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), `#!/bin/sh\nprintf 'zed:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  await fs.writeFile(path.join(binDir, stubName), `#!/bin/sh\nprintf 'fm:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [binDir, pathBefore].filter(Boolean).join(path.delimiter);
+
+  const repo = path.join(base, 'repo');
+  await fs.mkdir(path.join(repo, '.locus-map', 'overview'), { recursive: true });
+  await fs.mkdir(path.join(repo, 'docs'), { recursive: true });
+  await fs.writeFile(path.join(repo, 'docs', 'guide.md'), '# Guide\n');
+  await fs.writeFile(path.join(repo, 'docs', 'report.html'), '<!doctype html><p>Report</p>');
+  const loaded = await loadChainBundle(await documentText());
+  const firstNodeId = loaded.model.nodes[0].id;
+  const mapJson = await saveChainBundle({
+    model: {
+      ...loaded.model,
+      nodes: loaded.model.nodes.map(node => node.id === firstNodeId
+        ? { ...node, sources: ['docs/guide.md', 'docs/report.html'] }
+        : node),
+      reading: {
+        files: {
+          guide: { kind: 'markdown', name: 'guide.md', sourcePath: 'docs/guide.md', text: '# Guide', images: {} },
+          report: { kind: 'original', sourcePath: 'docs/report.html' },
+        },
+        items: { [firstNodeId]: ['guide', 'report'] },
+      },
+    },
+    chain: loaded.chain,
+    scenes: loaded.scenes,
+    assets: loaded.assets,
+  });
+  await fs.writeFile(path.join(repo, '.locus-map', overviewMap), mapJson);
+
+  const projectsFile = path.join(base, 'projects.toml');
+  await fs.writeFile(projectsFile, [
+    '[[projects]]',
+    'name = "Repo"',
+    `folder = ${JSON.stringify(path.join(repo, '.locus-map'))}`,
+    `source_root = ${JSON.stringify(repo)}`,
+  ].join('\n') + '\n');
+
+  const registry = await readProjectRegistry(repo, projectsFile);
+  const viewer = await startMapViewer({ registry, readOnly: true, distDir });
+  t.after(() => viewer.close({ force: true }));
+
+  const launch = new URL(viewer.url);
+  const projectId = launch.searchParams.get('project');
+  const workspaceToken = new URLSearchParams(launch.hash.slice(1)).get('workspace');
+  assert.ok(workspaceToken);
+
+  const sameOriginFetch = (targetUrl, options = {}) => fetch(targetUrl, {
+    ...options,
+    headers: { Origin: launch.origin, ...options.headers },
+  });
+
+  // Shared link: no workspace token -> host paths and action capabilities hidden, all host action POSTs refused with 403 WORKSPACE_REFUSED.
+  const sharedRuntime = await (await fetch(`${launch.origin}/api/runtime`)).json();
+  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.zedAvailable, false);
+  assert.equal(sharedRuntime.fileManagerAvailable, false);
+  assert.equal(sharedRuntime.fileManagerName, null);
+  assert.equal(sharedRuntime.config, null);
+
+  const sharedClient = createProjectClient({
+    url: `${launch.origin}/?project=${encodeURIComponent(projectId)}`,
+    fetcher: sameOriginFetch,
+  });
+  const sharedCatalog = await sharedClient.readCatalog();
+  assert.equal(sharedCatalog.library.zedAvailable, false);
+  assert.equal(sharedCatalog.library.fileManagerAvailable, false);
+  assert.equal(sharedCatalog.library.fileManagerName, null);
+  assert.equal(sharedCatalog.library.path, undefined, 'shared catalog must not leak library host path');
+  assert.equal(sharedCatalog.workspace.projectPath, undefined, 'shared catalog must not leak workspace host path');
+  assert.equal(sharedCatalog.workspace.zedAvailable, false);
+  assert.equal(sharedCatalog.workspace.fileManagerAvailable, false);
+
+  const sharedDoc = await sharedClient.document(overviewMap).read();
+  assert.equal(sharedDoc.documentPath, undefined, 'shared document read must not leak host documentPath');
+  assert.equal(sharedDoc.originals, undefined, 'shared document read must not expose host originals status');
+  assert.equal(sharedDoc.originalReveals, undefined);
+  assert.equal(sharedDoc.sourceFiles, undefined, 'shared document read must not probe host sourceFiles');
+  assert.equal(sharedDoc.fileManagerName, undefined);
+  assert.equal(typeof sharedDoc.originalHtmlUrls['file:report'], 'string', 'read-only sandboxed HTML URL stays available');
+
+  const sharedPost = (pathname, search, action) => sameOriginFetch(`${launch.origin}${pathname}${search}`, {
+    method: 'POST',
+    headers: { 'X-Locus-Action': action },
+  });
+  const projQuery = `?project=${encodeURIComponent(projectId)}&map=${encodeURIComponent(overviewMap)}`;
+  for (const [pathname, search, action] of [
+    ['/api/runtime/zed', '', 'open-in-zed'],
+    ['/api/runtime/reveal', '', 'open-in-file-manager'],
+    ['/api/project/zed', projQuery, 'open-in-zed'],
+    ['/api/project/reveal', projQuery, 'open-in-file-manager'],
+    ['/api/original', `${projQuery}&file=guide&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-zed'],
+    ['/api/original', `${projQuery}&file=guide&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-file-manager'],
+    ['/api/original/source', `${projQuery}&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-zed'],
+    ['/api/original/source', `${projQuery}&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-file-manager'],
+  ]) {
+    const res = await sharedPost(pathname, search, action);
+    assert.equal(res.status, 403, `shared link must be refused for ${pathname} (${action})`);
+    const body = await res.json();
+    assert.equal(body.code, 'WORKSPACE_REFUSED');
+  }
+  await assert.rejects(fs.access(logFile), { code: 'ENOENT' }, 'shared link requests must never launch host commands');
+
+  // Operator session: full access through createProjectClient (which sends X-Locus-Workspace) and runtime endpoints.
+  const operatorRuntime = await (await fetch(`${launch.origin}/api/runtime`, {
+    headers: { 'X-Locus-Workspace': workspaceToken },
+  })).json();
+  assert.equal(operatorRuntime.launchMode, 'workspace');
+  assert.equal(operatorRuntime.zedAvailable, true);
+  assert.equal(operatorRuntime.fileManagerAvailable, true);
+
+  const operatorClient = createProjectClient({ url: launch.href, fetcher: sameOriginFetch });
+  const operatorCatalog = await operatorClient.readCatalog();
+  assert.equal(operatorCatalog.workspace.projectPath, repo);
+  assert.equal(operatorCatalog.workspace.zedAvailable, true);
+  assert.equal(operatorCatalog.workspace.fileManagerAvailable, true);
+
+  const operatorDocClient = operatorClient.document(overviewMap);
+  const operatorDoc = await operatorDocClient.read();
+  assert.equal(operatorDoc.documentPath, path.join(repo, '.locus-map', overviewMap));
+  assert.equal(operatorDoc.originals.guide, 'available');
+  assert.equal(operatorDoc.originalReveals.guide, 'available');
+  assert.equal(operatorDoc.sourceFiles['docs/guide.md'].zed, 'available');
+  assert.equal(operatorDoc.sourceFiles['docs/guide.md'].reveal, 'available');
+
+  await operatorClient.openInZed(overviewMap);
+  await operatorClient.revealInFileManager(overviewMap);
+  await operatorDocClient.openOriginal('guide', 'docs/guide.md');
+  await operatorDocClient.revealOriginal('guide', 'docs/guide.md');
+  await operatorDocClient.openSourceFile('docs/guide.md');
+  await operatorDocClient.revealSourceFile('docs/guide.md');
+  const runtimeReveal = await sameOriginFetch(`${launch.origin}/api/runtime/reveal`, {
+    method: 'POST',
+    headers: { 'X-Locus-Action': 'open-in-file-manager', 'X-Locus-Workspace': workspaceToken },
+  });
+  assert.equal(runtimeReveal.status, 200);
+  const loggedLines = (await fs.readFile(logFile, 'utf8')).trimEnd().split('\n');
+  assert.equal(loggedLines.length, 7);
 });

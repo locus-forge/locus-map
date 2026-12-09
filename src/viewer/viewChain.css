@@ -12,7 +12,8 @@
 .lm-chain-breadcrumb { display: flex; align-items: center; flex: 1; gap: 7px; min-width: 0; border-left: 1px solid var(--lm-border); padding-left: 14px; color: var(--lm-muted); font-size: 13px; }
 .lm-chain-header > .lm-chain-breadcrumb:first-child,
 .lm-chain-header > .lm-chain-actions:first-child { border-left: 0; padding-left: 0; }
-.lm-chain-breadcrumb button, .lm-chain-breadcrumb > span[aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 260px; }
+.lm-chain-breadcrumb button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 260px; }
+.lm-chain-breadcrumb > span[aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .lm-chain-breadcrumb button { padding: 0; color: var(--lm-accent); font: inherit; }
 .lm-chain-breadcrumb [aria-current] { color: var(--lm-text); font-weight: 500; }
 .lm-shell-controls { flex: none; }
@@ -160,13 +161,24 @@
 .lm-tree-hint, .lm-editor-hint { z-index: 12; max-width: min(480px, calc(100vw - 12px)); padding: 5px 8px; white-space: pre-line; overflow-wrap: anywhere; border-radius: 4px; background: #273441; color: white; pointer-events: none; font: 12px/1.4 sans-serif; }
 .lm-tree-hint { position: fixed; }
 .lm-document-location:has(.lm-project-location) { padding-block: 2px; }
-.lm-project-location { flex: 1; position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
-.lm-editor-action { display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 24px; height: 26px; padding: 1px 3px; border: 0; border-radius: 4px; font: inherit; color: var(--lm-text); background: transparent; cursor: pointer; }
-.lm-location-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lm-editor-action:first-child .lm-location-name { font-weight: 600; }
-.lm-editor-action svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
-.lm-editor-action:hover, .lm-editor-action:focus-visible { background: var(--lm-accent-soft); }
-.lm-editor-action[aria-disabled="true"] { color: var(--lm-muted); cursor: default; }
+.lm-project-location { flex: 1; position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.lm-location-item { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto; min-width: 0; height: 26px; color: var(--lm-text); }
+.lm-location-item + .lm-location-item { border-left: 1px solid var(--lm-border); padding-left: 8px; }
+.lm-location-document-item { flex: 0 10 auto; }
+.lm-location-name { min-width: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+.lm-location-project-item .lm-location-name { font-weight: 600; }
+.lm-location-path { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11.5px; color: var(--lm-text); }
+.lm-location-source-item .lm-location-name { min-width: 0; color: var(--lm-muted); font-weight: 500; }
+.lm-project-location .lm-file-action { width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 2px; }
+.lm-project-location .lm-file-action-icon { width: 14px; height: 14px; }
+.lm-file-actions { display: inline-flex; align-items: center; gap: 1px; flex: none; vertical-align: middle; }
+.lm-file-action { position: relative; flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; min-width: 22px; min-height: 22px; padding: 3px; border: 0; border-radius: 4px; color: var(--lm-muted); background: transparent; cursor: pointer; text-decoration: none; }
+.lm-file-action:hover:not([aria-disabled="true"]), .lm-file-action:focus-visible:not([aria-disabled="true"]) { background: var(--lm-accent-soft); color: var(--lm-text); }
+.lm-file-action[aria-disabled="true"] { opacity: .4; cursor: default; }
+.lm-file-action-copied { color: #24663c; }
+.lm-file-action-icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.lm-file-action-tip { display: none; position: absolute; z-index: 12; top: calc(100% + 4px); right: 0; padding: 3px 7px; white-space: nowrap; background: #273441; color: #fff; border-radius: 4px; font: 11.5px/1.35 sans-serif; pointer-events: none; }
+.lm-file-action:is(:hover, :focus-visible) .lm-file-action-tip { display: block; }
 .lm-editor-hint { position: absolute; top: 100%; inset-inline-start: 0; width: max-content; max-width: min(32rem, 100%); text-align: start; }
 .lm-saved-link-body { position: absolute; z-index: 12; top: 100%; right: 4px; width: min(320px, calc(100vw - 12px)); padding: 10px 12px; font-size: 13px; border: 1px solid var(--lm-border); border-radius: 7px; background: var(--lm-surface); box-shadow: var(--lm-shadow); }
 .lm-chain-header { position: relative; }
@@ -266,8 +278,8 @@
 .lm-vs-config-source { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 500; }
 .lm-vs-path-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .lm-vs-path-row code { flex: 1 1 180px; min-width: 0; padding: 3px 7px; border: 1px solid var(--lm-border); border-radius: 5px; background: #f7f7f9; user-select: all; overflow-wrap: anywhere; }
-.lm-vs-path-row button { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid var(--lm-border); border-radius: 5px; background: var(--lm-surface); color: var(--lm-text); font: inherit; font-size: 11.5px; cursor: pointer; }
-.lm-vs-path-row button:hover { background: var(--lm-accent-soft); }
+.lm-vs-path-row button:not(.lm-file-action) { flex: none; min-height: 24px; padding: 2px 8px; border: 1px solid var(--lm-border); border-radius: 5px; background: var(--lm-surface); color: var(--lm-text); font: inherit; font-size: 11.5px; cursor: pointer; }
+.lm-vs-path-row button:not(.lm-file-action):hover { background: var(--lm-accent-soft); }
 .lm-vs-note { margin: 4px 0 0; color: var(--lm-muted); font-size: 11.5px; }
 .lm-vs-error { margin: 6px 0 0; color: #9c2b1c; font-size: 12px; }
 .lm-vs-projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

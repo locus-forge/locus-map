@@ -1,7 +1,8 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
-import { htmlUrlFor, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
+import { htmlUrlFor, MaterialSource, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
+import { PathActionButtons } from './PathActions.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
 import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
 import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
@@ -17,16 +18,52 @@ function inspectorTitle(focus, item, indexes, taskPreview, taskDocument) {
     ? textField(item.label) || `${relation.source} → ${relation.target}`
     : taskDocument?.record?.title ?? taskPreview?.title ?? item.label;
 }
-function CitedSources({ sources, originalHtmlUrls }) {
+const isHtmlPath = value => typeof value === 'string' && /\.html?$/iu.test(value);
+
+function CitedSourceRow({ source, binding }) {
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (message !== 'Path copied.') return;
+    const timer = setTimeout(() => setMessage(''), 1600);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  const info = binding?.sourceFiles?.[source];
+  const hasHost = Boolean(info || binding?.client?.openSourceFile || binding?.client?.revealSourceFile);
+  const zedAvailable = info?.zed === 'available' && typeof binding?.client?.openSourceFile === 'function';
+  const revealAvailable = info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';
+  const isHtml = isHtmlPath(source);
+  const reportHref = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'source', source) : undefined;
+
+  return <li>
+    <div className="lm-source-path">
+      <code title={source}>{source}</code>
+      <PathActionButtons
+        copyValue={source}
+        fileManagerName={binding?.fileManagerName}
+        onReveal={hasHost && revealAvailable ? () => binding.client.revealSourceFile(source) : undefined}
+        revealDisabled={hasHost && !revealAvailable}
+        revealReason={hasHost && !revealAvailable ? (info?.reveal || 'File unavailable under source root.') : undefined}
+        onOpenZed={hasHost && zedAvailable ? () => binding.client.openSourceFile(source) : undefined}
+        zedDisabled={hasHost && !zedAvailable}
+        zedReason={hasHost && !zedAvailable ? (info?.zed || 'Zed or file unavailable under source root.') : undefined}
+        showBrowser={isHtml}
+        browserHref={reportHref}
+        browserLabel="Open HTML in browser"
+        browserTooltip="Open in browser"
+        browserReason={isHtml && !reportHref ? 'Original HTML unavailable under source root.' : undefined}
+        onStatus={setMessage}
+      />
+    </div>
+    {message && <span className="lm-source-action-status" role="status">{message}</span>}
+  </li>;
+}
+
+function CitedSources({ sources, binding }) {
   if (!Array.isArray(sources) || sources.length === 0) return null;
   return <div className="lm-cited-sources">
     <p className="lm-citation-state"><strong>Cited, not verified</strong> · {sources.length}</p>
-    <ul>{sources.map(source => {
-      const href = htmlUrlFor(originalHtmlUrls, 'source', source);
-      return <li key={source}>{href
-        ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{source}</code><span aria-hidden="true"> ↗</span></a>
-        : <code>{source}</code>}</li>;
-    })}</ul>
+    <ul>{sources.map(source => <CitedSourceRow key={source} source={source} binding={binding} />)}</ul>
   </div>;
 }
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -176,7 +213,10 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     </section>;
   const citedSources = Array.isArray(item.sources) ? item.sources : [];
   const sourceCount = citedSources.length + item.evidence.length;
+  const primaryReadingId = !taskPreview ? model.reading?.items?.[item.id]?.[0] : undefined;
+  const primaryReadingFile = primaryReadingId ? model.reading?.files?.[primaryReadingId] : undefined;
   return <div key={`${focus.kind}:${item.id}`} className="lm-inspector-content">
+    {primaryReadingFile && <MaterialSource className="lm-material-source-top" file={primaryReadingFile} id={primaryReadingId} binding={originalBinding} />}
     {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note">
       <strong>{diagramLanguage(model) === 'ru' ? 'Заметка' : 'Note'}</strong>
       {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
@@ -184,7 +224,8 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
       <TaskDocument task={taskPreview} document={taskDocument} />
     </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
-      canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent} />}
+      canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
+      primarySourceHoisted={Boolean(primaryReadingFile)} />}
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }
@@ -193,11 +234,11 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
       ? <MeaningFirst item={item} model={model} indexes={indexes} assetUrls={assetUrls} onChoose={onChoose} detailsAction={detailsAction} />
       : <PhraseAndCondition item={item} model={model} indexes={indexes} onChoose={onChoose} detailsAction={detailsAction} />)}
     {originalBinding?.compactLinks && detailsAction}
-    {focus.kind === 'node' && item.links?.length > 0 && <section className="lm-card-section lm-related-links" data-card-section="links"><h3>Related links</h3><ul className="lm-links">{item.links.map(link => <li key={link.href}><SourceLink href={link.href}>{link.label}</SourceLink></li>)}</ul></section>}
+    {focus.kind === 'node' && item.links?.length > 0 && <section className="lm-card-section lm-related-links" data-card-section="links"><h3>Related links</h3><ul className="lm-links">{item.links.map(link => <li key={link.href}><SourceLink href={link.href} showCopy>{link.label}</SourceLink></li>)}</ul></section>}
     {sourceCount > 0 && <details ref={sourceRef} className="lm-card-section lm-evidence-section" data-card-section="sources" key={`${focus.kind}:${item.id}`}>
       <summary>Sources · {sourceCount}</summary>
-      <CitedSources sources={citedSources} originalHtmlUrls={originalBinding?.originalHtmlUrls} />
-      <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalHtmlUrls={originalBinding?.originalHtmlUrls} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
+      <CitedSources sources={citedSources} binding={originalBinding} />
+      <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalBinding={originalBinding} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
     </details>}
     </div>;
 }

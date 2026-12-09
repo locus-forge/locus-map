@@ -28,8 +28,8 @@
 :is(.lm-inspector, .lm-docked-inspector) h3 { margin: 0 0 6px; font-size: 12px; line-height: 17px; text-transform: none; letter-spacing: 0; }
 .lm-card-section { margin-top: 14px; }
 .lm-citation-state { margin: 4px 0 8px; color: #80511c; font-size: 12px; }
-.lm-cited-sources ul { margin: 0; padding-left: 18px; }
-.lm-cited-sources code { white-space: normal; overflow-wrap: anywhere; }
+.lm-cited-sources ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.lm-cited-sources code { white-space: normal; overflow-wrap: anywhere; font-size: 11.5px; }
 .lm-card-description { margin-top: 12px; }
 .lm-responsibility { margin: 0 0 4px; font-size: 14px; line-height: 21px; font-weight: 600; white-space: pre-line; overflow-wrap: break-word; }
 .lm-body, .lm-public-interface p { font-size: 14px; line-height: 21px; }
@@ -177,7 +177,10 @@
 .lm-inspector .lm-inspector-top .lm-path-actions button { width: auto; min-width: 0; height: 22px; min-height: 22px; padding: 0 8px; border-radius: 5px; color: #334155; font-size: 11.5px; font-weight: 500; }
 .lm-inspector .lm-inspector-top .lm-path-actions button:is(:hover, :focus-visible):not(:disabled) { background: #fff; color: #0f172a; box-shadow: 0 1px 2px rgb(15 23 42 / 10%); }
 .lm-inspector .lm-inspector-top .lm-details-action { height: 26px; min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12px; }
-.lm-material-source { font-size: 12px; line-height: 1.5; color: var(--lm-muted); margin: 8px 0; }
+.lm-material-source { font-size: 12px; line-height: 1.45; color: var(--lm-muted); margin: 0 0 10px; }
+.lm-material-source-top { padding: 6px 10px; margin: 0 0 10px; border: 1px solid var(--lm-border); border-radius: 7px; background: #f8fafc; }
+.lm-material-packaged { font-size: 11px; color: var(--lm-muted); margin-top: 2px; }
+.lm-material-notice { font-size: 12px; line-height: 1.5; color: var(--lm-muted); margin: 6px 0 8px; }
 .lm-material-source code, .lm-reading-files summary { overflow-wrap: anywhere; }
 .lm-material-source button { font: inherit; }
 
@@ -186,15 +189,26 @@
   .lm-inspector-top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back title close" "actions actions actions"; row-gap: 4px; }
   .lm-inspector-controls { justify-self: end; }
 }
-.lm-material-source small { display: block; font-size: inherit; }
+.lm-material-source small { display: block; font-size: inherit; margin-top: 2px; }
 
-.lm-source-path { display: flex; align-items: center; gap: 3px; }
-.lm-source-path code { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-:is(.lm-inspector, .lm-docked-inspector) .lm-source-path :is(button, a) { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; min-height: 0; padding: 3px; border: 0; background: transparent; color: inherit; cursor: pointer; }
-.lm-source-path [aria-disabled="true"] { opacity: .6; cursor: default; }
-.lm-source-path svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.lm-source-path :is(button, a) span { display: none; position: absolute; z-index: 2; bottom: 100%; right: 0; padding: 2px 6px; white-space: nowrap; background: var(--lm-text); color: var(--lm-surface); border-radius: 4px; }
-.lm-source-path :is(button, a):is(:hover, :focus-visible) span { display: block; }
+.lm-source-path { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.lm-source-path > code, .lm-source-reference .lm-source-path > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lm-text); user-select: text; }
+.lm-source-reference .lm-source-path > span { font-family: monospace; font-size: 11px; font-weight: 400; }
+.lm-source-action-status { display: block; font-size: 11px; color: var(--lm-muted); margin-top: 2px; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 3px; border: 0; border-radius: 5px; background: transparent; color: #5b6570; cursor: pointer; text-decoration: none; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action:hover:not([aria-disabled="true"]),
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action:focus-visible:not([aria-disabled="true"]) { background: rgb(15 23 42 / 7%); color: #0f172a; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action[aria-disabled="true"] { opacity: .4; cursor: default; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action-copied { color: #24663c; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action-icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action-tip { display: none; position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; padding: 2px 6px; white-space: nowrap; background: var(--lm-text); color: var(--lm-surface); border-radius: 4px; font: 11px/1.35 sans-serif; pointer-events: none; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-file-action:is(:hover, :focus-visible) .lm-file-action-tip { display: block; }
+.lm-link-with-actions { display: inline; }
+.lm-link-label { user-select: text; }
+.lm-link-actions { margin-inline-start: 2px; vertical-align: -4px; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-link-actions .lm-file-action { width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 2px; }
+:is(.lm-inspector, .lm-docked-inspector) .lm-link-actions .lm-file-action-icon { width: 13px; height: 13px; }
 
 .lm-author-note { margin: 8px 0 16px; padding: 0 0 0 12px; border-inline-start: 3px solid var(--lm-border); }
 .lm-author-note > strong { font-size: 12px; color: var(--lm-muted); }

@@ -7,6 +7,7 @@ import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { ProjectLocation } from './ProjectLocation.jsx';
+import { PathActionButtons } from './PathActions.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { chainDetailTargets, destinationTitle, qualifiedDetailTargets } from './projectNavigation.js';
 import * as DiagramViewerModule from './DiagramViewer.jsx';
@@ -135,7 +136,10 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         throw new Error('This saved document has no view with the requested ID.');
       }
       return { ...installation, binding: {
-        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalHtmlUrls: saved.originalHtmlUrls,
+        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
+        originals: saved.originals, originalReveals: saved.originalReveals,
+        sourceFiles: saved.sourceFiles, fileManagerName: saved.fileManagerName,
+        originalHtmlUrls: saved.originalHtmlUrls,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };
     })() : generateInstallation(model, chain, assets);
@@ -546,7 +550,6 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const returnTitle = returnTarget && destinationTitle(project.catalog.documents.find(doc => doc.id === returnTarget.route.map),
     returnTarget.route.view, returnTarget.title);
   const folder = project?.route && project.contents?.locations.get(project.route.map);
-  const breadcrumbText = project?.route && project.contents?.breadcrumbs?.get(project.route.map);
   const isDraft = Boolean(project?.route && project.contents?.isDraft?.has(project.route.map));
   const previous = controller.previousViewId ? viewById.get(controller.previousViewId) : null;
 
@@ -688,10 +691,14 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">
         {sourceBack}
-        {binding && (workspace ? <ProjectLocation workspace={workspace} folder={folder} breadcrumb={breadcrumbText} isDraft={isDraft}
-          documentPath={binding.documentPath} sourcePath={sourcePath}
-          onOpenProject={project.openProjectInZed} onOpenDocument={project.openMapInZed} onOpenSource={project.openSourceInZed} />
-          : <span title={binding.path}>{breadcrumbText || folder || binding.path}</span>)}{project?.libraryActions}
+        {binding && (workspace ? <ProjectLocation workspace={workspace} library={project.catalog.library} folder={folder} isDraft={isDraft}
+          documentPath={binding.documentPath} relativePath={binding.path} sourcePath={sourcePath}
+          onOpenProject={project.openProjectInZed} onRevealProject={project.revealProjectInFileManager}
+          onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
+          onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
+          : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
+            {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} />}
+          </span>)}{project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
       {showLocation && <div className="lm-document-chrome">

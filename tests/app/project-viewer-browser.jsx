@@ -572,8 +572,8 @@ async function runViewer() {
   const parentArchMap = 'system-architecture/system-architecture.locus-map.json';
   const secondMap = 'system-architecture/draw/draw.locus-map.json';
   const library = {
-    ...catalog, library: { name: 'test library project', zedAvailable: true },
-    workspace: { sourceDeclared: true, name: 'source', projectPath: '/fixture/source', projectAvailable: true, zedAvailable: true },
+    ...catalog, library: { name: 'test library project', zedAvailable: true, fileManagerAvailable: true, fileManagerName: 'Finder' },
+    workspace: { sourceDeclared: true, name: 'source', projectPath: '/fixture/source', projectAvailable: true, zedAvailable: true, fileManagerAvailable: true, fileManagerName: 'Finder' },
     entry: { map: firstMap, view: home },
     documents: [
       { ...catalog.documents[0], id: firstMap, relativePath: firstMap, title: 'Workspace Components' },
@@ -583,9 +583,11 @@ async function runViewer() {
     links: [],
   };
   const openedInZed = [];
+  const revealedInFileManager = [];
   const libraryClient = {
     ...client, readCatalog: async () => library,
     openInZed: async map => { openedInZed.push(map); },
+    revealInFileManager: async map => { revealedInFileManager.push(map); },
     document: map => ({ read: async () => ({ path: map, documentPath: '/fixture/library/' + map, revision: '1', readOnly: true, bundle }) }),
   };
   history.replaceState(null, '', `?project=${project}`);
@@ -628,12 +630,19 @@ async function runViewer() {
   const locationStrip = active().querySelector('.lm-document-location');
   const locations = locationStrip.querySelector('.lm-project-location');
   const locationLabels = [...locations.querySelectorAll('.lm-location-name')];
+  const projectItem = locations.querySelector('[data-editor-action="project"]');
+  const documentItem = locations.querySelector('[data-editor-action="document"]');
   const editorButtons = [...locations.querySelectorAll('button')];
   const initialHeight = locationStrip.offsetHeight;
-  assert(locationLabels.map(label => label.textContent).join('|') === `source|${model.title}`,
-    'location must show the project name and real-ancestor breadcrumb');
+  assert(locationLabels.map(label => label.textContent).join('|') === 'source|.locus-map/' + firstMap,
+    'location must show the project name and file path from project root');
+  assert(locationLabels.every(label => !label.closest('button')), 'location labels must not be clickable buttons');
   assert(!locationStrip.innerText.includes('/fixture/'), 'absolute path is visible in the location strip');
-  assert(editorButtons.every((control, i) => control.getAttribute('aria-label').includes(locationLabels[i].textContent)),
+  assert(projectItem.querySelector('[data-path-action="copy"]') && projectItem.querySelector('[data-path-action="reveal"]') && projectItem.querySelector('[data-path-action="zed"]'),
+    'project location needs copy, file manager, and Zed action icons');
+  assert(documentItem.querySelector('[data-path-action="copy"]') && documentItem.querySelector('[data-path-action="reveal"]') && documentItem.querySelector('[data-path-action="zed"]'),
+    'document location needs copy, file manager, and Zed action icons');
+  assert(editorButtons.every(control => control.getAttribute('aria-label').includes(control.closest('[data-editor-action]').querySelector('.lm-location-name').textContent)),
     'accessible action names must include their visible labels');
   const fileTools = active().querySelector('.lm-chain-actions');
   const sharing = fileTools.querySelector('details');
@@ -641,20 +650,24 @@ async function runViewer() {
   assert(fileTools.querySelector('[role="status"]').textContent === 'Read-only' && sharing.open
     && new URL(sharing.querySelector('a').href).searchParams.get('map') === firstMap, 'file actions lost read-only state or the saved address');
   sharing.querySelector('summary').click();
-  locationStrip.style.width = '200px';
+  locationStrip.style.width = '360px';
   const icons = editorButtons.map(control => control.querySelector('svg').getBoundingClientRect());
-  assert(icons[0].y === icons[1].y && icons.every(icon => icon.width > 0 && icon.right <= locations.getBoundingClientRect().right)
+  assert(icons.every(icon => Math.abs(icon.y - icons[0].y) <= 1 && icon.width > 0 && icon.right <= locations.getBoundingClientRect().right + 1)
     && locationLabels.some(label => label.scrollWidth > label.clientWidth) && locationStrip.offsetHeight === initialHeight,
-    'narrow location must shorten labels and retain both icons on one line');
+    'narrow location must shorten labels and retain action icons on one line');
   const hint = () => locations.querySelector('.lm-editor-hint')?.textContent;
-  editorButtons[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  const docZed = documentItem.querySelector('[data-path-action="zed"]');
+  const projectZed = projectItem.querySelector('[data-path-action="zed"]');
+  docZed.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
   await until(() => hint()?.includes('/fixture/library/' + firstMap), 'missing hovered document path');
-  editorButtons[0].focus();
+  projectZed.focus();
   await until(() => hint()?.includes('/fixture/source') && locations.querySelectorAll('.lm-editor-hint').length === 1,
     'focus must replace the hovered hint with the exact project path');
   locationStrip.style.removeProperty('width');
-  active().querySelector('[data-editor-action="project"]').click();
-  active().querySelector('[data-editor-action="document"]').click();
+  projectItem.querySelector('[data-path-action="zed"]').click();
+  documentItem.querySelector('[data-path-action="zed"]').click();
+  projectItem.querySelector('[data-path-action="reveal"]').click();
+  documentItem.querySelector('[data-path-action="reveal"]').click();
   group('workspace-components').click();
   await until(() => group('workspace-components').getAttribute('aria-expanded') === 'false' && row(firstMap, home) && !row(firstMap, middle),
     'collapsed group still shows views');
@@ -664,9 +677,9 @@ async function runViewer() {
   await until(() => Boolean(row(secondMap, middle)), 'expanding Draw Architecture did not reveal its subviews');
   row(secondMap, middle).click();
   await arrived(secondMap, middle);
-  const fileButton = active().querySelector('[data-editor-action="document"]');
-  fileButton.focus();
-  await until(() => fileButton.querySelector('.lm-editor-hint')?.textContent.includes('/fixture/library/' + secondMap),
+  const fileZedButton = active().querySelector('[data-editor-action="document"] [data-path-action="zed"]');
+  fileZedButton.focus();
+  await until(() => active().querySelector('[data-editor-action="document"] .lm-editor-hint')?.textContent.includes('/fixture/library/' + secondMap),
     'file action hint retained the previous page path');
   const currentRow = row(secondMap, middle);
   const viewport = currentRow.closest('nav').getBoundingClientRect();
@@ -677,9 +690,12 @@ async function runViewer() {
   await until(() => group('system-architecture').closest('.lm-tree-row').hasAttribute('data-active-branch'), 'collapsed active branch lacks a marker');
   group('system-architecture').click();
   assert(group('workspace-components').getAttribute('aria-expanded') === 'false', 'navigation reset the collapsed group');
-  active().querySelector('[data-editor-action="document"]').click();
+  active().querySelector('[data-editor-action="document"] [data-path-action="zed"]').click();
+  active().querySelector('[data-editor-action="document"] [data-path-action="reveal"]').click();
   assert(openedInZed.length === 3 && openedInZed[0] === undefined && openedInZed[1] === firstMap
     && openedInZed[2] === secondMap, 'Zed actions did not follow the committed document');
+  assert(revealedInFileManager.length === 3 && revealedInFileManager[0] === undefined && revealedInFileManager[1] === firstMap
+    && revealedInFileManager[2] === secondMap, 'File manager actions did not follow the committed document');
   // Cold visit to a valid card beneath nested real parent pages must auto-expand ancestors
   // and keep nested indentation visible even at minimum rail width.
   libraryRoot.unmount();
@@ -700,9 +716,11 @@ async function runViewer() {
   const failedRoot = createRoot(document.getElementById('root'));
   failedRoot.render(<ProjectViewChainViewer projectClient={libraryClient} />);
   await until(() => error() && document.querySelector('[data-editor-action="project"]'), 'missing workspace when initial route fails');
-  assert(document.querySelector('[data-editor-action="document"]').getAttribute('aria-disabled') === 'true', 'missing document was offered to the editor');
-  document.querySelector('[data-editor-action="project"]').click();
+  assert(!document.querySelector('[data-editor-action="document"]'), 'missing document must not be offered when no document is active');
+  document.querySelector('[data-editor-action="project"] [data-path-action="zed"]').click();
+  document.querySelector('[data-editor-action="project"] [data-path-action="reveal"]').click();
   assert(openedInZed.length === 4 && openedInZed[3] === undefined, 'could not open the project without an active document');
+  assert(revealedInFileManager.length === 4 && revealedInFileManager[3] === undefined, 'could not reveal the project without an active document');
   failedRoot.unmount();
   shortRail.remove();
 

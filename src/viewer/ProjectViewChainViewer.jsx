@@ -321,6 +321,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         let lockChanged = false;
         if (refreshed && !sketch && !unbuilt) {
           source.installation.binding.originals = refreshed.originals;
+          source.installation.binding.originalReveals = refreshed.originalReveals;
+          source.installation.binding.sourceFiles = refreshed.sourceFiles;
+          source.installation.binding.fileManagerName = refreshed.fileManagerName;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
             ? refreshed.readOnlyReason
@@ -405,7 +408,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           if (route) {
             if (member.modelId && installation.model.id !== member.modelId) throw new Error('The document model does not match the project catalog.');
             installation.binding = {
-              client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalHtmlUrls: saved.originalHtmlUrls,
+              client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
+              originals: saved.originals, originalReveals: saved.originalReveals,
+              sourceFiles: saved.sourceFiles, fileManagerName: saved.fileManagerName,
+              originalHtmlUrls: saved.originalHtmlUrls,
               writable: targetClient.canWrite && !saved.readOnly,
               readOnlyReason: typeof saved.readOnlyReason === 'string'
                 ? saved.readOnlyReason
@@ -683,25 +689,39 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (!route.node) current.editor.focus();
     }
   };
+  const actionErrorFilePath = (owner, map, target) => {
+    const ownerSaved = owner?.entry?.route?.map === map
+      ? (owner.sketch ? owner.session?.binding : owner.installation?.binding)
+      : undefined;
+    const member = map ? catalogRef.current?.documents?.find(item => item.id === map) : null;
+    const sourceBase = catalogRef.current?.library?.path
+      || (catalogRef.current?.library ? (catalogRef.current.library.folder ?? '.locus-map') : catalogRef.current?.folder);
+    const sourceFile = member?.sourcePath
+      ? (sourceBase ? `${sourceBase.replace(/\/+$/u, '')}/${member.sourcePath}` : member.sourcePath)
+      : null;
+    return map
+      ? (target === 'source' && sourceFile ? sourceFile : targetFilePath(catalogRef.current, { map }, { saved: ownerSaved }))
+      : catalogRef.current?.workspace?.projectPath;
+  };
   const openInZed = (map, target) => {
     dismissError();
     const owner = activeRef.current;
     const projectId = selected.current;
     (workspace?.client(projectId) ?? projectClient).openInZed(map, target).catch(failure => {
       if (mounted.current && projectId === selected.current && owner === activeRef.current) {
-        const ownerSaved = owner?.entry?.route?.map === map
-          ? (owner.sketch ? owner.session?.binding : owner.installation?.binding)
-          : undefined;
-        const member = map ? catalogRef.current?.documents?.find(item => item.id === map) : null;
-        const sourceBase = catalogRef.current?.library?.path
-          || (catalogRef.current?.library ? (catalogRef.current.library.folder ?? '.locus-map') : catalogRef.current?.folder);
-        const sourceFile = member?.sourcePath
-          ? (sourceBase ? `${sourceBase.replace(/\/+$/u, '')}/${member.sourcePath}` : member.sourcePath)
-          : null;
-        const filePath = map
-          ? (target === 'source' && sourceFile ? sourceFile : targetFilePath(catalogRef.current, { map }, { saved: ownerSaved }))
-          : catalogRef.current?.workspace?.projectPath;
-        setError(attachFileErrorContext(failure, filePath));
+        setError(attachFileErrorContext(failure, actionErrorFilePath(owner, map, target)));
+      }
+    });
+  };
+  const revealInFileManager = (map, target) => {
+    dismissError();
+    const owner = activeRef.current;
+    const projectId = selected.current;
+    const targetClient = workspace?.client(projectId) ?? projectClient;
+    if (typeof targetClient.revealInFileManager !== 'function') return;
+    targetClient.revealInFileManager(map, target).catch(failure => {
+      if (mounted.current && projectId === selected.current && owner === activeRef.current) {
+        setError(attachFileErrorContext(failure, actionErrorFilePath(owner, map, target)));
       }
     });
   };
@@ -846,7 +866,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     } : null;
     const sketchMapId = slot.entry.route?.map;
     const sketchFolder = sketchMapId && slotContents?.locations?.get(sketchMapId);
-    const sketchBreadcrumb = sketchMapId && slotContents?.breadcrumbs?.get(sketchMapId);
     const sketchIsDraft = Boolean(sketchMapId && slotContents?.isDraft?.has(sketchMapId));
     const sketchSavedAddress = typeof window !== 'undefined' && slot.session?.binding && slotCatalog && slot.entry.route
       ? savedDiagramAddress(window.location, slot.session.binding, { catalog: slotCatalog, route: slot.entry.route }, sketchView)
@@ -856,7 +875,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       : null;
     const unbuiltMapId = unbuiltDoc?.id ?? slot.entry.route?.map;
     const unbuiltFolder = unbuiltMapId && slotContents?.locations?.get(unbuiltMapId);
-    const unbuiltBreadcrumb = unbuiltMapId && slotContents?.breadcrumbs?.get(unbuiltMapId);
     const unbuiltIsDraft = Boolean(unbuiltMapId && slotContents?.isDraft?.has(unbuiltMapId));
     return <div key={slot.key} className={visible ? 'lm-project-active' : 'lm-project-staged'}
       aria-hidden={!visible || undefined} inert={!visible ? '' : undefined}>
@@ -872,10 +890,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         onOpenSource={() => openInZed(unbuiltMapId, 'source')}
         onOpenBuilt={viewId => navigate({ map: unbuiltMapId, view: viewId })}
         location={visible && <>
-          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace}
-            folder={unbuiltFolder} breadcrumb={unbuiltBreadcrumb} isDraft={unbuiltIsDraft}
+          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
+            folder={unbuiltFolder} isDraft={unbuiltIsDraft}
             sourcePath={unbuiltDoc?.sourcePath} documentLabel="Built map not created yet"
-            onOpenProject={() => openInZed()} onOpenSource={() => openInZed(unbuiltMapId, 'source')} />}
+            onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()}
+            onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />}
           {libraryActions}
         </>} />
       : slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
@@ -887,18 +906,21 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         railToggle={libraryRailToggle('lm-sketch-contents-' + slot.key, slotCatalog)}
         side={libraryRailPanel('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
         location={visible && <>
-          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace}
-            documentPath={slot.session.binding?.documentPath} folder={sketchFolder || slot.session.binding?.path}
-            breadcrumb={sketchBreadcrumb} isDraft={sketchIsDraft}
-            documentLabel="Open drawing in Zed" onOpenProject={() => openInZed()} onOpenDocument={() => openInZed(slot.entry.route?.map)} />}
+          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
+            documentPath={slot.session.binding?.documentPath} relativePath={slot.session.binding?.path ?? slot.entry.route?.map}
+            folder={sketchFolder || slot.session.binding?.path} isDraft={sketchIsDraft}
+            documentLabel="Open drawing in Zed"
+            onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()}
+            onOpenDocument={() => openInZed(slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />}
           {libraryActions}
         </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session}
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
         project={{ projectTabs, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
           libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
-          openProjectInZed: () => openInZed(), openMapInZed: () => openInZed(slot.entry.route?.map),
-          openSourceInZed: () => openInZed(slot.entry.route?.map, 'source'),
+          openProjectInZed: () => openInZed(), revealProjectInFileManager: () => revealInFileManager(),
+          openMapInZed: () => openInZed(slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
+          openSourceInZed: () => openInZed(slot.entry.route?.map, 'source'), revealSourceInFileManager: () => revealInFileManager(slot.entry.route?.map, 'source'),
           canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination),
           resolveDetailPreview, canWrite: slot.canWrite, opening: Boolean(pending),
           retryWrite: () => transition(slot.entry, undefined, { retryWrite: true }) }}
@@ -941,7 +963,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       {!catalog?.workspace && startupFileMessage}
       <div className={catalog?.workspace ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
         {catalog?.workspace && <div className="lm-document-location">
-          <ProjectLocation workspace={catalog.workspace} onOpenProject={() => openInZed()} />{libraryActions}
+          <ProjectLocation workspace={catalog.workspace} library={catalog.library} onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()} />{libraryActions}
         </div>}
         {catalog && <RailToggle open={railOpen} controls="lm-startup-contents" onClick={toggleRail} />}
         {catalog?.workspace && message && <div className="lm-document-chrome">{startupFileMessage}</div>}

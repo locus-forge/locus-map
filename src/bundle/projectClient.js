@@ -1,7 +1,7 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
 import { loadSketch, isSketchPath, sketchNameError, sketchTopicPath, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
-import { confirmDocumentSave, failure, originalMaterialOpener, validRevision } from './localDocumentClient.js';
+import { confirmDocumentSave, failure, originalMaterialOpener, originalSourceOpener, validRevision } from './localDocumentClient.js';
 
 const validId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
@@ -93,7 +93,9 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     'The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
   async function readSketch(map) {
     return validateSketch(await readResponse(await request(capability ? endpoint('/open', map) : endpoint('/document', map),
-      capability ? { method: 'POST', headers: auth } : undefined)), map);
+      capability
+        ? { method: 'POST', headers: { ...auth, ...workspaceAuth } }
+        : (workspaceCapability ? { headers: workspaceAuth } : undefined))), map);
   }
 
   return {
@@ -154,14 +156,23 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     async previewDocument(map) {
       if (!validProjectDocumentId(map)) throw invalid();
       const bound = bindings.get(map);
-      const value = await readResponse(await request(endpoint('/document', map), { method: 'GET' }));
+      const value = await readResponse(await request(endpoint('/document', map), {
+        method: 'GET',
+        ...(workspaceCapability && { headers: workspaceAuth }),
+      }));
       const sketch = bound?.kind ? bound.kind === 'sketch' : value?.kind === 'sketch';
       return sketch ? validateSketch(value, map, { requireReadOnly: true })
         : validateResponse(value, map, bound, { requireReadOnly: true });
     },
     async openInZed(map, target) {
       const response = await readResponse(await request(endpoint('/zed', map, target && target !== 'document' ? { target } : undefined), {
-        method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
+        method: 'POST', headers: { ...workspaceAuth, 'X-Locus-Action': 'open-in-zed' },
+      }));
+      if (response?.opened !== true) throw invalid();
+    },
+    async revealInFileManager(map, target) {
+      const response = await readResponse(await request(endpoint('/reveal', map, target && target !== 'document' ? { target } : undefined), {
+        method: 'POST', headers: { ...workspaceAuth, 'X-Locus-Action': 'open-in-file-manager' },
       }));
       if (response?.opened !== true) throw invalid();
     },
@@ -220,14 +231,27 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         return result;
       }
       return {
-        openOriginal: originalMaterialOpener(documentEndpoint, fetcher),
-        read: () => capability ? readWith({ method: 'POST', headers: auth }, endpoint('/open', map)) : readWith(),
+        openOriginal: originalMaterialOpener(documentEndpoint, fetcher, { headers: workspaceAuth }),
+        revealOriginal: originalMaterialOpener(documentEndpoint, fetcher, {
+          action: 'open-in-file-manager',
+          errorMessage: 'Could not open the file folder in the file manager.',
+          headers: workspaceAuth,
+        }),
+        openSourceFile: originalSourceOpener(documentEndpoint, fetcher, { headers: workspaceAuth }),
+        revealSourceFile: originalSourceOpener(documentEndpoint, fetcher, {
+          action: 'open-in-file-manager',
+          errorMessage: 'Could not open the source file folder in the file manager.',
+          headers: workspaceAuth,
+        }),
+        read: () => capability
+          ? readWith({ method: 'POST', headers: { ...auth, ...workspaceAuth } }, endpoint('/open', map))
+          : readWith(workspaceCapability ? { headers: workspaceAuth } : undefined),
         save({ revision, text }) {
           return confirmDocumentSave({
             text, validateResponse: value => validateResponse(value, map, bound),
-            read: () => readWith({ headers: auth }),
+            read: () => readWith({ headers: { ...auth, ...workspaceAuth } }),
             send: () => request(documentEndpoint, { method: 'POST', headers: {
-              ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
+              ...auth, ...workspaceAuth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
             }, body: text }),
           });
         },

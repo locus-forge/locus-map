@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PathActionButtons } from '../PathActions.jsx';
 import { LocalMarkdownBody } from './ReadingMarkdown.jsx';
 
 export function useTaskDocument(task, readOriginal) {
@@ -25,11 +26,16 @@ export function TaskDocument({ task, document }) {
   const { record, error } = document ?? {};
   return <>
     {record ? <article aria-label="Original task document">
+      {task.locator && <header className="lm-material-source lm-material-source-top">
+        <div className="lm-source-path">
+          <code title={task.locator}>{task.locator}</code>
+          <PathActionButtons copyValue={task.locator} />
+        </div>
+      </header>}
       {record.description && <blockquote className="lm-author-note" data-card-section="note">
         <strong>Note</strong><p className="lm-task-description">{record.description}</p>
       </blockquote>}
       <LocalMarkdownBody body={record.body} title={record.title} id={record.id} />
-      <p className="lm-material-source"><code>{task.locator}</code></p>
       <details className="lm-markdown-source"><summary>View original Markdown</summary><pre tabIndex={0}>{record.text}</pre></details>
     </article> : <p role="status">{error ?? 'Loading original task document…'}</p>}
     {(task.references.length > 0 || task.remaining > 0) && <details className="lm-card-section">

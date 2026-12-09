@@ -415,6 +415,51 @@ test('an original-only primary report has a visible full-original action before 
   }
 });
 
+test('primary material path bar renders before the note with structured icon actions, cited source actions, and selectable external links', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.body = 'Short note on this card.';
+  node.sources = ['docs/overview.md', 'reports/summary.html'];
+  node.links = [{ label: 'Architecture spec', href: 'https://example.test/spec' }];
+  const token = 'Y29udGV4dA.' + 'a'.repeat(43);
+  const reportHref = `http://127.0.0.1:4321/demo/.locus-map/materials/goal.html?t=${token}`;
+  const sourceHtmlHref = `http://127.0.0.1:4321/demo/reports/summary.html?t=${token}`;
+  model.reading = {
+    files: {
+      primary: { kind: 'report', name: 'materials/goal.html', sourcePath: '.locus-map/materials/goal.html', content: ['Goal report body'] },
+    },
+    items: { [node.id]: ['primary'] },
+  };
+  const html = render(model, 'node', node.id, {
+    originalBinding: {
+      fileManagerName: 'Finder',
+      originals: { primary: 'available' },
+      originalReveals: { primary: 'available' },
+      originalHtmlUrls: {
+        'file:primary': reportHref,
+        'source:reports/summary.html': sourceHtmlHref,
+      },
+      sourceFiles: {
+        'docs/overview.md': { zed: 'available', reveal: 'available' },
+        'reports/summary.html': { zed: 'available', reveal: 'available' },
+      },
+      client: { openOriginal() {}, revealOriginal() {}, openSourceFile() {}, revealSourceFile() {} },
+    },
+  });
+  assert(html.indexOf('.locus-map/materials/goal.html') < html.indexOf('Short note on this card.'), 'primary path bar must precede the note');
+  assert(html.includes('Packaged file <code>materials/goal.html</code>'));
+  assert(html.includes('aria-label="Copy path"'));
+  assert(html.includes('aria-label="Reveal in Finder"'));
+  assert(html.includes('aria-label="Open in Zed"'));
+  assert(html.includes(`href="${reportHref}"`));
+  assert(html.includes(`href="${sourceHtmlHref}"`));
+  // Related links render selectable text alongside copy + open-in-browser actions.
+  assert(html.includes('<span class="lm-link-label">Architecture spec</span>'));
+  assert(html.includes('aria-label="Copy link"') && html.includes('href="https://example.test/spec"'));
+  // Non-HTML cited source does not render an open-in-browser link.
+  const overviewRow = html.slice(html.indexOf('docs/overview.md'), html.indexOf('reports/summary.html'));
+  assert(!overviewRow.includes('data-path-action="browser"'), 'non-HTML cited source should not show a browser button');
+});
+
 test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {
   const model = fixture(), node = model.nodes[0];
   const nodeHtml = render(model, 'node', node.id, { onSetPathEndpoint() {} });

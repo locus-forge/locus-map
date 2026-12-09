@@ -33,15 +33,26 @@ export async function confirmDocumentSave({ text, send, read, validateResponse }
   }
 }
 
-export function originalMaterialOpener(documentEndpoint, fetcher) {
+export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Zed could not open the original.', headers = {} } = {}) {
   return async (id, sourcePath) => {
     const url = new URL(documentEndpoint);
     url.pathname = '/api/original';
     url.searchParams.set('file', id);
     url.searchParams.set('source', sourcePath);
-    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { 'X-Locus-Action': 'open-in-zed' } });
+    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
     const result = await response.json();
-    if (!response.ok || result.opened !== true) throw new Error(result.message || 'Zed could not open the original.');
+    if (!response.ok || result.opened !== true) throw new Error(result.message || errorMessage);
+  };
+}
+
+export function originalSourceOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Could not open the source file.', headers = {} } = {}) {
+  return async sourcePath => {
+    const url = new URL(documentEndpoint);
+    url.pathname = '/api/original/source';
+    url.searchParams.set('source', sourcePath);
+    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
+    const result = await response.json();
+    if (!response.ok || result.opened !== true) throw new Error(result.message || errorMessage);
   };
 }
 
@@ -102,6 +113,15 @@ export function createLocalDocumentClient({ url, fetcher = globalThis.fetch }) {
   return {
     path: documentPath,
     openOriginal: originalMaterialOpener(endpoint, fetcher),
+    revealOriginal: originalMaterialOpener(endpoint, fetcher, {
+      action: 'open-in-file-manager',
+      errorMessage: 'Could not open the file folder in the file manager.',
+    }),
+    openSourceFile: originalSourceOpener(endpoint, fetcher),
+    revealSourceFile: originalSourceOpener(endpoint, fetcher, {
+      action: 'open-in-file-manager',
+      errorMessage: 'Could not open the source file folder in the file manager.',
+    }),
     viewId,
     canWrite: Boolean(capability),
     read,
