@@ -92,8 +92,34 @@ export async function openStableDocumentFile({ filePath, io = fs, projectRoot, m
       return { text, identity: identity(after), stamp: stamp(after), mode: after.mode };
     } finally { await handle.close(); }
   };
+  const revalidate = async () => {
+    await checkParents();
+    const link = await io.lstat(filename);
+    if (!link.isFile() || link.isSymbolicLink() || (projectRoot && link.nlink !== 1)) {
+      fail('INVALID_PATH', 'Select a regular file, not a link.');
+    }
+    const resolved = path.join(await io.realpath(directory), path.basename(filename));
+    if (projectRoot && resolved !== filename) {
+      fail('INVALID_PATH', 'Project paths must not pass through symbolic links.');
+    }
+    const canonical = await io.lstat(resolved);
+    if (!canonical.isFile() || canonical.isSymbolicLink() || identity(canonical) !== identity(link)
+      || (projectRoot && canonical.nlink !== 1)) {
+      fail('DOCUMENT_CHANGED', 'The selected file was replaced while revalidating.');
+    }
+    await checkParents();
+    const nextIdentity = identity(canonical);
+    const changed = nextIdentity !== expectedFile;
+    if (changed) {
+      expectedFile = nextIdentity;
+      uncertainReplacement = undefined;
+    }
+    return { identity: expectedFile, changed };
+  };
   return {
-    path: filename, directory, identity: expectedFile, read: readStable, checkParents,
+    path: filename, directory,
+    get identity() { return expectedFile; },
+    read: readStable, checkParents, revalidate,
     acceptReplacement(next, confirmed) {
       if (confirmed) expectedFile = next;
       uncertainReplacement = confirmed ? undefined : next;

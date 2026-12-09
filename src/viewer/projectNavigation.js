@@ -58,7 +58,7 @@ export function unbuiltBuildCommand(doc, catalog) {
   return `locus-map build --source ${target} --out-dir ${shellQuote(outDir)}`;
 }
 
-export function readProjectRoute(url, project, entry) {
+export function readProjectRoute(url, project, entry, { allowMissingView = false } = {}) {
   const { searchParams } = new URL(url);
   const projects = searchParams.getAll('project');
   const maps = searchParams.getAll('map');
@@ -66,8 +66,19 @@ export function readProjectRoute(url, project, entry) {
   const nodes = searchParams.getAll('node');
   if (projects.length === 1 && projects[0] === project) {
     if (maps.length === 0 && views.length === 0 && nodes.length === 0) return entry;
-    if (maps.length === 1 && views.length === 1 && validProjectDocumentId(maps[0]) && validId(views[0]) && (nodes.length === 0 || nodes.length === 1 && validId(nodes[0]))) {
-      return { map: maps[0], view: views[0], ...(nodes.length && { node: nodes[0] }) };
+    const hasValidView = views.length === 1 && validId(views[0]);
+    const missingViewAllowed = allowMissingView && views.length === 0;
+    if (
+      maps.length === 1
+      && validProjectDocumentId(maps[0])
+      && (hasValidView || missingViewAllowed)
+      && (nodes.length === 0 || (nodes.length === 1 && validId(nodes[0])))
+    ) {
+      return {
+        map: maps[0],
+        ...(hasValidView && { view: views[0] }),
+        ...(nodes.length && { node: nodes[0] }),
+      };
     }
   }
   throw new Error('The address must identify one project, map, and diagram.');
@@ -209,7 +220,7 @@ export function createProjectHistory(browser, project, workspace, initialTasks =
     url.search = '';
     url.hash = '';
     if (entry.empty || entry.sketchDraft) url.searchParams.set('project', selected);
-    if (route) for (const [key, value] of Object.entries({ project: selected, map: route.map, view: route.view, ...(route.node && { node: route.node }) })) {
+    if (route) for (const [key, value] of Object.entries({ project: selected, map: route.map, ...(route.view && { view: route.view }), ...(route.node && { node: route.node }) })) {
       url.searchParams.set(key, value);
     }
     return url;
@@ -290,7 +301,7 @@ export function createProjectHistory(browser, project, workspace, initialTasks =
     get currentIndex() { return confirmed; },
     back() { if (confirmed > 0) browser.history.back(); },
     rememberCamera(route, camera, selected = project) {
-      if (!route) return;
+      if (!route?.view) return;
       const key = cameraKey(route, selected);
       if (!camera) {
         cameras.delete(key);
@@ -301,7 +312,7 @@ export function createProjectHistory(browser, project, workspace, initialTasks =
       try { browser.sessionStorage?.setItem('locus-map:camera:' + session + key, JSON.stringify(camera)); } catch { /* Storage is optional. */ }
     },
     cameraFor(route, selected = project) {
-      if (!route) return null;
+      if (!route?.view) return null;
       const key = cameraKey(route, selected);
       if (cameras.has(key)) return cameras.get(key);
       try {

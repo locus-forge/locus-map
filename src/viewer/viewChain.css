@@ -259,6 +259,20 @@
 .lm-unbuilt-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .lm-unbuilt-ready p { margin: 0; font-size: 13.5px; }
 
+.lm-missing-pill { background: #fdecec; color: #9a2b22; border-color: #f3c4c0; }
+.lm-missing-entry-pill { background: #eef6ff; color: #1e4b75; border-color: #c5ddf5; }
+.lm-missing-address { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 6px 10px; margin: 0; padding: 10px 12px; border: 1px solid var(--lm-border); border-radius: 6px; background: #f6f7f9; }
+.lm-missing-address dt { color: var(--lm-muted); font-size: 12px; font-weight: 500; align-self: center; }
+.lm-missing-address dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lm-missing-address code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: var(--lm-text); user-select: all; }
+.lm-missing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lm-missing-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+.lm-missing-choice { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px 11px; border: 1px solid var(--lm-border); border-radius: 6px; background: var(--lm-surface); color: var(--lm-text); font: inherit; text-align: left; cursor: pointer; }
+.lm-missing-choice:hover:not(:disabled) { background: var(--lm-accent-soft); border-color: #c5d6e8; }
+.lm-missing-choice:disabled { opacity: .5; cursor: default; }
+.lm-missing-choice-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.lm-missing-choice-path { font: 11.5px/1.35 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: var(--lm-muted); overflow-wrap: anywhere; }
+
 .lm-viewer-settings { position: relative; flex: none; display: inline-flex; align-items: center; margin-inline-start: auto; border-left: 1px solid var(--lm-border); padding-left: 4px; }
 .lm-chain-actions + .lm-viewer-settings { margin-inline-start: 0; }
 .lm-viewer-settings-trigger { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 28px; min-height: 28px; padding: 0; }

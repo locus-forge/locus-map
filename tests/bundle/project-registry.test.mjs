@@ -160,11 +160,84 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(deepUrl.searchParams.get('view'), 'overview');
     assert.equal(deepUrl.hash, '');
 
+    // Missing / moved map bookmark via /?tab=...&map=... preserves the requested map address without leaking tokens.
+    const movedMap = 'moved/moved.locus-map.json';
+    const missingByTab = await fetch(
+      url.origin + '/?tab=B&map=' + encodeURIComponent(movedMap) + '&node=gate',
+      { redirect: 'manual' },
+    );
+    assert.equal(missingByTab.status, 302);
+    const missingHeader = missingByTab.headers.get('location');
+    assert.ok(!missingHeader.includes(workspaceToken), 'missing deep-link redirect must never leak workspace token');
+    const missingUrl = new URL(missingHeader, url.origin);
+    assert.equal(missingUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(missingUrl.searchParams.get('map'), movedMap);
+    assert.equal(missingUrl.searchParams.get('view'), null);
+    assert.equal(missingUrl.searchParams.get('node'), 'gate');
+    assert.equal(missingUrl.hash, '');
+
+    // Atomically replaced map via /?tab=...&map=... revalidates and redirects to its view without leaking tokens.
+    const tmpFresh = path.join(roots[1], '.locus-map', 'topic', '.topic-atomic.tmp');
+    await fs.writeFile(tmpFresh, edited);
+    await fs.rename(tmpFresh, path.join(roots[1], '.locus-map', freshMap));
+    const replacedByTab = await fetch(
+      url.origin + '/?tab=B&map=' + encodeURIComponent(freshMap),
+      { redirect: 'manual' },
+    );
+    assert.equal(replacedByTab.status, 302);
+    const replacedTabUrl = new URL(replacedByTab.headers.get('location'), url.origin);
+    assert.equal(replacedTabUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(replacedTabUrl.searchParams.get('map'), freshMap);
+    assert.equal(replacedTabUrl.searchParams.get('view'), 'overview');
+    assert.equal(replacedTabUrl.hash, '');
+
     const byTab = await fetch(url.origin + '/?tab=B', { redirect: 'manual' });
     assert.equal(byTab.status, 302);
     const byTabUrl = new URL(byTab.headers.get('location'), url.origin);
     assert.equal(byTabUrl.searchParams.get('project'), projects[1].id);
     assert.equal(byTabUrl.hash, '', '/?tab= redirect must never leak operator workspace or write credentials');
+
+    // Explicit unmatched ?tab=... with a map that exists in default project A must NOT redirect to A's map or leak tokens.
+    const unmatchedTab = await fetch(
+      url.origin + '/?tab=UnregisteredTab&map=' + encodeURIComponent(map),
+      { redirect: 'manual' },
+    );
+    assert.equal(unmatchedTab.status, 200);
+    assert.equal(unmatchedTab.headers.get('location'), null);
+    const unmatchedBody = await unmatchedTab.text();
+    assert.ok(!unmatchedBody.includes(workspaceToken), 'unmatched tab response must never leak workspace token');
+
+    // Conflicting ?tab=... + ?project=... or ?document=... must NOT redirect or leak tokens.
+    const conflictingProject = await fetch(
+      url.origin + '/?tab=Retired&project=' + encodeURIComponent(projects[0].id),
+      { redirect: 'manual' },
+    );
+    assert.equal(conflictingProject.status, 200);
+    assert.equal(conflictingProject.headers.get('location'), null);
+    const conflictingDoc = await fetch(
+      url.origin + '/?tab=Retired&document=' + encodeURIComponent('/tmp/other.locus-map.json'),
+      { redirect: 'manual' },
+    );
+    assert.equal(conflictingDoc.status, 200);
+    assert.equal(conflictingDoc.headers.get('location'), null);
+
+    // Invalid raw ?tab= values (control characters such as trailing %0A, or raw length > 128) must NOT match or redirect.
+    const controlCharTab = await fetch(url.origin + '/?tab=B%0A', { redirect: 'manual' });
+    assert.equal(controlCharTab.status, 200);
+    assert.equal(controlCharTab.headers.get('location'), null);
+    const oversizedTab = await fetch(url.origin + '/?tab=' + encodeURIComponent(' '.repeat(128) + 'B'), { redirect: 'manual' });
+    assert.equal(oversizedTab.status, 200);
+    assert.equal(oversizedTab.headers.get('location'), null);
+
+    // Unmatched ?cwd=... (without explicit tab) keeps existing fallback to the default selected project.
+    const unmatchedCwd = await fetch(
+      url.origin + '/?cwd=' + encodeURIComponent(path.join(base, 'unregistered-dir')),
+      { redirect: 'manual' },
+    );
+    assert.equal(unmatchedCwd.status, 302);
+    const unmatchedCwdUrl = new URL(unmatchedCwd.headers.get('location'), url.origin);
+    assert.equal(unmatchedCwdUrl.searchParams.get('project'), projects[0].id);
+    assert.equal(unmatchedCwdUrl.hash, '');
 
     // A caller bootstrapped from /?cwd= cannot call operator endpoints or host actions.
     const redirectedClient = createProjectClient({
