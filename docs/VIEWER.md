@@ -121,12 +121,16 @@ Undo removes reversed changes. Camera moves, zoom and selection are excluded.
 Choose **Export edits** to download a `.locus-map-edits.json` file for an authoring agent. It contains the opened and edited native scenes, target information, the element changes grouped where possible, and any admission diagnostics. Two PNG previews show the affected area with a common frame and scale. The file includes the scenes even when a preview cannot be rendered. A draft that changes a canonical label can be exported for reconciliation while its normal document Save remains blocked. Native sketches also offer **Export edits** in Edit. See [native Draw sketches](LOCAL-DOCUMENT.md#native-draw-sketches) for comparing the saved edits with regenerated output.
 
 Copying keeps the draft in the editor. Send the prompt to the authoring agent,
-who can reconcile the changes with the source and rebuild the document. After a
-bound file is rewritten in place, reload the viewer or reselect the project page
-to read the rebuilt version. If the file was replaced by a rename, restart the
-bound viewer. For a manual import, use **Open** on the rebuilt document. Reloading
-discards unsaved edits. Saving an allowed layout change is still available
-independently; the prompt continues to compare against the version first opened.
+who can reconcile the changes with the source and rebuild the document. In a
+project library, select **Refresh library** or reload the browser to revalidate
+an atomically replaced or in-place rebuilt file and load the updated map while
+preserving the active `map`, `view`, and `node` when they still exist; dirty
+editors retain their unsaved draft and write lock until you save, download a
+copy, or discard edits. For a single-file bound viewer, reload after an in-place
+rewrite or restart the viewer if the file was replaced by a rename. For a manual
+import, use **Open** on the rebuilt document. Reloading discards unsaved edits.
+Saving an allowed layout change is still available independently; the prompt
+continues to compare against the version first opened.
 
 A five-CSS-pixel maximum path displacement distinguishes click from drag,
 including a pointer that returns to its starting position. Multitouch, modified

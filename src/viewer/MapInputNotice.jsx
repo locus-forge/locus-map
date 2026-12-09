@@ -8,7 +8,7 @@ function summarizeProjectChanges(observation) {
   return parts.join('; ');
 }
 
-export function MapInputNotice({ workspace, project, documentId, session, refreshDocument, catalogFreshness = null, monitorWorkspace = true }) {
+export function MapInputNotice({ workspace, project, documentId, session, refreshDocument, refreshLibrary, catalogFreshness = null, monitorWorkspace = true }) {
   const [polled, setPolled] = useState(null);
   const [trackedFreshness, setTrackedFreshness] = useState(catalogFreshness);
   const [copyStatus, setCopyStatus] = useState('');
@@ -77,7 +77,12 @@ export function MapInputNotice({ workspace, project, documentId, session, refres
 
   let inputNotice = null;
   if (observation?.status === 'reconnect') {
-    inputNotice = <p className="lm-map-input-notice" role="status">A recorded build is on disk. The current file binding could not read it. Restart the project viewer to connect to the replacement.</p>;
+    inputNotice = <p className="lm-map-input-notice" role="status">
+      A new saved build replaced the file on disk.{' '}
+      {refreshLibrary
+        ? <button type="button" onClick={refreshLibrary}>Refresh library</button>
+        : 'Select Refresh library to load the replacement.'}
+    </p>;
   } else if (observation?.status === 'published') {
     inputNotice = <p className="lm-map-input-notice" role="status">A new saved build is ready. <button type="button" onClick={refreshDocument}>Open saved build</button></p>;
   } else if (observation?.status === 'unknown') {

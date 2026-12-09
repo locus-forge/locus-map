@@ -52,7 +52,7 @@ export function projectDiagnostic(error) {
     case 'PROJECT_UNAVAILABLE': case 'PROJECT_ADDRESS_NOT_FOUND': return diagnostic(error.code, error.message);
     case 'SKETCH_CREATE_UNCONFIRMED': case 'NAME_CONFLICT': case 'DOCUMENT_MISSING': return diagnostic(error.code, error.message);
     case 'ENOENT': return diagnostic('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
-    case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The assigned document changed. Open it again, or restart the project if it was replaced.');
+    case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The assigned document changed. Select Refresh library to load the replacement, or reopen it.');
     case 'INVALID_PATH': case 'ELOOP': case 'ENOTDIR':
       return diagnostic('INVALID_PATH', 'The assigned path must be a regular project file with no symbolic or hard links.');
     case 'EACCES': case 'EPERM': return diagnostic('DOCUMENT_INACCESSIBLE', 'The assigned document cannot be accessed.');
@@ -969,14 +969,39 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     return next;
   }
   const closeWriter = member => member.writer?.close();
-  async function register({ id, modelId, path: relativePath, sketch, sourcePath }) {
+  async function register({ id, modelId, path: relativePath, sketch, sourcePath }, { revalidate = false } = {}) {
     const retained = members.get(id);
     if (retained?.file) {
       retained.document.sourcePath = sourcePath;
+      if (revalidate) {
+        try {
+          const { changed } = await retained.file.revalidate();
+          if (changed && !retained.writer) retained.stamp = undefined;
+          retained.registrationError = undefined;
+        } catch (error) {
+          if (retained.writer) {
+            // Preserve the active writer and its write lock; leave file identity unchanged
+            // so reads/saves report the exact path or identity error until resolved.
+            return retained;
+          }
+          if (error.code === 'DOCUMENT_CHANGED') {
+            try {
+              retained.file = await openStableDocumentFile({ filePath: path.join(projectRoot.path, relativePath), projectRoot });
+              retained.stamp = undefined;
+              retained.registrationError = undefined;
+              return retained;
+            } catch (reopenError) {
+              return { document: retained.document, registrationError: reopenError };
+            }
+          }
+          return { document: retained.document, registrationError: error };
+        }
+      }
       return retained;
     }
+    const preservedModelId = modelId ?? retained?.document?.modelId;
     const member = {
-      document: { id, modelId, relativePath, ...(sketch && { kind: 'sketch' }), ...(sourcePath && { sourcePath }) },
+      document: { id, modelId: preservedModelId, relativePath, ...(sketch && { kind: 'sketch' }), ...(sourcePath && { sourcePath }) },
     };
     try {
       member.file = await openStableDocumentFile({ filePath: path.join(projectRoot.path, relativePath), projectRoot });
@@ -988,7 +1013,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     return member;
   }
   let discovered;
-  async function admit(next) {
+  async function admit(next, { revalidate = false } = {}) {
     const registered = new Map();
     const nextUnbuiltSources = new Map();
     for (const document of next.documents) {
@@ -997,7 +1022,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
         continue;
       }
       if (document.competing) continue;
-      registered.set(document.id, await register(document));
+      registered.set(document.id, await register(document, { revalidate }));
     }
     const retired = [...members].filter(([map]) => !registered.has(map));
     members = registered;
@@ -1052,7 +1077,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
   }
 
   async function index(refresh) {
-    if (refresh && scan) await admit(await scan());
+    if (refresh && scan) await admit(await scan(), { revalidate: true });
     const { sections, diagnostics } = discovered;
     const summaries = new Map();
     for (const doc of discovered.documents) {

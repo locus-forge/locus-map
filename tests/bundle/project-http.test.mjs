@@ -1520,3 +1520,158 @@ test('standalone libraries require workspace token, sanitize external unbuilt di
   await launched.workspace.client(projectId).revealInFileManager(overviewMap);
   assert.equal(seenHeaders.at(-1).workspace, workspaceToken, 'reloaded detached-import client must send X-Locus-Workspace');
 });
+
+test('refresh revalidates atomically replaced maps, preserves write locks, and still rejects symlinks, hardlinks, and foreign model IDs', async t => {
+  const fixture = await setup(t);
+  const atomicReplace = async (targetPath, content) => {
+    const tmp = path.join(path.dirname(targetPath), `.atomic-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`);
+    await fs.writeFile(tmp, content);
+    await fs.rename(tmp, targetPath);
+  };
+  const bundleWithBody = async (body, modelIdOverride) => {
+    const next = documentInput();
+    if (modelIdOverride) next.model.id = modelIdOverride;
+    next.model.nodes[0].body = body;
+    return saveChainBundle(next);
+  };
+
+  // 1. Read-only viewer: unrefreshed read still gets 409 DOCUMENT_CHANGED; refresh=1 revalidates cleanly.
+  const roViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  const roBefore = await roViewer.client.readCatalog();
+  assert.equal(roBefore.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const roInitialDoc = await roViewer.client.document(detailMap).read();
+  const statBefore = await fs.lstat(fixture.detail);
+  const v2Text = await bundleWithBody('Rebuilt v2 body');
+  await atomicReplace(fixture.detail, v2Text);
+  const statAfter = await fs.lstat(fixture.detail);
+  assert.notEqual(`${statAfter.dev}:${statAfter.ino}`, `${statBefore.dev}:${statBefore.ino}`, 'atomic rename must change file inode');
+
+  // Direct read before refresh still enforces original file identity (409 DOCUMENT_CHANGED).
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'DOCUMENT_CHANGED' });
+
+  // Refresh library (refresh=1) revalidates the replacement and exposes the new revision and body.
+  const roRefreshed = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(roRefreshed.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const roUpdatedDoc = await roViewer.client.document(detailMap).read();
+  assert.notEqual(roUpdatedDoc.revision, roInitialDoc.revision);
+  assert.equal(roUpdatedDoc.bundle.model.nodes[0].body, 'Rebuilt v2 body');
+
+  // Security invariants on refresh: hardlink (nlink > 1), symlink, and foreign modelId must all be rejected.
+  const hardlinkAlias = path.join(fixture.folder, 'hardlink-alias.json');
+  await fs.link(fixture.detail, hardlinkAlias);
+  const hardlinkCatalog = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(hardlinkCatalog.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal(hardlinkCatalog.documents.find(doc => doc.id === detailMap)?.diagnostic?.code, 'INVALID_PATH');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'INVALID_PATH' });
+  await fs.rm(hardlinkAlias);
+  const afterUnlink = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(afterUnlink.documents.find(doc => doc.id === detailMap)?.status, 'available');
+
+  const outsideFile = path.join(fixture.folder, 'outside.locus-map.json');
+  await fs.writeFile(outsideFile, v2Text);
+  await fs.rm(fixture.detail);
+  await fs.symlink(outsideFile, fixture.detail);
+  const symlinkCatalog = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(symlinkCatalog.documents.find(doc => doc.id === detailMap), undefined, 'symlinked map must not be admitted');
+  await fs.rm(fixture.detail);
+  await atomicReplace(fixture.detail, v2Text);
+  assert.equal((await roViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+
+  await atomicReplace(fixture.detail, await bundleWithBody('Foreign model body', 'foreign-model-id'));
+  const foreignCatalog = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(foreignCatalog.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal(foreignCatalog.documents.find(doc => doc.id === detailMap)?.diagnostic?.code, 'MODEL_ID_MISMATCH');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'MODEL_ID_MISMATCH' });
+
+  await atomicReplace(fixture.detail, v2Text);
+  assert.equal((await roViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  await roViewer.close();
+
+  // 2. Writable viewer: atomic replacement + refresh preserves the held write lock, rotates revision, and rejects stale saves.
+  const rwViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: false });
+  await rwViewer.client.readCatalog();
+  const rwClient = rwViewer.client.document(detailMap);
+  const opened = await rwClient.read();
+  assert.equal(opened.readOnly, false);
+  const lockPath = lock(fixture.detail);
+  const lockBefore = await fs.lstat(lockPath);
+
+  const v3Text = await bundleWithBody('Rebuilt v3 body');
+  await atomicReplace(fixture.detail, v3Text);
+
+  const rwRefreshed = await rwViewer.client.readCatalog({ refresh: true });
+  assert.equal(rwRefreshed.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const lockAfter = await fs.lstat(lockPath);
+  assert.equal(`${lockAfter.dev}:${lockAfter.ino}`, `${lockBefore.dev}:${lockBefore.ino}`, 'refresh must preserve the held write lock');
+
+  // Stale-revision save (e.g. from a dirty editor) MUST be rejected with DOCUMENT_CHANGED without clobbering disk.
+  await assert.rejects(rwClient.save({ revision: opened.revision, text: v2Text }), { code: 'DOCUMENT_CHANGED' });
+  assert.equal(JSON.parse(await fs.readFile(fixture.detail, 'utf8')).model.nodes[0].body, 'Rebuilt v3 body');
+
+  // Reading again returns the refreshed bundle with a fresh revision and keeps write access.
+  const reread = await rwClient.read();
+  assert.equal(reread.readOnly, false);
+  assert.notEqual(reread.revision, opened.revision);
+  assert.equal(reread.bundle.model.nodes[0].body, 'Rebuilt v3 body');
+
+  // Hardlink while writer holds lock must keep lock intact, report unavailable, and block writes until removed.
+  await fs.link(fixture.detail, hardlinkAlias);
+  const rwHardlinkCatalog = await rwViewer.client.readCatalog({ refresh: true });
+  assert.equal(rwHardlinkCatalog.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal((await fs.lstat(lockPath)).isFile(), true, 'write lock must stay intact on failed revalidation');
+  await assert.rejects(rwClient.save({ revision: reread.revision, text: v3Text }), { code: 'DOCUMENT_CHANGED' });
+  await fs.rm(hardlinkAlias);
+  assert.equal((await rwViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  // Unlinking the hardlink changes ctime, rotating the revision; a fresh read admits it and save succeeds.
+  const recovered = await rwClient.read();
+  assert.equal(recovered.readOnly, false);
+  const savedAfterRecovery = await rwClient.save({ revision: recovered.revision, text: v3Text });
+  assert.equal(savedAfterRecovery.outcome, 'confirmed');
+});
+
+test('standalone deep links preserve missing map addresses without leaking operator tokens and revalidate atomically replaced targets', async t => {
+  const fixture = await setup(t);
+  const viewer = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: true, readOnly: true });
+  const projectId = viewer.address.searchParams.get('project');
+  const workspaceToken = new URLSearchParams(viewer.address.hash.slice(1)).get('workspace');
+  assert.ok(workspaceToken);
+
+  await viewer.client.readCatalog();
+
+  // Atomically replace detailMap -> project-less deep link revalidates and redirects to its view without leaking tokens.
+  const next = documentInput();
+  next.model.nodes[0].body = 'Deep-linked atomic rebuild';
+  const tmp = path.join(path.dirname(fixture.detail), '.replace-deep-link.tmp');
+  await fs.writeFile(tmp, await saveChainBundle(next));
+  await fs.rename(tmp, fixture.detail);
+  const replacedRes = await fetch(`${viewer.address.origin}/?map=${encodeURIComponent(detailMap)}`, { redirect: 'manual' });
+  assert.equal(replacedRes.status, 302);
+  const replacedHeader = replacedRes.headers.get('location');
+  assert.ok(!replacedHeader.includes(workspaceToken), 'redirect Location must never leak workspace token');
+  const replacedLoc = new URL(replacedHeader, viewer.address.origin);
+  assert.equal(replacedLoc.hash, '');
+  assert.equal(replacedLoc.searchParams.get('project'), projectId);
+  assert.equal(replacedLoc.searchParams.get('map'), detailMap);
+  assert.equal(replacedLoc.searchParams.get('view'), 'overview');
+
+  // Move detailMap out -> deep link keeps the requested map (and view/node) visible instead of silently dropping to entry.
+  const movedAway = path.join(fixture.folder, 'moved-detail.locus-map.json');
+  await fs.rename(fixture.detail, movedAway);
+  const missingRes = await fetch(`${viewer.address.origin}/?map=${encodeURIComponent(detailMap)}&view=overview&node=gate`, { redirect: 'manual' });
+  assert.equal(missingRes.status, 302);
+  const missingHeader = missingRes.headers.get('location');
+  assert.ok(!missingHeader.includes(workspaceToken), 'missing-map redirect must never leak workspace token');
+  const missingLoc = new URL(missingHeader, viewer.address.origin);
+  assert.equal(missingLoc.hash, '');
+  assert.equal(missingLoc.searchParams.get('project'), projectId);
+  assert.equal(missingLoc.searchParams.get('map'), detailMap);
+  assert.equal(missingLoc.searchParams.get('view'), 'overview');
+  assert.equal(missingLoc.searchParams.get('node'), 'gate');
+
+  // Traversal paths must never be reflected in missing-map redirects.
+  const traversalRes = await fetch(`${viewer.address.origin}/?map=${encodeURIComponent('../escape.locus-map.json')}`, { redirect: 'manual' });
+  assert.equal(traversalRes.status, 302);
+  const traversalLoc = new URL(traversalRes.headers.get('location'), viewer.address.origin);
+  assert.equal(traversalLoc.searchParams.get('map'), null);
+  assert.equal(traversalLoc.hash, '');
+});

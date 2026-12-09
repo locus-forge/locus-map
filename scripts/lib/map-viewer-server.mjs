@@ -7,6 +7,8 @@ import { openLocalDocument, openLocalDocumentForComparison, DocumentError } from
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
+import { validProjectDocumentId } from '../../src/bundle/projectClient.js';
+import { isReservedKey } from '../../src/contract/safety.js';
 import { openProjectLibrary, projectDiagnostic, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { startOriginalHtmlServer } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
@@ -531,14 +533,33 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return json(200, await withComparison(confirmed, requestOrigin));
       }
       if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+      const validRouteId = value => typeof value === 'string' && value.length <= 128
+        && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
+      const preservedDeepLinkRoute = (requestedMap, requestedView, requestedNode) => {
+        if (!validProjectDocumentId(requestedMap)) return undefined;
+        if (requestedView !== null && !validRouteId(requestedView)) return undefined;
+        if (requestedNode !== null && !validRouteId(requestedNode)) return undefined;
+        return {
+          map: requestedMap,
+          ...(requestedView && { view: requestedView }),
+          ...(requestedNode && { node: requestedNode }),
+        };
+      };
       const resolveDeepLinkRoute = async (project, requestedMap, requestedView, requestedNode) => {
         if (!requestedMap) return undefined;
+        const fallback = preservedDeepLinkRoute(requestedMap, requestedView, requestedNode);
         try {
-          const catalog = await project.catalog(!project.includes(requestedMap) || requestedView === 'unbuilt');
-          const member = catalog.documents.find(doc => doc.id === requestedMap);
+          const refreshedInitial = !project.includes(requestedMap) || requestedView === 'unbuilt';
+          let catalog = await project.catalog(refreshedInitial);
+          let member = catalog.documents.find(doc => doc.id === requestedMap);
+          if (!refreshedInitial && (!member || member.status === 'unavailable')) {
+            catalog = await project.catalog(true);
+            member = catalog.documents.find(doc => doc.id === requestedMap);
+          }
           if (member?.views?.length) {
             const view = requestedView ?? member.views[0].id;
             if (member.views.some(item => item.id === view)) {
+              if (requestedNode !== null && !validRouteId(requestedNode)) return undefined;
               return { map: requestedMap, view, ...(requestedNode && { node: requestedNode }) };
             }
             if (view === 'unbuilt' && !requestedNode) {
@@ -547,8 +568,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           } else if (member?.status === 'unbuilt' && !requestedNode && (!requestedView || requestedView === 'unbuilt')) {
             return { map: requestedMap, view: 'unbuilt' };
           }
-        } catch { /* Fall back to selecting the tab/library entry when deep-link map is unavailable. */ }
-        return undefined;
+        } catch { /* Preserve the validated requested address so the viewer reports unavailability visibly. */ }
+        return fallback;
       };
       if (registry && url.pathname === '/' && url.search !== '') {
         const keys = [...url.searchParams.keys()];
@@ -567,7 +588,13 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
                 url.searchParams.get('view'),
                 url.searchParams.get('node'),
               );
-            } catch { /* Fall back to selecting the tab entry when deep-link map is unavailable. */ }
+            } catch {
+              route = preservedDeepLinkRoute(
+                url.searchParams.get('map'),
+                url.searchParams.get('view'),
+                url.searchParams.get('node'),
+              );
+            }
           }
           response.writeHead(302, { Location: readOnlyProjectLocation(targetId, route) });
           response.end();

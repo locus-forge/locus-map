@@ -160,6 +160,37 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(deepUrl.searchParams.get('view'), 'overview');
     assert.equal(deepUrl.hash, '');
 
+    // Missing / moved map bookmark via /?tab=...&map=... preserves the requested map address without leaking tokens.
+    const movedMap = 'moved/moved.locus-map.json';
+    const missingByTab = await fetch(
+      url.origin + '/?tab=B&map=' + encodeURIComponent(movedMap) + '&node=gate',
+      { redirect: 'manual' },
+    );
+    assert.equal(missingByTab.status, 302);
+    const missingHeader = missingByTab.headers.get('location');
+    assert.ok(!missingHeader.includes(workspaceToken), 'missing deep-link redirect must never leak workspace token');
+    const missingUrl = new URL(missingHeader, url.origin);
+    assert.equal(missingUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(missingUrl.searchParams.get('map'), movedMap);
+    assert.equal(missingUrl.searchParams.get('view'), null);
+    assert.equal(missingUrl.searchParams.get('node'), 'gate');
+    assert.equal(missingUrl.hash, '');
+
+    // Atomically replaced map via /?tab=...&map=... revalidates and redirects to its view without leaking tokens.
+    const tmpFresh = path.join(roots[1], '.locus-map', 'topic', '.topic-atomic.tmp');
+    await fs.writeFile(tmpFresh, edited);
+    await fs.rename(tmpFresh, path.join(roots[1], '.locus-map', freshMap));
+    const replacedByTab = await fetch(
+      url.origin + '/?tab=B&map=' + encodeURIComponent(freshMap),
+      { redirect: 'manual' },
+    );
+    assert.equal(replacedByTab.status, 302);
+    const replacedTabUrl = new URL(replacedByTab.headers.get('location'), url.origin);
+    assert.equal(replacedTabUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(replacedTabUrl.searchParams.get('map'), freshMap);
+    assert.equal(replacedTabUrl.searchParams.get('view'), 'overview');
+    assert.equal(replacedTabUrl.hash, '');
+
     const byTab = await fetch(url.origin + '/?tab=B', { redirect: 'manual' });
     assert.equal(byTab.status, 302);
     const byTabUrl = new URL(byTab.headers.get('location'), url.origin);

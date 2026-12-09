@@ -1141,3 +1141,28 @@ test('readLaunch restores workspace credential before creating initial projectCl
   assert.equal(requests.length, 1);
   assert.equal(requests[0].headers['X-Locus-Workspace'], undefined);
 });
+
+test('readProjectRoute allowMissingView accepts view-less bookmarks while keeping default strict, and history preserves view-less missing routes', () => {
+  const url = 'http://127.0.0.1:8181/?project=demo&map=target%2Ftarget.locus-map.json';
+  const urlWithNode = `${url}&node=core`;
+  assert.throws(() => readProjectRoute(url, 'demo', overview), /one project, map, and diagram/u);
+  assert.deepEqual(readProjectRoute(url, 'demo', overview, { allowMissingView: true }), {
+    map: 'target/target.locus-map.json',
+  });
+  assert.deepEqual(readProjectRoute(urlWithNode, 'demo', overview, { allowMissingView: true }), {
+    map: 'target/target.locus-map.json',
+    node: 'core',
+  });
+  assert.throws(() => readProjectRoute('http://127.0.0.1:8181/?project=demo&map=..%2Fescape.locus-map.json', 'demo', overview, { allowMissingView: true }));
+
+  const browser = testBrowser();
+  const history = createProjectHistory(browser, 'demo');
+  history.start();
+  assert(history.commit({ project: 'demo', route: { map: 'target/target.locus-map.json', node: 'core' } }));
+  const committed = new URL(browser.location.href);
+  assert.equal(committed.searchParams.get('project'), 'demo');
+  assert.equal(committed.searchParams.get('map'), 'target/target.locus-map.json');
+  assert.equal(committed.searchParams.get('view'), null);
+  assert.equal(committed.searchParams.get('node'), 'core');
+  assert.equal(committed.hash, '');
+});

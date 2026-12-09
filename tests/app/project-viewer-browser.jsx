@@ -241,7 +241,7 @@ async function runViewer() {
     <ProjectViewChainViewer projectClient={client} onReady={next => { api = next; }} />
   </div></main>);
   stage = 'bad cold route and separate Inspector action';
-  await until(() => error()?.includes('unknown-map') && row('overview', home), 'bad address did not keep available rows');
+  await until(() => (document.querySelector('.lm-missing-screen[data-missing-map="unknown-map"]')?.textContent.includes('unknown-map') || error()?.includes('unknown-map')) && row('overview', home), 'bad address did not keep available rows');
   const rail = row('overview', home).closest('nav');
   assert(rail.querySelectorAll('[data-target-map-id="overview"][data-target-view-id="' + home + '"]').length === 1
     && rail.querySelectorAll('[data-target-map-id="details"][data-target-view-id="' + home + '"]').length === 1,
@@ -756,7 +756,7 @@ async function runViewer() {
   history.replaceState(null, '', rootRoute('unknown-map', home));
   const failedRoot = createRoot(document.getElementById('root'));
   failedRoot.render(<ProjectViewChainViewer projectClient={libraryClient} />);
-  await until(() => error() && document.querySelector('[data-editor-action="project"]'), 'missing workspace when initial route fails');
+  await until(() => (document.querySelector('.lm-missing-screen[data-missing-map="unknown-map"]') || error()) && document.querySelector('[data-editor-action="project"]'), 'missing workspace when initial route fails');
   assert(!document.querySelector('[data-editor-action="document"]'), 'missing document must not be offered when no document is active');
   document.querySelector('[data-editor-action="project"] [data-path-action="zed"]').click();
   document.querySelector('[data-editor-action="project"] [data-path-action="reveal"]').click();
