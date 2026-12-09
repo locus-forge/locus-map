@@ -77,7 +77,7 @@ async function saveInput(request) {
 }
 
 /** Serves the assigned file, topic folder, or workspace registry alongside compiled assets. */
-export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, htmlPort, distDir = defaultDist }) {
+export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, sourceRootAuthorized = Boolean(sourceRoot), readOnly = false, port = 0, htmlPort, distDir = defaultDist }) {
   if ([filePath, topicPath, libraryRoot, registry].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath !== undefined)) {
     throw new DocumentError('INVALID_PATH', 'Choose one document, topic directory, or project library.');
   }
@@ -87,8 +87,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   const singleOriginals = await originalMaterials(sourceRoot);
   let htmlServer;
   const assets = await staticFiles(distDir);
-  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sketches: true })
-    : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sketches: true, scoped: true }) : null;
+  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sourceRootAuthorized, sketches: true })
+    : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sourceRootAuthorized, sketches: true, scoped: true }) : null;
   const zed = registry || singleProject?.editorPaths ? await findZed() : null;
   const previous = previousDocumentPath === undefined ? null : await openLocalDocumentForComparison({ filePath: previousDocumentPath });
   let document;
@@ -103,7 +103,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   } catch (error) { await document?.close(); await previous?.close(); throw error; }
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
-  const discovery = registry && randomBytes(32).toString('hex');
+  const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks);
+  const discovery = (registry || hasSingleOperatorSources) ? randomBytes(32).toString('hex') : null;
   const readOnlyWorkspaceLocation = (entryId, route) => {
     const params = new URLSearchParams({ project: entryId });
     if (route?.map) params.set('map', route.map);
@@ -120,7 +121,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   let boundPort = port;
   let allowedHosts;
   const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
-  const isWorkspaceOperator = request => Boolean(registry && authenticated(request.headers['x-locus-workspace'], discovery));
+  const isWorkspaceOperator = request => Boolean(discovery && authenticated(request.headers['x-locus-workspace'], discovery));
 
   async function buildRuntimeInfo(request) {
     const base = {
@@ -157,6 +158,17 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         target: null,
         sourceRoot: null,
         projects: await registry.runtimeProjects(),
+      };
+    }
+    if (hasSingleOperatorSources && !isWorkspaceOperator(request)) {
+      return {
+        ...base,
+        launchMode: 'shared',
+        zedAvailable: false,
+        config: null,
+        target: null,
+        sourceRoot: null,
+        projects: [],
       };
     }
     return {
@@ -243,15 +255,23 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
         return json(200, { project: registry.entry, workspace: discovery });
       }
-      if (registry && url.pathname === '/api/projects') {
+      if ((registry || hasSingleOperatorSources) && url.pathname === '/api/projects') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to switch projects.' });
         }
-        return json(200, { projects: registry.list });
+        if (registry) return json(200, { projects: registry.list });
+        return json(200, {
+          projects: [{
+            id: singleProject.id,
+            name: singleProject.library.name,
+            ...(singleProject.inputMaps.length && { inputMaps: singleProject.inputMaps }),
+            ...(singleProject.taskSources.length && { taskSources: singleProject.taskSources }),
+            available: true,
+          }],
+        });
       }
       if ((registry || singleProject?.mapInputs) && url.pathname === '/api/project/map-inputs') {
-        if (request.method !== 'GET'
-          || (registry ? !isWorkspaceOperator(request) : request.headers['sec-fetch-site'] === 'cross-site')) {
+        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open the project from its operator launch address.' });
         }
         const query = url.searchParams;
@@ -270,8 +290,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return json(200, { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' });
       }
       if ((registry || singleProject?.readTasks) && url.pathname === '/api/project/tasks') {
-        if (request.method !== 'GET'
-          || (registry ? !isWorkspaceOperator(request) : request.headers['sec-fetch-site'] === 'cross-site')) {
+        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open Tasks from the operator launch address.' });
         }
         const query = url.searchParams;
@@ -362,9 +381,18 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (reading) {
           if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName));
           const catalog = await project.catalog(refresh);
+          let libraryInfo;
+          if (project.library) {
+            if (isWorkspaceOperator(request)) {
+              libraryInfo = { ...project.library, zedAvailable: Boolean(zed) };
+            } else {
+              const { taskSources: _taskSources, inputMaps: _inputMaps, ...publicLibrary } = project.library;
+              libraryInfo = { ...publicLibrary, zedAvailable: Boolean(zed) };
+            }
+          }
           return json(200, {
             ...catalog,
-            ...(project.library && { library: { ...project.library, zedAvailable: Boolean(zed) } }),
+            ...(libraryInfo && { library: libraryInfo }),
             ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
           });
         }
@@ -455,22 +483,22 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       const desiredHtmlPort = configuredHtmlPort !== undefined
         ? configuredHtmlPort
         : (port === 0 || boundPort >= 65535 ? 0 : boundPort + 1);
-      htmlServer = await startOriginalHtmlServer(async (map, id, sourcePath, projectId) => {
+      htmlServer = await startOriginalHtmlServer(async (map, kind, id, sourcePath, projectId) => {
         if (registry) {
           if (!projectId || !map) return null;
           const { project, originals } = await registry.get(projectId);
           if (!originals || !project.includes(map)) return null;
           const snapshot = await project.read(map);
-          return originals.readHtml(snapshot, id, sourcePath);
+          return originals.readHtml(snapshot, kind, id, sourcePath);
         }
         if (singleProject) {
           if (projectId !== singleProject.id || !map || !singleProject.includes(map)) return null;
           const snapshot = await singleProject.read(map);
-          return singleOriginals.readHtml(snapshot, id, sourcePath);
+          return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
         }
         if (projectId !== null || map !== null) return null;
         const snapshot = await document.read();
-        return singleOriginals.readHtml(snapshot, id, sourcePath);
+        return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
       }, { port: desiredHtmlPort });
     }
   } catch (error) {
@@ -484,7 +512,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   else launch.search = 'document=' + encodeURIComponent(document.path);
   const fragment = new URLSearchParams();
   if (!readOnly) fragment.set('write', capability);
-  if (registry) fragment.set('workspace', discovery);
+  if (discovery) fragment.set('workspace', discovery);
   launch.hash = fragment.toString();
   const url = launch.href;
   const destroyConnections = () => {

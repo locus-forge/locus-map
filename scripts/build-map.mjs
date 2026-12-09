@@ -111,25 +111,12 @@ async function main() {
   if (!sourceMode && (!values.author || !values.research || !values['source-bindings'])) throw Object.assign(new Error('--author, --research, --source-bindings, and --out-dir are required.'), { code: 'INVALID_INVOCATION' });
   let recordBuild;
   if (values['record-for'] !== undefined) {
-    const { readProjectRegistry } = await import('./lib/project-registry.mjs');
-    const registry = await readProjectRegistry(process.cwd());
-    if (registry) {
-      try {
-        recordBuild = await registry.startMapInputRecord(values['record-for'], values);
-      } finally { await registry.close(); }
-    } else {
-      const { captureDirectory } = await import('./lib/library-directory.mjs');
-      const { readLibraryManifest } = await import('./lib/library-manifest.mjs');
-      const { bindMapInputs } = await import('./lib/project-map-inputs.mjs');
-      const repo = await captureDirectory(process.cwd());
-      const lib = await captureDirectory(`${repo.path}/.locus-map`, false);
-      const manifestResult = await readLibraryManifest(lib);
-      if (!manifestResult.manifest?.mapSources?.length) {
-        throw new Error('--record-for requires a mapSources entry in .locus-map/locus-map.toml.');
-      }
-      const mapInputs = await bindMapInputs(repo, lib, manifestResult.manifest.mapSources);
-      recordBuild = await mapInputs.startRecording(values['record-for'], values, 'source');
-    }
+    const { prepareBuildInputRecord } = await import('./lib/project-map-inputs.mjs');
+    recordBuild = await prepareBuildInputRecord({
+      cwd: process.cwd(),
+      document: values['record-for'],
+      options: values,
+    });
   }
   const citationBindings = values['citation-bindings'] === undefined ? undefined : await readCitationBindings(values['citation-bindings']);
   const result = nativeTopicMjs

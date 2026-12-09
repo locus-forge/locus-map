@@ -16,8 +16,11 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   const address = new URL(url);
   const [id, ...otherIds] = address.searchParams.getAll('project');
   if (!validId(id) || otherIds.length) throw failure('INVALID_PROJECT', 'The address does not specify one project.', 'rejected');
-  const [token, ...otherTokens] = new URLSearchParams(address.hash.slice(1)).getAll('write');
+  const hashParams = new URLSearchParams(address.hash.slice(1));
+  const [token, ...otherTokens] = hashParams.getAll('write');
   const capability = otherTokens.length ? null : token;
+  const [workspaceToken, ...otherWorkspaceTokens] = hashParams.getAll('workspace');
+  const workspaceCapability = otherWorkspaceTokens.length ? null : workspaceToken;
   const bindings = new Map();
   let catalogRequest = 0;
   const endpoint = (suffix = '', map, extra) => {
@@ -28,6 +31,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   };
   const request = (url, options) => fetcher(url, { cache: 'no-store', redirect: 'error', ...options });
   const auth = capability ? { 'X-Locus-Write': capability } : {};
+  const workspaceAuth = workspaceCapability ? { 'X-Locus-Workspace': workspaceCapability } : {};
 
   async function readResponse(response, write = false) {
     const body = await response.json();
@@ -96,7 +100,10 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     id, canWrite: Boolean(capability),
     async readCatalog({ refresh = false, signal } = {}) {
       const current = ++catalogRequest;
-      const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), { signal }));
+      const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), {
+        ...(workspaceCapability && { headers: workspaceAuth }),
+        signal,
+      }));
       signal?.throwIfAborted();
       const library = catalog?.library;
       if (catalog?.project !== id || !(validAddress(catalog.entry, library?.sketches === true ? validProjectDocumentId : validProjectMapId)

@@ -145,8 +145,9 @@ async function resolveSafeSourceFile(libraryPath, relativeSourcePath) {
   const fullPath = path.join(libraryPath, ...relativeSourcePath.split('/'));
   try {
     const stat = await fs.lstat(fullPath);
-    if (!stat.isFile()) return null;
+    if (!stat.isFile() || stat.nlink !== 1) return null;
     const real = await fs.realpath(fullPath);
+    if (real !== fullPath) return null;
     const rel = path.relative(libraryPath, real);
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
     return real;
@@ -155,7 +156,7 @@ async function resolveSafeSourceFile(libraryPath, relativeSourcePath) {
   }
 }
 
-export async function openProjectLibrary({ directory, libraryDirectory, sourceRoot, workspaceIdentity, binding, name, sketches = true, scoped = false, id = `library-${randomUUID()}` }) {
+export async function openProjectLibrary({ directory, libraryDirectory, sourceRoot, sourceRootAuthorized = Boolean(sourceRoot), workspaceIdentity, binding, name, sketches = true, scoped = false, id = `library-${randomUUID()}` }) {
   if (!binding && !libraryDirectory && !path.isAbsolute(directory)) {
     throw new DocumentError('INVALID_PROJECT', 'An absolute project directory is required.');
   }
@@ -171,8 +172,9 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   const check = create => checkLibraryDirectory(library, root, create);
   await check();
   const isScoped = Boolean(scoped || libraryDirectory);
-  const hasSourceRoot = Boolean(sourceRoot);
+  const authorizedSourceRoot = Boolean(sourceRoot && sourceRootAuthorized);
   const workspacePath = sourceRoot ?? root?.path ?? library.path;
+  const displayBase = root?.path ?? sourceRoot ?? null;
   const sourceWorkspace = sourceRoot && await editorWorkspace(workspacePath, true, workspaceIdentity);
   const workspace = async () => sourceWorkspace || await editorWorkspace(workspacePath, false, (root ?? library).identity);
 
@@ -180,22 +182,41 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   let inputMaps = [];
   let readTasks = null;
   let mapInputs = null;
-  if (hasSourceRoot && library.identity) {
+  const sourceBindingErrors = [];
+  if (authorizedSourceRoot && library.identity) {
     const manifestResult = await readLibraryManifest(library);
     if (manifestResult.manifest && (manifestResult.manifest.taskSources.length || manifestResult.manifest.mapSources.length)) {
       const sourceDir = await captureDirectory(sourceRoot);
       if (sourceDir.identity && (workspaceIdentity === undefined || sourceDir.identity === workspaceIdentity)) {
-        taskSources = manifestResult.manifest.taskSources;
-        inputMaps = manifestResult.manifest.mapSources.map(row => row.document);
-        if (taskSources.length) readTasks = await bindTaskSources(library, sourceDir, taskSources);
-        if (manifestResult.manifest.mapSources.length) mapInputs = await bindMapInputs(sourceDir, library, manifestResult.manifest.mapSources);
+        if (manifestResult.manifest.taskSources.length) {
+          try {
+            readTasks = await bindTaskSources(library, sourceDir, manifestResult.manifest.taskSources);
+            taskSources = manifestResult.manifest.taskSources;
+          } catch (error) {
+            sourceBindingErrors.push(error.message || 'Could not bind taskSources from locus-map.toml.');
+          }
+        }
+        if (manifestResult.manifest.mapSources.length) {
+          try {
+            mapInputs = await bindMapInputs(sourceDir, library, manifestResult.manifest.mapSources);
+            inputMaps = manifestResult.manifest.mapSources.map(row => row.document);
+          } catch (error) {
+            sourceBindingErrors.push(error.message || 'Could not bind mapSources from locus-map.toml.');
+          }
+        }
       }
     }
   }
 
   const scan = async () => {
     await check();
-    const result = await discoverLibrary(library, { sketches, scoped: isScoped, hasSourceRoot });
+    const result = await discoverLibrary(library, {
+      sketches,
+      scoped: isScoped,
+      hasAuthorizedSourceRoot: authorizedSourceRoot,
+      displayBase,
+      sourceBindingErrors,
+    });
     await check();
     return result;
   };
@@ -229,14 +250,40 @@ function docRel(folderRel, filename) {
   return folderRel ? `${folderRel}/${filename}` : filename;
 }
 
-function unbuiltInstructions(sourceRel) {
-  if (sourceRel.endsWith('.mjs')) {
-    return `Topic source has not been built yet. Run: locus-map build --source .locus-map/${sourceRel}`;
-  }
-  return `Topic source has not been built yet. Run: locus-map build --source .locus-map/${sourceRel} --out-dir <out-dir>`;
+function shellArg(value) {
+  return /^[a-zA-Z0-9_./:=-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 
-async function discoverLibrary(projectRoot, { sketches, scoped, hasSourceRoot }) {
+function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
+  const fullSource = path.join(libraryPath, ...sourceRel.split('/'));
+  const fullMap = path.join(libraryPath, ...mapRel.split('/'));
+  const fullTopicDir = path.dirname(fullMap);
+  const fullArtifactsDir = path.join(fullTopicDir, 'artifacts');
+  const fullBuildsDir = path.join(fullArtifactsDir, 'builds');
+  const fullOutDir = path.join(fullBuildsDir, '1');
+  const formatPath = target => {
+    if (displayBase) {
+      const rel = path.relative(displayBase, target);
+      if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+        return rel.split(path.sep).join('/');
+      }
+    }
+    return target;
+  };
+  const sourceArg = formatPath(fullSource);
+  if (sourceRel.endsWith('.mjs')) {
+    return `Topic source has not been built yet. Run: locus-map build --source ${shellArg(sourceArg)}`;
+  }
+  const topicDirArg = formatPath(fullTopicDir);
+  const artifactsArg = formatPath(fullArtifactsDir);
+  const buildsArg = formatPath(fullBuildsDir);
+  const outArg = formatPath(fullOutDir);
+  const mapArg = formatPath(fullMap);
+  const tmpTemplateArg = `${buildsArg}/.publish.XXXXXX`;
+  return `Topic source has not been built yet. Run: [ ! -L ${shellArg(topicDirArg)} ] && [ ! -L ${shellArg(artifactsArg)} ] && [ ! -L ${shellArg(buildsArg)} ] && mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && (tmp=$(mktemp ${shellArg(tmpTemplateArg)}) && trap 'rm -f "$tmp"' EXIT && cat ${shellArg(outArg)}/*.locus-map.json > "$tmp" && ln "$tmp" ${shellArg(mapArg)})`;
+}
+
+async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
   const { path: libraryPath, identity } = projectRoot;
   const documents = [];
   const diagnostics = [];
@@ -326,7 +373,7 @@ async function discoverLibrary(projectRoot, { sketches, scoped, hasSourceRoot })
           title: folderName,
           unbuilt: true,
           sourcePath: sourceRel,
-          diagnostic: { code: 'TOPIC_UNBUILT', message: unbuiltInstructions(sourceRel) },
+          diagnostic: { code: 'TOPIC_UNBUILT', message: unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) },
         });
       }
     }
@@ -354,11 +401,18 @@ async function discoverLibrary(projectRoot, { sketches, scoped, hasSourceRoot })
       });
     } else if (manifestResult.manifest) {
       const manifest = manifestResult.manifest;
-      if ((manifest.taskSources.length || manifest.mapSources.length) && !hasSourceRoot) {
+      if ((manifest.taskSources.length || manifest.mapSources.length) && !hasAuthorizedSourceRoot) {
         diagnostics.push({
           code: 'SOURCE_ROOT_REQUIRED',
           folder: '',
           message: 'taskSources and mapSources in locus-map.toml require a locally authorized source_root (set source_root in projects.toml or pass --source-root).',
+        });
+      }
+      for (const message of sourceBindingErrors) {
+        diagnostics.push({
+          code: 'FOLDER_CATALOG_UNAVAILABLE',
+          folder: '',
+          message,
         });
       }
       const docIds = new Set(documents.map(doc => doc.id));
@@ -565,25 +619,50 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     }
     const rows = [...summaries.values()].map(summary => summary.row);
     const isDraftDoc = row => /(?:^|\/)drafts\//i.test(row.relativePath ?? '');
-    const first = library && (
-      rows.find(row => row.status === 'available' && row.kind !== 'sketch' && !isDraftDoc(row))
-      ?? rows.find(row => row.status === 'available' && row.kind !== 'sketch')
-      ?? rows.find(row => row.status === 'available')
-    );
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
     const allPinnedIdentities = new Map();
     for (const section of sections ?? []) {
-      for (const [map, modelId] of section.identities ?? []) allPinnedIdentities.set(map, modelId);
+      for (const [map, modelId] of section.identities ?? []) {
+        let pins = allPinnedIdentities.get(map);
+        if (!pins) {
+          pins = new Set();
+          allPinnedIdentities.set(map, pins);
+        }
+        pins.add(modelId);
+      }
     }
-    const globalUnavailable = new Set([...allPinnedIdentities.entries()].filter(([map, modelId]) => {
+    const conflictingPins = new Set();
+    const globalUnavailable = new Set();
+    for (const [map, pins] of allPinnedIdentities.entries()) {
+      if (pins.size > 1) {
+        conflictingPins.add(map);
+        globalUnavailable.add(map);
+        sectionDiagnostics.push({
+          code: 'CONFLICTING_MODEL_PINS',
+          folder: '',
+          message: `Conflicting model pins declared for "${map}": ${[...pins].join(', ')}.`,
+        });
+        continue;
+      }
+      const [modelId] = pins;
       const row = summaries.get(map)?.row;
-      return !row || row.status !== 'available' || row.modelId !== modelId;
-    }).map(([map]) => map));
+      if (!row || row.status !== 'available' || row.modelId !== modelId) {
+        globalUnavailable.add(map);
+      }
+    }
+
+    const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const first = library && (
+      rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
+      ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
+      ?? rows.find(isEligibleDefault)
+    );
 
     let rootEntry = null;
     const qualified = sections?.map(section => {
       const unavailable = new Set(section.identities.filter(([map, modelId]) => {
+        if (conflictingPins.has(map)) return true;
         const row = summaries.get(map)?.row;
         return !row || row.status !== 'available' || row.modelId !== modelId;
       }).map(([map]) => map));
@@ -609,11 +688,16 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       return {
         folder: section.folder,
         ...(section.title && { title: section.title }),
-        ...(section.entry && { entry: section.entry }),
+        ...(section.entry && !rootUnavailable && { entry: section.entry }),
         ...(section.order && { order: section.order }),
         ...(rootUnavailable && { rootUnavailable }),
       };
     });
+    const annotatedRows = rows.map(row => (
+      globalUnavailable.has(row.id)
+        ? { ...row, pinUnavailable: true, ...(conflictingPins.has(row.id) && { pinConflict: true }) }
+        : row
+    ));
     const admitted = admitLinks(qualifiedLinks, summaries);
     return {
       ...(folder && { folder }),
@@ -621,7 +705,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       ...(qualified && { sections: qualified }),
       project,
       entry: entry ?? rootEntry ?? (first ? { map: first.id, view: first.views[0].id } : null),
-      documents: rows,
+      documents: annotatedRows,
       links: admitted.links,
       diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
     };

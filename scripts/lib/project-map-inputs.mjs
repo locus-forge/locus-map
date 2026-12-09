@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { lstat, open, realpath, rename, rm } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { lstat, mkdir, open, realpath, rename, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isPortablePath } from '../../src/contract/safety.js';
@@ -7,7 +8,7 @@ import { localFileVersion, readLocalBytes } from '../../src/freshness/local.js';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
 import { acquireDocumentLock } from '../../src/bundle/localDocument.mjs';
 import { rebuildCommand, recordedInvocation } from './map-build-invocation.mjs';
-import { directoryIdentity } from './library-directory.mjs';
+import { captureDirectory, directoryIdentity } from './library-directory.mjs';
 
 export function parseMapSources(value) {
   if (value === undefined) return [];
@@ -30,18 +31,99 @@ async function checkDirectory(directory) {
     || await directoryIdentity(directory.path) !== directory.identity) throw new Error('The configured project directory changed.');
 }
 
-const receiptName = document => path.posix.join(path.posix.dirname(document), '.' + path.posix.basename(document) + '.build-inputs.json');
+const legacyReceiptName = document => path.posix.join(path.posix.dirname(document), '.' + path.posix.basename(document) + '.build-inputs.json');
+const stateReceiptFileName = (libraryPath, document) => `${createHash('sha256').update(`${libraryPath}\0${document}`).digest('hex')}.build-inputs.json`;
+
+async function mkdirOnce(directory) {
+  try { await mkdir(directory, { mode: 0o700 }); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+}
+
+async function canonicalTarget(targetPath) {
+  let cursor = path.resolve(targetPath);
+  const suffix = [];
+  while (true) {
+    try {
+      const resolved = await realpath(cursor);
+      return suffix.length ? path.join(resolved, ...suffix.reverse()) : resolved;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return path.resolve(targetPath);
+      suffix.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+function isSameOrInside(candidate, root) {
+  if (!candidate || !root) return false;
+  const rel = path.relative(root, candidate);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function assertOutsideCheckout(candidate, { library, repository } = {}) {
+  if (isSameOrInside(candidate, repository?.path) || isSameOrInside(candidate, library?.path)) {
+    throw new Error('The local build-input state directory must be outside the repository and diagram library.');
+  }
+}
+
+async function resolveStateDirectory(create, { library, repository } = {}) {
+  const override = process.env.LOCUS_MAP_STATE_DIR;
+  if (override) {
+    const rawTarget = path.resolve(override);
+    assertOutsideCheckout(rawTarget, { library, repository });
+    const target = await canonicalTarget(rawTarget);
+    assertOutsideCheckout(target, { library, repository });
+    if (create) await mkdir(target, { recursive: true, mode: 0o700 });
+    const stat = await lstat(target).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!stat) return null;
+    const resolved = await realpath(target);
+    assertOutsideCheckout(resolved, { library, repository });
+    if (!stat.isDirectory() || resolved !== target) {
+      throw new Error('The local build-input state directory must be a regular directory.');
+    }
+    return { path: target, identity: await directoryIdentity(target) };
+  }
+  const home = await realpath(os.homedir());
+  const locusDir = path.join(home, '.locus-map');
+  const stateDir = path.join(locusDir, 'build-inputs');
+  assertOutsideCheckout(stateDir, { library, repository });
+  for (const dir of [locusDir, stateDir]) {
+    if (create) await mkdirOnce(dir);
+    const stat = await lstat(dir).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!stat) return null;
+    if (!stat.isDirectory() || await realpath(dir) !== dir) {
+      throw new Error('The local build-input state directory must be a regular directory.');
+    }
+  }
+  assertOutsideCheckout(stateDir, { library, repository });
+  return { path: stateDir, identity: await directoryIdentity(stateDir) };
+}
 
 function artifactPath(document, file) {
   return isPortablePath(file) && file.endsWith('.locus-map.json')
     && file.startsWith(path.posix.join(path.posix.dirname(document), 'artifacts') + '/');
 }
 
-async function readReceipt(library, document) {
-  const bytes = await readLocalBytes(library.path, receiptName(document), 128 * 1024, { singleLink: true });
+async function readReceipt(library, repository, document) {
+  // Security invariant: build-input receipts (which carry rebuild command recipes)
+  // are read exclusively from machine-local state outside the repository checkout.
+  const stateDir = await resolveStateDirectory(false, { library, repository });
+  if (!stateDir) return null;
+  const bytes = await readLocalBytes(stateDir.path, stateReceiptFileName(library.path, document), 128 * 1024, { singleLink: true });
   if (!bytes) return null;
   const data = JSON.parse(bytes);
-  if (data.format !== 'locus-map.build-inputs' || data.version !== 1 || data.document !== document || !['source', 'project'].includes(data.workingRoot) || !artifactPath(document, data.artifact) || typeof data.artifactVersion !== 'string'
+  if (data.format !== 'locus-map.build-inputs' || data.version !== 1
+    || data.libraryPath !== library.path || data.repositoryPath !== repository.path
+    || data.document !== document || !['source', 'project'].includes(data.workingRoot)
+    || !artifactPath(document, data.artifact) || typeof data.artifactVersion !== 'string'
     || !Array.isArray(data.inputs) || !Array.isArray(data.versions) || data.inputs.length !== data.versions.length
     || data.inputs.length > 64 || !data.inputs.every(input => isPortablePath(input)) || !data.versions.every(s => typeof s === 'string')) {
     throw new Error('Invalid local build input record.');
@@ -54,7 +136,7 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
   const sources = new Map();
   for (const entry of entries) {
     const document = path.join(library.path, entry.document);
-    if (entry.inputs.some(input => [document, path.join(library.path, receiptName(entry.document))].includes(path.join(repository.path, input)))) {
+    if (entry.inputs.some(input => [document, path.join(library.path, legacyReceiptName(entry.document))].includes(path.join(repository.path, input)))) {
       throw new Error('A diagram and its build record cannot be declared as their own inputs.');
     }
     const baseline = await checkDirectory(repository).then(() => versions(entry)).catch(() => null);
@@ -65,7 +147,7 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
     if (!source) return { status: 'unconfigured' };
     try {
       await Promise.all([checkDirectory(repository), checkDirectory(library)]);
-      const [current, receipt] = await Promise.all([versions(source), readReceipt(library, document)]);
+      const [current, receipt] = await Promise.all([versions(source), readReceipt(library, repository, document)]);
       const recorded = receipt && isDeepStrictEqual(receipt.inputs, source.inputs);
       const baseline = recorded ? receipt.versions : source.baseline;
       if (!baseline || (receipt && !recorded)) return { status: 'unknown' };
@@ -107,22 +189,22 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
       throw new Error('--record-for requires an output directory within the registered diagram folder’s artifacts directory.');
     }
     const recipe = recordedInvocation(options, repository.path, source.inputs, path.join(library.path, document));
-    const record = path.join(library.path, receiptName(document));
-    const directory = { path: path.dirname(record), identity: await directoryIdentity(path.dirname(record)) };
+    const stateDir = await resolveStateDirectory(true, { library, repository });
+    const relativeRecord = stateReceiptFileName(library.path, document);
+    const record = path.join(stateDir.path, relativeRecord);
     const guard = async () => {
-      await Promise.all([checkDirectory(library), checkDirectory(repository), checkDirectory(directory)]);
+      await Promise.all([checkDirectory(library), checkDirectory(repository), checkDirectory(stateDir)]);
     };
     await guard();
     if (await realpath(path.dirname(path.resolve(outputDir))) !== path.dirname(path.resolve(outputDir))) {
       throw new Error('The candidate output directory must have a regular parent.');
     }
-    const relativeRecord = receiptName(document);
-    const recordVersion = await localFileVersion(library.path, relativeRecord);
+    const recordVersion = await localFileVersion(stateDir.path, relativeRecord);
     let corrupt;
     if (recordVersion) {
       // Preserve an unrecognized regular sidecar if the operator records a new successful build.
-      const bytes = await readLocalBytes(library.path, relativeRecord, 128 * 1024, { singleLink: true });
-      try { await readReceipt(library, document); } catch { corrupt = bytes; }
+      const bytes = await readLocalBytes(stateDir.path, relativeRecord, 128 * 1024, { singleLink: true });
+      try { await readReceipt(library, repository, document); } catch { corrupt = bytes; }
     }
     const before = await versions(source);
     if (before.includes(null)) throw new Error('A declared map input is missing.');
@@ -133,16 +215,28 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
       if (!artifactVersion) throw new Error('The verified build output is missing.');
       const lock = await acquireDocumentLock(record, { checkParents: guard, role: 'build' });
       try {
-        const data = { format: 'locus-map.build-inputs', version: 1, document, artifact, artifactVersion, workingRoot, recipe, inputs: source.inputs, versions: before };
+        const data = {
+          format: 'locus-map.build-inputs',
+          version: 1,
+          libraryPath: library.path,
+          repositoryPath: repository.path,
+          document,
+          artifact,
+          artifactVersion,
+          workingRoot,
+          recipe,
+          inputs: source.inputs,
+          versions: before,
+        };
         const text = JSON.stringify(data) + '\n';
         if (Buffer.byteLength(text) > 128 * 1024) throw new Error('Build input record exceeds the size limit.');
-        const temp = path.join(directory.path, '.build-inputs-' + randomUUID() + '.tmp');
+        const temp = path.join(stateDir.path, '.build-inputs-' + randomUUID() + '.tmp');
         const handle = await open(temp, 'wx', 0o600);
         try {
           try { await handle.writeFile(text); await handle.sync(); }
           finally { await handle.close(); }
           if (!isDeepStrictEqual(await versions(source), before)) throw new Error('Declared inputs changed during the build.');
-          if (await localFileVersion(library.path, relativeRecord) !== recordVersion) throw new Error('Another build changed the input record.');
+          if (await localFileVersion(stateDir.path, relativeRecord) !== recordVersion) throw new Error('Another build changed the input record.');
           if (await localFileVersion(library.path, artifact) !== artifactVersion) throw new Error('The verified build output changed.');
           await lock.check();
           if (corrupt) {
@@ -158,4 +252,32 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
     };
   }
   return { inspect, startRecording };
+}
+
+/**
+ * Prepare a build-input recorder for `locus-map build --record-for`.
+ * Uses the matching registered project when `cwd` is an authorized `source_root`,
+ * and falls back to the local `<cwd>/.locus-map/locus-map.toml` for unregistered repos.
+ */
+export async function prepareBuildInputRecord({ cwd = process.cwd(), document, options, registryFile }) {
+  const { readProjectRegistry } = await import('./project-registry.mjs');
+  const registry = await readProjectRegistry(cwd, registryFile);
+  if (registry) {
+    try {
+      if (registry.hasSourceRootMatch) {
+        return await registry.startMapInputRecord(document, options);
+      }
+    } finally {
+      await registry.close();
+    }
+  }
+  const { readLibraryManifest } = await import('./library-manifest.mjs');
+  const repo = await captureDirectory(cwd);
+  const lib = await captureDirectory(path.join(repo.path, '.locus-map'), false);
+  const manifestResult = await readLibraryManifest(lib);
+  if (!manifestResult.manifest?.mapSources?.length) {
+    throw new Error('--record-for requires a mapSources entry in .locus-map/locus-map.toml.');
+  }
+  const mapInputs = await bindMapInputs(repo, lib, manifestResult.manifest.mapSources);
+  return mapInputs.startRecording(document, options, 'source');
 }

@@ -90,9 +90,103 @@ test('the CLI retains saved edits across independent JS builds and promotes the 
   assert.equal(await readFile(path.join(folder, 'recovered', 'recovered.excalidraw'), 'utf8'), edited);
   await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'recovered.excalidraw'));
   await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.hidden.excalidraw'), /visible/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'archive/snap'), /reserved|hidden/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.hidden/snap'), /reserved|hidden/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'build-1/snap.excalidraw'), /reserved|hidden/);
   await mkdir(path.join(folder, 'group'), { recursive: true });
   await sketch('restore', drawing, '--version', '1', '--out', 'group/snap');
   assert.equal(JSON.parse(await readFile(path.join(folder, 'group', 'snap', 'snap.excalidraw'), 'utf8')).elements[1].text, 'First');
+
+  // Publishing directly under .locus-map/ or inside a reserved ancestor folder is rejected; namesake .locus-map/<name>/<name>.excalidraw succeeds.
+  const dotLocus = path.join(folder, '.locus-map');
+  await mkdir(dotLocus, { recursive: true });
+  await assert.rejects(sketch('publish', path.join(dotLocus, 'loose.excalidraw'), '--from', initial), /namesake topic folder/);
+  await assert.rejects(sketch('publish', path.join(dotLocus, 'archive', 'nested', 'nested.excalidraw'), '--from', initial), /visible namesake topic folder/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.locus-map/archive/snap/snap.excalidraw'), /reserved|hidden/);
+  const publishedInLib = await sketch('publish', path.join(dotLocus, 'board', 'board.excalidraw'), '--from', initial);
+  assert.equal(publishedInLib.drawing, path.join(dotLocus, 'board', 'board.excalidraw'));
+
+  // Custom-library restore destinations outside both cwd and source folder still reject nested reserved ancestors.
+  const outsideCwd = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-cwd-')));
+  const customLib = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-custom-lib-')));
+  const registeredLib = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-reg-lib-')));
+  t.after(() => Promise.all([
+    rm(outsideCwd, { recursive: true, force: true }),
+    rm(customLib, { recursive: true, force: true }),
+    rm(registeredLib, { recursive: true, force: true }),
+  ]));
+  await writeFile(path.join(customLib, 'locus-map.toml'), 'title = "Custom"\n');
+  await mkdir(path.join(customLib, 'archive', 'nested'), { recursive: true });
+  await mkdir(path.join(customLib, 'group', 'sub'), { recursive: true });
+  await mkdir(path.join(registeredLib, 'builds', 'deep'), { recursive: true });
+  const registryFile = path.join(outsideCwd, 'projects.toml');
+  await writeFile(registryFile, `[[projects]]\nname = "RegisteredCustom"\nfolder = ${JSON.stringify(registeredLib)}\n`);
+  const sketchFrom = (cwd, extraEnv, ...args) => run(process.execPath, [cli, 'sketch', ...args], {
+    cwd,
+    env: { ...process.env, ...extraEnv },
+  }).then(res => JSON.parse(res.stdout));
+
+  await assert.rejects(
+    sketchFrom(outsideCwd, {}, 'restore', drawing, '--version', '1', '--out', path.join(customLib, 'archive', 'nested', 'snap', 'snap.excalidraw')),
+    /reserved|hidden/,
+  );
+  await assert.rejects(
+    sketchFrom(outsideCwd, { LOCUS_MAP_PROJECTS_FILE: registryFile }, 'restore', drawing, '--version', '1', '--out', path.join(registeredLib, 'builds', 'deep', 'snap')),
+    /reserved|hidden/,
+  );
+  // Relative path with leading .. escaping cwd into a reserved ancestor is also rejected.
+  await mkdir(path.join(folder, 'archive', 'deep'), { recursive: true });
+  await assert.rejects(
+    sketchFrom(path.join(folder, 'group'), {}, 'restore', drawing, '--version', '1', '--out', '../archive/deep/snap'),
+    /reserved|hidden/,
+  );
+  // Valid nested destination inside a custom library succeeds cleanly.
+  const customRestored = await sketchFrom(outsideCwd, {}, 'restore', drawing, '--version', '1', '--out', path.join(customLib, 'group', 'sub', 'snap', 'snap.excalidraw'));
+  assert.equal(customRestored.drawing, path.join(customLib, 'group', 'sub', 'snap', 'snap.excalidraw'));
+
+  // Nested locus-map.toml under .locus-map/archive/nested/ must not mask outer .locus-map/ reserved-segment validation.
+  await mkdir(path.join(dotLocus, 'archive', 'nested'), { recursive: true });
+  await writeFile(path.join(dotLocus, 'archive', 'nested', 'locus-map.toml'), 'title = "Nested"\n');
+  await assert.rejects(
+    sketchFrom(outsideCwd, {}, 'restore', drawing, '--version', '1', '--out', path.join(dotLocus, 'archive', 'nested', 'snap', 'snap.excalidraw')),
+    /reserved|hidden/,
+  );
+
+  // Relative cwd inside archive/sub with --out ../snap and symlink-hop --out ../hop/snap must both be rejected.
+  const plainLib = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-plain-lib-')));
+  t.after(() => rm(plainLib, { recursive: true, force: true }));
+  await mkdir(path.join(plainLib, 'archive', 'sub'), { recursive: true });
+  await mkdir(path.join(plainLib, 'team', 'sub'), { recursive: true });
+  await mkdir(path.join(plainLib, 'clean'), { recursive: true });
+  await fs.symlink(path.join(plainLib, 'archive', 'sub'), path.join(plainLib, 'hop'));
+  await assert.rejects(
+    sketchFrom(path.join(plainLib, 'archive', 'sub'), {}, 'restore', drawing, '--version', '1', '--out', '../snap'),
+    /reserved|hidden/,
+  );
+  await assert.rejects(
+    sketchFrom(path.join(plainLib, 'clean'), {}, 'restore', drawing, '--version', '1', '--out', '../hop/snap'),
+    /reserved|hidden/,
+  );
+  // Valid relative path normalized with posix.normalize (sub/../../clean/snap -> ../clean/snap) must succeed.
+  const normalizedOk = await sketchFrom(path.join(plainLib, 'team'), {}, 'restore', drawing, '--version', '1', '--out', 'sub/../../clean/snap');
+  assert.equal(normalizedOk.drawing, path.join(plainLib, 'clean', 'snap', 'snap.excalidraw'));
+
+  // Unrelated destination under <workspace>/data/project-b/snap must behave identically for relative and absolute --out
+  // when exiting an enclosing .locus-map library boundary (both from cwd=<workspace>/.locus-map and from outsideCwd).
+  const workspaceRoot = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-ws-')));
+  t.after(() => rm(workspaceRoot, { recursive: true, force: true }));
+  const wsDotLocus = path.join(workspaceRoot, '.locus-map');
+  const projBDest = path.join(workspaceRoot, 'data', 'project-b');
+  await mkdir(wsDotLocus, { recursive: true });
+  await mkdir(projBDest, { recursive: true });
+  const wsDrawing = path.join(wsDotLocus, 'board', 'board.excalidraw');
+  await sketchFrom(workspaceRoot, {}, 'publish', wsDrawing, '--from', initial);
+  const absFromLib = await sketchFrom(wsDotLocus, {}, 'restore', wsDrawing, '--version', '1', '--out', path.join(projBDest, 'snap-abs'));
+  assert.equal(absFromLib.drawing, path.join(projBDest, 'snap-abs', 'snap-abs.excalidraw'));
+  const relFromLib = await sketchFrom(wsDotLocus, {}, 'restore', wsDrawing, '--version', '1', '--out', '../data/project-b/snap-rel');
+  assert.equal(relFromLib.drawing, path.join(projBDest, 'snap-rel', 'snap-rel.excalidraw'));
+  const unrelatedRestored = await sketchFrom(outsideCwd, {}, 'restore', wsDrawing, '--version', '1', '--out', path.join(projBDest, 'snap'));
+  assert.equal(unrelatedRestored.drawing, path.join(projBDest, 'snap', 'snap.excalidraw'));
 
   const changed = await generate('independent', { ...original, secondY: 120 });
   const review = await sketch('candidate', drawing, '--candidate', changed, '--review-dir', 'review-1');

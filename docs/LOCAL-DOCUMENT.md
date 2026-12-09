@@ -61,7 +61,7 @@ to = { map = "workflows/viewer/viewer.locus-map.json", view = "drilldown" }
 
 Every `map` path at root in `locus-map.toml` is a portable relative path below `<folder>/` (and inside `[topics."<relative-folder>"]`, relative to that folder). A trigger is a node or relation ID on the source view. `[[links]].to` can target either a `.locus-map.json` view (with optional `node`) or a `.excalidraw` sketch (`view = "sketch"`, without `node`). When `models` pins a `modelId`, a replaced file with a different model ID will not inherit stale links or topic entries. `[[taskSources]]` and `[[mapSources]]` activate only when the tab or `--local` launch has a locally authorized `source_root`.
 
-Keep machine-local sidecar files outside Git (`.gitignore`): `.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, and `*.lock`.
+Keep machine-local sidecar files outside Git (`.gitignore`): `.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, and `*.lock`.
 
 ```sh
 # From the project root: open a topic folder (.locus-map/<topic>/) or the library manifest

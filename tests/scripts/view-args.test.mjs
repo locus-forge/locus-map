@@ -73,12 +73,31 @@ test('resolves topic folders, locus-map.toml, library dirs, and single documents
   assert.equal(explicitSingle.targetPath, files.singleDoc);
   assert.equal(explicitSingle.sourceRoot, project);
 
-  // Isolated --local library opens entire .locus-map with inferred sourceRoot and forwards --html-port
+  // Isolated --local library opens entire .locus-map with inferred (unauthorized) sourceRoot and forwards --html-port
   const local = await run(['--local', '--port', '0', '--html-port', '8199']);
   assert.equal(local.mode, 'library');
   assert.equal(local.targetPath, project);
   assert.equal(local.sourceRoot, project);
-  assert.deepEqual(local.openArgs, ['--library', project, '--source-root', project, '--port', '0', '--html-port', '8199']);
+  assert.equal(local.sourceRootAuthorized, false);
+  assert.deepEqual(local.openArgs, ['--library', project, '--inferred-source-root', project, '--port', '0', '--html-port', '8199']);
+
+  // Explicit --source-root marks authorization true and forwards --source-root
+  const localAuthorized = await run(['--local', '--source-root', '.', '--port', '0']);
+  assert.equal(localAuthorized.mode, 'library');
+  assert.equal(localAuthorized.sourceRoot, project);
+  assert.equal(localAuthorized.sourceRootAuthorized, true);
+  assert.deepEqual(localAuthorized.openArgs, ['--library', project, '--source-root', project, '--port', '0']);
+
+  // Namesake .excalidraw file opens its topic directory; non-namesake .excalidraw is rejected
+  const sketchDir = path.join(project, '.locus-map', 'board');
+  await mkdir(sketchDir, { recursive: true });
+  await writeFile(path.join(sketchDir, 'board.excalidraw'), '{}\n');
+  await writeFile(path.join(sketchDir, 'other.excalidraw'), '{}\n');
+  const namesakeSketch = await run(['.locus-map/board/board.excalidraw']);
+  assert.equal(namesakeSketch.mode, 'topic');
+  assert.equal(namesakeSketch.targetPath, sketchDir);
+  assert.equal(namesakeSketch.sourceRootAuthorized, false);
+  await assert.rejects(run(['.locus-map/board/other.excalidraw']), /namesake topic folder/);
 });
 
 test('infers --source-root safely across canonical paths, symlinks, overrides and --no-source-root', async t => {
@@ -125,9 +144,11 @@ test('infers --source-root safely across canonical paths, symlinks, overrides an
   assert.equal(externalRes.sourceRoot, undefined);
   assert.deepEqual(externalRes.openArgs, ['--document', files.externalDoc]);
 
-  // Explicit --source-root overrides inferred root
+  // Explicit --source-root overrides inferred root and marks authorization true
   const overridden = await resolveViewArgs(['multi', '--source-root', other], { cwd: project, usage });
   assert.equal(overridden.sourceRoot, other);
+  assert.equal(overridden.sourceRootAuthorized, true);
+  assert.deepEqual(overridden.openArgs, ['--topic', path.join(project, '.locus-map', 'multi'), '--source-root', other]);
 
   // --no-source-root disables automatic inference
   const disabled = await resolveViewArgs(['multi', '--no-source-root'], { cwd: project, usage });

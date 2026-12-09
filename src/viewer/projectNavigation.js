@@ -66,12 +66,19 @@ export function qualifiedDetailTargets(catalog, route, installation) {
 }
 
 export function sectionEntry(catalog, route, contents) {
-  const rootSection = catalog?.sections?.find(section => section.folder === '' && section.entry);
+  const pinRejected = new Set(
+    (catalog?.documents ?? []).filter(doc => doc?.pinUnavailable || doc?.pinConflict).map(doc => doc.id),
+  );
+  const unavailableFolders = new Set(
+    (catalog?.sections ?? []).filter(section => section?.rootUnavailable).map(section => section.folder),
+  );
+  const isAdmissible = candidate => Boolean(candidate?.map && !pinRejected.has(candidate.map));
+  const rootSection = catalog?.sections?.find(section => section.folder === '' && !section.rootUnavailable && isAdmissible(section.entry));
   if (rootSection) return rootSection.entry;
-  if (!catalog?.library || catalog.library.scoped) return catalog?.entry ?? null;
+  if (!catalog?.library || catalog.library.scoped) return isAdmissible(catalog?.entry) ? catalog.entry : null;
   if (!route.map.includes('/')) return null;
   const topFolder = route.map.split('/')[0];
-  const topSection = catalog?.sections?.find(section => section.folder === topFolder && section.entry);
+  const topSection = catalog?.sections?.find(section => section.folder === topFolder && !section.rootUnavailable && isAdmissible(section.entry));
   if (topSection) return topSection.entry;
   if (contents?.rows?.length) {
     const mapDir = route.map.slice(0, route.map.lastIndexOf('/'));
@@ -79,7 +86,7 @@ export function sectionEntry(catalog, route, contents) {
     const visit = items => {
       for (const item of items) {
         if (item.folderPath && (mapDir === item.folderPath || mapDir.startsWith(item.folderPath + '/'))) {
-          if (item.available && item.map && !item.groupFallback) {
+          if (!unavailableFolders.has(item.folderPath) && item.available && item.map && !item.groupFallback && !pinRejected.has(item.map)) {
             shallowest = { map: item.map, view: item.view };
             return;
           }
@@ -93,7 +100,11 @@ export function sectionEntry(catalog, route, contents) {
   }
   const folder = contents?.locations.get(route.map);
   const row = folder && contents.rows.find(item => item.folder === folder);
-  if (row) return row.available && !row.groupFallback ? { map: row.map, view: row.view } : null;
+  if (row) {
+    const rowFolder = row.folderPath ?? (route.map.includes('/') ? route.map.slice(0, route.map.lastIndexOf('/')) : '');
+    return row.available && !row.groupFallback && !unavailableFolders.has(rowFolder) && !pinRejected.has(row.map)
+      ? { map: row.map, view: row.view } : null;
+  }
   return null;
 }
 

@@ -591,13 +591,51 @@ test('locus-map.toml [topics."..."] binds entry, cards, links, and modelId pins,
   assert.ok(noSourceCatalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'));
   assert.equal(noSourceCatalog.library.inputMaps, undefined);
 
-  // With locally authorized sourceRoot (e.g. locus-map view --local), mapSources activate cleanly.
+  // Inferred (unauthorized) sourceRoot (e.g. bare `locus-map view --local`) also keeps mapSources/taskSources inactive.
+  const inferredOnly = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: false, readOnly: true });
+  const inferredCatalog = await inferredOnly.client.readCatalog();
+  assert.ok(inferredCatalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'));
+  assert.equal(inferredCatalog.library.inputMaps, undefined);
+  assert.equal(new URLSearchParams(inferredOnly.address.hash.slice(1)).has('workspace'), false);
+
+  // With locally authorized sourceRoot (e.g. `locus-map view --local --source-root .`), mapSources/taskSources activate
+  // and require the operator workspace token (even on --read-only launches), while shared URLs cannot read them.
+  const tasksDir = path.join(fixture.folder, '.tasks');
+  await fs.mkdir(tasksDir, { recursive: true });
+  await fs.writeFile(path.join(tasksDir, 'map.mjs'), 'export default {};\n');
+  manifestObj.taskSources = [{ name: 'Local tasks', path: '.tasks', map: 'map.mjs' }];
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+
   const withSource = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, readOnly: true });
+  const operatorToken = new URLSearchParams(withSource.address.hash.slice(1)).get('workspace');
+  assert.ok(operatorToken, 'read-only single-project launch with active sources must issue an operator workspace token');
   const catalog = await withSource.client.readCatalog();
   assert.equal(catalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'), false);
   assert.deepEqual(catalog.library.inputMaps, [secMain]);
-  const mapInputStatus = await (await fetch(`${withSource.address.origin}/api/project/map-inputs?project=${encodeURIComponent(catalog.project)}&map=${encodeURIComponent(secMain)}`)).json();
+  assert.equal(catalog.library.taskSources.length, 1);
+
+  // Shared URL (no #workspace= token) sees the map catalog without source configuration and gets 403 on operator routes.
+  const sharedUrl = `${withSource.address.origin}/?project=${encodeURIComponent(catalog.project)}`;
+  const sharedClient = createProjectClient({ url: sharedUrl });
+  const sharedCatalog = await sharedClient.readCatalog();
+  assert.equal(sharedCatalog.library.inputMaps, undefined);
+  assert.equal(sharedCatalog.library.taskSources, undefined);
+  const mapInputsUrl = `${withSource.address.origin}/api/project/map-inputs?project=${encodeURIComponent(catalog.project)}&map=${encodeURIComponent(secMain)}`;
+  const tasksUrl = `${withSource.address.origin}/api/project/tasks?project=${encodeURIComponent(catalog.project)}&source=${encodeURIComponent(catalog.library.taskSources[0].id)}`;
+  assert.equal((await fetch(mapInputsUrl)).status, 403);
+  assert.equal((await fetch(tasksUrl)).status, 403);
+  assert.equal((await fetch(`${withSource.address.origin}/api/projects`)).status, 403);
+  assert.equal((await (await fetch(`${withSource.address.origin}/api/runtime`)).json()).launchMode, 'shared');
+
+  const operatorHeaders = { headers: { 'X-Locus-Workspace': operatorToken } };
+  const mapInputStatus = await (await fetch(mapInputsUrl, operatorHeaders)).json();
   assert.equal(mapInputStatus.status, 'unchanged-since-open');
+  const tasksResponse = await fetch(tasksUrl, operatorHeaders);
+  assert.equal(tasksResponse.status, 200);
+  const projectsResponse = await (await fetch(`${withSource.address.origin}/api/projects`, operatorHeaders)).json();
+  assert.equal(projectsResponse.projects.length, 1);
+  assert.deepEqual(projectsResponse.projects[0].inputMaps, [secMain]);
+  assert.equal((await (await fetch(`${withSource.address.origin}/api/runtime`, operatorHeaders)).json()).launchMode, 'local-library');
 
   const section = catalog.sections.find(s => s.folder === 'section');
   assert.equal(section.title, 'Section Topic');
@@ -713,4 +751,248 @@ printf '%s\\n' "$@" >> '${capture}'
   const missing = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: path.join(fixture.folder, 'absent'), readOnly: true });
   assert.equal((await missing.client.readCatalog()).workspace.projectAvailable, false);
   await assert.rejects(missing.client.openInZed());
+});
+
+test('unbuilt topic instructions shell-quote names, ground in bound/scoped library path, and include PlantUML publication', async t => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'project-unbuilt-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+
+  // 1. Standard repo .locus-map with spaces and shell metacharacters in topic names (.mjs and .puml).
+  const repo = path.join(base, 'repo');
+  const mjsTopic = "Quarterly Review $(id)";
+  const pumlTopic = "Plan 'v1'; echo bad";
+  await fs.mkdir(path.join(repo, '.locus-map', mjsTopic), { recursive: true });
+  await fs.mkdir(path.join(repo, '.locus-map', pumlTopic), { recursive: true });
+  await fs.writeFile(path.join(repo, '.locus-map', mjsTopic, `${mjsTopic}.mjs`), 'export default {};\n');
+  await fs.writeFile(path.join(repo, '.locus-map', pumlTopic, `${pumlTopic}.puml`), '@startuml\n@enduml\n');
+
+  const project = await openProjectLibrary({ directory: repo });
+  t.after(() => project.close());
+  const catalog = await project.catalog();
+  const mjsRow = catalog.documents.find(doc => doc.id === `${mjsTopic}/${mjsTopic}.locus-map.json`);
+  const pumlRow = catalog.documents.find(doc => doc.id === `${pumlTopic}/${pumlTopic}.locus-map.json`);
+  assert.equal(mjsRow.status, 'unbuilt');
+  assert.equal(pumlRow.status, 'unbuilt');
+  assert.equal(
+    mjsRow.diagnostic.message,
+    `Topic source has not been built yet. Run: locus-map build --source '.locus-map/${mjsTopic}/${mjsTopic}.mjs'`,
+  );
+  const quotedPumlDir = `.locus-map/Plan '"'"'v1'"'"'; echo bad`;
+  assert.equal(
+    pumlRow.diagnostic.message,
+    `Topic source has not been built yet. Run: [ ! -L '${quotedPumlDir}' ] && [ ! -L '${quotedPumlDir}/artifacts' ] && [ ! -L '${quotedPumlDir}/artifacts/builds' ] && mkdir -p '${quotedPumlDir}/artifacts/builds' && locus-map build --source '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.puml' --out-dir '${quotedPumlDir}/artifacts/builds/1' && [ ! -e '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && [ ! -L '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && (tmp=$(mktemp '${quotedPumlDir}/artifacts/builds/.publish.XXXXXX') && trap 'rm -f "$tmp"' EXIT && cat '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json > "$tmp" && ln "$tmp" '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json')`,
+  );
+
+  // Execute the generated PlantUML command on a fresh topic, symlinked parent, and symlink/existing-file targets.
+  if (process.platform !== 'win32') {
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const runShell = promisify(execFile);
+    const binDir = path.join(base, 'stub-bin');
+    await fs.mkdir(binDir, { recursive: true });
+    await fs.writeFile(
+      path.join(binDir, 'locus-map'),
+      `#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--out-dir" ]; then out="$2"; shift 2; continue; fi
+  shift
+done
+mkdir "$out" || exit 1
+printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
+printf '{"outputs":{"bundle":"diagram.locus-map.json"}}\\n' > "$out/check.json"
+`,
+      { mode: 0o700 },
+    );
+    const pumlCommand = pumlRow.diagnostic.message.replace(/^Topic source has not been built yet\. Run: /, '');
+    const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
+    const topicRoot = path.join(repo, '.locus-map', pumlTopic);
+    const destMap = path.join(topicRoot, `${pumlTopic}.locus-map.json`);
+    const artifactsDir = path.join(topicRoot, 'artifacts');
+    const buildsDir = path.join(artifactsDir, 'builds');
+    const noLeftoverTemps = async () => {
+      const entries = await fs.readdir(buildsDir).catch(() => []);
+      assert.deepEqual(entries.filter(name => name.startsWith('.publish.')), [], 'no temporary publish file may remain');
+    };
+
+    // (a) Fresh topic without artifacts/builds creates parent dir, builds, publishes atomically,
+    // preserves check.json's bundlePath, leaves nlink === 1 on both files, and cleans up temp files.
+    await runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env });
+    const check = JSON.parse(await fs.readFile(path.join(buildsDir, '1', 'check.json'), 'utf8'));
+    const bundlePath = path.join(buildsDir, '1', check.outputs.bundle);
+    assert.equal(await fs.readFile(bundlePath, 'utf8'), '{"built":true}\n');
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"built":true}\n');
+    assert.equal((await fs.lstat(bundlePath)).nlink, 1, 'build bundlePath must remain intact with nlink === 1');
+    assert.equal((await fs.lstat(destMap)).nlink, 1, 'published file must have nlink === 1 for openStableDocumentFile');
+    await noLeftoverTemps();
+
+    // (b) Symlinked parent directory (artifacts -> external dir) is refused before mkdir -p or build.
+    const externalDir = path.join(base, 'external-artifacts');
+    await fs.mkdir(externalDir, { recursive: true });
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(externalDir, artifactsDir);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.deepEqual(await fs.readdir(externalDir), [], 'symlinked artifacts target must remain untouched');
+    await fs.rm(artifactsDir);
+
+    // (c) Existing regular file is preserved, command exits non-zero, and no temp file remains.
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+    await fs.writeFile(destMap, '{"preserved":true}\n');
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
+    await noLeftoverTemps();
+
+    // Even if ln itself races against an existing destination inside the publish subshell, trap cleans up "$tmp".
+    const publishSubshell = pumlCommand.slice(pumlCommand.indexOf('(tmp='));
+    await assert.rejects(runShell('/bin/sh', ['-c', publishSubshell], { cwd: repo, env }));
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
+    await noLeftoverTemps();
+
+    // (d) Live symlink at destination is never followed or clobbered, and no temp file remains.
+    const victim = path.join(base, 'victim.txt');
+    await fs.writeFile(victim, 'DO-NOT-OVERWRITE\n');
+    await fs.rm(buildsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(victim, destMap);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.equal(await fs.readFile(victim, 'utf8'), 'DO-NOT-OVERWRITE\n');
+    await noLeftoverTemps();
+
+    // (e) Dangling symlink at destination does not create target file, and no temp file remains.
+    const danglingTarget = path.join(base, 'dangling-target.txt');
+    await fs.rm(buildsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(danglingTarget, destMap);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    await assert.rejects(fs.lstat(danglingTarget), { code: 'ENOENT' });
+    await noLeftoverTemps();
+  }
+
+  // 2. Scoped --topic launch preserves the scoped topic folder name in the command.
+  const scopedDir = path.join(repo, '.locus-map', mjsTopic);
+  const scopedProject = await openProjectLibrary({ libraryDirectory: scopedDir, sourceRoot: repo, scoped: true });
+  t.after(() => scopedProject.close());
+  const scopedCatalog = await scopedProject.catalog();
+  assert.equal(
+    scopedCatalog.documents[0].diagnostic.message,
+    `Topic source has not been built yet. Run: locus-map build --source '.locus-map/${mjsTopic}/${mjsTopic}.mjs'`,
+  );
+
+  // 3. Custom library directory outside .locus-map/ grounds the command in its real bound directory.
+  const customLib = path.join(base, 'Custom Diagrams');
+  await fs.mkdir(path.join(customLib, 'billing'), { recursive: true });
+  await fs.writeFile(path.join(customLib, 'billing', 'billing.puml'), '@startuml\n@enduml\n');
+  const customProject = await openProjectLibrary({ libraryDirectory: customLib });
+  t.after(() => customProject.close());
+  const customCatalog = await customProject.catalog();
+  const customMsg = customCatalog.documents[0].diagnostic.message;
+  assert.equal(customMsg.includes('.locus-map/'), false, 'must not hard-code .locus-map/ for custom library paths');
+  assert.ok(customMsg.includes(`[ ! -L '${path.join(customLib, 'billing', 'artifacts')}' ]`));
+  assert.ok(customMsg.includes(`mkdir -p '${path.join(customLib, 'billing', 'artifacts', 'builds')}'`));
+  assert.ok(customMsg.includes(`'${path.join(customLib, 'billing', 'billing.puml')}'`));
+  assert.ok(customMsg.includes(`(tmp=$(mktemp '${path.join(customLib, 'billing', 'artifacts', 'builds', '.publish.XXXXXX')}') && trap 'rm -f "$tmp"' EXIT && cat '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json > "$tmp" && ln "$tmp" '${path.join(customLib, 'billing', 'billing.locus-map.json')}')`));
+});
+
+test('conflicting model pins suppress links, omit rejected section.entry, and skip conflicted default-entry fallback', async t => {
+  const { sectionEntry } = await import('../../src/viewer/projectNavigation.js');
+  const { projectContents } = await import('../../src/viewer/projectContents.js');
+  const fixture = await setup(t);
+  await fs.rm(path.join(fixture.root, 'overview'), { recursive: true, force: true });
+  const actualModelId = documentInput().model.id;
+  // Place the conflicted map FIRST alphabetically ("aaa") along with a nested child ("aaa/sub")
+  // so both default-entry fallback and 3-arg sectionEntry(catalog, route, projectContents(catalog)) are exercised.
+  const conflictedMap = 'aaa/aaa.locus-map.json';
+  const nestedMap = 'aaa/sub/sub.locus-map.json';
+  const cleanMap = 'zzz/zzz.locus-map.json';
+  await fs.mkdir(path.join(fixture.root, 'aaa', 'sub'), { recursive: true });
+  await fs.mkdir(path.join(fixture.root, 'zzz'), { recursive: true });
+  await fs.writeFile(path.join(fixture.root, conflictedMap), fixture.initialText);
+  await fs.writeFile(path.join(fixture.root, nestedMap), fixture.initialText);
+  await fs.writeFile(path.join(fixture.root, cleanMap), fixture.initialText);
+
+  // Root [models] pins conflictedMap to a wrong ID while [topics."aaa".models] pins it to the actual ID.
+  // The conflict must reject the pin, omit section.entry, suppress cross-map links, and skip conflictedMap in defaults.
+  const manifestObj = {
+    version: 1,
+    entry: { map: conflictedMap, view: 'overview' },
+    models: {
+      [conflictedMap]: 'other-model-id',
+    },
+    topics: {
+      aaa: {
+        title: 'Conflicted Topic',
+        entry: { map: 'aaa.locus-map.json', view: 'overview' },
+        models: {
+          'aaa.locus-map.json': actualModelId,
+        },
+      },
+    },
+    links: [{ from: { map: cleanMap, view: 'overview', trigger: 'gate' }, to: { map: conflictedMap, view: 'overview' } }],
+  };
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+
+  const project = await openProjectLibrary({ directory: fixture.folder });
+  t.after(() => project.close());
+  const catalog = await project.catalog();
+  assert.ok(catalog.diagnostics.some(item => item.code === 'CONFLICTING_MODEL_PINS'));
+  assert.equal(catalog.links.length, 0, 'conflicting model pins must suppress cross-map links');
+  const rootSection = catalog.sections.find(item => item.folder === '');
+  const topicSection = catalog.sections.find(item => item.folder === 'aaa');
+  assert.equal(rootSection.rootUnavailable, true);
+  assert.equal(rootSection.entry, undefined, 'rejected root section.entry must be omitted');
+  assert.equal(topicSection.rootUnavailable, true);
+  assert.equal(topicSection.entry, undefined, 'rejected topic section.entry must be omitted');
+  assert.equal(catalog.entry?.map, nestedMap, 'default-entry fallback must skip conflicted maps');
+
+  // Exercise the real 3-argument sectionEntry(catalog, route, projectContents(catalog)) call.
+  const fullCatalog = { ...catalog, library: project.library };
+  const contents = projectContents(fullCatalog);
+  assert.equal(sectionEntry(fullCatalog, { map: conflictedMap, view: 'overview' }, contents), null);
+  assert.notEqual(sectionEntry(fullCatalog, { map: nestedMap, view: 'overview' }, contents)?.map, conflictedMap);
+
+  // Even when [topics."aaa"] declares NO explicit entry (so projectContents picks defaultFolderEntry(aaa) = conflictedMap),
+  // 3-arg sectionEntry must still refuse the conflicted map as the folder entry.
+  delete manifestObj.topics.aaa.entry;
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+  const noEntryCatalog = { ...await project.catalog(true), library: project.library };
+  const noEntryContents = projectContents(noEntryCatalog);
+  assert.equal(sectionEntry(noEntryCatalog, { map: conflictedMap, view: 'overview' }, noEntryContents), null);
+  assert.notEqual(sectionEntry(noEntryCatalog, { map: nestedMap, view: 'overview' }, noEntryContents)?.map, conflictedMap);
+
+  // When every available map is conflicted, catalog.entry must be null.
+  await fs.rm(path.join(fixture.root, 'aaa', 'sub'), { recursive: true, force: true });
+  await fs.rm(path.join(fixture.root, 'zzz'), { recursive: true, force: true });
+  const allConflicted = await project.catalog(true);
+  assert.equal(allConflicted.entry, null);
+
+  // Topic paths deeper than MANIFEST_LIMITS.maxDepth (8) are rejected by parseLibraryManifest.
+  assert.throws(
+    () => parseLibraryManifest('[topics."a/b/c/d/e/f/g/h/i"]\ntitle = "Too Deep"\n'),
+    /at most 8 levels/,
+  );
+});
+
+test('self-referential mapSources degrades cleanly in openProjectLibrary and hardlinked source files are refused', async t => {
+  const fixture = await setup(t);
+  await fs.writeFile(fixture.manifestFile, [
+    '[[mapSources]]',
+    `document = ${JSON.stringify(overviewMap)}`,
+    `inputs = [${JSON.stringify(`.locus-map/${overviewMap}`)}]`,
+  ].join('\n') + '\n');
+
+  const project = await openProjectLibrary({ directory: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: true });
+  t.after(() => project.close());
+  assert.deepEqual(project.inputMaps, []);
+  assert.equal(project.mapInputs, null);
+  const catalog = await project.catalog();
+  assert.ok(catalog.diagnostics.some(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE' && /own inputs/.test(item.message)));
+
+  // Hardlinked namesake source file must be refused by editorPaths(..., 'source').
+  const hardlinkSource = path.join(fixture.folder, 'external-source.mjs');
+  const namesakeSource = path.join(fixture.root, 'overview', 'overview.mjs');
+  await fs.writeFile(hardlinkSource, 'export default {};\n');
+  await fs.link(hardlinkSource, namesakeSource);
+  await project.catalog(true);
+  await assert.rejects(project.editorPaths(overviewMap, 'source'), { code: 'DOCUMENT_MISSING' });
 });

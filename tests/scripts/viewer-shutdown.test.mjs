@@ -302,8 +302,8 @@ test('startOriginalHtmlServer.close() resolves promptly while a client holds an 
     await htmlServer.close();
   });
 
-  const links = htmlServer.links('map', [['r1', 'source.html']], 'proj', 'Project');
-  const res = await keepAliveGet(links.r1, agent);
+  const links = htmlServer.links('map', [['file', 'r1', 'source.html']], 'proj', 'Project');
+  const res = await keepAliveGet(links['file:r1'], agent);
   assert.equal(res.status, 200);
   assert.ok(Object.values(agent.freeSockets).some(list => list.length > 0), 'expected an open keep-alive socket');
 
