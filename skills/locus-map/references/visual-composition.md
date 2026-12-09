@@ -6,7 +6,7 @@ genres in `@locus-forge/locus-draw`). Architecture diagrams are one entry route,
 lens for non-architectural topics such as ML experiments, incident reviews, or research comparisons.
 
 For viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse, see `docs/VIEWER-LAUNCH.md`.
-For nested topic folders, `drafts/`, excluded folders, and optional `topic.json`, see
+For namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.toml`, see
 `docs/LOCAL-DOCUMENT.md`.
 
 For one long sequential chain with layout left open (for example ten events), compare a
@@ -31,7 +31,7 @@ Choose the structure and deliverable before entering [selection](selection.md) o
 | --- | --- | --- |
 | Open-ended topic, competing layouts, or early feedback before full work | `skills/locus-map-draft/SKILL.md` | 1–3 interactive dummy templates in `<topic>/drafts/<variant>/<variant>.locus-map.json` → `chosen-direction.md` → route below |
 | Quantitative charts, matrices, timelines, or freeform visual-only board (no Inspector cards) | Author with installed Draw (below) | `<topic>.excalidraw` in `.locus-map/TOPIC/` |
-| Connected map with clickable Inspector cards, `--details-files` Markdown/LaTeX/HTML, `readingTree` / `readingTable`, or `topic.json` `↘` links | Continue sections 1–6 of `skills/locus-map/SKILL.md` via [selection](selection.md) | `<topic>.locus-map.json` (`source` route, `claims: "unverified"`) |
+| Connected map with clickable Inspector cards, inline `materials` Markdown/LaTeX/HTML, `readingTree` / `readingTable`, or `locus-map.toml` `↘` links | Continue sections 1–6 of `skills/locus-map/SKILL.md` via [selection](selection.md) | `<topic>.locus-map.json` (`source` route, `claims: "unverified"`) |
 | Verified claims, physical `component` containment, ordered `sequence`, guarded `decision`, or ArchiMate subset | `skills/locus-map-research/SKILL.md` | `<topic>.locus-map.json` (R0–R7 accepted build) |
 | Local project task tracking | [Author a project task map](task-maps.md) | `<map>.locus-map.json` (`--tasks-dir`) |
 
@@ -43,12 +43,12 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
 | --- | --- | --- |
 | What do we know so far and which hypotheses compete? | **Exploration board**: freeform text, excerpts, framed columns ("Observations", "Hypotheses", "Next check") | Draw JS (`Scene`, `textBox`, panels) → `.excalidraw`, or `editorial-v4` `.locus-map.json` when Inspector cards are needed |
 | How large is the difference and where does it occur? | **Measurement canvas**: shared-axis charts (`bar`, `line`, `scatter`, `heatmap`, `waterfall`, `radar`) + exact summary table | Installed Draw catalog (`Measurements and comparisons`) → `.excalidraw` |
-| What is the conclusion and what supports it? | **Conclusion & evidence breakdown**: thesis, main finding, and caveat on canvas; protocols, LaTeX, PNG figures, and HTML reports on click | `editorial-v4` `.locus-map.json` + `--details-files` (or Draw `.excalidraw` when visual-only) |
+| What is the conclusion and what supports it? | **Conclusion & evidence breakdown**: thesis, main finding, and caveat on canvas; protocols, LaTeX, PNG figures, and HTML reports on click | `editorial-v4` `<topic>.mjs` + inline `materials` (or Draw `.excalidraw` when visual-only) |
 | How does the system, workflow, or decision work? | **Mechanism & architecture**: components, responsibilities, guards, stores, boundaries | Existing `locus-map` `source` or `locus-map-research` R0–R7 → `.locus-map.json` |
-| Where should each audience start and drill down? | **Topic navigator**: nested topic folders, foldable `readingTree`, docked `readingTable`, or optional `topic.json` | `.locus-map.json` (`readingTree` / `readingTable` / `topic.json`) + optional sibling `.excalidraw` |
+| Where should each audience start and drill down? | **Topic navigator**: nested namesake topic folders, foldable `readingTree`, docked `readingTable`, or optional `locus-map.toml` | `.locus-map.json` (`readingTree` / `readingTable` / `locus-map.toml`) + optional sibling topic `.excalidraw` |
 
-One topic folder (for example, an ML experiment) may combine both formats side-by-side: a semantic
-`experiment.locus-map.json` for methodology and Inspector reports alongside a `metrics.excalidraw`
+One group folder (for example, an ML experiment) may combine both formats as sibling namesake topics: a semantic
+`experiment/experiment.locus-map.json` for methodology and Inspector reports alongside a `metrics/metrics.excalidraw`
 chart board in **Contents**.
 
 ## Deliver a Draw visual into Locus Map
@@ -78,5 +78,5 @@ chart board in **Contents**.
 
 - Saved `.excalidraw` boards open in **View** mode by default with a **View / Edit** toggle and
   save natively in workspace and `--local` launches, but they do not expose the semantic Inspector
-  panel, `--details-files`, or `topic.json` `↘` targets.
+  panel, inline `materials`, or `locus-map.toml` `↘` targets.
 - Never claim a Draw board or a `--source` draft map has R7-verified source claims.

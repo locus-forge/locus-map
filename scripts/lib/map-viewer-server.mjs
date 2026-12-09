@@ -8,7 +8,7 @@ import { loadChainBundle } from '../../src/bundle/chain.js';
 import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
 import { openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
-import { startOriginalReportServer } from './original-report-server.mjs';
+import { startOriginalHtmlServer } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
 import { findZed, openInZed } from './zed.mjs';
 
@@ -77,12 +77,15 @@ async function saveInput(request) {
 }
 
 /** Serves the assigned file, topic folder, or workspace registry alongside compiled assets. */
-export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, distDir = defaultDist }) {
+export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, htmlPort, distDir = defaultDist }) {
   if ([filePath, topicPath, libraryRoot, registry].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath !== undefined)) {
     throw new DocumentError('INVALID_PATH', 'Choose one document, topic directory, or project library.');
   }
+  if (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535)) {
+    throw new DocumentError('INVALID_PATH', 'HTML port must be an integer from 0 to 65535.');
+  }
   const singleOriginals = await originalMaterials(sourceRoot);
-  let reports;
+  let htmlServer;
   const assets = await staticFiles(distDir);
   const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sketches: true })
     : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sketches: true, scoped: true }) : null;
@@ -108,9 +111,11 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     if (route?.node) params.set('node', route.node);
     return `/?${params.toString()}#workspace=${encodeURIComponent(discovery)}`;
   };
-  const singleContext = { project: singleProject, originals: singleOriginals };
+  const singleProjectName = singleProject?.library?.name ?? (sourceRoot ? path.basename(sourceRoot) : 'local');
+  const singleContext = { project: singleProject, originals: singleOriginals, name: singleProjectName };
   const projectMode = Boolean(singleProject || registry);
-  const describe = (snapshot, originals) => originals && snapshot.kind !== 'sketch' ? originals.describe(snapshot, reports) : snapshot;
+  const describe = (snapshot, originals, projectName) => originals && snapshot.kind !== 'sketch'
+    ? originals.describe(snapshot, htmlServer, projectName) : snapshot;
   let origin;
   let boundPort = port;
   let allowedHosts;
@@ -122,6 +127,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       version: 1,
       host: '127.0.0.1',
       port: boundPort,
+      htmlPort: htmlServer?.port ?? null,
       requestedPort: port,
       pid: process.pid,
       serverReadOnly: readOnly,
@@ -243,16 +249,29 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
         return json(200, { projects: registry.list });
       }
-      if (registry && url.pathname === '/api/project/map-inputs') {
-        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
+      if ((registry || singleProject?.mapInputs) && url.pathname === '/api/project/map-inputs') {
+        if (request.method !== 'GET'
+          || (registry ? !isWorkspaceOperator(request) : request.headers['sec-fetch-site'] === 'cross-site')) {
           return json(403, { message: 'Open the project from its operator launch address.' });
         }
         const query = url.searchParams;
         if (query.size !== 2 || !query.has('project') || !query.has('map')) return json(400, { message: 'Invalid map selection.' });
-        return json(200, await registry.readMapInputs(query.get('project'), query.get('map')));
+        if (registry) return json(200, await registry.readMapInputs(query.get('project'), query.get('map')));
+        if (query.get('project') !== singleProject.id) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Unknown project for this launch.' });
+        }
+        const docId = query.get('map');
+        const result = await singleProject.mapInputs.inspect(docId);
+        if (result.status !== 'unchanged-since-build') return json(200, result);
+        const observed = await singleProject.observedVersion(docId);
+        if (!observed?.stamp) return json(200, result);
+        if (result.diskVersion === observed.stamp) return json(200, { ...result, admittedRevision: observed.revision });
+        const identity = stamp => stamp.split(':', 2).join(':');
+        return json(200, { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' });
       }
-      if (registry && url.pathname === '/api/project/tasks') {
-        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
+      if ((registry || singleProject?.readTasks) && url.pathname === '/api/project/tasks') {
+        if (request.method !== 'GET'
+          || (registry ? !isWorkspaceOperator(request) : request.headers['sec-fetch-site'] === 'cross-site')) {
           return json(403, { message: 'Open Tasks from the operator launch address.' });
         }
         const query = url.searchParams;
@@ -260,7 +279,11 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!query.has('project') || !query.has('source') || [...query.keys()].some(key => !allowed.includes(key) || query.getAll(key).length !== 1)) {
           return json(400, { message: 'Invalid project task selection.' });
         }
-        return json(200, await registry.readTasks(query.get('project'), { source: query.get('source'), task: query.get('task') }));
+        if (registry) return json(200, await registry.readTasks(query.get('project'), { source: query.get('source'), task: query.get('task') }));
+        if (query.get('project') !== singleProject.id) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Unknown project for this launch.' });
+        }
+        return json(200, await singleProject.readTasks({ source: query.get('source'), task: query.get('task') }));
       }
       const context = () => registry ? registry.get(url.searchParams.get('project')) : singleContext;
       if (url.pathname === '/api/original') {
@@ -332,12 +355,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!reading && (request.headers.origin !== requestOrigin || !canWrite(request))) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
         }
-        const { project, originals } = await context();
+        const { project, originals, name: projectName } = await context();
         if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map))) {
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'This address is not assigned to the viewer project.', outcome: 'rejected' });
         }
         if (reading) {
-          if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals));
+          if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName));
           const catalog = await project.catalog(refresh);
           return json(200, {
             ...catalog,
@@ -345,7 +368,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
             ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
           });
         }
-        return json(200, openRequest ? await describe(await project.open(map), originals) : await project.save(map, await saveInput(request)));
+        return json(200, openRequest ? await describe(await project.open(map), originals, projectName) : await project.save(map, await saveInput(request)));
       }
       if (document && url.pathname === '/api/document') {
         const requested = url.searchParams.get('document');
@@ -358,7 +381,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           if (!snapshot.loaded.scenes) throw new DocumentError('UNSUPPORTED_MAPPING_VERSION', 'The presentation of the previous version is not supported; only a limited mapping is available.');
           return json(200, { path: previous.path, revision: previousRevision, readOnly: true, bundle: snapshot.loaded.bundle });
         }
-        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read(), requestOrigin), singleOriginals));
+        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read(), requestOrigin), singleOriginals, singleProjectName));
         if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
         if (request.headers.origin !== requestOrigin || !canWrite(request)) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
@@ -420,11 +443,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   try {
-    if (singleOriginals || registry?.hasOriginals) reports = await startOriginalReportServer(async (map, id, sourcePath, projectId) => {
-      const { project, originals } = registry ? await registry.get(projectId) : singleContext;
-      const snapshot = project ? await project.read(map) : await document.read();
-      return originals.readHtml(snapshot, id, sourcePath);
-    });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, '127.0.0.1', resolve);
@@ -432,7 +450,34 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     boundPort = server.address().port;
     origin = `http://127.0.0.1:${boundPort}`;
     allowedHosts = new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
-  } catch (error) { await reports?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close(); throw error; }
+    if (singleOriginals || registry?.hasOriginals) {
+      const configuredHtmlPort = htmlPort ?? registry?.htmlPort;
+      const desiredHtmlPort = configuredHtmlPort !== undefined
+        ? configuredHtmlPort
+        : (port === 0 || boundPort >= 65535 ? 0 : boundPort + 1);
+      htmlServer = await startOriginalHtmlServer(async (map, id, sourcePath, projectId) => {
+        if (registry) {
+          if (!projectId || !map) return null;
+          const { project, originals } = await registry.get(projectId);
+          if (!originals || !project.includes(map)) return null;
+          const snapshot = await project.read(map);
+          return originals.readHtml(snapshot, id, sourcePath);
+        }
+        if (singleProject) {
+          if (projectId !== singleProject.id || !map || !singleProject.includes(map)) return null;
+          const snapshot = await singleProject.read(map);
+          return singleOriginals.readHtml(snapshot, id, sourcePath);
+        }
+        if (projectId !== null || map !== null) return null;
+        const snapshot = await document.read();
+        return singleOriginals.readHtml(snapshot, id, sourcePath);
+      }, { port: desiredHtmlPort });
+    }
+  } catch (error) {
+    if (server.listening) await new Promise(resolve => server.close(() => resolve()));
+    await htmlServer?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close();
+    throw error;
+  }
   const launch = new URL('/', origin);
   if (registry) launch.searchParams.set('project', registry.entry);
   else if (singleProject) launch.search = new URLSearchParams({ project: singleProject.id, ...singleProject.entry });
@@ -448,6 +493,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   };
   return {
     url,
+    htmlPort: htmlServer?.port ?? null,
     documentPath: document?.path,
     previousDocumentPath: previous?.path,
     close: ({ force = false } = {}) => {
@@ -457,7 +503,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           server.closeIdleConnections?.();
           for (const socket of sockets) if (socket.bytesRead === 0 && !socket._httpMessage) socket.destroy();
           if (force) destroyConnections();
-          try { await Promise.all([closed, reports?.close()]); }
+          try { await Promise.all([closed, htmlServer?.close()]); }
           finally {
             serverClosed = true;
             if (registry) await registry.close();

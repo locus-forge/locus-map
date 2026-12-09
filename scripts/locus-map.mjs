@@ -12,8 +12,8 @@ const usage = `Usage:
   locus-map sketch --help
   locus-map tasks export [--root DIR] [--dir .tasks] [--include-archived]
   locus-map view --help
-  locus-map view [--local] [--source-root DIR | --no-source-root] [--read-only] [--port N]
-  locus-map view TARGET [--source-root DIR | --no-source-root] [--read-only] [--port N] [--previous-document FILE]`;
+  locus-map view [--local] [--source-root DIR | --no-source-root] [--read-only] [--port N] [--html-port N]
+  locus-map view TARGET [--source-root DIR | --no-source-root] [--read-only] [--port N] [--html-port N] [--previous-document FILE]`;
 
 const viewHelp = `${usage.slice(usage.indexOf('  locus-map view [--local]'))}
 
@@ -21,14 +21,15 @@ Start one local viewer and open the URL it prints. Keep its process running.
 Register named folders in ~/.locus-map/projects.toml.
 Without a registry, view opens Personal and any library in the launch directory.
 --local skips the home registry. Explicit targets and --source-root launches also skip it.
-TARGET may be a .locus-map.json file, topic.json, topic directory, or bare topic name under
-.locus-map/ (.locus-map/<name>/ or .locus-map/<name>.locus-map.json). Isolated launches default
---source-root to the enclosing project directory when the target lives under .locus-map/ or the
-launch directory; pass --no-source-root to disable original-file links.
+TARGET may be a .locus-map.json file, locus-map.toml, topic directory, or bare topic name under
+.locus-map/ (.locus-map/<name>/). Isolated launches default --source-root to the enclosing
+project directory when the target lives under .locus-map/ or the launch directory; pass
+--no-source-root to disable original-file links.
 Workspace launches default to 127.0.0.1:8181 or the configured port. Visiting http://127.0.0.1:8181/
 redirects to the default tab; /?cwd=DIR or /?tab=NAME (with optional &map=…&view=…&node=…) selects
 a matching tab on a running viewer.
 --port N overrides the configured port. Isolated launches choose a free port automatically.
+--html-port N overrides the separate original-HTML listener port (default: viewer port + 1, falling back to a free port).
 --read-only disables file saves and write locks process-wide.
 Launch and configuration guide: ${join(root, 'docs', 'VIEWER-LAUNCH.md')}`;
 

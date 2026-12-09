@@ -1,11 +1,6 @@
 # Draw sources as Locus Map documents
 
-Author `.puml` with the installed Locus Forge Locus Draw skill. Map accepts that
-source and legacy schema-v1 `.map.json`, compiles its canonical model/chain, and
-produces a draft document. The language, schema, profiles, restrictions and
-examples have one owner in `@locus-forge/locus-draw/skill`; see
-[locating the source owner](PLANTUML-SOURCE.md). The separate accepted research
-packet and `.mjs` route are unchanged.
+Author native `<topic>/<topic>.mjs` modules (preferred for topics with inline materials or helper code under `source/`), `.puml` with the installed Locus Forge Locus Draw skill, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
 
 Source C4 Component notation selects card vocabulary and appearance, not Map's
 `component` layout family. `src/authoring/diagramSource.js` compiles source input
@@ -17,6 +12,10 @@ Do not substitute a source C4 view for an explicitly requested component hierarc
 without resolving that requirement with the user.
 
 ```sh
+# Preferred: build a namesake .mjs topic directly (publishes <topic>/<topic>.locus-map.json safely)
+locus-map build --source .locus-map/<topic>/<topic>.mjs
+
+# Or retain build artifacts explicitly (also required for .puml / .map.json):
 node scripts/build-map.mjs \
   --source path/to/diagram.puml \
   --out-dir path/to/new-output-directory
@@ -45,30 +44,25 @@ fits its height to the content. Existing sizes retain their geometry.
 
 ## Package reading files with the diagram
 
-Pass `--details-files materials.json` alongside `--source` to attach an existing
-Markdown note, static HTML report, or canvas diagram (`.locus-map.json`,
-`.excalidraw`, `.puml`, `.map.json`, or `.mjs`) to a node or relationship. Keep
-the title and visible relationship label in the diagram source. The index names
-the stable element ID. The first file in the element’s list is its primary
-document. Inspector shows the optional authored note, then that document.
-Subsequent files have separate disclosures.
+In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (typically `materials/...`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so second-port HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` using safe layout-edit protection: manual Viewer Save edits are never silently overwritten; a rebuild preserves them and writes a candidate under `artifacts/` instead.
 
-```json
-{
-  "version": 1,
-  "items": {
-    "review": ["notes/review.md", "reports/results.html", {"sourcePath": "research/full-report.html"}]
-  }
-}
+```js
+export default {
+  schemaVersion: 1,
+  id: 'prediction-strategy',
+  title: 'Prediction Strategy',
+  profile: 'editorial-v4',
+  layout: { mode: 'auto' },
+  nodes: [
+    { id: 'review', label: 'Review', kind: 'component', materials: ['materials/review.md', 'materials/results.html', { original: 'materials/full-report.html' }] },
+  ],
+  relations: [],
+};
 ```
 
-A string embeds that file in the portable document. An object with the single
-field `sourcePath` stores a reference to the repository original. The build
-does not read that path or its images. This works for large HTML originals
-alongside a packaged Markdown explanation. In a bound viewer launched with
-`--source-root`, choose **Open in Zed**. Without the original, the reader
-can still copy its path and read the packaged explanation. Each reference
-counts toward the same per-element and document material limits.
+For `.puml` or `.map.json` sources, `--details-files` remains available to attach Markdown, static HTML, or canvas diagrams (`.locus-map.json`, `.excalidraw`, `.puml`, `.map.json`, or `.mjs`) to nodes or relationships. Native `.mjs` sources reject `--details-files` in favor of inline `materials`. Keep the title and visible relationship label in the diagram source. The first file in an element’s list is its primary document. Inspector shows the optional authored note, then that document. Subsequent files have separate disclosures.
+
+A string embeds that file in the portable document (and auto-computes `sourcePath` for native `.mjs` topics). `{ original: 'materials/full-report.html' }` (native `.mjs`) or `{ sourcePath: 'research/full-report.html' }` stores a path-only reference to the repository original without packaging its content. In a bound viewer with `source_root`, choose **Open in Zed** or **Open full original HTML** (served HTML originals must be self-contained single-file HTML with inline CSS and `data:` images, without external relative assets or JavaScript). Without the original, the reader can still copy its path and read any packaged explanation. Each reference counts toward the same per-element and document material limits.
 
 When staging files in another directory, add an optional `sourcePaths` object
 to the index. Each key is an assigned material's packaged name, and the value

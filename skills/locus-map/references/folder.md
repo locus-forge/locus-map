@@ -2,17 +2,20 @@
 
 When the user names a tab, resolve its folder using “Deliver an agent-authored map” in `docs/VIEWER-LAUNCH.md`. A folder supplied by the user is also a destination. The conventional project folder is `<target-project>/.locus-map/<diagram>/`.
 When work runs in a temporary worktree, use the selected library or the project's permanent checkout so the only copies do not
-disappear with the worktree. Name the folder, the `.puml` and its `@startuml` ID alike, so the build writes
+disappear with the worktree. Name the folder and its primary source (`<diagram>.mjs` with inline `materials`, or `<diagram>.puml`) alike, so the build writes
 `<diagram>.locus-map.json`.
 
 ```text
 <diagram>/
-  <diagram>.puml             final source: meaning, details, sources and placement
+  <diagram>.mjs              native topic generator + inline materials (or <diagram>.puml)
   <diagram>.locus-map.json   viewer document built from it; viewer Save writes here
   <diagram>.feedback.md      optional user remarks on this map and outcomes
-  README.md                  question, source, delivered document and verified open command
+  source/                    optional helper JS modules / data imported by <diagram>.mjs (ignored by scanner)
+  materials/                 self-contained HTML / MD materials for this topic (ignored by scanner)
+  <subtopic>/                optional nested subtopic directly (no pages/ wrapper)
+  drafts/                    active draft variants (<variant>/<variant>.*)
   artifacts/
-    locus-map.puml           preview stub, included as artifacts/locus-map.puml
+    locus-map.puml           preview stub (when using PlantUML), included as artifacts/locus-map.puml
     handoff.md, facts.md     continuation record and source facts
     citations.json           optional --citation-bindings input
     builds/<n>/              one directory per build attempt, as build-map writes it
@@ -29,7 +32,7 @@ Feedback lives beside the delivered document. Follow [Revise a diagram from feed
 
 ## Deliver nested topic maps
 
-When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional `topic.json` links, ordering, and navigation. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
+When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional library-root `locus-map.toml` links, ordering, and `[topics."..."]`. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
 
 ## What stays out
 

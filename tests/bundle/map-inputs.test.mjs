@@ -9,20 +9,23 @@ import { readProjectRegistry } from '../../scripts/lib/project-registry.mjs';
 test('declared map inputs keep their recorded versions across viewer restarts and document saves', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const library = path.join(root, '.locus-map'), map = 'diagram/example.locus-map.json';
+  const library = path.join(root, '.locus-map'), map = 'diagram/diagram.locus-map.json';
   const published = path.join(library, map), output = path.join(library, 'diagram/artifacts/builds/1');
   await fs.mkdir(output, { recursive: true });
-  const candidate = path.join(output, 'example.locus-map.json');
+  const candidate = path.join(output, 'diagram.locus-map.json');
   const source = path.join(root, 'example.mjs'), dependency = path.join(root, 'data.mjs');
   await fs.writeFile(source, 'throw new Error("Observation must never execute this module")');
   await fs.writeFile(dependency, 'export default 1');
   await fs.writeFile(published, 'old saved document');
+  await fs.writeFile(path.join(library, 'locus-map.toml'), `[[mapSources]]
+document = ${JSON.stringify(map)}
+inputs = ["example.mjs", "data.mjs"]
+`);
   const file = path.join(root, 'registry.toml');
   await fs.writeFile(file, `[[projects]]
 name = "Work"
 folder = ".locus-map"
 source_root = "."
-mapSources = [{ document = ${JSON.stringify(map)}, inputs = ["example.mjs", "data.mjs"] }]
 `);
   const open = () => readProjectRegistry(root, file);
   const registry = await open();
@@ -38,7 +41,7 @@ mapSources = [{ document = ${JSON.stringify(map)}, inputs = ["example.mjs", "dat
   await fs.writeFile(candidate, 'verified build output');
   await first(candidate);
   await assert.rejects(racing(candidate), /Another build/);
-  assert.deepEqual(await read(), { status: 'different-from-build', artifact: 'diagram/artifacts/builds/1/example.locus-map.json' });
+  assert.deepEqual(await read(), { status: 'different-from-build', artifact: 'diagram/artifacts/builds/1/diagram.locus-map.json' });
   await fs.copyFile(candidate, published);
   assert.equal((await read()).status, 'unchanged-since-build');
   await fs.writeFile(source, 'export default 3');
@@ -73,18 +76,21 @@ test('ordinary CLI records a verified source build and an open registry sees the
   const { fileURLToPath } = await import('node:url');
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "map author's build-")));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const map = 'demo/example.locus-map.json', library = path.join(root, '.locus-map');
+  const map = 'demo/demo.locus-map.json', library = path.join(root, '.locus-map');
   const builds = path.join(library, 'demo/artifacts/builds');
   await fs.mkdir(builds, { recursive: true });
   const source = 'example.map.json', input = 'example.mjs';
   await fs.copyFile(new URL('../fixtures/authoring/diagram-source-a.map.json', import.meta.url), path.join(root, source));
   await fs.writeFile(path.join(root, input), 'throw new Error("Tracked input was executed")');
+  await fs.writeFile(path.join(library, 'locus-map.toml'), `[[mapSources]]
+document = ${JSON.stringify(map)}
+inputs = [${JSON.stringify(source)}, ${JSON.stringify(input)}]
+`);
   const config = path.join(root, 'registry.toml');
   await fs.writeFile(config, `[[projects]]
 name = "Demo"
 folder = ".locus-map"
 source_root = "."
-mapSources = [{ document = ${JSON.stringify(map)}, inputs = [${JSON.stringify(source)}, ${JSON.stringify(input)}] }]
 `);
   const registry = await readProjectRegistry(root, config);
   t.after(() => registry.close());
@@ -105,7 +111,7 @@ mapSources = [{ document = ${JSON.stringify(map)}, inputs = [${JSON.stringify(so
   const changed = await registry.readMapInputs(registry.entry, map);
   assert.deepEqual(changed.inputs, [input]);
   assert.equal(changed.sinceBuild, true);
-  assert.match(changed.command, /--record-for=demo\/example.locus-map.json/);
+  assert.match(changed.command, /--record-for=demo\/demo.locus-map.json/);
   const binDir = path.join(root, 'bin');
   await fs.mkdir(binDir);
   await fs.symlink(fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url)), path.join(binDir, 'locus-map'));

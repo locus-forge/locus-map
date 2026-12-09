@@ -362,12 +362,24 @@ test('the note precedes the first assigned document for both nodes and edges; su
 
 test('an original-only primary report has a visible full-original action before the secondary files', () => {
   const model = fixture(), node = model.nodes[0];
-  const href = 'http://127.0.0.1:1234/report/report.' + 'a'.repeat(43);
+  const href = 'http://127.0.0.1:1234/prediction/reports/full.html?t=Y29udGV4dA.' + 'a'.repeat(43);
   model.reading = { files: { report: { kind: 'original', sourcePath: 'reports/full.html' },
     guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
-  const html = render(model, 'node', node.id, { originalBinding: { originalReports: { report: href } } });
+  const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { report: href } } });
   assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
   assert(html.indexOf('Open full original HTML') < html.indexOf('guide.md'));
+
+  // Legacy /report/ URLs and malformed query URLs are rejected by the client allowlist.
+  const legacyHref = 'http://127.0.0.1:1234/report/report.' + 'a'.repeat(43);
+  const legacyHtml = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { report: legacyHref } } });
+  assert(!legacyHtml.includes(`href="${legacyHref}"`));
+
+  // Cited HTML sources and evidence records open through the same validated HTML URL allowlist.
+  node.sources = ['reports/full.html'];
+  const citedHtml = render(model, 'node', node.id, {
+    originalBinding: { originalHtmlUrls: { 'source:reports/full.html': href } },
+  });
+  assert(citedHtml.includes(`href="${href}"`));
 });
 
 test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {

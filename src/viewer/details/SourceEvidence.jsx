@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { isSafeUrl } from '../../contract/index.js';
+import { htmlUrl } from './ReadingFiles.jsx';
 
 const SOURCE_PREVIEW_LIMIT = 4;
 
@@ -20,15 +21,18 @@ function sourceGroups(ids, indexes) {
   return [...groups.values()];
 }
 
-function SourceReference({ item }) {
+function SourceReference({ id, item, originalHtmlUrls }) {
   if (!item) return <li className="lm-source-reference" role="alert"><strong>Evidence record unavailable.</strong></li>;
   if (item.state === 'missing') return <li className="lm-source-reference"><p>{item.reason}</p>{item.note && <p>{item.note}</p>}</li>;
   const { source } = item;
   const location = `${source.path}${source.lineRange ? `:${source.lineRange.start}–${source.lineRange.end}` : ''}`;
   const story = item.note?.trim();
+  const localHtmlHref = !isSafeUrl(item.url) ? htmlUrl(originalHtmlUrls?.[`evidence:${id}`]) : undefined;
   return <li className="lm-source-reference">
     {story && <p className="lm-source-story">{story}</p>}
-    <SourceLink href={item.url} externalIndicator>{location}</SourceLink>
+    {localHtmlHref
+      ? <a href={localHtmlHref} target="_blank" rel="noopener noreferrer">{location}<span aria-hidden="true"> ↗</span></a>
+      : <SourceLink href={item.url} externalIndicator>{location}</SourceLink>}
     <SourceObservation freshness={item.freshness} />
   </li>;
 }
@@ -44,7 +48,7 @@ function SourceGroupHeading({ group }) {
   return 'Unavailable evidence';
 }
 
-function SourceReferences({ groups }) {
+function SourceReferences({ groups, originalHtmlUrls }) {
   return <div className="lm-source-reference-groups">{groups.map(group => <section
     className="lm-source-reference-group"
     data-source-type={group.type}
@@ -52,7 +56,7 @@ function SourceReferences({ groups }) {
   >
     <h4 className="lm-source-group-heading"><SourceGroupHeading group={group} /></h4>
     {group.revision && <details className="lm-source-details lm-source-provenance"><summary>Pinned revision</summary><code>{group.revision}</code></details>}
-    <ul className="lm-evidence">{group.records.map(record => <SourceReference key={record.id} item={record.item} />)}</ul>
+    <ul className="lm-evidence">{group.records.map(record => <SourceReference key={record.id} id={record.id} item={record.item} originalHtmlUrls={originalHtmlUrls} />)}</ul>
   </section>)}</div>;
 }
 
@@ -75,14 +79,14 @@ function SourceObservation({ freshness }) {
   </details>;
 }
 
-export function SourceEvidence({ ids, indexes, initiallyExpanded = false, showEmpty = true }) {
+export function SourceEvidence({ ids, indexes, originalHtmlUrls, initiallyExpanded = false, showEmpty = true }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   if (!ids.length) return showEmpty ? <p className="lm-muted">No source evidence was supplied.</p> : null;
   const groups = sourceGroups(ids, indexes);
   const many = ids.length > SOURCE_PREVIEW_LIMIT;
   const visibleGroups = expanded || !many ? groups : visibleSourceGroups(groups, SOURCE_PREVIEW_LIMIT);
   return <>
-    <SourceReferences groups={visibleGroups} />
+    <SourceReferences groups={visibleGroups} originalHtmlUrls={originalHtmlUrls} />
     {many && <button type="button" className="lm-source-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? `Show first ${SOURCE_PREVIEW_LIMIT} sources` : `Show all ${ids.length} sources`}</button>}
     <EvidenceSummary ids={ids} indexes={indexes} />
 

@@ -45,8 +45,10 @@ test('consecutive uncertain saves retain the generated ancestor of the live draw
 });
 
 test('two real viewer saves survive reopen and a later direct Draw write', async t => {
-  const { library, filePath } = await fixture(t);
-  const map = path.basename(filePath);
+  const { library } = await fixture(t);
+  const map = 'Drawing/Drawing.excalidraw';
+  const filePath = path.join(library.path, map);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
   draw(1).write(filePath);
   const original = await fs.readFile(filePath, 'utf8');
   const published = [];

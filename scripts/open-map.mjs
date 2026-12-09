@@ -16,11 +16,12 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
   let sourceRoot;
   let readOnly = false;
   let port;
+  let htmlPort;
   const usage = `Usage:
-  node scripts/open-map.mjs --document /full/path/map.locus-map.json [--previous-document /full/path/previous.locus-map.json] [--source-root DIR] [--read-only] [--port 4181]
-  node scripts/open-map.mjs --topic /full/path/topic-dir [--source-root DIR] [--read-only] [--port 4181]
-  node scripts/open-map.mjs --library /full/path/project [--source-root DIR] [--read-only] [--port 4181]
-  node scripts/open-map.mjs --user-projects /full/path/cwd [--read-only] [--port 8181]`;
+  node scripts/open-map.mjs --document /full/path/map.locus-map.json [--previous-document /full/path/previous.locus-map.json] [--source-root DIR] [--read-only] [--port 4181] [--html-port 4182]
+  node scripts/open-map.mjs --topic /full/path/topic-dir [--source-root DIR] [--read-only] [--port 4181] [--html-port 4182]
+  node scripts/open-map.mjs --library /full/path/project [--source-root DIR] [--read-only] [--port 4181] [--html-port 4182]
+  node scripts/open-map.mjs --user-projects /full/path/cwd [--read-only] [--port 8181] [--html-port 8182]`;
   const seen = new Set();
   for (let index = 0; index < args.length; index++) {
     const option = args[index];
@@ -37,18 +38,20 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     else if (option === '--previous-document') previousDocumentPath = value;
     else if (option === '--source-root') sourceRoot = path.resolve(value);
     else if (option === '--port' && /^[0-9]+$/.test(value)) port = Number(value);
+    else if (option === '--html-port' && /^[0-9]+$/.test(value)) htmlPort = Number(value);
     else throw new Error(usage);
   }
   if ([filePath, topicPath, libraryRoot, registryRoot].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath)
     || [filePath, topicPath, libraryRoot, registryRoot, previousDocumentPath].some(value => value !== undefined && !path.isAbsolute(value))
-    || (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535))) {
+    || (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535))
+    || (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535))) {
     throw new Error(usage);
   }
   let viewer;
   try {
     const registry = registryRoot && await readWorkspaceRegistry(registryRoot);
     port ??= registry ? registry.port ?? 8181 : 0;
-    viewer = await startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly, port, ...(distDir ? { distDir } : {}) });
+    viewer = await startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly, port, htmlPort, ...(distDir ? { distDir } : {}) });
     if (registry?.file) console.error(`Using project registry ${registry.file}`);
     if (registry?.unregisteredHint) {
       const { name, folder, sourceRoot: src } = registry.unregisteredHint;

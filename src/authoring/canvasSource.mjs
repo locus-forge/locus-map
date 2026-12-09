@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { execFileBounded } from './boundedProcess.mjs';
 import { compileDiagramSource, parseDiagramSourceText, validateDiagramSource } from './diagramSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
@@ -8,6 +9,41 @@ import { BUNDLE_LIMITS } from '../bundle/safety.js';
 
 const worker = fileURLToPath(new URL('./canvas-source-worker.mjs', import.meta.url));
 const bounds = { timeoutMs: 20_000, maxBuffer: 16 * 1024 * 1024 };
+
+/**
+ * Execute a trusted local `.mjs` diagram source once inside the isolated worker
+ * subprocess and return its raw diagram object plus any exported `materials`.
+ */
+export async function runMjsDiagramSource({ filePath, bytes, extractMaterials }) {
+  if (bytes.byteLength > BUNDLE_LIMITS.bundleBytes) {
+    throw new MapAuthoringError([{ code: 'SOURCE_SIZE_LIMIT', path: filePath, message: 'Diagram source exceeds the size limit.' }]);
+  }
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const { stdout } = await execFileBounded(process.execPath, [worker, filePath], {
+    ...bounds, input: JSON.stringify({ source: text }),
+  }).catch(error => {
+    throw new MapAuthoringError([{ code: 'SOURCE_EXECUTION_FAILED', path: filePath, message: error.stderr?.trim() || error.message }]);
+  });
+  if (!stdout.trim()) {
+    throw new MapAuthoringError([{ code: 'INVALID_SOURCE', path: filePath, message: 'Diagram source module must export a diagram source or write schema-v1 JSON to stdout.' }]);
+  }
+  const result = JSON.parse(stdout);
+  if (result?.mode === 'cli') {
+    if (duplicateJsonKeys(result.text).length) {
+      throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: filePath, message: 'Diagram source JSON contains duplicate keys.' }]);
+    }
+    let parsed;
+    try { parsed = JSON.parse(result.text); }
+    catch { return { source: parseDiagramSourceText(result.text), materials: null }; }
+    const extracted = extractMaterials ? extractMaterials(parsed) : { source: parsed, materials: null };
+    return { source: validateDiagramSource(extracted.source), materials: extracted.materials };
+  }
+  if (result?.mode === 'export') {
+    const extracted = extractMaterials ? extractMaterials(result.source, result.materials) : { source: result.source, materials: null };
+    return { source: validateDiagramSource(extracted.source), materials: extracted.materials };
+  }
+  throw new MapAuthoringError([{ code: 'INVALID_SOURCE', path: filePath, message: 'Invalid canvas source worker result.' }]);
+}
 
 export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat }) {
   let imported;

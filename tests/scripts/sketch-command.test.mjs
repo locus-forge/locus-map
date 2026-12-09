@@ -87,9 +87,12 @@ test('the CLI retains saved edits across independent JS builds and promotes the 
   const history = (await sketch('history', drawing)).revisions;
   assert.deepEqual(history.map(r => [r.kind, r.parent]), [['generated', null], ['saved', 1]]);
   await sketch('restore', drawing, '--version', '2', '--out', 'recovered.excalidraw');
-  assert.equal(await readFile(path.join(folder, 'recovered.excalidraw'), 'utf8'), edited);
+  assert.equal(await readFile(path.join(folder, 'recovered', 'recovered.excalidraw'), 'utf8'), edited);
   await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'recovered.excalidraw'));
   await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.hidden.excalidraw'), /visible/);
+  await mkdir(path.join(folder, 'group'), { recursive: true });
+  await sketch('restore', drawing, '--version', '1', '--out', 'group/snap');
+  assert.equal(JSON.parse(await readFile(path.join(folder, 'group', 'snap', 'snap.excalidraw'), 'utf8')).elements[1].text, 'First');
 
   const changed = await generate('independent', { ...original, secondY: 120 });
   const review = await sketch('candidate', drawing, '--candidate', changed, '--review-dir', 'review-1');

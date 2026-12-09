@@ -7,7 +7,7 @@ import { openChainBundle } from './chainInstallation.js';
 import './projectTasks.css';
 
 const messages = {
-  unconfigured: 'No task source configured. Add taskSources to this project in the local registry.',
+  unconfigured: 'No task source configured. Add [[taskSources]] to this library’s locus-map.toml with a locally authorized source_root.',
   missing: 'The configured task directory is missing. Check its path and restart the viewer.',
   unavailable: 'This task source is unavailable. Check directory access, task records and links, then reopen the viewer.',
   unauthored: 'No project map module found. Use the Locus Map skill to author the configured .mjs file.',

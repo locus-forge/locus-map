@@ -36,9 +36,9 @@ An executor changes only the paths assigned to its task. A single integration ow
 - `.tasks/`, `.reports/`, `.local/`: ignored execution state and evidence.
 - `node_modules/`, `dist/`, `public/fonts/`, `public/licenses/`, `public/layout-runtime/`: ignored dependencies and generated output.
 
-### Legacy layout migration
+### Library layout and legacy migration
 
-Legacy `project.json`, `pages/` wrapper folders, `~/.locus-map/projects.json`, generic `draft.*` filenames, and `.viewer.toml` registries have been removed. When touching an older `.locus-map/` library, migrate it in place: move `pages/<subtopic>/` directly under `<topic>/<subtopic>/`; replace `project.json` with an optional `topic.json` (`title`, `entry`, `order`, `models`, `sources`, `links`, `navigation`) or delete it when nested folders suffice; keep active drafts under `<topic>/drafts/<variant>/<variant>.locus-map.json` (and move finished drafts to `<topic>/archive/drafts/`); delete `.viewer.toml` and register the library once in `~/.locus-map/projects.toml`.
+Legacy `project.json`, `topic.json`, `details-files.json`, `pages/` wrapper folders, `~/.locus-map/projects.json`, generic `draft.*` filenames, `/report/` URLs, and `.viewer.toml` registries have been removed. Each `.locus-map/` library keeps only an optional `locus-map.toml` (library `title`, `entry`, `order`, `[topics."..."]`, `[[links]]`, `[models]`, and `[[taskSources]]`/`[[mapSources]]` gated on locally authorized `source_root`), optional `preferences.md`, and namesake topic folders `<dir>/<name>/` containing `<name>.locus-map.json`, `<name>.mjs` (with inline `materials`), `<name>.excalidraw`, or `<name>.puml`. Reserved directories (`archive`, `artifacts`, `builds`, `materials`, `source`, `helpers`, `data`) and `.*` entries are excluded before recursion; active drafts live under `<topic>/drafts/<variant>/<variant>.*`; machine-local settings (`port`, `html_port`, `[[projects]]` with `name`, `folder`, `source_root`) live in `~/.locus-map/projects.toml`. Keep local sidecars (`.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) outside Git.
 
 ## Safety and checks
 

@@ -3,128 +3,24 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
-import { exactKeys, rejectDuplicateJsonKeys } from '../../src/bundle/safety.js';
-import { isPortablePath, isReservedKey } from '../../src/contract/safety.js';
-import { isSketchPath, loadSketch, sketchFilename, sketchNameError, sketchView } from '../../src/bundle/sketch.js';
+import { isPortablePath } from '../../src/contract/safety.js';
+import { isSketchPath, loadSketch, sketchNameError, sketchTopicPath, sketchView } from '../../src/bundle/sketch.js';
 import { captureDirectory, directoryIdentity, checkLibraryDirectory } from './library-directory.mjs';
+import { readLibraryManifest } from './library-manifest.mjs';
+import { bindMapInputs } from './project-map-inputs.mjs';
+import { bindTaskSources } from './project-tasks.mjs';
 import { publishSketch } from './sketch-publication.mjs';
 
+export { parseLibraryManifest } from './library-manifest.mjs';
+
 const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: 8 };
-const validId = value => typeof value === 'string' && value.length <= 128
-  && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
-const isMapPath = value => isPortablePath(value) && value.endsWith('.locus-map.json');
-const isTopicDocPath = value => isMapPath(value) || isSketchPath(value);
-const isChildName = value => typeof value === 'string' && value.length > 0 && value.length <= 128
-  && !value.includes('/') && !value.includes('\\') && !value.startsWith('.') && value !== '.' && value !== '..' && !isReservedKey(value);
 const linkKey = ({ map, view, trigger }) => `${map}\0${view}\0${trigger}`;
 
-const allowedTopicKeys = ['version', 'title', 'entry', 'order', 'models', 'sources', 'links', 'navigation'];
-
-export function parseTopicManifest(text) {
-  const requireManifest = (condition, message) => {
-    if (!condition) throw new DocumentError('INVALID_PROJECT', message);
-  };
-  const manifest = JSON.parse(text);
-  rejectDuplicateJsonKeys(text);
-  requireManifest(manifest && typeof manifest === 'object' && !Array.isArray(manifest), 'Topic manifest must be a JSON object.');
-  const presentKeys = allowedTopicKeys.filter(key => Object.hasOwn(manifest, key));
-  exactKeys(manifest, ['version', ...presentKeys.filter(key => key !== 'version')], 'Topic manifest');
-  requireManifest(manifest.version === 1, 'Expected a version 1 topic manifest.');
-
-  let title;
-  if (Object.hasOwn(manifest, 'title')) {
-    requireManifest(typeof manifest.title === 'string' && manifest.title.trim() && manifest.title.length <= 256, 'Topic title must be a non-empty string.');
-    title = manifest.title.trim();
-  }
-
-  const checkAddress = (address, fields, label, pathCheck = isMapPath) => {
-    requireManifest(address && typeof address === 'object' && !Array.isArray(address), `${label} must be an object.`);
-    exactKeys(address, fields, label);
-    for (const field of fields) {
-      if (field === 'map') requireManifest(pathCheck(address.map), `${label} must use a portable relative document path.`);
-      else requireManifest(validId(address[field]), `${label} must use stable IDs.`);
-    }
-  };
-
-  let entry;
-  if (Object.hasOwn(manifest, 'entry')) {
-    checkAddress(manifest.entry, ['map', 'view'], 'Topic entry', isTopicDocPath);
-    entry = manifest.entry;
-  }
-
-  let order;
-  if (Object.hasOwn(manifest, 'order')) {
-    requireManifest(Array.isArray(manifest.order) && manifest.order.length > 0 && manifest.order.length <= limits.documents,
-      'Topic order must be a non-empty list of child names.');
-    const seen = new Set();
-    for (const name of manifest.order) {
-      requireManifest(isChildName(name) && !seen.has(name), 'Topic order entries must be unique child folder or file names.');
-      seen.add(name);
-    }
-    order = manifest.order;
-  }
-
-  const models = new Map();
-  if (Object.hasOwn(manifest, 'models')) {
-    requireManifest(manifest.models && typeof manifest.models === 'object' && !Array.isArray(manifest.models),
-      'Topic models must map relative map paths to model IDs.');
-    const entries = Object.entries(manifest.models);
-    requireManifest(entries.length <= limits.documents, `Expected at most ${limits.documents} model pins.`);
-    for (const [docPath, modelId] of entries) {
-      requireManifest(isMapPath(docPath) && validId(modelId), 'Topic models must map portable .locus-map.json paths to stable model IDs.');
-      models.set(docPath, modelId);
-    }
-  }
-
-  const sources = new Map();
-  if (Object.hasOwn(manifest, 'sources')) {
-    requireManifest(manifest.sources && typeof manifest.sources === 'object' && !Array.isArray(manifest.sources),
-      'Topic sources must map relative map paths to relative source files.');
-    const entries = Object.entries(manifest.sources);
-    requireManifest(entries.length <= limits.documents, `Expected at most ${limits.documents} source bindings.`);
-    for (const [docPath, sourcePath] of entries) {
-      requireManifest(isMapPath(docPath) && isPortablePath(sourcePath), 'Topic sources must use portable relative paths.');
-      sources.set(docPath, sourcePath);
-    }
-  }
-
-  const links = [];
-  if (Object.hasOwn(manifest, 'links')) {
-    requireManifest(Array.isArray(manifest.links) && manifest.links.length <= limits.links, `Expected at most ${limits.links} topic links.`);
-    for (const link of manifest.links) {
-      exactKeys(link, ['from', 'to'], 'Topic link');
-      checkAddress(link.from, ['map', 'view', 'trigger'], 'Topic link source', isMapPath);
-      checkAddress(link.to, Object.hasOwn(link.to ?? {}, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Topic link target', isMapPath);
-      links.push(link);
-    }
-  }
-
-  let navigation;
-  if (Object.hasOwn(manifest, 'navigation')) {
-    const targets = new Set();
-    let count = 0;
-    const visit = (items, depth) => {
-      requireManifest(Array.isArray(items) && items.length && depth <= limits.maxDepth, 'Navigation needs nonempty groups within eight levels.');
-      for (const item of items) {
-        requireManifest(++count <= 2048 && item && typeof item === 'object', 'Invalid or oversized topic navigation.');
-        if (Object.hasOwn(item, 'children')) {
-          exactKeys(item, ['title', 'children'], 'Navigation group');
-          requireManifest(typeof item.title === 'string' && item.title.trim() && item.title.length <= 256, 'Navigation groups need a title.');
-          visit(item.children, depth + 1);
-        } else {
-          checkAddress(item, Object.hasOwn(item, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Navigation destination', isTopicDocPath);
-          const key = JSON.stringify([item.map, item.view, item.node]);
-          requireManifest(!targets.has(key), 'Navigation needs one location per destination.');
-          targets.add(key);
-        }
-      }
-    };
-    visit(manifest.navigation, 1);
-    navigation = manifest.navigation;
-  }
-
-  return { version: 1, title, entry, order, models, sources, links, navigation };
-}
+const excludedLibraryDirectories = new Set([
+  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
+  'preflight', 'viewer-check',
+]);
+export const isIgnoredLibraryDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
 
 const diagnostic = (code, message) => ({ code, message });
 const writeLimit = error => {
@@ -183,7 +79,7 @@ function admitLinks(links, summaries) {
       else if (from.map === to.map) problem = diagnostic('PROJECT_LINK_SAME_DOCUMENT', 'Project links must connect different documents.');
       else if (!target?.triggers.has(to.view)) {
         problem = diagnostic('PROJECT_TARGET_UNAVAILABLE', target?.row.diagnostic?.message ?? 'The destination view is unavailable.');
-      } else if (to.node && !target.nodes.get(to.view).has(to.node)) {
+      } else if (to.node && !target.nodes?.get(to.view)?.has(to.node)) {
         problem = diagnostic('PROJECT_TARGET_UNAVAILABLE', `The destination card "${to.node}" is unavailable in this diagram.`);
       }
       const sourceNodeLabel = source.nodes.get(from.view).has(from.trigger) && source.labels.get(from.trigger);
@@ -259,21 +155,6 @@ async function resolveSafeSourceFile(libraryPath, relativeSourcePath) {
   }
 }
 
-async function findSiblingSource(libraryPath, docRelativePath) {
-  const dir = path.posix.dirname(docRelativePath);
-  const stem = path.posix.basename(docRelativePath, '.locus-map.json');
-  const candidates = [`${stem}.mjs`, `${stem}.puml`, `${stem}.map.json`, 'gen.mjs', 'build.mjs'];
-  for (const name of candidates) {
-    const rel = dir === '.' ? name : `${dir}/${name}`;
-    const full = await resolveSafeSourceFile(libraryPath, rel);
-    if (full) return rel;
-  }
-  return null;
-}
-
-const excludedLibraryDirectories = new Set(['archive', 'artifacts', 'builds', 'materials', 'preflight', 'viewer-check']);
-const libraryWorkDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
-
 export async function openProjectLibrary({ directory, libraryDirectory, sourceRoot, workspaceIdentity, binding, name, sketches = true, scoped = false, id = `library-${randomUUID()}` }) {
   if (!binding && !libraryDirectory && !path.isAbsolute(directory)) {
     throw new DocumentError('INVALID_PROJECT', 'An absolute project directory is required.');
@@ -289,16 +170,36 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   }
   const check = create => checkLibraryDirectory(library, root, create);
   await check();
+  const isScoped = Boolean(scoped || libraryDirectory);
+  const hasSourceRoot = Boolean(sourceRoot);
   const workspacePath = sourceRoot ?? root?.path ?? library.path;
   const sourceWorkspace = sourceRoot && await editorWorkspace(workspacePath, true, workspaceIdentity);
   const workspace = async () => sourceWorkspace || await editorWorkspace(workspacePath, false, (root ?? library).identity);
+
+  let taskSources = [];
+  let inputMaps = [];
+  let readTasks = null;
+  let mapInputs = null;
+  if (hasSourceRoot && library.identity) {
+    const manifestResult = await readLibraryManifest(library);
+    if (manifestResult.manifest && (manifestResult.manifest.taskSources.length || manifestResult.manifest.mapSources.length)) {
+      const sourceDir = await captureDirectory(sourceRoot);
+      if (sourceDir.identity && (workspaceIdentity === undefined || sourceDir.identity === workspaceIdentity)) {
+        taskSources = manifestResult.manifest.taskSources;
+        inputMaps = manifestResult.manifest.mapSources.map(row => row.document);
+        if (taskSources.length) readTasks = await bindTaskSources(library, sourceDir, taskSources);
+        if (manifestResult.manifest.mapSources.length) mapInputs = await bindMapInputs(sourceDir, library, manifestResult.manifest.mapSources);
+      }
+    }
+  }
+
   const scan = async () => {
     await check();
-    const result = await discoverLibrary(library, sketches);
+    const result = await discoverLibrary(library, { sketches, scoped: isScoped, hasSourceRoot });
     await check();
     return result;
   };
-  return openProject({
+  const project = await openProject({
     projectRoot: library,
     catalog: { id, documents: [], links: [] },
     library: {
@@ -306,20 +207,47 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
       folder: path.basename(library.path),
       path: library.path,
       sketches,
-      scoped: Boolean(scoped || libraryDirectory),
+      scoped: isScoped,
+      ...(taskSources.length && { taskSources }),
+      ...(inputMaps.length && { inputMaps }),
     },
     workspace,
     scan,
     check,
     publish: sketches ? (map, text) => publishSketch({ library, map, text, check }) : undefined,
   });
+  return {
+    ...project,
+    taskSources,
+    inputMaps,
+    readTasks,
+    mapInputs,
+  };
 }
 
-async function discoverLibrary(projectRoot, sketches) {
+function docRel(folderRel, filename) {
+  return folderRel ? `${folderRel}/${filename}` : filename;
+}
+
+function unbuiltInstructions(sourceRel) {
+  if (sourceRel.endsWith('.mjs')) {
+    return `Topic source has not been built yet. Run: locus-map build --source .locus-map/${sourceRel}`;
+  }
+  return `Topic source has not been built yet. Run: locus-map build --source .locus-map/${sourceRel} --out-dir <out-dir>`;
+}
+
+async function discoverLibrary(projectRoot, { sketches, scoped, hasSourceRoot }) {
   const { path: libraryPath, identity } = projectRoot;
   const documents = [];
-  const manifests = [];
+  const diagnostics = [];
   let entriesSeen = 0;
+
+  function addDocument(doc) {
+    if (documents.length === limits.documents) {
+      throw new DocumentError('INVALID_PROJECT', `Expected at most ${limits.documents} library documents.`);
+    }
+    documents.push(doc);
+  }
 
   async function discover(parts = []) {
     if (parts.length > limits.maxDepth) return;
@@ -330,72 +258,146 @@ async function discoverLibrary(projectRoot, sketches) {
     if (entriesSeen > limits.libraryEntries) throw new DocumentError('INVALID_PROJECT', 'The diagram library has too many entries to scan.');
     // Sort in filesystem-independent order, so discovery and the default entry are repeatable.
     entries.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name));
+
+    const folderRel = parts.join('/');
+    const inspectTopicFiles = parts.length > 0 || scoped;
+    if (inspectTopicFiles) {
+      const folderName = parts.length > 0 ? parts[parts.length - 1] : path.basename(libraryPath);
+      const regularFiles = new Set(
+        entries
+          .filter(item => !item.name.startsWith('.') && !item.isSymbolicLink() && item.isFile())
+          .map(item => item.name),
+      );
+      const mapName = `${folderName}.locus-map.json`;
+      const mjsName = `${folderName}.mjs`;
+      const pumlName = `${folderName}.puml`;
+      const sketchName = `${folderName}.excalidraw`;
+
+      const hasMap = regularFiles.has(mapName) && isPortablePath(docRel(folderRel, mapName));
+      const hasMjs = regularFiles.has(mjsName) && isPortablePath(docRel(folderRel, mjsName));
+      const hasPuml = regularFiles.has(pumlName) && isPortablePath(docRel(folderRel, pumlName));
+      const hasSketch = sketches && regularFiles.has(sketchName) && isSketchPath(docRel(folderRel, sketchName));
+
+      const competingSources = hasMjs && hasPuml;
+      const competingSketch = hasSketch && (hasMap || hasMjs || hasPuml);
+
+      if (competingSketch) {
+        const present = [hasMap && mapName, hasSketch && sketchName, hasMjs && mjsName, hasPuml && pumlName].filter(Boolean);
+        const message = `Competing primary files in "${folderRel || folderName}": ${present.join(', ')}. Keep one primary format per topic folder.`;
+        diagnostics.push({ code: 'COMPETING_PRIMARY_FILES', folder: folderRel, message });
+        const mapRel = docRel(folderRel, mapName);
+        addDocument({
+          id: mapRel, path: mapRel, title: folderName, competing: true,
+          diagnostic: { code: 'COMPETING_PRIMARY_FILES', message },
+        });
+      } else if (hasMap) {
+        const mapRel = docRel(folderRel, mapName);
+        let sourcePath;
+        if (competingSources) {
+          diagnostics.push({
+            code: 'COMPETING_PRIMARY_FILES',
+            folder: folderRel,
+            message: `Competing topic sources in "${folderRel || folderName}": ${mjsName} and ${pumlName}. Keep one source format per topic folder.`,
+          });
+        } else if (hasMjs) {
+          sourcePath = docRel(folderRel, mjsName);
+        } else if (hasPuml) {
+          sourcePath = docRel(folderRel, pumlName);
+        }
+        addDocument({ id: mapRel, path: mapRel, sketch: false, ...(sourcePath && { sourcePath }) });
+      } else if (hasSketch) {
+        const sketchRel = docRel(folderRel, sketchName);
+        addDocument({ id: sketchRel, path: sketchRel, sketch: true });
+      } else if (competingSources) {
+        const message = `Competing topic sources in "${folderRel || folderName}": ${mjsName} and ${pumlName}. Keep one source format per topic folder.`;
+        diagnostics.push({ code: 'COMPETING_PRIMARY_FILES', folder: folderRel, message });
+        const mapRel = docRel(folderRel, mapName);
+        addDocument({
+          id: mapRel, path: mapRel, title: folderName, competing: true,
+          diagnostic: { code: 'COMPETING_PRIMARY_FILES', message },
+        });
+      } else if (hasMjs || hasPuml) {
+        // Never execute .mjs automatically during discovery/refresh; show as an unbuilt row.
+        const mapRel = docRel(folderRel, mapName);
+        const sourceRel = docRel(folderRel, hasMjs ? mjsName : pumlName);
+        addDocument({
+          id: mapRel,
+          path: mapRel,
+          title: folderName,
+          unbuilt: true,
+          sourcePath: sourceRel,
+          diagnostic: { code: 'TOPIC_UNBUILT', message: unbuiltInstructions(sourceRel) },
+        });
+      }
+    }
+
     for (const item of entries) {
-      if (item.name.startsWith('.')) continue;
+      if (item.name.startsWith('.') || item.isSymbolicLink()) continue;
+      if (!item.isDirectory() || isIgnoredLibraryDirectory(item.name)) continue;
       const child = [...parts, item.name];
       const relativePath = child.join('/');
       if (!isPortablePath(relativePath)) continue;
-      if (item.isDirectory() && !libraryWorkDirectory(item.name)) await discover(child);
-      else if (item.isFile() && item.name === 'topic.json') manifests.push({ folder: parts.join('/'), relativePath });
-      else if (item.isFile() && (item.name.endsWith('.locus-map.json') || (sketches && isSketchPath(relativePath)))) {
-        if (documents.length === limits.documents) throw new DocumentError('INVALID_PROJECT', `Expected at most ${limits.documents} library documents.`);
-        documents.push({ id: relativePath, path: relativePath, sketch: isSketchPath(relativePath) });
-      }
+      await discover(child);
     }
   }
+
   if (identity !== null) await discover();
 
   const sections = [];
-  const diagnostics = [];
-  const explicitSources = new Map();
-  const folderDepth = folder => (folder ? folder.split('/').length : 0);
-  // Process shallower manifests first so deeper (more specific) topic.json overrides source bindings cleanly.
-  manifests.sort((a, b) => folderDepth(a.folder) - folderDepth(b.folder));
-
-  for (const { folder, relativePath } of manifests) {
-    const prefix = folder ? folder + '/' : '';
-    const hasMembers = documents.some(doc => !folder || doc.path.startsWith(prefix));
-    if (!hasMembers) continue;
-    try {
-      const file = await openStableDocumentFile({ filePath: path.join(libraryPath, relativePath), projectRoot, maxBytes: limits.bytes });
-      const authored = parseTopicManifest((await file.read()).text);
-      const qualifyPath = rel => prefix + rel;
-      const qualify = address => ({ ...address, map: qualifyPath(address.map) });
-      const qualifyItem = item => item.children ? { ...item, children: item.children.map(qualifyItem) } : qualify(item);
-
-      const identities = [...authored.models.entries()].map(([rel, modelId]) => [qualifyPath(rel), modelId]);
-      for (const [docRel, sourceRel] of authored.sources.entries()) {
-        explicitSources.set(qualifyPath(docRel), qualifyPath(sourceRel));
-      }
-      sections.push({
-        folder,
-        ...(authored.title && { title: authored.title }),
-        ...(authored.entry && { entry: qualify(authored.entry) }),
-        ...(authored.order && { order: authored.order }),
-        ...(authored.navigation && { navigation: authored.navigation.map(qualifyItem) }),
-        identities,
-        links: authored.links.map(link => ({ from: qualify(link.from), to: qualify(link.to) })),
+  if (identity !== null) {
+    const manifestResult = await readLibraryManifest(projectRoot);
+    if (manifestResult.exists && manifestResult.error) {
+      diagnostics.push({
+        code: 'FOLDER_CATALOG_UNAVAILABLE',
+        message: manifestResult.error.message || 'Could not use locus-map.toml.',
+        folder: '',
       });
-    } catch {
-      diagnostics.push({ code: 'FOLDER_CATALOG_UNAVAILABLE', message: 'Could not use the topic manifest.', folder });
+    } else if (manifestResult.manifest) {
+      const manifest = manifestResult.manifest;
+      if ((manifest.taskSources.length || manifest.mapSources.length) && !hasSourceRoot) {
+        diagnostics.push({
+          code: 'SOURCE_ROOT_REQUIRED',
+          folder: '',
+          message: 'taskSources and mapSources in locus-map.toml require a locally authorized source_root (set source_root in projects.toml or pass --source-root).',
+        });
+      }
+      const docIds = new Set(documents.map(doc => doc.id));
+      const rootHasSectionData = Boolean(
+        manifest.title || manifest.entry || manifest.order
+        || manifest.models.size || manifest.links.length,
+      );
+      if (rootHasSectionData) {
+        sections.push({
+          folder: '',
+          ...(manifest.title && { title: manifest.title }),
+          ...(manifest.entry && { entry: manifest.entry }),
+          ...(manifest.order && { order: manifest.order }),
+          identities: [...manifest.models.entries()],
+          links: manifest.links,
+        });
+      }
+      for (const [folder, topicSection] of manifest.topics.entries()) {
+        const prefix = `${folder}/`;
+        const qualifyPath = rel => (
+          rel.startsWith(prefix) && !docIds.has(`${prefix}${rel}`) ? rel : `${prefix}${rel}`
+        );
+        const qualify = address => ({ ...address, map: qualifyPath(address.map) });
+        sections.push({
+          folder,
+          ...(topicSection.title && { title: topicSection.title }),
+          ...(topicSection.entry && { entry: qualify(topicSection.entry) }),
+          ...(topicSection.order && { order: topicSection.order }),
+          identities: [...topicSection.models.entries()].map(([rel, modelId]) => [qualifyPath(rel), modelId]),
+          links: [],
+        });
+      }
     }
-  }
-
-  for (const doc of documents) {
-    if (doc.sketch) continue;
-    const declared = explicitSources.get(doc.path);
-    if (declared) {
-      const full = await resolveSafeSourceFile(libraryPath, declared);
-      if (full) { doc.sourcePath = declared; continue; }
-    }
-    const sibling = await findSiblingSource(libraryPath, doc.path);
-    if (sibling) doc.sourcePath = sibling;
   }
 
   return { documents, sections, diagnostics };
 }
 
-async function openProject({ projectRoot, catalog: { id: project, entry, documents, links, navigation }, manifestIdentity,
+async function openProject({ projectRoot, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
   const identities = new Set(manifestIdentity ? [manifestIdentity] : []);
@@ -432,7 +434,10 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
   let discovered;
   async function admit(next) {
     const registered = new Map();
-    for (const document of next.documents) registered.set(document.id, await register(document));
+    for (const document of next.documents) {
+      if (document.unbuilt || document.competing) continue;
+      registered.set(document.id, await register(document));
+    }
     const retired = [...members].filter(([map]) => !registered.has(map));
     members = registered;
     discovered = next;
@@ -488,14 +493,48 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     if (refresh && scan) await admit(await scan());
     const { sections, diagnostics } = discovered;
     const summaries = new Map();
-    for (const [map, member] of members) {
+    for (const doc of discovered.documents) {
+      if (doc.unbuilt) {
+        summaries.set(doc.id, {
+          row: {
+            id: doc.id,
+            relativePath: doc.path,
+            title: doc.title,
+            status: 'unbuilt',
+            views: [],
+            ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
+            diagnostic: doc.diagnostic,
+          },
+          triggers: new Map(), internal: new Set(),
+        });
+        continue;
+      }
+      if (doc.competing) {
+        summaries.set(doc.id, {
+          row: {
+            id: doc.id,
+            relativePath: doc.path,
+            title: doc.title,
+            status: 'unavailable',
+            views: [],
+            diagnostic: doc.diagnostic,
+          },
+          triggers: new Map(), internal: new Set(),
+        });
+        continue;
+      }
+      const member = members.get(doc.id);
+      if (!member) continue;
+      const map = doc.id;
       const sketch = member.document.kind === 'sketch';
       const title = path.posix.basename(map, sketch ? '.excalidraw' : '.locus-map.json');
       try {
         const { bundle } = await read(map);
         summaries.set(map, sketch ? {
           row: { ...member.document, title, status: 'available', views: [{ id: sketchView, title, family: sketchView, depth: 0 }] },
-          triggers: new Map(), internal: new Set(),
+          nodes: new Map([[sketchView, new Set()]]),
+          triggers: new Map([[sketchView, new Set()]]),
+          internal: new Set(),
         } : summarize(member.document, bundle));
       } catch (error) {
         summaries.set(map, {
@@ -504,15 +543,26 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         });
       }
     }
-    const resolveNavigation = item => {
-      if (item.children) return { title: item.title, children: item.children.map(resolveNavigation) };
-      const member = summaries.get(item.map);
-      const view = member?.row.views.find(candidate => candidate.id === item.view);
-      const title = item.node
-        ? member?.nodes?.get(item.view)?.has(item.node) && member.labels.get(item.node)
-        : view?.title;
-      return { ...item, title: title || item.node || item.view, available: Boolean(title) };
-    };
+    // Include any freshly created member (e.g. publishSketch) that isn't in discovered.documents yet.
+    for (const [map, member] of members) {
+      if (summaries.has(map)) continue;
+      const sketch = member.document.kind === 'sketch';
+      const title = path.posix.basename(map, sketch ? '.excalidraw' : '.locus-map.json');
+      try {
+        const { bundle } = await read(map);
+        summaries.set(map, sketch ? {
+          row: { ...member.document, title, status: 'available', views: [{ id: sketchView, title, family: sketchView, depth: 0 }] },
+          nodes: new Map([[sketchView, new Set()]]),
+          triggers: new Map([[sketchView, new Set()]]),
+          internal: new Set(),
+        } : summarize(member.document, bundle));
+      } catch (error) {
+        summaries.set(map, {
+          row: { ...member.document, title: library ? title : map, status: 'unavailable', views: [], diagnostic: projectDiagnostic(error) },
+          triggers: new Map(), internal: new Set(),
+        });
+      }
+    }
     const rows = [...summaries.values()].map(summary => summary.row);
     const isDraftDoc = row => /(?:^|\/)drafts\//i.test(row.relativePath ?? '');
     const first = library && (
@@ -522,6 +572,15 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     );
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
+    const allPinnedIdentities = new Map();
+    for (const section of sections ?? []) {
+      for (const [map, modelId] of section.identities ?? []) allPinnedIdentities.set(map, modelId);
+    }
+    const globalUnavailable = new Set([...allPinnedIdentities.entries()].filter(([map, modelId]) => {
+      const row = summaries.get(map)?.row;
+      return !row || row.status !== 'available' || row.modelId !== modelId;
+    }).map(([map]) => map));
+
     let rootEntry = null;
     const qualified = sections?.map(section => {
       const unavailable = new Set(section.identities.filter(([map, modelId]) => {
@@ -530,6 +589,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       }).map(([map]) => map));
       const rootUnavailable = Boolean(section.entry && (
         unavailable.has(section.entry.map)
+        || globalUnavailable.has(section.entry.map)
         || !summaries.get(section.entry.map)?.row.views.some(view => view.id === section.entry.view)
       ));
       if (unavailable.size || rootUnavailable) {
@@ -539,17 +599,10 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
           folder: section.folder,
         });
       }
-      const retain = item => {
-        if (item.children) {
-          const children = item.children.flatMap(retain);
-          return children.length ? [{ ...item, children }] : [];
-        }
-        return unavailable.has(item.map) ? [] : [resolveNavigation(item)];
-      };
       for (const link of section.links) {
         // Missing targets can be described by admitLinks. An existing unrelated
         // model at that address must never receive the original link.
-        if (unavailable.has(link.from.map) || (unavailable.has(link.to.map) && summaries.has(link.to.map))) continue;
+        if (globalUnavailable.has(link.from.map) || (globalUnavailable.has(link.to.map) && summaries.has(link.to.map))) continue;
         qualifiedLinks.push(link);
       }
       if (section.folder === '' && section.entry && !rootUnavailable) rootEntry = section.entry;
@@ -558,7 +611,6 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         ...(section.title && { title: section.title }),
         ...(section.entry && { entry: section.entry }),
         ...(section.order && { order: section.order }),
-        ...(section.navigation && { navigation: section.navigation.flatMap(retain) }),
         ...(rootUnavailable && { rootUnavailable }),
       };
     });
@@ -569,7 +621,6 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       ...(qualified && { sections: qualified }),
       project,
       entry: entry ?? rootEntry ?? (first ? { map: first.id, view: first.views[0].id } : null),
-      ...(navigation && { navigation: navigation.map(resolveNavigation) }),
       documents: rows,
       links: admitted.links,
       diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
@@ -588,7 +639,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     library,
     ...(publish && {
       create: (name, text) => serial(async () => {
-        const map = sketchFilename(name);
+        const map = sketchTopicPath(name);
         if (!map) throw new DocumentError('INVALID_DOCUMENT', sketchNameError);
         await admit(await scan());
         if (members.size === limits.documents && !members.has(map)) {

@@ -1,7 +1,7 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
-import { ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
+import { htmlUrl, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
 import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
 import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
@@ -17,11 +17,16 @@ function inspectorTitle(focus, item, indexes, taskPreview, taskDocument) {
     ? textField(item.label) || `${relation.source} → ${relation.target}`
     : taskDocument?.record?.title ?? taskPreview?.title ?? item.label;
 }
-function CitedSources({ sources }) {
+function CitedSources({ sources, originalHtmlUrls }) {
   if (!Array.isArray(sources) || sources.length === 0) return null;
   return <div className="lm-cited-sources">
     <p className="lm-citation-state"><strong>Cited, not verified</strong> · {sources.length}</p>
-    <ul>{sources.map(source => <li key={source}><code>{source}</code></li>)}</ul>
+    <ul>{sources.map(source => {
+      const href = htmlUrl(originalHtmlUrls?.[`source:${source}`]);
+      return <li key={source}>{href
+        ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{source}</code><span aria-hidden="true"> ↗</span></a>
+        : <code>{source}</code>}</li>;
+    })}</ul>
   </div>;
 }
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -191,8 +196,8 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     {focus.kind === 'node' && item.links?.length > 0 && <section className="lm-card-section lm-related-links" data-card-section="links"><h3>Related links</h3><ul className="lm-links">{item.links.map(link => <li key={link.href}><SourceLink href={link.href}>{link.label}</SourceLink></li>)}</ul></section>}
     {sourceCount > 0 && <details ref={sourceRef} className="lm-card-section lm-evidence-section" data-card-section="sources" key={`${focus.kind}:${item.id}`}>
       <summary>Sources · {sourceCount}</summary>
-      <CitedSources sources={citedSources} />
-      <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
+      <CitedSources sources={citedSources} originalHtmlUrls={originalBinding?.originalHtmlUrls} />
+      <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalHtmlUrls={originalBinding?.originalHtmlUrls} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
     </details>}
     </div>;
 }
