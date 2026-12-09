@@ -1433,7 +1433,7 @@ test('shared links cannot trigger host Finder/Zed/source actions or probe host p
 test('standalone libraries require workspace token, sanitize external unbuilt diagnostics, omit documentPath on write-only saves/sketches, and preserve workspace on detached reload', {
   skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
 }, async t => {
-  const { resolveLaunchState } = await import('../../src/bundle/launchRestore.js');
+  const { readLaunch } = await import('../../src/viewer/launch.js');
   const fixture = await setup(t);
   const binDir = path.join(fixture.folder, 'bin');
   await fs.mkdir(binDir);
@@ -1506,10 +1506,10 @@ test('standalone libraries require workspace token, sanitize external unbuilt di
 
   // 4. Detached-import reload preserves X-Locus-Workspace on both projectClient and workspace.client(id).
   const seenHeaders = [];
-  const launched = resolveLaunchState({
-    href: `${viewer.address.origin}/`,
-    historyState: { locusMapVisit: { project: projectId, workspace: workspaceToken } },
-    navigationType: 'reload',
+  const launched = readLaunch({
+    location: new URL(`${viewer.address.origin}/`),
+    history: { state: { locusMapVisit: { project: projectId, workspace: workspaceToken } }, replaceState() {} },
+    performance: { getEntriesByType: () => [{ type: 'reload' }] },
     fetcher: async (resource, options = {}) => {
       seenHeaders.push({ resource, workspace: options.headers?.['X-Locus-Workspace'] });
       return viewer.fetcher(resource, options);

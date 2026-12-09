@@ -1,4 +1,4 @@
-import { SOURCE_JSON_LIMITS, isPortablePath as isSourcePath } from '@locus-forge/locus-draw/source';
+import { SOURCE_JSON_LIMITS, citationDiagnostics, isPortablePath as isSourcePath } from '@locus-forge/locus-draw/source';
 export { copyJson, duplicateJsonKeys, isPlainText, isReservedKey, pointer } from '@locus-forge/locus-draw/source';
 
 // Document and asset policies stay in Map; JSON and citation hygiene has one owner.
@@ -27,17 +27,10 @@ export function isPortablePath(value, { asset = false } = {}) {
 }
 
 export function citationFilePath(value) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string' || citationDiagnostics(value).length > 0) return null;
   const match = value.match(/^(.*?)(?::(\d+)(?:-(\d+))?)?$/u);
   const filePath = match?.[1];
-  if (!filePath || !isPortablePath(filePath)) return null;
-  if (match[2] !== undefined) {
-    const start = Number(match[2]), end = Number(match[3] ?? match[2]);
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end > 10_000_000) {
-      return null;
-    }
-  }
-  return filePath;
+  return filePath && isPortablePath(filePath) ? filePath : null;
 }
 
 export function deepFreeze(value) {

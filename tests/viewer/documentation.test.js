@@ -617,7 +617,16 @@ test('path resolution keeps display relative, copies real paths for external lib
   assert.equal(citationFilePath('src/authoring/buildDiagram.mjs:60-82'), 'src/authoring/buildDiagram.mjs');
   assert.equal(citationFilePath('src/authoring/buildDiagram.mjs:60'), 'src/authoring/buildDiagram.mjs');
   assert.equal(citationFilePath('docs/plain.md'), 'docs/plain.md');
-  for (const invalid of ['https://example.com/a.js', '/abs/path.js', '../escape.js:1-2', 'src/a.mjs:20-10', 'src/a.mjs:0', 'src/a.mjs:foo']) {
+  for (const invalid of [
+    'https://example.com/a.js',
+    '/abs/path.js',
+    '../escape.js:1-2',
+    'src/a.mjs:20-10',
+    'src/a.mjs:0',
+    'src/a.mjs:foo',
+    '\u200B',
+    'docs/plain\u200B.md',
+  ]) {
     assert.equal(citationFilePath(invalid), null, `expected null for ${invalid}`);
   }
   const rangeModel = fixture(), rangeNode = rangeModel.nodes[0];
@@ -646,9 +655,9 @@ test('path resolution keeps display relative, copies real paths for external lib
   const htmlRangeRow = rangeHtml.slice(htmlRangeStart, rangeHtml.indexOf('</li>', htmlRangeStart));
   assert(htmlRangeRow.includes(`href="${rangeHtmlHref}"`), 'HTML line-range citation must resolve browser link via base path');
 
-  // Non-file citations (e.g. URL or absolute path) must never receive fallback Finder/Zed actions.
+  // Non-file and invisible-text citations (URL, absolute path, bare U+200B) must never receive fallback Finder/Zed actions.
   const nonFileModel = fixture(), nonFileIndexes = indexModel(nonFileModel);
-  const fakeNode = { ...nonFileModel.nodes[0], sources: ['https://example.com/spec', '/etc/passwd'] };
+  const fakeNode = { ...nonFileModel.nodes[0], sources: ['https://example.com/spec', '/etc/passwd', '\u200B'] };
   nonFileModel.nodes = [fakeNode, ...nonFileModel.nodes.slice(1)];
   nonFileIndexes.nodesById.set(fakeNode.id, fakeNode);
   const nonFileHtml = renderToStaticMarkup(React.createElement(Inspector, {

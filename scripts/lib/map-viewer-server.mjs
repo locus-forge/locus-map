@@ -455,7 +455,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
             return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName, { includeHostActions: operatorHost }));
           }
           const catalog = await project.catalog(refresh);
-          const { mainFreshness, ...publicCatalog } = catalog;
           const hostCaps = {
             zedAvailable: operatorHost && Boolean(zed),
             fileManagerAvailable: operatorHost && Boolean(fileManager),
@@ -496,7 +495,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           }
           return json(200, {
             ...publicCatalog,
-            ...(operatorHost && mainFreshness && { mainFreshness }),
+            ...(operatorHost && (registry || hasSingleOperatorSources) && mainFreshness && { mainFreshness }),
             ...(libraryInfo && { library: libraryInfo }),
             ...(workspaceInfo && { workspace: workspaceInfo }),
           });
