@@ -264,15 +264,19 @@ async function loadRegistry(cwd, file, workspace) {
         if (!item) throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'Unknown project for this launch.');
         let result = await item.mapInputs.inspect(document);
         if (result.status === 'unchanged-since-build' && item.opening) {
-          const { project } = await item.opening;
-          const observed = await project.observedVersion(document);
-          if (observed?.stamp) {
-            if (result.diskVersion === observed.stamp) {
-              result = { ...result, admittedRevision: observed.revision };
-            } else {
-              const identity = stamp => stamp.split(':', 2).join(':');
-              result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+          try {
+            const { project } = await item.opening;
+            const observed = await project.observedVersion(document);
+            if (observed?.stamp) {
+              if (result.diskVersion === observed.stamp) {
+                result = { ...result, admittedRevision: observed.revision };
+              } else {
+                const identity = stamp => stamp.split(':', 2).join(':');
+                result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+              }
             }
+          } catch {
+            // Preserve the declared mapInputs observation if opening or reading the project fails.
           }
         }
         if (document === RESERVED_MAIN_DOC_ID) {

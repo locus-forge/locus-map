@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, link, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -739,7 +739,7 @@ test('simultaneous mapSources change and main project-page change are both prese
   await writeFile(path.join(repo, 'data.txt'), 'v1\n');
   await writeFile(
     path.join(lib, 'locus-map.toml'),
-    'version = 1\n\n[[mapSources]]\ndocument = "main/main.locus-map.json"\ninputs = ["data.txt"]\n',
+    'version = 1\n\n[[mapSources]]\ndocument = "main/main.locus-map.json"\ninputs = ["data.txt", ".locus-map/main/main.mjs"]\n',
   );
   await initMainPage({ cwd: repo });
   assert.equal((await buildTopicModule({ sourcePath: path.join(lib, 'main', 'main.mjs') }, { build: deterministicBuild })).publication, 'published');
@@ -958,6 +958,53 @@ test('checkout boundary rejects LOCUS_MAP_STATE_DIR inside containing repo even 
   const projectId = registry.list.find(item => item.name === 'Monorepo').id;
   const freshness = await registry.readMapInputs(projectId, 'main/main.locus-map.json');
   assert.equal(freshness.status, 'unknown', 'narrow source_root must still enforce containing .locus-map checkout boundary on receipt read');
+
+  // 3. Separate --source-root: BOTH containing checkout AND separate source_root reject LOCUS_MAP_STATE_DIR on build write AND standalone read.
+  const leakedInSeparate = path.join(separateRoot, '.leaked-state');
+  await mkdir(leakedInSeparate, { recursive: true });
+  for (const [label, forbiddenState] of [
+    ['containing checkout', leakedState],
+    ['separate --source-root', leakedInSeparate],
+  ]) {
+    process.env.LOCUS_MAP_STATE_DIR = forbiddenState;
+    const warnedBuild = await buildTopicModule(
+      { sourcePath: path.join(lib, 'main', 'main.mjs'), sourceRoot: separateRoot },
+      { build: deterministicBuild },
+    );
+    assert.match(
+      warnedBuild.publicationWarning ?? '',
+      /outside the repository and diagram library/i,
+      `buildTopicModule must reject LOCUS_MAP_STATE_DIR inside ${label}`,
+    );
+    assert.deepEqual(await readdir(forbiddenState), [], `no receipt may be written inside ${label}`);
+  }
+
+  process.env.LOCUS_MAP_STATE_DIR = validState;
+  const standalone = await startMapViewer({
+    libraryRoot: repo,
+    sourceRoot: separateRoot,
+    sourceRootAuthorized: true,
+    distDir,
+    readOnly: true,
+  });
+  t.after(() => standalone.close({ force: true }));
+  const standaloneUrl = new URL(standalone.url);
+  const standaloneToken = new URLSearchParams(standaloneUrl.hash.slice(1)).get('workspace');
+  const standaloneCatalog = await createProjectClient({ url: standalone.url }).readCatalog();
+
+  for (const [label, forbiddenState] of [
+    ['containing checkout', leakedState],
+    ['separate --source-root', leakedInSeparate],
+  ]) {
+    process.env.LOCUS_MAP_STATE_DIR = forbiddenState;
+    const res = await fetch(
+      `${standaloneUrl.origin}/api/project/map-inputs?project=${encodeURIComponent(standaloneCatalog.project)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
+      { headers: { 'X-Locus-Workspace': standaloneToken } },
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.status, 'unknown', `standalone viewer with separate --source-root must reject LOCUS_MAP_STATE_DIR inside ${label}`);
+  }
 });
 
 test('initMainPage stages first creation and --force atomically, checks staged identity, and allows /tmp/<new-dir>', async t => {
@@ -1008,16 +1055,19 @@ test('initMainPage stages first creation and --force atomically, checks staged i
   assert.equal(await readFile(targetRace, 'utf8'), '// concurrent author\n');
   assert.deepEqual(await readdir(path.dirname(targetRace)), ['main.mjs']);
 
-  // 3. Staged temp identity / single-link check rejects tampered temp on BOTH first creation and --force.
+  // 3. Staged temp identity / single-link check rejects tampered temp on BOTH first creation and --force,
+  //    and finally NEVER unlinks a replacement or multi-link file at the staged path.
   const repoTamper = path.join(base, 'tamper-staged');
   await mkdir(repoTamper, { recursive: true });
   const hijackLink = path.join(base, 'hijack-hardlink');
+  let hardlinkedTempPath = null;
   await assert.rejects(
     () => initMainPage({
       cwd: repoTamper,
       io: {
         lstat: async filePath => {
-          if (path.basename(filePath).startsWith('.main-init-')) {
+          if (path.basename(filePath).startsWith('.main-init-') && !hardlinkedTempPath) {
+            hardlinkedTempPath = filePath;
             await link(filePath, hijackLink);
           }
           return lstat(filePath);
@@ -1026,18 +1076,49 @@ test('initMainPage stages first creation and --force atomically, checks staged i
     }),
     /Staged file .* changed before publication/,
   );
-  assert.deepEqual(await readdir(path.join(repoTamper, '.locus-map', 'main')), []);
+  const mainDirTamper = path.join(repoTamper, '.locus-map', 'main');
+  assert.ok(!(await readdir(mainDirTamper)).includes('main.mjs'));
+  await rm(hardlinkedTempPath, { force: true });
   await rm(hijackLink, { force: true });
+
+  // Replacement file at the staged path must survive rejection intact (finally verifies captured dev:ino before unlink).
+  let replacedTempPath = null;
+  await assert.rejects(
+    () => initMainPage({
+      cwd: repoTamper,
+      io: {
+        lstat: async filePath => {
+          if (path.basename(filePath).startsWith('.main-init-') && !replacedTempPath) {
+            replacedTempPath = filePath;
+            await unlink(filePath);
+            await writeFile(filePath, '// unrelated replacement file\n');
+          }
+          return lstat(filePath);
+        },
+      },
+    }),
+    /Staged file .* changed before publication/,
+  );
+  assert.ok(replacedTempPath, 'expected staged temp path to be observed');
+  assert.equal(
+    await readFile(replacedTempPath, 'utf8'),
+    '// unrelated replacement file\n',
+    'replacement file at staged path must survive rejection intact',
+  );
+  assert.ok(!(await readdir(mainDirTamper)).includes('main.mjs'));
+  await rm(replacedTempPath, { force: true });
 
   const initial = await initMainPage({ cwd: repoTamper });
   await writeFile(initial.path, '// custom before force\n');
+  let forceHardlinkedTemp = null;
   await assert.rejects(
     () => initMainPage({
       cwd: repoTamper,
       force: true,
       io: {
         lstat: async filePath => {
-          if (path.basename(filePath).startsWith('.main-init-')) {
+          if (path.basename(filePath).startsWith('.main-init-') && !forceHardlinkedTemp) {
+            forceHardlinkedTemp = filePath;
             await link(filePath, hijackLink);
           }
           return lstat(filePath);
@@ -1047,7 +1128,7 @@ test('initMainPage stages first creation and --force atomically, checks staged i
     /Staged file .* changed before publication/,
   );
   assert.equal(await readFile(initial.path, 'utf8'), '// custom before force\n', '--force must not replace target when staged file identity fails');
-  assert.deepEqual(await readdir(path.dirname(initial.path)), ['main.mjs']);
+  await rm(forceHardlinkedTemp, { force: true });
   await rm(hijackLink, { force: true });
 
   // 4. Passing /tmp/<new-dir> works uniformly on macOS (/tmp -> /private/tmp) while rejecting real symlink ancestors.
@@ -1074,10 +1155,12 @@ test('mainFreshness scan failure is caught independently and preserves declared 
   const alphaDir = path.join(lib, 'alpha');
   let standalone;
   let registry;
+  let failedOpenRegistry;
   t.after(async () => {
     await chmod(alphaDir, 0o755).catch(() => {});
     await standalone?.close({ force: true });
     await registry?.close();
+    await failedOpenRegistry?.close();
     await rm(base, { recursive: true, force: true });
   });
   await isolateStateDir(t);
@@ -1089,7 +1172,7 @@ test('mainFreshness scan failure is caught independently and preserves declared 
   await writeFile(path.join(alphaDir, 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
   await writeFile(
     path.join(lib, 'locus-map.toml'),
-    'version = 1\n\n[[mapSources]]\ndocument = "main/main.locus-map.json"\ninputs = ["data.txt"]\n',
+    'version = 1\n\n[[mapSources]]\ndocument = "main/main.locus-map.json"\ninputs = ["data.txt", ".locus-map/main/main.mjs"]\n',
   );
   await initMainPage({ cwd: repo });
   assert.equal((await buildTopicModule({ sourcePath: path.join(lib, 'main', 'main.mjs') }, { build: deterministicBuild })).publication, 'published');
@@ -1119,6 +1202,31 @@ test('mainFreshness scan failure is caught independently and preserves declared 
   const regProjectId = registry.list.find(item => item.name === 'Repo').id;
   // Prime opening so registry has initialized the project context.
   await registry.get(regProjectId);
+
+  // Record a build receipt for declared mapSources so a second registry observes `unchanged-since-build`.
+  const artifactBuildDir = path.join(lib, 'main', 'artifacts', 'build-1');
+  const artifactBundle = path.join(artifactBuildDir, 'main.locus-map.json');
+  await mkdir(artifactBuildDir, { recursive: true });
+  await writeFile(artifactBundle, await readFile(path.join(lib, 'main', 'main.locus-map.json')));
+  const finishRecord = await registry.startMapInputRecord('main/main.locus-map.json', {
+    source: path.join(lib, 'main', 'main.mjs'),
+    'out-dir': artifactBuildDir,
+  });
+  await finishRecord(artifactBundle);
+
+  // 3. Fresh registry whose cached `item.opening` REJECTS while declared inputs are `unchanged-since-build`.
+  failedOpenRegistry = await readProjectRegistry(repo, projectsFile);
+  const failedRegProjectId = failedOpenRegistry.list.find(item => item.name === 'Repo').id;
+  await chmod(alphaDir, 0o000);
+  try {
+    await assert.rejects(() => failedOpenRegistry.get(failedRegProjectId));
+    const unchangedBody = await failedOpenRegistry.readMapInputs(failedRegProjectId, 'main/main.locus-map.json');
+    assert.equal(unchangedBody.status, 'unchanged-since-build', 'rejected item.opening must not discard unchanged-since-build');
+    assert.equal(typeof unchangedBody.diskVersion, 'string');
+    assert.deepEqual(unchangedBody.mainFreshness, { status: 'unknown' });
+  } finally {
+    await chmod(alphaDir, 0o755).catch(() => {});
+  }
 
   // Modify declared mapSources input AND make alphaDir unreadable so inspectMainFreshness() throws EACCES.
   await writeFile(path.join(repo, 'data.txt'), 'v2\n');

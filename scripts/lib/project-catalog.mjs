@@ -235,14 +235,24 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
     await check();
     return result;
   };
-  const checkoutBoundaryPath = root?.path
-    ?? sourceRoot
-    ?? (path.basename(library.path) === '.locus-map' && path.dirname(library.path) !== library.path
-      ? path.dirname(library.path)
-      : null);
+  const freshnessBoundaries = [];
+  const seenBoundaryPaths = new Set();
+  const addBoundary = async dirOrPath => {
+    if (!dirOrPath) return;
+    const captured = typeof dirOrPath === 'string' ? await captureDirectory(dirOrPath, false) : dirOrPath;
+    if (!captured?.path || seenBoundaryPaths.has(captured.path)) return;
+    seenBoundaryPaths.add(captured.path);
+    freshnessBoundaries.push(captured);
+  };
+  await addBoundary(root);
+  if (sourceRoot) await addBoundary(sourceRoot);
+  if (path.basename(library.path) === '.locus-map' && path.dirname(library.path) !== library.path) {
+    await addBoundary(path.dirname(library.path));
+  }
   const project = await openProject({
     projectRoot: library,
-    freshnessRepo: root ?? (checkoutBoundaryPath ? await captureDirectory(checkoutBoundaryPath, false) : null),
+    freshnessRepo: freshnessBoundaries[0] ?? null,
+    freshnessExtraBoundaries: freshnessBoundaries.slice(1),
     displayBase,
     catalog: { id, documents: [], links: [] },
     library: {
@@ -927,7 +937,7 @@ export async function buildProjectCatalogSnapshot(libraryPath, { name, folder, c
   });
 }
 
-async function openProject({ projectRoot, freshnessRepo = null, displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
+async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
   let unbuiltSources = new Map();
@@ -1241,6 +1251,7 @@ async function openProject({ projectRoot, freshnessRepo = null, displayBase = nu
         mainFreshness = await inspectMainCatalogFreshness({
           library: projectRoot,
           repository: freshnessRepo,
+          extraBoundaries: freshnessExtraBoundaries,
           document: RESERVED_MAIN_DOC_ID,
           sourcePath: RESERVED_MAIN_SOURCE_PATH,
           currentTopics,
@@ -1298,6 +1309,7 @@ async function openProject({ projectRoot, freshnessRepo = null, displayBase = nu
           return inspectMainCatalogFreshness({
             library: projectRoot,
             repository: freshnessRepo,
+            extraBoundaries: freshnessExtraBoundaries,
             document: RESERVED_MAIN_DOC_ID,
             sourcePath: RESERVED_MAIN_SOURCE_PATH,
             currentTopics: snapshot.topics,

@@ -235,9 +235,11 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
     });
     if (libraryContext?.isReservedMain && delivery?.publication === 'published' && projectSnapshot) {
       try {
+        const extraBoundaryPaths = sourceRoot ? [resolve(sourceRoot)] : [];
         await recordMainCatalogSnapshot({
           libraryPath: libraryContext.libraryRoot,
           repositoryPath: libraryContext.repositoryRoot ?? (sourceRoot ? resolve(sourceRoot) : undefined),
+          extraBoundaryPaths,
           document: RESERVED_MAIN_DOC_ID,
           sourcePath: RESERVED_MAIN_SOURCE_PATH,
           topics: projectSnapshot.topics,

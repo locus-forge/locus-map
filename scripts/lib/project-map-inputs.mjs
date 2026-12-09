@@ -153,7 +153,7 @@ function isSameOrInside(candidate, root) {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
-function assertOutsideCheckout(candidate, { library, repository } = {}) {
+function assertOutsideCheckout(candidate, { library, repository, extraBoundaries = [] } = {}) {
   const inferredCheckout = library?.path && path.basename(library.path) === '.locus-map'
     && path.dirname(library.path) !== library.path
     ? path.dirname(library.path)
@@ -162,18 +162,19 @@ function assertOutsideCheckout(candidate, { library, repository } = {}) {
     isSameOrInside(candidate, repository?.path)
     || isSameOrInside(candidate, inferredCheckout)
     || isSameOrInside(candidate, library?.path)
+    || extraBoundaries.some(boundary => isSameOrInside(candidate, typeof boundary === 'string' ? boundary : boundary?.path))
   ) {
     throw new Error('The local build-input state directory must be outside the repository and diagram library.');
   }
 }
 
-async function resolveStateDirectory(create, { library, repository } = {}) {
+async function resolveStateDirectory(create, { library, repository, extraBoundaries = [] } = {}) {
   const override = process.env.LOCUS_MAP_STATE_DIR;
   if (override) {
     const rawTarget = path.resolve(override);
-    assertOutsideCheckout(rawTarget, { library, repository });
+    assertOutsideCheckout(rawTarget, { library, repository, extraBoundaries });
     const target = await canonicalTarget(rawTarget);
-    assertOutsideCheckout(target, { library, repository });
+    assertOutsideCheckout(target, { library, repository, extraBoundaries });
     if (create) await mkdir(target, { recursive: true, mode: 0o700 });
     const stat = await lstat(target).catch(error => {
       if (error.code === 'ENOENT') return null;
@@ -181,7 +182,7 @@ async function resolveStateDirectory(create, { library, repository } = {}) {
     });
     if (!stat) return null;
     const resolved = await realpath(target);
-    assertOutsideCheckout(resolved, { library, repository });
+    assertOutsideCheckout(resolved, { library, repository, extraBoundaries });
     if (!stat.isDirectory() || resolved !== target) {
       throw new Error('The local build-input state directory must be a regular directory.');
     }
@@ -190,7 +191,7 @@ async function resolveStateDirectory(create, { library, repository } = {}) {
   const home = await realpath(os.homedir());
   const locusDir = path.join(home, '.locus-map');
   const stateDir = path.join(locusDir, 'build-inputs');
-  assertOutsideCheckout(stateDir, { library, repository });
+  assertOutsideCheckout(stateDir, { library, repository, extraBoundaries });
   for (const dir of [locusDir, stateDir]) {
     if (create) await mkdirOnce(dir);
     const stat = await lstat(dir).catch(error => {
@@ -202,7 +203,7 @@ async function resolveStateDirectory(create, { library, repository } = {}) {
       throw new Error('The local build-input state directory must be a regular directory.');
     }
   }
-  assertOutsideCheckout(stateDir, { library, repository });
+  assertOutsideCheckout(stateDir, { library, repository, extraBoundaries });
   return { path: stateDir, identity: await directoryIdentity(stateDir) };
 }
 
@@ -381,10 +382,10 @@ export async function prepareBuildInputRecord({ cwd = process.cwd(), document, o
   return mapInputs.startRecording(document, options, 'source');
 }
 
-async function readMainCatalogReceipt(library, repository, document) {
+async function readMainCatalogReceipt(library, repository, document, extraBoundaries = []) {
   // Security invariant: main-page build receipts are read strictly from machine-local state
   // outside the repository checkout and diagram library, with single-link checks.
-  const stateDir = await resolveStateDirectory(false, { library, repository });
+  const stateDir = await resolveStateDirectory(false, { library, repository, extraBoundaries });
   if (!stateDir) return null;
   const bytes = await readLocalBytes(stateDir.path, mainCatalogReceiptFileName(library.path, document), 128 * 1024, { singleLink: true });
   if (!bytes) return null;
@@ -410,6 +411,7 @@ async function readMainCatalogReceipt(library, repository, document) {
 export async function recordMainCatalogSnapshot({
   libraryPath,
   repositoryPath,
+  extraBoundaryPaths = [],
   document = 'main/main.locus-map.json',
   sourcePath = 'main/main.mjs',
   topics,
@@ -422,7 +424,20 @@ export async function recordMainCatalogSnapshot({
   const library = await captureDirectory(libraryPath);
   if (!library.identity) throw new Error('The diagram library directory is unavailable.');
   const repository = repositoryPath ? await captureDirectory(repositoryPath, false) : null;
-  const stateDir = await resolveStateDirectory(true, { library, repository: repository?.identity ? repository : null });
+  const seenBoundaries = new Set([library.path, ...(repository?.path ? [repository.path] : [])]);
+  const extraBoundaries = [];
+  for (const rawBoundary of extraBoundaryPaths) {
+    if (!rawBoundary) continue;
+    const captured = await captureDirectory(rawBoundary, false);
+    if (!captured?.path || seenBoundaries.has(captured.path)) continue;
+    seenBoundaries.add(captured.path);
+    extraBoundaries.push(captured);
+  }
+  const stateDir = await resolveStateDirectory(true, {
+    library,
+    repository,
+    extraBoundaries,
+  });
   const relativeRecord = mainCatalogReceiptFileName(library.path, document);
   const record = path.join(stateDir.path, relativeRecord);
   const guard = async () => {
@@ -430,6 +445,7 @@ export async function recordMainCatalogSnapshot({
       checkDirectory(library),
       checkDirectory(stateDir),
       ...(repository?.identity ? [checkDirectory(repository)] : []),
+      ...extraBoundaries.filter(boundary => boundary.identity).map(boundary => checkDirectory(boundary)),
     ]);
   };
   await guard();
@@ -469,6 +485,7 @@ export async function recordMainCatalogSnapshot({
 export async function inspectMainCatalogFreshness({
   library,
   repository = null,
+  extraBoundaries = [],
   document = 'main/main.locus-map.json',
   sourcePath = 'main/main.mjs',
   currentTopics,
@@ -481,7 +498,11 @@ export async function inspectMainCatalogFreshness({
     await checkDirectory(library);
     const repoGuard = repository?.identity ? repository : null;
     if (repoGuard) await checkDirectory(repoGuard);
-    const receipt = await readMainCatalogReceipt(library, repoGuard, document);
+    const extraGuards = extraBoundaries.filter(Boolean);
+    for (const boundary of extraGuards) {
+      if (boundary?.identity) await checkDirectory(boundary);
+    }
+    const receipt = await readMainCatalogReceipt(library, repository, document, extraGuards);
     const baseline = receipt ? receipt.topics : normalizeMainTopics(openBaseline);
     if (!baseline) return { status: 'unchanged', sinceBuild: false };
     if (isDeepStrictEqual(baseline, normalizedCurrent)) {
