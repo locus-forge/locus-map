@@ -1688,6 +1688,48 @@ test('refresh retains active write lock when built JSON disappears while namesak
   await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
 });
 
+test('close rejects instead of dropping a held write lock when the topic directory moved, and retrying close releases it cleanly', async t => {
+  const fixture = await setup(t);
+  const topicDir = path.dirname(fixture.detail);
+  const movedDir = path.join(path.dirname(topicDir), 'nested-moved-away');
+  const lockPath = lock(fixture.detail);
+  const movedLockPath = path.join(movedDir, path.basename(lockPath));
+
+  const project = await openProjectLibrary({ directory: fixture.folder });
+  let closed = false;
+  t.after(async () => { if (!closed) await project.close().catch(() => {}); });
+
+  const opened = await project.open(detailMap);
+  assert.equal(opened.readOnly, false);
+  assert.equal((await fs.lstat(lockPath)).isFile(), true);
+
+  // Remove built JSON and refresh so the active writer moves to heldWriters while retaining the lock.
+  await fs.rm(fixture.detail);
+  await project.catalog(true);
+  assert.equal((await fs.lstat(lockPath)).isFile(), true);
+
+  // Move the topic directory before close(): close() must reject (preserving parent-identity safety) and keep the held writer retryable.
+  await fs.rename(topicDir, movedDir);
+  await assert.rejects(project.close(), error => ['ENOENT', 'DOCUMENT_MISSING', 'DOCUMENT_CHANGED'].includes(error?.code));
+  assert.equal((await fs.lstat(movedLockPath)).isFile(), true, 'lock inside moved directory must not be unlinked without verified parents');
+
+  // Move the topic directory back and restore JSON, then retry close(): lock is released cleanly and next writable open succeeds.
+  await fs.rename(movedDir, topicDir);
+  await fs.writeFile(fixture.detail, fixture.initialText);
+  await project.close();
+  closed = true;
+  await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
+
+  const reopenedProject = await openProjectLibrary({ directory: fixture.folder });
+  try {
+    const reopened = await reopenedProject.open(detailMap);
+    assert.equal(reopened.readOnly, false, 'next writable open must succeed without DOCUMENT_LOCKED after retried close');
+  } finally {
+    await reopenedProject.close();
+  }
+  await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
+});
+
 test('replacing a topic parent directory fails refresh with DOCUMENT_CHANGED and never adopts the replacement directory', async t => {
   const fixture = await setup(t);
   const topicDir = path.dirname(fixture.detail);

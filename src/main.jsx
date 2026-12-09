@@ -28,12 +28,14 @@ async function boot() {
         const entry = await response.json();
         if (typeof entry?.project === 'string' && entry.project) {
           let name = null;
-          try {
-            const target = new URL('/', window.location.origin);
-            target.searchParams.set('project', entry.project);
-            const catalog = await createProjectClient({ url: target.href }).readCatalog();
-            name = catalog?.library?.name ?? null;
-          } catch { /* Unavailable default catalog still allows opening the entry project URL. */ }
+          if (!launch.missingProject.conflicting) {
+            try {
+              const target = new URL('/', window.location.origin);
+              target.searchParams.set('project', entry.project);
+              const catalog = await createProjectClient({ url: target.href }).readCatalog();
+              name = catalog?.library?.name ?? null;
+            } catch { /* Unavailable default catalog still allows opening the entry project URL. */ }
+          }
           defaultProject = { id: entry.project, name };
         }
       }

@@ -305,17 +305,37 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
   const demoProjectId = new URL(page.url()).searchParams.get('project');
 
-  // Conflicting ?tab=... + ?project=... must NOT silently open Demo; it surfaces the missing/conflicting screen and strips tokens.
-  const conflictingTabUrl = `${roOrigin}/?tab=Retired&project=${encodeURIComponent(demoProjectId)}#workspace=secret&write=secret`;
-  await page.goto(conflictingTabUrl);
-  const conflictingScreen = page.locator('.lm-missing-screen[data-missing-reason="conflicting-selector"]');
-  await conflictingScreen.waitFor();
-  assert.equal(await conflictingScreen.getAttribute('data-missing-project-tab'), 'Retired');
-  assert.equal(new URL(page.url()).hash, '');
-  assert.ok(!page.url().includes('secret'));
-  assert.ok(!page.url().includes(roToken));
-  assert.equal(await page.locator('[data-map-id]').count(), 0, 'conflicting tab+project must not silently open another project canvas');
-  await conflictingScreen.getByRole('button', { name: 'Open Demo' }).click();
+  // Conflicting ?tab=... + ?project=... or ?document=... must NOT request /api/project or open Demo before recovery click.
+  const conflictingProjectRequests = [];
+  const trackConflictingProjectRequests = request => {
+    if (new URL(request.url()).pathname === '/api/project') conflictingProjectRequests.push(request.url());
+  };
+  page.on('request', trackConflictingProjectRequests);
+  try {
+    const conflictingTabUrl = `${roOrigin}/?tab=Retired&project=${encodeURIComponent(demoProjectId)}#workspace=secret&write=secret`;
+    await page.goto(conflictingTabUrl);
+    const conflictingScreen = page.locator('.lm-missing-screen[data-missing-reason="conflicting-selector"]');
+    await conflictingScreen.waitFor();
+    assert.equal(await conflictingScreen.getAttribute('data-missing-project-tab'), 'Retired');
+    assert.equal(new URL(page.url()).hash, '');
+    assert.ok(!page.url().includes('secret'));
+    assert.ok(!page.url().includes(roToken));
+    assert.equal(await page.locator('[data-map-id]').count(), 0, 'conflicting tab+project must not silently open another project canvas');
+    assert.deepEqual(conflictingProjectRequests, [], 'conflicting ?tab+&project= must not request /api/project before recovery click');
+
+    const conflictingDocUrl = `${roOrigin}/?tab=Retired&document=${encodeURIComponent('/tmp/other.locus-map.json')}#write=secret`;
+    await page.goto(conflictingDocUrl);
+    await conflictingScreen.waitFor();
+    assert.equal(await conflictingScreen.getAttribute('data-missing-project-tab'), 'Retired');
+    assert.equal(new URL(page.url()).hash, '');
+    assert.ok(!page.url().includes('secret'));
+    assert.ok(!page.url().includes(roToken));
+    assert.equal(await page.locator('[data-map-id]').count(), 0, 'conflicting tab+document must not silently open another project canvas');
+    assert.deepEqual(conflictingProjectRequests, [], 'conflicting ?tab+&document= must not request /api/project before recovery click');
+  } finally {
+    page.off('request', trackConflictingProjectRequests);
+  }
+  await page.locator('.lm-missing-screen[data-missing-reason="conflicting-selector"]').getByRole('button', { name: 'Open default project' }).click();
   await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
 
   // Slow refresh + concurrent navigation on a clean map must not cancel the newer navigation.

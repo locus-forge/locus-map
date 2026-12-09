@@ -1430,15 +1430,15 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     async close() {
       closing = true;
       await queue;
-      const active = [...members.values()];
-      const held = [...heldWriters.values()];
-      heldWriters.clear();
-      const activeResults = await Promise.allSettled(active.map(closeWriter));
-      const heldResults = await Promise.allSettled(held.map(async member => {
-        try { await closeWriter(member); }
-        catch (error) {
-          if (!['ENOENT', 'DOCUMENT_MISSING', 'DOCUMENT_CHANGED'].includes(error?.code)) throw error;
-        }
+      const activeResults = await Promise.allSettled([...members.values()].map(async member => {
+        if (!member.writer) return;
+        await closeWriter(member);
+        member.writer = undefined;
+      }));
+      const heldResults = await Promise.allSettled([...heldWriters.entries()].map(async ([map, member]) => {
+        await closeWriter(member);
+        member.writer = undefined;
+        heldWriters.delete(map);
       }));
       const failure = [...activeResults, ...heldResults].find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
