@@ -305,7 +305,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         let lockChanged = false;
         if (refreshed && !sketch) {
           source.installation.binding.originals = refreshed.originals;
-          source.installation.binding.originalReports = refreshed.originalReports;
+          source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
             ? refreshed.readOnlyReason
             : typeof refreshed.readOnlyReason?.message === 'string'
@@ -373,7 +373,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           if (route) {
             if (member.modelId && installation.model.id !== member.modelId) throw new Error('The document model does not match the project catalog.');
             installation.binding = {
-              client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalReports: saved.originalReports,
+              client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalHtmlUrls: saved.originalHtmlUrls,
               writable: targetClient.canWrite && !saved.readOnly,
               readOnlyReason: typeof saved.readOnlyReason === 'string'
                 ? saved.readOnlyReason
@@ -759,8 +759,33 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       transition({ project: id, route: id === selected.current ? activeRef.current?.entry.route : lastVisit.current.get(id) ?? readerPreferences(id).route });
     }
   };
-  const currentProject = projects?.find(item => item.id === selectedId);
-  const projectTabs = <><ProjectTabs projects={projects} selected={selected.current} onSelect={selectProjectTab} />{workspace && offersTasks(currentProject) && <nav className="lm-project-sections" aria-label="Project sections">
+  const effectiveWorkspace = useMemo(() => workspace ?? (
+    (catalog?.library?.taskSources?.length || catalog?.library?.inputMaps?.length)
+      ? {
+        async readMapInputs(project, map, signal) {
+          const response = await fetch('/api/project/map-inputs?' + new URLSearchParams({ project, map }),
+            { cache: 'no-store', redirect: 'error', signal });
+          if (!response.ok) throw new Error('The configured map inputs are unavailable.');
+          return response.json();
+        },
+        async readTasks(project, selection, signal) {
+          const query = new URLSearchParams({ project, ...selection });
+          const reply = await fetch('/api/project/tasks?' + query, { cache: 'no-store', redirect: 'error', signal });
+          const result = await reply.json();
+          if (!reply.ok) throw new Error(result.message || 'Cannot read project tasks.');
+          return result;
+        },
+      }
+      : null
+  ), [workspace, catalog?.library?.taskSources, catalog?.library?.inputMaps]);
+  const currentProject = projects?.find(item => item.id === selectedId)
+    ?? (catalog?.library ? {
+      id: selectedId,
+      name: catalog.library.name,
+      taskSources: catalog.library.taskSources,
+      inputMaps: catalog.library.inputMaps,
+    } : null);
+  const projectTabs = <><ProjectTabs projects={projects} selected={selected.current} onSelect={selectProjectTab} />{effectiveWorkspace && offersTasks(currentProject) && <nav className="lm-project-sections" aria-label="Project sections">
     <button type="button" aria-pressed={!tasksOpen} onClick={() => showTasks(false)}>Maps</button>
     <button type="button" aria-pressed={tasksOpen} disabled={Boolean(prompt || pending)} onClick={() => showTasks(true)}>Tasks</button>
   </nav>}</>;
@@ -817,9 +842,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const startupFileMessage = <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)}
     onRebuild={rebuild} onDismiss={dismissMessage} />;
   const monitoredMap = !tasksOpen && active?.entry.route?.map;
-  const configuredInputs = monitoredMap && projects?.find(item => item.id === selectedId)?.inputMaps?.includes(monitoredMap);
+  const configuredInputs = monitoredMap && effectiveWorkspace && currentProject?.inputMaps?.includes(monitoredMap);
   return <div ref={host} className="lm-chain-host lm-project-host">
-    {configuredInputs && <MapInputNotice key={selectedId + ':' + monitoredMap} workspace={workspace} project={selectedId} documentId={monitoredMap}
+    {configuredInputs && <MapInputNotice key={selectedId + ':' + monitoredMap} workspace={effectiveWorkspace} project={selectedId} documentId={monitoredMap}
       session={active.session} refreshDocument={() => transition(active.entry, undefined, { refresh: true })} />}
     <input ref={input} className="lm-chain-file-input" type="file" accept=".json,.locus-map.json,application/json" aria-label="Choose a chain file"
       onChange={event => {
@@ -852,7 +877,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     {tasksOpen && <article className="lm-view-chain">
       <header className="lm-chain-header">{projectTabs}{viewerSettings}</header>
       <FileMessage error={message} onDismiss={dismissMessage} />
-      {projects ? <ProjectTasks key={selectedId} project={currentProject} workspace={workspace} />
+      {(projects || currentProject) ? <ProjectTasks key={selectedId} project={currentProject} workspace={effectiveWorkspace} />
         : !error && <p className="lm-task-message" role="status">Loading projects…</p>}
     </article>}
     {active && pending && !prompt && <p className="lm-project-pending" role="status">Opening {pending}…</p>}

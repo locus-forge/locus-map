@@ -90,7 +90,15 @@ const mod = await import(url);
 const plain = value => value && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const author = typeof mod.default === 'function' || plain(mod.default) ? mod.default : mod.diagram ?? mod.source;
 if (author !== undefined) {
-  exportResult = { mode: 'export', source: typeof author === 'function' ? await author(sourcePrimitives) : author };
+  const evaluated = typeof author === 'function' ? await author(sourcePrimitives) : author;
+  const exportedMaterials = mod.materials !== undefined
+    ? (typeof mod.materials === 'function' ? await mod.materials(sourcePrimitives) : mod.materials)
+    : undefined;
+  exportResult = {
+    mode: 'export',
+    source: evaluated,
+    ...(exportedMaterials !== undefined && { materials: exportedMaterials }),
+  };
   hasExport = true;
 }
 if (stdoutBytes > BUNDLE_LIMITS.bundleBytes) throw limitError();

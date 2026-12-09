@@ -1,0 +1,230 @@
+import { randomUUID } from 'node:crypto';
+import { link, lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
+import { containsPath, publishOutput } from '../../src/authoring/buildDelivery.mjs';
+import { acquireDocumentLock, DocumentError } from '../../src/bundle/localDocument.mjs';
+import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
+import { identity, stamp } from '../../src/bundle/stableDocumentFile.mjs';
+import { readLocalBytes } from '../../src/freshness/local.js';
+import { cleanupPublication, installPreparedFile } from './file-publication.mjs';
+import { directoryIdentity } from './library-directory.mjs';
+
+const generatedHeader = 'locus-map.topic-generated.v1';
+const generatedHeaderLimit = 128;
+
+export function isNamesakeMjsTopic(sourcePath) {
+  if (typeof sourcePath !== 'string') return false;
+  const resolved = resolve(sourcePath);
+  if (extname(resolved).toLowerCase() !== '.mjs') return false;
+  const stem = basename(resolved, extname(resolved));
+  return Boolean(stem) && basename(dirname(resolved)) === stem;
+}
+
+async function inspectFile(filePath) {
+  const stat = await lstat(filePath).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
+  });
+  if (!stat) return { version: null };
+  if (!stat.isFile() || stat.nlink !== 1) {
+    throw new DocumentError('UNSAFE_LOCAL_PATH', 'A topic map and its generated baseline must be single-link regular files.');
+  }
+  return { version: stamp(stat), identity: identity(stat) };
+}
+
+async function mapSnapshot(filePath, maxBytes = BUNDLE_LIMITS.bundleBytes) {
+  const file = await inspectFile(filePath);
+  if (file.version === null) return file;
+  let observed;
+  const bytes = await readLocalBytes(dirname(filePath), basename(filePath), maxBytes, {
+    singleLink: true,
+    onStat: stat => { observed = stamp(stat); },
+  }).catch(error => {
+    if (error.code !== 'SOURCE_SIZE_LIMIT' && error.code !== 'LOCAL_FILE_UNAVAILABLE') throw error;
+  });
+  if ((observed !== undefined && observed !== file.version) || (await inspectFile(filePath)).version !== file.version) {
+    throw new DocumentError('DOCUMENT_CHANGED', 'The topic map changed while being read. Retry the build.');
+  }
+  return { ...file, bytes };
+}
+
+function readGeneratedCopy(bytes) {
+  const end = bytes?.indexOf(10);
+  if (!(end > 0 && end < generatedHeaderLimit)) return {};
+  const [schema, preserved, extra] = bytes.toString('utf8', 0, end).split(' ');
+  if (schema !== generatedHeader || extra !== undefined || !/^(?:-|\d+:\d+)$/u.test(preserved)) return {};
+  return { preserved, document: bytes.subarray(end + 1) };
+}
+
+async function writePreparedFile(filePath, bytes) {
+  const handle = await open(filePath, 'wx', 0o600);
+  try {
+    await handle.writeFile(bytes);
+    await handle.sync();
+  } finally { await handle.close(); }
+}
+
+async function linkNewFile(from, to) {
+  try { await link(from, to); }
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    return false;
+  }
+  await rm(from, { force: true }).catch(() => {});
+  return true;
+}
+
+/**
+ * Build a namesake `<topic>/<topic>.mjs` module and safely publish `<topic>/<topic>.locus-map.json`
+ * beside it without silently overwriting manual Viewer Save edits.
+ */
+export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...options },
+  { build = buildDiagram, ...dependencies } = {}) {
+  const authorPath = await realpath(resolve(sourcePath)).catch(error => {
+    throw new DocumentError('SOURCE_UNREADABLE', error.message);
+  });
+  if (!isNamesakeMjsTopic(authorPath)) {
+    throw new DocumentError('INVALID_INVOCATION', 'Expected a namesake <topic>/<topic>.mjs source path.');
+  }
+  const topicDir = dirname(authorPath);
+  const stem = basename(authorPath, extname(authorPath));
+  const dest = join(topicDir, `${stem}.locus-map.json`);
+  const generatedPath = join(topicDir, '.' + basename(dest) + '.generated');
+
+  if (outputDir !== undefined) {
+    const out = resolve(outputDir);
+    const parentReal = await realpath(dirname(out)).catch(() => dirname(out));
+    outputDir = join(parentReal, basename(out));
+    if (outputDir === topicDir || containsPath(outputDir, topicDir)) {
+      throw new DocumentError('INVALID_INVOCATION', 'Build output must be a new dedicated directory (such as <topic>/artifacts/build-1), not the topic directory itself.');
+    }
+  }
+
+  const readAuthor = () => readLocalBytes(topicDir, basename(authorPath), BUNDLE_LIMITS.bundleBytes, { singleLink: true });
+  const moduleBytes = await readAuthor();
+  if (!moduleBytes) throw new DocumentError('SOURCE_UNREADABLE', 'The topic .mjs source is missing or not a single-link regular file.');
+
+  const parentId = await directoryIdentity(topicDir);
+  async function checkParent() {
+    if (await realpath(topicDir) !== topicDir || await directoryIdentity(topicDir) !== parentId) {
+      throw new DocumentError('DOCUMENT_CHANGED', 'The topic directory changed during the build.');
+    }
+  }
+  async function checkInputs() {
+    const latest = await readAuthor();
+    if (!latest?.equals(moduleBytes)) {
+      throw new DocumentError('DOCUMENT_CHANGED', 'The topic .mjs source changed during the build. Rebuild the map.');
+    }
+  }
+
+  const lock = await acquireDocumentLock(dest, { checkParents: checkParent, role: 'build' });
+  let scratch, result, delivery, failure;
+  try {
+    const current = await mapSnapshot(dest);
+    const generated = await mapSnapshot(generatedPath, BUNDLE_LIMITS.bundleBytes + generatedHeaderLimit);
+    const { preserved, document } = readGeneratedCopy(generated.bytes);
+    // An identical candidate cannot grant replacement permission for a file preserved after manual edits.
+    const canPublish = current.version === null
+      || (current.identity !== preserved && current.bytes && document?.equals(current.bytes));
+
+    async function publishTopicDocument(stage, out, { last, bundleName }) {
+      await lock.check();
+      const temp = await mkdtemp(join(topicDir, '.locus-map-topic-build-'));
+      try {
+        const prepared = join(temp, 'document');
+        const bytes = await readFile(join(stage, bundleName));
+        if (canPublish || !outputDir) await writePreparedFile(prepared, bytes);
+        await checkInputs();
+        await publishOutput(stage, out, { last, prepareCommit: async () => {
+          await checkInputs();
+          await lock.check();
+          if ((await inspectFile(generatedPath)).version !== generated.version) {
+            throw new DocumentError('DOCUMENT_CHANGED', 'The generated topic map baseline changed during the build.');
+          }
+          const latest = canPublish && await mapSnapshot(dest);
+          const unchanged = latest && latest.version === current.version
+            && (current.version === null || latest.bytes?.equals(current.bytes));
+          await lock.check();
+          return async () => {
+            let published = false;
+            if (unchanged && (await inspectFile(dest)).version === current.version) {
+              published = await installPreparedFile(prepared, dest, bytes, current.version);
+              if (published && current.version === null) await rm(prepared, { force: true }).catch(() => {});
+            }
+            let bundlePath = outputDir ? join(out, bundleName) : dest;
+            if (!published && !outputDir) {
+              const artifactsDir = join(topicDir, 'artifacts');
+              const existingArtifacts = await lstat(artifactsDir).catch(error => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+              });
+              if (!existingArtifacts) await mkdir(artifactsDir, { mode: 0o700 });
+              else if (!existingArtifacts.isDirectory()) {
+                throw new DocumentError('UNSAFE_LOCAL_PATH', 'The topic artifacts path must be a regular directory.');
+              }
+              await checkParent();
+              if (await realpath(artifactsDir) !== artifactsDir) {
+                throw new DocumentError('UNSAFE_LOCAL_PATH', 'The topic artifacts path must not traverse symbolic links.');
+              }
+              bundlePath = join(artifactsDir, `${stem}-candidate-${randomUUID()}.locus-map.json`);
+              if (!await installPreparedFile(prepared, bundlePath, bytes)) {
+                throw new Error('The new topic-map candidate path already exists.');
+              }
+              await rm(prepared, { force: true }).catch(() => {});
+            }
+            delivery = {
+              bundlePath,
+              publication: published ? 'published' : 'candidate',
+              currentBundlePath: dest,
+              ...(published ? { publishedBundlePath: dest } : { candidateBundlePath: bundlePath }),
+            };
+            try {
+              await lock.check();
+              const baseline = join(temp, 'generated');
+              const preservedIdentity = published ? '-' : (await inspectFile(dest)).identity ?? current.identity ?? '-';
+              await writePreparedFile(baseline, Buffer.concat([Buffer.from(generatedHeader + ' ' + preservedIdentity + '\n'), bytes]));
+              if ((await inspectFile(generatedPath)).version !== generated.version) {
+                throw new DocumentError('DOCUMENT_CHANGED', 'The generated topic map baseline changed during publication.');
+              }
+              if (generated.version === null) {
+                if (!await linkNewFile(baseline, generatedPath)) {
+                  throw new DocumentError('DOCUMENT_CHANGED', 'The generated topic map baseline appeared during publication.');
+                }
+              } else await rename(baseline, generatedPath);
+            } catch (error) {
+              delivery.publicationWarning = 'Could not record the generated topic map baseline (' + (error.code ?? 'write failed') + ').';
+            }
+          };
+        } });
+      } catch (error) { failure = error; throw error; }
+      finally {
+        await cleanupPublication(delivery ?? failure, `Could not remove topic publication temporary files in ${temp}`, async () => {
+          await checkParent();
+          await rm(temp, { recursive: true, force: true });
+        });
+      }
+    }
+
+    if (outputDir === undefined) scratch = await mkdtemp(join(tmpdir(), 'locus-topic-build-'));
+    result = await build({
+      ...options,
+      sourcePath: authorPath,
+      sourceRoot,
+      outputDir: outputDir ?? join(scratch, 'build'),
+    }, {
+      ...dependencies,
+      publishVerified: publishTopicDocument,
+    });
+  } catch (error) { failure = error; throw error; }
+  finally {
+    if (scratch) await cleanupPublication(delivery ?? failure, 'Could not remove the temporary topic build',
+      () => rm(scratch, { recursive: true, force: true }));
+    await cleanupPublication(delivery ?? failure, 'Could not release the topic build lock', () => lock.release());
+  }
+
+  if (outputDir !== undefined) return { ...result, ...delivery };
+  const { status, claims, render, browser, diagnostics, citationChecks } = result;
+  return { ...delivery, status, claims, render, browser, diagnostics, citationChecks };
+}

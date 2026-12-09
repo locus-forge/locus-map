@@ -15,7 +15,7 @@ Resolve product paths below from `productRoot` in `locus-map doctor --json`. Its
 | Add a step, directed relation or note | Edit the Draw-authored `.puml` or the admitted schema-v1 `.map.json` input in the diagram folder. Draw owns source syntax and geometry. |
 | Build a researched view | An author `.mjs` consumes the accepted packet projection. Use the research skill for source bindings and independent admission. |
 | Open or save a canvas | A delivered `.locus-map.json` contains the model, views and scenes. Viewer Save preserves presentation edits. Update facts in the source and rebuild. |
-| Link separate documents | Optional `topic.json` overlays links, ordering, and navigation on nested folders. Each file keeps its own model and save boundary. |
+| Link separate documents | Optional `locus-map.toml` adds `[[links]]`, ordering, and `[topics."..."]` over nested folders. Each file keeps its own model and save boundary. |
 | Group project tabs | The user registry `~/.locus-map/projects.toml` names library folders. See `docs/VIEWER-LAUNCH.md`. |
 | Select supported input and family | Read the product's `docs/capabilities.json`. It lists routes, profiles and limits. |
 
@@ -39,17 +39,18 @@ need child pages merely to fit a viewport; use links or nested pages when they s
   These links form an acyclic graph and target views. Return via the ancestor trail, sidebar or visit history.
   The ordinary `build --source` creates one semantic view. Linked views of one model use an admitted author module or canonical integration (`docs/VIEW-CHAIN.md`).
 - **Between saved documents.** Place related subtopics directly under `.locus-map/TOPIC/SUBTOPIC/SUBTOPIC.locus-map.json`
-  (no `pages/` wrapper) and add an optional `.locus-map/TOPIC/topic.json` for `links`, `order`, `entry`, `models`, `sources`, or `navigation`.
-  Every `map` path in `topic.json` resolves relative to that folder. Bind one source `{map, view, trigger}` to one `{map, view}` with an optional `node`.
-  A trigger belongs to its source view. An internal link on that trigger takes precedence. See the [worked topic manifest](assets/batch/topic.json).
+  (no `pages/` wrapper) and add an optional `.locus-map/locus-map.toml` for `[[links]]`, `order`, `entry`, `[models]`, or `[topics."..."]`.
+  Every root `map` path in `locus-map.toml` resolves relative to `.locus-map/`. Bind one source `{map, view, trigger}`
+  to one `{map, view}` (with optional `node` on `.locus-map.json`, or `view = "sketch"` on `.excalidraw`).
+  A trigger belongs to its source view. An internal link on that trigger takes precedence. See the [worked library manifest](assets/batch/locus-map.toml).
 - **What a destination looks like.** A linked element can show ↘ on the canvas. Hover or focus it to see **Destination diagram** and the destination name.
   A topic target names the document, view and optional card, omitting repeated titles. Click ↘ or the named Inspector action to open it.
 - **Two ways back.** An authored ↘ on the child can point to one fixed parent card. The viewer's **Return to** remembers the actual source of the visit.
   On direct entry it looks for a matching incoming link, preferring the enclosing topic entry as source for the same target. It can fall back to the topic entry.
   For this behavior, keep parent and child in one topic folder, as in the example. A topic entry on a fresh visit has no parent to return to.
   The viewer uses incoming links for this lookup. An outgoing reverse link on every content card is unnecessary.
-- **Topic contents.** Nested folders directly build **Contents**; see `docs/LOCAL-DOCUMENT.md` for `topic.json`
-  (`order`, `navigation`, `drafts/`) and `docs/VIEWER-LAUNCH.md` for launch and `:8181` reuse.
+- **Topic contents.** Nested namesake folders directly build **Contents**; see `docs/LOCAL-DOCUMENT.md` for `locus-map.toml`
+  (`order`, `[topics."..."]`, `drafts/`) and `docs/VIEWER-LAUNCH.md` for launch and `:8181` reuse.
 
 ## Fold a branch on the canvas
 

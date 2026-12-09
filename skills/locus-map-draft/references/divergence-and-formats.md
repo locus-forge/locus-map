@@ -5,7 +5,7 @@ drafts as lightweight annotated dummy wireframes (without reading full repositor
 keep Canvas primary (without hijacking it with `readingTable`).
 
 For viewer launch and `projects.toml`, see `docs/VIEWER-LAUNCH.md`.
-For nested topic folders, `drafts/`, excluded directories, and optional `topic.json`, see
+For namesake topic folders, `drafts/`, excluded directories, and optional `locus-map.toml`, see
 `docs/LOCAL-DOCUMENT.md`.
 For choosing between `.locus-map.json` and visual-only `.excalidraw` charts, see
 `skills/locus-map/references/visual-composition.md`.
@@ -51,7 +51,7 @@ or fold an agreed layout to meet an axis quota. Keep interactive `.locus-map.jso
 | --- | --- |
 | 1. Layout archetype | Multi-column WBS direction tree (`grid` columns + vertical chains) vs. compact side-by-side status lists / foldable `readingTree` vs. 4-column semantic grid with grouped `areas` (`editorial-v4`, `c4-reference-v1`; `c4-modern-v2` opt-in only) |
 | 2. Visual density | Compact single-line pills/rows (`badge` rollups + status tones) vs. slim annotated cards vs. structured multi-slot cards with Inspector deep-dives |
-| 3. Detail depth on click | Short inline slot note on card + full template Markdown checklist (`--details-files`) vs. linked subtopic drill-downs (`topic.json` `links`) vs. foldable branch overview (`readingTree`) |
+| 3. Detail depth on click | Short inline slot note on card + full template Markdown checklist (inline `materials`) vs. linked subtopic drill-downs (`locus-map.toml` `[[links]]`) vs. foldable branch overview (`readingTree`) |
 
 ## Draft worker brief and budget
 
@@ -59,8 +59,8 @@ or fold an agreed layout to meet an axis quota. Keep interactive `.locus-map.jso
   - `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`) — authored generator/source (auto-bound to **Source** in Zed)
   - `VARIANT_SLUG.locus-map.json` — built interactive map with descriptive `model.title` (never `draft.*`)
   - `VARIANT_SLUG.png` — inspected render
-  - `materials/` — dummy Markdown slot contracts + `materials.json` (skipped by library scan)
-  - `builds/1/` — build output directory (skipped by library scan; avoids `OUTPUT_EXISTS`)
+  - `materials/` — dummy Markdown slot contracts referenced inline by `VARIANT_SLUG.mjs` (skipped by library scan)
+  - `artifacts/builds/1/` — build output directory (skipped by library scan; avoids `OUTPUT_EXISTS`)
 - Pass the shared Framing Packet (verbatim request, audience, `outputLanguage`, `Must show`,
   `provided-facts`, `missing-or-unverified`), the assigned axes, and an anti-clone note.
 - Keep drafts lean: 1–2 render passes, visible `DRAFT · CONCEPT` badge, and `[slot ← source]` / `[TBD]`
@@ -72,7 +72,7 @@ or fold an agreed layout to meet an axis quota. Keep interactive `.locus-map.jso
 
 1. Never cite any file under `drafts/` or `archive/` inside `facts.md`, `citations.json`,
    `sourceBindings`, or R4 `sources`, and never pass draft files or `chosen-direction.md` through
-   `--snapshot-documents` or final `--details-files`.
+   `--snapshot-documents` or final inline `materials`.
 2. Never rename or copy a draft `.locus-map.json` into the topic root as a finished deliverable.
 3. On `skills/locus-map-research/SKILL.md`, keep draft artifacts out of R1–R5 source investigation;
    only R0 receives the verbatim request framing and R6 receives `chosen-direction.md`. In native

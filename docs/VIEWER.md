@@ -256,7 +256,7 @@ addresses, the sidebar and browser history track the active canvas. A project ad
 The first visit fits the graph. Fit follows the available canvas width when the contents rail opens or closes. Subsequent visits to the same project, document and view restore
 the last camera and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
 An open contents rail reserves space beside the canvas. A successful selection on a narrow phone closes the rail.
-On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [project contents](LOCAL-DOCUMENT.md#open-a-named-card-from-the-project-contents).
+On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [link-addressed cards](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link).
 See [Open a project](LOCAL-DOCUMENT.md#open-a-project).
 
 Expand Sources to see each linked `path:start–end` and its complete note visible once.

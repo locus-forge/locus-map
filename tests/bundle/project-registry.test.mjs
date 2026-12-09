@@ -85,10 +85,13 @@ test('TOML registry resolves ordered named folders, matches nested cwd, and reje
 
 test('one operator discovers both libraries, exposes /api/runtime safely, and supports deep-link /?cwd=&map=', async t => {
   const { base, file, entries, roots, distDir, config } = await fixture(t);
-  const map = 'overview.locus-map.json';
+  const map = 'overview/overview.locus-map.json';
   const paths = roots.map(root => path.join(root, '.locus-map', map));
   const original = await documentText();
-  for (const target of paths) await fs.writeFile(target, original);
+  for (const target of paths) {
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, original);
+  }
   await config(entries);
   const registry = await readProjectRegistry(base, file);
   const viewer = await startMapViewer({ registry, distDir });
@@ -147,7 +150,7 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).has('write'), false);
 
     // Deep-link /?cwd=...&map=... auto-discovers newly added maps and fills default view.
-    const freshMap = 'topic/fresh.locus-map.json';
+    const freshMap = 'topic/topic.locus-map.json';
     await fs.mkdir(path.join(roots[1], '.locus-map', 'topic'), { recursive: true });
     await fs.writeFile(path.join(roots[1], '.locus-map', freshMap), original);
     const deepLink = await fetch(url.origin + '/?cwd=' + encodeURIComponent(roots[1]) + '&map=' + encodeURIComponent(freshMap), { redirect: 'manual' });
@@ -193,12 +196,15 @@ test('unavailable libraries stay isolated and a changed source only disables its
 test('TOML opens folders directly, scopes source actions, and avoids home collision', async t => {
   const { base, dir, roots, distDir } = await fixture(t);
   const named = path.join(base, 'A', 'Drawings Anywhere');
-  await fs.mkdir(named);
+  await fs.mkdir(path.join(named, 'portable'), { recursive: true });
   await fs.copyFile(new URL('../fixtures/authoring/plantuml/a.puml', import.meta.url), path.join(roots[0], 'a.puml'));
-  const map = 'portable.locus-map.json';
+  const map = 'portable/portable.locus-map.json';
   await fs.writeFile(path.join(named, map), await documentText());
+  await fs.writeFile(path.join(roots[1], '.locus-map', 'locus-map.toml'),
+    `[[mapSources]]\ndocument = ${JSON.stringify(map)}\ninputs = ["a.puml"]\n`);
   const toml = path.join(dir, 'projects.toml');
   const text = `port = 8088
+html_port = 8089
 [[projects]]
 name = "A folder"
 folder = "~/A/Drawings Anywhere"
@@ -206,7 +212,6 @@ folder = "~/A/Drawings Anywhere"
 name = "From source"
 folder = "../B/.locus-map"
 source_root = "../A"
-mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
 `;
   await fs.writeFile(toml, text);
   const cliResult = await exec(process.execPath, [cli, 'view', '--help'], { cwd: base });
@@ -216,13 +221,18 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
   const report = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { readWorkspaceRegistry } from ${JSON.stringify(moduleUrl)};
     const registry = await readWorkspaceRegistry(process.cwd());
-    console.log(JSON.stringify({ file: registry.file, port: registry.port, selected: registry.list.find(row => row.id === registry.entry)?.name }));
+    console.log(JSON.stringify({ file: registry.file, port: registry.port, htmlPort: registry.htmlPort, selected: registry.list.find(row => row.id === registry.entry)?.name }));
     await registry.close();`],
   { cwd: roots[0], env: { ...process.env, HOME: base, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
   assert.equal(report.status, 0, report.stderr);
-  assert.deepEqual(JSON.parse(report.stdout), { file: toml, port: 8088, selected: 'From source' });
+  assert.deepEqual(JSON.parse(report.stdout), { file: toml, port: 8088, htmlPort: 8089, selected: 'From source' });
 
-  for (const bad of ['port = 70000', text.replace('source_root = "../A"', ''), text.replace('../B/.locus-map', named)]) {
+  for (const bad of [
+    'port = 70000',
+    'html_port = 70000',
+    text + 'mapSources = [{ document = "a/a.locus-map.json", inputs = ["a.puml"] }]\n',
+    text.replace('../B/.locus-map', named),
+  ]) {
     const invalid = path.join(dir, 'invalid.toml');
     await fs.writeFile(invalid, bad.replace('~/A/Drawings Anywhere', named));
     await assert.rejects(readProjectRegistry(base, invalid), /Invalid project registry/);

@@ -44,6 +44,15 @@ function sortChildEntries(entries, order) {
 
 function documentRows(doc, seen, { includeRoot = true } = {}) {
   const out = [];
+  if (doc.status === 'unbuilt') {
+    out.push({
+      title: doc.title,
+      unbuilt: true,
+      ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
+      diagnostic: doc.diagnostic?.message ?? doc.message ?? 'Topic source has not been built yet.',
+    });
+    return out;
+  }
   if (doc.status !== 'available') {
     out.push({ title: doc.title, diagnostic: doc.diagnostic?.message ?? doc.message ?? 'Document unavailable' });
     return out;
@@ -80,8 +89,8 @@ function documentRows(doc, seen, { includeRoot = true } = {}) {
 }
 
 // Derive the rail, locations, and readable breadcrumbs from the admitted catalog.
-// Nested folders directly form the Contents hierarchy; optional topic.json manifests
-// overlay titles, entries, sibling ordering, links, and opt-in navigation groups.
+// Nested folders directly form the Contents hierarchy; optional locus-map.toml
+// manifests overlay titles, entries, sibling ordering, links, and opt-in navigation groups.
 export function projectContents(catalog) {
   const locations = new Map();
   const breadcrumbs = new Map();

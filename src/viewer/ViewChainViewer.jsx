@@ -135,7 +135,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         throw new Error('This saved document has no view with the requested ID.');
       }
       return { ...installation, binding: {
-        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalReports: saved.originalReports,
+        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalHtmlUrls: saved.originalHtmlUrls,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };
     })() : generateInstallation(model, chain, assets);

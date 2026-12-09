@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { startOriginalReportServer } from '../../scripts/lib/original-report-server.mjs';
+import { projectSlug, startOriginalHtmlServer } from '../../scripts/lib/original-html-server.mjs';
 import { originalMaterials } from '../../scripts/lib/original-materials.mjs';
+import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
+import { readWorkspaceRegistry } from '../../scripts/lib/project-registry.mjs';
+import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
+import { documentText } from '../fixtures/document.mjs';
 
 test('a saved material opens the declared original and reports a missing file independently of its packaged text', {
   skip: process.platform === 'win32' && 'The fixture uses a POSIX executable.',
@@ -38,36 +44,205 @@ test('a saved material opens the declared original and reports a missing file in
   assert.equal(material.text, 'Packaged text');
 });
 
-test('both assigned HTML material kinds open repeatably on the read-only report origin', async t => {
+test('both assigned HTML material kinds open repeatably on the read-only HTML origin with readable URLs', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-report-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const text = '<!doctype html><title>Measurements</title><table><tr><td>17</td></tr></table>';
-  await fs.writeFile(path.join(root, 'report.html'), text);
+  await fs.mkdir(path.join(root, '.locus-map', 'strategy', 'materials'), { recursive: true });
+  const relPath = '.locus-map/strategy/materials/report.html';
+  await fs.writeFile(path.join(root, relPath), text);
   const service = await originalMaterials(root);
-  const files = { embedded: { kind: 'report', sourcePath: 'report.html' }, original: { kind: 'original', sourcePath: 'report.html' } };
-  const snapshot = { map: 'measurements', bundle: { model: { reading: { files } } } };
-  const server = await startOriginalReportServer((map, id, source) => {
+  const files = { embedded: { kind: 'report', sourcePath: relPath }, original: { kind: 'original', sourcePath: relPath } };
+  const snapshot = {
+    project: 'library-1',
+    map: 'strategy/strategy.locus-map.json',
+    bundle: {
+      model: {
+        nodes: [{ id: 'n1', sources: [relPath] }],
+        edges: [],
+        evidence: { ev1: { state: 'available', source: { type: 'document', path: relPath } } },
+        reading: { files },
+      },
+    },
+  };
+  const server = await startOriginalHtmlServer((map, id, source, project) => {
     assert.equal(map, snapshot.map);
+    assert.equal(project, snapshot.project);
     return service.readHtml(snapshot, id, source);
   });
   t.after(() => server.close());
-  const { originalReports } = await service.describe(snapshot, server);
-  assert.deepEqual((await service.describe(snapshot, server)).originalReports, originalReports);
-  for (const url of [originalReports.embedded, originalReports.original, originalReports.embedded]) {
+  const { originalHtmlUrls } = await service.describe(snapshot, server, 'Prediction Strategy');
+  assert.deepEqual((await service.describe(snapshot, server, 'Prediction Strategy')).originalHtmlUrls, originalHtmlUrls);
+  assert.equal(projectSlug('Prediction Strategy'), 'prediction-strategy');
+  for (const key of ['embedded', 'original', `source:${relPath}`, 'evidence:ev1']) {
+    const url = originalHtmlUrls[key];
+    assert.ok(url, `expected URL for ${key}`);
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, `/prediction-strategy/${relPath}`);
+    assert.deepEqual([...parsed.searchParams.keys()], ['t']);
     const response = await fetch(url);
     assert.equal(response.status, 200);
     assert.equal(await response.text(), text);
     assert.match(response.headers.get('content-security-policy'), /^sandbox; default-src 'none';/);
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.equal(response.headers.get('cross-origin-resource-policy'), 'same-origin');
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   }
+
+  // Tampered path, slug, token, query, method, or Host must fail with 404.
+  const validUrl = new URL(originalHtmlUrls.embedded);
+  const tamperedSlug = new URL(validUrl.href);
+  tamperedSlug.pathname = `/other-project/${relPath}`;
+  const tamperedSlugRes = await fetch(tamperedSlug);
+  assert.equal(tamperedSlugRes.status, 404);
+  assert.equal(await tamperedSlugRes.text(), 'This original HTML file is no longer available.');
+
+  const tamperedQuery = new URL(validUrl.href);
+  tamperedQuery.searchParams.set('extra', '1');
+  assert.equal((await fetch(tamperedQuery)).status, 404);
+
+  const tamperedToken = new URL(validUrl.href);
+  const tok = tamperedToken.searchParams.get('t');
+  tamperedToken.searchParams.set('t', tok.slice(0, -1) + (tok.endsWith('a') ? 'b' : 'a'));
+  assert.equal((await fetch(tamperedToken)).status, 404);
+
+  assert.equal((await fetch(validUrl, { method: 'POST' })).status, 404);
+  assert.equal((await fetch(validUrl, { method: 'HEAD' })).status, 404);
+
+  // Encoded traversal and wrong Host over raw HTTP must fail with 404.
+  const rawRequest = (rawPath, hostHeader = validUrl.host) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: server.port, method: 'GET', path: rawPath, headers: { Host: hostHeader } }, res => {
+      let body = '';
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal((await rawRequest(`/prediction-strategy/${relPath}?t=${tok}`, `localhost:${server.port}`)).status, 404);
+  assert.equal((await rawRequest(`/prediction-strategy/%2e%2e/${relPath}?t=${tok}`)).status, 404);
+  assert.equal((await rawRequest(`/prediction-strategy/a%2fb.html?t=${tok}`)).status, 404);
+  assert.equal((await rawRequest(`/prediction-strategy/a%5cb.html?t=${tok}`)).status, 404);
+  assert.equal((await rawRequest(`/prediction-strategy/a%25.html?t=${tok}`)).status, 404);
+
   // A late description from the previous document cannot invalidate a URL
   // already sent for the current, still assigned original.
-  await service.describe({ ...snapshot, bundle: { model: { reading: { files: {} } } } }, server);
-  assert.equal(await (await fetch(originalReports.embedded)).text(), text);
+  await service.describe({ ...snapshot, bundle: { model: { reading: { files: {} } } } }, server, 'Prediction Strategy');
+  assert.equal(await (await fetch(originalHtmlUrls.embedded)).text(), text);
   delete files.embedded;
-  assert.equal((await fetch(originalReports.embedded)).status, 404, 'removing a saved assignment revokes reading');
-  const refreshed = await service.describe(snapshot, server);
-  assert.deepEqual(Object.keys(refreshed.originalReports), ['original']);
-  assert.equal(await (await fetch(refreshed.originalReports.original)).text(), text);
+  const revoked = await fetch(originalHtmlUrls.embedded);
+  assert.equal(revoked.status, 404, 'removing a saved assignment revokes reading');
+  assert.equal(await revoked.text(), 'This original HTML file is no longer available.');
+
+  // Removing source/evidence assignments revokes those URLs immediately too.
+  snapshot.bundle.model.nodes[0].sources = [];
+  assert.equal((await fetch(originalHtmlUrls[`source:${relPath}`])).status, 404);
+  delete snapshot.bundle.model.evidence.ev1;
+  assert.equal((await fetch(originalHtmlUrls['evidence:ev1'])).status, 404);
+
+  const refreshed = await service.describe(snapshot, server, 'Prediction Strategy');
+  assert.deepEqual(Object.keys(refreshed.originalHtmlUrls), ['original']);
+  assert.equal(await (await fetch(refreshed.originalHtmlUrls.original)).text(), text);
+});
+
+test('multi-project HTML URLs distinguish tabs with identical relative paths and obey port binding order', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-html-multi-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const distDir = path.join(root, 'dist');
+  await fs.mkdir(distDir);
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+
+  const alphaRoot = path.join(root, 'alpha');
+  const betaRoot = path.join(root, 'beta');
+  const sharedRel = '.locus-map/plan/materials/exec.html';
+  const loaded = await loadChainBundle(await documentText());
+  const firstNodeId = loaded.model.nodes[0].id;
+  const mapJson = await saveChainBundle({
+    model: {
+      ...loaded.model,
+      reading: {
+        files: { r1: { kind: 'original', sourcePath: sharedRel } },
+        items: { [firstNodeId]: ['r1'] },
+      },
+    },
+    chain: loaded.chain,
+    scenes: loaded.scenes,
+    assets: loaded.assets,
+  });
+
+  for (const [projRoot, label] of [[alphaRoot, 'ALPHA-HTML'], [betaRoot, 'BETA-HTML']]) {
+    await fs.mkdir(path.join(projRoot, '.locus-map', 'plan', 'materials'), { recursive: true });
+    await fs.writeFile(path.join(projRoot, '.locus-map', 'plan', 'plan.locus-map.json'), mapJson);
+    await fs.writeFile(path.join(projRoot, sharedRel), `<!doctype html><p>${label}</p>`);
+  }
+
+  // Pick a free base port pair (basePort, basePort + 1) to test default boundPort + 1 and EADDRINUSE fallback.
+  const probe = net.createServer();
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const basePort = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+
+  const registryFile = path.join(root, 'projects.toml');
+  await fs.writeFile(registryFile, [
+    `port = ${basePort}`,
+    '[[projects]]',
+    'name = "Alpha"',
+    `folder = ${JSON.stringify(path.join(alphaRoot, '.locus-map'))}`,
+    `source_root = ${JSON.stringify(alphaRoot)}`,
+    '[[projects]]',
+    'name = "Beta"',
+    `folder = ${JSON.stringify(path.join(betaRoot, '.locus-map'))}`,
+    `source_root = ${JSON.stringify(betaRoot)}`,
+  ].join('\n'));
+
+  // Occupy basePort + 1 to verify EADDRINUSE fallback to 0.
+  const blocker = net.createServer();
+  let blockedPortPlusOne = false;
+  try {
+    await new Promise((resolve, reject) => {
+      blocker.once('error', reject);
+      blocker.listen(basePort + 1, '127.0.0.1', resolve);
+    });
+    blockedPortPlusOne = true;
+    t.after(() => new Promise(resolve => blocker.close(resolve)));
+  } catch { /* Another process already holds basePort + 1; fallback test still applies. */ }
+
+  const registry = await readWorkspaceRegistry(alphaRoot, registryFile);
+  const viewer = await startMapViewer({ registry, port: basePort, distDir });
+  t.after(() => viewer.close({ force: true }));
+  const viewerUrl = new URL(viewer.url);
+  assert.equal(Number(viewerUrl.port), basePort);
+  assert.ok(viewer.htmlPort && viewer.htmlPort !== basePort && viewer.htmlPort !== basePort + 1,
+    `expected fallback htmlPort when ${basePort + 1} is busy (blocked=${blockedPortPlusOne}), got ${viewer.htmlPort}`);
+
+  const workspaceToken = new URLSearchParams(viewerUrl.hash.slice(1)).get('workspace');
+  const projectsRes = await (await fetch(`${viewerUrl.origin}/api/projects`, {
+    headers: { 'X-Locus-Workspace': workspaceToken },
+  })).json();
+  const alpha = projectsRes.projects.find(item => item.name === 'Alpha');
+  const beta = projectsRes.projects.find(item => item.name === 'Beta');
+
+  const alphaDoc = await (await fetch(`${viewerUrl.origin}/api/project/document?project=${alpha.id}&map=${encodeURIComponent('plan/plan.locus-map.json')}`)).json();
+  const betaDoc = await (await fetch(`${viewerUrl.origin}/api/project/document?project=${beta.id}&map=${encodeURIComponent('plan/plan.locus-map.json')}`)).json();
+
+  const alphaHtmlUrl = new URL(alphaDoc.originalHtmlUrls.r1);
+  const betaHtmlUrl = new URL(betaDoc.originalHtmlUrls.r1);
+  assert.equal(alphaHtmlUrl.port, String(viewer.htmlPort));
+  assert.equal(betaHtmlUrl.port, String(viewer.htmlPort));
+  assert.equal(alphaHtmlUrl.pathname, `/alpha/${sharedRel}`);
+  assert.equal(betaHtmlUrl.pathname, `/beta/${sharedRel}`);
+  assert.equal(await (await fetch(alphaHtmlUrl)).text(), '<!doctype html><p>ALPHA-HTML</p>');
+  assert.equal(await (await fetch(betaHtmlUrl)).text(), '<!doctype html><p>BETA-HTML</p>');
+
+  // Replaying Alpha's token on Beta's path fails with 404.
+  const crossReplay = new URL(betaHtmlUrl.href);
+  crossReplay.searchParams.set('t', alphaHtmlUrl.searchParams.get('t'));
+  assert.equal((await fetch(crossReplay)).status, 404);
+
+  // Isolated launch with --port 0 binds HTML server directly to an ephemeral port (not port + 1).
+  const isolated = await startMapViewer({ libraryRoot: alphaRoot, sourceRoot: alphaRoot, port: 0, distDir });
+  t.after(() => isolated.close({ force: true }));
+  assert.ok(isolated.htmlPort > 0 && isolated.htmlPort !== Number(new URL(isolated.url).port));
 });

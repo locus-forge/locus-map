@@ -6,7 +6,7 @@ Complete this two-step gate before authoring full diagrams whenever an interacti
 
 Require Step 1 approval before building the full deliverable whenever any of the following holds:
 
-- The request calls for **2 or more connected canvases** or a multi-document topic (`topic.json`).
+- The request calls for **2 or more connected canvases** or a multi-document library (`locus-map.toml`).
 - The request covers broad scope across system architecture, workflows, tasks, and roadmap together.
 - The diagram family, presentation profile, or sequence-vs-workflow boundary is open (see [selection](selection.md)).
 - It is the **first diagram in a project** with no approved `.locus-map/preferences.md` visual defaults.
@@ -15,9 +15,9 @@ You may skip Step 1 when none of the triggers above apply, for a targeted revisi
 
 ## Step 1: Diagram plan and real Draw specimens (wait for approval)
 
-Before writing full diagram sources or `topic.json`:
+Before writing full diagram sources or `locus-map.toml`:
 
-1. **Present the diagram plan:** list every planned canvas, its Map family (`semantic`, `component`, `sequence`, `decision`), authoring route (`--source`, `research --single-diagram`, or standalone Draw if an unverified sketch is explicitly agreed), Draw profile (strict canonical `c4-reference-v1` with standard C4 roles/palette and no ad-hoc pastel color overrides as default for architecture overviews; `editorial-v4` for workflows; `task-card-v1` for `--tasks-dir`; `c4-modern-v2` only when explicitly chosen), and what each candidate shows or loses. State explicitly when an option falls outside Map admission: standalone Draw `.excalidraw` files cannot be linked in `topic.json` `links` or `models` and carry no Inspector `details` or `sources`.
+1. **Present the diagram plan:** list every planned canvas, its Map family (`semantic`, `component`, `sequence`, `decision`), authoring route (`--source`, `research --single-diagram`, or standalone Draw if an unverified sketch is explicitly agreed), Draw profile (strict canonical `c4-reference-v1` with standard C4 roles/palette and no ad-hoc pastel color overrides as default for architecture overviews; `editorial-v4` for workflows; `task-card-v1` for `--tasks-dir`; `c4-modern-v2` only when explicitly chosen), and what each candidate shows or loses. State explicitly when an option falls outside Map admission: standalone Draw `.excalidraw` files cannot be linked in `locus-map.toml` `[[links]]` or `[models]` and carry no Inspector `details` or `sources`.
 2. **Build 2–4 real specimen cards/components:** author a minimal specimen source file at `<diagram>/artifacts/checkpoint/specimen.puml` (or `.map.json`) and build it to a separate build subdirectory `--out-dir <diagram>/artifacts/checkpoint/builds/1` (never put the specimen source inside `--out-dir` or the published project root so output checks and project discovery stay clean). When `sequence` vs workflow is the open decision, include a small participant pair with ordered messages rather than isolated cards alone. Specimen counts demonstrate card roles, not final column or node limits. Compare the plan with the
    recorded spatial requirements before approval. Populate profile-accurate slots:
    - **Standard C4 architecture (`c4-reference-v1`):** keep canonical C4 roles and low-chroma palette without ad-hoc pastel color overrides, decorative badges, or extra icons (`«role»` → `Title` → optional `[Technology]` → `body`).
@@ -28,7 +28,7 @@ Before writing full diagram sources or `topic.json`:
 ## Step 2: Full build and delivery (only after approval)
 
 1. Apply any adjustments requested on the specimens, then author and build every planned canvas using the selected route's delivery flow (`artifacts/builds/<n>/` + `check.json` for `--source`; `build.json`, metrics, and saved-scene checks for `research`).
-2. Inspect every route report (`checks[]`, including warnings such as `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR`, and `MAIN_PATH_MISSING`; see [checks](checks.md)) and every rendered PNG. On revisions to existing documents, follow the replacement guard in [deliverable updates](folder.md#updates) (`cmp` against the last published build before replacing the canvas root; keep a candidate when the root differs or its origin is unknown so saved viewer edits are never overwritten) before updating `topic.json`.
+2. Inspect every route report (`checks[]`, including warnings such as `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR`, and `MAIN_PATH_MISSING`; see [checks](checks.md)) and every rendered PNG. On revisions to existing documents, follow the replacement guard in [deliverable updates](folder.md#updates) (`cmp` against the last published build before replacing the canvas root; keep a candidate when the root differs or its origin is unknown so saved viewer edits are never overwritten) before updating `locus-map.toml`.
 3. Verify the viewer opens cleanly and offer to save reusable visual defaults into `.locus-map/preferences.md`.
 
 ## Evidence firewall

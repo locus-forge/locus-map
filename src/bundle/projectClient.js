@@ -1,5 +1,5 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
-import { loadSketch, isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
+import { loadSketch, isSketchPath, sketchNameError, sketchTopicPath, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
 import { confirmDocumentSave, failure, originalMaterialOpener, validRevision } from './localDocumentClient.js';
 
@@ -109,12 +109,12 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         const validMemberPath = sketch ? isSketchPath : validPath;
         const mapIdValid = library ? validMemberPath(item?.id) && item.id === item.relativePath : validId(item?.id);
         const modelIdValid = sketch ? item?.modelId === undefined
-          : validId(item?.modelId) || (library && item?.status === 'unavailable' && item.modelId === undefined);
+          : validId(item?.modelId) || (library && ['unavailable', 'unbuilt'].includes(item?.status) && item.modelId === undefined);
         if (sketch && Array.isArray(item?.views) && (item.views.length > 1 || item.views.some(view => view?.id !== sketchView))) throw invalid();
         if (!mapIdValid || !modelIdValid || documents.has(item.id)
           || (item.relativePath !== undefined && !validMemberPath(item.relativePath))
           || (item.sourcePath !== undefined && !isPortablePath(item.sourcePath))
-          || typeof item.title !== 'string' || !['available', 'unavailable'].includes(item.status)
+          || typeof item.title !== 'string' || !['available', 'unavailable', 'unbuilt'].includes(item.status)
           || !Array.isArray(item.views) || item.views.some(view => !validId(view?.id) || typeof view.title !== 'string'
             || typeof view.family !== 'string' || !Number.isInteger(view.depth) || view.depth < 0)) throw invalid();
         const bound = bindings.get(item.id);
@@ -122,7 +122,11 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
           || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
         documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
       }
-      if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validAddress(link.to)
+      const validLinkTarget = to => validAddress(
+        to,
+        library?.sketches === true && to?.node === undefined ? validProjectDocumentId : validProjectMapId,
+      );
+      if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validLinkTarget(link.to)
         || [link.sourceNodeLabel, link.targetNodeLabel].some(label => label !== undefined && typeof label !== 'string'))) throw invalid();
       if (current === catalogRequest) {
         bindings.clear();
@@ -145,7 +149,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       if (response?.opened !== true) throw invalid();
     },
     async createSketch(name, text) {
-      const map = sketchFilename(name);
+      const map = sketchTopicPath(name);
       if (!map) throw failure('INVALID_DOCUMENT', sketchNameError, 'rejected');
       const expected = canonicalJson(JSON.parse(text));
       const url = endpoint('/sketch') + '&' + new URLSearchParams({ name });
@@ -162,7 +166,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       }
     },
     async recoverSketch(name, text) {
-      const map = sketchFilename(name);
+      const map = sketchTopicPath(name);
       if (!map) throw failure('INVALID_DOCUMENT', sketchNameError, 'rejected');
       try {
         await this.readCatalog({ refresh: true });

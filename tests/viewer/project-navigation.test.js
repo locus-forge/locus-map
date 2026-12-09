@@ -194,7 +194,7 @@ test('folder contents preserve repeated titles, authored groups, nested topics, 
   assert.equal(nested.rows[0].children[0].draftGroup, true);
   // Expanded by default while no final map exists in exp/
   assert.equal(nested.initiallyCollapsed.has('0/0'), false);
-  // Ordered by topic.json#order and namesake-collapsed into direct leaf rows
+  // Ordered by locus-map.toml order and namesake-collapsed into direct leaf rows
   assert.deepEqual(nested.rows[0].children[0].children.map(item => item.title), ['Variant 1', 'Variant 2']);
   assert.equal(nested.breadcrumbs.get('exp/drafts/t1/t1.locus-map.json'), 'Experiments Overview › Variant 1');
   assert.equal(nested.isDraft.has('exp/drafts/t1/t1.locus-map.json'), true);
@@ -371,7 +371,7 @@ test('projectContents preserves a document sharing a stem with a subfolder and i
   assert(siblingCollision.destination({ map: 'billing/topic/child.locus-map.json', view: 'root' }), 'subfolder sharing sibling doc stem must remain');
 });
 
-test('projectReturnTarget resolves root topic.json entry and incoming link for collapsed subtopic leaves', () => {
+test('projectReturnTarget resolves root locus-map.toml entry and incoming link for collapsed subtopic leaves', () => {
   const intakeRoute = { map: 'intake/intake.locus-map.json', view: 'intake' };
   const rulesRoute = { map: 'rules/rules.locus-map.json', view: 'rules', node: 'unique' };
   const scopedCatalog = {
@@ -410,4 +410,26 @@ test('projectReturnTarget resolves root topic.json entry and incoming link for c
     title: 'Store unique rows',
   });
   assert.equal(projectReturnTarget(scopedCatalog, intakeRoute, null, scopedContents), null);
+});
+
+test('projectContents renders unbuilt .mjs topic rows cleanly without navigable map targets', () => {
+  const result = projectContents({
+    library: { folder: '.locus-map' },
+    documents: [
+      {
+        id: 'pending/pending.locus-map.json',
+        relativePath: 'pending/pending.locus-map.json',
+        sourcePath: 'pending/pending.mjs',
+        status: 'unbuilt',
+        title: 'pending',
+        views: [],
+        diagnostic: { code: 'TOPIC_UNBUILT', message: 'Topic source has not been built yet. Run: locus-map build --source .locus-map/pending/pending.mjs' },
+      },
+    ],
+  });
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].unbuilt, true);
+  assert.equal(result.rows[0].title, 'pending');
+  assert.equal(result.rows[0].map, undefined);
+  assert.match(result.rows[0].diagnostic, /locus-map build/);
 });

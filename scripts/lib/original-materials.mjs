@@ -7,10 +7,47 @@ import { isPortablePath } from '../../src/contract/safety.js';
 
 import { findZed, openInZed } from './zed.mjs';
 const unavailable = 'The original file is unavailable under the declared source root.';
+const isHtmlPath = value => isPortablePath(value) && /\.html?$/iu.test(value);
 
 function assigned(snapshot, id, expectedPath) {
   const files = snapshot.bundle.model.reading?.files;
   return files && Object.hasOwn(files, id) && files[id].sourcePath === expectedPath ? files[id] : null;
+}
+
+function declaredHtmlCitations(model) {
+  const entries = [];
+  const seenSources = new Set();
+  for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
+    for (const source of element?.sources ?? []) {
+      if (isHtmlPath(source) && !seenSources.has(source)) {
+        seenSources.add(source);
+        entries.push([`source:${source}`, source]);
+      }
+    }
+  }
+  for (const [id, record] of Object.entries(model.evidence ?? {})) {
+    if (record?.state === 'available' && isHtmlPath(record.source?.path)) {
+      entries.push([`evidence:${id}`, record.source.path]);
+    }
+  }
+  return entries;
+}
+
+function isAssignedHtml(snapshot, id, expectedPath) {
+  const file = assigned(snapshot, id, expectedPath);
+  if (file && hasHtmlOriginal(file)) return true;
+  if (!isHtmlPath(expectedPath)) return false;
+  const model = snapshot.bundle.model;
+  if (id === `source:${expectedPath}`) {
+    return [...(model.nodes ?? []), ...(model.edges ?? [])].some(element =>
+      Array.isArray(element?.sources) && element.sources.includes(expectedPath));
+  }
+  if (id.startsWith('evidence:')) {
+    const evidenceId = id.slice('evidence:'.length);
+    const record = model.evidence && Object.hasOwn(model.evidence, evidenceId) ? model.evidence[evidenceId] : null;
+    return record?.state === 'available' && record.source?.path === expectedPath;
+  }
+  return false;
 }
 
 export async function originalMaterials(sourceRoot, expectedIdentity) {
@@ -40,18 +77,32 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
   }
 
   return {
-    async describe(snapshot, reports) {
+    async describe(snapshot, htmlServer, projectName) {
       const files = Object.entries(snapshot.bundle.model.reading?.files ?? {}).filter(([, file]) => file.sourcePath);
       const located = await Promise.all(files.map(async ([id, file]) => ({ id, file, target: await locate(file) })));
       const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (editor ? 'available' : noEditor)]));
-      const html = located.filter(({ file, target }) => target.browserReadable && hasHtmlOriginal(file));
-      return { ...snapshot, originals, ...(reports && {
-        originalReports: reports.links(snapshot.map, html.map(({ id, file }) => [id, file.sourcePath]), snapshot.project),
+      const htmlEntries = located
+        .filter(({ file, target }) => target.browserReadable && hasHtmlOriginal(file))
+        .map(({ id, file }) => [id, file.sourcePath]);
+      if (htmlServer) {
+        const citationLocateCache = new Map();
+        const locateHtmlPath = sourcePath => {
+          if (!citationLocateCache.has(sourcePath)) {
+            citationLocateCache.set(sourcePath, locate({ kind: 'original', sourcePath }));
+          }
+          return citationLocateCache.get(sourcePath);
+        };
+        for (const [id, sourcePath] of declaredHtmlCitations(snapshot.bundle.model)) {
+          const target = await locateHtmlPath(sourcePath);
+          if (target.browserReadable) htmlEntries.push([id, sourcePath]);
+        }
+      }
+      return { ...snapshot, originals, ...(htmlServer && {
+        originalHtmlUrls: htmlServer.links(snapshot.map, htmlEntries, snapshot.project, projectName),
       }) };
     },
     async readHtml(snapshot, id, expectedPath) {
-      const file = assigned(snapshot, id, expectedPath);
-      if (!projectRoot || !hasHtmlOriginal(file) || !isPortablePath(expectedPath)) return null;
+      if (!projectRoot || !isPortablePath(expectedPath) || !isAssignedHtml(snapshot, id, expectedPath)) return null;
       const original = await openStableDocumentFile({ filePath: path.join(root, expectedPath), projectRoot });
       return (await original.read()).text;
     },

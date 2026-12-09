@@ -80,6 +80,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
         data-root={Boolean(item.folder) || undefined} data-group={Boolean(item.children) || undefined}
         data-draft-group={Boolean(item.draftGroup) || undefined}
+        data-unbuilt={Boolean(item.unbuilt) || undefined}
         data-node-anchor={nodeAnchor || undefined}
         data-non-navigable={nonNavigable || undefined}
         data-selected={selected || undefined} data-active-branch={containsCurrent || undefined} data-current-row={(selected || containsCurrent) || undefined}>
@@ -96,7 +97,9 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
           aria-label={item.title} aria-description={description || undefined} data-hint={title}
           aria-current={selected ? (nodeAnchor ? 'location' : 'page') : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view, ...(item.node && { node: item.node }) })}>{label}</button>}
-        {item.diagnostic && <p className="lm-project-unavailable"><strong>{item.title}</strong>{item.diagnostic}</p>}
+        {item.diagnostic && <p className={item.unbuilt ? 'lm-project-unavailable lm-project-unbuilt' : 'lm-project-unavailable'}>
+          <strong>{item.title}</strong>{item.unbuilt && <span className="lm-draft-pill">UNBUILT</span>}{item.diagnostic}
+        </p>}
       </div>
       {expanded && item.notice && <p className="lm-project-unavailable">{item.notice}</p>}
       {expanded && item.children?.map((child, index) => render(child, depth + 1, key + '/' + index))}

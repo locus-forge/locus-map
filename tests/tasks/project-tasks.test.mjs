@@ -109,11 +109,11 @@ test('operator-only HTTP reads use the selected repository and task ID, distingu
   const tomlSources = [source, { name: 'Missing', path: 'missing' }, { name: 'Empty', path: 'empty' }]
     .map(item => `{ name = ${JSON.stringify(item.name)}, path = ${JSON.stringify(item.path)}${item.includeArchived ? ', includeArchived = true' : ''} }`)
     .join(', ');
+  await fs.writeFile(path.join(mapRoot, 'locus-map.toml'), `taskSources = [${tomlSources}]\n`);
   await fs.writeFile(file, `[[projects]]
 name = "Maps"
 folder = "maps"
 source_root = "repository"
-taskSources = [${tomlSources}]
 
 [[projects]]
 name = "Sibling"

@@ -112,8 +112,8 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await status('Unsaved changes');
   await nameDrawing(russian);
   await status('Saved');
-  assert.deepEqual((await fs.readdir(maps)).filter(name => !name.startsWith('.')), [russian + '.excalidraw']);
-  const file = join(maps, russian + '.excalidraw');
+  assert.deepEqual((await fs.readdir(maps)).filter(name => !name.startsWith('.')), [russian]);
+  const file = join(maps, russian, russian + '.excalidraw');
   const initial = JSON.parse(await fs.readFile(file, 'utf8'));
   const [box, destination] = initial.elements.filter(element => element.type === 'rectangle');
   const label = initial.elements.find(element => element.type === 'text');
@@ -166,7 +166,7 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), initial);
   await page.evaluate(() => window.resumeImageDecode());
   await fs.mkdir(join(maps, 'Agent output'));
-  await fs.writeFile(join(maps, 'Agent output', 'example.locus-map.json'), await documentText());
+  await fs.writeFile(join(maps, 'Agent output', 'Agent output.locus-map.json'), await documentText());
   await button('Refresh library').click(wait);
   await page.getByText(/maps\/Agent output$/).waitFor(wait);
   await status('Unsaved changes');
@@ -181,7 +181,8 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
 
   const broken = structuredClone(updated);
   broken.files[image.fileId].dataURL = 'data:image/png;base64,iVBORw0KGgo=';
-  const badFile = join(maps, 'Unreadable.excalidraw');
+  await fs.mkdir(join(maps, 'Unreadable'), { recursive: true });
+  const badFile = join(maps, 'Unreadable', 'Unreadable.excalidraw');
   await fs.writeFile(badFile, JSON.stringify(broken));
   await button('Refresh library').click(wait);
   await button('Unreadable').click(wait);
@@ -193,13 +194,13 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await page.getByRole('region', { name: 'New drawing', exact: true }).waitFor(wait);
   await draw('rectangle', 290, 330, 400, 450);
   await nameDrawing(russian);
-  await status('A drawing with that name already exists. Choose a different name.');
+  await status('A drawing or topic with that name already exists. Choose a different name.');
   assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), updated);
   await button('New drawing').click(wait);
   await button('Stay').click(wait);
   await nameDrawing('Another drawing');
   await status('Saved');
-  const retry = JSON.parse(await fs.readFile(join(maps, 'Another drawing.excalidraw'), 'utf8'));
+  const retry = JSON.parse(await fs.readFile(join(maps, 'Another drawing', 'Another drawing.excalidraw'), 'utf8'));
   assert.equal(retry.elements[0].type, 'rectangle');
 
   await page.goto((await launch()).href);
@@ -253,8 +254,8 @@ folder = "maps"
 name = "Team"
 folder = ${JSON.stringify(team)}
 source_root = ${JSON.stringify(team)}
-taskSources = [{ name = "Team work", path = "records" }]
 `);
+  await fs.writeFile(join(team, 'locus-map.toml'), 'taskSources = [{ name = "Team work", path = "records" }]\n');
   const url = await launch();
   url.hash += '&section=tasks';
   await page.goto(url.href);
@@ -290,11 +291,11 @@ taskSources = [{ name = "Team work", path = "records" }]
 
   await nameDrawing('Recovered');
   await status('The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
-  const result = join(maps, 'Recovered.excalidraw');
+  const result = join(maps, 'Recovered', 'Recovered.excalidraw');
   assert.equal(JSON.parse(await fs.readFile(result, 'utf8')).elements.length, 1);
   await draw('ellipse', 500, 335, 610, 420);
   await button('Check saved drawing').click(wait);
-  await page.locator('article[data-map-id="Recovered.excalidraw"] canvas.interactive').waitFor(wait);
+  await page.locator('article[data-map-id="Recovered/Recovered.excalidraw"] canvas.interactive').waitFor(wait);
   await button('Recovered').waitFor(wait);
   await status('Unsaved changes');
   releaseRefresh.resolve();
@@ -304,14 +305,15 @@ taskSources = [{ name = "Team work", path = "records" }]
   await page.unroute(refreshUrl);
 
   const original = await canvas().elementHandle();
-  const broken = join(maps, 'Broken.excalidraw');
+  await fs.mkdir(join(maps, 'Broken'), { recursive: true });
+  const broken = join(maps, 'Broken', 'Broken.excalidraw');
   await fs.writeFile(broken, JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} }));
   await button('Refresh library').click(wait);
   await button('Broken').waitFor(wait);
   await page.evaluate(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(...args) {
-      if (this.closest('article[data-map-id="Broken.excalidraw"]')) throw new Error('Injected drawing mount failure');
+      if (this.closest('article[data-map-id="Broken/Broken.excalidraw"]')) throw new Error('Injected drawing mount failure');
       return getContext.apply(this, args);
     };
   });
@@ -342,7 +344,7 @@ taskSources = [{ name = "Team work", path = "records" }]
   await button('Tasks').click(wait);
   await status('Team work');
   await button('Personal').click(wait);
-  await page.locator('.lm-project-active article[data-map-id="Recovered.excalidraw"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="Recovered/Recovered.excalidraw"] canvas.interactive').waitFor(wait);
   releaseVisit.resolve();
   await doneVisit.promise;
   assert.equal(await page.getByText('Obsolete refresh response').count(), 0);
@@ -352,25 +354,22 @@ taskSources = [{ name = "Team work", path = "records" }]
 test('topic directories open maps and resolve original HTML materials', browserOptions, async t => {
   const { root, launch, page } = await sketchBrowser(t);
   const loose = join(root, '.locus-map');
-  await fs.mkdir(loose);
+  await fs.mkdir(join(loose, 'legacy'), { recursive: true });
 
   const input = documentInput();
   input.model.reading = { items: { [input.model.nodes[0].id]: ['source'] },
     files: { source: { kind: 'original', sourcePath: 'original.html' } } };
   const html = '<!doctype html><title>Original evidence</title>';
   await fs.writeFile(join(root, 'original.html'), html);
-  await fs.writeFile(join(loose, 'legacy.locus-map.json'), await saveChainBundle(input));
-  const topicManifest = join(loose, 'topic.json');
-  await fs.writeFile(topicManifest, JSON.stringify({
-    version: 1, title: 'Legacy topic', entry: { map: 'legacy.locus-map.json', view: 'overview' },
-  }));
+  await fs.writeFile(join(loose, 'legacy', 'legacy.locus-map.json'), await saveChainBundle(input));
+  await fs.writeFile(join(loose, 'locus-map.toml'), 'title = "Legacy topic"\nentry = { map = "legacy/legacy.locus-map.json", view = "overview" }\n');
   const explicit = await launch([loose, '--source-root', root, '--port', '0']);
   const read = page.waitForResponse(response => new URL(response.url()).pathname === '/api/project/open');
   await page.goto(explicit.href);
-  await page.locator('.lm-project-active article[data-map-id="legacy.locus-map.json"][data-view-id="overview"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="legacy/legacy.locus-map.json"][data-view-id="overview"] canvas.interactive').waitFor(wait);
   const packet = await (await read).json();
   const report = await page.context().newPage();
-  assert.equal((await report.goto(packet.originalReports.source)).status(), 200);
+  assert.equal((await report.goto(packet.originalHtmlUrls.source)).status(), 200);
   assert.equal(await report.title(), 'Original evidence');
   await report.close();
 });
@@ -382,7 +381,7 @@ test('an image matching the placeholder retains its native size through a resize
   await draw('rectangle', 290, 270, 490, 380);
   await nameDrawing('Canvas');
   await status('Saved');
-  const path = join(maps, 'Canvas.excalidraw');
+  const path = join(maps, 'Canvas', 'Canvas.excalidraw');
   const saved = await fs.readFile(path, 'utf8');
   await holdNativeImageLoad(page);
   const transfer = await page.evaluateHandle(async () => {
@@ -424,13 +423,13 @@ test('named libraries keep the top row and anchor the contents toggle across wor
   const research = await fs.mkdtemp(join(root, 'research-'));
   const engineering = await fs.mkdtemp(join(root, 'engineering-'));
   const savedMap = await documentText();
-  await fs.writeFile(join(primaryLib, 'Release Candidate 3', 'tree.locus-map.json'), savedMap);
-  await fs.writeFile(join(secondLib, 'overview', 'map.locus-map.json'), savedMap);
+  await fs.writeFile(join(primaryLib, 'Release Candidate 3', 'Release Candidate 3.locus-map.json'), savedMap);
+  await fs.writeFile(join(secondLib, 'overview', 'overview.locus-map.json'), savedMap);
+  await fs.writeFile(join(primaryLib, 'locus-map.toml'), 'taskSources = [{ name = "Work", path = ".tasks" }]\n');
   await fs.writeFile(join(home, '.locus-map', 'projects.toml'), `[[projects]]
 name = "Forecast Service"
 folder = ${JSON.stringify(primaryLib)}
 source_root = ${JSON.stringify(primary)}
-taskSources = [{ name = "Work", path = ".tasks" }]
 
 [[projects]]
 name = "Research Archive"
@@ -531,7 +530,7 @@ folder = "maps"
   await button('Forecast Service').waitFor(wait);
   // Selecting a tab by directory via /?cwd=... jumps straight to the matching configured library in read-only mode.
   await page.goto(`${workspaceUrl.origin}/?cwd=${encodeURIComponent(second)}`);
-  await page.locator('.lm-project-active article[data-map-id="overview/map.locus-map.json"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="overview/overview.locus-map.json"] canvas.interactive').waitFor(wait);
   await page.goto(workspaceUrl.href);
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
   await button('Forecast Service').waitFor(wait);
@@ -551,7 +550,7 @@ folder = "maps"
 
   // Switch to the genuine configured library named "Locus Map".
   await button('Locus Map').click(wait);
-  await page.locator('.lm-project-active article[data-map-id="overview/map.locus-map.json"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="overview/overview.locus-map.json"] canvas.interactive').waitFor(wait);
   const { before: locusMapState } = await assertAnchoredToggle('locus-map@1280');
   assert.deepEqual(locusMapState.tabs.find(tab => tab.current === 'page'), { name: 'Locus Map', current: 'page' });
   assert.equal(await page.locator('.lm-project-active [data-editor-action="project"]').count(), 1);
@@ -605,7 +604,7 @@ folder = "maps"
 
   await page.setViewportSize({ width: 480, height: 800 });
   await button('Locus Map').click(wait);
-  await page.locator('.lm-project-active article[data-map-id="overview/map.locus-map.json"] canvas.interactive').waitFor(wait);
+  await page.locator('.lm-project-active article[data-map-id="overview/overview.locus-map.json"] canvas.interactive').waitFor(wait);
   await assertAnchoredToggle('locus-map@480');
   await button('Personal').click(wait);
   await canvas().waitFor(wait);

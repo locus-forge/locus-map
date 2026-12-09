@@ -36,13 +36,13 @@ test('drawing admission checks restored geometry, settings, and embedded image i
   ]) assert.throws(() => loadSketch(encode(body)), reason);
 });
 
-test('first save acknowledges the normalized destination and sent drawing before binding', async () => {
+test('first save acknowledges the normalized namesake destination and sent drawing before binding', async () => {
   const name = '  Cafe\u0301.EXCALIDRAW ';
-  const map = 'Café.excalidraw';
+  const map = 'Café/Café.excalidraw';
   const correct = { project: 'library', map, relativePath: map, kind: 'sketch', revision: '1',
     readOnly: false, outcome: 'confirmed', bundle: drawing };
   for (const packet of [
-    { ...correct, map: 'Other.excalidraw', relativePath: 'Other.excalidraw' },
+    { ...correct, map: 'Other/Other.excalidraw', relativePath: 'Other/Other.excalidraw' },
     { ...correct, bundle: altered },
     { ...correct, readOnly: true },
   ]) {
@@ -59,6 +59,11 @@ test('first save acknowledges the normalized destination and sent drawing before
   const client = createProjectClient({ url: 'http://127.0.0.1/?project=library#write=test',
     fetcher: () => Response.json(correct, { status: 201 }) });
   assert.equal((await client.createSketch(name, encode(drawing))).map, map);
+  // Group/name paths normalize to <group>/<name>/<name>.excalidraw.
+  const nestedMap = 'billing/checkout/checkout.excalidraw';
+  const nestedClient = createProjectClient({ url: 'http://127.0.0.1/?project=library#write=test',
+    fetcher: () => Response.json({ ...correct, map: nestedMap, relativePath: nestedMap }, { status: 201 }) });
+  assert.equal((await nestedClient.createSketch('billing/checkout', encode(drawing))).map, nestedMap);
 });
 
 async function fixture(t) {
