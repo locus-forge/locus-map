@@ -169,12 +169,32 @@ function assertOutsideCheckout(candidate, { library, repository, extraBoundaries
 }
 
 async function resolveStateDirectory(create, { library, repository, extraBoundaries = [] } = {}) {
+  const expandedBoundaries = [];
+  const seenExpanded = new Set();
+  const addBoundaryPath = async raw => {
+    if (!raw) return;
+    const resolvedRaw = path.resolve(raw);
+    if (!seenExpanded.has(resolvedRaw)) {
+      seenExpanded.add(resolvedRaw);
+      expandedBoundaries.push(resolvedRaw);
+    }
+    const canon = await canonicalTarget(resolvedRaw);
+    if (!seenExpanded.has(canon)) {
+      seenExpanded.add(canon);
+      expandedBoundaries.push(canon);
+    }
+  };
+  if (repository?.path) await addBoundaryPath(repository.path);
+  for (const boundary of extraBoundaries) {
+    await addBoundaryPath(typeof boundary === 'string' ? boundary : boundary?.path);
+  }
+  const boundaryOpts = { library, repository, extraBoundaries: expandedBoundaries };
   const override = process.env.LOCUS_MAP_STATE_DIR;
   if (override) {
     const rawTarget = path.resolve(override);
-    assertOutsideCheckout(rawTarget, { library, repository, extraBoundaries });
+    assertOutsideCheckout(rawTarget, boundaryOpts);
     const target = await canonicalTarget(rawTarget);
-    assertOutsideCheckout(target, { library, repository, extraBoundaries });
+    assertOutsideCheckout(target, boundaryOpts);
     if (create) await mkdir(target, { recursive: true, mode: 0o700 });
     const stat = await lstat(target).catch(error => {
       if (error.code === 'ENOENT') return null;
@@ -182,7 +202,7 @@ async function resolveStateDirectory(create, { library, repository, extraBoundar
     });
     if (!stat) return null;
     const resolved = await realpath(target);
-    assertOutsideCheckout(resolved, { library, repository, extraBoundaries });
+    assertOutsideCheckout(resolved, boundaryOpts);
     if (!stat.isDirectory() || resolved !== target) {
       throw new Error('The local build-input state directory must be a regular directory.');
     }
@@ -191,7 +211,7 @@ async function resolveStateDirectory(create, { library, repository, extraBoundar
   const home = await realpath(os.homedir());
   const locusDir = path.join(home, '.locus-map');
   const stateDir = path.join(locusDir, 'build-inputs');
-  assertOutsideCheckout(stateDir, { library, repository, extraBoundaries });
+  assertOutsideCheckout(stateDir, boundaryOpts);
   for (const dir of [locusDir, stateDir]) {
     if (create) await mkdirOnce(dir);
     const stat = await lstat(dir).catch(error => {
@@ -203,7 +223,7 @@ async function resolveStateDirectory(create, { library, repository, extraBoundar
       throw new Error('The local build-input state directory must be a regular directory.');
     }
   }
-  assertOutsideCheckout(stateDir, { library, repository, extraBoundaries });
+  assertOutsideCheckout(stateDir, boundaryOpts);
   return { path: stateDir, identity: await directoryIdentity(stateDir) };
 }
 
@@ -423,15 +443,25 @@ export async function recordMainCatalogSnapshot({
   if (!normalizedTopics) throw new Error('Invalid project topics snapshot for main-page receipt.');
   const library = await captureDirectory(libraryPath);
   if (!library.identity) throw new Error('The diagram library directory is unavailable.');
-  const repository = repositoryPath ? await captureDirectory(repositoryPath, false) : null;
+  const repository = repositoryPath ? await captureDirectory(repositoryPath, true) : null;
   const seenBoundaries = new Set([library.path, ...(repository?.path ? [repository.path] : [])]);
   const extraBoundaries = [];
+  const pushAlias = raw => {
+    const resolvedRaw = path.resolve(raw);
+    if (!seenBoundaries.has(resolvedRaw)) {
+      seenBoundaries.add(resolvedRaw);
+      extraBoundaries.push({ path: resolvedRaw, identity: null });
+    }
+  };
+  if (repositoryPath) pushAlias(repositoryPath);
   for (const rawBoundary of extraBoundaryPaths) {
     if (!rawBoundary) continue;
-    const captured = await captureDirectory(rawBoundary, false);
-    if (!captured?.path || seenBoundaries.has(captured.path)) continue;
-    seenBoundaries.add(captured.path);
-    extraBoundaries.push(captured);
+    const captured = await captureDirectory(rawBoundary, true);
+    if (captured?.path && !seenBoundaries.has(captured.path)) {
+      seenBoundaries.add(captured.path);
+      extraBoundaries.push(captured);
+    }
+    pushAlias(rawBoundary);
   }
   const stateDir = await resolveStateDirectory(true, {
     library,

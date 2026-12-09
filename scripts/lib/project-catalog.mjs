@@ -239,10 +239,22 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   const seenBoundaryPaths = new Set();
   const addBoundary = async dirOrPath => {
     if (!dirOrPath) return;
-    const captured = typeof dirOrPath === 'string' ? await captureDirectory(dirOrPath, false) : dirOrPath;
-    if (!captured?.path || seenBoundaryPaths.has(captured.path)) return;
-    seenBoundaryPaths.add(captured.path);
-    freshnessBoundaries.push(captured);
+    if (typeof dirOrPath === 'string') {
+      const raw = path.resolve(dirOrPath);
+      const captured = await captureDirectory(raw, true);
+      if (captured?.path && !seenBoundaryPaths.has(captured.path)) {
+        seenBoundaryPaths.add(captured.path);
+        freshnessBoundaries.push(captured);
+      }
+      if (!seenBoundaryPaths.has(raw)) {
+        seenBoundaryPaths.add(raw);
+        freshnessBoundaries.push({ path: raw, identity: null });
+      }
+      return;
+    }
+    if (!dirOrPath?.path || seenBoundaryPaths.has(dirOrPath.path)) return;
+    seenBoundaryPaths.add(dirOrPath.path);
+    freshnessBoundaries.push(dirOrPath);
   };
   await addBoundary(root);
   if (sourceRoot) await addBoundary(sourceRoot);

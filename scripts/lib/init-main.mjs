@@ -128,13 +128,9 @@ export async function initMainPage({ cwd = process.cwd(), dir, force = false, io
   staged = true;
   let stagedId = null;
   try {
-    try {
-      stagedId = fileIdentity(await handle.stat());
-      await handle.writeFile(template, 'utf8');
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
+    stagedId = fileIdentity(await handle.stat());
+    await handle.writeFile(template, 'utf8');
+    await handle.sync();
     await checkDirectories();
     const stagedStat = await io.lstat(temp);
     if (!stagedStat.isFile() || stagedStat.isSymbolicLink() || stagedStat.nlink !== 1 || fileIdentity(stagedStat) !== stagedId) {
@@ -162,19 +158,23 @@ export async function initMainPage({ cwd = process.cwd(), dir, force = false, io
       staged = false;
     }
   } finally {
-    if (staged && stagedId) {
-      await checkDirectories().then(async () => {
-        const currentTemp = await io.lstat(temp);
-        const expectedLinks = linked ? 2 : 1;
-        if (
-          currentTemp.isFile()
-          && !currentTemp.isSymbolicLink()
-          && currentTemp.nlink === expectedLinks
-          && fileIdentity(currentTemp) === stagedId
-        ) {
-          await io.unlink(temp);
-        }
-      }).catch(() => {});
+    try {
+      if (staged && stagedId) {
+        await checkDirectories().then(async () => {
+          const currentTemp = await io.lstat(temp);
+          const expectedLinks = linked ? 2 : 1;
+          if (
+            currentTemp.isFile()
+            && !currentTemp.isSymbolicLink()
+            && currentTemp.nlink === expectedLinks
+            && fileIdentity(currentTemp) === stagedId
+          ) {
+            await io.unlink(temp);
+          }
+        }).catch(() => {});
+      }
+    } finally {
+      await handle.close().catch(() => {});
     }
   }
 

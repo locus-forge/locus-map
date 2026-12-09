@@ -1005,6 +1005,47 @@ test('checkout boundary rejects LOCUS_MAP_STATE_DIR inside containing repo even 
     const body = await res.json();
     assert.equal(body.status, 'unknown', `standalone viewer with separate --source-root must reject LOCUS_MAP_STATE_DIR inside ${label}`);
   }
+
+  // 4. Symlinked --source-root alias: state dir inside the real source root is rejected on BOTH build write AND standalone read.
+  const separateLink = path.join(base, 'separate-src-symlink');
+  await symlink(separateRoot, separateLink);
+  process.env.LOCUS_MAP_STATE_DIR = leakedInSeparate;
+  const warnedAliasBuild = await buildTopicModule(
+    { sourcePath: path.join(lib, 'main', 'main.mjs'), sourceRoot: separateLink },
+    { build: deterministicBuild },
+  );
+  assert.match(
+    warnedAliasBuild.publicationWarning ?? '',
+    /outside the repository and diagram library/i,
+    'buildTopicModule must canonicalize symlinked --source-root and reject LOCUS_MAP_STATE_DIR inside the real source dir',
+  );
+  assert.deepEqual(await readdir(leakedInSeparate), [], 'no receipt may be written inside the real source dir via symlinked --source-root');
+
+  process.env.LOCUS_MAP_STATE_DIR = validState;
+  const aliasStandalone = await startMapViewer({
+    libraryRoot: repo,
+    sourceRoot: separateLink,
+    sourceRootAuthorized: true,
+    distDir,
+    readOnly: true,
+  });
+  t.after(() => aliasStandalone.close({ force: true }));
+  const aliasUrl = new URL(aliasStandalone.url);
+  const aliasToken = new URLSearchParams(aliasUrl.hash.slice(1)).get('workspace');
+  const aliasCatalog = await createProjectClient({ url: aliasStandalone.url }).readCatalog();
+
+  process.env.LOCUS_MAP_STATE_DIR = leakedInSeparate;
+  const aliasRes = await fetch(
+    `${aliasUrl.origin}/api/project/map-inputs?project=${encodeURIComponent(aliasCatalog.project)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
+    { headers: { 'X-Locus-Workspace': aliasToken } },
+  );
+  assert.equal(aliasRes.status, 200);
+  const aliasBody = await aliasRes.json();
+  assert.equal(
+    aliasBody.status,
+    'unknown',
+    'standalone viewer with symlinked --source-root must reject LOCUS_MAP_STATE_DIR inside the real source directory',
+  );
 });
 
 test('initMainPage stages first creation and --force atomically, checks staged identity, and allows /tmp/<new-dir>', async t => {
