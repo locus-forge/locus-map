@@ -220,8 +220,8 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
                   <span className={`lm-vs-status lm-vs-status-${item.available ? 'ok' : 'bad'}`}>{statusText}</span>
                 </div>
                 <div className="lm-vs-project-paths">
-                  <span className="lm-vs-project-path" title={item.folder}>folder: <code>{shortenHome(item.folder)}</code> <PathActionButtons copyValue={item.folder} /></span>
-                  {item.sourceRoot && <span className="lm-vs-project-path" title={item.sourceRoot}>source: <code>{shortenHome(item.sourceRoot)}</code> <PathActionButtons copyValue={item.sourceRoot} /></span>}
+                  <span className="lm-vs-project-path" title={item.folder}>folder: <code>{shortenHome(item.folder)}</code> <PathActionButtons copyValue={item.folder} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} /></span>
+                  {item.sourceRoot && <span className="lm-vs-project-path" title={item.sourceRoot}>source: <code>{shortenHome(item.sourceRoot)}</code> <PathActionButtons copyValue={item.sourceRoot} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} /></span>}
                 </div>
               </li>;
             })}

@@ -99,7 +99,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   }
 
   return {
-    id, canWrite: Boolean(capability),
+    id, canWrite: Boolean(capability), workspaceCredential: workspaceCapability,
     async readCatalog({ refresh = false, signal } = {}) {
       const current = ++catalogRequest;
       const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), {
@@ -182,7 +182,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       const expected = canonicalJson(JSON.parse(text));
       const url = endpoint('/sketch') + '&' + new URLSearchParams({ name });
       try {
-        const response = await request(url, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: text });
+        const response = await request(url, { method: 'POST', headers: { ...auth, ...workspaceAuth, 'Content-Type': 'application/json' }, body: text });
         const result = await readResponse(response, true);
         const confirmed = validateSketch(result, map);
         if (response.status !== 201 || confirmed.readOnly || confirmed.outcome !== 'confirmed'
@@ -214,7 +214,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         save: ({ revision, text }) => confirmDocumentSave({
           text, read: () => readSketch(map), validateResponse: value => validateSketch(value, map),
           send: () => request(documentEndpoint, { method: 'POST', headers: {
-            ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
+            ...auth, ...workspaceAuth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
           }, body: text }),
         }),
       };

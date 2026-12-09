@@ -139,7 +139,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
         originals: saved.originals, originalReveals: saved.originalReveals,
         sourceFiles: saved.sourceFiles, fileManagerName: saved.fileManagerName,
-        originalHtmlUrls: saved.originalHtmlUrls,
+        originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };
     })() : generateInstallation(model, chain, assets);
@@ -679,7 +679,16 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       }} />
   </section>;
 
-  const standaloneSettings = !project && binding ? <ViewerSettings canWrite={Boolean(binding.writable)} /> : null;
+  const [locationCopyStatus, setLocationCopyStatus] = useState('');
+  useEffect(() => {
+    if (!locationCopyStatus) return;
+    const timer = setTimeout(() => setLocationCopyStatus(''), 2400);
+    return () => clearTimeout(timer);
+  }, [locationCopyStatus]);
+  const standaloneSettings = !project && binding ? <ViewerSettings
+    canWrite={Boolean(binding.writable)}
+    workspace={binding.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
+  /> : null;
 
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
     <header className="lm-chain-header">
@@ -697,7 +706,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
           onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
           onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
           : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
-            {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} />}
+            {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
+            {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
           </span>)}{project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />

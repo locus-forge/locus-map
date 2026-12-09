@@ -105,7 +105,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
   const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks || singleProject?.hasMainSource?.());
-  const discovery = (registry || hasSingleOperatorSources) ? randomBytes(32).toString('hex') : null;
+  const hasHostActions = Boolean(registry || singleProject || singleOriginals);
+  const discovery = hasHostActions ? randomBytes(32).toString('hex') : null;
   const readOnlyProjectLocation = (entryId, route) => {
     const params = new URLSearchParams({ project: entryId });
     if (route?.map) params.set('map', route.map);
@@ -113,25 +114,43 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     if (route?.node) params.set('node', route.node);
     return `/?${params.toString()}`;
   };
-  const readOnlyWorkspaceLocation = (entryId, route) => `${readOnlyProjectLocation(entryId, route)}#workspace=${encodeURIComponent(discovery)}`;
   const singleProjectName = singleProject?.library?.name ?? (sourceRoot ? path.basename(sourceRoot) : 'local');
   const singleContext = { project: singleProject, originals: singleOriginals, name: singleProjectName };
   const projectMode = Boolean(singleProject || registry);
-  const describe = (snapshot, originals, projectName, { includeHostActions = true } = {}) => {
-    let baseSnapshot = snapshot;
-    if (!includeHostActions && baseSnapshot && Object.hasOwn(baseSnapshot, 'documentPath')) {
-      const { documentPath: _documentPath, ...publicSnapshot } = baseSnapshot;
-      baseSnapshot = publicSnapshot;
+  const sanitizeHostSnapshot = (snapshot, includeHostActions) => {
+    if (includeHostActions || !snapshot || typeof snapshot !== 'object') return snapshot;
+    const { documentPath: _documentPath, ...publicSnapshot } = snapshot;
+    return publicSnapshot;
+  };
+  const sanitizePublicDiagnostic = (item, hostPaths) => {
+    if (!item || typeof item !== 'object') return item;
+    if (item.code === 'TOPIC_UNBUILT') {
+      return { code: 'TOPIC_UNBUILT', message: 'Topic source has not been built yet.' };
     }
-    return originals && baseSnapshot.kind !== 'sketch'
-      ? originals.describe(baseSnapshot, htmlServer, projectName, { includeHostActions }) : baseSnapshot;
+    if (typeof item.message !== 'string') return item;
+    let message = item.message;
+    for (const hostPath of hostPaths) {
+      if (hostPath && message.includes(hostPath)) {
+        message = message.split(hostPath).join('<library>');
+      }
+    }
+    return message === item.message ? item : { ...item, message };
+  };
+  const describe = async (snapshot, originals, projectName, { includeHostActions = false } = {}) => {
+    const baseSnapshot = sanitizeHostSnapshot(snapshot, includeHostActions);
+    const described = originals && baseSnapshot.kind !== 'sketch'
+      ? await originals.describe(baseSnapshot, htmlServer, projectName, { includeHostActions })
+      : baseSnapshot;
+    return !includeHostActions && hasHostActions
+      ? { ...described, shared: true }
+      : described;
   };
   let origin;
   let boundPort = port;
   let allowedHosts;
   const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
   const isWorkspaceOperator = request => Boolean(discovery && authenticated(request.headers['x-locus-workspace'], discovery));
-  const hasHostActionAccess = request => !discovery || isWorkspaceOperator(request);
+  const hasHostActionAccess = request => isWorkspaceOperator(request);
 
   async function buildRuntimeInfo(request) {
     const base = {
@@ -147,20 +166,20 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       fileManagerAvailable: Boolean(fileManager),
       fileManagerName: fileManager?.name ?? null,
     };
+    if (hasHostActions && !isWorkspaceOperator(request)) {
+      return {
+        ...base,
+        launchMode: 'shared',
+        zedAvailable: false,
+        fileManagerAvailable: false,
+        fileManagerName: null,
+        config: null,
+        target: null,
+        sourceRoot: null,
+        projects: [],
+      };
+    }
     if (registry) {
-      if (!isWorkspaceOperator(request)) {
-        return {
-          ...base,
-          launchMode: 'shared',
-          zedAvailable: false,
-          fileManagerAvailable: false,
-          fileManagerName: null,
-          config: null,
-          target: null,
-          sourceRoot: null,
-          projects: [],
-        };
-      }
       return {
         ...base,
         launchMode: 'workspace',
@@ -172,19 +191,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         target: null,
         sourceRoot: null,
         projects: await registry.runtimeProjects(),
-      };
-    }
-    if (hasSingleOperatorSources && !isWorkspaceOperator(request)) {
-      return {
-        ...base,
-        launchMode: 'shared',
-        zedAvailable: false,
-        fileManagerAvailable: false,
-        fileManagerName: null,
-        config: null,
-        target: null,
-        sourceRoot: null,
-        projects: [],
       };
     }
     return {
@@ -277,11 +283,9 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (request.headers['sec-fetch-site'] === 'cross-site') {
           return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
         }
-        return json(200, registry
-          ? { project: registry.entry, workspace: discovery }
-          : { project: singleProject.id });
+        return json(200, { project: registry ? registry.entry : singleProject.id });
       }
-      if ((registry || hasSingleOperatorSources) && url.pathname === '/api/projects') {
+      if ((registry || singleProject) && url.pathname === '/api/projects') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to switch projects.' });
         }
@@ -290,8 +294,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           projects: [{
             id: singleProject.id,
             name: singleProject.library.name,
-            ...(singleProject.inputMaps.length && { inputMaps: singleProject.inputMaps }),
-            ...(singleProject.taskSources.length && { taskSources: singleProject.taskSources }),
+            ...(singleProject.inputMaps?.length && { inputMaps: singleProject.inputMaps }),
+            ...(singleProject.taskSources?.length && { taskSources: singleProject.taskSources }),
             available: true,
           }],
         });
@@ -424,7 +428,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Select a library and name for the drawing.' });
         }
         const { project } = await context();
-        return json(201, await project.create(query.get('name'), await jsonBody(request)));
+        return json(201, sanitizeHostSnapshot(await project.create(query.get('name'), await jsonBody(request)), hasHostActionAccess(request)));
       }
       if (projectMode && ['/api/project', '/api/project/document', '/api/project/open'].includes(url.pathname)) {
         const catalogRequest = url.pathname === '/api/project';
@@ -459,11 +463,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           };
           let libraryInfo;
           if (project.library) {
+            const standaloneFlag = singleProject && !registry ? { standalone: true } : {};
             if (operatorHost) {
-              libraryInfo = { ...project.library, ...hostCaps };
+              libraryInfo = { ...project.library, ...hostCaps, ...standaloneFlag };
             } else {
               const { taskSources: _taskSources, inputMaps: _inputMaps, path: _path, ...publicLibrary } = project.library;
-              libraryInfo = { ...publicLibrary, ...hostCaps };
+              libraryInfo = { ...publicLibrary, ...hostCaps, ...standaloneFlag };
             }
           }
           let workspaceInfo;
@@ -472,8 +477,22 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
               workspaceInfo = { ...catalog.workspace, ...hostCaps };
             } else {
               const { projectPath: _projectPath, ...publicWorkspace } = catalog.workspace;
-              workspaceInfo = { ...publicWorkspace, ...hostCaps };
+              workspaceInfo = { ...publicWorkspace, ...hostCaps, shared: true };
             }
+          }
+          const { mainFreshness, ...baseCatalog } = catalog;
+          let publicCatalog = baseCatalog;
+          if (!operatorHost) {
+            const hostPaths = [project.library?.path, catalog.workspace?.projectPath].filter(Boolean);
+            publicCatalog = {
+              ...baseCatalog,
+              documents: baseCatalog.documents.map(doc => doc.diagnostic
+                ? { ...doc, diagnostic: sanitizePublicDiagnostic(doc.diagnostic, hostPaths) }
+                : doc),
+              ...(Array.isArray(baseCatalog.diagnostics) && {
+                diagnostics: baseCatalog.diagnostics.map(item => sanitizePublicDiagnostic(item, hostPaths)),
+              }),
+            };
           }
           return json(200, {
             ...publicCatalog,
@@ -484,7 +503,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
         return json(200, openRequest
           ? await describe(await project.open(map), originals, projectName, { includeHostActions: operatorHost })
-          : await project.save(map, await saveInput(request)));
+          : sanitizeHostSnapshot(await project.save(map, await saveInput(request)), operatorHost));
       }
       if (document && url.pathname === '/api/document') {
         const requested = url.searchParams.get('document');
@@ -497,7 +516,14 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           if (!snapshot.loaded.scenes) throw new DocumentError('UNSUPPORTED_MAPPING_VERSION', 'The presentation of the previous version is not supported; only a limited mapping is available.');
           return json(200, { path: previous.path, revision: previousRevision, readOnly: true, bundle: snapshot.loaded.bundle });
         }
-        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read(), requestOrigin), singleOriginals, singleProjectName));
+        if (request.method === 'GET') {
+          return json(200, await describe(
+            await withComparison(await document.read(), requestOrigin),
+            singleOriginals,
+            singleProjectName,
+            { includeHostActions: hasHostActionAccess(request) },
+          ));
+        }
         if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
         if (request.headers.origin !== requestOrigin || !canWrite(request)) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
@@ -544,7 +570,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
               );
             } catch { /* Fall back to selecting the tab entry when deep-link map is unavailable. */ }
           }
-          response.writeHead(302, { Location: readOnlyWorkspaceLocation(targetId, route) });
+          response.writeHead(302, { Location: readOnlyProjectLocation(targetId, route) });
           response.end();
           return;
         }

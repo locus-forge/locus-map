@@ -71,10 +71,14 @@ export function htmlUrlFor(originalHtmlUrls, kind, id) {
   return Object.hasOwn(originalHtmlUrls, key) ? htmlUrl(originalHtmlUrls[key]) : undefined;
 }
 
+const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
+
 export function MaterialSource({ file, id, binding, className }) {
   const [message, setMessage] = useState('');
-  const zedAvailability = binding?.originals?.[id];
-  const revealAvailability = binding?.originalReveals?.[id] ?? (zedAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function' ? 'available' : zedAvailability);
+  const isShared = Boolean(binding?.shared);
+  const zedAvailability = ownProp(binding?.originals, id);
+  const revealAvailability = ownProp(binding?.originalReveals, id)
+    ?? (zedAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function' ? 'available' : zedAvailability);
   const isHtml = hasHtmlOriginal(file);
   const href = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'file', id) : undefined;
 
@@ -84,10 +88,10 @@ export function MaterialSource({ file, id, binding, className }) {
     return () => clearTimeout(timer);
   }, [message]);
 
-  const zedAvailable = zedAvailability === 'available' && typeof binding?.client?.openOriginal === 'function';
-  const revealAvailable = revealAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function';
-  const zedReason = zedAvailable ? undefined : (zedAvailability || 'Open this saved document with --source-root to use Zed.');
-  const revealReason = revealAvailable ? undefined : (revealAvailability || 'Open this saved document with --source-root to open the folder.');
+  const zedAvailable = !isShared && zedAvailability === 'available' && typeof binding?.client?.openOriginal === 'function';
+  const revealAvailable = !isShared && revealAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function';
+  const zedReason = isShared || zedAvailable ? undefined : (zedAvailability || 'Open this saved document with --source-root to use Zed.');
+  const revealReason = isShared || revealAvailable ? undefined : (revealAvailability || 'Open this saved document with --source-root to open the folder.');
   const browserReason = isHtml && !href ? 'Open the bound viewer with the original available under its source root.' : undefined;
 
   if (!file?.sourcePath && (file?.kind === 'original' || !file?.name)) return null;
@@ -100,10 +104,10 @@ export function MaterialSource({ file, id, binding, className }) {
           copyValue={file.sourcePath}
           fileManagerName={binding?.fileManagerName}
           onReveal={revealAvailable ? () => binding.client.revealOriginal(id, file.sourcePath) : undefined}
-          revealDisabled={!revealAvailable}
+          revealDisabled={!isShared && !revealAvailable}
           revealReason={revealReason}
           onOpenZed={zedAvailable ? () => binding.client.openOriginal(id, file.sourcePath) : undefined}
-          zedDisabled={!zedAvailable}
+          zedDisabled={!isShared && !zedAvailable}
           zedReason={zedReason}
           showBrowser={isHtml}
           browserHref={href}
@@ -113,7 +117,7 @@ export function MaterialSource({ file, id, binding, className }) {
           onStatus={setMessage}
         />
       </div>
-      {!zedAvailable && !revealAvailable && !href && <small>{zedReason}</small>}
+      {!isShared && !zedAvailable && !revealAvailable && !href && <small>{zedReason}</small>}
     </>}
     {file.kind !== 'original' && file.name && <div className="lm-material-packaged">Packaged file <code>{file.name}</code></div>}
     {message && <span role="status">{message}</span>}

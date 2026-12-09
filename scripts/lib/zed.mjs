@@ -4,6 +4,23 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
+const MACOS_PACKAGE_BUNDLE = /\.(?:app|pkg|mpkg|bundle|xcodeproj|xcworkspace|playground|workflow|prefPane|qlgenerator|saver|rtfd|key|pages|numbers)$/iu;
+
+function assertSafeAbsolutePath(targetPath, platform) {
+  if (typeof targetPath !== 'string' || !targetPath || targetPath.includes('\0')) {
+    throw new Error('Invalid file path.');
+  }
+  if (platform === 'win32') {
+    if (targetPath.includes('"') || !path.win32.isAbsolute(targetPath)) {
+      throw new Error('Invalid Windows file path.');
+    }
+    return path.win32.resolve(targetPath);
+  }
+  if (!path.posix.isAbsolute(targetPath)) {
+    throw new Error('Invalid POSIX file path.');
+  }
+  return targetPath;
+}
 
 async function findExecutable(name, fallbacks = []) {
   const directories = (process.env.PATH ?? '').split(path.delimiter).filter(path.isAbsolute);
@@ -20,8 +37,12 @@ export async function findZed() {
   return findExecutable(process.platform === 'win32' ? 'zed.exe' : 'zed');
 }
 
-export function openInZed(editor, paths) {
-  return run(editor, ['--', ...paths], { timeout: 10000 });
+export function openInZed(editor, paths, { platform = process.platform, runner = run } = {}) {
+  if (!Array.isArray(paths) || paths.length === 0) {
+    throw new Error('No file paths provided.');
+  }
+  const safePaths = paths.map(item => assertSafeAbsolutePath(item, platform));
+  return runner(editor, ['--', ...safePaths], { timeout: 10000 });
 }
 
 export function fileManagerName(platform = process.platform) {
@@ -45,22 +66,24 @@ export async function findFileManager(platform = process.platform) {
   return command ? { command, name, platform } : null;
 }
 
-export async function openInFileManager(manager, targetPath, { kind = 'file' } = {}) {
+export async function openInFileManager(manager, targetPath, { kind = 'file', runner = run } = {}) {
   const platform = manager.platform ?? process.platform;
+  const safePath = assertSafeAbsolutePath(targetPath, platform);
   if (platform === 'darwin') {
-    const args = kind === 'directory' ? [targetPath] : ['-R', targetPath];
-    return run(manager.command, args, { timeout: 10000 });
+    const isPackageBundle = kind === 'directory' && MACOS_PACKAGE_BUNDLE.test(path.posix.basename(safePath));
+    const args = kind === 'directory' && !isPackageBundle ? [safePath] : ['-R', safePath];
+    return runner(manager.command, args, { timeout: 10000 });
   }
   if (platform === 'win32') {
-    const args = kind === 'directory' ? [targetPath] : [`/select,${targetPath}`];
+    const args = kind === 'directory' ? [`"${safePath}"`] : [`/select,"${safePath}"`];
     try {
-      return await run(manager.command, args, { timeout: 10000 });
+      return await runner(manager.command, args, { timeout: 10000, windowsVerbatimArguments: true });
     } catch (error) {
       // Windows Explorer routinely exits with status 1 after opening a window.
       if (error?.code === 1 && !error.killed) return { stdout: error.stdout ?? '', stderr: error.stderr ?? '' };
       throw error;
     }
   }
-  const folder = kind === 'directory' ? targetPath : path.dirname(targetPath);
-  return run(manager.command, [folder], { timeout: 10000 });
+  const folder = kind === 'directory' ? safePath : path.posix.dirname(safePath);
+  return runner(manager.command, [folder], { timeout: 10000 });
 }

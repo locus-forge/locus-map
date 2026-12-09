@@ -276,7 +276,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
       if (entry.project && !route && !entry.file && !entry.sketchDraft) {
         route = index?.entry ?? null;
-        if (!route && index?.library?.sketches) entry = { ...entry, sketchDraft: true };
+        if (!route && index?.library?.sketches && !index?.library?.standalone) entry = { ...entry, sketchDraft: true };
       }
       entry = { ...entry, project: projectId, route, empty: !route && !entry.file && !entry.sketchDraft };
       const member = route && index?.documents.find(item => item.id === route.map);
@@ -325,6 +325,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           source.installation.binding.sourceFiles = refreshed.sourceFiles;
           source.installation.binding.fileManagerName = refreshed.fileManagerName;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
+          source.installation.binding.shared = refreshed.shared === true;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
             ? refreshed.readOnlyReason
             : typeof refreshed.readOnlyReason?.message === 'string'
@@ -411,7 +412,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
               originals: saved.originals, originalReveals: saved.originalReveals,
               sourceFiles: saved.sourceFiles, fileManagerName: saved.fileManagerName,
-              originalHtmlUrls: saved.originalHtmlUrls,
+              originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
               writable: targetClient.canWrite && !saved.readOnly,
               readOnlyReason: typeof saved.readOnlyReason === 'string'
                 ? saved.readOnlyReason
@@ -707,7 +708,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     dismissError();
     const owner = activeRef.current;
     const projectId = selected.current;
-    (workspace?.client(projectId) ?? projectClient).openInZed(map, target).catch(failure => {
+    return (workspace?.client(projectId) ?? projectClient).openInZed(map, target).catch(failure => {
       if (mounted.current && projectId === selected.current && owner === activeRef.current) {
         setError(attachFileErrorContext(failure, actionErrorFilePath(owner, map, target)));
       }
@@ -718,8 +719,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const owner = activeRef.current;
     const projectId = selected.current;
     const targetClient = workspace?.client(projectId) ?? projectClient;
-    if (typeof targetClient.revealInFileManager !== 'function') return;
-    targetClient.revealInFileManager(map, target).catch(failure => {
+    if (typeof targetClient.revealInFileManager !== 'function') return Promise.resolve();
+    return targetClient.revealInFileManager(map, target).catch(failure => {
       if (mounted.current && projectId === selected.current && owner === activeRef.current) {
         setError(attachFileErrorContext(failure, actionErrorFilePath(owner, map, target)));
       }

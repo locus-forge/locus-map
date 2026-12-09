@@ -137,8 +137,8 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     const bareRoot = await fetch(url.origin + '/', { redirect: 'manual' });
     assert.equal(bareRoot.status, 200);
     const entry = await (await fetch(url.origin + '/api/entry')).json();
-    assert.equal(entry.project, projects[0].id);
-    assert.equal(entry.workspace, workspaceToken);
+    assert.deepEqual(entry, { project: projects[0].id });
+    assert.equal(Object.hasOwn(entry, 'workspace'), false, '/api/entry must never leak operator workspace token');
     assert.equal(Object.hasOwn(entry, 'write'), false);
     assert.equal((await fetch(url.origin + '/api/entry', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
 
@@ -146,10 +146,9 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(byCwd.status, 302);
     const byCwdUrl = new URL(byCwd.headers.get('location'), url.origin);
     assert.equal(byCwdUrl.searchParams.get('project'), projects[1].id);
-    assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).get('workspace'), entry.workspace);
-    assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).has('write'), false);
+    assert.equal(byCwdUrl.hash, '', '/?cwd= redirect must never leak operator workspace or write credentials');
 
-    // Deep-link /?cwd=...&map=... auto-discovers newly added maps and fills default view.
+    // Deep-link /?cwd=...&map=... auto-discovers newly added maps and fills default view without leaking credentials.
     const freshMap = 'topic/topic.locus-map.json';
     await fs.mkdir(path.join(roots[1], '.locus-map', 'topic'), { recursive: true });
     await fs.writeFile(path.join(roots[1], '.locus-map', freshMap), original);
@@ -159,12 +158,25 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(deepUrl.searchParams.get('project'), projects[1].id);
     assert.equal(deepUrl.searchParams.get('map'), freshMap);
     assert.equal(deepUrl.searchParams.get('view'), 'overview');
+    assert.equal(deepUrl.hash, '');
 
     const byTab = await fetch(url.origin + '/?tab=B', { redirect: 'manual' });
     assert.equal(byTab.status, 302);
     const byTabUrl = new URL(byTab.headers.get('location'), url.origin);
     assert.equal(byTabUrl.searchParams.get('project'), projects[1].id);
-    assert.equal(new URLSearchParams(byTabUrl.hash.slice(1)).has('write'), false);
+    assert.equal(byTabUrl.hash, '', '/?tab= redirect must never leak operator workspace or write credentials');
+
+    // A caller bootstrapped from /?cwd= cannot call operator endpoints or host actions.
+    const redirectedClient = createProjectClient({
+      url: byCwdUrl.href,
+      fetcher: (request, options) => fetch(request, { ...options, headers: { Origin: url.origin, ...options?.headers } }),
+    });
+    const redirectedCatalog = await redirectedClient.readCatalog();
+    assert.equal(redirectedCatalog.workspace.shared, true);
+    assert.equal(redirectedCatalog.workspace.projectPath, undefined);
+    await assert.rejects(redirectedClient.openInZed(map), { code: 'WORKSPACE_REFUSED' });
+    await assert.rejects(redirectedClient.revealInFileManager(map), { code: 'WORKSPACE_REFUSED' });
+
     assert.equal((await fetch(url.origin + '/?tab=A&tab=B', { redirect: 'manual' })).status, 200);
     const sharedPage = await fetch(url.origin + '/?project=' + projects[1].id, { redirect: 'manual' });
     assert.equal(sharedPage.status, 200);

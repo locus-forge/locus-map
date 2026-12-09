@@ -10,13 +10,18 @@ import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { projectView } from '../../src/adapter/index.js';
 import { indexModel } from '../../src/contract/index.js';
 const require = createRequire(import.meta.url);
-const { outputFiles } = await build({
-  entryPoints: [new URL('../../src/viewer/Inspector.jsx', import.meta.url).pathname],
-  bundle: true, write: false, platform: 'node', format: 'esm', loader: { '.css': 'empty' },
-  external: ['react'],
-});
-const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
-const { Inspector, DockedInspector } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+async function loadJsxModule(relPath) {
+  const { outputFiles } = await build({
+    entryPoints: [new URL(relPath, import.meta.url).pathname],
+    bundle: true, write: false, platform: 'node', format: 'esm', loader: { '.css': 'empty' },
+    external: ['react'],
+  });
+  const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
+  return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+}
+const { Inspector, DockedInspector } = await loadJsxModule('../../src/viewer/Inspector.jsx');
+const { ProjectLocation } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
+const { copyableLocationPath, projectRelativePath } = await loadJsxModule('../../src/viewer/PathActions.jsx');
 const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/contract/component.json', import.meta.url)));
 const selfMap = () => {
   const model = JSON.parse(readFileSync(new URL('../fixtures/chain/model.json', import.meta.url)));
@@ -452,12 +457,104 @@ test('primary material path bar renders before the note with structured icon act
   assert(html.includes('aria-label="Open in Zed"'));
   assert(html.includes(`href="${reportHref}"`));
   assert(html.includes(`href="${sourceHtmlHref}"`));
-  // Related links render selectable text alongside copy + open-in-browser actions.
-  assert(html.includes('<span class="lm-link-label">Architecture spec</span>'));
-  assert(html.includes('aria-label="Copy link"') && html.includes('href="https://example.test/spec"'));
+  // Related links render descriptive anchor with inline icon alongside copy action associated with the link.
+  assert(html.includes('<a class="lm-link-label" href="https://example.test/spec"'));
+  assert(html.includes('<span>Architecture spec</span>'));
+  assert(html.includes('aria-label="Copy link — Architecture spec"'));
   // Non-HTML cited source does not render an open-in-browser link.
   const overviewRow = html.slice(html.indexOf('docs/overview.md'), html.indexOf('reports/summary.html'));
   assert(!overviewRow.includes('data-path-action="browser"'), 'non-HTML cited source should not show a browser button');
+});
+
+test('path resolution keeps display relative, copies real paths for external libraries, omits unbuilt document copy, and hides host controls on shared views', () => {
+  // Inside project root: both display and copy are project-relative.
+  const inside = {
+    projectPath: '/projects/repo',
+    libraryPath: '/projects/repo/.locus-map',
+    libraryFolder: '.locus-map',
+    documentPath: '/projects/repo/.locus-map/billing/billing.locus-map.json',
+    relativePath: 'billing/billing.locus-map.json',
+  };
+  assert.equal(projectRelativePath(inside), '.locus-map/billing/billing.locus-map.json');
+  assert.equal(copyableLocationPath(inside), '.locus-map/billing/billing.locus-map.json');
+
+  // External library outside workspace.projectPath: display stays relative, copy returns the real host path.
+  const external = {
+    projectPath: '/projects/repo',
+    libraryPath: '/libraries/maps',
+    libraryFolder: 'maps',
+    documentPath: '/libraries/maps/billing/billing.locus-map.json',
+    relativePath: 'billing/billing.locus-map.json',
+  };
+  assert.equal(projectRelativePath(external), 'maps/billing/billing.locus-map.json');
+  assert.equal(copyableLocationPath(external), '/libraries/maps/billing/billing.locus-map.json');
+  assert.equal(projectRelativePath({ projectPath: '/projects/repo', documentPath: '/libraries/maps/billing.json' }), '');
+
+  // Unbuilt topic in ProjectLocation: no document copy button until built, source copy button present.
+  const unbuiltHtml = renderToStaticMarkup(React.createElement(ProjectLocation, {
+    workspace: { name: 'repo', projectPath: '/projects/repo', projectAvailable: true, zedAvailable: true, fileManagerAvailable: true, fileManagerName: 'Finder' },
+    library: { path: '/projects/repo/.locus-map', folder: '.locus-map' },
+    folder: '.locus-map/pending',
+    sourcePath: 'pending/pending.mjs',
+    documentLabel: 'Built map not created yet',
+    onOpenProject() {},
+    onRevealProject() {},
+    onOpenSource() {},
+    onRevealSource() {},
+  }));
+  const docSlice = unbuiltHtml.slice(unbuiltHtml.indexOf('data-editor-action="document"'), unbuiltHtml.indexOf('data-editor-action="source"'));
+  const sourceSlice = unbuiltHtml.slice(unbuiltHtml.indexOf('data-editor-action="source"'));
+  assert(!docSlice.includes('data-path-action="copy"'), 'unbuilt document row must not offer a copy path button');
+  assert(sourceSlice.includes('data-path-action="copy"'), 'unbuilt source row must offer a copy path button');
+
+  // Shared ProjectLocation hides host Finder/Zed actions while preserving selectable text and portable copy.
+  const sharedLocHtml = renderToStaticMarkup(React.createElement(ProjectLocation, {
+    workspace: { name: 'repo', shared: true, projectAvailable: true, zedAvailable: false, fileManagerAvailable: false },
+    library: { folder: '.locus-map' },
+    relativePath: 'billing/billing.locus-map.json',
+    onOpenProject() {},
+    onRevealProject() {},
+    onOpenDocument() {},
+    onRevealDocument() {},
+  }));
+  assert(!sharedLocHtml.includes('data-path-action="reveal"'));
+  assert(!sharedLocHtml.includes('data-path-action="zed"'));
+  assert(sharedLocHtml.includes('data-path-action="copy"'));
+
+  // Shared Inspector hides host Finder/Zed controls and resists prototype keys like toString/constructor.
+  const model = fixture(), node = model.nodes[0];
+  node.sources = ['toString', 'constructor', 'reports/summary.html'];
+  const token = 'Y29udGV4dA.' + 'a'.repeat(43);
+  const htmlHref = `http://127.0.0.1:4321/demo/reports/summary.html?t=${token}`;
+  model.reading = {
+    files: {
+      toString: { kind: 'original', sourcePath: 'reports/summary.html' },
+    },
+    items: { [node.id]: ['toString'] },
+  };
+  const sharedInspectorHtml = render(model, 'node', node.id, {
+    originalBinding: {
+      shared: true,
+      originalHtmlUrls: {
+        'file:toString': htmlHref,
+        'source:reports/summary.html': htmlHref,
+      },
+      client: { openOriginal() {}, revealOriginal() {}, openSourceFile() {}, revealSourceFile() {} },
+    },
+  });
+  assert(!sharedInspectorHtml.includes('data-path-action="reveal"'));
+  assert(!sharedInspectorHtml.includes('data-path-action="zed"'));
+  assert(!sharedInspectorHtml.includes('--source-root'));
+  assert(sharedInspectorHtml.includes(`href="${htmlHref}"`));
+  assert(sharedInspectorHtml.includes('data-path-action="copy"'));
+
+  // CSS hygiene: tooltip wrapping, left-aligned link tooltips, and dead rules removed.
+  const detailsCss = readFileSync(new URL('../../src/viewer/details/details.css', import.meta.url), 'utf8');
+  const viewChainCss = readFileSync(new URL('../../src/viewer/viewChain.css', import.meta.url), 'utf8');
+  assert(!detailsCss.includes('.lm-open-original'));
+  assert(!viewChainCss.includes('.lm-editor-action-source'));
+  assert(detailsCss.includes('.lm-link-actions .lm-file-action-tip { left: 0; right: auto; }'));
+  assert(viewChainCss.includes('max-width: min(240px, 70vw)'));
 });
 
 test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {

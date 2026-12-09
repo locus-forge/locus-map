@@ -201,7 +201,10 @@ test('locus-map.toml admits [[links]] targeting .excalidraw sketches without nod
 test('library public catalog and reads create no file locks and expose isolated /api/runtime', async t => {
   const fixture = await setup(t);
   const viewer = await fixture.start({ readOnly: true });
-  assert.equal(viewer.address.hash, '');
+  const hashParams = new URLSearchParams(viewer.address.hash.slice(1));
+  assert.equal(hashParams.has('write'), false);
+  const workspaceToken = hashParams.get('workspace');
+  assert.ok(workspaceToken, 'standalone library launch must issue an operator workspace token for host actions');
   const catalog = await viewer.client.readCatalog();
   assert.deepEqual(catalog.documents.map(({ id, status, views }) => [id, status, views.map(view => [view.id, view.depth])]),
     [[overviewMap, 'available', [['overview', 0]]], [detailMap, 'available', [['overview', 0]]]]);
@@ -212,7 +215,12 @@ test('library public catalog and reads create no file locks and expose isolated 
   assert.equal((await viewer.client.document(detailMap).read()).revision, first.revision);
   for (const file of [fixture.overview, fixture.detail]) await assert.rejects(fs.stat(lock(file)), { code: 'ENOENT' });
 
-  const runtime = await (await fetch(viewer.address.origin + '/api/runtime')).json();
+  const sharedRuntime = await (await fetch(viewer.address.origin + '/api/runtime')).json();
+  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.target, null);
+  const runtime = await (await fetch(viewer.address.origin + '/api/runtime', {
+    headers: { 'X-Locus-Workspace': workspaceToken },
+  })).json();
   assert.equal(runtime.launchMode, 'topic');
   assert.equal(runtime.serverReadOnly, true);
   assert.equal(runtime.target, fixture.root);
@@ -597,7 +605,12 @@ test('locus-map.toml [topics."..."] binds entry, cards, links, and modelId pins,
   const inferredCatalog = await inferredOnly.client.readCatalog();
   assert.ok(inferredCatalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'));
   assert.equal(inferredCatalog.library.inputMaps, undefined);
-  assert.equal(new URLSearchParams(inferredOnly.address.hash.slice(1)).has('workspace'), false);
+  assert.equal(
+    (await fetch(`${inferredOnly.address.origin}/api/project/map-inputs?project=${encodeURIComponent(inferredCatalog.project)}&map=${encodeURIComponent(secMain)}`, {
+      headers: { 'X-Locus-Workspace': new URLSearchParams(inferredOnly.address.hash.slice(1)).get('workspace') },
+    })).status,
+    404,
+  );
 
   // With locally authorized sourceRoot (e.g. `locus-map view --local --source-root .`), mapSources/taskSources activate
   // and require the operator workspace token (even on --read-only launches), while shared URLs cannot read them.
@@ -731,7 +744,10 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.equal((await fetch(action, { method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' } })).status, 403);
   assert.equal((await viewer.fetcher(action, { method: 'POST' })).status, 403);
   assert.equal((await viewer.fetcher(`${action}&file=${encodeURIComponent(fixture.overview)}`, {
-    method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
+    method: 'POST', headers: {
+      'X-Locus-Action': 'open-in-zed',
+      'X-Locus-Workspace': new URLSearchParams(viewer.address.hash.slice(1)).get('workspace'),
+    },
   })).status, 404);
   await fs.rename(fixture.detail, fixture.detail + '.original');
   await fs.symlink(fixture.overview, fixture.detail);
@@ -744,8 +760,8 @@ printf '%s\\n' "$@" >> '${capture}'
     libraryRoot: differentProject.folder, port: Number(viewer.address.port), readOnly: true,
   });
   assert.equal(replacement.address.origin, viewer.address.origin);
-  await assert.rejects(viewer.client.openInZed(), { code: 'OPEN_FAILED' });
-  await assert.rejects(viewer.client.openInZed(overviewMap), { code: 'OPEN_FAILED' });
+  await assert.rejects(viewer.client.openInZed(), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(viewer.client.openInZed(overviewMap), { code: 'WORKSPACE_REFUSED' });
   assert.deepEqual(await args(), expected);
 
   assert.equal((await replacement.client.readCatalog()).workspace.projectPath, differentProject.folder);
@@ -1247,7 +1263,10 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.equal((await fetch(action)).status, 403);
   assert.equal((await viewer.fetcher(action, { method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' } })).status, 403);
   assert.equal((await viewer.fetcher(`${action}&extra=1`, {
-    method: 'POST', headers: { 'X-Locus-Action': 'open-in-file-manager' },
+    method: 'POST', headers: {
+      'X-Locus-Action': 'open-in-file-manager',
+      'X-Locus-Workspace': new URLSearchParams(viewer.address.hash.slice(1)).get('workspace'),
+    },
   })).status, 404);
   assert.deepEqual(await args(), expected);
 });
@@ -1409,4 +1428,95 @@ test('shared links cannot trigger host Finder/Zed/source actions or probe host p
   assert.equal(runtimeReveal.status, 200);
   const loggedLines = (await fs.readFile(logFile, 'utf8')).trimEnd().split('\n');
   assert.equal(loggedLines.length, 7);
+});
+
+test('standalone libraries require workspace token, sanitize external unbuilt diagnostics, omit documentPath on write-only saves/sketches, and preserve workspace on detached reload', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const { resolveLaunchState } = await import('../../src/bundle/launchRestore.js');
+  const fixture = await setup(t);
+  const binDir = path.join(fixture.folder, 'bin');
+  await fs.mkdir(binDir);
+  const logFile = path.join(fixture.folder, 'standalone-actions.log');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), `#!/bin/sh\nprintf 'zed:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  await fs.writeFile(path.join(binDir, stubName), `#!/bin/sh\nprintf 'fm:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [binDir, pathBefore].filter(Boolean).join(path.delimiter);
+
+  // 1. Standalone --local library (no mapSources/taskSources): shared link is refused on host actions & host paths.
+  const viewer = await fixture.start({ libraryRoot: fixture.folder });
+  const projectId = viewer.address.searchParams.get('project');
+  const writeToken = new URLSearchParams(viewer.address.hash.slice(1)).get('write');
+  const workspaceToken = new URLSearchParams(viewer.address.hash.slice(1)).get('workspace');
+  assert.ok(writeToken && workspaceToken);
+
+  const sharedUrl = `${viewer.address.origin}/?project=${encodeURIComponent(projectId)}`;
+  const sharedClient = createProjectClient({ url: sharedUrl, fetcher: viewer.fetcher });
+  const sharedCatalog = await sharedClient.readCatalog();
+  assert.equal(sharedCatalog.workspace.shared, true);
+  assert.equal(sharedCatalog.workspace.projectPath, undefined);
+  assert.equal(sharedCatalog.library.path, undefined);
+  assert.equal((await sharedClient.document(overviewMap).read()).documentPath, undefined);
+  await assert.rejects(sharedClient.openInZed(overviewMap), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(sharedClient.revealInFileManager(overviewMap), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(fs.access(logFile), { code: 'ENOENT' });
+
+  // Operator session on the same standalone library succeeds.
+  await viewer.client.openInZed(overviewMap);
+  await viewer.client.revealInFileManager(overviewMap);
+  assert.equal((await fs.readFile(logFile, 'utf8')).trimEnd().split('\n').length, 2);
+
+  // 2. Write-only session (#write= without #workspace=): sketch creation and document save omit documentPath.
+  const writeOnlyClient = createProjectClient({
+    url: `${sharedUrl}#write=${encodeURIComponent(writeToken)}`,
+    fetcher: viewer.fetcher,
+  });
+  const drawing = JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} });
+  const createdSketch = await writeOnlyClient.createSketch('Write Only Sketch', drawing);
+  assert.equal(createdSketch.documentPath, undefined, 'write-only sketch creation must not disclose host documentPath');
+  const openedMap = await writeOnlyClient.document(detailMap).read();
+  assert.equal(openedMap.documentPath, undefined);
+  const savedMap = await writeOnlyClient.document(detailMap).save({
+    revision: openedMap.revision,
+    text: await styledDocument(),
+  });
+  assert.equal(savedMap.outcome, 'confirmed');
+  assert.equal(savedMap.documentPath, undefined, 'write-only document save must not disclose host documentPath');
+
+  // 3. External library with unbuilt topic: operator sees host-grounded build command, shared catalog hides absolute host path.
+  const externalLib = path.join(fixture.folder, 'External Diagrams');
+  await fs.mkdir(path.join(externalLib, 'billing'), { recursive: true });
+  await fs.writeFile(path.join(externalLib, 'billing', 'billing.puml'), '@startuml\n@enduml\n');
+  const extViewer = await fixture.start({ topicPath: externalLib, writeManifest: false, readOnly: true });
+  const extProjectId = extViewer.address.searchParams.get('project');
+  const opExtCatalog = await extViewer.client.readCatalog();
+  assert.ok(opExtCatalog.documents[0].diagnostic.message.includes(externalLib));
+  const sharedExtClient = createProjectClient({
+    url: `${extViewer.address.origin}/?project=${encodeURIComponent(extProjectId)}`,
+    fetcher: extViewer.fetcher,
+  });
+  const sharedExtCatalog = await sharedExtClient.readCatalog();
+  assert.equal(sharedExtCatalog.documents[0].diagnostic.code, 'TOPIC_UNBUILT');
+  assert.equal(JSON.stringify(sharedExtCatalog).includes(externalLib), false, 'shared catalog must not leak external library host path');
+
+  // 4. Detached-import reload preserves X-Locus-Workspace on both projectClient and workspace.client(id).
+  const seenHeaders = [];
+  const launched = resolveLaunchState({
+    href: `${viewer.address.origin}/`,
+    historyState: { locusMapVisit: { project: projectId, workspace: workspaceToken } },
+    navigationType: 'reload',
+    fetcher: async (resource, options = {}) => {
+      seenHeaders.push({ resource, workspace: options.headers?.['X-Locus-Workspace'] });
+      return viewer.fetcher(resource, options);
+    },
+  });
+  assert.equal(launched.projectClient.workspaceCredential, workspaceToken);
+  assert.equal(launched.workspace.client(projectId), launched.projectClient);
+  await launched.workspace.client(projectId).revealInFileManager(overviewMap);
+  assert.equal(seenHeaders.at(-1).workspace, workspaceToken, 'reloaded detached-import client must send X-Locus-Workspace');
 });

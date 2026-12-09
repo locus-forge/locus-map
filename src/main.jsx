@@ -34,9 +34,6 @@ async function boot() {
             const value = params.get(key);
             if (value !== null) target.searchParams.set(key, value);
           }
-          if (typeof entry.workspace === 'string' && entry.workspace) {
-            target.hash = new URLSearchParams({ workspace: entry.workspace }).toString();
-          }
           window.history.replaceState(window.history.state, '', target);
           root.render(<App launch={readLaunch()} />);
           return;

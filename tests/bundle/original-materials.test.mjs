@@ -411,3 +411,53 @@ test('originalMaterials reveals reading files, opens declared referenced sources
   snapshot.bundle.model.nodes[0].evidence = [];
   assert.match((await service.openSource(snapshot, 'docs/evidence.md', { mode: 'zed' })).reason, /unavailable/);
 });
+
+test('openSource admits declared citations beyond the 512 eager describe cap while keeping describe bounded', {
+  skip: process.platform === 'win32' && 'The fixture uses a POSIX executable.',
+}, async t => {
+  const outer = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-sources-512-')));
+  t.after(() => fs.rm(outer, { recursive: true, force: true }));
+  const root = path.join(outer, 'repo');
+  await fs.mkdir(path.join(root, 'docs'), { recursive: true });
+  const tailRel = 'docs/source-520.md';
+  const tailFile = path.join(root, tailRel);
+  await fs.writeFile(tailFile, '# Source 520');
+
+  const binDir = path.join(outer, 'bin');
+  await fs.mkdir(binDir, { recursive: true });
+  const zedReceipt = path.join(outer, 'zed-receipt');
+  const fmReceipt = path.join(outer, 'fm-receipt');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), '#!/bin/sh\nprintf "%s" "$2" > "$MAP_TEST_ZED_RECEIPT"\n', { mode: 0o700 });
+  await fs.writeFile(path.join(binDir, stubName), '#!/bin/sh\nprintf "%s\\n" "$@" > "$MAP_TEST_FM_RECEIPT"\n', { mode: 0o700 });
+  const prev = { PATH: process.env.PATH, z: process.env.MAP_TEST_ZED_RECEIPT, f: process.env.MAP_TEST_FM_RECEIPT };
+  process.env.PATH = binDir;
+  process.env.MAP_TEST_ZED_RECEIPT = zedReceipt;
+  process.env.MAP_TEST_FM_RECEIPT = fmReceipt;
+  t.after(() => {
+    process.env.PATH = prev.PATH;
+    if (prev.z === undefined) delete process.env.MAP_TEST_ZED_RECEIPT; else process.env.MAP_TEST_ZED_RECEIPT = prev.z;
+    if (prev.f === undefined) delete process.env.MAP_TEST_FM_RECEIPT; else process.env.MAP_TEST_FM_RECEIPT = prev.f;
+  });
+
+  const manySources = Array.from({ length: 525 }, (_, i) => `docs/source-${i}.md`);
+  const snapshot = {
+    bundle: {
+      model: {
+        nodes: [{ id: 'goal', sources: manySources, evidence: [] }],
+        edges: [],
+      },
+    },
+  };
+  const service = await originalMaterials(root);
+  const described = await service.describe(snapshot);
+  assert.equal(Object.keys(described.sourceFiles).length, 512, 'describe must keep eager source probes capped at 512');
+  assert.equal(described.sourceFiles[tailRel], undefined);
+
+  assert.equal((await service.openSource(snapshot, tailRel, { mode: 'zed' })).opened, true);
+  assert.equal(await fs.readFile(zedReceipt, 'utf8'), tailFile);
+  assert.equal((await service.openSource(snapshot, tailRel, { mode: 'reveal' })).opened, true);
+  const expectedFm = process.platform === 'darwin' ? `-R\n${tailFile}\n` : `${path.dirname(tailFile)}\n`;
+  assert.equal(await fs.readFile(fmReceipt, 'utf8'), expectedFm);
+  assert.match((await service.openSource(snapshot, 'docs/undeclared.md', { mode: 'zed' })).reason, /unavailable/);
+});

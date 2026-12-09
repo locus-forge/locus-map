@@ -24,12 +24,12 @@ function referencedEvidenceIds(model) {
   return ids;
 }
 
-function declaredSourcePaths(snapshot) {
+function declaredSourcePaths(snapshot, limit = 512) {
   const model = snapshot?.bundle?.model;
   const paths = new Set();
   if (!model) return paths;
   const add = value => {
-    if (paths.size < 512 && isPortablePath(value)) paths.add(value);
+    if (paths.size < limit && isPortablePath(value)) paths.add(value);
   };
   for (const node of model.nodes ?? []) {
     if (Array.isArray(node?.sources)) for (const source of node.sources) add(source);
@@ -43,6 +43,20 @@ function declaredSourcePaths(snapshot) {
     if (record?.state === 'available') add(record.source?.path);
   }
   return paths;
+}
+
+function isDeclaredSourcePath(snapshot, expectedPath) {
+  const model = snapshot?.bundle?.model;
+  if (!model || !isPortablePath(expectedPath)) return false;
+  for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
+    if (Array.isArray(element?.sources) && element.sources.includes(expectedPath)) return true;
+  }
+  const referenced = referencedEvidenceIds(model);
+  for (const id of referenced) {
+    const record = model.evidence && Object.hasOwn(model.evidence, id) ? model.evidence[id] : null;
+    if (record?.state === 'available' && record.source?.path === expectedPath) return true;
+  }
+  return false;
 }
 
 function declaredHtmlCitations(model) {
@@ -193,7 +207,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       return launchTarget(target, mode);
     },
     async openSource(snapshot, expectedPath, { mode = 'zed' } = {}) {
-      if (!declaredSourcePaths(snapshot).has(expectedPath)) return { reason: unavailable };
+      if (!isDeclaredSourcePath(snapshot, expectedPath)) return { reason: unavailable };
       if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
       if (mode !== 'reveal' && !editor) return { reason: noEditor };
       const target = await locatePath(expectedPath);

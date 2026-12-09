@@ -584,9 +584,17 @@ async function runViewer() {
   };
   const openedInZed = [];
   const revealedInFileManager = [];
+  let releasePendingZed = null;
   const libraryClient = {
     ...client, readCatalog: async () => library,
-    openInZed: async map => { openedInZed.push(map); },
+    openInZed: async map => {
+      openedInZed.push(map);
+      if (releasePendingZed) {
+        const wait = releasePendingZed;
+        releasePendingZed = null;
+        await wait;
+      }
+    },
     revealInFileManager: async map => { revealedInFileManager.push(map); },
     document: map => ({ read: async () => ({ path: map, documentPath: '/fixture/library/' + map, revision: '1', readOnly: true, bundle }) }),
   };
@@ -652,11 +660,16 @@ async function runViewer() {
   sharing.querySelector('summary').click();
   locationStrip.style.width = '360px';
   const icons = editorButtons.map(control => control.querySelector('svg').getBoundingClientRect());
+  const buttonRects = editorButtons.map(control => control.getBoundingClientRect());
+  const overlaps = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5;
+  assert(buttonRects.every((rect, i) => buttonRects.every((other, j) => i === j || !overlaps(rect, other))),
+    'narrow location action buttons must never overlap');
   assert(icons.every(icon => Math.abs(icon.y - icons[0].y) <= 1 && icon.width > 0 && icon.right <= locations.getBoundingClientRect().right + 1)
     && locationLabels.some(label => label.scrollWidth > label.clientWidth) && locationStrip.offsetHeight === initialHeight,
     'narrow location must shorten labels and retain action icons on one line');
   const hint = () => locations.querySelector('.lm-editor-hint')?.textContent;
   const docZed = documentItem.querySelector('[data-path-action="zed"]');
+  const docReveal = documentItem.querySelector('[data-path-action="reveal"]');
   const projectZed = projectItem.querySelector('[data-path-action="zed"]');
   docZed.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
   await until(() => hint()?.includes('/fixture/library/' + firstMap), 'missing hovered document path');
@@ -665,9 +678,22 @@ async function runViewer() {
     'focus must replace the hovered hint with the exact project path');
   locationStrip.style.removeProperty('width');
   projectItem.querySelector('[data-path-action="zed"]').click();
-  documentItem.querySelector('[data-path-action="zed"]').click();
+  await until(() => openedInZed.length === 1, 'project Zed call did not fire');
+  // While a host action is in flight, both Zed and Reveal on that row disable and reject duplicate clicks.
+  let resolveSlowZed;
+  releasePendingZed = new Promise(resolve => { resolveSlowZed = resolve; });
+  docZed.click();
+  await until(() => docZed.getAttribute('aria-disabled') === 'true' && docReveal.getAttribute('aria-disabled') === 'true',
+    'pending host action must disable all host buttons on the row');
+  docZed.click();
+  docReveal.click();
+  assert(openedInZed.length === 2 && revealedInFileManager.length === 0, 'duplicate clicks fired while host action was pending');
+  resolveSlowZed();
+  await until(() => !docZed.hasAttribute('aria-disabled') && !docReveal.hasAttribute('aria-disabled'),
+    'host action buttons did not re-enable after promise settled');
   projectItem.querySelector('[data-path-action="reveal"]').click();
-  documentItem.querySelector('[data-path-action="reveal"]').click();
+  docReveal.click();
+  await until(() => revealedInFileManager.length === 2, 'reveal calls did not complete');
   group('workspace-components').click();
   await until(() => group('workspace-components').getAttribute('aria-expanded') === 'false' && row(firstMap, home) && !row(firstMap, middle),
     'collapsed group still shows views');

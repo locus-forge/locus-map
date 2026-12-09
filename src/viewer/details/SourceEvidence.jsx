@@ -1,23 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import { isSafeUrl } from '../../contract/index.js';
-import { PathActionButtons } from '../PathActions.jsx';
+import { ActionIcon, PathActionButtons } from '../PathActions.jsx';
 import { htmlUrlFor } from './ReadingFiles.jsx';
 
 const SOURCE_PREVIEW_LIMIT = 4;
 const isHtmlPath = value => typeof value === 'string' && /\.html?$/iu.test(value);
+const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
 
 export function SourceLink({ href, children, externalIndicator = false, showCopy = false }) {
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    if (status !== 'Path copied.') return;
+    const timer = setTimeout(() => setStatus(''), 1600);
+    return () => clearTimeout(timer);
+  }, [status]);
+
   if (!isSafeUrl(href)) return <span>{children}</span>;
+  const labelText = typeof children === 'string' && children.trim() ? children.trim() : href;
   return <span className="lm-link-with-actions">
-    <span className="lm-link-label">{children}</span>
-    <PathActionButtons
+    <a className="lm-link-label" href={href} target="_blank" rel="noopener noreferrer">
+      <span>{children}</span>
+      <ActionIcon name="browser" />
+    </a>
+    {showCopy && <PathActionButtons
       className="lm-link-actions"
-      copyValue={showCopy ? href : undefined}
-      copyLabel="Copy link"
-      browserHref={href}
-      browserLabel={externalIndicator ? 'Open source in browser' : 'Open link in browser'}
-      browserTooltip="Open in browser"
-    />
+      copyValue={href}
+      copyLabel={`Copy link — ${labelText}`}
+      onStatus={setStatus}
+    />}
+    {status && status !== 'Path copied.' && <span className="lm-source-action-status" role="status">{status} <code>{href}</code></span>}
   </span>;
 }
 
@@ -47,10 +58,11 @@ function SourceReference({ id, item, originalBinding }) {
   const { source } = item;
   const location = `${source.path}${source.lineRange ? `:${source.lineRange.start}–${source.lineRange.end}` : ''}`;
   const story = item.note?.trim();
-  const sourceInfo = originalBinding?.sourceFiles?.[source.path];
-  const hasSourceActions = Boolean(sourceInfo || originalBinding?.client?.openSourceFile || originalBinding?.client?.revealSourceFile);
-  const zedAvailable = sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
-  const revealAvailable = sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';
+  const isShared = Boolean(originalBinding?.shared);
+  const sourceInfo = ownProp(originalBinding?.sourceFiles, source.path);
+  const hasSourceActions = !isShared && Boolean(sourceInfo);
+  const zedAvailable = hasSourceActions && sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
+  const revealAvailable = hasSourceActions && sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';
   const externalHref = isSafeUrl(item.url) ? item.url : undefined;
   const reportHref = !externalHref && isHtmlPath(source.path) ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'evidence', id) : undefined;
   const browserHref = externalHref || reportHref;
@@ -62,6 +74,7 @@ function SourceReference({ id, item, originalBinding }) {
       <span>{location}</span>
       <PathActionButtons
         copyValue={source.path}
+        copyLabel={`Copy path — ${source.path}`}
         fileManagerName={originalBinding?.fileManagerName}
         onReveal={hasSourceActions && revealAvailable ? () => originalBinding.client.revealSourceFile(source.path) : undefined}
         revealDisabled={hasSourceActions && !revealAvailable}
@@ -71,7 +84,7 @@ function SourceReference({ id, item, originalBinding }) {
         zedReason={hasSourceActions && !zedAvailable ? (sourceInfo?.zed || 'Zed or file unavailable under source root.') : undefined}
         showBrowser={showBrowser}
         browserHref={browserHref}
-        browserLabel="Open source in browser"
+        browserLabel={`Open ${location} in browser`}
         browserTooltip="Open in browser"
         browserReason={showBrowser && !browserHref ? 'Original HTML unavailable under source root.' : undefined}
         onStatus={setMessage}

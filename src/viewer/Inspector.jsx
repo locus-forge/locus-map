@@ -19,6 +19,7 @@ function inspectorTitle(focus, item, indexes, taskPreview, taskDocument) {
     : taskDocument?.record?.title ?? taskPreview?.title ?? item.label;
 }
 const isHtmlPath = value => typeof value === 'string' && /\.html?$/iu.test(value);
+const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
 
 function CitedSourceRow({ source, binding }) {
   const [message, setMessage] = useState('');
@@ -28,18 +29,21 @@ function CitedSourceRow({ source, binding }) {
     return () => clearTimeout(timer);
   }, [message]);
 
-  const info = binding?.sourceFiles?.[source];
-  const hasHost = Boolean(info || binding?.client?.openSourceFile || binding?.client?.revealSourceFile);
-  const zedAvailable = info?.zed === 'available' && typeof binding?.client?.openSourceFile === 'function';
-  const revealAvailable = info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';
+  const isShared = Boolean(binding?.shared);
+  const info = ownProp(binding?.sourceFiles, source);
+  const hasHost = !isShared && Boolean(info);
+  const zedAvailable = hasHost && info?.zed === 'available' && typeof binding?.client?.openSourceFile === 'function';
+  const revealAvailable = hasHost && info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';
   const isHtml = isHtmlPath(source);
   const reportHref = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'source', source) : undefined;
+  const showBrowser = Boolean(reportHref || (!isShared && isHtml));
 
   return <li>
     <div className="lm-source-path">
       <code title={source}>{source}</code>
       <PathActionButtons
         copyValue={source}
+        copyLabel={`Copy path — ${source}`}
         fileManagerName={binding?.fileManagerName}
         onReveal={hasHost && revealAvailable ? () => binding.client.revealSourceFile(source) : undefined}
         revealDisabled={hasHost && !revealAvailable}
@@ -47,11 +51,11 @@ function CitedSourceRow({ source, binding }) {
         onOpenZed={hasHost && zedAvailable ? () => binding.client.openSourceFile(source) : undefined}
         zedDisabled={hasHost && !zedAvailable}
         zedReason={hasHost && !zedAvailable ? (info?.zed || 'Zed or file unavailable under source root.') : undefined}
-        showBrowser={isHtml}
+        showBrowser={showBrowser}
         browserHref={reportHref}
-        browserLabel="Open HTML in browser"
+        browserLabel={`Open ${source} in browser`}
         browserTooltip="Open in browser"
-        browserReason={isHtml && !reportHref ? 'Original HTML unavailable under source root.' : undefined}
+        browserReason={showBrowser && !reportHref ? 'Original HTML unavailable under source root.' : undefined}
         onStatus={setMessage}
       />
     </div>

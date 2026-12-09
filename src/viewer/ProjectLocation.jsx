@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { PathActionButtons, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
+import React, { useEffect, useState } from 'react';
+import { PathActionButtons, copyableLocationPath, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
 
 function LocationItem({
   action,
@@ -10,6 +10,7 @@ function LocationItem({
   copyValue,
   kind = 'file',
   fileManagerName,
+  hideHostActions = false,
   revealLabel,
   revealUnavailable,
   onReveal,
@@ -18,6 +19,7 @@ function LocationItem({
   onOpenZed,
   activeHint,
   onHoverAction,
+  onStatus,
   className,
 }) {
   const hintMatches = activeHint && activeHint.action === action;
@@ -38,14 +40,15 @@ function LocationItem({
       kind={kind}
       fileManagerName={manager}
       revealLabel={`${effectiveRevealLabel} — ${text}`}
-      revealDisabled={Boolean(revealUnavailable)}
-      revealReason={revealUnavailable || undefined}
-      onReveal={onReveal}
+      revealDisabled={hideHostActions ? false : Boolean(revealUnavailable)}
+      revealReason={hideHostActions ? undefined : (revealUnavailable || undefined)}
+      onReveal={hideHostActions ? undefined : onReveal}
       zedLabel={`${zedLabel} — ${text}`}
-      zedDisabled={Boolean(zedUnavailable)}
-      zedReason={zedUnavailable || undefined}
-      onOpenZed={onOpenZed}
+      zedDisabled={hideHostActions ? false : Boolean(zedUnavailable)}
+      zedReason={hideHostActions ? undefined : (zedUnavailable || undefined)}
+      onOpenZed={hideHostActions ? undefined : onOpenZed}
       showTooltips={false}
+      onStatus={onStatus}
       onActionHover={(kindKey, label, reason) => onHoverAction({
         action,
         kind: kindKey,
@@ -74,6 +77,16 @@ export function ProjectLocation({
   onRevealSource,
 }) {
   const [activeHint, setActiveHint] = useState(null);
+  const [statusMessage, setStatusMessage] = useState('');
+  useEffect(() => {
+    if (!statusMessage) return;
+    const timer = setTimeout(() => setStatusMessage(''), 2400);
+    return () => clearTimeout(timer);
+  }, [statusMessage]);
+
+  const hideHostActions = Boolean(
+    workspace.shared || (!workspace.projectPath && !workspace.zedAvailable && !workspace.fileManagerAvailable),
+  );
   const manager = workspace.fileManagerName || defaultFileManagerName();
   const editorUnavailable = !workspace.zedAvailable && 'Zed is unavailable on the viewer host.';
   const fileManagerUnavailable = workspace.fileManagerAvailable === false && `${manager} is unavailable on the viewer host.`;
@@ -86,6 +99,16 @@ export function ProjectLocation({
     relativePath,
   }) || folder || '';
 
+  const documentCopyValue = (documentPath || relativePath)
+    ? copyableLocationPath({
+      projectPath: workspace.projectPath,
+      documentPath,
+      libraryPath: library?.path,
+      libraryFolder: library?.folder ?? '.locus-map',
+      relativePath,
+    })
+    : undefined;
+
   const displaySourcePath = sourcePath
     ? projectRelativePath({
       projectPath: workspace.projectPath,
@@ -94,6 +117,14 @@ export function ProjectLocation({
       relativePath: sourcePath,
     })
     : '';
+  const sourceCopyValue = sourcePath
+    ? copyableLocationPath({
+      projectPath: workspace.projectPath,
+      libraryPath: library?.path,
+      libraryFolder: library?.folder ?? '.locus-map',
+      relativePath: sourcePath,
+    })
+    : undefined;
   const fullSourcePath = sourcePath && library?.path
     ? `${library.path.replace(/[\\/]+$/u, '')}/${sourcePath}`
     : displaySourcePath;
@@ -123,6 +154,7 @@ export function ProjectLocation({
       copyValue={workspace.projectPath}
       kind="directory"
       fileManagerName={manager}
+      hideHostActions={hideHostActions}
       revealLabel={`Open in ${manager}`}
       revealUnavailable={fileManagerUnavailable || projectUnavailable || (!onRevealProject && `${manager} is unavailable.`)}
       onReveal={onRevealProject}
@@ -131,6 +163,7 @@ export function ProjectLocation({
       onOpenZed={onOpenProject}
       activeHint={activeHint}
       onHoverAction={setActiveHint}
+      onStatus={setStatusMessage}
     />
     {hasDocument && <LocationItem
       action="document"
@@ -139,9 +172,10 @@ export function ProjectLocation({
       isCode
       badge={isDraft ? 'DRAFT' : null}
       fullPath={documentPath}
-      copyValue={displayDocumentPath || documentPath}
+      copyValue={documentCopyValue || undefined}
       kind="file"
       fileManagerName={manager}
+      hideHostActions={hideHostActions}
       revealLabel={`Reveal in ${manager}`}
       revealUnavailable={fileManagerUnavailable || docUnavailable || (!onRevealDocument && `${manager} is unavailable.`)}
       onReveal={onRevealDocument}
@@ -150,15 +184,17 @@ export function ProjectLocation({
       onOpenZed={onOpenDocument}
       activeHint={activeHint}
       onHoverAction={setActiveHint}
+      onStatus={setStatusMessage}
     />}
-    {sourcePath && (onOpenSource || onRevealSource) && <LocationItem
+    {sourcePath && (hideHostActions || onOpenSource || onRevealSource) && <LocationItem
       action="source"
       className="lm-location-source-item"
       text="Source"
       fullPath={fullSourcePath}
-      copyValue={displaySourcePath || sourcePath}
+      copyValue={sourceCopyValue || undefined}
       kind="file"
       fileManagerName={manager}
+      hideHostActions={hideHostActions}
       revealLabel={`Reveal source in ${manager}`}
       revealUnavailable={fileManagerUnavailable || (!onRevealSource && `${manager} is unavailable.`)}
       onReveal={onRevealSource}
@@ -167,6 +203,8 @@ export function ProjectLocation({
       onOpenZed={onOpenSource}
       activeHint={activeHint}
       onHoverAction={setActiveHint}
+      onStatus={setStatusMessage}
     />}
+    {statusMessage && <span className="lm-sr-only" role="status">{statusMessage}</span>}
   </div>;
 }
