@@ -129,7 +129,8 @@
         { "path": "scripts/lib/sketch-candidate.mjs" },
         { "path": "src/bundle/sketchRevisions.mjs" },
         { "path": "src/viewer/sketchLibrary.js" },
-        { "path": "src/viewer/ProjectRail.jsx" }
+        { "path": "src/viewer/ProjectRail.jsx" },
+        { "path": "src/viewer/UnbuiltTopicScreen.jsx" }
       ],
       "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }, { "path": "docs/LOCAL-DOCUMENT.md" }]
     },
@@ -139,7 +140,7 @@
       "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }]
     },
     {
-      "text": "A local project addresses saved canvases by project, document and view ID. Contents and card addresses locate a named node at the remembered view zoom, starting in Fit. Inspecting the node is explicit. Each registered Map file retains its own model, internal view chain and save boundary. Standalone Excalidraw scenes lack this binding.",
+      "text": "A local project addresses saved canvases by project, document and view ID. Card addresses locate a named node at the remembered view zoom, starting in Fit. Inspecting the node is explicit. Each registered Map file retains its own model, internal view chain and save boundary. Standalone Excalidraw scenes lack this binding.",
       "implementation": [
         { "path": "scripts/lib/map-viewer-server.mjs" },
         { "path": "src/viewer/ViewChainViewer.jsx" }

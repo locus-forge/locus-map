@@ -1,4 +1,4 @@
-import { destinationTitle } from './projectNavigation.js';
+import { destinationTitle, pageKey } from './projectNavigation.js';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, width, onResize, railScroll }) {
@@ -20,7 +20,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   const [hint, setHint] = useState(null);
   const [offscreen, setOffscreen] = useState(false);
   const current = route && contents.destination(route);
-  const ancestorKeys = current?.ancestors.map((_, i, path) => path.slice(0, i + 1).join('/')) ?? [];
+  const ancestorKeys = current?.ancestors ?? [];
   const hiddenBy = ancestorKeys.find(key => collapsedGroups.has(key));
   const reveal = () => {
     const viewport = nav.current;
@@ -53,56 +53,59 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     setHint({ text: control.dataset.hint, style: { left: Math.max(4, Math.min(rect.left, innerWidth - 320)), ...position } });
   }
   const chevron = <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2.5 3.5 3.5L4 9.5" /></svg>;
-  function render(item, depth, key) {
+
+  function render(item, depth) {
+    const key = pageKey(item);
     const expanded = !collapsedGroups.has(key);
     const selected = current?.item === item;
     const containsCurrent = hiddenBy === key;
-    const toggle = Boolean(item.children?.length || item.notice);
-    const groupEntry = Boolean(item.groupFallback && !item.folder);
-    const nodeAnchor = Boolean(!item.children && item.node);
+    const toggle = Boolean(item.children?.length);
     const member = members.get(item.map);
-    const onCurrentView = Boolean(item.map === route?.map && item.view === route?.view);
-    const target = item.available && (groupEntry || item.map !== route?.map || (nodeAnchor && !onCurrentView))
-      ? destinationTitle(member, item.view, item.node && contents.destination(item)?.item.title) : '';
-    const onPage = nodeAnchor && item.available && onCurrentView ? 'Card on this page' : '';
-    const description = [item.folder || contents.describe(item), onPage, target && 'Open: ' + target,
-      containsCurrent && (current.item.node ? 'Contains current card: ' : 'Contains current page: ') + current.item.title].filter(Boolean).join(' · ');
+    const target = item.available && item.map !== route?.map ? destinationTitle(member, item.view) : '';
+    const statusHint = [item.isDraft && 'Draft', item.unbuilt && 'Unbuilt topic source'].filter(Boolean).join(' · ');
+    const description = [
+      contents.describe(item),
+      statusHint,
+      target && 'Open: ' + target,
+      containsCurrent && 'Contains current page: ' + current.item.title,
+    ].filter(Boolean).join(' · ');
+    const accessibleName = [
+      item.title,
+      item.disambiguator,
+      item.isDraft && 'Draft',
+      item.unbuilt && 'Unbuilt',
+    ].filter(Boolean).join(' — ');
     const title = [item.title, description].filter(Boolean).join(' — ');
     const label = <span className="lm-tree-label">
       <span className="lm-tree-title-row">
         <strong>{item.title}</strong>
-        {item.draftGroup && <span className="lm-draft-pill">DRAFT</span>}
+        {item.isDraft && <span className="lm-draft-pill">DRAFT</span>}
+        {item.unbuilt && <span className="lm-draft-pill lm-unbuilt-pill">UNBUILT</span>}
       </span>
-      {item.folder && <small>{item.folder}</small>}
+      {item.disambiguator && <small className="lm-tree-disambiguator">{item.disambiguator}</small>}
     </span>;
-    const nonNavigable = Boolean((!item.map && toggle) || (item.map && !item.available));
-    return <div key={key} className={item.children ? 'lm-library-group' : 'lm-library-leaf'}>
+    return <div key={key} className={toggle ? 'lm-library-group' : 'lm-library-leaf'}>
       <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
-        data-root={Boolean(item.folder) || undefined} data-group={Boolean(item.children) || undefined}
-        data-draft-group={Boolean(item.draftGroup) || undefined}
+        data-root={depth === 0 || undefined}
+        data-group={toggle || undefined}
+        data-draft={Boolean(item.isDraft) || undefined}
         data-unbuilt={Boolean(item.unbuilt) || undefined}
-        data-node-anchor={nodeAnchor || undefined}
-        data-non-navigable={nonNavigable || undefined}
-        data-selected={selected || undefined} data-active-branch={containsCurrent || undefined} data-current-row={(selected || containsCurrent) || undefined}>
+        data-selected={selected || undefined}
+        data-active-branch={containsCurrent || undefined}
+        data-current-row={(selected || containsCurrent) || undefined}>
         {toggle && <button className="lm-library-group-toggle" type="button"
-          aria-label={(expanded ? 'Collapse ' : 'Expand ') + item.title} aria-description={description || undefined}
+          aria-label={(expanded ? 'Collapse ' : 'Expand ') + accessibleName}
+          aria-description={description || undefined}
           aria-expanded={expanded} data-hint={title} onClick={() => onToggleGroup(key)}>
           {chevron}
         </button>}
-        {!item.map && toggle && <button type="button" className="lm-tree-destination" aria-disabled="true" aria-label={item.title}
-          data-hint={title + ' — No available destination'} aria-description={[description, 'No available destination'].filter(Boolean).join(' · ')}>{label}</button>}
-        {item.map && <button className="lm-tree-destination" type="button" disabled={!item.available}
-          data-group-entry={groupEntry || undefined}
-          data-target-map-id={groupEntry ? undefined : item.map} data-target-view-id={groupEntry ? undefined : item.view} data-target-node-id={groupEntry ? undefined : item.node}
-          aria-label={item.title} aria-description={description || undefined} data-hint={title}
-          aria-current={selected ? (nodeAnchor ? 'location' : 'page') : undefined}
-          onClick={() => onNavigate({ map: item.map, view: item.view, ...(item.node && { node: item.node }) })}>{label}</button>}
-        {item.diagnostic && <p className={item.unbuilt ? 'lm-project-unavailable lm-project-unbuilt' : 'lm-project-unavailable'}>
-          <strong>{item.title}</strong>{item.unbuilt && <span className="lm-draft-pill">UNBUILT</span>}{item.diagnostic}
-        </p>}
+        <button className="lm-tree-destination" type="button"
+          data-target-map-id={item.map} data-target-view-id={item.view}
+          aria-label={accessibleName} aria-description={description || undefined} data-hint={title}
+          aria-current={selected ? 'page' : undefined}
+          onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
-      {expanded && item.notice && <p className="lm-project-unavailable">{item.notice}</p>}
-      {expanded && item.children?.map((child, index) => render(child, depth + 1, key + '/' + index))}
+      {expanded && item.children?.map(child => render(child, depth + 1))}
     </div>;
   }
 
@@ -110,13 +113,23 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     style={{ '--rail-width': Math.min(width, maximum) + 'px' }}>
     <div className="lm-rail-heading"><h2>Contents</h2>
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
-        title={current.item.title}>{current.item.node ? 'Show current card' : 'Show current page'}</button>}
+        title={current.item.title}>Show current page</button>}
     </div>
+    {contents.diagnostics?.length > 0 && <div className="lm-rail-diagnostics" role="region" aria-label="Library diagnostics">
+      {contents.diagnostics.map((item, index) => (
+        <p key={`${item.code ?? 'diag'}:${item.folder ?? ''}:${index}`}
+          className="lm-rail-diagnostic" data-diagnostic-code={item.code || undefined}
+          data-diagnostic-scope={item.root ? 'root' : 'folder'}>
+          {(item.folder || item.title) && <><strong>{item.folder || item.title}</strong>{' '}</>}
+          <span>{item.message}</span>
+        </p>
+      ))}
+    </div>}
     <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents" onMouseOver={showHint} onMouseLeave={() => setHint(null)}
       onFocus={showHint} onBlur={() => setHint(null)} onClick={() => setHint(null)}
       onKeyDown={event => { if (event.key === 'Escape') setHint(null); }}
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
-      {contents.rows.map((item, index) => render(item, 0, String(index)))}
+      {contents.rows.map(item => render(item, 0))}
     </nav>
     {hint && <div className="lm-tree-hint" aria-hidden="true" style={hint.style}>{hint.text}</div>}
     <div className="lm-rail-resize" role="separator" tabIndex={0} aria-label="Diagram navigation width" aria-orientation="vertical"

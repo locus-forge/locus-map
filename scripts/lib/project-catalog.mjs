@@ -454,6 +454,7 @@ async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSou
 async function openProject({ projectRoot, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
+  let unbuiltSources = new Map();
   const identities = new Set(manifestIdentity ? [manifestIdentity] : []);
   let closing = false;
   let queue = Promise.resolve();
@@ -488,12 +489,18 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
   let discovered;
   async function admit(next) {
     const registered = new Map();
+    const nextUnbuiltSources = new Map();
     for (const document of next.documents) {
-      if (document.unbuilt || document.competing) continue;
+      if (document.unbuilt) {
+        if (document.sourcePath) nextUnbuiltSources.set(document.id, document.sourcePath);
+        continue;
+      }
+      if (document.competing) continue;
       registered.set(document.id, await register(document));
     }
     const retired = [...members].filter(([map]) => !registered.has(map));
     members = registered;
+    unbuiltSources = nextUnbuiltSources;
     discovered = next;
     for (const [, member] of retired) {
       try { await closeWriter(member); }
@@ -619,6 +626,14 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     }
     const rows = [...summaries.values()].map(summary => summary.row);
     const isDraftDoc = row => /(?:^|\/)drafts\//i.test(row.relativePath ?? '');
+    const discoveredTopicFolders = new Set();
+    for (const row of rows) {
+      const rel = row.relativePath ?? row.id;
+      const parts = rel.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        discoveredTopicFolders.add(parts.slice(0, i).join('/'));
+      }
+    }
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
     const allPinnedIdentities = new Map();
@@ -653,11 +668,17 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     }
 
     const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const isEligibleUnbuiltDefault = row => row.status === 'unbuilt' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
     const first = library && (
       rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
       ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
       ?? rows.find(isEligibleDefault)
+      ?? rows.find(row => isEligibleUnbuiltDefault(row) && !isDraftDoc(row))
+      ?? rows.find(isEligibleUnbuiltDefault)
     );
+    const firstEntry = first
+      ? { map: first.id, view: first.status === 'unbuilt' ? 'unbuilt' : first.views[0].id }
+      : null;
 
     let rootEntry = null;
     const qualified = sections?.map(section => {
@@ -671,10 +692,13 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         || globalUnavailable.has(section.entry.map)
         || !summaries.get(section.entry.map)?.row.views.some(view => view.id === section.entry.view)
       ));
-      if (unavailable.size || rootUnavailable) {
+      const missingFolder = Boolean(section.folder && !discoveredTopicFolders.has(section.folder));
+      if (unavailable.size || rootUnavailable || missingFolder) {
         sectionDiagnostics.push({
           code: 'FOLDER_CONTENTS_INCOMPLETE',
-          message: 'Some topic destinations are missing or no longer match their declared model.',
+          message: missingFolder && !unavailable.size && !rootUnavailable
+            ? `Declared topic folder "${section.folder}" is missing or has no discovered topics.`
+            : 'Some topic destinations are missing or no longer match their declared model.',
           folder: section.folder,
         });
       }
@@ -704,7 +728,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       ...(workspace && { workspace: (await workspace()).info }),
       ...(qualified && { sections: qualified }),
       project,
-      entry: entry ?? rootEntry ?? (first ? { map: first.id, view: first.views[0].id } : null),
+      entry: entry ?? rootEntry ?? firstEntry,
       documents: annotatedRows,
       links: admitted.links,
       diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
@@ -713,6 +737,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
 
   return {
     id: project, entry, includes: map => members.has(map),
+    hasSource: map => members.has(map) || unbuiltSources.has(map),
     read: (map, authorized) => serial(() => read(map, authorized)),
     observedVersion: map => serial(() => {
       const member = members.get(map);
@@ -739,14 +764,19 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       workspace: (await workspace()).info,
       editorPaths: (map, target = 'document') => serial(async () => {
         if (map === null) return [await (await workspace()).openProjectPath()];
-        const member = memberFor(map);
         if (target === 'source') {
           if (check) await check();
-          if (!member.document.sourcePath) throw new DocumentError('DOCUMENT_MISSING', 'No authored source file is bound to this map.');
-          const verified = await resolveSafeSourceFile(projectRoot.path, member.document.sourcePath);
+          const hasMember = members.has(map);
+          const sourcePath = hasMember ? members.get(map).document.sourcePath : unbuiltSources.get(map);
+          if (!hasMember && !unbuiltSources.has(map)) {
+            throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'This document is no longer assigned to the viewer.');
+          }
+          if (!sourcePath) throw new DocumentError('DOCUMENT_MISSING', 'No authored source file is bound to this map.');
+          const verified = await resolveSafeSourceFile(projectRoot.path, sourcePath);
           if (!verified) throw new DocumentError('DOCUMENT_MISSING', 'The authored source file is unavailable.');
           return [verified];
         }
+        const member = memberFor(map);
         await member.file.read();
         return [member.file.path];
       }),

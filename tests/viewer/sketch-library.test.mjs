@@ -344,7 +344,7 @@ test('browser: official Excalidraw Library inserts two independent groups, binds
   await button('Save drawing').click(wait);
   await page.getByText('Saved', { exact: true }).waitFor(wait);
 
-  const sketchFile = join(maps, 'Library Sketch.excalidraw');
+  const sketchFile = join(maps, 'Library Sketch', 'Library Sketch.excalidraw');
   const saved = JSON.parse(await fs.readFile(sketchFile, 'utf8'));
   const live = saved.elements.filter(el => !el.isDeleted);
 

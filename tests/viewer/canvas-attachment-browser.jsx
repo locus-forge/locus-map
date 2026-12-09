@@ -844,20 +844,6 @@ async function runProject() {
         to: { map: 'target', view: targetViewId },
       },
     ],
-    navigation: [
-      {
-        map: 'main',
-        view: 'overview',
-        title: 'Parent Architecture',
-        available: true,
-        children: [
-          { map: 'main', view: 'overview', node: 'gateway', title: 'API Gateway', available: true },
-          { map: 'main', view: 'overview', node: 'service', title: 'Order Service', available: true },
-        ],
-      },
-      { map: 'target', view: targetViewId, title: 'Target Service', available: true },
-      { map: 'notes-sketch', view: 'sketch', title: 'Notes Sketch', available: true },
-    ],
   };
 
   const projectClient = {
@@ -989,7 +975,7 @@ async function runProject() {
   await until(() => active().querySelector('.lm-save-status')?.textContent.includes('несохранённые'),
     'Child canvas edit did not mark project document dirty');
 
-  // Trigger same-route navigation to node `service` via ProjectRail while openCanvas is open.
+  // Trigger same-route page navigation to `main/overview` via ProjectRail while openCanvas is open.
   const openRail = async () => {
     if (!active().querySelector('aside')) {
       active().querySelector('.lm-rail-toggle').click();
@@ -997,18 +983,18 @@ async function runProject() {
     }
   };
   await openRail();
-  const serviceAnchor = active().querySelector('[data-target-map-id="main"][data-target-view-id="overview"][data-target-node-id="service"]');
-  assert(serviceAnchor, 'Service node anchor not found in ProjectRail');
-  serviceAnchor.click();
+  const mainPageRow = active().querySelector('[data-target-map-id="main"][data-target-view-id="overview"]');
+  assert(mainPageRow, 'Main overview page row not found in ProjectRail');
+  mainPageRow.click();
   await until(() => !active()?.querySelector('article')?.dataset.openCanvas
-    && active()?.querySelector('.lm-located-node')?.dataset.nodeId === 'service'
+    && !active()?.querySelector('.lm-located-node')
     && !host.querySelector('.lm-project-pending'),
-    'Same-route node navigation did not close embedded canvas and switch locatedNode to service');
+    'Same-route navigation did not close embedded canvas and clear locatedNode');
   assert(!active().querySelector('.lm-chain-file-message'), `Unexpected error after same-route navigation: ${active().querySelector('.lm-chain-file-message')?.textContent}`);
   assert(active().querySelector('.lm-save-status')?.textContent.includes('несохранённые'),
     'Dirty status was lost after same-route navigation');
 
-  // Pop out embedded canvas a third time, then trigger same-route refresh (re-navigating to current service node + catalog refresh)!
+  // Pop out embedded canvas a third time, then trigger same-route refresh (re-navigating to current page)!
   await selectInspectorItem(active(), 'node:gateway');
   await until(() => card()?.querySelector('.lm-canvas-open-full'), 'Gateway pop-out button missing on third open');
   card().querySelector('.lm-canvas-open-full').click();
@@ -1016,16 +1002,17 @@ async function runProject() {
   await until(() => !active()?.querySelector('.lm-mode button')?.disabled, 'Third pop-out did not finish loading');
 
   await openRail();
-  const serviceAnchorAgain = active().querySelector('[data-target-map-id="main"][data-target-view-id="overview"][data-target-node-id="service"]');
-  assert(serviceAnchorAgain, 'Service node anchor missing for refresh test');
+  const mainPageRowAgain = active().querySelector('[data-target-map-id="main"][data-target-view-id="overview"]');
+  assert(mainPageRowAgain, 'Main overview page row missing for refresh test');
   const readsBeforeRefresh = documentReadCalls.get('main') ?? 0;
-  serviceAnchorAgain.click();
+  mainPageRowAgain.click();
   await until(() => !active()?.querySelector('article')?.dataset.openCanvas
     && (documentReadCalls.get('main') ?? 0) > readsBeforeRefresh
     && !host.querySelector('.lm-project-pending'),
     'Same-route refresh while openCanvas was active did not close embedded canvas cleanly');
-  assert(active().querySelector('.lm-located-node')?.dataset.nodeId === 'service', 'locatedNode did not stay on service after refresh');
   assert(!active().querySelector('.lm-chain-file-message'), `Unexpected error after refresh: ${active().querySelector('.lm-chain-file-message')?.textContent}`);
+  assert(active().querySelector('.lm-save-status')?.textContent.includes('несохранённые'),
+    'Dirty status was lost after same-route refresh');
 
   // Also test Refresh library button.
   const catalogBefore = catalogReads;

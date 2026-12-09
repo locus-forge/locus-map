@@ -178,15 +178,19 @@ notes stay primary:
   `:focus-visible` outline. Group **Path** (**From** / **To**) inside one soft
   borderless pill (`#f1f5f9`) whose buttons lift onto a white pill on hover or
   focus.
-- **Structural `Contents` groups:** preserve heading weight on structural folder
-  or subgroup headers (`data-group-entry`, `aria-disabled="true"`), mute their
-  text (`var(--lm-muted)` with reduced opacity), and suppress clickable-link
-  hover affordances on disabled rows so only actual diagram pages read as
-  navigation targets.
-- **In-page `Contents` card anchors:** render optional card-anchor rows
-  (`data-node-anchor`, `{map, view, node}`) in a smaller, tighter muted scale
-  with a subtle dot indicator and `aria-current="location"` when selected so
-  readers distinguish in-page jumps from page/canvas destinations.
+- **Strict 1-row = 1-page `Contents` sidebar:** every row in `Contents` maps
+  directly to a real page (built `.locus-map.json` view, `.excalidraw` sketch,
+  or addressable `unbuilt` `.mjs` / `.puml` topic) with `aria-current="page"`
+  when selected, zero empty folder wrappers, and no `groupFallback` jumps.
+  Cardless grouping folders and `drafts/` wrappers are flattened while keeping
+  former siblings grouped; colliding titles show visible, keyboard-accessible
+  path disambiguators directly in the row. Active drafts appear inline with
+  individual `DRAFT` pills sorted to the end of their nearest real parent page
+  (or at top level when no final parent exists). Unbuilt topics open a dedicated
+  status screen with source path, **Open source in Zed**, and a copyable
+  `locus-map build` command without auto-executing `.mjs`. Root, missing-folder,
+  competing-file, and unavailable-document diagnostics appear above the
+  `Contents` list (including in an empty library).
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
 
