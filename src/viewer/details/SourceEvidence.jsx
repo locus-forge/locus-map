@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { isSafeUrl } from '../../contract/index.js';
+import { citationFilePath, isSafeUrl } from '../../contract/index.js';
 import { ActionIcon, PathActionButtons } from '../PathActions.jsx';
 import { htmlUrlFor } from './ReadingFiles.jsx';
 
@@ -59,17 +59,20 @@ function SourceReference({ id, item, originalBinding }) {
   const location = `${source.path}${source.lineRange ? `:${source.lineRange.start}–${source.lineRange.end}` : ''}`;
   const story = item.note?.trim();
   const isShared = Boolean(originalBinding?.shared);
-  const sourceInfo = ownProp(originalBinding?.sourceFiles, source.path)
-    ?? (!isShared && originalBinding?.sourceFiles
-      ? (originalBinding.sourceActions ?? { zed: 'available', reveal: 'available' })
-      : undefined);
-  const hasSourceActions = !isShared && Boolean(sourceInfo);
+  const filePath = citationFilePath(source.path);
+  const sourceInfo = filePath
+    ? (ownProp(originalBinding?.sourceFiles, filePath)
+      ?? (!isShared && originalBinding?.sourceFiles
+        ? (originalBinding.sourceActions ?? { zed: 'available', reveal: 'available' })
+        : undefined))
+    : undefined;
+  const hasSourceActions = !isShared && Boolean(filePath && sourceInfo);
   const zedAvailable = hasSourceActions && sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
   const revealAvailable = hasSourceActions && sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';
   const externalHref = isSafeUrl(item.url) ? item.url : undefined;
-  const reportHref = !externalHref && isHtmlPath(source.path) ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'evidence', id) : undefined;
+  const reportHref = !externalHref && filePath && isHtmlPath(filePath) ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'evidence', id) : undefined;
   const browserHref = externalHref || reportHref;
-  const showBrowser = Boolean(browserHref || (hasSourceActions && isHtmlPath(source.path)));
+  const showBrowser = Boolean(browserHref || (hasSourceActions && filePath && isHtmlPath(filePath)));
 
   return <li className="lm-source-reference">
     {story && <p className="lm-source-story">{story}</p>}
@@ -79,10 +82,10 @@ function SourceReference({ id, item, originalBinding }) {
         copyValue={source.path}
         copyLabel={`Copy path — ${source.path}`}
         fileManagerName={originalBinding?.fileManagerName}
-        onReveal={hasSourceActions && revealAvailable ? () => originalBinding.client.revealSourceFile(source.path) : undefined}
+        onReveal={hasSourceActions && revealAvailable ? () => originalBinding.client.revealSourceFile(filePath) : undefined}
         revealDisabled={hasSourceActions && !revealAvailable}
         revealReason={hasSourceActions && !revealAvailable ? (sourceInfo?.reveal || 'File unavailable under source root.') : undefined}
-        onOpenZed={hasSourceActions && zedAvailable ? () => originalBinding.client.openSourceFile(source.path) : undefined}
+        onOpenZed={hasSourceActions && zedAvailable ? () => originalBinding.client.openSourceFile(filePath) : undefined}
         zedDisabled={hasSourceActions && !zedAvailable}
         zedReason={hasSourceActions && !zedAvailable ? (sourceInfo?.zed || 'Zed or file unavailable under source root.') : undefined}
         showBrowser={showBrowser}

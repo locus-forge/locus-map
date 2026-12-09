@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { build } from 'esbuild';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { projectView } from '../../src/adapter/index.js';
-import { indexModel } from '../../src/contract/index.js';
+import { citationFilePath, indexModel } from '../../src/contract/index.js';
 const require = createRequire(import.meta.url);
 async function loadJsxModule(relPath) {
   const { outputFiles } = await build({
@@ -612,6 +612,63 @@ test('path resolution keeps display relative, copies real paths for external lib
   const evidenceRow = tailHtml.slice(evidenceStart, tailHtml.indexOf('</li>', evidenceStart));
   assert(evidenceRow.includes('data-path-action="zed"') && !evidenceRow.includes('aria-disabled="true"'), '513th evidence source must keep enabled Zed button');
   assert(evidenceRow.includes('data-path-action="reveal"'), '513th evidence source must keep enabled Reveal button');
+
+  // Line-range citations resolve base file paths consistently while preserving displayed/copy text and rejecting non-file citations.
+  assert.equal(citationFilePath('src/authoring/buildDiagram.mjs:60-82'), 'src/authoring/buildDiagram.mjs');
+  assert.equal(citationFilePath('src/authoring/buildDiagram.mjs:60'), 'src/authoring/buildDiagram.mjs');
+  assert.equal(citationFilePath('docs/plain.md'), 'docs/plain.md');
+  for (const invalid of ['https://example.com/a.js', '/abs/path.js', '../escape.js:1-2', 'src/a.mjs:20-10', 'src/a.mjs:0', 'src/a.mjs:foo']) {
+    assert.equal(citationFilePath(invalid), null, `expected null for ${invalid}`);
+  }
+  const rangeModel = fixture(), rangeNode = rangeModel.nodes[0];
+  rangeNode.sources = ['docs/plain.md', 'src/authoring/buildDiagram.mjs:60-82', 'reports/summary.html:10-20'];
+  const rangeHtmlHref = `http://127.0.0.1:4321/demo/reports/summary.html?t=${token}`;
+  const rangeHtml = render(rangeModel, 'node', rangeNode.id, {
+    originalBinding: {
+      sourceFiles: {
+        'docs/plain.md': { zed: 'available', reveal: 'available' },
+        'src/authoring/buildDiagram.mjs': { zed: 'available', reveal: 'available' },
+        'reports/summary.html': { zed: 'available', reveal: 'available' },
+      },
+      sourceActions: { zed: 'available', reveal: 'available' },
+      originalHtmlUrls: { 'source:reports/summary.html': rangeHtmlHref },
+      fileManagerName: 'Finder',
+      client: { openSourceFile() {}, revealSourceFile() {} },
+    },
+  });
+  const rangeStart = rangeHtml.indexOf('src/authoring/buildDiagram.mjs:60-82');
+  assert(rangeStart !== -1, 'line-range citation text must be preserved in Inspector');
+  const rangeRow = rangeHtml.slice(rangeStart, rangeHtml.indexOf('</li>', rangeStart));
+  assert(rangeRow.includes('aria-label="Copy path — src/authoring/buildDiagram.mjs:60-82"'), 'Copy path must preserve line-range citation');
+  assert(rangeRow.includes('data-path-action="zed"') && !rangeRow.includes('aria-disabled="true"'), 'line-range citation must enable Zed');
+  assert(rangeRow.includes('data-path-action="reveal"'), 'line-range citation must enable Reveal');
+  const htmlRangeStart = rangeHtml.indexOf('reports/summary.html:10-20');
+  const htmlRangeRow = rangeHtml.slice(htmlRangeStart, rangeHtml.indexOf('</li>', htmlRangeStart));
+  assert(htmlRangeRow.includes(`href="${rangeHtmlHref}"`), 'HTML line-range citation must resolve browser link via base path');
+
+  // Non-file citations (e.g. URL or absolute path) must never receive fallback Finder/Zed actions.
+  const nonFileModel = fixture(), nonFileIndexes = indexModel(nonFileModel);
+  const fakeNode = { ...nonFileModel.nodes[0], sources: ['https://example.com/spec', '/etc/passwd'] };
+  nonFileModel.nodes = [fakeNode, ...nonFileModel.nodes.slice(1)];
+  nonFileIndexes.nodesById.set(fakeNode.id, fakeNode);
+  const nonFileHtml = renderToStaticMarkup(React.createElement(Inspector, {
+    model: nonFileModel,
+    indexes: nonFileIndexes,
+    focus: { kind: 'node', id: fakeNode.id },
+    assetUrls: new Map(),
+    onChoose() {},
+    onClose() {},
+    originalBinding: {
+      sourceFiles: { 'docs/plain.md': { zed: 'available', reveal: 'available' } },
+      sourceActions: { zed: 'available', reveal: 'available' },
+      fileManagerName: 'Finder',
+      client: { openSourceFile() {}, revealSourceFile() {} },
+    },
+  }));
+  const nonFileSection = nonFileHtml.slice(nonFileHtml.indexOf('lm-cited-sources'), nonFileHtml.indexOf('</ul>', nonFileHtml.indexOf('lm-cited-sources')));
+  assert(nonFileSection.includes('https://example.com/spec') && nonFileSection.includes('/etc/passwd'));
+  assert(!nonFileSection.includes('data-path-action="zed"'), 'non-file citations must not render Zed buttons');
+  assert(!nonFileSection.includes('data-path-action="reveal"'), 'non-file citations must not render Reveal buttons');
 });
 
 test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {

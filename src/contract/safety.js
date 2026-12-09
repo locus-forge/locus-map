@@ -26,6 +26,20 @@ export function isPortablePath(value, { asset = false } = {}) {
   return isSourcePath(value) && (!asset || (value.startsWith('assets/') && value.split('/').length >= 2));
 }
 
+export function citationFilePath(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^(.*?)(?::(\d+)(?:-(\d+))?)?$/u);
+  const filePath = match?.[1];
+  if (!filePath || !isPortablePath(filePath)) return null;
+  if (match[2] !== undefined) {
+    const start = Number(match[2]), end = Number(match[3] ?? match[2]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end > 10_000_000) {
+      return null;
+    }
+  }
+  return filePath;
+}
+
 export function deepFreeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     for (const item of Object.values(value)) deepFreeze(item);

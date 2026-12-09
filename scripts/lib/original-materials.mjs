@@ -3,7 +3,7 @@ import path from 'node:path';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
 import { openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { hasHtmlOriginal } from '../../src/contract/readingMaterials.js';
-import { isPortablePath } from '../../src/contract/safety.js';
+import { citationFilePath, isPortablePath } from '../../src/contract/safety.js';
 
 import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
 const unavailable = 'The original file is unavailable under the declared source root.';
@@ -29,7 +29,8 @@ function declaredSourcePaths(snapshot, limit = 512) {
   const paths = new Set();
   if (!model) return paths;
   const add = value => {
-    if (paths.size < limit && isPortablePath(value)) paths.add(value);
+    const filePath = citationFilePath(value);
+    if (filePath && paths.size < limit) paths.add(filePath);
   };
   for (const node of model.nodes ?? []) {
     if (Array.isArray(node?.sources)) for (const source of node.sources) add(source);
@@ -47,14 +48,17 @@ function declaredSourcePaths(snapshot, limit = 512) {
 
 function isDeclaredSourcePath(snapshot, expectedPath) {
   const model = snapshot?.bundle?.model;
-  if (!model || !isPortablePath(expectedPath)) return false;
+  const resolved = citationFilePath(expectedPath);
+  if (!model || !resolved) return false;
   for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
-    if (Array.isArray(element?.sources) && element.sources.includes(expectedPath)) return true;
+    if (Array.isArray(element?.sources) && element.sources.some(source => citationFilePath(source) === resolved)) {
+      return true;
+    }
   }
   const referenced = referencedEvidenceIds(model);
   for (const id of referenced) {
     const record = model.evidence && Object.hasOwn(model.evidence, id) ? model.evidence[id] : null;
-    if (record?.state === 'available' && record.source?.path === expectedPath) return true;
+    if (record?.state === 'available' && record.source?.path === resolved) return true;
   }
   return false;
 }
@@ -64,9 +68,10 @@ function declaredHtmlCitations(model) {
   const seenSources = new Set();
   for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
     for (const source of element?.sources ?? []) {
-      if (isHtmlPath(source) && !seenSources.has(source)) {
-        seenSources.add(source);
-        entries.push(['source', source, source]);
+      const filePath = citationFilePath(source);
+      if (filePath && isHtmlPath(filePath) && !seenSources.has(filePath)) {
+        seenSources.add(filePath);
+        entries.push(['source', filePath, filePath]);
       }
     }
   }
@@ -89,7 +94,7 @@ function isAssignedHtml(snapshot, kind, id, expectedPath) {
   const model = snapshot.bundle.model;
   if (kind === 'source') {
     return id === expectedPath && [...(model.nodes ?? []), ...(model.edges ?? [])].some(element =>
-      Array.isArray(element?.sources) && element.sources.includes(expectedPath));
+      Array.isArray(element?.sources) && element.sources.some(source => citationFilePath(source) === expectedPath));
   }
   if (kind === 'evidence') {
     if (!referencedEvidenceIds(model).has(id)) return false;
@@ -214,10 +219,11 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       return launchTarget(target, mode);
     },
     async openSource(snapshot, expectedPath, { mode = 'zed' } = {}) {
-      if (!isDeclaredSourcePath(snapshot, expectedPath)) return { reason: unavailable };
+      const resolvedPath = citationFilePath(expectedPath);
+      if (!resolvedPath || !isDeclaredSourcePath(snapshot, resolvedPath)) return { reason: unavailable };
       if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
       if (mode !== 'reveal' && !editor) return { reason: noEditor };
-      const target = await locatePath(expectedPath);
+      const target = await locatePath(resolvedPath);
       return launchTarget(target, mode);
     },
   };

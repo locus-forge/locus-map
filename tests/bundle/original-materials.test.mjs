@@ -464,3 +464,86 @@ test('openSource admits declared citations beyond the 512 eager describe cap whi
   assert.equal(await fs.readFile(fmReceipt, 'utf8'), expectedFm);
   assert.match((await service.openSource(snapshot, 'docs/undeclared.md', { mode: 'zed' })).reason, /unavailable/);
 });
+
+test('originalMaterials resolves line-range citations consistently across describe, openSource, and HTML links', {
+  skip: process.platform === 'win32' && 'The fixture uses a POSIX executable.',
+}, async t => {
+  const outer = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-sources-range-')));
+  t.after(() => fs.rm(outer, { recursive: true, force: true }));
+  const root = path.join(outer, 'repo');
+  await fs.mkdir(path.join(root, 'docs'), { recursive: true });
+  await fs.mkdir(path.join(root, 'src', 'authoring'), { recursive: true });
+  await fs.mkdir(path.join(root, 'reports'), { recursive: true });
+  const plainFile = path.join(root, 'docs', 'plain.md');
+  const rangeFile = path.join(root, 'src', 'authoring', 'buildDiagram.mjs');
+  const htmlFile = path.join(root, 'reports', 'summary.html');
+  await fs.writeFile(plainFile, '# Plain');
+  await fs.writeFile(rangeFile, 'export const build = true;\n');
+  await fs.writeFile(htmlFile, '<!doctype html><p>Summary</p>');
+
+  const binDir = path.join(outer, 'bin');
+  await fs.mkdir(binDir, { recursive: true });
+  const zedReceipt = path.join(outer, 'zed-receipt');
+  const fmReceipt = path.join(outer, 'fm-receipt');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), '#!/bin/sh\nprintf "%s" "$2" > "$MAP_TEST_ZED_RECEIPT"\n', { mode: 0o700 });
+  await fs.writeFile(path.join(binDir, stubName), '#!/bin/sh\nprintf "%s\\n" "$@" > "$MAP_TEST_FM_RECEIPT"\n', { mode: 0o700 });
+  const prev = { PATH: process.env.PATH, z: process.env.MAP_TEST_ZED_RECEIPT, f: process.env.MAP_TEST_FM_RECEIPT };
+  process.env.PATH = binDir;
+  process.env.MAP_TEST_ZED_RECEIPT = zedReceipt;
+  process.env.MAP_TEST_FM_RECEIPT = fmReceipt;
+  t.after(() => {
+    process.env.PATH = prev.PATH;
+    if (prev.z === undefined) delete process.env.MAP_TEST_ZED_RECEIPT; else process.env.MAP_TEST_ZED_RECEIPT = prev.z;
+    if (prev.f === undefined) delete process.env.MAP_TEST_FM_RECEIPT; else process.env.MAP_TEST_FM_RECEIPT = prev.f;
+  });
+
+  const snapshot = {
+    project: 'proj-range',
+    map: 'overview/overview.locus-map.json',
+    bundle: {
+      model: {
+        nodes: [{
+          id: 'author',
+          sources: [
+            'docs/plain.md',
+            'src/authoring/buildDiagram.mjs:60-82',
+            'reports/summary.html:10-20',
+          ],
+          evidence: [],
+        }],
+        edges: [],
+      },
+    },
+  };
+  const service = await originalMaterials(root);
+  const htmlServer = await startOriginalHtmlServer((_map, kind, id, sourcePath) =>
+    service.readHtml(snapshot, kind, id, sourcePath));
+  t.after(() => htmlServer.close());
+
+  const described = await service.describe(snapshot, htmlServer, 'demo');
+  assert.deepEqual(described.sourceFiles['docs/plain.md'], { zed: 'available', reveal: 'available' });
+  assert.deepEqual(described.sourceFiles['src/authoring/buildDiagram.mjs'], { zed: 'available', reveal: 'available' });
+  assert.deepEqual(described.sourceFiles['reports/summary.html'], { zed: 'available', reveal: 'available' });
+  assert.equal(described.sourceFiles['src/authoring/buildDiagram.mjs:60-82'], undefined);
+  assert.ok(described.originalHtmlUrls['source:reports/summary.html']);
+  assert.equal(await (await fetch(described.originalHtmlUrls['source:reports/summary.html'])).text(), '<!doctype html><p>Summary</p>');
+
+  // Opening/revealing by base path and by full line-range citation both target the underlying file.
+  assert.equal((await service.openSource(snapshot, 'src/authoring/buildDiagram.mjs', { mode: 'zed' })).opened, true);
+  assert.equal(await fs.readFile(zedReceipt, 'utf8'), rangeFile);
+  assert.equal((await service.openSource(snapshot, 'src/authoring/buildDiagram.mjs:60-82', { mode: 'reveal' })).opened, true);
+  const expectedFm = process.platform === 'darwin' ? `-R\n${rangeFile}\n` : `${path.dirname(rangeFile)}\n`;
+  assert.equal(await fs.readFile(fmReceipt, 'utf8'), expectedFm);
+
+  // Invalid ranges, URLs, absolute paths, and undeclared files remain rejected.
+  for (const bad of [
+    'src/authoring/buildDiagram.mjs:82-60',
+    'https://example.com/buildDiagram.mjs',
+    '/etc/passwd',
+    '../outside.md:1-5',
+    'docs/undeclared.md:1-2',
+  ]) {
+    assert.match((await service.openSource(snapshot, bad, { mode: 'zed' })).reason, /unavailable/);
+  }
+});

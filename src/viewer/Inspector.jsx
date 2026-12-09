@@ -1,4 +1,5 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
+import { citationFilePath } from '../contract/index.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
 import { htmlUrlFor, MaterialSource, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
@@ -30,13 +31,16 @@ function CitedSourceRow({ source, binding }) {
   }, [message]);
 
   const isShared = Boolean(binding?.shared);
-  const info = ownProp(binding?.sourceFiles, source)
-    ?? (!isShared && binding?.sourceFiles ? (binding.sourceActions ?? { zed: 'available', reveal: 'available' }) : undefined);
-  const hasHost = !isShared && Boolean(info);
+  const filePath = citationFilePath(source);
+  const info = filePath
+    ? (ownProp(binding?.sourceFiles, filePath)
+      ?? (!isShared && binding?.sourceFiles ? (binding.sourceActions ?? { zed: 'available', reveal: 'available' }) : undefined))
+    : undefined;
+  const hasHost = !isShared && Boolean(filePath && info);
   const zedAvailable = hasHost && info?.zed === 'available' && typeof binding?.client?.openSourceFile === 'function';
   const revealAvailable = hasHost && info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';
-  const isHtml = isHtmlPath(source);
-  const reportHref = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'source', source) : undefined;
+  const isHtml = Boolean(filePath && isHtmlPath(filePath));
+  const reportHref = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'source', filePath) : undefined;
   const showBrowser = Boolean(reportHref || (!isShared && isHtml));
 
   return <li>
@@ -46,10 +50,10 @@ function CitedSourceRow({ source, binding }) {
         copyValue={source}
         copyLabel={`Copy path — ${source}`}
         fileManagerName={binding?.fileManagerName}
-        onReveal={hasHost && revealAvailable ? () => binding.client.revealSourceFile(source) : undefined}
+        onReveal={hasHost && revealAvailable ? () => binding.client.revealSourceFile(filePath) : undefined}
         revealDisabled={hasHost && !revealAvailable}
         revealReason={hasHost && !revealAvailable ? (info?.reveal || 'File unavailable under source root.') : undefined}
-        onOpenZed={hasHost && zedAvailable ? () => binding.client.openSourceFile(source) : undefined}
+        onOpenZed={hasHost && zedAvailable ? () => binding.client.openSourceFile(filePath) : undefined}
         zedDisabled={hasHost && !zedAvailable}
         zedReason={hasHost && !zedAvailable ? (info?.zed || 'Zed or file unavailable under source root.') : undefined}
         showBrowser={showBrowser}
