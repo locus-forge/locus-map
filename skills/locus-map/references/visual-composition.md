@@ -77,6 +77,8 @@ chart board in **Contents**.
 ## Current viewer boundaries
 
 - Saved `.excalidraw` boards open in **View** mode by default with a **View / Edit** toggle and
-  save natively in workspace and `--local` launches, but they do not expose the semantic Inspector
-  panel, inline `materials`, or `locus-map.toml` `↘` targets.
+  save natively in workspace and `--local` launches. They can be `[[links]].to` targets in
+  `locus-map.toml` (`view = "sketch"`, without `node`), but cannot be `[[links]].from` triggers,
+  cannot be pinned in `[models]`, and do not expose the semantic Inspector panel, inline `materials`,
+  or `sources`.
 - Never claim a Draw board or a `--source` draft map has R7-verified source claims.

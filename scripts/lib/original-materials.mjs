@@ -14,6 +14,16 @@ function assigned(snapshot, id, expectedPath) {
   return files && Object.hasOwn(files, id) && files[id].sourcePath === expectedPath ? files[id] : null;
 }
 
+function referencedEvidenceIds(model) {
+  const ids = new Set();
+  for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
+    for (const id of element?.evidence ?? []) {
+      if (typeof id === 'string' && id) ids.add(id);
+    }
+  }
+  return ids;
+}
+
 function declaredHtmlCitations(model) {
   const entries = [];
   const seenSources = new Set();
@@ -21,31 +31,35 @@ function declaredHtmlCitations(model) {
     for (const source of element?.sources ?? []) {
       if (isHtmlPath(source) && !seenSources.has(source)) {
         seenSources.add(source);
-        entries.push([`source:${source}`, source]);
+        entries.push(['source', source, source]);
       }
     }
   }
-  for (const [id, record] of Object.entries(model.evidence ?? {})) {
+  const referenced = referencedEvidenceIds(model);
+  for (const id of referenced) {
+    const record = model.evidence && Object.hasOwn(model.evidence, id) ? model.evidence[id] : null;
     if (record?.state === 'available' && isHtmlPath(record.source?.path)) {
-      entries.push([`evidence:${id}`, record.source.path]);
+      entries.push(['evidence', id, record.source.path]);
     }
   }
   return entries;
 }
 
-function isAssignedHtml(snapshot, id, expectedPath) {
-  const file = assigned(snapshot, id, expectedPath);
-  if (file && hasHtmlOriginal(file)) return true;
+function isAssignedHtml(snapshot, kind, id, expectedPath) {
+  if (kind === 'file') {
+    const file = assigned(snapshot, id, expectedPath);
+    return Boolean(file && hasHtmlOriginal(file));
+  }
   if (!isHtmlPath(expectedPath)) return false;
   const model = snapshot.bundle.model;
-  if (id === `source:${expectedPath}`) {
-    return [...(model.nodes ?? []), ...(model.edges ?? [])].some(element =>
+  if (kind === 'source') {
+    return id === expectedPath && [...(model.nodes ?? []), ...(model.edges ?? [])].some(element =>
       Array.isArray(element?.sources) && element.sources.includes(expectedPath));
   }
-  if (id.startsWith('evidence:')) {
-    const evidenceId = id.slice('evidence:'.length);
-    const record = model.evidence && Object.hasOwn(model.evidence, evidenceId) ? model.evidence[evidenceId] : null;
-    return record?.state === 'available' && record.source?.path === expectedPath;
+  if (kind === 'evidence') {
+    if (!referencedEvidenceIds(model).has(id)) return false;
+    const record = model.evidence && Object.hasOwn(model.evidence, id) ? model.evidence[id] : null;
+    return Boolean(record?.state === 'available' && record.source?.path === expectedPath);
   }
   return false;
 }
@@ -83,7 +97,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (editor ? 'available' : noEditor)]));
       const htmlEntries = located
         .filter(({ file, target }) => target.browserReadable && hasHtmlOriginal(file))
-        .map(({ id, file }) => [id, file.sourcePath]);
+        .map(({ id, file }) => ['file', id, file.sourcePath]);
       if (htmlServer) {
         const citationLocateCache = new Map();
         const locateHtmlPath = sourcePath => {
@@ -92,17 +106,17 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
           }
           return citationLocateCache.get(sourcePath);
         };
-        for (const [id, sourcePath] of declaredHtmlCitations(snapshot.bundle.model)) {
+        for (const [kind, id, sourcePath] of declaredHtmlCitations(snapshot.bundle.model)) {
           const target = await locateHtmlPath(sourcePath);
-          if (target.browserReadable) htmlEntries.push([id, sourcePath]);
+          if (target.browserReadable) htmlEntries.push([kind, id, sourcePath]);
         }
       }
       return { ...snapshot, originals, ...(htmlServer && {
         originalHtmlUrls: htmlServer.links(snapshot.map, htmlEntries, snapshot.project, projectName),
       }) };
     },
-    async readHtml(snapshot, id, expectedPath) {
-      if (!projectRoot || !isPortablePath(expectedPath) || !isAssignedHtml(snapshot, id, expectedPath)) return null;
+    async readHtml(snapshot, kind, id, expectedPath) {
+      if (!projectRoot || !isPortablePath(expectedPath) || !isAssignedHtml(snapshot, kind, id, expectedPath)) return null;
       const original = await openStableDocumentFile({ filePath: path.join(root, expectedPath), projectRoot });
       return (await original.read()).text;
     },

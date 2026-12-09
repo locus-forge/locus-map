@@ -90,9 +90,21 @@ test('the CLI retains saved edits across independent JS builds and promotes the 
   assert.equal(await readFile(path.join(folder, 'recovered', 'recovered.excalidraw'), 'utf8'), edited);
   await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'recovered.excalidraw'));
   await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.hidden.excalidraw'), /visible/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'archive/snap'), /reserved|hidden/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.hidden/snap'), /reserved|hidden/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', 'build-1/snap.excalidraw'), /reserved|hidden/);
   await mkdir(path.join(folder, 'group'), { recursive: true });
   await sketch('restore', drawing, '--version', '1', '--out', 'group/snap');
   assert.equal(JSON.parse(await readFile(path.join(folder, 'group', 'snap', 'snap.excalidraw'), 'utf8')).elements[1].text, 'First');
+
+  // Publishing directly under .locus-map/ or inside a reserved ancestor folder is rejected; namesake .locus-map/<name>/<name>.excalidraw succeeds.
+  const dotLocus = path.join(folder, '.locus-map');
+  await mkdir(dotLocus, { recursive: true });
+  await assert.rejects(sketch('publish', path.join(dotLocus, 'loose.excalidraw'), '--from', initial), /namesake topic folder/);
+  await assert.rejects(sketch('publish', path.join(dotLocus, 'archive', 'nested', 'nested.excalidraw'), '--from', initial), /visible namesake topic folder/);
+  await assert.rejects(sketch('restore', drawing, '--version', '1', '--out', '.locus-map/archive/snap/snap.excalidraw'), /reserved|hidden/);
+  const publishedInLib = await sketch('publish', path.join(dotLocus, 'board', 'board.excalidraw'), '--from', initial);
+  assert.equal(publishedInLib.drawing, path.join(dotLocus, 'board', 'board.excalidraw'));
 
   const changed = await generate('independent', { ...original, secondY: 120 });
   const review = await sketch('candidate', drawing, '--candidate', changed, '--review-dir', 'review-1');

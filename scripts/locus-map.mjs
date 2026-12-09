@@ -22,9 +22,10 @@ Register named folders in ~/.locus-map/projects.toml.
 Without a registry, view opens Personal and any library in the launch directory.
 --local skips the home registry. Explicit targets and --source-root launches also skip it.
 TARGET may be a .locus-map.json file, locus-map.toml, topic directory, or bare topic name under
-.locus-map/ (.locus-map/<name>/). Isolated launches default --source-root to the enclosing
-project directory when the target lives under .locus-map/ or the launch directory; pass
---no-source-root to disable original-file links.
+.locus-map/ (.locus-map/<name>/). Isolated launches infer the enclosing project directory for Zed
+and original HTML files when the target lives under .locus-map/ or the launch directory; pass an
+explicit --source-root DIR to authorize taskSources/mapSources, or --no-source-root to disable
+inferred original-file links.
 Workspace launches default to 127.0.0.1:8181 or the configured port. Visiting http://127.0.0.1:8181/
 redirects to the default tab; /?cwd=DIR or /?tab=NAME (with optional &map=…&view=…&node=…) selects
 a matching tab on a running viewer.

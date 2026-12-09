@@ -1,7 +1,7 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
-import { htmlUrl, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
+import { htmlUrlFor, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
 import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
 import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
@@ -22,7 +22,7 @@ function CitedSources({ sources, originalHtmlUrls }) {
   return <div className="lm-cited-sources">
     <p className="lm-citation-state"><strong>Cited, not verified</strong> · {sources.length}</p>
     <ul>{sources.map(source => {
-      const href = htmlUrl(originalHtmlUrls?.[`source:${source}`]);
+      const href = htmlUrlFor(originalHtmlUrls, 'source', source);
       return <li key={source}>{href
         ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{source}</code><span aria-hidden="true"> ↗</span></a>
         : <code>{source}</code>}</li>;

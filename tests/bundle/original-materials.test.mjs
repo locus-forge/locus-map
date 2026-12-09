@@ -58,23 +58,23 @@ test('both assigned HTML material kinds open repeatably on the read-only HTML or
     map: 'strategy/strategy.locus-map.json',
     bundle: {
       model: {
-        nodes: [{ id: 'n1', sources: [relPath] }],
+        nodes: [{ id: 'n1', sources: [relPath], evidence: ['ev1'] }],
         edges: [],
         evidence: { ev1: { state: 'available', source: { type: 'document', path: relPath } } },
         reading: { files },
       },
     },
   };
-  const server = await startOriginalHtmlServer((map, id, source, project) => {
+  const server = await startOriginalHtmlServer((map, kind, id, source, project) => {
     assert.equal(map, snapshot.map);
     assert.equal(project, snapshot.project);
-    return service.readHtml(snapshot, id, source);
+    return service.readHtml(snapshot, kind, id, source);
   });
   t.after(() => server.close());
   const { originalHtmlUrls } = await service.describe(snapshot, server, 'Prediction Strategy');
   assert.deepEqual((await service.describe(snapshot, server, 'Prediction Strategy')).originalHtmlUrls, originalHtmlUrls);
   assert.equal(projectSlug('Prediction Strategy'), 'prediction-strategy');
-  for (const key of ['embedded', 'original', `source:${relPath}`, 'evidence:ev1']) {
+  for (const key of ['file:embedded', 'file:original', `source:${relPath}`, 'evidence:ev1']) {
     const url = originalHtmlUrls[key];
     assert.ok(url, `expected URL for ${key}`);
     const parsed = new URL(url);
@@ -92,7 +92,7 @@ test('both assigned HTML material kinds open repeatably on the read-only HTML or
   }
 
   // Tampered path, slug, token, query, method, or Host must fail with 404.
-  const validUrl = new URL(originalHtmlUrls.embedded);
+  const validUrl = new URL(originalHtmlUrls['file:embedded']);
   const tamperedSlug = new URL(validUrl.href);
   tamperedSlug.pathname = `/other-project/${relPath}`;
   const tamperedSlugRes = await fetch(tamperedSlug);
@@ -130,21 +130,77 @@ test('both assigned HTML material kinds open repeatably on the read-only HTML or
   // A late description from the previous document cannot invalidate a URL
   // already sent for the current, still assigned original.
   await service.describe({ ...snapshot, bundle: { model: { reading: { files: {} } } } }, server, 'Prediction Strategy');
-  assert.equal(await (await fetch(originalHtmlUrls.embedded)).text(), text);
+  assert.equal(await (await fetch(originalHtmlUrls['file:embedded'])).text(), text);
   delete files.embedded;
-  const revoked = await fetch(originalHtmlUrls.embedded);
+  const revoked = await fetch(originalHtmlUrls['file:embedded']);
   assert.equal(revoked.status, 404, 'removing a saved assignment revokes reading');
   assert.equal(await revoked.text(), 'This original HTML file is no longer available.');
 
-  // Removing source/evidence assignments revokes those URLs immediately too.
+  // Removing the last node/edge reference to an evidence record revokes its HTML URL even while the record stays in model.evidence.
   snapshot.bundle.model.nodes[0].sources = [];
   assert.equal((await fetch(originalHtmlUrls[`source:${relPath}`])).status, 404);
-  delete snapshot.bundle.model.evidence.ev1;
-  assert.equal((await fetch(originalHtmlUrls['evidence:ev1'])).status, 404);
+  snapshot.bundle.model.nodes[0].evidence = [];
+  assert.equal((await fetch(originalHtmlUrls['evidence:ev1'])).status, 404, 'removing last node/edge reference revokes evidence HTML URL');
 
   const refreshed = await service.describe(snapshot, server, 'Prediction Strategy');
-  assert.deepEqual(Object.keys(refreshed.originalHtmlUrls), ['original']);
-  assert.equal(await (await fetch(refreshed.originalHtmlUrls.original)).text(), text);
+  assert.deepEqual(Object.keys(refreshed.originalHtmlUrls), ['file:original']);
+  assert.equal(await (await fetch(refreshed.originalHtmlUrls['file:original'])).text(), text);
+});
+
+test('reading.files, sources, and evidence use separate non-colliding key spaces and HMAC contexts', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-html-ns-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const fileA = 'reports/reading.html';
+  const fileB = 'reports/evidence.html';
+  const fileC = 'reports/cited.html';
+  await fs.mkdir(path.join(root, 'reports'), { recursive: true });
+  await fs.writeFile(path.join(root, fileA), '<!doctype html><p>READING-FILE</p>');
+  await fs.writeFile(path.join(root, fileB), '<!doctype html><p>EVIDENCE-FILE</p>');
+  await fs.writeFile(path.join(root, fileC), '<!doctype html><p>CITED-SOURCE</p>');
+
+  const service = await originalMaterials(root);
+  const snapshot = {
+    project: 'library-ns',
+    map: 'ns/ns.locus-map.json',
+    bundle: {
+      model: {
+        nodes: [{ id: 'n1', sources: [fileC], evidence: ['summary'] }],
+        edges: [],
+        evidence: {
+          summary: { state: 'available', source: { type: 'document', path: fileB } },
+        },
+        reading: {
+          files: {
+            'evidence:summary': { kind: 'original', sourcePath: fileA },
+            [`source:${fileC}`]: { kind: 'original', sourcePath: fileA },
+          },
+        },
+      },
+    },
+  };
+  const server = await startOriginalHtmlServer((map, kind, id, source, project) => {
+    assert.equal(map, snapshot.map);
+    assert.equal(project, snapshot.project);
+    return service.readHtml(snapshot, kind, id, source);
+  });
+  t.after(() => server.close());
+
+  const { originalHtmlUrls } = await service.describe(snapshot, server, 'Namespace');
+  assert.ok(originalHtmlUrls['file:evidence:summary']);
+  assert.ok(originalHtmlUrls['evidence:summary']);
+  assert.ok(originalHtmlUrls[`file:source:${fileC}`]);
+  assert.ok(originalHtmlUrls[`source:${fileC}`]);
+  assert.notEqual(originalHtmlUrls['file:evidence:summary'], originalHtmlUrls['evidence:summary']);
+
+  assert.equal(await (await fetch(originalHtmlUrls['file:evidence:summary'])).text(), '<!doctype html><p>READING-FILE</p>');
+  assert.equal(await (await fetch(originalHtmlUrls['evidence:summary'])).text(), '<!doctype html><p>EVIDENCE-FILE</p>');
+  assert.equal(await (await fetch(originalHtmlUrls[`file:source:${fileC}`])).text(), '<!doctype html><p>READING-FILE</p>');
+  assert.equal(await (await fetch(originalHtmlUrls[`source:${fileC}`])).text(), '<!doctype html><p>CITED-SOURCE</p>');
+
+  // Removing the reading file revokes only file:evidence:summary, leaving evidence:summary active.
+  delete snapshot.bundle.model.reading.files['evidence:summary'];
+  assert.equal((await fetch(originalHtmlUrls['file:evidence:summary'])).status, 404);
+  assert.equal((await fetch(originalHtmlUrls['evidence:summary'])).status, 200);
 });
 
 test('multi-project HTML URLs distinguish tabs with identical relative paths and obey port binding order', async t => {
@@ -227,8 +283,8 @@ test('multi-project HTML URLs distinguish tabs with identical relative paths and
   const alphaDoc = await (await fetch(`${viewerUrl.origin}/api/project/document?project=${alpha.id}&map=${encodeURIComponent('plan/plan.locus-map.json')}`)).json();
   const betaDoc = await (await fetch(`${viewerUrl.origin}/api/project/document?project=${beta.id}&map=${encodeURIComponent('plan/plan.locus-map.json')}`)).json();
 
-  const alphaHtmlUrl = new URL(alphaDoc.originalHtmlUrls.r1);
-  const betaHtmlUrl = new URL(betaDoc.originalHtmlUrls.r1);
+  const alphaHtmlUrl = new URL(alphaDoc.originalHtmlUrls['file:r1']);
+  const betaHtmlUrl = new URL(betaDoc.originalHtmlUrls['file:r1']);
   assert.equal(alphaHtmlUrl.port, String(viewer.htmlPort));
   assert.equal(betaHtmlUrl.port, String(viewer.htmlPort));
   assert.equal(alphaHtmlUrl.pathname, `/alpha/${sharedRel}`);

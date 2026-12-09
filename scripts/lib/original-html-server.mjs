@@ -5,6 +5,7 @@ import { isPortablePath } from '../../src/contract/safety.js';
 const TOKEN_QUERY = /^t=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{43})$/u;
 const SLUG_SEGMENT = /^[a-z0-9][a-z0-9_-]*$/u;
 const ENCODED_TRAVERSAL = /%(?:2f|5c|2e|25)/i;
+const HTML_ENTRY_KINDS = new Set(['file', 'source', 'evidence']);
 
 export function projectSlug(name) {
   const normalized = typeof name === 'string'
@@ -99,11 +100,12 @@ export async function startOriginalHtmlServer(readOriginal, { port = 0 } = {}) {
 
     try {
       const tuple = JSON.parse(Buffer.from(contextB64, 'base64url').toString('utf8'));
-      if (!Array.isArray(tuple) || tuple.length !== 4) { notFound(response); return; }
-      const [projectId, map, fileId, sourcePath] = tuple;
+      if (!Array.isArray(tuple) || tuple.length !== 5) { notFound(response); return; }
+      const [projectId, map, kind, entryId, sourcePath] = tuple;
       if ((projectId !== null && typeof projectId !== 'string')
         || (map !== null && typeof map !== 'string')
-        || typeof fileId !== 'string' || !fileId
+        || typeof kind !== 'string' || !HTML_ENTRY_KINDS.has(kind)
+        || typeof entryId !== 'string' || !entryId
         || typeof sourcePath !== 'string' || !isPortablePath(sourcePath)) {
         notFound(response);
         return;
@@ -113,7 +115,7 @@ export async function startOriginalHtmlServer(readOriginal, { port = 0 } = {}) {
         notFound(response);
         return;
       }
-      const html = await readOriginal(map, fileId, sourcePath, projectId);
+      const html = await readOriginal(map, kind, entryId, sourcePath, projectId);
       if (typeof html !== 'string') { notFound(response); return; }
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       response.end(html);
@@ -140,12 +142,12 @@ export async function startOriginalHtmlServer(readOriginal, { port = 0 } = {}) {
     links(map, files, project, slugSource) {
       const slug = projectSlug(slugSource ?? project);
       const entries = [];
-      for (const [id, sourcePath] of files) {
-        if (!isPortablePath(sourcePath)) continue;
+      for (const [kind, id, sourcePath] of files) {
+        if (!HTML_ENTRY_KINDS.has(kind) || typeof id !== 'string' || !id || !isPortablePath(sourcePath)) continue;
         const canonicalPathname = `/${slug}/${encodeSourcePath(sourcePath)}`;
         if (ENCODED_TRAVERSAL.test(canonicalPathname)) continue;
-        const contextB64 = Buffer.from(JSON.stringify([project ?? null, map ?? null, id, sourcePath])).toString('base64url');
-        entries.push([id, `http://${host}${canonicalPathname}?t=${contextB64}.${sign(contextB64, canonicalPathname)}`]);
+        const contextB64 = Buffer.from(JSON.stringify([project ?? null, map ?? null, kind, id, sourcePath])).toString('base64url');
+        entries.push([`${kind}:${id}`, `http://${host}${canonicalPathname}?t=${contextB64}.${sign(contextB64, canonicalPathname)}`]);
       }
       return Object.fromEntries(entries);
     },

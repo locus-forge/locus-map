@@ -34,13 +34,71 @@ function required(values, name) {
   return values[name];
 }
 
+function enclosingLibraryDir(targetPath) {
+  let cursor = path.dirname(targetPath);
+  while (true) {
+    if (path.basename(cursor) === '.locus-map') return cursor;
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return null;
+    cursor = parent;
+  }
+}
+
+function relativeInside(rootDir, targetPath) {
+  const rel = path.relative(rootDir, targetPath).split(path.sep).join('/');
+  if (!rel || rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return null;
+  return rel;
+}
+
+function validateTopicSegments(topicDir, output, targetPath) {
+  const error = () => new Error('Restore to a separate new visible .excalidraw file outside reserved or hidden folders.');
+  const locusMapDir = enclosingLibraryDir(topicDir);
+  if (locusMapDir) {
+    const rel = relativeInside(locusMapDir, topicDir);
+    if (!rel || !sketchTopicPath(rel)) throw error();
+    return;
+  }
+  if (typeof output === 'string' && !path.isAbsolute(output)) {
+    const cwdRel = relativeInside(process.cwd(), topicDir);
+    if (cwdRel) {
+      if (!sketchTopicPath(cwdRel)) throw error();
+      return;
+    }
+  }
+  if (targetPath) {
+    const targetParent = path.dirname(targetPath);
+    const targetStem = path.basename(targetPath, '.excalidraw');
+    const sourceRoot = path.basename(targetParent) === targetStem ? path.dirname(targetParent) : targetParent;
+    const siblingRel = relativeInside(sourceRoot, topicDir);
+    if (siblingRel) {
+      if (!sketchTopicPath(siblingRel)) throw error();
+      return;
+    }
+  }
+  const baseName = path.basename(path.dirname(topicDir));
+  if (baseName && baseName !== '.locus-map' && !sketchTopicPath(`${baseName}/${path.basename(topicDir)}`)) {
+    throw error();
+  }
+}
+
 async function publishGenerated(targetPath, input, sourcePath) {
   const generated = await openStableDocumentFile({ filePath: path.resolve(input) });
   const { text } = await generated.read();
   const baseName = path.basename(targetPath);
   if (sketchFilename(baseName) !== baseName) throw new Error('Choose a visible .excalidraw drawing name for publication.');
   const stem = baseName.slice(0, -'.excalidraw'.length);
+  if (!sketchTopicPath(stem)) throw new Error('Choose a visible .excalidraw drawing name for publication.');
   const targetDir = path.dirname(targetPath);
+  if (path.basename(targetDir) === '.locus-map') {
+    throw new Error(`Publish drawings into a namesake topic folder (${path.join(targetDir, stem, baseName)}), not directly under .locus-map/.`);
+  }
+  const locusMapDir = enclosingLibraryDir(targetPath);
+  if (locusMapDir) {
+    const relDir = relativeInside(locusMapDir, targetDir);
+    if (!relDir || path.basename(targetDir) !== stem || !sketchTopicPath(relDir)) {
+      throw new Error(`Publish drawings into a visible namesake topic folder under .locus-map/ (${stem}/${baseName}).`);
+    }
+  }
   let library;
   let map;
   if (path.basename(targetDir) === stem) {
@@ -67,9 +125,10 @@ async function publishGenerated(targetPath, input, sourcePath) {
   return result;
 }
 
-function resolveRestoreTarget(output) {
+function resolveRestoreTarget(output, targetPath) {
   const resolved = path.resolve(output);
   const rawBase = path.basename(resolved);
+  let target;
   if (rawBase.toLowerCase().endsWith('.excalidraw')) {
     if (sketchFilename(rawBase) !== rawBase) {
       throw new Error('Restore to a separate new visible .excalidraw file.');
@@ -79,24 +138,26 @@ function resolveRestoreTarget(output) {
       throw new Error('Restore to a separate new visible .excalidraw file.');
     }
     const parent = path.dirname(resolved);
-    if (path.basename(parent) === stem) {
-      return { baseDir: path.dirname(parent), topicDir: parent, fileName: rawBase, stem };
+    target = path.basename(parent) === stem
+      ? { baseDir: path.dirname(parent), topicDir: parent, fileName: rawBase, stem }
+      : { baseDir: parent, topicDir: path.join(parent, stem), fileName: rawBase, stem };
+  } else {
+    const topicRel = sketchTopicPath(rawBase);
+    if (!topicRel) {
+      throw new Error('Restore to a separate new visible .excalidraw file.');
     }
-    return { baseDir: parent, topicDir: path.join(parent, stem), fileName: rawBase, stem };
+    const fileName = path.posix.basename(topicRel);
+    const stem = fileName.slice(0, -'.excalidraw'.length);
+    target = { baseDir: path.dirname(resolved), topicDir: resolved, fileName, stem };
   }
-  const topicRel = sketchTopicPath(rawBase);
-  if (!topicRel) {
-    throw new Error('Restore to a separate new visible .excalidraw file.');
-  }
-  const fileName = path.posix.basename(topicRel);
-  const stem = fileName.slice(0, -'.excalidraw'.length);
-  return { baseDir: path.dirname(resolved), topicDir: resolved, fileName, stem };
+  validateTopicSegments(target.topicDir, output, targetPath);
+  return target;
 }
 
 async function restoreCopy(targetPath, versionText, output) {
   const version = Number(versionText);
   if (!/^[1-9]\d*$/.test(versionText) || !Number.isSafeInteger(version)) throw new Error('Choose a positive revision number from sketch history.');
-  const { baseDir, topicDir, fileName, stem } = resolveRestoreTarget(output);
+  const { baseDir, topicDir, fileName, stem } = resolveRestoreTarget(output, targetPath);
   const parentDirectory = await captureDirectory(baseDir);
   await checkLibraryDirectory(parentDirectory);
   const canonicalTopicDir = path.join(parentDirectory.path, stem);

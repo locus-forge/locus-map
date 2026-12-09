@@ -108,8 +108,11 @@ export function parseLibraryManifest(text) {
     const entries = Object.entries(manifest.topics);
     requireManifest(entries.length <= MANIFEST_LIMITS.topics, `Expected at most ${MANIFEST_LIMITS.topics} topic sections.`);
     for (const [folder, sectionValue] of entries) {
-      requireManifest(isPortablePath(folder) && folder.split('/').every(seg => !seg.startsWith('.')),
-        `Topic section "${folder}" must use a portable relative folder path.`);
+      const segments = folder.split('/');
+      requireManifest(
+        isPortablePath(folder) && segments.length <= MANIFEST_LIMITS.maxDepth && segments.every(seg => !seg.startsWith('.')),
+        `Topic section "${folder}" must use a portable relative folder path of at most ${MANIFEST_LIMITS.maxDepth} levels.`,
+      );
       topics.set(folder, parseTopicSection(folder, sectionValue));
     }
   }

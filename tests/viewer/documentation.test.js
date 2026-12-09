@@ -362,24 +362,57 @@ test('the note precedes the first assigned document for both nodes and edges; su
 
 test('an original-only primary report has a visible full-original action before the secondary files', () => {
   const model = fixture(), node = model.nodes[0];
-  const href = 'http://127.0.0.1:1234/prediction/reports/full.html?t=Y29udGV4dA.' + 'a'.repeat(43);
+  const token = 'Y29udGV4dA.' + 'a'.repeat(43);
+  const href = `http://127.0.0.1:1234/prediction/reports/full.html?t=${token}`;
   model.reading = { files: { report: { kind: 'original', sourcePath: 'reports/full.html' },
     guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
-  const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { report: href } } });
+  const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { 'file:report': href } } });
   assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
   assert(html.indexOf('Open full original HTML') < html.indexOf('guide.md'));
 
-  // Legacy /report/ URLs and malformed query URLs are rejected by the client allowlist.
-  const legacyHref = 'http://127.0.0.1:1234/report/report.' + 'a'.repeat(43);
-  const legacyHtml = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { report: legacyHref } } });
-  assert(!legacyHtml.includes(`href="${legacyHref}"`));
-
-  // Cited HTML sources and evidence records open through the same validated HTML URL allowlist.
+  // Cited HTML sources and evidence records open through the same validated HTML URL allowlist,
+  // and raw URL serialization (dot segments, backslashes, encoded traversal, legacy paths) is rejected before URL normalization.
   node.sources = ['reports/full.html'];
-  const citedHtml = render(model, 'node', node.id, {
-    originalBinding: { originalHtmlUrls: { 'source:reports/full.html': href } },
+  const evId = 'html-ev';
+  const digest = `sha256:${'b'.repeat(64)}`;
+  model.evidence[evId] = {
+    state: 'available',
+    source: { type: 'document', path: 'reports/full.html', contentHash: digest },
+    freshness: { status: 'unchanged', checkedContentHash: digest },
+  };
+  node.evidence = [...node.evidence, evId];
+
+  const validAll = render(model, 'node', node.id, {
+    originalBinding: {
+      originalHtmlUrls: {
+        'file:report': href,
+        'source:reports/full.html': href,
+        [`evidence:${evId}`]: href,
+      },
+    },
   });
-  assert(citedHtml.includes(`href="${href}"`));
+  assert.equal(validAll.split(`href="${href}"`).length - 1, 3, 'all three Inspector link surfaces accept canonical HTML URLs');
+
+  const malformedUrls = [
+    `http://127.0.0.1:1234/report/report.${'a'.repeat(43)}`,
+    `http://127.0.0.1:1234/prediction/a/../reports/full.html?t=${token}`,
+    `http://127.0.0.1:1234/prediction/./reports/full.html?t=${token}`,
+    `http://127.0.0.1:1234/prediction\\reports\\full.html?t=${token}`,
+    `http://127.0.0.1:1234/prediction/reports//full.html?t=${token}`,
+    `http://127.0.0.1:1234/prediction/%2e%2e/reports/full.html?t=${token}`,
+  ];
+  for (const badHref of malformedUrls) {
+    const rendered = render(model, 'node', node.id, {
+      originalBinding: {
+        originalHtmlUrls: {
+          'file:report': badHref,
+          'source:reports/full.html': badHref,
+          [`evidence:${evId}`]: badHref,
+        },
+      },
+    });
+    assert(!rendered.includes('127.0.0.1:1234'), `expected all three surfaces to reject ${badHref}`);
+  }
 });
 
 test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {

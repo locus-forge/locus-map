@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { isSafeUrl } from '../../contract/index.js';
-import { htmlUrl } from './ReadingFiles.jsx';
+import { htmlUrlFor } from './ReadingFiles.jsx';
 
 const SOURCE_PREVIEW_LIMIT = 4;
 
@@ -27,7 +27,7 @@ function SourceReference({ id, item, originalHtmlUrls }) {
   const { source } = item;
   const location = `${source.path}${source.lineRange ? `:${source.lineRange.start}–${source.lineRange.end}` : ''}`;
   const story = item.note?.trim();
-  const localHtmlHref = !isSafeUrl(item.url) ? htmlUrl(originalHtmlUrls?.[`evidence:${id}`]) : undefined;
+  const localHtmlHref = !isSafeUrl(item.url) ? htmlUrlFor(originalHtmlUrls, 'evidence', id) : undefined;
   return <li className="lm-source-reference">
     {story && <p className="lm-source-story">{story}</p>}
     {localHtmlHref

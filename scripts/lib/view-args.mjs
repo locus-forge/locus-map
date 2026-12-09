@@ -73,7 +73,14 @@ async function resolveTopicTarget(target, cwd) {
       return { mode: 'topic', targetPath: parent };
     }
     if (base.toLowerCase().endsWith('.excalidraw')) {
-      return { mode: 'topic', targetPath: path.dirname(direct) };
+      const stem = base.slice(0, -'.excalidraw'.length);
+      const parent = path.dirname(direct);
+      if (!base.endsWith('.excalidraw') || !stem || path.basename(parent) !== stem) {
+        throw new Error(
+          `Drawing "${base}" must live in a namesake topic folder (${stem || '<name>'}/${stem || '<name>'}.excalidraw) to open with locus-map view.`,
+        );
+      }
+      return { mode: 'topic', targetPath: parent };
     }
     return { mode: 'document', targetPath: direct };
   }
@@ -155,15 +162,19 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
 
   if (previousDocument !== undefined && mode !== 'document') throw new Error(usage);
 
-  const effectiveSourceRoot = mode === 'user-projects'
+  const explicitSourceRoot = mode === 'user-projects' ? undefined : sourceRoot;
+  const inferredSourceRoot = mode === 'user-projects' || explicitSourceRoot !== undefined || noSourceRoot
     ? undefined
-    : sourceRoot ?? (noSourceRoot ? undefined : await inferSourceRoot(mode, targetPath, resolvedCwd));
+    : await inferSourceRoot(mode, targetPath, resolvedCwd);
+  const effectiveSourceRoot = explicitSourceRoot ?? inferredSourceRoot;
+  const sourceRootAuthorized = explicitSourceRoot !== undefined;
 
   const openArgs = [`--${mode}`, targetPath];
   if (previousDocument !== undefined) openArgs.push('--previous-document', previousDocument);
-  if (effectiveSourceRoot !== undefined) openArgs.push('--source-root', effectiveSourceRoot);
+  if (explicitSourceRoot !== undefined) openArgs.push('--source-root', explicitSourceRoot);
+  else if (inferredSourceRoot !== undefined) openArgs.push('--inferred-source-root', inferredSourceRoot);
   if (readOnly) openArgs.push('--read-only');
   if (port !== undefined) openArgs.push('--port', port);
   if (htmlPort !== undefined) openArgs.push('--html-port', htmlPort);
-  return { mode, targetPath, sourceRoot: effectiveSourceRoot, openArgs };
+  return { mode, targetPath, sourceRoot: effectiveSourceRoot, sourceRootAuthorized, openArgs };
 }

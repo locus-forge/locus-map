@@ -45,7 +45,7 @@ function parse(text, file, home) {
       throw new Error(`Unexpected setting for "${name}".`);
     }
     const sourceRoot = Object.hasOwn(entry, 'source_root') ? directory('source_root') : undefined;
-    return { name, folder: directory('folder'), sourceRoot };
+    return { name, folder: directory('folder'), sourceRoot, sourceRootAuthorized: Boolean(sourceRoot) };
   });
   return { projects, port, htmlPort };
 }
@@ -136,12 +136,17 @@ async function loadRegistry(cwd, file, workspace) {
     const personalMaps = path.join(realHome, '.locus-map', 'maps');
     const homePersonalMaps = path.join(home, '.locus-map', 'maps');
     if (!entries.length) {
-      entries.push({ name: 'Personal', folder: personalMaps });
+      entries.push({ name: 'Personal', folder: personalMaps, sourceRootAuthorized: false });
       if (current !== realHome) {
         const present = await captureDirectory(conventional, false);
         if (present.identity) {
           const name = path.basename(current) || current;
-          entries.push({ name: name === 'Personal' ? 'Personal (.locus-map)' : name, folder: currentLibrary, sourceRoot: current });
+          entries.push({
+            name: name === 'Personal' ? 'Personal (.locus-map)' : name,
+            folder: currentLibrary,
+            sourceRoot: current,
+            sourceRootAuthorized: false,
+          });
         }
       }
     }
@@ -156,22 +161,36 @@ async function loadRegistry(cwd, file, workspace) {
       libraries.add(library.path);
       if (library.identity) identities.add(library.identity);
       const source = entry.sourceRoot ? await captureDirectory(entry.sourceRoot) : null;
+      const sourceRootAuthorized = Boolean(entry.sourceRootAuthorized && source?.identity);
       const id = 'library-' + randomUUID();
+      const repository = source ?? library;
       let taskSources = [];
       let mapSources = [];
+      let readTasks;
+      let mapInputs;
       // Security invariant: taskSources and mapSources from git-tracked locus-map.toml
       // activate only when the tab has a locally authorized source_root.
-      if (source?.identity && library.identity) {
+      // Per-library binding errors degrade only that library's sources rather than crashing the workspace.
+      if (sourceRootAuthorized && library.identity) {
         const manifestResult = await readLibraryManifest(library);
         if (manifestResult.manifest) {
-          taskSources = manifestResult.manifest.taskSources;
-          mapSources = manifestResult.manifest.mapSources;
+          try {
+            readTasks = await bindTaskSources(library, repository, manifestResult.manifest.taskSources);
+            taskSources = manifestResult.manifest.taskSources;
+          } catch {
+            readTasks = await bindTaskSources(library, repository, []);
+          }
+          try {
+            mapInputs = await bindMapInputs(repository, library, manifestResult.manifest.mapSources, selectedFile);
+            mapSources = manifestResult.manifest.mapSources;
+          } catch {
+            mapInputs = await bindMapInputs(repository, library, [], selectedFile);
+          }
         }
       }
-      const repository = source ?? library;
-      const readTasks = await bindTaskSources(library, repository, taskSources);
-      const mapInputs = await bindMapInputs(repository, library, mapSources, selectedFile);
-      projects.set(id, { id, name: entry.name, library, source, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
+      readTasks ??= await bindTaskSources(library, repository, []);
+      mapInputs ??= await bindMapInputs(repository, library, [], selectedFile);
+      projects.set(id, { id, name: entry.name, library, source, sourceRootAuthorized, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
     }
     const all = [...projects.values()];
     const matched = matchProject(all, current, currentLibrary);
@@ -234,8 +253,9 @@ async function loadRegistry(cwd, file, workspace) {
         }));
       },
       hasOriginals: all.some(item => item.source?.identity),
+      hasSourceRootMatch: all.some(item => item.sourceRootAuthorized && item.source?.path === current),
       async startMapInputRecord(document, options) {
-        const matches = all.filter(item => item.source?.path === current && item.inputMaps.includes(document));
+        const matches = all.filter(item => item.sourceRootAuthorized && item.source?.path === current && item.inputMaps.includes(document));
         if (matches.length !== 1) throw new Error('Run from the declared source_root directory with one matching mapSources entry.');
         return matches[0].mapInputs.startRecording(document, options, 'source');
       },
@@ -268,6 +288,7 @@ async function loadRegistry(cwd, file, workspace) {
             binding: { root: null, library: item.library },
             name: item.name,
             sourceRoot: item.source?.path,
+            sourceRootAuthorized: item.sourceRootAuthorized,
             workspaceIdentity: item.source?.identity,
             sketches: true,
           });

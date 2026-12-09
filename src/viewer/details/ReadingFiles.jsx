@@ -39,24 +39,35 @@ function reportElement(node, key, assetUrls) {
   return React.createElement(node.tag, props, node.children.map((child, i) => reportElement(child, i, assetUrls)));
 }
 
+const RAW_HTML_URL = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})(\/[^\s?#\\]+)\?t=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43})$/u;
+
 // A bound viewer can advertise only its separate loopback original-HTML listener.
 export function htmlUrl(value) {
   if (typeof value !== 'string') return;
-  let url;
-  try { url = new URL(value); } catch { return; }
-  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port
-    || url.origin === globalThis.location?.origin
-    || url.username || url.password || url.hash) return;
-  const rawPath = url.pathname;
-  if (!rawPath.startsWith('/') || /%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('\\') || rawPath.includes('//')) return;
+  const match = RAW_HTML_URL.exec(value);
+  if (!match) return;
+  const [, rawPort, rawPath, rawToken] = match;
+  const portNumber = Number(rawPort);
+  if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return;
+  if (/%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('//')) return;
   const segments = rawPath.slice(1).split('/');
   if (segments.length < 2 || !/^[a-z0-9][a-z0-9_-]*$/u.test(segments[0])
     || segments.some(segment => !segment || segment === '.' || segment === '..')) return;
-  const token = url.searchParams.get('t');
-  if (url.searchParams.size !== 1 || url.searchParams.getAll('t').length !== 1
-    || !token || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/u.test(token)
-    || url.search !== `?t=${token}`) return;
+  let url;
+  try { url = new URL(value); } catch { return; }
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.port !== rawPort
+    || url.origin === globalThis.location?.origin
+    || url.username || url.password || url.hash
+    || url.pathname !== rawPath || url.search !== `?t=${rawToken}`
+    || url.searchParams.size !== 1 || url.searchParams.get('t') !== rawToken
+    || url.href !== value) return;
   return url.href;
+}
+
+export function htmlUrlFor(originalHtmlUrls, kind, id) {
+  if (!originalHtmlUrls || typeof originalHtmlUrls !== 'object' || typeof id !== 'string' || !id) return;
+  const key = `${kind}:${id}`;
+  return Object.hasOwn(originalHtmlUrls, key) ? htmlUrl(originalHtmlUrls[key]) : undefined;
 }
 
 function MaterialSource({ file, id, binding }) {
@@ -99,7 +110,7 @@ function MaterialSource({ file, id, binding }) {
 
 function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
   const source = <MaterialSource file={file} id={id} binding={binding} />;
-  const href = hasHtmlOriginal(file) && htmlUrl(binding?.originalHtmlUrls?.[id]);
+  const href = hasHtmlOriginal(file) && htmlUrlFor(binding?.originalHtmlUrls, 'file', id);
   const original = href && <a className="lm-open-original" href={href} target="_blank" rel="noopener noreferrer">Open full original HTML ↗</a>;
   const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
   if (file.kind === 'original') return <>

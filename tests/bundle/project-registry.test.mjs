@@ -269,3 +269,80 @@ source_root = "../A"
   assert.equal(homeLaunch.status, 0, homeLaunch.stderr);
   assert.deepEqual(JSON.parse(homeLaunch.stdout), { names: ['Personal'], selected: 'Personal' });
 });
+
+test('default workspace launch without projects.toml does not authorize locus-map.toml taskSources or mapSources', async t => {
+  const { spawnSync } = await import('node:child_process');
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-default-unauth-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const fakeHome = path.join(base, 'home');
+  const repo = path.join(base, 'cloned-repo');
+  await fs.mkdir(path.join(fakeHome, '.locus-map'), { recursive: true });
+  await fs.mkdir(path.join(repo, '.locus-map', 'overview'), { recursive: true });
+  await fs.mkdir(path.join(repo, '.tasks'), { recursive: true });
+  await fs.writeFile(path.join(repo, 'input.txt'), 'secret');
+  await fs.writeFile(path.join(repo, '.tasks', 'map.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(repo, '.locus-map', 'overview', 'overview.locus-map.json'), await documentText());
+  await fs.writeFile(path.join(repo, '.locus-map', 'locus-map.toml'), [
+    '[[taskSources]]',
+    'name = "Cloned Tasks"',
+    'path = ".tasks"',
+    '[[mapSources]]',
+    'document = "overview/overview.locus-map.json"',
+    'inputs = ["input.txt"]',
+  ].join('\n') + '\n');
+
+  const moduleUrl = new URL('../../scripts/lib/project-registry.mjs', import.meta.url).href;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { readWorkspaceRegistry } from ${JSON.stringify(moduleUrl)};
+    const registry = await readWorkspaceRegistry(process.cwd());
+    const tab = registry.list.find(row => row.name === 'cloned-repo');
+    const mapInput = await registry.readMapInputs(tab.id, 'overview/overview.locus-map.json');
+    const { project } = await registry.get(tab.id);
+    const catalog = await project.catalog();
+    console.log(JSON.stringify({
+      tab,
+      mapInput,
+      diagnostics: catalog.diagnostics.map(d => d.code),
+      hasSourceRootMatch: registry.hasSourceRootMatch,
+    }));
+    await registry.close();
+  `], { cwd: repo, env: { ...process.env, HOME: fakeHome, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  const result = JSON.parse(run.stdout);
+  assert.equal(result.tab.taskSources, undefined);
+  assert.equal(result.tab.inputMaps, undefined);
+  assert.deepEqual(result.mapInput, { status: 'unconfigured' });
+  assert.ok(result.diagnostics.includes('SOURCE_ROOT_REQUIRED'));
+  assert.equal(result.hasSourceRootMatch, false);
+});
+
+test('self-referential mapSources in one repository degrades only that tab instead of crashing the workspace', async t => {
+  const { base, file, entries, roots, config } = await fixture(t);
+  const map = 'overview/overview.locus-map.json';
+  for (const root of roots) {
+    await fs.mkdir(path.join(root, '.locus-map', 'overview'), { recursive: true });
+    await fs.writeFile(path.join(root, '.locus-map', map), await documentText());
+  }
+  await fs.writeFile(path.join(roots[0], '.locus-map', 'locus-map.toml'), [
+    '[[mapSources]]',
+    `document = ${JSON.stringify(map)}`,
+    `inputs = [${JSON.stringify(`.locus-map/${map}`)}]`,
+  ].join('\n') + '\n');
+  await fs.writeFile(path.join(roots[1], 'src.txt'), 'ok');
+  await fs.writeFile(path.join(roots[1], '.locus-map', 'locus-map.toml'), [
+    '[[mapSources]]',
+    `document = ${JSON.stringify(map)}`,
+    'inputs = ["src.txt"]',
+  ].join('\n') + '\n');
+  await config(entries);
+
+  const registry = await readProjectRegistry(roots[1], file);
+  t.after(() => registry.close());
+  const [bad, good] = registry.list;
+  assert.equal(bad.inputMaps, undefined);
+  assert.deepEqual(good.inputMaps, [map]);
+  assert.deepEqual(await registry.readMapInputs(bad.id, map), { status: 'unconfigured' });
+  assert.equal((await registry.readMapInputs(good.id, map)).status, 'unchanged-since-open');
+  const badCatalog = await (await registry.get(bad.id)).project.catalog();
+  assert.ok(badCatalog.diagnostics.some(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE' && /own inputs/.test(item.message)));
+});

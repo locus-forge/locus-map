@@ -369,7 +369,7 @@ test('topic directories open maps and resolve original HTML materials', browserO
   await page.locator('.lm-project-active article[data-map-id="legacy/legacy.locus-map.json"][data-view-id="overview"] canvas.interactive').waitFor(wait);
   const packet = await (await read).json();
   const report = await page.context().newPage();
-  assert.equal((await report.goto(packet.originalHtmlUrls.source)).status(), 200);
+  assert.equal((await report.goto(packet.originalHtmlUrls['file:source'])).status(), 200);
   assert.equal(await report.title(), 'Original evidence');
   await report.close();
 });

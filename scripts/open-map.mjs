@@ -14,6 +14,7 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
   let registryRoot;
   let previousDocumentPath;
   let sourceRoot;
+  let inferredSourceRoot;
   let readOnly = false;
   let port;
   let htmlPort;
@@ -37,11 +38,13 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     else if (option === '--library') libraryRoot = value;
     else if (option === '--previous-document') previousDocumentPath = value;
     else if (option === '--source-root') sourceRoot = path.resolve(value);
+    else if (option === '--inferred-source-root') inferredSourceRoot = path.resolve(value);
     else if (option === '--port' && /^[0-9]+$/.test(value)) port = Number(value);
     else if (option === '--html-port' && /^[0-9]+$/.test(value)) htmlPort = Number(value);
     else throw new Error(usage);
   }
   if ([filePath, topicPath, libraryRoot, registryRoot].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath)
+    || (sourceRoot !== undefined && inferredSourceRoot !== undefined)
     || [filePath, topicPath, libraryRoot, registryRoot, previousDocumentPath].some(value => value !== undefined && !path.isAbsolute(value))
     || (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535))
     || (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535))) {
@@ -51,7 +54,9 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
   try {
     const registry = registryRoot && await readWorkspaceRegistry(registryRoot);
     port ??= registry ? registry.port ?? 8181 : 0;
-    viewer = await startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly, port, htmlPort, ...(distDir ? { distDir } : {}) });
+    const effectiveSourceRoot = sourceRoot ?? inferredSourceRoot;
+    const sourceRootAuthorized = sourceRoot !== undefined;
+    viewer = await startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot: effectiveSourceRoot, sourceRootAuthorized, readOnly, port, htmlPort, ...(distDir ? { distDir } : {}) });
     if (registry?.file) console.error(`Using project registry ${registry.file}`);
     if (registry?.unregisteredHint) {
       const { name, folder, sourceRoot: src } = registry.unregisteredHint;

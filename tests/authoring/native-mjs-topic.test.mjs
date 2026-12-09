@@ -136,8 +136,8 @@ export default {
   const docPacket = await client.document(mapId).read();
   const reportId = Object.entries(loaded.model.reading.files).find(([, f]) => f.kind === 'report')[0];
   const origId = Object.entries(loaded.model.reading.files).find(([, f]) => f.kind === 'original')[0];
-  const reportUrl = new URL(docPacket.originalHtmlUrls[reportId]);
-  const origUrl = new URL(docPacket.originalHtmlUrls[origId]);
+  const reportUrl = new URL(docPacket.originalHtmlUrls[`file:${reportId}`]);
+  const origUrl = new URL(docPacket.originalHtmlUrls[`file:${origId}`]);
   assert.equal(reportUrl.pathname, `/${repo.split('/').at(-1).toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}/.locus-map/prediction-strategy/materials/plan-h1-exec-5d.html`);
   assert.equal(await (await fetch(reportUrl)).text(), htmlReport);
   assert.equal(await (await fetch(origUrl)).text(), rawHtml);
