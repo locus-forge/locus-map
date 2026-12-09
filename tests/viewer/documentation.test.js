@@ -20,7 +20,8 @@ async function loadJsxModule(relPath) {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
 const { Inspector, DockedInspector } = await loadJsxModule('../../src/viewer/Inspector.jsx');
-const { ProjectLocation } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
+const { ProjectLocation, updateLocationHint } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
+const { UnbuiltTopicScreen } = await loadJsxModule('../../src/viewer/UnbuiltTopicScreen.jsx');
 const { copyableLocationPath, projectRelativePath } = await loadJsxModule('../../src/viewer/PathActions.jsx');
 const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/contract/component.json', import.meta.url)));
 const selfMap = () => {
@@ -548,13 +549,69 @@ test('path resolution keeps display relative, copies real paths for external lib
   assert(sharedInspectorHtml.includes(`href="${htmlHref}"`));
   assert(sharedInspectorHtml.includes('data-path-action="copy"'));
 
-  // CSS hygiene: tooltip wrapping, left-aligned link tooltips, and dead rules removed.
+  // CSS hygiene: tooltip wrapping, left-aligned link tooltips, non-clipping source path label, and dead rules removed.
   const detailsCss = readFileSync(new URL('../../src/viewer/details/details.css', import.meta.url), 'utf8');
   const viewChainCss = readFileSync(new URL('../../src/viewer/viewChain.css', import.meta.url), 'utf8');
   assert(!detailsCss.includes('.lm-open-original'));
   assert(!viewChainCss.includes('.lm-editor-action-source'));
+  assert(!detailsCss.includes('.lm-source-reference .lm-source-path > span {'), 'source path overflow rule must not target .lm-file-actions');
+  assert(detailsCss.includes('.lm-source-reference .lm-source-path > span:not(.lm-file-actions)'));
   assert(detailsCss.includes('.lm-link-actions .lm-file-action-tip { left: 0; right: auto; }'));
   assert(viewChainCss.includes('max-width: min(240px, 70vw)'));
+
+  // Shared unbuilt topic hides body Open source in Zed button while keeping Copy path.
+  const unbuiltDoc = { id: 'pending/pending.locus-map.json', title: 'Pending', status: 'unbuilt', sourcePath: 'pending/pending.mjs' };
+  const sharedUnbuiltHtml = renderToStaticMarkup(React.createElement(UnbuiltTopicScreen, {
+    doc: unbuiltDoc,
+    catalog: { workspace: { name: 'repo', shared: true, zedAvailable: false }, library: { folder: '.locus-map' } },
+    onOpenSource() {},
+  }));
+  assert(!sharedUnbuiltHtml.includes('Open source in Zed'), 'shared unbuilt screen must hide body Zed button');
+  assert(sharedUnbuiltHtml.includes('Copy path'), 'shared unbuilt screen must retain Copy path');
+  const operatorUnbuiltHtml = renderToStaticMarkup(React.createElement(UnbuiltTopicScreen, {
+    doc: unbuiltDoc,
+    catalog: { workspace: { name: 'repo', shared: false, zedAvailable: true }, library: { folder: '.locus-map', path: '/projects/repo/.locus-map' } },
+    onOpenSource() {},
+  }));
+  assert(operatorUnbuiltHtml.includes('Open source in Zed'), 'operator unbuilt screen must render body Zed button');
+
+  // ProjectLocation hover hint resets when the copy timer fires only if that copy action is still active.
+  const copiedHint = updateLocationHint(null, 'document', 'copy', 'Copied', '.locus-map/a.json', undefined);
+  assert.equal(copiedHint.label, 'Copied');
+  const resetHint = updateLocationHint(copiedHint, 'document', 'copy', 'Copy path — .locus-map/a.json', '.locus-map/a.json', undefined, { ifCurrent: true });
+  assert.equal(resetHint.label, 'Copy path');
+  const otherHint = updateLocationHint(copiedHint, 'document', 'reveal', 'Reveal in Finder — .locus-map/a.json', '.locus-map/a.json', undefined);
+  assert.equal(updateLocationHint(otherHint, 'document', 'copy', 'Copy path — .locus-map/a.json', '.locus-map/a.json', undefined, { ifCurrent: true }), otherHint);
+  assert.equal(updateLocationHint(null, 'document', 'copy', 'Copy path — .locus-map/a.json', '.locus-map/a.json', undefined, { ifCurrent: true }), null);
+
+  // Citations and evidence sources past the 512 eager-probe cap retain enabled Zed and Reveal buttons.
+  const tailModel = fixture(), tailNode = tailModel.nodes[0];
+  const hash = 'sha256:' + 'a'.repeat(64);
+  tailNode.sources = ['docs/source-513.md'];
+  tailModel.evidence['ev-513'] = {
+    state: 'available',
+    source: { type: 'document', path: 'docs/evidence-513.md', contentHash: hash },
+    freshness: { status: 'unchanged', checkedContentHash: hash },
+  };
+  tailNode.evidence = ['ev-513'];
+  const tailHtml = render(tailModel, 'node', tailNode.id, {
+    originalBinding: {
+      sourceFiles: { 'docs/source-0.md': { zed: 'available', reveal: 'available' } },
+      sourceActions: { zed: 'available', reveal: 'available' },
+      fileManagerName: 'Finder',
+      client: { openSourceFile() {}, revealSourceFile() {} },
+    },
+  });
+  const citedStart = tailHtml.indexOf('docs/source-513.md');
+  assert(citedStart !== -1, '513th cited source missing from Inspector HTML');
+  const citedRow = tailHtml.slice(citedStart, tailHtml.indexOf('</li>', citedStart));
+  assert(citedRow.includes('data-path-action="zed"') && !citedRow.includes('aria-disabled="true"'), '513th cited source must keep enabled Zed button');
+  assert(citedRow.includes('data-path-action="reveal"'), '513th cited source must keep enabled Reveal button');
+  const evidenceStart = tailHtml.indexOf('docs/evidence-513.md');
+  assert(evidenceStart !== -1, '513th evidence source missing from Inspector HTML');
+  const evidenceRow = tailHtml.slice(evidenceStart, tailHtml.indexOf('</li>', evidenceStart));
+  assert(evidenceRow.includes('data-path-action="zed"') && !evidenceRow.includes('aria-disabled="true"'), '513th evidence source must keep enabled Zed button');
+  assert(evidenceRow.includes('data-path-action="reveal"'), '513th evidence source must keep enabled Reveal button');
 });
 
 test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {

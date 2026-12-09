@@ -4,7 +4,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const MACOS_PACKAGE_BUNDLE = /\.(?:app|pkg|mpkg|bundle|xcodeproj|xcworkspace|playground|workflow|prefPane|qlgenerator|saver|rtfd|key|pages|numbers)$/iu;
 
 function assertSafeAbsolutePath(targetPath, platform) {
   if (typeof targetPath !== 'string' || !targetPath || targetPath.includes('\0')) {
@@ -70,8 +69,9 @@ export async function openInFileManager(manager, targetPath, { kind = 'file', ru
   const platform = manager.platform ?? process.platform;
   const safePath = assertSafeAbsolutePath(targetPath, platform);
   if (platform === 'darwin') {
-    const isPackageBundle = kind === 'directory' && MACOS_PACKAGE_BUNDLE.test(path.posix.basename(safePath));
-    const args = kind === 'directory' && !isPackageBundle ? [safePath] : ['-R', safePath];
+    const baseName = path.posix.basename(safePath);
+    const hasExtension = kind === 'directory' && baseName.indexOf('.', 1) !== -1;
+    const args = kind === 'directory' && !hasExtension ? ['-a', 'Finder', safePath] : ['-R', safePath];
     return runner(manager.command, args, { timeout: 10000 });
   }
   if (platform === 'win32') {

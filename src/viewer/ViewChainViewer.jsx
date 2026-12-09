@@ -138,7 +138,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
       return { ...installation, binding: {
         client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
         originals: saved.originals, originalReveals: saved.originalReveals,
-        sourceFiles: saved.sourceFiles, fileManagerName: saved.fileManagerName,
+        sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
         originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };

@@ -59,7 +59,10 @@ function SourceReference({ id, item, originalBinding }) {
   const location = `${source.path}${source.lineRange ? `:${source.lineRange.start}–${source.lineRange.end}` : ''}`;
   const story = item.note?.trim();
   const isShared = Boolean(originalBinding?.shared);
-  const sourceInfo = ownProp(originalBinding?.sourceFiles, source.path);
+  const sourceInfo = ownProp(originalBinding?.sourceFiles, source.path)
+    ?? (!isShared && originalBinding?.sourceFiles
+      ? (originalBinding.sourceActions ?? { zed: 'available', reveal: 'available' })
+      : undefined);
   const hasSourceActions = !isShared && Boolean(sourceInfo);
   const zedAvailable = hasSourceActions && sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
   const revealAvailable = hasSourceActions && sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';

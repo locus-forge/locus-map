@@ -1252,7 +1252,7 @@ printf '%s\\n' "$@" >> '${capture}'
   await viewer.client.revealInFileManager(detailMap, 'source');
   await viewer.client.revealInFileManager(unbuiltMap, 'source');
   const expected = process.platform === 'darwin'
-    ? [sourceRoot, '-R', fixture.detail, '-R', siblingSource, '-R', unbuiltSource]
+    ? ['-a', 'Finder', sourceRoot, '-R', fixture.detail, '-R', siblingSource, '-R', unbuiltSource]
     : [sourceRoot, path.dirname(fixture.detail), path.dirname(siblingSource), path.dirname(unbuiltSource)];
   const args = () => fs.readFile(capture, 'utf8').then(value => value.trimEnd().split('\n'));
   assert.deepEqual(await args(), expected);

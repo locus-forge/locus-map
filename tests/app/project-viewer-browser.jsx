@@ -694,6 +694,21 @@ async function runViewer() {
   projectItem.querySelector('[data-path-action="reveal"]').click();
   docReveal.click();
   await until(() => revealedInFileManager.length === 2, 'reveal calls did not complete');
+  // Copy hint shows "Copied" on click and resets back to "Copy path" when the copy timer expires while focused.
+  const origClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+  try {
+    const docCopy = documentItem.querySelector('[data-path-action="copy"]');
+    docCopy.focus();
+    docCopy.click();
+    await until(() => documentItem.querySelector('.lm-editor-hint')?.textContent.startsWith('Copied\n'),
+      'copy click did not update ProjectLocation hint to Copied');
+    await until(() => documentItem.querySelector('.lm-editor-hint')?.textContent.startsWith('Copy path\n'),
+      'ProjectLocation hint did not reset after Copied timer expired');
+  } finally {
+    if (origClipboard) Object.defineProperty(navigator, 'clipboard', origClipboard);
+    else delete navigator.clipboard;
+  }
   group('workspace-components').click();
   await until(() => group('workspace-components').getAttribute('aria-expanded') === 'false' && row(firstMap, home) && !row(firstMap, middle),
     'collapsed group still shows views');

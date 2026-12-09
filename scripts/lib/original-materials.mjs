@@ -109,9 +109,10 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
   const fileManager = await findFileManager();
   const noEditor = 'The Zed command is unavailable on the viewer host.';
   const noFileManager = 'The file manager command is unavailable on the viewer host.';
+  const noSourceRoot = 'The declared source root is unavailable. Restart the viewer with its repository directory.';
 
   async function locatePath(sourcePath) {
-    if (!projectRoot) return { reason: 'The declared source root is unavailable. Restart the viewer with its repository directory.' };
+    if (!projectRoot) return { reason: noSourceRoot };
     if (!isPortablePath(sourcePath)) return { reason: unavailable };
     const candidate = path.join(root, sourcePath);
     try {
@@ -184,11 +185,17 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
         zed: target.reason || (editor ? 'available' : noEditor),
         reveal: target.reason || (fileManager ? 'available' : noFileManager),
       }]));
+      const sourceActions = sources.length
+        ? {
+          zed: !projectRoot ? noSourceRoot : (editor ? 'available' : noEditor),
+          reveal: !projectRoot ? noSourceRoot : (fileManager ? 'available' : noFileManager),
+        }
+        : undefined;
       return {
         ...snapshot,
         originals,
         ...(files.length ? { originalReveals } : {}),
-        ...(sources.length ? { sourceFiles } : {}),
+        ...(sources.length ? { sourceFiles, sourceActions } : {}),
         ...((files.length || sources.length) && fileManager ? { fileManagerName: fileManager.name } : {}),
         ...htmlFields,
       };

@@ -30,7 +30,8 @@ function CitedSourceRow({ source, binding }) {
   }, [message]);
 
   const isShared = Boolean(binding?.shared);
-  const info = ownProp(binding?.sourceFiles, source);
+  const info = ownProp(binding?.sourceFiles, source)
+    ?? (!isShared && binding?.sourceFiles ? (binding.sourceActions ?? { zed: 'available', reveal: 'available' }) : undefined);
   const hasHost = !isShared && Boolean(info);
   const zedAvailable = hasHost && info?.zed === 'available' && typeof binding?.client?.openSourceFile === 'function';
   const revealAvailable = hasHost && info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';

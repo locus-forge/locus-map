@@ -9,12 +9,14 @@ test('openInFileManager formats platform arguments safely and avoids launching m
     return { stdout: '', stderr: '' };
   };
 
-  // macOS: file uses -R, plain directory opens folder, package-bundle directory falls back to -R.
+  // macOS: file uses -R, plain/dotfile directories target Finder, package/dotted directories fall back to -R.
   const darwin = { command: '/usr/bin/open', name: 'Finder', platform: 'darwin' };
   await openInFileManager(darwin, '/repo/docs/guide.md', { kind: 'file', runner });
   await openInFileManager(darwin, '/repo/docs', { kind: 'directory', runner });
+  await openInFileManager(darwin, '/repo/.locus-map', { kind: 'directory', runner });
   await openInFileManager(darwin, '/repo/Demo.app', { kind: 'directory', runner });
   await openInFileManager(darwin, '/repo/Project.xcodeproj', { kind: 'directory', runner });
+  await openInFileManager(darwin, '/repo/Album.photoslibrary', { kind: 'directory', runner });
 
   // Windows: normalizes separators, quotes paths, uses windowsVerbatimArguments, handles commas/spaces.
   const win32 = { command: 'C:\\Windows\\explorer.exe', name: 'Explorer', platform: 'win32' };
@@ -28,9 +30,11 @@ test('openInFileManager formats platform arguments safely and avoids launching m
 
   assert.deepEqual(calls, [
     { command: '/usr/bin/open', args: ['-R', '/repo/docs/guide.md'], options: { timeout: 10000 } },
-    { command: '/usr/bin/open', args: ['/repo/docs'], options: { timeout: 10000 } },
+    { command: '/usr/bin/open', args: ['-a', 'Finder', '/repo/docs'], options: { timeout: 10000 } },
+    { command: '/usr/bin/open', args: ['-a', 'Finder', '/repo/.locus-map'], options: { timeout: 10000 } },
     { command: '/usr/bin/open', args: ['-R', '/repo/Demo.app'], options: { timeout: 10000 } },
     { command: '/usr/bin/open', args: ['-R', '/repo/Project.xcodeproj'], options: { timeout: 10000 } },
+    { command: '/usr/bin/open', args: ['-R', '/repo/Album.photoslibrary'], options: { timeout: 10000 } },
     {
       command: 'C:\\Windows\\explorer.exe',
       args: ['/select,"C:\\Users\\Alice\\Q1, Q2\\map.locus-map.json"'],

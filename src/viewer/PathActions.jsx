@@ -116,11 +116,16 @@ export function PathActionButtons({
   const [busy, setBusy] = useState(null);
   const copyTimer = useRef(null);
   const copyRequest = useRef(0);
+  const copyLabelRef = useRef(copyLabel);
+  copyLabelRef.current = copyLabel;
+  const onActionHoverRef = useRef(onActionHover);
+  onActionHoverRef.current = onActionHover;
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   useEffect(() => {
     copyRequest.current++;
     setCopyState('idle');
     if (copyTimer.current) { clearTimeout(copyTimer.current); copyTimer.current = null; }
+    onActionHoverRef.current?.('copy', copyLabelRef.current, undefined, { ifCurrent: true });
   }, [copyValue]);
 
   const manager = fileManagerName || defaultFileManagerName();
@@ -130,7 +135,11 @@ export function PathActionButtons({
 
   const scheduleCopyReset = delayMs => {
     if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => { setCopyState('idle'); copyTimer.current = null; }, delayMs);
+    copyTimer.current = setTimeout(() => {
+      setCopyState('idle');
+      copyTimer.current = null;
+      onActionHoverRef.current?.('copy', copyLabelRef.current, undefined, { ifCurrent: true });
+    }, delayMs);
   };
 
   const handleCopy = async () => {

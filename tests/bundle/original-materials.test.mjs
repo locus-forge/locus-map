@@ -453,6 +453,9 @@ test('openSource admits declared citations beyond the 512 eager describe cap whi
   const described = await service.describe(snapshot);
   assert.equal(Object.keys(described.sourceFiles).length, 512, 'describe must keep eager source probes capped at 512');
   assert.equal(described.sourceFiles[tailRel], undefined);
+  assert.deepEqual(described.sourceActions, { zed: 'available', reveal: 'available' });
+  const sharedDescribed = await service.describe(snapshot, null, 'demo', { includeHostActions: false });
+  assert.equal(sharedDescribed.sourceActions, undefined);
 
   assert.equal((await service.openSource(snapshot, tailRel, { mode: 'zed' })).opened, true);
   assert.equal(await fs.readFile(zedReceipt, 'utf8'), tailFile);

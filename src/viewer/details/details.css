@@ -192,8 +192,8 @@
 .lm-material-source small { display: block; font-size: inherit; margin-top: 2px; }
 
 .lm-source-path { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.lm-source-path > code, .lm-source-reference .lm-source-path > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lm-text); user-select: text; }
-.lm-source-reference .lm-source-path > span { font-family: monospace; font-size: 11px; font-weight: 400; }
+.lm-source-path > code, .lm-source-reference .lm-source-path > span:not(.lm-file-actions) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--lm-text); user-select: text; }
+.lm-source-reference .lm-source-path > span:not(.lm-file-actions) { font-family: monospace; font-size: 11px; font-weight: 400; }
 .lm-source-action-status { display: block; font-size: 11px; color: var(--lm-muted); margin-top: 2px; }
 :is(.lm-inspector, .lm-docked-inspector) .lm-file-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 :is(.lm-inspector, .lm-docked-inspector) .lm-file-action { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; min-width: 24px; min-height: 24px; padding: 3px; border: 0; border-radius: 5px; background: transparent; color: #5b6570; cursor: pointer; text-decoration: none; }

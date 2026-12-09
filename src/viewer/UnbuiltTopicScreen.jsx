@@ -4,6 +4,8 @@ import { unbuiltBuildCommand, unbuiltSourceDisplayPath } from './projectNavigati
 
 export { unbuiltBuildCommand, unbuiltSourceDisplayPath };
 
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
 export function UnbuiltTopicScreen({
   doc,
   catalog,
@@ -30,7 +32,7 @@ export function UnbuiltTopicScreen({
   const [copyStatus, setCopyStatus] = useState('');
   const [pathCopyStatus, setPathCopyStatus] = useState('');
 
-  useLayoutEffect(() => {
+  useBrowserLayoutEffect(() => {
     if (installedRef.current) return;
     installedRef.current = true;
     onInstalled?.({
@@ -54,8 +56,9 @@ export function UnbuiltTopicScreen({
     ? `${catalog.library.path.replace(/\/+$/u, '')}/${doc.sourcePath}`
     : displaySourcePath;
   const buildCommand = unbuiltBuildCommand(doc, catalog);
+  const isShared = Boolean(catalog?.workspace?.shared);
   const zedAvailable = Boolean(catalog?.workspace?.zedAvailable);
-  const canOpenSource = Boolean(doc?.sourcePath && onOpenSource && zedAvailable);
+  const canOpenSource = Boolean(!isShared && doc?.sourcePath && onOpenSource && zedAvailable);
   const builtAvailable = doc?.status === 'available' && Boolean(doc?.views?.length);
   const showLocation = Boolean(location || compactHeader);
   const returnLabel = returnTo && `Return to ${returnTo.title}`;
@@ -128,10 +131,10 @@ export function UnbuiltTopicScreen({
                 <h2>Source file</h2>
                 <div className="lm-unbuilt-code-row">
                   <code title={fullSourcePath || displaySourcePath}>{displaySourcePath}</code>
-                  <button type="button" className="lm-unbuilt-action"
+                  {!isShared && <button type="button" className="lm-unbuilt-action"
                     disabled={!canOpenSource}
                     title={canOpenSource ? `Open ${fullSourcePath || displaySourcePath} in Zed` : 'Zed is unavailable on the viewer host.'}
-                    onClick={() => onOpenSource?.()}>Open source in Zed</button>
+                    onClick={() => onOpenSource?.()}>Open source in Zed</button>}
                   <button type="button" className="lm-unbuilt-action"
                     onClick={() => copyText(fullSourcePath || displaySourcePath, setPathCopyStatus)}>Copy path</button>
                   {pathCopyStatus && <span className="lm-unbuilt-copy-status" role="status">{pathCopyStatus}</span>}

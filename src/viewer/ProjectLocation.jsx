@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { PathActionButtons, copyableLocationPath, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
 
+export function updateLocationHint(prev, action, kindKey, label, text, reason, options) {
+  if (options?.ifCurrent && (prev?.action !== action || prev?.kind !== kindKey)) return prev;
+  return {
+    action,
+    kind: kindKey,
+    label: label.replace(` — ${text}`, ''),
+    reason,
+  };
+}
+
 function LocationItem({
   action,
   text,
@@ -49,12 +59,8 @@ function LocationItem({
       onOpenZed={hideHostActions ? undefined : onOpenZed}
       showTooltips={false}
       onStatus={onStatus}
-      onActionHover={(kindKey, label, reason) => onHoverAction({
-        action,
-        kind: kindKey,
-        label: label.replace(` — ${text}`, ''),
-        reason,
-      })}
+      onActionHover={(kindKey, label, reason, options) => onHoverAction(prev =>
+        updateLocationHint(prev, action, kindKey, label, text, reason, options))}
     />
     {hintMatches && <span className="lm-editor-hint" aria-hidden="true">{hintText}</span>}
   </span>;
