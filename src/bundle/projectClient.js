@@ -134,7 +134,17 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         library?.sketches === true && to?.node === undefined ? validProjectDocumentId : validProjectMapId,
       );
       if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validLinkTarget(link.to)
+        || (link.inferred !== undefined && typeof link.inferred !== 'boolean')
         || [link.sourceNodeLabel, link.targetNodeLabel].some(label => label !== undefined && typeof label !== 'string'))) throw invalid();
+      if (catalog.mainFreshness !== undefined) {
+        const mf = catalog.mainFreshness;
+        const stringArray = value => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
+        if (!mf || typeof mf !== 'object' || Array.isArray(mf)
+          || !['unchanged', 'unchanged-since-open', 'unchanged-since-build', 'project-changed', 'unknown'].includes(mf.status)
+          || (mf.sinceBuild !== undefined && typeof mf.sinceBuild !== 'boolean')
+          || (mf.command !== undefined && typeof mf.command !== 'string')
+          || !stringArray(mf.added) || !stringArray(mf.removed) || !stringArray(mf.changed)) throw invalid();
+      }
       if (current === catalogRequest) {
         bindings.clear();
         for (const [map, binding] of documents) bindings.set(map, binding);

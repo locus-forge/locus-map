@@ -15,6 +15,7 @@ const docStem = relativePath => {
   return base;
 };
 const isDraftPath = relativePath => /(?:^|\/)drafts\//i.test(relativePath ?? '');
+const isReservedMainMap = map => map === 'main/main.locus-map.json' || map === 'main/main.excalidraw';
 const isPageDoc = doc => doc.status === 'unbuilt' || (doc.status === 'available' && Boolean(doc.views?.length));
 
 function createFolderNode(name, fullPath) {
@@ -48,6 +49,7 @@ function sortChildEntries(entries, order) {
     return Infinity;
   };
   return [...entries].sort((a, b) => {
+    if (Boolean(a.isPinnedMain) !== Boolean(b.isPinnedMain)) return a.isPinnedMain ? -1 : 1;
     if (a.isDraft !== b.isDraft) return a.isDraft ? 1 : -1;
     const aRank = explicitRank(a);
     const bRank = explicitRank(b);
@@ -288,10 +290,13 @@ export function projectContents(catalog) {
       seen.add(addressKey(validEntry));
       const isEntryUnbuilt = entryMember.status === 'unbuilt';
       const entryView = !isEntryUnbuilt && entryMember.views.find(view => view.id === validEntry.view);
-      const rowTitle = section?.title?.trim()
-        || entryMember.title?.trim()
-        || entryView?.title?.trim()
-        || folderName;
+      const isBuiltReservedMain = !scopedRoot && !draftScope && node.fullPath === 'main'
+        && !isEntryUnbuilt && isReservedMainMap(validEntry.map);
+      const sectionTitle = section?.title?.trim();
+      const modelTitle = entryMember.title?.trim() || entryView?.title?.trim();
+      const rowTitle = (isBuiltReservedMain && sectionTitle?.toLowerCase() === 'main' && modelTitle)
+        ? modelTitle
+        : (sectionTitle || modelTitle || folderName);
       primaryRow = {
         map: validEntry.map,
         view: validEntry.view,
@@ -335,12 +340,15 @@ export function projectContents(catalog) {
         const liftedSortKey = entry.wasFlattened || subIsDraftDir
           ? `${subName}/${entry.sortKey}`
           : subName;
+        const entryIsDraft = entry.isDraft || subIsDraftDir;
+        const isPinnedMain = isRoot && !scopedRoot && !entryIsDraft && subName === 'main' && isReservedMainMap(entry.row.map);
         childEntries.push({
-          row: entry.row,
+          row: isPinnedMain ? { ...entry.row, isMain: true } : entry.row,
           sortKey: liftedSortKey,
           originSegment: subName,
           subIndex: idx,
-          isDraft: entry.isDraft || subIsDraftDir,
+          isDraft: entryIsDraft,
+          ...(isPinnedMain && { isPinnedMain: true }),
           kind: 'folder',
         });
       });

@@ -34,6 +34,10 @@ Feedback lives beside the delivered document. Follow [Revise a diagram from feed
 
 When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional library-root `locus-map.toml` links, ordering, and `[topics."..."]`. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
 
+## Project main page (`main/main.mjs`)
+
+For a visual project overview / table of contents, scaffold the reserved `<library>/main/main.mjs` page with `locus-map init main` (or copy [main-page.mjs](../assets/main-page.mjs)) and build it via `locus-map build --source .locus-map/main/main.mjs`. The build injects a frozen read-only `project` catalog snapshot (`{ project }`) derived from `discoverLibrary` (excluding `main/`, `drafts/`, and ignored folders). Reference each target topic via `sources: [topic.mapPath]` so the viewer automatically binds `↘` drilldowns and Inspector previews in memory without editing `locus-map.toml`. When topics change later, the viewer shows a non-blocking rebuild notice without executing `main.mjs` automatically.
+
 ## What stays out
 
 Task reports, tracker drafts, roadmaps, screenshots, HTML index pages, viewer logs and process lists belong to the

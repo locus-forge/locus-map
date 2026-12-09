@@ -1170,4 +1170,32 @@ test('empty library reports missing [topics."ghost"] folder diagnostic and unbui
     JSON.stringify(conflictCatalog.diagnostics),
   );
   assert.deepEqual(conflictCatalog.entry, { map: 'beta/beta.locus-map.json', view: 'unbuilt' });
+
+  // When ALL unbuilt topics (including drafts) have conflicting model pins, catalog.entry must be null.
+  const allConflictingUnbuilt = path.join(fixture.folder, 'all-conflicting-unbuilt');
+  await fs.mkdir(path.join(allConflictingUnbuilt, '.locus-map', 'alpha', 'drafts', 'v1'), { recursive: true });
+  await fs.writeFile(path.join(allConflictingUnbuilt, '.locus-map', 'alpha', 'alpha.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(allConflictingUnbuilt, '.locus-map', 'alpha', 'drafts', 'v1', 'v1.mjs'), 'export default {};\n');
+  await fs.writeFile(
+    path.join(allConflictingUnbuilt, '.locus-map', 'locus-map.toml'),
+    [
+      'version = 1',
+      '',
+      '[models]',
+      '"alpha/alpha.locus-map.json" = "model-a"',
+      '"alpha/drafts/v1/v1.locus-map.json" = "draft-a"',
+      '',
+      '[topics."alpha"]',
+      'models = { "alpha.locus-map.json" = "model-b", "drafts/v1/v1.locus-map.json" = "draft-b" }',
+      '',
+    ].join('\n'),
+  );
+  const allConflictViewer = await fixture.start({ libraryRoot: allConflictingUnbuilt, readOnly: true });
+  const allConflictCatalog = await allConflictViewer.client.readCatalog();
+  assert.equal(
+    allConflictCatalog.diagnostics.filter(item => item.code === 'CONFLICTING_MODEL_PINS').length,
+    2,
+    JSON.stringify(allConflictCatalog.diagnostics),
+  );
+  assert.equal(allConflictCatalog.entry, null);
 });

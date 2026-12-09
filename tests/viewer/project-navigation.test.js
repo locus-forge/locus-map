@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readLaunch } from '../../src/viewer/launch.js';
 import { pageKey, projectContents, unbuiltView } from '../../src/viewer/projectContents.js';
 import {
   createProjectHistory,
@@ -955,4 +956,188 @@ test('stale manifest entry.view falls back to valid namesake parent while keepin
     contents.diagnostics.some(item => item.code === 'FOLDER_CONTENTS_INCOMPLETE' && item.folder === 'billing'),
     JSON.stringify(contents.diagnostics),
   );
+});
+
+test('reserved main pins as the first depth-0 sidebar row using model.title without wrapping siblings or attaching Return to', () => {
+  const single = (rel, title, view = 'overview') => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: [{ id: view, title, family: 'semantic', depth: 0 }],
+  });
+
+  const catalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: { map: 'main/main.locus-map.json', view: 'main' },
+    documents: [
+      single('alpha/alpha.locus-map.json', 'Alpha Service'),
+      single('main/main.locus-map.json', 'Architecture Overview', 'main'),
+      single('main/drafts/v2/v2.locus-map.json', 'Overview Draft', 'main'),
+      single('zebra/zebra.locus-map.json', 'Zebra Pipeline'),
+    ],
+    sections: [
+      { folder: '', order: ['zebra', 'alpha'] },
+    ],
+    links: [
+      {
+        from: { map: 'main/main.locus-map.json', view: 'main', trigger: 'alpha' },
+        to: { map: 'alpha/alpha.locus-map.json', view: 'overview' },
+        sourceNodeLabel: 'Alpha Service',
+        inferred: true,
+      },
+      {
+        from: { map: 'alpha/alpha.locus-map.json', view: 'overview', trigger: 'pipe' },
+        to: { map: 'zebra/zebra.locus-map.json', view: 'overview' },
+        sourceNodeLabel: 'Pipeline Handoff',
+      },
+    ],
+  };
+
+  const contents = projectContents(catalog);
+  // main is pinned first at depth 0, followed by zebra then alpha per locus-map.toml#order.
+  assert.deepEqual(
+    contents.rows.map(row => [row.map, row.title, row.depth, Boolean(row.isMain)]),
+    [
+      ['main/main.locus-map.json', 'Architecture Overview', 0, true],
+      ['zebra/zebra.locus-map.json', 'Zebra Pipeline', 0, false],
+      ['alpha/alpha.locus-map.json', 'Alpha Service', 0, false],
+    ],
+  );
+  // main only owns its own drafts, never wrapping sibling root topics.
+  assert.deepEqual(contents.rows[0].children.map(child => child.map), ['main/drafts/v2/v2.locus-map.json']);
+  assert.equal(contents.destination({ map: 'alpha/alpha.locus-map.json', view: 'overview' }).ancestors.length, 0);
+
+  // Direct visit to alpha (inferred link only) does NOT attach a permanent Return to pill.
+  assert.equal(projectReturnTarget(catalog, { map: 'alpha/alpha.locus-map.json', view: 'overview' }, null, contents), null);
+  // Drilling down from main passes explicit origin and DOES show Return to.
+  const drilldownOrigin = { route: { map: 'main/main.locus-map.json', view: 'main', node: 'alpha' }, title: 'Alpha Service' };
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'alpha/alpha.locus-map.json', view: 'overview' }, drilldownOrigin, contents),
+    drilldownOrigin,
+  );
+  // Manual non-inferred [[links]] still provide Return to on direct visit.
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'zebra/zebra.locus-map.json', view: 'overview' }, null, contents),
+    { route: { map: 'alpha/alpha.locus-map.json', view: 'overview', node: 'pipe' }, title: 'Pipeline Handoff' },
+  );
+
+  // main/drafts alone (no main/main.*) is NOT pinned first, and nested a/main is NOT pinned at root.
+  const edgeCases = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('beta/beta.locus-map.json', 'Beta'),
+      single('a/main/main.locus-map.json', 'Nested Main'),
+      single('main/drafts/v1/v1.locus-map.json', 'Main Draft Only'),
+    ],
+    links: [],
+  });
+  assert.deepEqual(
+    edgeCases.rows.map(row => [row.map, Boolean(row.isMain), Boolean(row.isDraft)]),
+    [
+      ['a/main/main.locus-map.json', false, false],
+      ['beta/beta.locus-map.json', false, false],
+      ['main/drafts/v1/v1.locus-map.json', false, true],
+    ],
+  );
+
+  // Built reserved main prefers admitted model.title over raw "main" in [topics.main].title,
+  // while respecting explicit non-"main" section titles and retaining unbuilt fallback.
+  const rawMainSection = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+      single('alpha/alpha.locus-map.json', 'Alpha'),
+    ],
+    sections: [{ folder: 'main', title: 'main' }],
+    links: [],
+  });
+  assert.equal(rawMainSection.rows[0].title, 'System Atlas');
+
+  const customMainSection = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+    ],
+    sections: [{ folder: 'main', title: 'Custom Overview' }],
+    links: [],
+  });
+  assert.equal(customMainSection.rows[0].title, 'Custom Overview');
+
+  const unbuiltMainFallback = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      {
+        id: 'main/main.locus-map.json',
+        relativePath: 'main/main.locus-map.json',
+        sourcePath: 'main/main.mjs',
+        status: 'unbuilt',
+        title: 'main',
+        views: [],
+      },
+    ],
+    sections: [{ folder: 'main', title: 'main' }],
+    links: [],
+  });
+  assert.equal(unbuiltMainFallback.rows[0].title, 'main');
+  assert.equal(unbuiltMainFallback.rows[0].isMain, true);
+});
+
+test('readLaunch restores workspace credential before creating initial projectClient so reload refresh is authenticated', async () => {
+  const requests = [];
+  const fetcher = async (url, options = {}) => {
+    requests.push({ url, headers: options.headers ?? {} });
+    return {
+      ok: true,
+      async json() {
+        return {
+          project: 'atlas',
+          entry: { map: 'main/main.locus-map.json', view: 'main' },
+          documents: [{
+            id: 'main/main.locus-map.json',
+            relativePath: 'main/main.locus-map.json',
+            modelId: 'main',
+            title: 'Atlas',
+            status: 'available',
+            views: [{ id: 'main', title: 'Atlas', family: 'semantic', depth: 0 }],
+          }],
+          links: [],
+          library: { name: 'Atlas', zedAvailable: false },
+          mainFreshness: { status: 'project-changed', added: ['gamma'], removed: [], changed: [] },
+        };
+      },
+    };
+  };
+
+  // On reload with stripped hash, history.state workspace credential must authenticate the initial projectClient.
+  const reloadLaunch = readLaunch({
+    location: { href: 'http://127.0.0.1:8181/?project=atlas' },
+    history: {
+      state: { locusMapVisit: { project: 'atlas', workspace: 'ws-token-reload' } },
+      replaceState() {},
+    },
+    performance: { getEntriesByType: () => [{ type: 'reload' }] },
+    fetcher,
+  });
+  assert.equal(reloadLaunch.workspace?.credential, 'ws-token-reload');
+  const refreshed = await reloadLaunch.projectClient.readCatalog({ refresh: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers['X-Locus-Workspace'], 'ws-token-reload');
+  assert.equal(refreshed.mainFreshness?.status, 'project-changed');
+
+  // Fresh navigation (non-reload) with no hash must NOT inherit history.state workspace credential.
+  requests.length = 0;
+  const freshLaunch = readLaunch({
+    location: { href: 'http://127.0.0.1:8181/?project=atlas' },
+    history: {
+      state: { locusMapVisit: { project: 'atlas', workspace: 'ws-token-reload' } },
+      replaceState() {},
+    },
+    performance: { getEntriesByType: () => [{ type: 'navigate' }] },
+    fetcher,
+  });
+  assert.equal(freshLaunch.workspace, undefined);
+  await freshLaunch.projectClient.readCatalog({ refresh: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers['X-Locus-Workspace'], undefined);
 });

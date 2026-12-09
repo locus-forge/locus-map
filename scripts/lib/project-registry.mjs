@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DocumentError } from '../../src/bundle/localDocument.mjs';
 import { parse as parseToml } from 'smol-toml';
-import { openProjectLibrary } from './project-catalog.mjs';
+import { openProjectLibrary, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { bindPersonalLibrary, captureDirectory, checkLibraryDirectory } from './library-directory.mjs';
 import { readLibraryManifest } from './library-manifest.mjs';
 import { bindTaskSources } from './project-tasks.mjs';
@@ -262,14 +262,39 @@ async function loadRegistry(cwd, file, workspace) {
       async readMapInputs(id, document) {
         const item = projects.get(id);
         if (!item) throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'Unknown project for this launch.');
-        const result = await item.mapInputs.inspect(document);
-        if (result.status !== 'unchanged-since-build' || !item.opening) return result;
-        const { project } = await item.opening;
-        const observed = await project.observedVersion(document);
-        if (!observed?.stamp) return result;
-        if (result.diskVersion === observed.stamp) return { ...result, admittedRevision: observed.revision };
-        const identity = stamp => stamp.split(':', 2).join(':');
-        return { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+        let result = await item.mapInputs.inspect(document);
+        if (result.status === 'unchanged-since-build' && item.opening) {
+          try {
+            const { project } = await item.opening;
+            const observed = await project.observedVersion(document);
+            if (observed?.stamp) {
+              if (result.diskVersion === observed.stamp) {
+                result = { ...result, admittedRevision: observed.revision };
+              } else {
+                const identity = stamp => stamp.split(':', 2).join(':');
+                result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+              }
+            }
+          } catch {
+            // Preserve the declared mapInputs observation if opening or reading the project fails.
+          }
+        }
+        if (document === RESERVED_MAIN_DOC_ID) {
+          let mainFreshness;
+          try {
+            const context = await (item.opening ?? this.get(id));
+            mainFreshness = context?.project?.inspectMainFreshness
+              ? await context.project.inspectMainFreshness()
+              : { status: 'unconfigured' };
+          } catch {
+            mainFreshness = { status: 'unknown' };
+          }
+          if (result.status === 'unconfigured') return mainFreshness;
+          if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
+            return { ...result, mainFreshness };
+          }
+        }
+        return result;
       },
       async readTasks(id, query) {
         const item = projects.get(id);

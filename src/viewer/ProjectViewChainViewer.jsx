@@ -911,10 +911,20 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const startupFileMessage = <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)}
     onRebuild={rebuild} onDismiss={dismissMessage} />;
   const monitoredMap = !tasksOpen && !active?.unbuilt && active?.entry.route?.map;
-  const configuredInputs = monitoredMap && effectiveWorkspace && currentProject?.inputMaps?.includes(monitoredMap);
+  const activeDoc = monitoredMap && catalog?.documents?.find(doc => doc.id === monitoredMap);
+  const isMapSourceInput = Boolean(monitoredMap && effectiveWorkspace && currentProject?.inputMaps?.includes(monitoredMap));
+  const isMainWithMjs = Boolean(
+    monitoredMap === 'main/main.locus-map.json'
+    && activeDoc?.sourcePath === 'main/main.mjs'
+    && !catalog?.library?.scoped
+    && (effectiveWorkspace || catalog?.mainFreshness),
+  );
+  const configuredInputs = isMapSourceInput || isMainWithMjs;
   return <div ref={host} className="lm-chain-host lm-project-host">
     {configuredInputs && <MapInputNotice key={selectedId + ':' + monitoredMap} workspace={effectiveWorkspace} project={selectedId} documentId={monitoredMap}
-      session={active.session} refreshDocument={() => transition(active.entry, undefined, { refresh: true })} />}
+      session={active.session} refreshDocument={() => transition(active.entry, undefined, { refresh: true })}
+      catalogFreshness={isMainWithMjs ? catalog?.mainFreshness ?? null : null}
+      monitorWorkspace={Boolean(effectiveWorkspace && (isMapSourceInput || isMainWithMjs))} />}
     <input ref={input} className="lm-chain-file-input" type="file" accept=".json,.locus-map.json,application/json" aria-label="Choose a chain file"
       onChange={event => {
         const [file] = event.target.files ?? [];

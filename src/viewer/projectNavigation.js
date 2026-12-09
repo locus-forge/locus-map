@@ -161,7 +161,7 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
   const root = sectionEntry(catalog, route, contents);
   if (sameProjectRoute(root, route)) return null;
   const doc = catalog.documents.find(member => member.id === root?.map);
-  const incoming = catalog.links.filter(link => !link.diagnostic && sameProjectRoute(link.to, route));
+  const incoming = catalog.links.filter(link => !link.diagnostic && !link.inferred && sameProjectRoute(link.to, route));
   const matching = (node, fromRoot) => incoming.find(link => link.to.node === node && (!fromRoot || sameProjectRoute(link.from, root)));
   const link = matching(route.node, true) || matching(route.node, false) || matching(undefined, true) || matching(undefined, false);
   if (link) {

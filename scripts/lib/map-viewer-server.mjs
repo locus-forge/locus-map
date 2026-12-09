@@ -7,7 +7,7 @@ import { openLocalDocument, openLocalDocumentForComparison, DocumentError } from
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
-import { openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
+import { openProjectLibrary, projectDiagnostic, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { startOriginalHtmlServer } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
 import { findZed, openInZed } from './zed.mjs';
@@ -103,7 +103,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   } catch (error) { await document?.close(); await previous?.close(); throw error; }
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
-  const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks);
+  const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks || singleProject?.hasMainSource?.());
   const discovery = (registry || hasSingleOperatorSources) ? randomBytes(32).toString('hex') : null;
   const readOnlyProjectLocation = (entryId, route) => {
     const params = new URLSearchParams({ project: entryId });
@@ -273,7 +273,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           }],
         });
       }
-      if ((registry || singleProject?.mapInputs) && url.pathname === '/api/project/map-inputs') {
+      if ((registry || hasSingleOperatorSources) && url.pathname === '/api/project/map-inputs') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open the project from its operator launch address.' });
         }
@@ -284,13 +284,31 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Unknown project for this launch.' });
         }
         const docId = query.get('map');
-        const result = await singleProject.mapInputs.inspect(docId);
-        if (result.status !== 'unchanged-since-build') return json(200, result);
-        const observed = await singleProject.observedVersion(docId);
-        if (!observed?.stamp) return json(200, result);
-        if (result.diskVersion === observed.stamp) return json(200, { ...result, admittedRevision: observed.revision });
-        const identity = stamp => stamp.split(':', 2).join(':');
-        return json(200, { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' });
+        let result = singleProject.mapInputs ? await singleProject.mapInputs.inspect(docId) : { status: 'unconfigured' };
+        if (result.status === 'unchanged-since-build') {
+          const observed = await singleProject.observedVersion(docId);
+          if (observed?.stamp) {
+            if (result.diskVersion === observed.stamp) {
+              result = { ...result, admittedRevision: observed.revision };
+            } else {
+              const identity = stamp => stamp.split(':', 2).join(':');
+              result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+            }
+          }
+        }
+        if (docId === RESERVED_MAIN_DOC_ID) {
+          let mainFreshness;
+          try {
+            mainFreshness = await singleProject.inspectMainFreshness();
+          } catch {
+            mainFreshness = { status: 'unknown' };
+          }
+          if (result.status === 'unconfigured') return json(200, mainFreshness);
+          if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
+            return json(200, { ...result, mainFreshness });
+          }
+        }
+        return json(200, result);
       }
       if ((registry || singleProject?.readTasks) && url.pathname === '/api/project/tasks') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
@@ -386,9 +404,11 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (reading) {
           if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName));
           const catalog = await project.catalog(refresh);
+          const operator = isWorkspaceOperator(request);
+          const { mainFreshness, ...publicCatalog } = catalog;
           let libraryInfo;
           if (project.library) {
-            if (isWorkspaceOperator(request)) {
+            if (operator) {
               libraryInfo = { ...project.library, zedAvailable: Boolean(zed) };
             } else {
               const { taskSources: _taskSources, inputMaps: _inputMaps, ...publicLibrary } = project.library;
@@ -396,7 +416,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
             }
           }
           return json(200, {
-            ...catalog,
+            ...publicCatalog,
+            ...(operator && mainFreshness && { mainFreshness }),
             ...(libraryInfo && { library: libraryInfo }),
             ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
           });

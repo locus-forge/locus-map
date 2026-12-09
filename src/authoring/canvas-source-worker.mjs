@@ -1,13 +1,14 @@
 // Build-time .mjs sources run as trusted code in a Node subprocess with the builder's permissions.
 import { writeSync } from 'node:fs';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
+import { deepFreeze } from '../contract/safety.js';
 import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { sourcePrimitives } from './sourceView.js';
 
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
-const { source } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+const { source, project } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 const filePath = process.argv[2];
 const url = pathToFileURL(filePath).href;
 process.argv = [process.execPath, filePath];
@@ -90,9 +91,12 @@ const mod = await import(url);
 const plain = value => value && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const author = typeof mod.default === 'function' || plain(mod.default) ? mod.default : mod.diagram ?? mod.source;
 if (author !== undefined) {
-  const evaluated = typeof author === 'function' ? await author(sourcePrimitives) : author;
+  const authorContext = project !== undefined
+    ? Object.freeze({ ...sourcePrimitives, project: deepFreeze(project) })
+    : sourcePrimitives;
+  const evaluated = typeof author === 'function' ? await author(authorContext) : author;
   const exportedMaterials = mod.materials !== undefined
-    ? (typeof mod.materials === 'function' ? await mod.materials(sourcePrimitives) : mod.materials)
+    ? (typeof mod.materials === 'function' ? await mod.materials(authorContext) : mod.materials)
     : undefined;
   exportResult = {
     mode: 'export',

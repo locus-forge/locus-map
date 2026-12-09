@@ -14,13 +14,13 @@ const bounds = { timeoutMs: 20_000, maxBuffer: 16 * 1024 * 1024 };
  * Execute a trusted local `.mjs` diagram source once inside the isolated worker
  * subprocess and return its raw diagram object plus any exported `materials`.
  */
-export async function runMjsDiagramSource({ filePath, bytes, extractMaterials }) {
+export async function runMjsDiagramSource({ filePath, bytes, extractMaterials, project }) {
   if (bytes.byteLength > BUNDLE_LIMITS.bundleBytes) {
     throw new MapAuthoringError([{ code: 'SOURCE_SIZE_LIMIT', path: filePath, message: 'Diagram source exceeds the size limit.' }]);
   }
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const { stdout } = await execFileBounded(process.execPath, [worker, filePath], {
-    ...bounds, input: JSON.stringify({ source: text }),
+    ...bounds, input: JSON.stringify({ source: text, ...(project !== undefined && { project }) }),
   }).catch(error => {
     throw new MapAuthoringError([{ code: 'SOURCE_EXECUTION_FAILED', path: filePath, message: error.stderr?.trim() || error.message }]);
   });
