@@ -257,7 +257,8 @@ function shellArg(value) {
 function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
   const fullSource = path.join(libraryPath, ...sourceRel.split('/'));
   const fullMap = path.join(libraryPath, ...mapRel.split('/'));
-  const fullOutDir = path.join(path.dirname(fullMap), 'artifacts', 'builds', '1');
+  const fullBuildsDir = path.join(path.dirname(fullMap), 'artifacts', 'builds');
+  const fullOutDir = path.join(fullBuildsDir, '1');
   const formatPath = target => {
     if (displayBase) {
       const rel = path.relative(displayBase, target);
@@ -271,9 +272,10 @@ function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
   if (sourceRel.endsWith('.mjs')) {
     return `Topic source has not been built yet. Run: locus-map build --source ${shellArg(sourceArg)}`;
   }
+  const buildsArg = formatPath(fullBuildsDir);
   const outArg = formatPath(fullOutDir);
   const mapArg = formatPath(fullMap);
-  return `Topic source has not been built yet. Run: locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && cp ${shellArg(outArg)}/*.locus-map.json ${shellArg(mapArg)}`;
+  return `Topic source has not been built yet. Run: mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && (set -C; cat ${shellArg(outArg)}/*.locus-map.json > ${shellArg(mapArg)})`;
 }
 
 async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
@@ -612,11 +614,6 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     }
     const rows = [...summaries.values()].map(summary => summary.row);
     const isDraftDoc = row => /(?:^|\/)drafts\//i.test(row.relativePath ?? '');
-    const first = library && (
-      rows.find(row => row.status === 'available' && row.kind !== 'sketch' && !isDraftDoc(row))
-      ?? rows.find(row => row.status === 'available' && row.kind !== 'sketch')
-      ?? rows.find(row => row.status === 'available')
-    );
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
     const allPinnedIdentities = new Map();
@@ -650,6 +647,13 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       }
     }
 
+    const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const first = library && (
+      rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
+      ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
+      ?? rows.find(isEligibleDefault)
+    );
+
     let rootEntry = null;
     const qualified = sections?.map(section => {
       const unavailable = new Set(section.identities.filter(([map, modelId]) => {
@@ -679,7 +683,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       return {
         folder: section.folder,
         ...(section.title && { title: section.title }),
-        ...(section.entry && { entry: section.entry }),
+        ...(section.entry && !rootUnavailable && { entry: section.entry }),
         ...(section.order && { order: section.order }),
         ...(rootUnavailable && { rootUnavailable }),
       };

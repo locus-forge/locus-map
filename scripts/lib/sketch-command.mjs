@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, rmdir, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, realpath, rmdir, unlink } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { parse as parseToml } from 'smol-toml';
 import { openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { sketchFilename, sketchTopicPath } from '../../src/bundle/sketch.js';
 import { captureDirectory, checkLibraryDirectory } from './library-directory.mjs';
@@ -34,7 +36,7 @@ function required(values, name) {
   return values[name];
 }
 
-function enclosingLibraryDir(targetPath) {
+function enclosingDotLocusMapDir(targetPath) {
   let cursor = path.dirname(targetPath);
   while (true) {
     if (path.basename(cursor) === '.locus-map') return cursor;
@@ -44,39 +46,142 @@ function enclosingLibraryDir(targetPath) {
   }
 }
 
+async function enclosingLibraryRoot(targetPath) {
+  let cursor = path.dirname(targetPath);
+  while (true) {
+    if (path.basename(cursor) === '.locus-map') return cursor;
+    const manifestStat = await lstat(path.join(cursor, 'locus-map.toml')).catch(() => null);
+    if (manifestStat?.isFile()) return cursor;
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return null;
+    cursor = parent;
+  }
+}
+
+async function registeredLibraryFolders() {
+  const home = os.homedir();
+  const override = process.env.LOCUS_MAP_PROJECTS_FILE;
+  const candidate = override ? path.resolve(override) : path.join(home, '.locus-map', 'projects.toml');
+  try {
+    const text = await readFile(candidate, 'utf8');
+    const parsed = parseToml(text);
+    if (!Array.isArray(parsed?.projects)) return [];
+    const base = path.dirname(candidate);
+    const folders = [];
+    for (const entry of parsed.projects) {
+      if (typeof entry?.folder !== 'string' || !entry.folder.trim() || entry.folder.includes('\0')) continue;
+      const resolved = entry.folder.startsWith('~/')
+        ? path.resolve(home, entry.folder.slice(2))
+        : path.resolve(base, entry.folder);
+      folders.push(await realpath(resolved).catch(() => resolved));
+    }
+    return folders;
+  } catch {
+    return [];
+  }
+}
+
 function relativeInside(rootDir, targetPath) {
   const rel = path.relative(rootDir, targetPath).split(path.sep).join('/');
   if (!rel || rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return null;
   return rel;
 }
 
-function validateTopicSegments(topicDir, output, targetPath) {
+function commonAncestor(firstPath, secondPath) {
+  const firstParts = path.resolve(firstPath).split(path.sep);
+  const secondParts = path.resolve(secondPath).split(path.sep);
+  const shared = [];
+  const limit = Math.min(firstParts.length, secondParts.length);
+  for (let index = 0; index < limit; index++) {
+    if (firstParts[index] !== secondParts[index]) break;
+    shared.push(firstParts[index]);
+  }
+  if (!shared.length) return null;
+  if (shared.length === 1 && shared[0] === '') return path.sep;
+  return shared.join(path.sep);
+}
+
+async function canonicalOrResolved(targetPath) {
+  let cursor = path.resolve(targetPath);
+  const suffix = [];
+  while (true) {
+    try {
+      const resolved = await realpath(cursor);
+      return suffix.length ? path.join(resolved, ...suffix.reverse()) : resolved;
+    } catch (error) {
+      if (error.code !== 'ENOENT') return path.resolve(targetPath);
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return path.resolve(targetPath);
+      suffix.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+async function validateTopicSegments(topicDir, output, targetPath) {
   const error = () => new Error('Restore to a separate new visible .excalidraw file outside reserved or hidden folders.');
-  const locusMapDir = enclosingLibraryDir(topicDir);
-  if (locusMapDir) {
-    const rel = relativeInside(locusMapDir, topicDir);
+  const canonicalTopicDir = await canonicalOrResolved(topicDir);
+  const libraryRoot = await enclosingLibraryRoot(canonicalTopicDir);
+  if (libraryRoot) {
+    const rel = relativeInside(libraryRoot, canonicalTopicDir);
     if (!rel || !sketchTopicPath(rel)) throw error();
     return;
   }
+  const registered = await registeredLibraryFolders();
+  let matchedFolder = null;
+  for (const folder of registered) {
+    const rel = relativeInside(folder, canonicalTopicDir);
+    if (rel && (!matchedFolder || folder.length > matchedFolder.folder.length)) {
+      matchedFolder = { folder, rel };
+    }
+  }
+  if (matchedFolder) {
+    if (!sketchTopicPath(matchedFolder.rel)) throw error();
+    return;
+  }
   if (typeof output === 'string' && !path.isAbsolute(output)) {
-    const cwdRel = relativeInside(process.cwd(), topicDir);
+    const cwdRel = relativeInside(await canonicalOrResolved(process.cwd()), canonicalTopicDir);
     if (cwdRel) {
       if (!sketchTopicPath(cwdRel)) throw error();
       return;
     }
+    const normalized = output.replaceAll('\\', '/').replace(/^(?:\.\/)+/u, '').split('/').filter(Boolean);
+    let start = 0;
+    while (start < normalized.length && normalized[start] === '..') start++;
+    const rawTail = normalized.slice(start);
+    if (rawTail.length) {
+      const last = rawTail.at(-1);
+      const stem = path.basename(canonicalTopicDir);
+      const tailSegments = last.toLowerCase().endsWith('.excalidraw')
+        ? (rawTail.length >= 2 && rawTail.at(-2) === stem ? rawTail.slice(0, -1) : [...rawTail.slice(0, -1), stem])
+        : rawTail;
+      if (tailSegments.length && !sketchTopicPath(tailSegments.join('/'))) throw error();
+      return;
+    }
   }
   if (targetPath) {
-    const targetParent = path.dirname(targetPath);
-    const targetStem = path.basename(targetPath, '.excalidraw');
+    const canonicalTarget = await canonicalOrResolved(targetPath);
+    const targetParent = path.dirname(canonicalTarget);
+    const targetStem = path.basename(canonicalTarget, '.excalidraw');
     const sourceRoot = path.basename(targetParent) === targetStem ? path.dirname(targetParent) : targetParent;
-    const siblingRel = relativeInside(sourceRoot, topicDir);
+    const siblingRel = relativeInside(sourceRoot, canonicalTopicDir);
     if (siblingRel) {
       if (!sketchTopicPath(siblingRel)) throw error();
       return;
     }
+    const shared = commonAncestor(sourceRoot, canonicalTopicDir);
+    const home = await canonicalOrResolved(os.homedir());
+    const genericRoots = new Set([path.parse(canonicalTopicDir).root, home, path.dirname(home), '/var', '/private', '/private/var']);
+    if (shared && !genericRoots.has(shared)) {
+      const sharedRel = relativeInside(shared, canonicalTopicDir);
+      if (sharedRel) {
+        if (!sketchTopicPath(sharedRel)) throw error();
+        return;
+      }
+    }
   }
-  const baseName = path.basename(path.dirname(topicDir));
-  if (baseName && baseName !== '.locus-map' && !sketchTopicPath(`${baseName}/${path.basename(topicDir)}`)) {
+  const baseName = path.basename(path.dirname(canonicalTopicDir));
+  if (baseName && baseName !== '.locus-map' && !sketchTopicPath(`${baseName}/${path.basename(canonicalTopicDir)}`)) {
     throw error();
   }
 }
@@ -92,7 +197,7 @@ async function publishGenerated(targetPath, input, sourcePath) {
   if (path.basename(targetDir) === '.locus-map') {
     throw new Error(`Publish drawings into a namesake topic folder (${path.join(targetDir, stem, baseName)}), not directly under .locus-map/.`);
   }
-  const locusMapDir = enclosingLibraryDir(targetPath);
+  const locusMapDir = enclosingDotLocusMapDir(targetPath);
   if (locusMapDir) {
     const relDir = relativeInside(locusMapDir, targetDir);
     if (!relDir || path.basename(targetDir) !== stem || !sketchTopicPath(relDir)) {
@@ -125,7 +230,7 @@ async function publishGenerated(targetPath, input, sourcePath) {
   return result;
 }
 
-function resolveRestoreTarget(output, targetPath) {
+async function resolveRestoreTarget(output, targetPath) {
   const resolved = path.resolve(output);
   const rawBase = path.basename(resolved);
   let target;
@@ -150,14 +255,14 @@ function resolveRestoreTarget(output, targetPath) {
     const stem = fileName.slice(0, -'.excalidraw'.length);
     target = { baseDir: path.dirname(resolved), topicDir: resolved, fileName, stem };
   }
-  validateTopicSegments(target.topicDir, output, targetPath);
+  await validateTopicSegments(target.topicDir, output, targetPath);
   return target;
 }
 
 async function restoreCopy(targetPath, versionText, output) {
   const version = Number(versionText);
   if (!/^[1-9]\d*$/.test(versionText) || !Number.isSafeInteger(version)) throw new Error('Choose a positive revision number from sketch history.');
-  const { baseDir, topicDir, fileName, stem } = resolveRestoreTarget(output, targetPath);
+  const { baseDir, topicDir, fileName, stem } = await resolveRestoreTarget(output, targetPath);
   const parentDirectory = await captureDirectory(baseDir);
   await checkLibraryDirectory(parentDirectory);
   const canonicalTopicDir = path.join(parentDirectory.path, stem);

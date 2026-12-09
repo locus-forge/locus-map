@@ -56,17 +56,34 @@ async function canonicalTarget(targetPath) {
   }
 }
 
-async function resolveStateDirectory(create) {
+function isSameOrInside(candidate, root) {
+  if (!candidate || !root) return false;
+  const rel = path.relative(root, candidate);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+function assertOutsideCheckout(candidate, { library, repository } = {}) {
+  if (isSameOrInside(candidate, repository?.path) || isSameOrInside(candidate, library?.path)) {
+    throw new Error('The local build-input state directory must be outside the repository and diagram library.');
+  }
+}
+
+async function resolveStateDirectory(create, { library, repository } = {}) {
   const override = process.env.LOCUS_MAP_STATE_DIR;
   if (override) {
-    const target = await canonicalTarget(override);
+    const rawTarget = path.resolve(override);
+    assertOutsideCheckout(rawTarget, { library, repository });
+    const target = await canonicalTarget(rawTarget);
+    assertOutsideCheckout(target, { library, repository });
     if (create) await mkdir(target, { recursive: true, mode: 0o700 });
     const stat = await lstat(target).catch(error => {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
     if (!stat) return null;
-    if (!stat.isDirectory() || await realpath(target) !== target) {
+    const resolved = await realpath(target);
+    assertOutsideCheckout(resolved, { library, repository });
+    if (!stat.isDirectory() || resolved !== target) {
       throw new Error('The local build-input state directory must be a regular directory.');
     }
     return { path: target, identity: await directoryIdentity(target) };
@@ -74,6 +91,7 @@ async function resolveStateDirectory(create) {
   const home = await realpath(os.homedir());
   const locusDir = path.join(home, '.locus-map');
   const stateDir = path.join(locusDir, 'build-inputs');
+  assertOutsideCheckout(stateDir, { library, repository });
   for (const dir of [locusDir, stateDir]) {
     if (create) await mkdirOnce(dir);
     const stat = await lstat(dir).catch(error => {
@@ -85,6 +103,7 @@ async function resolveStateDirectory(create) {
       throw new Error('The local build-input state directory must be a regular directory.');
     }
   }
+  assertOutsideCheckout(stateDir, { library, repository });
   return { path: stateDir, identity: await directoryIdentity(stateDir) };
 }
 
@@ -96,7 +115,7 @@ function artifactPath(document, file) {
 async function readReceipt(library, repository, document) {
   // Security invariant: build-input receipts (which carry rebuild command recipes)
   // are read exclusively from machine-local state outside the repository checkout.
-  const stateDir = await resolveStateDirectory(false);
+  const stateDir = await resolveStateDirectory(false, { library, repository });
   if (!stateDir) return null;
   const bytes = await readLocalBytes(stateDir.path, stateReceiptFileName(library.path, document), 128 * 1024, { singleLink: true });
   if (!bytes) return null;
@@ -170,7 +189,7 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
       throw new Error('--record-for requires an output directory within the registered diagram folder’s artifacts directory.');
     }
     const recipe = recordedInvocation(options, repository.path, source.inputs, path.join(library.path, document));
-    const stateDir = await resolveStateDirectory(true);
+    const stateDir = await resolveStateDirectory(true, { library, repository });
     const relativeRecord = stateReceiptFileName(library.path, document);
     const record = path.join(stateDir.path, relativeRecord);
     const guard = async () => {

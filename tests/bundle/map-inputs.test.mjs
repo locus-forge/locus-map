@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,13 +7,14 @@ import test from 'node:test';
 import { parseMapSources, prepareBuildInputRecord } from '../../scripts/lib/project-map-inputs.mjs';
 import { readProjectRegistry } from '../../scripts/lib/project-registry.mjs';
 
-function isolateStateDir(t, root) {
+async function isolateStateDir(t) {
   const previous = process.env.LOCUS_MAP_STATE_DIR;
-  const stateDir = path.join(root, 'machine-local-state');
+  const stateDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-state-')));
   process.env.LOCUS_MAP_STATE_DIR = stateDir;
-  t.after(() => {
+  t.after(async () => {
     if (previous === undefined) delete process.env.LOCUS_MAP_STATE_DIR;
     else process.env.LOCUS_MAP_STATE_DIR = previous;
+    await fs.rm(stateDir, { recursive: true, force: true });
   });
   return stateDir;
 }
@@ -20,7 +22,7 @@ function isolateStateDir(t, root) {
 test('declared map inputs keep their recorded versions across viewer restarts and document saves', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  isolateStateDir(t, root);
+  await isolateStateDir(t);
   const library = path.join(root, '.locus-map'), map = 'diagram/diagram.locus-map.json';
   const published = path.join(library, map), output = path.join(library, 'diagram/artifacts/builds/1');
   await fs.mkdir(output, { recursive: true });
@@ -75,7 +77,7 @@ source_root = "."
 test('cloned in-repo .build-inputs.json receipts are ignored and cannot inject rebuild commands', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-spoof-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const stateDir = isolateStateDir(t, root);
+  const stateDir = await isolateStateDir(t);
   const library = path.join(root, '.locus-map');
   const map = 'diagram/diagram.locus-map.json';
   const output = path.join(library, 'diagram/artifacts/builds/1');
@@ -123,10 +125,80 @@ source_root = "."
   assert.ok(stateFiles.some(name => name.endsWith('.build-inputs.json')));
 });
 
+test('LOCUS_MAP_STATE_DIR inside repository, inside library, or symlinked inside checkout is rejected on read and write', async t => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-boundary-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const repo = path.join(base, 'repo');
+  const library = path.join(base, 'external-library');
+  const map = 'diagram/diagram.locus-map.json';
+  const output = path.join(library, 'diagram/artifacts/builds/1');
+  await fs.mkdir(repo, { recursive: true });
+  await fs.mkdir(output, { recursive: true });
+  const source = path.join(repo, 'example.mjs');
+  const candidate = path.join(output, 'diagram.locus-map.json');
+  await fs.writeFile(source, 'export default 1;\n');
+  await fs.writeFile(candidate, 'built\n');
+  await fs.writeFile(path.join(library, map), 'built\n');
+  await fs.writeFile(path.join(library, 'locus-map.toml'), `[[mapSources]]
+document = ${JSON.stringify(map)}
+inputs = ["example.mjs"]
+`);
+  const config = path.join(base, 'projects.toml');
+  await fs.writeFile(config, `[[projects]]
+name = "Split"
+folder = ${JSON.stringify(library)}
+source_root = ${JSON.stringify(repo)}
+`);
+  const receiptFile = `${createHash('sha256').update(`${library}\0${map}`).digest('hex')}.build-inputs.json`;
+  const fakeReceipt = JSON.stringify({
+    format: 'locus-map.build-inputs',
+    version: 1,
+    libraryPath: library,
+    repositoryPath: repo,
+    document: map,
+    artifact: 'diagram/artifacts/builds/1/diagram.locus-map.json',
+    artifactVersion: 'fake',
+    workingRoot: 'source',
+    recipe: { source: 'example.mjs' },
+    inputs: ['example.mjs'],
+    versions: ['stale'],
+  });
+
+  const inRepoState = path.join(repo, '.state');
+  const inLibState = path.join(library, '.state');
+  const symlinkToRepo = path.join(base, 'outside-link');
+  await fs.mkdir(inRepoState, { recursive: true });
+  await fs.mkdir(inLibState, { recursive: true });
+  await fs.writeFile(path.join(inRepoState, receiptFile), fakeReceipt);
+  await fs.writeFile(path.join(inLibState, receiptFile), fakeReceipt);
+  await fs.symlink(inRepoState, symlinkToRepo);
+
+  const previous = process.env.LOCUS_MAP_STATE_DIR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.LOCUS_MAP_STATE_DIR;
+    else process.env.LOCUS_MAP_STATE_DIR = previous;
+  });
+
+  const registry = await readProjectRegistry(repo, config);
+  t.after(() => registry.close());
+
+  for (const unsafeStateDir of [repo, inRepoState, library, inLibState, symlinkToRepo]) {
+    process.env.LOCUS_MAP_STATE_DIR = unsafeStateDir;
+    const observed = await registry.readMapInputs(registry.entry, map);
+    assert.deepEqual(observed, { status: 'unknown' }, `read must reject unsafe state dir ${unsafeStateDir}`);
+    assert.equal(observed.command, undefined);
+    await assert.rejects(
+      registry.startMapInputRecord(map, { source, 'out-dir': output }),
+      /outside the repository and diagram library/,
+      `write must reject unsafe state dir ${unsafeStateDir}`,
+    );
+  }
+});
+
 test('prepareBuildInputRecord falls back to local .locus-map/locus-map.toml for unregistered repos even when projects.toml exists', async t => {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-unreg-')));
   t.after(() => fs.rm(base, { recursive: true, force: true }));
-  isolateStateDir(t, base);
+  await isolateStateDir(t);
   const registered = path.join(base, 'registered');
   const unregistered = path.join(base, 'unregistered');
   await fs.mkdir(path.join(registered, '.locus-map'), { recursive: true });
@@ -179,7 +251,7 @@ test('ordinary CLI records a verified source build and an open registry sees the
   const { fileURLToPath } = await import('node:url');
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "map author's build-")));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  isolateStateDir(t, root);
+  await isolateStateDir(t);
   const map = 'demo/demo.locus-map.json', library = path.join(root, '.locus-map');
   const builds = path.join(library, 'demo/artifacts/builds');
   await fs.mkdir(builds, { recursive: true });
