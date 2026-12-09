@@ -952,6 +952,7 @@ export async function buildProjectCatalogSnapshot(libraryPath, { name, folder, c
 async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
+  const heldWriters = new Map();
   let unbuiltSources = new Map();
   let initialMainTopics = null;
   const freshnessCache = new Map();
@@ -970,8 +971,9 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
   }
   const closeWriter = member => member.writer?.close();
   async function register({ id, modelId, path: relativePath, sketch, sourcePath }, { revalidate = false } = {}) {
-    const retained = members.get(id);
-    if (retained?.file) {
+    const retained = members.get(id) ?? heldWriters.get(id);
+    if (retained?.file && retained.document.relativePath === relativePath) {
+      heldWriters.delete(id);
       retained.document.sourcePath = sourcePath;
       if (revalidate) {
         try {
@@ -979,8 +981,9 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
           if (changed && !retained.writer) retained.stamp = undefined;
           retained.registrationError = undefined;
         } catch (error) {
-          // Keep retained.file bound (preserving original parents[]) and never drop an active writer or lock.
-          if (!retained.writer) retained.registrationError = error;
+          // Keep retained.file bound (preserving original parents[]) and any active writer/lock;
+          // record registrationError consistently in both read-only and writable modes until revalidated.
+          retained.registrationError = error;
           return retained;
         }
       }
@@ -1011,7 +1014,22 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
       if (document.competing) continue;
       registered.set(document.id, await register(document, { revalidate }));
     }
-    const retired = [...members].filter(([map]) => !registered.has(map));
+    const retired = [];
+    for (const [map, member] of members) {
+      if (registered.get(map) === member) continue;
+      if (member.writer && member.document.kind !== 'sketch' && !registered.has(map)) {
+        // Retain active built-map writers and locks across refreshes when a map temporarily disappears or turns unbuilt.
+        member.registrationError = new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
+        heldWriters.set(map, member);
+      } else {
+        retired.push([map, member]);
+      }
+    }
+    for (const [map, member] of [...heldWriters]) {
+      if (!registered.has(map)) continue;
+      heldWriters.delete(map);
+      if (registered.get(map) !== member) retired.push([map, member]);
+    }
     members = registered;
     unbuiltSources = nextUnbuiltSources;
     discovered = next;
@@ -1306,6 +1324,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
 
   return {
     id: project, entry, includes: map => members.has(map),
+    hasHeldWriter: map => heldWriters.has(map),
     hasSource: map => members.has(map) || unbuiltSources.has(map),
     hasMainSource,
     read: (map, authorized) => serial(() => read(map, authorized)),
@@ -1401,6 +1420,9 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
       }
     }),
     save: (map, input) => serial(async () => {
+      if (heldWriters.has(map)) {
+        throw new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
+      }
       const member = memberFor(map);
       if (!member.writer) throw new DocumentError('READ_ONLY', 'Open the assigned document for writing before saving.');
       return scoped(map, member, await member.writer.save(input));
@@ -1408,8 +1430,17 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     async close() {
       closing = true;
       await queue;
-      const results = await Promise.allSettled([...members.values()].map(closeWriter));
-      const failure = results.find(result => result.status === 'rejected');
+      const active = [...members.values()];
+      const held = [...heldWriters.values()];
+      heldWriters.clear();
+      const activeResults = await Promise.allSettled(active.map(closeWriter));
+      const heldResults = await Promise.allSettled(held.map(async member => {
+        try { await closeWriter(member); }
+        catch (error) {
+          if (!['ENOENT', 'DOCUMENT_MISSING', 'DOCUMENT_CHANGED'].includes(error?.code)) throw error;
+        }
+      }));
+      const failure = [...activeResults, ...heldResults].find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
     },
   };

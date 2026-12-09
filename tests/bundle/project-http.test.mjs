@@ -1614,19 +1614,78 @@ test('refresh revalidates atomically replaced maps, preserves write locks, and s
   assert.notEqual(reread.revision, opened.revision);
   assert.equal(reread.bundle.model.nodes[0].body, 'Rebuilt v3 body');
 
-  // Hardlink while writer holds lock must keep lock intact, report unavailable, and block writes until removed.
+  // Hardlink while writer holds lock must keep lock intact, record registrationError consistently until next successful refresh, and block reads/writes.
   await fs.link(fixture.detail, hardlinkAlias);
   const rwHardlinkCatalog = await rwViewer.client.readCatalog({ refresh: true });
-  assert.equal(rwHardlinkCatalog.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  const rwHardlinkRow = rwHardlinkCatalog.documents.find(doc => doc.id === detailMap);
+  assert.equal(rwHardlinkRow?.status, 'unavailable');
+  assert.equal(rwHardlinkRow?.diagnostic?.code, 'INVALID_PATH');
   assert.equal((await fs.lstat(lockPath)).isFile(), true, 'write lock must stay intact on failed revalidation');
-  await assert.rejects(rwClient.save({ revision: reread.revision, text: v3Text }), { code: 'DOCUMENT_CHANGED' });
+  await assert.rejects(rwClient.read(), { code: 'INVALID_PATH' });
+  await assert.rejects(rwClient.save({ revision: reread.revision, text: v3Text }), { code: 'INVALID_PATH' });
+  // Removing the hardlink alone must NOT clear the recorded writable registrationError before a subsequent refresh.
   await fs.rm(hardlinkAlias);
+  await assert.rejects(rwClient.read(), { code: 'INVALID_PATH' });
+  await assert.rejects(rwClient.save({ revision: reread.revision, text: v3Text }), { code: 'INVALID_PATH' });
+  // A subsequent refresh revalidates cleanly, clears registrationError, and restores reads/writes on the same lock.
   assert.equal((await rwViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const lockRecovered = await fs.lstat(lockPath);
+  assert.equal(`${lockRecovered.dev}:${lockRecovered.ino}`, `${lockBefore.dev}:${lockBefore.ino}`);
   // Unlinking the hardlink changes ctime, rotating the revision; a fresh read admits it and save succeeds.
   const recovered = await rwClient.read();
   assert.equal(recovered.readOnly, false);
   const savedAfterRecovery = await rwClient.save({ revision: recovered.revision, text: v3Text });
   assert.equal(savedAfterRecovery.outcome, 'confirmed');
+});
+
+test('refresh retains active write lock when built JSON disappears while namesake .mjs remains and releases lock on close', async t => {
+  const fixture = await setup(t);
+  const topicDir = path.dirname(fixture.detail);
+  const sourceFile = path.join(topicDir, 'nested.mjs');
+  await fs.writeFile(sourceFile, 'export const map = {};\n');
+
+  const viewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: false });
+  await viewer.client.readCatalog();
+  const rwClient = viewer.client.document(detailMap);
+  const opened = await rwClient.read();
+  assert.equal(opened.readOnly, false);
+
+  const lockPath = lock(fixture.detail);
+  const lockBefore = await fs.lstat(lockPath);
+  assert.equal(lockBefore.isFile(), true);
+
+  // Remove the built JSON while keeping its namesake .mjs -> refresh reports unbuilt, retains lock, and blocks saves.
+  await fs.rm(fixture.detail);
+  const unbuiltCatalog = await viewer.client.readCatalog({ refresh: true });
+  const unbuiltRow = unbuiltCatalog.documents.find(doc => doc.id === detailMap);
+  assert.equal(unbuiltRow?.status, 'unbuilt');
+  const lockWhileUnbuilt = await fs.lstat(lockPath);
+  assert.equal(`${lockWhileUnbuilt.dev}:${lockWhileUnbuilt.ino}`, `${lockBefore.dev}:${lockBefore.ino}`,
+    'refresh must retain the held write lock when built JSON temporarily disappears with .mjs remaining');
+  await assert.rejects(rwClient.save({ revision: opened.revision, text: fixture.initialText }), { code: 'DOCUMENT_MISSING' });
+  await assert.rejects(rwClient.read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+
+  // Restore the built JSON and refresh -> revalidates on the same lock, rejects stale saves, and permits fresh reads/saves.
+  const tmpRestore = path.join(topicDir, '.restore-detail.tmp');
+  await fs.writeFile(tmpRestore, fixture.initialText);
+  await fs.rename(tmpRestore, fixture.detail);
+  const restoredCatalog = await viewer.client.readCatalog({ refresh: true });
+  assert.equal(restoredCatalog.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const lockAfterRestore = await fs.lstat(lockPath);
+  assert.equal(`${lockAfterRestore.dev}:${lockAfterRestore.ino}`, `${lockBefore.dev}:${lockBefore.ino}`,
+    'restoring built JSON + refresh must keep the original held write lock');
+  await assert.rejects(rwClient.save({ revision: opened.revision, text: fixture.initialText }), { code: 'DOCUMENT_CHANGED' });
+  const reread = await rwClient.read();
+  assert.equal(reread.readOnly, false);
+  const saved = await rwClient.save({ revision: reread.revision, text: fixture.initialText });
+  assert.equal(saved.outcome, 'confirmed');
+
+  // Remove built JSON again, refresh (still holding lock), then close viewer -> lock must be cleanly released without leaking.
+  await fs.rm(fixture.detail);
+  assert.equal((await viewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'unbuilt');
+  assert.equal((await fs.lstat(lockPath)).isFile(), true);
+  await viewer.close();
+  await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
 });
 
 test('replacing a topic parent directory fails refresh with DOCUMENT_CHANGED and never adopts the replacement directory', async t => {

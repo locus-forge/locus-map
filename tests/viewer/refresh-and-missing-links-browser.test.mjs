@@ -303,6 +303,20 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   assert.equal(await page.locator('[data-map-id]').count(), 0, 'unmatched tab must not silently open another project canvas');
   await missingProjectScreen.getByRole('button', { name: 'Open Demo' }).click();
   await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  const demoProjectId = new URL(page.url()).searchParams.get('project');
+
+  // Conflicting ?tab=... + ?project=... must NOT silently open Demo; it surfaces the missing/conflicting screen and strips tokens.
+  const conflictingTabUrl = `${roOrigin}/?tab=Retired&project=${encodeURIComponent(demoProjectId)}#workspace=secret&write=secret`;
+  await page.goto(conflictingTabUrl);
+  const conflictingScreen = page.locator('.lm-missing-screen[data-missing-reason="conflicting-selector"]');
+  await conflictingScreen.waitFor();
+  assert.equal(await conflictingScreen.getAttribute('data-missing-project-tab'), 'Retired');
+  assert.equal(new URL(page.url()).hash, '');
+  assert.ok(!page.url().includes('secret'));
+  assert.ok(!page.url().includes(roToken));
+  assert.equal(await page.locator('[data-map-id]').count(), 0, 'conflicting tab+project must not silently open another project canvas');
+  await conflictingScreen.getByRole('button', { name: 'Open Demo' }).click();
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
 
   // Slow refresh + concurrent navigation on a clean map must not cancel the newer navigation.
   await rail.locator(`[data-target-map-id="${targetMapId}"]`).click();
@@ -434,4 +448,53 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await page.waitForTimeout(80);
   await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
   assert.equal(await activeStage.locator('.lm-chain-file-message').count(), 0, 'stale dirty refresh error must never appear over newly navigated map');
+
+  // Reopen target, dirty it, remove built JSON while keeping namesake .mjs -> Refresh MUST preserve
+  // the dirty editor and held write lock on disk, block Save with DOCUMENT_MISSING, and retain the lock after restore.
+  await rail.locator(`[data-target-map-id="${targetMapId}"]`).click();
+  await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
+  await activeStage.locator('.lm-mode button', { hasText: 'Edit' }).click();
+  await activeStage.getByTestId('main-menu-trigger').click();
+  await activeStage.locator('.dropdown-menu-container .color-picker__button').nth(2).click();
+  await page.keyboard.press('Escape');
+  await activeStage.locator('.lm-save-status', { hasText: 'Есть несохранённые правки' }).waitFor();
+  const dirtyCanvasHandle = await activeStage.locator('canvas.interactive').first().elementHandle();
+
+  const targetSourceFile = path.join(lib, 'target', 'target.mjs');
+  await fs.writeFile(targetSourceFile, 'export const map = {};\n');
+  await fs.rm(targetFile);
+  await clickRefreshAndWait();
+  const lockWhileUnbuilt = await fs.lstat(lockFile);
+  assert.equal(
+    `${lockWhileUnbuilt.dev}:${lockWhileUnbuilt.ino}`,
+    `${lockBefore.dev}:${lockBefore.ino}`,
+    'Refresh library on dirty editor with built JSON removed (keeping .mjs) must retain the write lock on disk',
+  );
+  assert.equal(
+    await dirtyCanvasHandle.evaluate(el => el.isConnected),
+    true,
+    'Refresh library must keep dirty editor open when built JSON temporarily disappears',
+  );
+  const missingSavePromise = page.waitForResponse(
+    res => new URL(res.url()).pathname === '/api/project/document' && res.request().method() === 'POST',
+    { timeout: 10000 },
+  );
+  await activeStage.locator('button[aria-label="Save chain file"]').click({ timeout: 5000 });
+  const missingSaveResponse = await missingSavePromise;
+  assert.equal(missingSaveResponse.status(), 404);
+  assert.equal((await missingSaveResponse.json()).code, 'DOCUMENT_MISSING');
+
+  // Restore target JSON + Refresh -> lock is still held cleanly on disk, and closing the server releases it.
+  await atomicWrite(targetFile, targetV4.text);
+  await clickRefreshAndWait();
+  const lockAfterRestore = await fs.lstat(lockFile);
+  assert.equal(
+    `${lockAfterRestore.dev}:${lockAfterRestore.ino}`,
+    `${lockBefore.dev}:${lockBefore.ino}`,
+    'Restoring built JSON + Refresh must preserve the exact held write lock',
+  );
+  await fs.rm(targetSourceFile);
+  await rwWorkspace.close();
+  rwWorkspace = null;
+  await assert.rejects(fs.lstat(lockFile), { code: 'ENOENT' });
 });

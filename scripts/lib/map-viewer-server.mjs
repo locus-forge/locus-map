@@ -448,7 +448,8 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
         }
         const { project, originals, name: projectName } = await context();
-        if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map))) {
+        const saveRequest = !reading && !openRequest;
+        if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map) && !(saveRequest && project.hasHeldWriter?.(map)))) {
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'This address is not assigned to the viewer project.', outcome: 'rejected' });
         }
         const operatorHost = hasHostActionAccess(request);

@@ -207,6 +207,28 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     const unmatchedBody = await unmatchedTab.text();
     assert.ok(!unmatchedBody.includes(workspaceToken), 'unmatched tab response must never leak workspace token');
 
+    // Conflicting ?tab=... + ?project=... or ?document=... must NOT redirect or leak tokens.
+    const conflictingProject = await fetch(
+      url.origin + '/?tab=Retired&project=' + encodeURIComponent(projects[0].id),
+      { redirect: 'manual' },
+    );
+    assert.equal(conflictingProject.status, 200);
+    assert.equal(conflictingProject.headers.get('location'), null);
+    const conflictingDoc = await fetch(
+      url.origin + '/?tab=Retired&document=' + encodeURIComponent('/tmp/other.locus-map.json'),
+      { redirect: 'manual' },
+    );
+    assert.equal(conflictingDoc.status, 200);
+    assert.equal(conflictingDoc.headers.get('location'), null);
+
+    // Invalid raw ?tab= values (control characters such as trailing %0A, or raw length > 128) must NOT match or redirect.
+    const controlCharTab = await fetch(url.origin + '/?tab=B%0A', { redirect: 'manual' });
+    assert.equal(controlCharTab.status, 200);
+    assert.equal(controlCharTab.headers.get('location'), null);
+    const oversizedTab = await fetch(url.origin + '/?tab=' + encodeURIComponent(' '.repeat(128) + 'B'), { redirect: 'manual' });
+    assert.equal(oversizedTab.status, 200);
+    assert.equal(oversizedTab.headers.get('location'), null);
+
     // Unmatched ?cwd=... (without explicit tab) keeps existing fallback to the default selected project.
     const unmatchedCwd = await fetch(
       url.origin + '/?cwd=' + encodeURIComponent(path.join(base, 'unregistered-dir')),

@@ -5,7 +5,7 @@ import { isReservedKey } from '../contract/safety.js';
 const validRouteId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
 const validTabName = value => typeof value === 'string'
-  && value.trim().length > 0 && value.trim().length <= 128
+  && value.length > 0 && value.length <= 128 && value.trim().length > 0
   && !/[\u0000-\u001f\u007f]/u.test(value);
 
 export function readLaunch({
@@ -43,12 +43,8 @@ export function readLaunch({
       return hydrated.href;
     };
 
-    if (parameters.has('project')) {
-      if (parameters.has('document')) throw new Error('Open a project or an individual document.');
-      projectClient = createProjectClient({ url: withRestoredWorkspace(address), fetcher });
-    } else if (parameters.has('document')) {
-      documentClient = createLocalDocumentClient({ url: withRestoredWorkspace(address), fetcher });
-    } else if (parameters.has('tab')) {
+    if (parameters.has('tab')) {
+      const conflicting = parameters.has('project') || parameters.has('document');
       const tabs = parameters.getAll('tab');
       const tab = tabs.length === 1 && validTabName(tabs[0]) ? tabs[0].trim() : null;
       const maps = parameters.getAll('map');
@@ -59,10 +55,16 @@ export function readLaunch({
       const node = map && nodes.length === 1 && validRouteId(nodes[0]) ? nodes[0] : null;
       missingProject = {
         tab,
+        ...(conflicting && { conflicting: true }),
         ...(map && { map }),
         ...(view && { view }),
         ...(node && { node }),
       };
+    } else if (parameters.has('project')) {
+      if (parameters.has('document')) throw new Error('Open a project or an individual document.');
+      projectClient = createProjectClient({ url: withRestoredWorkspace(address), fetcher });
+    } else if (parameters.has('document')) {
+      documentClient = createLocalDocumentClient({ url: withRestoredWorkspace(address), fetcher });
     } else if (!address.search && history.state?.locusMapVisit?.project) {
       // A detached import has no portable URL. Keep its public project history usable on reload.
       const publicAddress = new URL('/', address.origin);

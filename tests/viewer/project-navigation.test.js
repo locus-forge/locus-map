@@ -1189,4 +1189,43 @@ test('readLaunch captures validated unmatched tab bookmarks safely and strips un
     history: { state: null, replaceState() {} },
   });
   assert.deepEqual(unsafeMissing.missingProject, { tab: null });
+
+  // Raw tab validation rejects control characters (e.g. %0A) and raw length > 128 even if trimmed length <= 128.
+  const controlTab = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=B%0A'),
+    history: { state: null, replaceState() {} },
+  });
+  assert.deepEqual(controlTab.missingProject, { tab: null });
+  const paddedOversizedTab = readLaunch({
+    location: new URL(`http://127.0.0.1:8181/?tab=${encodeURIComponent(' '.repeat(128) + 'B')}`),
+    history: { state: null, replaceState() {} },
+  });
+  assert.deepEqual(paddedOversizedTab.missingProject, { tab: null });
+
+  // Conflicting ?tab= + ?project= or ?document= must NOT construct a client or leak tokens.
+  const replacedConflicting = [];
+  const conflictingProject = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=Retired&project=demo#workspace=secret&write=secret'),
+    history: { state: null, replaceState(_state, _title, url) { replacedConflicting.push(String(url)); } },
+  });
+  assert.equal(conflictingProject.projectClient, undefined);
+  assert.equal(conflictingProject.documentClient, undefined);
+  assert.equal(conflictingProject.workspace, undefined);
+  assert.equal(conflictingProject.initialError, undefined);
+  assert.deepEqual(conflictingProject.missingProject, { tab: 'Retired', conflicting: true });
+  assert.equal(replacedConflicting.length, 1);
+  assert.equal(new URL(replacedConflicting[0]).hash, '');
+
+  const replacedConflictingDoc = [];
+  const conflictingDocument = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=Retired&document=%2Ftmp%2Fa.locus-map.json#write=secret'),
+    history: { state: null, replaceState(_state, _title, url) { replacedConflictingDoc.push(String(url)); } },
+  });
+  assert.equal(conflictingDocument.projectClient, undefined);
+  assert.equal(conflictingDocument.documentClient, undefined);
+  assert.equal(conflictingDocument.workspace, undefined);
+  assert.equal(conflictingDocument.initialError, undefined);
+  assert.deepEqual(conflictingDocument.missingProject, { tab: 'Retired', conflicting: true });
+  assert.equal(replacedConflictingDoc.length, 1);
+  assert.equal(new URL(replacedConflictingDoc[0]).hash, '');
 });

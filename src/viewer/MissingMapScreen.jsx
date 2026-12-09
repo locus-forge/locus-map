@@ -237,18 +237,26 @@ export function MissingProjectScreen({
 }) {
   const headingId = useId();
   const tab = missingProject?.tab ?? null;
+  const conflicting = Boolean(missingProject?.conflicting);
   const map = missingProject?.map ?? null;
   const view = missingProject?.view ?? null;
   const node = missingProject?.node ?? null;
   const hasAddress = Boolean(tab || map || view || node);
   const defaultName = defaultProject?.name || 'default project';
+  const heading = conflicting ? 'Conflicting project address' : 'Requested project tab not found';
+  const pill = conflicting ? 'UNAVAILABLE' : 'MISSING';
+  const summary = conflicting
+    ? 'This address combines a project tab with another project or document selector. Another project was not opened automatically.'
+    : tab
+      ? 'The requested project tab is not registered in this viewer. Another project was not opened automatically.'
+      : 'The requested project tab address is invalid or not registered in this viewer.';
 
   return <article className="lm-view-chain lm-missing-screen"
     data-missing-project-tab={tab || undefined}
     data-missing-map={map || undefined}
     data-missing-view={view || undefined}
     data-missing-node={node || undefined}
-    data-missing-reason="project-not-found">
+    data-missing-reason={conflicting ? 'conflicting-selector' : 'project-not-found'}>
     <header className="lm-chain-header">
       <nav className="lm-chain-breadcrumb" aria-label="Document title">
         <span aria-current="page" title={tab || 'Unavailable project'}>
@@ -261,14 +269,10 @@ export function MissingProjectScreen({
         <section tabIndex={-1} className="lm-unbuilt-panel lm-missing-panel" aria-labelledby={headingId}>
           <div className="lm-unbuilt-card lm-missing-card">
             <div className="lm-unbuilt-heading">
-              <h1 id={headingId}>Requested project tab not found</h1>
-              <span className="lm-draft-pill lm-missing-pill">MISSING</span>
+              <h1 id={headingId}>{heading}</h1>
+              <span className="lm-draft-pill lm-missing-pill">{pill}</span>
             </div>
-            <p className="lm-unbuilt-summary" role="alert">
-              {tab
-                ? 'The requested project tab is not registered in this viewer. Another project was not opened automatically.'
-                : 'The requested project tab address is invalid or not registered in this viewer.'}
-            </p>
+            <p className="lm-unbuilt-summary" role="alert">{summary}</p>
             {hasAddress && <div className="lm-unbuilt-section" data-missing-address="true">
               <h2>Requested address</h2>
               <dl className="lm-missing-address">
