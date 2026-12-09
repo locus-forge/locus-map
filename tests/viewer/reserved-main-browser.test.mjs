@@ -217,4 +217,22 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   assert.match(noticeText, /Project pages changed/);
   assert.match(noticeText, /rebuild main/);
   assert.match(noticeText, /locus-map build --source \.locus-map\/main\/main\.mjs/);
+
+  // 8. Reload browser (hash stripped) -> workspace credential is restored into initial projectClient
+  //    so clicking Refresh library immediately sends X-Locus-Workspace and updates freshness.
+  await page.reload();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
+  await mkdir(path.join(lib, 'delta'), { recursive: true });
+  await writeFile(path.join(lib, 'delta', 'delta.locus-map.json'), await makeMapText({
+    id: 'delta-overview',
+    title: 'Delta Worker',
+  }));
+  const refreshRequestPromise = page.waitForRequest(
+    req => req.url().includes('/api/project?') && req.url().includes('refresh=1'),
+  );
+  await page.locator('.lm-project-active > .lm-project-active button[aria-label="Refresh library"]').click();
+  const refreshRequest = await refreshRequestPromise;
+  assert.ok(refreshRequest.headers()['x-locus-workspace'], 'reload Refresh library must send X-Locus-Workspace immediately');
+  await rail.locator('[data-target-map-id="delta/delta.locus-map.json"]').waitFor();
+  await page.locator('.lm-map-input-notice[data-notice-kind="main-freshness"]', { hasText: 'delta' }).waitFor();
 });

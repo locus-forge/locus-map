@@ -695,41 +695,66 @@ async function readRegisteredProjectEntries(projectsFile) {
 export async function inferLibraryContext(sourceFilePath, { projectsFile } = {}) {
   const resolved = await fs.realpath(path.resolve(sourceFilePath)).catch(() => path.resolve(sourceFilePath));
   const toPosixRel = (base, target) => path.relative(base, target).split(path.sep).join('/');
+  const pathDepth = dir => path.resolve(dir).split(path.sep).filter(Boolean).length;
 
   const realHome = await fs.realpath(os.homedir()).catch(() => path.resolve(os.homedir()));
   const personalMaps = path.join(realHome, '.locus-map', 'maps');
-  if (isInsideDir(resolved, personalMaps)) {
-    const rel = toPosixRel(personalMaps, resolved);
-    return {
-      libraryRoot: personalMaps,
-      repositoryRoot: null,
-      folder: 'maps',
-      name: 'Personal',
-      isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
-    };
-  }
+  const realPersonalMaps = await fs.realpath(personalMaps).catch(() => personalMaps);
 
-  // Match against registered [[projects]] library folders (deepest enclosing folder wins).
+  // Compare Personal and explicitly registered [[projects]] folders by path depth:
+  // deepest enclosing folder wins, with explicit registration winning on a tie.
+  const candidates = [];
+  if (isInsideDir(resolved, realPersonalMaps)) {
+    candidates.push({
+      folder: realPersonalMaps,
+      name: 'Personal',
+      sourceRoot: null,
+      explicit: false,
+    });
+  }
   const registered = await readRegisteredProjectEntries(projectsFile);
-  let bestRegistered = null;
   for (const entry of registered) {
     if (!isInsideDir(resolved, entry.folder)) continue;
-    if (!bestRegistered || entry.folder.length > bestRegistered.folder.length) {
-      bestRegistered = entry;
+    candidates.push({
+      folder: entry.folder,
+      name: entry.name,
+      sourceRoot: entry.sourceRoot,
+      explicit: true,
+    });
+  }
+  let best = null;
+  for (const candidate of candidates) {
+    if (!best) {
+      best = candidate;
+      continue;
+    }
+    const candDepth = pathDepth(candidate.folder);
+    const bestDepth = pathDepth(best.folder);
+    if (candDepth > bestDepth || (candDepth === bestDepth && candidate.explicit && !best.explicit)) {
+      best = candidate;
     }
   }
-  if (bestRegistered) {
-    const rel = toPosixRel(bestRegistered.folder, resolved);
-    const folderName = path.basename(bestRegistered.folder) || bestRegistered.folder;
-    const inferredRepo = bestRegistered.sourceRoot
-      ?? (folderName === '.locus-map' && path.dirname(bestRegistered.folder) !== bestRegistered.folder
-        ? path.dirname(bestRegistered.folder)
+  if (best) {
+    const rel = toPosixRel(best.folder, resolved);
+    if (!best.explicit) {
+      return {
+        libraryRoot: best.folder,
+        repositoryRoot: null,
+        folder: 'maps',
+        name: 'Personal',
+        isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+      };
+    }
+    const folderName = path.basename(best.folder) || best.folder;
+    const inferredRepo = best.sourceRoot
+      ?? (folderName === '.locus-map' && path.dirname(best.folder) !== best.folder
+        ? path.dirname(best.folder)
         : null);
     return {
-      libraryRoot: bestRegistered.folder,
+      libraryRoot: best.folder,
       repositoryRoot: inferredRepo,
       folder: folderName,
-      name: bestRegistered.name,
+      name: best.name,
       isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
     };
   }

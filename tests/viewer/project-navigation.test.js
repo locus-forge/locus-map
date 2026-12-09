@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readLaunch } from '../../src/viewer/launch.js';
 import { pageKey, projectContents, unbuiltView } from '../../src/viewer/projectContents.js';
 import {
   createProjectHistory,
@@ -1080,4 +1081,63 @@ test('reserved main pins as the first depth-0 sidebar row using model.title with
   });
   assert.equal(unbuiltMainFallback.rows[0].title, 'main');
   assert.equal(unbuiltMainFallback.rows[0].isMain, true);
+});
+
+test('readLaunch restores workspace credential before creating initial projectClient so reload refresh is authenticated', async () => {
+  const requests = [];
+  const fetcher = async (url, options = {}) => {
+    requests.push({ url, headers: options.headers ?? {} });
+    return {
+      ok: true,
+      async json() {
+        return {
+          project: 'atlas',
+          entry: { map: 'main/main.locus-map.json', view: 'main' },
+          documents: [{
+            id: 'main/main.locus-map.json',
+            relativePath: 'main/main.locus-map.json',
+            modelId: 'main',
+            title: 'Atlas',
+            status: 'available',
+            views: [{ id: 'main', title: 'Atlas', family: 'semantic', depth: 0 }],
+          }],
+          links: [],
+          library: { name: 'Atlas', zedAvailable: false },
+          mainFreshness: { status: 'project-changed', added: ['gamma'], removed: [], changed: [] },
+        };
+      },
+    };
+  };
+
+  // On reload with stripped hash, history.state workspace credential must authenticate the initial projectClient.
+  const reloadLaunch = readLaunch({
+    location: { href: 'http://127.0.0.1:8181/?project=atlas' },
+    history: {
+      state: { locusMapVisit: { project: 'atlas', workspace: 'ws-token-reload' } },
+      replaceState() {},
+    },
+    performance: { getEntriesByType: () => [{ type: 'reload' }] },
+    fetcher,
+  });
+  assert.equal(reloadLaunch.workspace?.credential, 'ws-token-reload');
+  const refreshed = await reloadLaunch.projectClient.readCatalog({ refresh: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers['X-Locus-Workspace'], 'ws-token-reload');
+  assert.equal(refreshed.mainFreshness?.status, 'project-changed');
+
+  // Fresh navigation (non-reload) with no hash must NOT inherit history.state workspace credential.
+  requests.length = 0;
+  const freshLaunch = readLaunch({
+    location: { href: 'http://127.0.0.1:8181/?project=atlas' },
+    history: {
+      state: { locusMapVisit: { project: 'atlas', workspace: 'ws-token-reload' } },
+      replaceState() {},
+    },
+    performance: { getEntriesByType: () => [{ type: 'navigate' }] },
+    fetcher,
+  });
+  assert.equal(freshLaunch.workspace, undefined);
+  await freshLaunch.projectClient.readCatalog({ refresh: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers['X-Locus-Workspace'], undefined);
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -140,7 +141,7 @@ test('locus-map init main scaffolds default template safely and template compile
   t.after(() => rm(evil, { recursive: true, force: true }));
   await mkdir(path.join(evil, '.locus-map'), { recursive: true });
   await symlink(customLib, path.join(evil, '.locus-map', 'main'));
-  await assert.rejects(initMainPage({ cwd: evil }), /regular directory without symbolic links/);
+  await assert.rejects(initMainPage({ cwd: evil }), /regular directory without symbolic links|traverse symbolic links/);
 
   // Symlinked intermediate --dir parent is rejected BEFORE creating descendants inside the target.
   const outsideTarget = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-init-outside-')));
@@ -879,4 +880,323 @@ export default ({ project }) => ({
   const unanchoredMain = path.join(unanchoredDir, 'main', 'main.mjs');
   await writeFile(unanchoredMain, 'export default {};\n');
   assert.equal(await inferLibraryContext(unanchoredMain, { projectsFile: registryFile }), null);
+});
+
+test('checkout boundary rejects LOCUS_MAP_STATE_DIR inside containing repo even with narrow or separate source_root', async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-main-narrow-root-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  const repo = path.join(base, 'monorepo');
+  const lib = path.join(repo, '.locus-map');
+  const narrowRoot = path.join(repo, 'packages', 'app');
+  const separateRoot = path.join(base, 'external-src');
+  const leakedState = path.join(repo, '.leaked-state');
+  const distDir = path.join(base, 'dist');
+  await mkdir(path.join(lib, 'alpha'), { recursive: true });
+  await mkdir(narrowRoot, { recursive: true });
+  await mkdir(separateRoot, { recursive: true });
+  await mkdir(leakedState, { recursive: true });
+  await mkdir(distDir, { recursive: true });
+  await writeFile(path.join(distDir, 'index.html'), '<!doctype html><div id="root"></div>');
+  await writeFile(path.join(lib, 'alpha', 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
+  await initMainPage({ cwd: repo });
+
+  const prevState = process.env.LOCUS_MAP_STATE_DIR;
+  process.env.LOCUS_MAP_STATE_DIR = leakedState;
+  t.after(() => {
+    if (prevState === undefined) delete process.env.LOCUS_MAP_STATE_DIR;
+    else process.env.LOCUS_MAP_STATE_DIR = prevState;
+  });
+
+  // 1. Write side: both narrow source_root (packages/app) and separate source_root reject LOCUS_MAP_STATE_DIR inside monorepo.
+  const sampleTopics = [{
+    slug: 'alpha',
+    title: 'Alpha',
+    mapPath: '.locus-map/alpha/alpha.locus-map.json',
+    kind: 'map',
+    status: 'available',
+    children: [],
+  }];
+  await assert.rejects(
+    () => recordMainCatalogSnapshot({
+      libraryPath: lib,
+      repositoryPath: narrowRoot,
+      topics: sampleTopics,
+    }),
+    /outside the repository and diagram library/i,
+  );
+  await assert.rejects(
+    () => recordMainCatalogSnapshot({
+      libraryPath: lib,
+      repositoryPath: separateRoot,
+      topics: sampleTopics,
+    }),
+    /outside the repository and diagram library/i,
+  );
+
+  // 2. Read side: build using an outside state dir, then point LOCUS_MAP_STATE_DIR inside monorepo on registry read with narrow source_root.
+  const validState = path.join(base, 'valid-state');
+  await mkdir(validState, { recursive: true });
+  process.env.LOCUS_MAP_STATE_DIR = validState;
+  const built = await buildTopicModule(
+    { sourcePath: path.join(lib, 'main', 'main.mjs'), sourceRoot: narrowRoot },
+    { build: deterministicBuild },
+  );
+  assert.equal(built.publication, 'published');
+
+  process.env.LOCUS_MAP_STATE_DIR = leakedState;
+  const projectsFile = path.join(base, 'projects.toml');
+  await writeFile(projectsFile, [
+    '[[projects]]',
+    'name = "Monorepo"',
+    `folder = ${JSON.stringify(lib)}`,
+    `source_root = ${JSON.stringify(narrowRoot)}`,
+    '',
+  ].join('\n'));
+  const registry = await readProjectRegistry(narrowRoot, projectsFile);
+  t.after(() => registry.close());
+  const projectId = registry.list.find(item => item.name === 'Monorepo').id;
+  const freshness = await registry.readMapInputs(projectId, 'main/main.locus-map.json');
+  assert.equal(freshness.status, 'unknown', 'narrow source_root must still enforce containing .locus-map checkout boundary on receipt read');
+});
+
+test('initMainPage stages first creation and --force atomically, checks staged identity, and allows /tmp/<new-dir>', async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-init-staged-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  // 1. Write failure during first creation leaves NO partial main.mjs and NO leftover temp files; retry succeeds.
+  const repoFail = path.join(base, 'fail-write');
+  await mkdir(repoFail, { recursive: true });
+  await assert.rejects(
+    () => initMainPage({
+      cwd: repoFail,
+      io: {
+        open: async (filePath, flags, mode) => {
+          const handle = await open(filePath, flags, mode);
+          return {
+            writeFile: async () => { throw new Error('injected disk write failure'); },
+            sync: () => handle.sync(),
+            stat: () => handle.stat(),
+            close: () => handle.close(),
+          };
+        },
+      },
+    }),
+    /injected disk write failure/,
+  );
+  const mainDirFail = path.join(repoFail, '.locus-map', 'main');
+  assert.deepEqual(await readdir(mainDirFail), [], 'failed staged first creation must leave neither main.mjs nor .tmp files');
+  const retried = await initMainPage({ cwd: repoFail });
+  assert.equal((await lstat(retried.path)).nlink, 1);
+
+  // 2. Concurrent creation before link() does not clobber existing main.mjs and cleans up temp.
+  const repoRace = path.join(base, 'concurrent-create');
+  await mkdir(repoRace, { recursive: true });
+  const targetRace = path.join(repoRace, '.locus-map', 'main', 'main.mjs');
+  await assert.rejects(
+    () => initMainPage({
+      cwd: repoRace,
+      io: {
+        link: async (tempPath, destPath) => {
+          await writeFile(destPath, '// concurrent author\n');
+          return link(tempPath, destPath);
+        },
+      },
+    }),
+    /Refusing to overwrite existing/,
+  );
+  assert.equal(await readFile(targetRace, 'utf8'), '// concurrent author\n');
+  assert.deepEqual(await readdir(path.dirname(targetRace)), ['main.mjs']);
+
+  // 3. Staged temp identity / single-link check rejects tampered temp on BOTH first creation and --force.
+  const repoTamper = path.join(base, 'tamper-staged');
+  await mkdir(repoTamper, { recursive: true });
+  const hijackLink = path.join(base, 'hijack-hardlink');
+  await assert.rejects(
+    () => initMainPage({
+      cwd: repoTamper,
+      io: {
+        lstat: async filePath => {
+          if (path.basename(filePath).startsWith('.main-init-')) {
+            await link(filePath, hijackLink);
+          }
+          return lstat(filePath);
+        },
+      },
+    }),
+    /Staged file .* changed before publication/,
+  );
+  assert.deepEqual(await readdir(path.join(repoTamper, '.locus-map', 'main')), []);
+  await rm(hijackLink, { force: true });
+
+  const initial = await initMainPage({ cwd: repoTamper });
+  await writeFile(initial.path, '// custom before force\n');
+  await assert.rejects(
+    () => initMainPage({
+      cwd: repoTamper,
+      force: true,
+      io: {
+        lstat: async filePath => {
+          if (path.basename(filePath).startsWith('.main-init-')) {
+            await link(filePath, hijackLink);
+          }
+          return lstat(filePath);
+        },
+      },
+    }),
+    /Staged file .* changed before publication/,
+  );
+  assert.equal(await readFile(initial.path, 'utf8'), '// custom before force\n', '--force must not replace target when staged file identity fails');
+  assert.deepEqual(await readdir(path.dirname(initial.path)), ['main.mjs']);
+  await rm(hijackLink, { force: true });
+
+  // 4. Passing /tmp/<new-dir> works uniformly on macOS (/tmp -> /private/tmp) while rejecting real symlink ancestors.
+  const tmpNewDir = path.join('/tmp', `locus-init-tmp-${randomUUID()}`);
+  t.after(() => rm(tmpNewDir, { recursive: true, force: true }));
+  const createdInTmp = await initMainPage({ cwd: base, dir: tmpNewDir });
+  assert.equal((await lstat(createdInTmp.path)).nlink, 1);
+
+  const realUnderTmp = path.join(tmpNewDir, 'real-sub');
+  const linkUnderTmp = path.join(tmpNewDir, 'link-sub');
+  await mkdir(realUnderTmp, { recursive: true });
+  await symlink(realUnderTmp, linkUnderTmp);
+  await assert.rejects(
+    () => initMainPage({ cwd: base, dir: path.join(linkUnderTmp, 'nested-new') }),
+    /symbolic link/i,
+  );
+});
+
+test('mainFreshness scan failure is caught independently and preserves declared mapInputs in standalone and registry modes', async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-main-scan-err-')));
+  const repo = path.join(base, 'repo');
+  const lib = path.join(repo, '.locus-map');
+  const distDir = path.join(base, 'dist');
+  const alphaDir = path.join(lib, 'alpha');
+  let standalone;
+  let registry;
+  t.after(async () => {
+    await chmod(alphaDir, 0o755).catch(() => {});
+    await standalone?.close({ force: true });
+    await registry?.close();
+    await rm(base, { recursive: true, force: true });
+  });
+  await isolateStateDir(t);
+
+  await mkdir(alphaDir, { recursive: true });
+  await mkdir(distDir, { recursive: true });
+  await writeFile(path.join(distDir, 'index.html'), '<!doctype html><div id="root"></div>');
+  await writeFile(path.join(repo, 'data.txt'), 'v1\n');
+  await writeFile(path.join(alphaDir, 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
+  await writeFile(
+    path.join(lib, 'locus-map.toml'),
+    'version = 1\n\n[[mapSources]]\ndocument = "main/main.locus-map.json"\ninputs = ["data.txt"]\n',
+  );
+  await initMainPage({ cwd: repo });
+  assert.equal((await buildTopicModule({ sourcePath: path.join(lib, 'main', 'main.mjs') }, { build: deterministicBuild })).publication, 'published');
+
+  // 1. Standalone --local viewer.
+  standalone = await startMapViewer({
+    libraryRoot: repo,
+    sourceRoot: repo,
+    sourceRootAuthorized: true,
+    distDir,
+    readOnly: true,
+  });
+  const standaloneUrl = new URL(standalone.url);
+  const standaloneToken = new URLSearchParams(standaloneUrl.hash.slice(1)).get('workspace');
+  const standaloneCatalog = await createProjectClient({ url: standalone.url }).readCatalog();
+
+  // 2. Registry viewer.
+  const projectsFile = path.join(base, 'projects.toml');
+  await writeFile(projectsFile, [
+    '[[projects]]',
+    'name = "Repo"',
+    `folder = ${JSON.stringify(lib)}`,
+    `source_root = ${JSON.stringify(repo)}`,
+    '',
+  ].join('\n'));
+  registry = await readProjectRegistry(repo, projectsFile);
+  const regProjectId = registry.list.find(item => item.name === 'Repo').id;
+  // Prime opening so registry has initialized the project context.
+  await registry.get(regProjectId);
+
+  // Modify declared mapSources input AND make alphaDir unreadable so inspectMainFreshness() throws EACCES.
+  await writeFile(path.join(repo, 'data.txt'), 'v2\n');
+  await chmod(alphaDir, 0o000);
+  try {
+    const standaloneRes = await fetch(
+      `${standaloneUrl.origin}/api/project/map-inputs?project=${encodeURIComponent(standaloneCatalog.project)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
+      { headers: { 'X-Locus-Workspace': standaloneToken } },
+    );
+    assert.equal(standaloneRes.status, 200);
+    const standaloneBody = await standaloneRes.json();
+    assert.equal(standaloneBody.status, 'changed');
+    assert.deepEqual(standaloneBody.inputs, ['data.txt']);
+    assert.deepEqual(standaloneBody.mainFreshness, { status: 'unknown' });
+
+    const regBody = await registry.readMapInputs(regProjectId, 'main/main.locus-map.json');
+    assert.equal(regBody.status, 'changed');
+    assert.deepEqual(regBody.inputs, ['data.txt']);
+    assert.deepEqual(regBody.mainFreshness, { status: 'unknown' });
+  } finally {
+    await chmod(alphaDir, 0o755).catch(() => {});
+  }
+});
+
+test('inferLibraryContext compares Personal and registered libraries by path depth (explicit wins on tie)', async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-main-personal-depth-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  const fakeHome = path.join(base, 'home');
+  const personalMaps = path.join(fakeHome, '.locus-map', 'maps');
+  const nestedLib = path.join(personalMaps, 'nested-team');
+  await mkdir(path.join(personalMaps, 'main'), { recursive: true });
+  await mkdir(path.join(nestedLib, 'main'), { recursive: true });
+  const personalMain = path.join(personalMaps, 'main', 'main.mjs');
+  const nestedMain = path.join(nestedLib, 'main', 'main.mjs');
+  await writeFile(personalMain, 'export default {};\n');
+  await writeFile(nestedMain, 'export default {};\n');
+
+  const projectsFile = path.join(base, 'projects.toml');
+  await writeFile(projectsFile, [
+    '[[projects]]',
+    'name = "NestedTeam"',
+    `folder = ${JSON.stringify(nestedLib)}`,
+    '',
+  ].join('\n'));
+
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+  });
+
+  // Registered library nested inside Personal wins by depth and marks its own main/main.mjs as reserved main.
+  const nestedCtx = await inferLibraryContext(nestedMain, { projectsFile });
+  assert.equal(nestedCtx.libraryRoot, nestedLib);
+  assert.equal(nestedCtx.name, 'NestedTeam');
+  assert.equal(nestedCtx.isReservedMain, true);
+
+  // Personal's own main/main.mjs still resolves to Personal.
+  const personalCtx = await inferLibraryContext(personalMain, { projectsFile });
+  assert.equal(personalCtx.libraryRoot, personalMaps);
+  assert.equal(personalCtx.name, 'Personal');
+  assert.equal(personalCtx.isReservedMain, true);
+
+  // On exact depth tie (Personal folder explicitly registered), explicit registration wins.
+  await writeFile(projectsFile, [
+    '[[projects]]',
+    'name = "ExplicitPersonal"',
+    `folder = ${JSON.stringify(personalMaps)}`,
+    '',
+    '[[projects]]',
+    'name = "NestedTeam"',
+    `folder = ${JSON.stringify(nestedLib)}`,
+    '',
+  ].join('\n'));
+  const tieCtx = await inferLibraryContext(personalMain, { projectsFile });
+  assert.equal(tieCtx.libraryRoot, personalMaps);
+  assert.equal(tieCtx.name, 'ExplicitPersonal');
+  assert.equal(tieCtx.isReservedMain, true);
 });

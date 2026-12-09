@@ -297,7 +297,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           }
         }
         if (docId === RESERVED_MAIN_DOC_ID) {
-          const mainFreshness = await singleProject.inspectMainFreshness();
+          let mainFreshness;
+          try {
+            mainFreshness = await singleProject.inspectMainFreshness();
+          } catch {
+            mainFreshness = { status: 'unknown' };
+          }
           if (result.status === 'unconfigured') return json(200, mainFreshness);
           if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
             return json(200, { ...result, mainFreshness });

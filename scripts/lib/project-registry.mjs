@@ -276,10 +276,15 @@ async function loadRegistry(cwd, file, workspace) {
           }
         }
         if (document === RESERVED_MAIN_DOC_ID) {
-          const context = await (item.opening ?? this.get(id)).catch(() => null);
-          const mainFreshness = context?.project?.inspectMainFreshness
-            ? await context.project.inspectMainFreshness()
-            : { status: 'unconfigured' };
+          let mainFreshness;
+          try {
+            const context = await (item.opening ?? this.get(id));
+            mainFreshness = context?.project?.inspectMainFreshness
+              ? await context.project.inspectMainFreshness()
+              : { status: 'unconfigured' };
+          } catch {
+            mainFreshness = { status: 'unknown' };
+          }
           if (result.status === 'unconfigured') return mainFreshness;
           if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
             return { ...result, mainFreshness };

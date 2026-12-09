@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, readFile, realpath, rename, rm } from 'node:fs/promises';
+import { link, lstat, mkdir, open, readFile, realpath, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ const TEMPLATE_PATH = fileURLToPath(new URL('../../skills/locus-map/assets/main-
 const SHELL_SAFE = /^[a-zA-Z0-9_./:=-]+$/;
 const shellArg = value => (SHELL_SAFE.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'");
 const DARWIN_SYSTEM_LINKS = new Set(['/var', '/tmp', '/etc']);
+const DEFAULT_IO = { link, lstat, mkdir, open, readFile, realpath, rename, unlink };
 
 const INIT_HELP = `Usage:
   locus-map init [main] [--dir DIR] [--force]
@@ -19,9 +20,9 @@ By default, targets <cwd>/.locus-map/main/main.mjs. Pass --dir DIR to target an
 explicit library folder (such as ~/.locus-map/maps for Personal).
 Refuses to overwrite an existing main/main.mjs unless --force is passed.`;
 
-async function assertNoSymlinkAncestors(existingDir) {
+async function assertNoSymlinkAncestors(existingDir, io) {
   for (let current = existingDir; ; current = path.dirname(current)) {
-    const stat = await lstat(current);
+    const stat = await io.lstat(current);
     if (stat.isSymbolicLink()) {
       if (process.platform === 'darwin' && DARWIN_SYSTEM_LINKS.has(current)) {
         if (current === path.dirname(current)) break;
@@ -40,16 +41,13 @@ async function assertNoSymlinkAncestors(existingDir) {
  * Validate every existing ancestor along `targetPath` before creating any missing
  * descendant segments one by one, refusing symbolic links at every step.
  */
-async function ensureSafeDirectoryTree(targetPath) {
+async function ensureSafeDirectoryTree(targetPath, io) {
   let cursor = path.resolve(targetPath);
   const missing = [];
   while (true) {
-    const stat = await lstat(cursor).catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)));
+    const stat = await io.lstat(cursor).catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)));
     if (stat) {
-      if (stat.isSymbolicLink() || !stat.isDirectory()) {
-        throw new Error(`Target directory "${cursor}" must be a regular directory without symbolic links.`);
-      }
-      await assertNoSymlinkAncestors(cursor);
+      await assertNoSymlinkAncestors(cursor, io);
       break;
     }
     const parent = path.dirname(cursor);
@@ -60,20 +58,24 @@ async function ensureSafeDirectoryTree(targetPath) {
     cursor = parent;
   }
 
-  let current = await realpath(cursor);
+  let current = await io.realpath(cursor);
+  const currentStat = await io.lstat(current);
+  if (currentStat.isSymbolicLink() || !currentStat.isDirectory()) {
+    throw new Error(`Target directory "${current}" must be a regular directory without symbolic links.`);
+  }
   let currentId = await directoryIdentity(current);
   for (const segment of missing.reverse()) {
     const next = path.join(current, segment);
-    if (await realpath(current) !== current || await directoryIdentity(current) !== currentId) {
+    if (await io.realpath(current) !== current || await directoryIdentity(current) !== currentId) {
       throw new Error(`Target directory "${current}" changed while preparing "${targetPath}".`);
     }
     try {
-      await mkdir(next);
+      await io.mkdir(next);
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }
-    const stat = await lstat(next);
-    if (stat.isSymbolicLink() || !stat.isDirectory() || await realpath(next) !== next) {
+    const stat = await io.lstat(next);
+    if (stat.isSymbolicLink() || !stat.isDirectory() || await io.realpath(next) !== next) {
       throw new Error(`Target directory "${next}" must be a regular directory without symbolic links.`);
     }
     current = next;
@@ -82,18 +84,19 @@ async function ensureSafeDirectoryTree(targetPath) {
   return { path: current, identity: currentId };
 }
 
-export async function initMainPage({ cwd = process.cwd(), dir, force = false } = {}) {
-  const realCwd = await realpath(path.resolve(cwd));
+export async function initMainPage({ cwd = process.cwd(), dir, force = false, io: customIo } = {}) {
+  const io = customIo ? { ...DEFAULT_IO, ...customIo } : DEFAULT_IO;
+  const realCwd = await io.realpath(path.resolve(cwd));
   const rawLibrary = dir ? path.resolve(realCwd, dir) : path.join(realCwd, '.locus-map');
-  const library = await ensureSafeDirectoryTree(rawLibrary);
-  const main = await ensureSafeDirectoryTree(path.join(library.path, 'main'));
+  const library = await ensureSafeDirectoryTree(rawLibrary, io);
+  const main = await ensureSafeDirectoryTree(path.join(library.path, 'main'), io);
   const targetFile = path.join(main.path, 'main.mjs');
 
   const checkDirectories = async () => {
     if (
-      await realpath(library.path).catch(() => null) !== library.path
+      await io.realpath(library.path).catch(() => null) !== library.path
       || await directoryIdentity(library.path).catch(() => null) !== library.identity
-      || await realpath(main.path).catch(() => null) !== main.path
+      || await io.realpath(main.path).catch(() => null) !== main.path
       || await directoryIdentity(main.path).catch(() => null) !== main.identity
     ) {
       throw new Error('The target main directory changed during initialization.');
@@ -101,7 +104,7 @@ export async function initMainPage({ cwd = process.cwd(), dir, force = false } =
   };
 
   await checkDirectories();
-  const existing = await lstat(targetFile).catch(error => {
+  const existing = await io.lstat(targetFile).catch(error => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
@@ -116,34 +119,49 @@ export async function initMainPage({ cwd = process.cwd(), dir, force = false } =
     existingId = fileIdentity(existing);
   }
 
-  const template = await readFile(TEMPLATE_PATH, 'utf8');
-  if (!existing) {
-    await checkDirectories();
-    const handle = await open(targetFile, 'wx', 0o644);
+  const template = await io.readFile(TEMPLATE_PATH, 'utf8');
+  const temp = path.join(main.path, `.main-init-${randomUUID()}.tmp`);
+  let staged = false;
+  await checkDirectories();
+  const handle = await io.open(temp, 'wx', 0o644);
+  staged = true;
+  let stagedId;
+  try {
     try {
       await handle.writeFile(template, 'utf8');
       await handle.sync();
+      stagedId = fileIdentity(await handle.stat());
     } finally {
       await handle.close();
     }
-  } else {
-    const temp = path.join(main.path, `.main-init-${randomUUID()}.tmp`);
-    const handle = await open(temp, 'wx', 0o644);
-    try {
+    await checkDirectories();
+    const stagedStat = await io.lstat(temp);
+    if (!stagedStat.isFile() || stagedStat.isSymbolicLink() || stagedStat.nlink !== 1 || fileIdentity(stagedStat) !== stagedId) {
+      throw new Error(`Staged file "${temp}" changed before publication.`);
+    }
+    if (!existing) {
       try {
-        await handle.writeFile(template, 'utf8');
-        await handle.sync();
-      } finally {
-        await handle.close();
+        await io.link(temp, targetFile);
+      } catch (error) {
+        if (error.code === 'EEXIST') {
+          throw new Error(`Refusing to overwrite existing "${targetFile}". Pass --force to replace it.`);
+        }
+        throw error;
       }
       await checkDirectories();
-      const latest = await lstat(targetFile);
+      await io.unlink(temp);
+      staged = false;
+    } else {
+      const latest = await io.lstat(targetFile);
       if (!latest.isFile() || latest.isSymbolicLink() || latest.nlink !== 1 || fileIdentity(latest) !== existingId) {
         throw new Error(`Target "${targetFile}" changed before replacement.`);
       }
-      await rename(temp, targetFile);
-    } finally {
-      await rm(temp, { force: true }).catch(() => {});
+      await io.rename(temp, targetFile);
+      staged = false;
+    }
+  } finally {
+    if (staged) {
+      await checkDirectories().then(() => io.unlink(temp)).catch(() => {});
     }
   }
 
