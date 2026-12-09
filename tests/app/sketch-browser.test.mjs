@@ -524,13 +524,15 @@ folder = "maps"
 
   await page.setViewportSize({ width: 1280, height: 800 });
   const workspaceUrl = await launch();
-  // Navigating directly to the bare root URL opens the workspace tabs in read-only mode (no Open chain file dead-end, no #write=).
+  // Navigating directly to the bare root URL opens the entry map in shared read-only mode (no Open chain file dead-end, no #write=, no #workspace=).
   await page.goto(workspaceUrl.origin + '/');
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
-  await button('Forecast Service').waitFor(wait);
-  // Selecting a tab by directory via /?cwd=... jumps straight to the matching configured library in read-only mode.
+  assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 0, 'public root must not expose operator workspace tabs');
+  assert.equal(await page.locator('.lm-project-active [data-path-action="zed"]').count(), 0, 'public root must not expose host Zed actions');
+  // Selecting a tab by directory via /?cwd=... jumps straight to the matching configured library in shared read-only mode.
   await page.goto(`${workspaceUrl.origin}/?cwd=${encodeURIComponent(second)}`);
   await page.locator('.lm-project-active article[data-map-id="overview/overview.locus-map.json"] canvas.interactive').waitFor(wait);
+  assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 0, 'public /?cwd= redirect must not expose operator workspace tabs');
   await page.goto(workspaceUrl.href);
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
   await button('Forecast Service').waitFor(wait);

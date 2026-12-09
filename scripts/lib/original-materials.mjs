@@ -3,9 +3,9 @@ import path from 'node:path';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
 import { openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { hasHtmlOriginal } from '../../src/contract/readingMaterials.js';
-import { isPortablePath } from '../../src/contract/safety.js';
+import { citationFilePath, isPortablePath } from '../../src/contract/safety.js';
 
-import { findZed, openInZed } from './zed.mjs';
+import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
 const unavailable = 'The original file is unavailable under the declared source root.';
 const isHtmlPath = value => isPortablePath(value) && /\.html?$/iu.test(value);
 
@@ -24,14 +24,54 @@ function referencedEvidenceIds(model) {
   return ids;
 }
 
+function declaredSourcePaths(snapshot, limit = 512) {
+  const model = snapshot?.bundle?.model;
+  const paths = new Set();
+  if (!model) return paths;
+  const add = value => {
+    const filePath = citationFilePath(value);
+    if (filePath && paths.size < limit) paths.add(filePath);
+  };
+  for (const node of model.nodes ?? []) {
+    if (Array.isArray(node?.sources)) for (const source of node.sources) add(source);
+  }
+  for (const edge of model.edges ?? []) {
+    if (Array.isArray(edge?.sources)) for (const source of edge.sources) add(source);
+  }
+  const referenced = referencedEvidenceIds(model);
+  for (const id of referenced) {
+    const record = model.evidence && Object.hasOwn(model.evidence, id) ? model.evidence[id] : null;
+    if (record?.state === 'available') add(record.source?.path);
+  }
+  return paths;
+}
+
+function isDeclaredSourcePath(snapshot, expectedPath) {
+  const model = snapshot?.bundle?.model;
+  const resolved = citationFilePath(expectedPath);
+  if (!model || !resolved) return false;
+  for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
+    if (Array.isArray(element?.sources) && element.sources.some(source => citationFilePath(source) === resolved)) {
+      return true;
+    }
+  }
+  const referenced = referencedEvidenceIds(model);
+  for (const id of referenced) {
+    const record = model.evidence && Object.hasOwn(model.evidence, id) ? model.evidence[id] : null;
+    if (record?.state === 'available' && record.source?.path === resolved) return true;
+  }
+  return false;
+}
+
 function declaredHtmlCitations(model) {
   const entries = [];
   const seenSources = new Set();
   for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
     for (const source of element?.sources ?? []) {
-      if (isHtmlPath(source) && !seenSources.has(source)) {
-        seenSources.add(source);
-        entries.push(['source', source, source]);
+      const filePath = citationFilePath(source);
+      if (filePath && isHtmlPath(filePath) && !seenSources.has(filePath)) {
+        seenSources.add(filePath);
+        entries.push(['source', filePath, filePath]);
       }
     }
   }
@@ -54,7 +94,7 @@ function isAssignedHtml(snapshot, kind, id, expectedPath) {
   const model = snapshot.bundle.model;
   if (kind === 'source') {
     return id === expectedPath && [...(model.nodes ?? []), ...(model.edges ?? [])].some(element =>
-      Array.isArray(element?.sources) && element.sources.includes(expectedPath));
+      Array.isArray(element?.sources) && element.sources.some(source => citationFilePath(source) === expectedPath));
   }
   if (kind === 'evidence') {
     if (!referencedEvidenceIds(model).has(id)) return false;
@@ -71,65 +111,120 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
   const identity = stat?.isDirectory() && `${stat.dev}:${stat.ino}`;
   const projectRoot = identity && (expectedIdentity === undefined || identity === expectedIdentity) && { path: root, identity };
   const editor = await findZed();
+  const fileManager = await findFileManager();
   const noEditor = 'The Zed command is unavailable on the viewer host.';
+  const noFileManager = 'The file manager command is unavailable on the viewer host.';
+  const noSourceRoot = 'The declared source root is unavailable. Restart the viewer with its repository directory.';
+
+  async function locatePath(sourcePath) {
+    if (!projectRoot) return { reason: noSourceRoot };
+    if (!isPortablePath(sourcePath)) return { reason: unavailable };
+    const candidate = path.join(root, sourcePath);
+    try {
+      // Only an ordinary original beneath the declared root can leave the viewer.
+      const current = await fs.stat(root);
+      if (`${current.dev}:${current.ino}` !== projectRoot.identity || await fs.realpath(candidate) !== candidate) return { reason: unavailable };
+      const info = await fs.lstat(candidate);
+      if (!info.isFile() || info.nlink !== 1) return { reason: unavailable };
+      await fs.access(candidate, constants.R_OK);
+      return { path: candidate, browserReadable: info.size <= BUNDLE_LIMITS.bundleBytes };
+    } catch { return { reason: unavailable }; }
+  }
 
   async function locate(file) {
     if (!projectRoot) return { reason: 'The declared source root is unavailable. Restart the viewer with its repository directory.' };
     if (!isPortablePath(file?.sourcePath) || !['markdown', 'report', 'original', 'canvas'].includes(file.kind)) {
       return { reason: unavailable };
     }
-    const candidate = path.join(root, file.sourcePath);
+    return locatePath(file.sourcePath);
+  }
+
+  async function launchTarget(target, mode) {
+    if (mode === 'reveal') {
+      if (!fileManager) return { reason: noFileManager };
+      if (target.reason) return target;
+      try {
+        await openInFileManager(fileManager, target.path, { kind: 'file' });
+        return { opened: true };
+      } catch { return { reason: `${fileManager.name} could not open the file folder.` }; }
+    }
+    if (!editor) return { reason: noEditor };
+    if (target.reason) return target;
     try {
-      // Only an ordinary original beneath the declared root can leave the viewer.
-      const current = await fs.stat(root);
-      if (`${current.dev}:${current.ino}` !== projectRoot.identity || await fs.realpath(candidate) !== candidate) return { reason: unavailable };
-      const info = await fs.stat(candidate);
-      if (!info.isFile()) return { reason: unavailable };
-      await fs.access(candidate, constants.R_OK);
-      return { path: candidate, browserReadable: info.nlink === 1 && info.size <= BUNDLE_LIMITS.bundleBytes };
-    } catch { return { reason: unavailable }; }
+      await openInZed(editor, [target.path]);
+      return { opened: true };
+    } catch { return { reason: 'Zed could not open the original file.' }; }
   }
 
   return {
-    async describe(snapshot, htmlServer, projectName) {
+    async describe(snapshot, htmlServer, projectName, { includeHostActions = true } = {}) {
       const files = Object.entries(snapshot.bundle.model.reading?.files ?? {}).filter(([, file]) => file.sourcePath);
       const located = await Promise.all(files.map(async ([id, file]) => ({ id, file, target: await locate(file) })));
-      const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (editor ? 'available' : noEditor)]));
       const htmlEntries = located
         .filter(({ file, target }) => target.browserReadable && hasHtmlOriginal(file))
         .map(({ id, file }) => ['file', id, file.sourcePath]);
+      const sourceLocateCache = new Map();
+      const cachedLocatePath = sourcePath => {
+        if (!sourceLocateCache.has(sourcePath)) {
+          sourceLocateCache.set(sourcePath, locatePath(sourcePath));
+        }
+        return sourceLocateCache.get(sourcePath);
+      };
       if (htmlServer) {
-        const citationLocateCache = new Map();
-        const locateHtmlPath = sourcePath => {
-          if (!citationLocateCache.has(sourcePath)) {
-            citationLocateCache.set(sourcePath, locate({ kind: 'original', sourcePath }));
-          }
-          return citationLocateCache.get(sourcePath);
-        };
         for (const [kind, id, sourcePath] of declaredHtmlCitations(snapshot.bundle.model)) {
-          const target = await locateHtmlPath(sourcePath);
+          const target = await cachedLocatePath(sourcePath);
           if (target.browserReadable) htmlEntries.push([kind, id, sourcePath]);
         }
       }
-      return { ...snapshot, originals, ...(htmlServer && {
-        originalHtmlUrls: htmlServer.links(snapshot.map, htmlEntries, snapshot.project, projectName),
-      }) };
+      const htmlFields = htmlServer
+        ? { originalHtmlUrls: htmlServer.links(snapshot.map, htmlEntries, snapshot.project, projectName) }
+        : {};
+      if (!includeHostActions) {
+        return { ...snapshot, ...htmlFields };
+      }
+      const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (editor ? 'available' : noEditor)]));
+      const originalReveals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (fileManager ? 'available' : noFileManager)]));
+      const sources = [...declaredSourcePaths(snapshot)];
+      const locatedSources = await Promise.all(sources.map(async sourcePath => ({ sourcePath, target: await cachedLocatePath(sourcePath) })));
+      const sourceFiles = Object.fromEntries(locatedSources.map(({ sourcePath, target }) => [sourcePath, {
+        zed: target.reason || (editor ? 'available' : noEditor),
+        reveal: target.reason || (fileManager ? 'available' : noFileManager),
+      }]));
+      const sourceActions = sources.length
+        ? {
+          zed: !projectRoot ? noSourceRoot : (editor ? 'available' : noEditor),
+          reveal: !projectRoot ? noSourceRoot : (fileManager ? 'available' : noFileManager),
+        }
+        : undefined;
+      return {
+        ...snapshot,
+        originals,
+        ...(files.length ? { originalReveals } : {}),
+        ...(sources.length ? { sourceFiles, sourceActions } : {}),
+        ...((files.length || sources.length) && fileManager ? { fileManagerName: fileManager.name } : {}),
+        ...htmlFields,
+      };
     },
     async readHtml(snapshot, kind, id, expectedPath) {
       if (!projectRoot || !isPortablePath(expectedPath) || !isAssignedHtml(snapshot, kind, id, expectedPath)) return null;
       const original = await openStableDocumentFile({ filePath: path.join(root, expectedPath), projectRoot });
       return (await original.read()).text;
     },
-    async open(snapshot, id, expectedPath) {
+    async open(snapshot, id, expectedPath, { mode = 'zed' } = {}) {
       const file = assigned(snapshot, id, expectedPath);
       if (!file) return { reason: unavailable };
-      if (!editor) return { reason: noEditor };
+      if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
+      if (mode !== 'reveal' && !editor) return { reason: noEditor };
       const target = await locate(file);
-      if (target.reason) return target;
-      try {
-        await openInZed(editor, [target.path]);
-        return { opened: true };
-      } catch { return { reason: 'Zed could not open the original file.' }; }
+      return launchTarget(target, mode);
+    },
+    async openSource(snapshot, expectedPath, { mode = 'zed' } = {}) {
+      const resolvedPath = citationFilePath(expectedPath);
+      if (!resolvedPath || !isDeclaredSourcePath(snapshot, resolvedPath)) return { reason: unavailable };
+      if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
+      if (mode !== 'reveal' && !editor) return { reason: noEditor };
+      const target = await locatePath(resolvedPath);
+      return launchTarget(target, mode);
     },
   };
 }

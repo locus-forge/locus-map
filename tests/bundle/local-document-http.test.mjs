@@ -316,3 +316,119 @@ test('localhost on the same loopback port is accepted while cross-origin loopbac
   assert.equal(saveRes.body.outcome, 'confirmed');
   assert.equal(new URL(saveRes.body.comparison.previous.url).origin, localhostOrigin);
 });
+
+test('createLocalDocumentClient accepts Windows drive-qualified and UNC absolute paths and rejects relative paths', () => {
+  for (const winPath of [
+    'C:\\Users\\Alice\\maps\\overview.locus-map.json',
+    'D:/maps/overview.locus-map.json',
+    '\\\\fileserver\\maps\\overview.locus-map.json',
+  ]) {
+    const client = createLocalDocumentClient({
+      url: `http://127.0.0.1:4181/?document=${encodeURIComponent(winPath)}`,
+    });
+    assert.equal(client.path, winPath);
+  }
+  for (const invalidPath of ['relative/map.json', 'C:relative.json', '/bad/\0map.json', '']) {
+    assert.throws(
+      () => createLocalDocumentClient({ url: `http://127.0.0.1:4181/?document=${encodeURIComponent(invalidPath)}` }),
+      { code: 'INVALID_PATH' },
+    );
+  }
+});
+
+test('single-document launches with --source-root require the operator workspace token for host actions and metadata', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const { loadChainBundle, saveChainBundle } = await import('../../src/bundle/chain.js');
+  const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-doc-guard-')));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const distDir = path.join(folder, 'dist');
+  const binDir = path.join(folder, 'bin');
+  const repo = path.join(folder, 'repo');
+  await fs.mkdir(distDir);
+  await fs.mkdir(binDir);
+  await fs.mkdir(path.join(repo, 'docs'), { recursive: true });
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Single doc</title>');
+  await fs.writeFile(path.join(repo, 'docs', 'guide.md'), '# Guide\n');
+  await fs.writeFile(path.join(repo, 'docs', 'report.html'), '<!doctype html><p>Report</p>');
+  const logFile = path.join(folder, 'actions.log');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), `#!/bin/sh\nprintf 'zed:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  await fs.writeFile(path.join(binDir, stubName), `#!/bin/sh\nprintf 'fm:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [binDir, pathBefore].filter(Boolean).join(path.delimiter);
+
+  const loaded = await loadChainBundle(await documentText());
+  const firstNodeId = loaded.model.nodes[0].id;
+  const docPath = path.join(repo, 'overview.locus-map.json');
+  await fs.writeFile(docPath, await saveChainBundle({
+    model: {
+      ...loaded.model,
+      nodes: loaded.model.nodes.map(node => node.id === firstNodeId ? { ...node, sources: ['docs/guide.md', 'docs/report.html'] } : node),
+      reading: {
+        files: {
+          guide: { kind: 'markdown', name: 'guide.md', sourcePath: 'docs/guide.md', text: '# Guide', images: {} },
+          report: { kind: 'original', sourcePath: 'docs/report.html' },
+        },
+        items: { [firstNodeId]: ['guide', 'report'] },
+      },
+    },
+    chain: loaded.chain,
+    scenes: loaded.scenes,
+    assets: loaded.assets,
+  }));
+
+  const viewer = await startMapViewer({ filePath: docPath, sourceRoot: repo, readOnly: true, distDir });
+  t.after(() => viewer.close({ force: true }));
+  const launch = new URL(viewer.url);
+  const workspaceToken = new URLSearchParams(launch.hash.slice(1)).get('workspace');
+  assert.ok(workspaceToken, 'single-document launch with --source-root must issue an operator workspace token');
+
+  const sameOriginFetch = (targetUrl, options = {}) => fetch(targetUrl, {
+    ...options,
+    headers: { Origin: launch.origin, ...options.headers },
+  });
+
+  // Shared link without #workspace=: runtime is shared, host probes omitted, host action POSTs refused with 403.
+  const sharedRuntime = await (await fetch(`${launch.origin}/api/runtime`)).json();
+  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.sourceRoot, null);
+  assert.equal(sharedRuntime.target, null);
+  const sharedClient = createLocalDocumentClient({
+    url: `${launch.origin}/?document=${encodeURIComponent(docPath)}`,
+    fetcher: sameOriginFetch,
+  });
+  const sharedDoc = await sharedClient.read();
+  assert.equal(sharedDoc.shared, true);
+  assert.equal(sharedDoc.originals, undefined);
+  assert.equal(sharedDoc.originalReveals, undefined);
+  assert.equal(sharedDoc.sourceFiles, undefined);
+  assert.equal(typeof sharedDoc.originalHtmlUrls['file:report'], 'string');
+  await assert.rejects(sharedClient.openOriginal('guide', 'docs/guide.md'), /operator launch address/);
+  await assert.rejects(sharedClient.revealOriginal('guide', 'docs/guide.md'), /operator launch address/);
+  await assert.rejects(sharedClient.openSourceFile('docs/guide.md'), /operator launch address/);
+  await assert.rejects(sharedClient.revealSourceFile('docs/guide.md'), /operator launch address/);
+  await assert.rejects(fs.access(logFile), { code: 'ENOENT' });
+
+  // Operator session with #workspace=: full host metadata and actions succeed.
+  const opRuntime = await (await fetch(`${launch.origin}/api/runtime`, {
+    headers: { 'X-Locus-Workspace': workspaceToken },
+  })).json();
+  assert.equal(opRuntime.launchMode, 'single-document');
+  assert.equal(opRuntime.sourceRoot, repo);
+  const opClient = createLocalDocumentClient({ url: launch.href, fetcher: sameOriginFetch });
+  assert.equal(opClient.workspaceCredential, workspaceToken);
+  const opDoc = await opClient.read();
+  assert.equal(opDoc.originals.guide, 'available');
+  assert.equal(opDoc.originalReveals.guide, 'available');
+  assert.equal(opDoc.sourceFiles['docs/guide.md'].zed, 'available');
+  await opClient.openOriginal('guide', 'docs/guide.md');
+  await opClient.revealOriginal('guide', 'docs/guide.md');
+  await opClient.openSourceFile('docs/guide.md');
+  await opClient.revealSourceFile('docs/guide.md');
+  assert.equal((await fs.readFile(logFile, 'utf8')).trimEnd().split('\n').length, 4);
+});

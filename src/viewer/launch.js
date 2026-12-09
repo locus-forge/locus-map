@@ -39,7 +39,7 @@ export function readLaunch({
       if (parameters.has('document')) throw new Error('Open a project or an individual document.');
       projectClient = createProjectClient({ url: withRestoredWorkspace(address), fetcher });
     } else if (parameters.has('document')) {
-      documentClient = createLocalDocumentClient({ url: address.href, fetcher });
+      documentClient = createLocalDocumentClient({ url: withRestoredWorkspace(address), fetcher });
     } else if (!address.search && history.state?.locusMapVisit?.project) {
       // A detached import has no portable URL. Keep its public project history usable on reload.
       const publicAddress = new URL('/', address.origin);
@@ -49,7 +49,8 @@ export function readLaunch({
 
     if (projectClient && credential) {
       const clients = new Map([[projectClient.id, projectClient]]);
-      const write = fragment.get('write');
+      const writeValues = fragment.getAll('write');
+      const write = writeValues.length === 1 && writeValues[0] ? writeValues[0] : null;
       workspace = {
         credential,
         initialTasks: fragment.has('workspace') ? fragment.get('section') === 'tasks'

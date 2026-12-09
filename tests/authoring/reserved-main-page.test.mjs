@@ -715,13 +715,18 @@ test('scoped single-topic launches keep default entry, tasks-only --local serves
   await writeFile(path.join(lateLib, 'alpha', 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
   const lateViewer = await startMapViewer({ libraryRoot: lateRepo, distDir, readOnly: true });
   t.after(() => lateViewer.close({ force: true }));
-  assert.equal(new URLSearchParams(new URL(lateViewer.url).hash.slice(1)).has('workspace'), false);
+  const lateUrl = new URL(lateViewer.url);
+  assert.equal(new URLSearchParams(lateUrl.hash.slice(1)).has('workspace'), true, 'standalone launch issues operator workspace token for host actions');
   await initMainPage({ cwd: lateRepo });
   await buildTopicModule({ sourcePath: path.join(lateLib, 'main', 'main.mjs') }, { build: deterministicBuild });
   await mkdir(path.join(lateLib, 'beta'), { recursive: true });
   await writeFile(path.join(lateLib, 'beta', 'beta.locus-map.json'), await makeMapText({ id: 'beta', title: 'Beta' }));
   const lateCatalog = await createProjectClient({ url: lateViewer.url }).readCatalog({ refresh: true });
-  assert.equal(lateCatalog.mainFreshness, undefined, 'unauthenticated launch must fail closed and omit mainFreshness');
+  assert.equal(lateCatalog.mainFreshness, undefined, 'launch without startup main/main.mjs must fail closed and omit mainFreshness');
+  const sharedLateUrl = new URL(lateUrl.href);
+  sharedLateUrl.hash = '';
+  const sharedLateCatalog = await createProjectClient({ url: sharedLateUrl.href }).readCatalog({ refresh: true });
+  assert.equal(sharedLateCatalog.mainFreshness, undefined, 'unauthenticated shared launch must fail closed and omit mainFreshness');
 });
 
 test('simultaneous mapSources change and main project-page change are both preserved without masking', async t => {
