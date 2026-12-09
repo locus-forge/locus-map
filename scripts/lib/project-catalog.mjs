@@ -257,7 +257,9 @@ function shellArg(value) {
 function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
   const fullSource = path.join(libraryPath, ...sourceRel.split('/'));
   const fullMap = path.join(libraryPath, ...mapRel.split('/'));
-  const fullBuildsDir = path.join(path.dirname(fullMap), 'artifacts', 'builds');
+  const fullTopicDir = path.dirname(fullMap);
+  const fullArtifactsDir = path.join(fullTopicDir, 'artifacts');
+  const fullBuildsDir = path.join(fullArtifactsDir, 'builds');
   const fullOutDir = path.join(fullBuildsDir, '1');
   const formatPath = target => {
     if (displayBase) {
@@ -272,10 +274,12 @@ function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
   if (sourceRel.endsWith('.mjs')) {
     return `Topic source has not been built yet. Run: locus-map build --source ${shellArg(sourceArg)}`;
   }
+  const topicDirArg = formatPath(fullTopicDir);
+  const artifactsArg = formatPath(fullArtifactsDir);
   const buildsArg = formatPath(fullBuildsDir);
   const outArg = formatPath(fullOutDir);
   const mapArg = formatPath(fullMap);
-  return `Topic source has not been built yet. Run: mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && (set -C; cat ${shellArg(outArg)}/*.locus-map.json > ${shellArg(mapArg)})`;
+  return `Topic source has not been built yet. Run: [ ! -L ${shellArg(topicDirArg)} ] && [ ! -L ${shellArg(artifactsArg)} ] && [ ! -L ${shellArg(buildsArg)} ] && mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && ln ${shellArg(outArg)}/*.locus-map.json ${shellArg(mapArg)} && rm ${shellArg(outArg)}/*.locus-map.json`;
 }
 
 async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
@@ -688,6 +692,11 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         ...(rootUnavailable && { rootUnavailable }),
       };
     });
+    const annotatedRows = rows.map(row => (
+      globalUnavailable.has(row.id)
+        ? { ...row, pinUnavailable: true, ...(conflictingPins.has(row.id) && { pinConflict: true }) }
+        : row
+    ));
     const admitted = admitLinks(qualifiedLinks, summaries);
     return {
       ...(folder && { folder }),
@@ -695,7 +704,7 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       ...(qualified && { sections: qualified }),
       project,
       entry: entry ?? rootEntry ?? (first ? { map: first.id, view: first.views[0].id } : null),
-      documents: rows,
+      documents: annotatedRows,
       links: admitted.links,
       diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
     };

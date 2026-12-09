@@ -780,10 +780,10 @@ test('unbuilt topic instructions shell-quote names, ground in bound/scoped libra
   const quotedPumlDir = `.locus-map/Plan '"'"'v1'"'"'; echo bad`;
   assert.equal(
     pumlRow.diagnostic.message,
-    `Topic source has not been built yet. Run: mkdir -p '${quotedPumlDir}/artifacts/builds' && locus-map build --source '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.puml' --out-dir '${quotedPumlDir}/artifacts/builds/1' && [ ! -e '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && [ ! -L '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && (set -C; cat '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json > '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json')`,
+    `Topic source has not been built yet. Run: [ ! -L '${quotedPumlDir}' ] && [ ! -L '${quotedPumlDir}/artifacts' ] && [ ! -L '${quotedPumlDir}/artifacts/builds' ] && mkdir -p '${quotedPumlDir}/artifacts/builds' && locus-map build --source '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.puml' --out-dir '${quotedPumlDir}/artifacts/builds/1' && [ ! -e '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && [ ! -L '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && ln '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' && rm '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json`,
   );
 
-  // Execute the generated PlantUML command on a fresh topic (no artifacts/builds yet) and against symlink/existing-file targets.
+  // Execute the generated PlantUML command on a fresh topic, symlinked parent, and symlink/existing-file targets.
   if (process.platform !== 'win32') {
     const { execFile } = await import('node:child_process');
     const { promisify } = await import('node:util');
@@ -805,20 +805,33 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
     );
     const pumlCommand = pumlRow.diagnostic.message.replace(/^Topic source has not been built yet\. Run: /, '');
     const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
-    const destMap = path.join(repo, '.locus-map', pumlTopic, `${pumlTopic}.locus-map.json`);
-    const buildsDir = path.join(repo, '.locus-map', pumlTopic, 'artifacts', 'builds');
+    const topicRoot = path.join(repo, '.locus-map', pumlTopic);
+    const destMap = path.join(topicRoot, `${pumlTopic}.locus-map.json`);
+    const artifactsDir = path.join(topicRoot, 'artifacts');
+    const buildsDir = path.join(artifactsDir, 'builds');
 
-    // (a) Fresh topic without artifacts/builds creates parent dir, builds, and publishes safely.
+    // (a) Fresh topic without artifacts/builds creates parent dir, builds, publishes atomically, and leaves nlink === 1.
     await runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env });
     assert.equal(await fs.readFile(destMap, 'utf8'), '{"built":true}\n');
+    assert.equal((await fs.lstat(destMap)).nlink, 1, 'published file must have nlink === 1 for openStableDocumentFile');
 
-    // (b) Existing regular file is preserved and command exits non-zero.
-    await fs.rm(buildsDir, { recursive: true, force: true });
+    // (b) Symlinked parent directory (artifacts -> external dir) is refused before mkdir -p or build.
+    const externalDir = path.join(base, 'external-artifacts');
+    await fs.mkdir(externalDir, { recursive: true });
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(externalDir, artifactsDir);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.deepEqual(await fs.readdir(externalDir), [], 'symlinked artifacts target must remain untouched');
+    await fs.rm(artifactsDir);
+
+    // (c) Existing regular file is preserved and command exits non-zero.
+    await fs.rm(artifactsDir, { recursive: true, force: true });
     await fs.writeFile(destMap, '{"preserved":true}\n');
     await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
     assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
 
-    // (c) Live symlink at destination is never followed or clobbered.
+    // (d) Live symlink at destination is never followed or clobbered.
     const victim = path.join(base, 'victim.txt');
     await fs.writeFile(victim, 'DO-NOT-OVERWRITE\n');
     await fs.rm(buildsDir, { recursive: true, force: true });
@@ -827,7 +840,7 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
     await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
     assert.equal(await fs.readFile(victim, 'utf8'), 'DO-NOT-OVERWRITE\n');
 
-    // (d) Dangling symlink at destination does not create target file.
+    // (e) Dangling symlink at destination does not create target file.
     const danglingTarget = path.join(base, 'dangling-target.txt');
     await fs.rm(buildsDir, { recursive: true, force: true });
     await fs.rm(destMap);
@@ -855,26 +868,31 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
   const customCatalog = await customProject.catalog();
   const customMsg = customCatalog.documents[0].diagnostic.message;
   assert.equal(customMsg.includes('.locus-map/'), false, 'must not hard-code .locus-map/ for custom library paths');
+  assert.ok(customMsg.includes(`[ ! -L '${path.join(customLib, 'billing', 'artifacts')}' ]`));
   assert.ok(customMsg.includes(`mkdir -p '${path.join(customLib, 'billing', 'artifacts', 'builds')}'`));
   assert.ok(customMsg.includes(`'${path.join(customLib, 'billing', 'billing.puml')}'`));
-  assert.ok(customMsg.includes(`cat '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json > '${path.join(customLib, 'billing', 'billing.locus-map.json')}'`));
+  assert.ok(customMsg.includes(`ln '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json '${path.join(customLib, 'billing', 'billing.locus-map.json')}' && rm '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json`));
 });
 
 test('conflicting model pins suppress links, omit rejected section.entry, and skip conflicted default-entry fallback', async t => {
   const { sectionEntry } = await import('../../src/viewer/projectNavigation.js');
+  const { projectContents } = await import('../../src/viewer/projectContents.js');
   const fixture = await setup(t);
   await fs.rm(path.join(fixture.root, 'overview'), { recursive: true, force: true });
   const actualModelId = documentInput().model.id;
-  // Place the conflicted map FIRST alphabetically ("aaa") so default-entry fallback would pick it unless pin-filtered.
+  // Place the conflicted map FIRST alphabetically ("aaa") along with a nested child ("aaa/sub")
+  // so both default-entry fallback and 3-arg sectionEntry(catalog, route, projectContents(catalog)) are exercised.
   const conflictedMap = 'aaa/aaa.locus-map.json';
+  const nestedMap = 'aaa/sub/sub.locus-map.json';
   const cleanMap = 'zzz/zzz.locus-map.json';
-  await fs.mkdir(path.join(fixture.root, 'aaa'), { recursive: true });
+  await fs.mkdir(path.join(fixture.root, 'aaa', 'sub'), { recursive: true });
   await fs.mkdir(path.join(fixture.root, 'zzz'), { recursive: true });
   await fs.writeFile(path.join(fixture.root, conflictedMap), fixture.initialText);
+  await fs.writeFile(path.join(fixture.root, nestedMap), fixture.initialText);
   await fs.writeFile(path.join(fixture.root, cleanMap), fixture.initialText);
 
   // Root [models] pins conflictedMap to a wrong ID while [topics."aaa".models] pins it to the actual ID.
-  // The conflict must reject the pin, omit section.entry, suppress cross-map links, and fall back to cleanMap.
+  // The conflict must reject the pin, omit section.entry, suppress cross-map links, and skip conflictedMap in defaults.
   const manifestObj = {
     version: 1,
     entry: { map: conflictedMap, view: 'overview' },
@@ -905,10 +923,25 @@ test('conflicting model pins suppress links, omit rejected section.entry, and sk
   assert.equal(rootSection.entry, undefined, 'rejected root section.entry must be omitted');
   assert.equal(topicSection.rootUnavailable, true);
   assert.equal(topicSection.entry, undefined, 'rejected topic section.entry must be omitted');
-  assert.equal(catalog.entry?.map, cleanMap, 'default-entry fallback must skip conflicted maps');
-  assert.equal(sectionEntry({ ...catalog, library: project.library }, { map: conflictedMap, view: 'overview' }), null);
+  assert.equal(catalog.entry?.map, nestedMap, 'default-entry fallback must skip conflicted maps');
+
+  // Exercise the real 3-argument sectionEntry(catalog, route, projectContents(catalog)) call.
+  const fullCatalog = { ...catalog, library: project.library };
+  const contents = projectContents(fullCatalog);
+  assert.equal(sectionEntry(fullCatalog, { map: conflictedMap, view: 'overview' }, contents), null);
+  assert.notEqual(sectionEntry(fullCatalog, { map: nestedMap, view: 'overview' }, contents)?.map, conflictedMap);
+
+  // Even when [topics."aaa"] declares NO explicit entry (so projectContents picks defaultFolderEntry(aaa) = conflictedMap),
+  // 3-arg sectionEntry must still refuse the conflicted map as the folder entry.
+  delete manifestObj.topics.aaa.entry;
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+  const noEntryCatalog = { ...await project.catalog(true), library: project.library };
+  const noEntryContents = projectContents(noEntryCatalog);
+  assert.equal(sectionEntry(noEntryCatalog, { map: conflictedMap, view: 'overview' }, noEntryContents), null);
+  assert.notEqual(sectionEntry(noEntryCatalog, { map: nestedMap, view: 'overview' }, noEntryContents)?.map, conflictedMap);
 
   // When every available map is conflicted, catalog.entry must be null.
+  await fs.rm(path.join(fixture.root, 'aaa', 'sub'), { recursive: true, force: true });
   await fs.rm(path.join(fixture.root, 'zzz'), { recursive: true, force: true });
   const allConflicted = await project.catalog(true);
   assert.equal(allConflicted.entry, null);
