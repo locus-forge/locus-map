@@ -11,7 +11,8 @@ component or connection to see its role and its source references.
 
 [Full-size diagram](docs/assets/locus-map-repository.png) ·
 [Editable Map document](docs/assets/locus-map-repository.locus-map.json) ·
-[JavaScript source](docs/assets/locus-map-repository.mjs)
+[JavaScript source](docs/assets/locus-map-repository.mjs) ·
+[Full architecture map library (`.locus-map/`)](.locus-map/README.md)
 
 Start at the highlighted question and follow the central arrows down to the
 saved map. The agent reads the target repository and cites the code and docs that support
