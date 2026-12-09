@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -142,7 +142,37 @@ test('locus-map init main scaffolds default template safely and template compile
   await symlink(customLib, path.join(evil, '.locus-map', 'main'));
   await assert.rejects(initMainPage({ cwd: evil }), /regular directory without symbolic links/);
 
-  // Default template compiles cleanly for 0, 1, and multi-topic snapshots.
+  // Symlinked intermediate --dir parent is rejected BEFORE creating descendants inside the target.
+  const outsideTarget = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-init-outside-')));
+  t.after(() => rm(outsideTarget, { recursive: true, force: true }));
+  await mkdir(path.join(outsideTarget, 'existing-sub'), { recursive: true });
+  const linkParent = path.join(evil, 'link-parent');
+  await symlink(outsideTarget, linkParent);
+  await assert.rejects(
+    initMainPage({ cwd: evil, dir: 'link-parent/new-lib' }),
+    /regular directory without symbolic links|traverse symbolic links/,
+  );
+  await assert.rejects(
+    initMainPage({ cwd: evil, dir: path.join(linkParent, 'existing-sub', 'nested-lib') }),
+    /regular directory without symbolic links|traverse symbolic links/,
+  );
+  await assert.rejects(
+    readFile(path.join(outsideTarget, 'new-lib', 'main', 'main.mjs')),
+    { code: 'ENOENT' },
+  );
+  await assert.rejects(
+    readFile(path.join(outsideTarget, 'existing-sub', 'nested-lib', 'main', 'main.mjs')),
+    { code: 'ENOENT' },
+  );
+
+  // Forced replacement rejects a hardlinked target file.
+  const hardlinkRepo = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-init-hardlink-')));
+  t.after(() => rm(hardlinkRepo, { recursive: true, force: true }));
+  const hlInit = await initMainPage({ cwd: hardlinkRepo });
+  await link(hlInit.path, path.join(hardlinkRepo, 'alias.mjs'));
+  await assert.rejects(initMainPage({ cwd: hardlinkRepo, force: true }), /single-link regular file/);
+
+  // Default template compiles cleanly for 0, 1, multi-topic, and reserved-identifier slugs (_main, constructor, prototype).
   const templateBytes = await readFile(TEMPLATE);
   for (const topics of [
     [],
@@ -160,6 +190,12 @@ test('locus-map init main scaffolds default template safely and template compile
       },
       { slug: 'board', title: 'Whiteboard', question: null, mapPath: '.locus-map/board/board.excalidraw', rootViewId: 'sketch', kind: 'sketch', status: 'available', children: [] },
       { slug: 'pending', title: 'Pending Topic', question: null, mapPath: '.locus-map/pending/pending.locus-map.json', rootViewId: null, kind: 'map', status: 'unbuilt', children: [] },
+    ],
+    [
+      { slug: '_main', title: 'Underscore Main', question: null, mapPath: '.locus-map/_main/_main.locus-map.json', rootViewId: '_main', kind: 'map', status: 'available', children: [] },
+      { slug: 'constructor', title: 'Constructor Topic', question: null, mapPath: '.locus-map/constructor/constructor.locus-map.json', rootViewId: 'constructor', kind: 'map', status: 'available', children: [] },
+      { slug: 'prototype', title: 'Prototype Topic', question: null, mapPath: '.locus-map/prototype/prototype.locus-map.json', rootViewId: 'prototype', kind: 'map', status: 'available', children: [] },
+      { slug: '__proto__', title: 'Proto Topic', question: null, mapPath: '.locus-map/__proto__/__proto__.locus-map.json', rootViewId: 'proto', kind: 'map', status: 'available', children: [] },
     ],
   ]) {
     const executed = await runMjsDiagramSource({
@@ -541,24 +577,306 @@ test('main freshness notice tracks added/removed/renamed topics via machine-loca
   assert.deepEqual(directFreshness.removed, ['alpha']);
   assert.equal(directFreshness.command, 'locus-map build --source .locus-map/main/main.mjs');
 
-  // Standalone --local mode with Personal-like path containing apostrophe produces shell-quoted rebuild command.
-  const personalMainMjs = path.join(personalDir, 'main', 'main.mjs');
-  await initMainPage({ cwd: base, dir: personalDir });
-  await mkdir(path.join(personalDir, 'notes'), { recursive: true });
-  await writeFile(path.join(personalDir, 'notes', 'notes.locus-map.json'), await makeMapText({ id: 'notes', title: 'Notes' }));
-  const personalBuilt = await buildTopicModule({ sourcePath: personalMainMjs }, { build: deterministicBuild });
-  assert.equal(personalBuilt.publication, 'published');
-  await mkdir(path.join(personalDir, 'ideas'), { recursive: true });
-  await writeFile(path.join(personalDir, 'ideas', 'ideas.locus-map.json'), await makeMapText({ id: 'ideas', title: 'Ideas' }));
-  const personalViewer = await startMapViewer({ libraryRoot: personalDir, distDir, readOnly: true });
-  // Note: openProjectLibrary with libraryRoot looks for <dir>/.locus-map, so test via registry Personal tab!
-  await personalViewer.close({ force: true });
-  const personalTab = registry.list.find(item => item.name === 'Personal');
-  const personalRes = await (await fetch(
-    `${new URL(viewer.url).origin}/api/project/map-inputs?project=${encodeURIComponent(personalTab.id)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
-    operatorHeaders,
-  )).json();
-  assert.equal(personalRes.status, 'project-changed');
-  assert.deepEqual(personalRes.added, ['ideas']);
-  assert.ok(personalRes.command.includes("'"), `expected shell-quoted path with apostrophe, got: ${personalRes.command}`);
+  // Registered Personal-like external library with apostrophe in path produces shell-quoted rebuild command.
+  const prevProjectsFile = process.env.LOCUS_MAP_PROJECTS_FILE;
+  process.env.LOCUS_MAP_PROJECTS_FILE = registryFile;
+  try {
+    const personalMainMjs = path.join(personalDir, 'main', 'main.mjs');
+    await initMainPage({ cwd: base, dir: personalDir });
+    await mkdir(path.join(personalDir, 'notes'), { recursive: true });
+    await writeFile(path.join(personalDir, 'notes', 'notes.locus-map.json'), await makeMapText({ id: 'notes', title: 'Notes' }));
+    const personalBuilt = await buildTopicModule({ sourcePath: personalMainMjs }, { build: deterministicBuild });
+    assert.equal(personalBuilt.publication, 'published');
+    await mkdir(path.join(personalDir, 'ideas'), { recursive: true });
+    await writeFile(path.join(personalDir, 'ideas', 'ideas.locus-map.json'), await makeMapText({ id: 'ideas', title: 'Ideas' }));
+    const personalTab = registry.list.find(item => item.name === 'Personal');
+    const personalRes = await (await fetch(
+      `${new URL(viewer.url).origin}/api/project/map-inputs?project=${encodeURIComponent(personalTab.id)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
+      operatorHeaders,
+    )).json();
+    assert.equal(personalRes.status, 'project-changed');
+    assert.deepEqual(personalRes.added, ['ideas']);
+    assert.ok(personalRes.command.includes("'"), `expected shell-quoted path with apostrophe, got: ${personalRes.command}`);
+  } finally {
+    if (prevProjectsFile === undefined) delete process.env.LOCUS_MAP_PROJECTS_FILE;
+    else process.env.LOCUS_MAP_PROJECTS_FILE = prevProjectsFile;
+  }
+
+  // Standalone --local mode with main/main.mjs (and no mapSources/taskSources):
+  // operator receives #workspace= token, mainFreshness on /api/project, and 200 on /api/project/map-inputs;
+  // unauthenticated shared link receives no mainFreshness and 403 on /api/project/map-inputs.
+  const localViewer = await startMapViewer({ libraryRoot: repo, distDir, readOnly: true });
+  t.after(() => localViewer.close({ force: true }));
+  const localUrl = new URL(localViewer.url);
+  const localToken = new URLSearchParams(localUrl.hash.slice(1)).get('workspace');
+  assert.ok(localToken, 'standalone --local launch with main/main.mjs must issue an operator workspace token');
+  const localOpCatalog = await createProjectClient({ url: localViewer.url }).readCatalog();
+  assert.equal(localOpCatalog.mainFreshness?.status, 'project-changed');
+  assert.equal(localOpCatalog.mainFreshness?.command, 'locus-map build --source .locus-map/main/main.mjs');
+  const localMapInputsUrl = `${localUrl.origin}/api/project/map-inputs?project=${encodeURIComponent(localOpCatalog.project)}&map=${encodeURIComponent('main/main.locus-map.json')}`;
+  const localOpInputsRes = await fetch(localMapInputsUrl, { headers: { 'X-Locus-Workspace': localToken } });
+  assert.equal(localOpInputsRes.status, 200);
+  assert.equal((await localOpInputsRes.json()).status, 'project-changed');
+
+  const localSharedUrl = `${localUrl.origin}/?project=${encodeURIComponent(localOpCatalog.project)}`;
+  const localSharedCatalog = await createProjectClient({ url: localSharedUrl }).readCatalog();
+  assert.equal(localSharedCatalog.mainFreshness, undefined, 'standalone --local shared link must never leak mainFreshness');
+  assert.equal((await fetch(localMapInputsUrl)).status, 403, 'standalone --local shared link must get 403 on /api/project/map-inputs');
+});
+
+test('scoped single-topic launches keep default entry, tasks-only --local serves map-inputs, and checkout boundary holds without source_root', async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-main-boundaries-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  await isolateStateDir(t);
+
+  const distDir = path.join(base, 'dist');
+  await mkdir(distDir);
+  await writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+
+  // 1. Scoped single-topic launches (built AND unbuilt) resolve catalog.entry cleanly without manifest entry.
+  const builtTopicDir = path.join(base, 'repo', '.locus-map', 'billing');
+  const unbuiltTopicDir = path.join(base, 'repo', '.locus-map', 'pending');
+  await mkdir(builtTopicDir, { recursive: true });
+  await mkdir(unbuiltTopicDir, { recursive: true });
+  await writeFile(path.join(builtTopicDir, 'billing.locus-map.json'), await makeMapText({ id: 'bill-root', title: 'Billing' }));
+  await writeFile(path.join(unbuiltTopicDir, 'pending.mjs'), 'export default {};\n');
+
+  const builtScoped = await startMapViewer({ topicPath: builtTopicDir, distDir, readOnly: true });
+  t.after(() => builtScoped.close({ force: true }));
+  assert.deepEqual((await createProjectClient({ url: builtScoped.url }).readCatalog()).entry, {
+    map: 'billing.locus-map.json',
+    view: 'bill-root',
+  });
+
+  const unbuiltScoped = await startMapViewer({ topicPath: unbuiltTopicDir, distDir, readOnly: true });
+  t.after(() => unbuiltScoped.close({ force: true }));
+  assert.deepEqual((await createProjectClient({ url: unbuiltScoped.url }).readCatalog()).entry, {
+    map: 'pending.locus-map.json',
+    view: 'unbuilt',
+  });
+
+  // 2. Tasks-only --local ([[taskSources]] + main/main.mjs, NO [[mapSources]]) serves 200 on /api/project/map-inputs.
+  const tasksRepo = path.join(base, 'tasks-only-repo');
+  const tasksLib = path.join(tasksRepo, '.locus-map');
+  await mkdir(path.join(tasksRepo, '.tasks'), { recursive: true });
+  await mkdir(path.join(tasksLib, 'alpha'), { recursive: true });
+  await writeFile(path.join(tasksRepo, '.tasks', 'map.mjs'), 'export default {};\n');
+  await writeFile(path.join(tasksLib, 'alpha', 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
+  await writeFile(
+    path.join(tasksLib, 'locus-map.toml'),
+    'version = 1\n\n[[taskSources]]\nname = "Tasks"\npath = ".tasks"\nmap = "map.mjs"\n',
+  );
+  await initMainPage({ cwd: tasksRepo });
+  const tasksMainMjs = path.join(tasksLib, 'main', 'main.mjs');
+  assert.equal((await buildTopicModule({ sourcePath: tasksMainMjs }, { build: deterministicBuild })).publication, 'published');
+  await mkdir(path.join(tasksLib, 'beta'), { recursive: true });
+  await writeFile(path.join(tasksLib, 'beta', 'beta.locus-map.json'), await makeMapText({ id: 'beta', title: 'Beta' }));
+
+  const tasksViewer = await startMapViewer({
+    libraryRoot: tasksRepo,
+    sourceRoot: tasksRepo,
+    sourceRootAuthorized: true,
+    distDir,
+    readOnly: true,
+  });
+  t.after(() => tasksViewer.close({ force: true }));
+  const tasksUrl = new URL(tasksViewer.url);
+  const tasksToken = new URLSearchParams(tasksUrl.hash.slice(1)).get('workspace');
+  const tasksCatalog = await createProjectClient({ url: tasksViewer.url }).readCatalog();
+  const tasksInputsRes = await fetch(
+    `${tasksUrl.origin}/api/project/map-inputs?project=${encodeURIComponent(tasksCatalog.project)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
+    { headers: { 'X-Locus-Workspace': tasksToken } },
+  );
+  assert.equal(tasksInputsRes.status, 200, 'tasks-only --local must not return 404 on /api/project/map-inputs');
+  assert.equal((await tasksInputsRes.json()).status, 'project-changed');
+
+  // 3. Registry tab pointing at <repo>/.locus-map WITHOUT source_root still rejects LOCUS_MAP_STATE_DIR inside <repo> on read.
+  const noSourceRegistryFile = path.join(base, 'no-source-projects.toml');
+  await writeFile(noSourceRegistryFile, `[[projects]]\nname = "NoSource"\nfolder = ${JSON.stringify(tasksLib)}\n`);
+  const noSourceRegistry = await readProjectRegistry(base, noSourceRegistryFile);
+  t.after(() => noSourceRegistry.close());
+  const inTasksRepoState = path.join(tasksRepo, '.sneaky-state');
+  await mkdir(inTasksRepoState, { recursive: true });
+  const savedState = process.env.LOCUS_MAP_STATE_DIR;
+  process.env.LOCUS_MAP_STATE_DIR = inTasksRepoState;
+  try {
+    const blocked = await noSourceRegistry.readMapInputs(noSourceRegistry.entry, 'main/main.locus-map.json');
+    assert.deepEqual(blocked, { status: 'unknown' });
+    assert.equal(blocked.command, undefined);
+  } finally {
+    process.env.LOCUS_MAP_STATE_DIR = savedState;
+  }
+
+  // 4. Standalone --local launched WITHOUT main/main.mjs fails closed even if main/main.mjs is added after startup.
+  const lateRepo = path.join(base, 'late-main-repo');
+  const lateLib = path.join(lateRepo, '.locus-map');
+  await mkdir(path.join(lateLib, 'alpha'), { recursive: true });
+  await writeFile(path.join(lateLib, 'alpha', 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
+  const lateViewer = await startMapViewer({ libraryRoot: lateRepo, distDir, readOnly: true });
+  t.after(() => lateViewer.close({ force: true }));
+  assert.equal(new URLSearchParams(new URL(lateViewer.url).hash.slice(1)).has('workspace'), false);
+  await initMainPage({ cwd: lateRepo });
+  await buildTopicModule({ sourcePath: path.join(lateLib, 'main', 'main.mjs') }, { build: deterministicBuild });
+  await mkdir(path.join(lateLib, 'beta'), { recursive: true });
+  await writeFile(path.join(lateLib, 'beta', 'beta.locus-map.json'), await makeMapText({ id: 'beta', title: 'Beta' }));
+  const lateCatalog = await createProjectClient({ url: lateViewer.url }).readCatalog({ refresh: true });
+  assert.equal(lateCatalog.mainFreshness, undefined, 'unauthenticated launch must fail closed and omit mainFreshness');
+});
+
+test('simultaneous mapSources change and main project-page change are both preserved without masking', async t => {
+  const repo = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-main-both-notices-')));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  await isolateStateDir(t);
+
+  const distDir = path.join(repo, 'dist');
+  await mkdir(distDir);
+  await writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+
+  const lib = path.join(repo, '.locus-map');
+  await mkdir(path.join(lib, 'alpha'), { recursive: true });
+  await writeFile(path.join(lib, 'alpha', 'alpha.locus-map.json'), await makeMapText({ id: 'alpha', title: 'Alpha' }));
+  await writeFile(path.join(repo, 'data.txt'), 'v1\n');
+  await writeFile(
+    path.join(lib, 'locus-map.toml'),
+    'version = 1\n\n[[mapSources]]\ndocument = "main/main.locus-map.json"\ninputs = ["data.txt"]\n',
+  );
+  await initMainPage({ cwd: repo });
+  assert.equal((await buildTopicModule({ sourcePath: path.join(lib, 'main', 'main.mjs') }, { build: deterministicBuild })).publication, 'published');
+
+  const viewer = await startMapViewer({
+    libraryRoot: repo,
+    sourceRoot: repo,
+    sourceRootAuthorized: true,
+    distDir,
+    readOnly: true,
+  });
+  t.after(() => viewer.close({ force: true }));
+  const url = new URL(viewer.url);
+  const token = new URLSearchParams(url.hash.slice(1)).get('workspace');
+  const catalog = await createProjectClient({ url: viewer.url }).readCatalog();
+
+  // Trigger BOTH a declared mapSources input edit AND a new project topic!
+  await writeFile(path.join(repo, 'data.txt'), 'v2\n');
+  await mkdir(path.join(lib, 'beta'), { recursive: true });
+  await writeFile(path.join(lib, 'beta', 'beta.locus-map.json'), await makeMapText({ id: 'beta', title: 'Beta' }));
+
+  const res = await fetch(
+    `${url.origin}/api/project/map-inputs?project=${encodeURIComponent(catalog.project)}&map=${encodeURIComponent('main/main.locus-map.json')}`,
+    { headers: { 'X-Locus-Workspace': token } },
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.status, 'changed');
+  assert.deepEqual(body.inputs, ['data.txt']);
+  assert.equal(body.mainFreshness?.status, 'project-changed');
+  assert.deepEqual(body.mainFreshness?.added, ['beta']);
+});
+
+test('buildProjectCatalogSnapshot caches unchanged files by stat stamp and inferLibraryContext resolves registered external libraries without unanchored guesses', async t => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-main-cache-ctx-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  // 1. Stat-keyed snapshot cache avoids rereading/reparsing unchanged files across repeated inspections.
+  const extLib = path.join(base, 'external-diagrams');
+  await mkdir(path.join(extLib, 'alpha'), { recursive: true });
+  await mkdir(path.join(extLib, 'board'), { recursive: true });
+  await mkdir(path.join(extLib, 'main'), { recursive: true });
+  await mkdir(path.join(extLib, 'a', 'main'), { recursive: true });
+  const alphaPath = path.join(extLib, 'alpha', 'alpha.locus-map.json');
+  await writeFile(alphaPath, await makeMapText({ id: 'alpha', title: 'Alpha v1' }));
+  await writeFile(path.join(extLib, 'board', 'board.excalidraw'), minimalSketch);
+
+  const reads = [];
+  const cache = new Map();
+  const first = await buildProjectCatalogSnapshot(extLib, { cache, onRead: id => reads.push(id) });
+  assert.deepEqual(reads.sort(), ['alpha/alpha.locus-map.json', 'board/board.excalidraw']);
+  assert.equal(first.topics.find(t => t.slug === 'alpha').title, 'Alpha v1');
+
+  reads.length = 0;
+  const second = await buildProjectCatalogSnapshot(extLib, { cache, onRead: id => reads.push(id) });
+  assert.deepEqual(reads, [], 'unchanged files must not be reread or reparsed across repeated polls');
+  assert.deepEqual(second, first);
+
+  // Modifying alpha reparses ONLY alpha, leaving board cached.
+  await writeFile(alphaPath, await makeMapText({ id: 'alpha', title: 'Alpha v2' }));
+  const third = await buildProjectCatalogSnapshot(extLib, { cache, onRead: id => reads.push(id) });
+  assert.deepEqual(reads, ['alpha/alpha.locus-map.json']);
+  assert.equal(third.topics.find(t => t.slug === 'alpha').title, 'Alpha v2');
+
+  // 2. inferLibraryContext with manifest-free registered external library in projects.toml:
+  //    both main/main.mjs and alpha/alpha.mjs receive { project }, while a/main/main.mjs is NOT isReservedMain.
+  const registryFile = path.join(base, 'projects.toml');
+  await writeFile(registryFile, [
+    '[[projects]]',
+    'name = "ExternalAtlas"',
+    `folder = ${JSON.stringify(extLib)}`,
+    '',
+  ].join('\n'));
+  const extMainMjs = path.join(extLib, 'main', 'main.mjs');
+  const extAlphaMjs = path.join(extLib, 'alpha', 'alpha.mjs');
+  const extNestedMainMjs = path.join(extLib, 'a', 'main', 'main.mjs');
+  await writeFile(extMainMjs, `
+export default ({ project }) => ({
+  schemaVersion: 1,
+  id: 'main',
+  title: project.name,
+  profile: 'editorial-v4',
+  nodes: project.topics.map(t => ({ id: t.slug.replace(/[^a-z0-9-]+/gi, '-'), label: t.title, kind: 'component' })),
+  relations: [],
+  layout: { mode: 'auto' },
+});
+`);
+  await writeFile(extAlphaMjs, `
+export default ({ project }) => ({
+  schemaVersion: 1,
+  id: 'alpha',
+  title: 'Alpha in ' + project.name,
+  profile: 'editorial-v4',
+  nodes: [{ id: 'n1', label: 'Topics: ' + project.topics.length, kind: 'component' }],
+  relations: [],
+  layout: { mode: 'auto' },
+});
+`);
+  await writeFile(extNestedMainMjs, 'export default {};\n');
+
+  const mainCtx = await inferLibraryContext(extMainMjs, { projectsFile: registryFile });
+  assert.equal(mainCtx.libraryRoot, extLib);
+  assert.equal(mainCtx.name, 'ExternalAtlas');
+  assert.equal(mainCtx.isReservedMain, true);
+
+  const siblingCtx = await inferLibraryContext(extAlphaMjs, { projectsFile: registryFile });
+  assert.equal(siblingCtx.libraryRoot, extLib);
+  assert.equal(siblingCtx.name, 'ExternalAtlas');
+  assert.equal(siblingCtx.isReservedMain, false);
+
+  const nestedMainCtx = await inferLibraryContext(extNestedMainMjs, { projectsFile: registryFile });
+  assert.equal(nestedMainCtx.libraryRoot, extLib);
+  assert.equal(nestedMainCtx.isReservedMain, false, 'nested a/main/main.mjs must not be treated as reserved root main');
+
+  // Verify end-to-end buildTopicModule injects { project } into BOTH main/main.mjs and sibling alpha/alpha.mjs.
+  await isolateStateDir(t);
+  const prevReg = process.env.LOCUS_MAP_PROJECTS_FILE;
+  process.env.LOCUS_MAP_PROJECTS_FILE = registryFile;
+  try {
+    const extMainBuilt = await buildTopicModule({ sourcePath: extMainMjs }, { build: deterministicBuild });
+    assert.equal(extMainBuilt.publication, 'published');
+    const extMainBundle = await loadChainBundle(await readFile(path.join(extLib, 'main', 'main.locus-map.json'), 'utf8'));
+    assert.equal(extMainBundle.model.title, 'ExternalAtlas');
+
+    await rm(alphaPath, { force: true });
+    const extAlphaBuilt = await buildTopicModule({ sourcePath: extAlphaMjs }, { build: deterministicBuild });
+    assert.equal(extAlphaBuilt.publication, 'published');
+    const extAlphaBundle = await loadChainBundle(await readFile(alphaPath, 'utf8'));
+    assert.equal(extAlphaBundle.model.title, 'Alpha in ExternalAtlas');
+  } finally {
+    if (prevReg === undefined) delete process.env.LOCUS_MAP_PROJECTS_FILE;
+    else process.env.LOCUS_MAP_PROJECTS_FILE = prevReg;
+  }
+
+  // 3. Unanchored standalone <tmp>/main/main.mjs (not registered, not .locus-map, no locus-map.toml) returns null!
+  const unanchoredDir = path.join(base, 'unanchored-tmp');
+  await mkdir(path.join(unanchoredDir, 'main'), { recursive: true });
+  const unanchoredMain = path.join(unanchoredDir, 'main', 'main.mjs');
+  await writeFile(unanchoredMain, 'export default {};\n');
+  assert.equal(await inferLibraryContext(unanchoredMain, { projectsFile: registryFile }), null);
 });

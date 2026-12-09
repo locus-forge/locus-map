@@ -237,7 +237,7 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
       try {
         await recordMainCatalogSnapshot({
           libraryPath: libraryContext.libraryRoot,
-          repositoryPath: libraryContext.repositoryRoot,
+          repositoryPath: libraryContext.repositoryRoot ?? (sourceRoot ? resolve(sourceRoot) : undefined),
           document: RESERVED_MAIN_DOC_ID,
           sourcePath: RESERVED_MAIN_SOURCE_PATH,
           topics: projectSnapshot.topics,

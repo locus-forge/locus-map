@@ -2,8 +2,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { parse as parseToml } from 'smol-toml';
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
+import { stamp as fileStatStamp } from '../../src/bundle/stableDocumentFile.mjs';
 import { deepFreeze, isPortablePath } from '../../src/contract/safety.js';
 import { isSketchPath, loadSketch, sketchNameError, sketchTopicPath, sketchView } from '../../src/bundle/sketch.js';
 import { captureDirectory, directoryIdentity, checkLibraryDirectory } from './library-directory.mjs';
@@ -233,9 +235,14 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
     await check();
     return result;
   };
+  const checkoutBoundaryPath = root?.path
+    ?? sourceRoot
+    ?? (path.basename(library.path) === '.locus-map' && path.dirname(library.path) !== library.path
+      ? path.dirname(library.path)
+      : null);
   const project = await openProject({
     projectRoot: library,
-    freshnessRepo: root ?? (sourceRoot ? await captureDirectory(sourceRoot, false) : null),
+    freshnessRepo: root ?? (checkoutBoundaryPath ? await captureDirectory(checkoutBoundaryPath, false) : null),
     displayBase,
     catalog: { id, documents: [], links: [] },
     library: {
@@ -644,12 +651,48 @@ function isInsideDir(candidate, root) {
   return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
+async function readRegisteredProjectEntries(projectsFile) {
+  const home = os.homedir();
+  const override = projectsFile ?? process.env.LOCUS_MAP_PROJECTS_FILE;
+  const candidate = override ? path.resolve(override) : path.join(home, '.locus-map', 'projects.toml');
+  let text;
+  try {
+    text = await fs.readFile(candidate, 'utf8');
+  } catch {
+    return [];
+  }
+  let config;
+  try {
+    config = parseToml(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(config?.projects)) return [];
+  const baseDir = path.dirname(candidate);
+  const resolveDir = raw => {
+    if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0')) return null;
+    return raw.startsWith('~/') ? path.resolve(home, raw.slice(2)) : path.resolve(baseDir, raw);
+  };
+  const entries = [];
+  for (const item of config.projects) {
+    const rawFolder = resolveDir(item?.folder);
+    if (!rawFolder) continue;
+    const folder = await fs.realpath(rawFolder).catch(() => rawFolder);
+    const rawSourceRoot = Object.hasOwn(item, 'source_root') ? resolveDir(item.source_root) : null;
+    const sourceRoot = rawSourceRoot ? await fs.realpath(rawSourceRoot).catch(() => rawSourceRoot) : null;
+    const name = typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : path.basename(folder);
+    entries.push({ name, folder, sourceRoot });
+  }
+  return entries;
+}
+
 /**
  * Infer the enclosing Locus Map library root for a `.mjs` topic source file.
- * Handles Personal (`~/.locus-map/maps/`), standard repo `.locus-map/`, explicit
- * `locus-map.toml` libraries, and `<library>/main/main.mjs`.
+ * Handles Personal (`~/.locus-map/maps/`), registered `[[projects]]` folders from
+ * `projects.toml` / `LOCUS_MAP_PROJECTS_FILE`, standard repo `.locus-map/`, and
+ * explicit `locus-map.toml` libraries. Never guesses unanchored parent directories.
  */
-export async function inferLibraryContext(sourceFilePath) {
+export async function inferLibraryContext(sourceFilePath, { projectsFile } = {}) {
   const resolved = await fs.realpath(path.resolve(sourceFilePath)).catch(() => path.resolve(sourceFilePath));
   const toPosixRel = (base, target) => path.relative(base, target).split(path.sep).join('/');
 
@@ -662,6 +705,31 @@ export async function inferLibraryContext(sourceFilePath) {
       repositoryRoot: null,
       folder: 'maps',
       name: 'Personal',
+      isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+    };
+  }
+
+  // Match against registered [[projects]] library folders (deepest enclosing folder wins).
+  const registered = await readRegisteredProjectEntries(projectsFile);
+  let bestRegistered = null;
+  for (const entry of registered) {
+    if (!isInsideDir(resolved, entry.folder)) continue;
+    if (!bestRegistered || entry.folder.length > bestRegistered.folder.length) {
+      bestRegistered = entry;
+    }
+  }
+  if (bestRegistered) {
+    const rel = toPosixRel(bestRegistered.folder, resolved);
+    const folderName = path.basename(bestRegistered.folder) || bestRegistered.folder;
+    const inferredRepo = bestRegistered.sourceRoot
+      ?? (folderName === '.locus-map' && path.dirname(bestRegistered.folder) !== bestRegistered.folder
+        ? path.dirname(bestRegistered.folder)
+        : null);
+    return {
+      libraryRoot: bestRegistered.folder,
+      repositoryRoot: inferredRepo,
+      folder: folderName,
+      name: bestRegistered.name,
       isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
     };
   }
@@ -704,36 +772,22 @@ export async function inferLibraryContext(sourceFilePath) {
     cursor = parent;
   }
 
-  // Fallback for `<library>/main/main.mjs` in an external library without locus-map.toml.
-  const topicDir = path.dirname(resolved);
-  if (path.basename(resolved) === 'main.mjs' && path.basename(topicDir) === 'main') {
-    const libraryRoot = path.dirname(topicDir);
-    if (libraryRoot !== topicDir) {
-      const folderName = path.basename(libraryRoot) || libraryRoot;
-      return {
-        libraryRoot,
-        repositoryRoot: null,
-        folder: folderName,
-        name: folderName,
-        isReservedMain: true,
-      };
-    }
-  }
-
   return null;
 }
 
 /**
  * Scan a library with `discoverLibrary` and return a deterministic, deeply frozen,
  * portable `project` snapshot for `.mjs` build injection (`await author({ ...sourcePrimitives, project })`).
+ * An optional `cache` Map caches per-file parsed summaries keyed by file stat stamp.
  */
-export async function buildProjectCatalogSnapshot(libraryPath, { name, folder } = {}) {
+export async function buildProjectCatalogSnapshot(libraryPath, { name, folder, cache, onRead } = {}) {
   const library = await captureDirectory(libraryPath, false);
   const libraryFolder = folder ?? path.basename(library.path);
   const fallbackName = name ?? (libraryFolder === '.locus-map'
     ? (path.basename(path.dirname(library.path)) || '.locus-map')
     : libraryFolder);
   if (!library.identity) {
+    cache?.clear();
     return deepFreeze({ name: fallbackName, title: null, folder: libraryFolder, topics: [] });
   }
   const { documents, sections } = await discoverLibrary(library, {
@@ -742,16 +796,20 @@ export async function buildProjectCatalogSnapshot(libraryPath, { name, folder } 
     hasAuthorizedSourceRoot: false,
   });
   const summaries = new Map();
+  const activeIds = new Set();
   for (const doc of documents) {
     const rel = doc.path ?? doc.id;
     if (isMainFolderPath(rel) || isDraftRelativePath(rel)) continue;
+    activeIds.add(doc.id);
     if (doc.unbuilt) {
+      cache?.delete(doc.id);
       summaries.set(doc.id, {
         row: { id: doc.id, relativePath: rel, title: doc.title, status: 'unbuilt', views: [] },
       });
       continue;
     }
     if (doc.competing) {
+      cache?.delete(doc.id);
       summaries.set(doc.id, {
         row: { id: doc.id, relativePath: rel, title: doc.title, status: 'unavailable', views: [] },
       });
@@ -759,24 +817,50 @@ export async function buildProjectCatalogSnapshot(libraryPath, { name, folder } 
     }
     const sketch = Boolean(doc.sketch);
     const stem = path.posix.basename(doc.id, sketch ? '.excalidraw' : '.locus-map.json');
+    const filePath = path.join(library.path, rel);
+    let currentStamp = null;
+    if (cache) {
+      const stat = await fs.lstat(filePath).catch(() => null);
+      if (stat?.isFile() && !stat.isSymbolicLink() && stat.nlink === 1) {
+        const real = await fs.realpath(filePath).catch(() => null);
+        if (real === filePath) currentStamp = fileStatStamp(stat);
+      }
+      const cached = currentStamp !== null ? cache.get(doc.id) : null;
+      if (cached && cached.stamp === currentStamp && cached.sketch === sketch) {
+        summaries.set(doc.id, cached.summary);
+        continue;
+      }
+    }
     try {
-      const file = await openStableDocumentFile({ filePath: path.join(library.path, rel), projectRoot: library });
-      const { text } = await file.read();
+      const file = await openStableDocumentFile({ filePath, projectRoot: library });
+      const { text, stamp: readStamp } = await file.read();
+      onRead?.(doc.id);
+      let summary;
       if (sketch) {
         loadSketch(text);
-        summaries.set(doc.id, {
+        summary = {
           row: { id: doc.id, relativePath: rel, kind: 'sketch', title: stem, status: 'available', views: [{ id: sketchView, title: stem, family: sketchView, depth: 0 }] },
           question: null,
-        });
+        };
       } else {
         const loaded = await loadChainBundle(text);
-        summaries.set(doc.id, summarize({ id: doc.id, relativePath: rel, modelId: loaded.model.id }, loaded.bundle));
+        summary = summarize({ id: doc.id, relativePath: rel, modelId: loaded.model.id }, loaded.bundle);
       }
+      summaries.set(doc.id, summary);
+      cache?.set(doc.id, { stamp: readStamp ?? currentStamp, sketch, summary });
     } catch {
-      summaries.set(doc.id, {
+      const summary = {
         row: { id: doc.id, relativePath: rel, ...(sketch && { kind: 'sketch' }), title: stem, status: 'unavailable', views: [] },
         question: null,
-      });
+      };
+      summaries.set(doc.id, summary);
+      if (currentStamp !== null) cache?.set(doc.id, { stamp: currentStamp, sketch, summary });
+      else cache?.delete(doc.id);
+    }
+  }
+  if (cache) {
+    for (const key of cache.keys()) {
+      if (!activeIds.has(key)) cache.delete(key);
     }
   }
   const allPinnedIdentities = new Map();
@@ -823,6 +907,8 @@ async function openProject({ projectRoot, freshnessRepo = null, displayBase = nu
   let members = new Map();
   let unbuiltSources = new Map();
   let initialMainTopics = null;
+  const freshnessCache = new Map();
+  let pendingFreshness = null;
   const identities = new Set(manifestIdentity ? [manifestIdentity] : []);
   let closing = false;
   let queue = Promise.resolve();
@@ -1037,17 +1123,19 @@ async function openProject({ projectRoot, freshnessRepo = null, displayBase = nu
 
     const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
     const isEligibleUnbuiltDefault = row => row.status === 'unbuilt' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
-    const eligibleMain = library && !library.scoped && rows.find(row =>
-      isReservedMainDocId(row.relativePath) && (isEligibleDefault(row) || isEligibleUnbuiltDefault(row)),
-    );
-    const first = library && (
-      eligibleMain
-      ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
-      ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
-      ?? rows.find(isEligibleDefault)
-      ?? rows.find(row => isEligibleUnbuiltDefault(row) && !isDraftDoc(row))
-      ?? rows.find(isEligibleUnbuiltDefault)
-    );
+    const eligibleMain = library && !library.scoped
+      ? rows.find(row => isReservedMainDocId(row.relativePath) && (isEligibleDefault(row) || isEligibleUnbuiltDefault(row)))
+      : undefined;
+    const first = library
+      ? (
+        eligibleMain
+        ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
+        ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
+        ?? rows.find(isEligibleDefault)
+        ?? rows.find(row => isEligibleUnbuiltDefault(row) && !isDraftDoc(row))
+        ?? rows.find(isEligibleUnbuiltDefault)
+      )
+      : undefined;
     const firstEntry = first
       ? { map: first.id, view: first.status === 'unbuilt' ? 'unbuilt' : first.views[0].id }
       : null;
@@ -1149,37 +1237,52 @@ async function openProject({ projectRoot, freshnessRepo = null, displayBase = nu
     };
   }
 
+  const hasMainSource = () => Boolean(
+    library && !library.scoped && (
+      members.get(RESERVED_MAIN_DOC_ID)?.document?.sourcePath === RESERVED_MAIN_SOURCE_PATH
+      || unbuiltSources.get(RESERVED_MAIN_DOC_ID) === RESERVED_MAIN_SOURCE_PATH
+    ),
+  );
+
   return {
     id: project, entry, includes: map => members.has(map),
     hasSource: map => members.has(map) || unbuiltSources.has(map),
+    hasMainSource,
     read: (map, authorized) => serial(() => read(map, authorized)),
     observedVersion: map => serial(() => {
       const member = members.get(map);
       if (!member) return null;
       return member.writer?.observedVersion() ?? { stamp: member.stamp, revision: member.revision };
     }),
-    inspectMainFreshness: () => serial(async () => {
-      if (!library || library.scoped) return { status: 'unconfigured' };
+    inspectMainFreshness: () => {
+      if (closing) return Promise.reject(new DocumentError('OWNER_CLOSED', 'The project viewer is closing.'));
+      if (!library || library.scoped) return Promise.resolve({ status: 'unconfigured' });
       const member = members.get(RESERVED_MAIN_DOC_ID);
       if (!member || member.document.sourcePath !== RESERVED_MAIN_SOURCE_PATH) {
-        return { status: 'unconfigured' };
+        return Promise.resolve({ status: 'unconfigured' });
       }
-      if (check) await check();
-      const snapshot = await buildProjectCatalogSnapshot(projectRoot.path, {
-        name: library.name,
-        folder: library.folder,
-      });
-      if (initialMainTopics === null) initialMainTopics = snapshot.topics;
-      return inspectMainCatalogFreshness({
-        library: projectRoot,
-        repository: freshnessRepo,
-        document: RESERVED_MAIN_DOC_ID,
-        sourcePath: RESERVED_MAIN_SOURCE_PATH,
-        currentTopics: snapshot.topics,
-        openBaseline: initialMainTopics,
-        displayBase,
-      });
-    }),
+      if (!pendingFreshness) {
+        pendingFreshness = (async () => {
+          if (check) await check();
+          const snapshot = await buildProjectCatalogSnapshot(projectRoot.path, {
+            name: library.name,
+            folder: library.folder,
+            cache: freshnessCache,
+          });
+          if (initialMainTopics === null) initialMainTopics = snapshot.topics;
+          return inspectMainCatalogFreshness({
+            library: projectRoot,
+            repository: freshnessRepo,
+            document: RESERVED_MAIN_DOC_ID,
+            sourcePath: RESERVED_MAIN_SOURCE_PATH,
+            currentTopics: snapshot.topics,
+            openBaseline: initialMainTopics,
+            displayBase,
+          });
+        })().finally(() => { pendingFreshness = null; });
+      }
+      return pendingFreshness;
+    },
     catalog: (refresh = false) => serial(() => index(refresh)),
     library,
     ...(publish && {

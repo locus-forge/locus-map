@@ -1039,4 +1039,45 @@ test('reserved main pins as the first depth-0 sidebar row using model.title with
       ['main/drafts/v1/v1.locus-map.json', false, true],
     ],
   );
+
+  // Built reserved main prefers admitted model.title over raw "main" in [topics.main].title,
+  // while respecting explicit non-"main" section titles and retaining unbuilt fallback.
+  const rawMainSection = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+      single('alpha/alpha.locus-map.json', 'Alpha'),
+    ],
+    sections: [{ folder: 'main', title: 'main' }],
+    links: [],
+  });
+  assert.equal(rawMainSection.rows[0].title, 'System Atlas');
+
+  const customMainSection = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+    ],
+    sections: [{ folder: 'main', title: 'Custom Overview' }],
+    links: [],
+  });
+  assert.equal(customMainSection.rows[0].title, 'Custom Overview');
+
+  const unbuiltMainFallback = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      {
+        id: 'main/main.locus-map.json',
+        relativePath: 'main/main.locus-map.json',
+        sourcePath: 'main/main.mjs',
+        status: 'unbuilt',
+        title: 'main',
+        views: [],
+      },
+    ],
+    sections: [{ folder: 'main', title: 'main' }],
+    links: [],
+  });
+  assert.equal(unbuiltMainFallback.rows[0].title, 'main');
+  assert.equal(unbuiltMainFallback.rows[0].isMain, true);
 });

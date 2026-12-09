@@ -154,7 +154,15 @@ function isSameOrInside(candidate, root) {
 }
 
 function assertOutsideCheckout(candidate, { library, repository } = {}) {
-  if (isSameOrInside(candidate, repository?.path) || isSameOrInside(candidate, library?.path)) {
+  const inferredCheckout = !repository?.path && library?.path && path.basename(library.path) === '.locus-map'
+    && path.dirname(library.path) !== library.path
+    ? path.dirname(library.path)
+    : null;
+  if (
+    isSameOrInside(candidate, repository?.path)
+    || isSameOrInside(candidate, inferredCheckout)
+    || isSameOrInside(candidate, library?.path)
+  ) {
     throw new Error('The local build-input state directory must be outside the repository and diagram library.');
   }
 }

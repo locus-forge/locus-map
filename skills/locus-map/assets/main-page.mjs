@@ -33,7 +33,7 @@ export default function mainPage({ project }) {
     };
   }
 
-  const usedIds = new Set();
+  const usedIds = new Set(['main', '__proto__', 'prototype', 'constructor']);
   const nodeIdFor = (slug, index) => {
     const base = String(slug ?? '')
       .replace(/[^A-Za-z0-9._:-]+/gu, '-')

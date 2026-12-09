@@ -262,22 +262,30 @@ async function loadRegistry(cwd, file, workspace) {
       async readMapInputs(id, document) {
         const item = projects.get(id);
         if (!item) throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'Unknown project for this launch.');
-        const result = await item.mapInputs.inspect(document);
-        if (document === RESERVED_MAIN_DOC_ID && ['unconfigured', 'unchanged-since-build', 'unchanged-since-open'].includes(result.status)) {
+        let result = await item.mapInputs.inspect(document);
+        if (result.status === 'unchanged-since-build' && item.opening) {
+          const { project } = await item.opening;
+          const observed = await project.observedVersion(document);
+          if (observed?.stamp) {
+            if (result.diskVersion === observed.stamp) {
+              result = { ...result, admittedRevision: observed.revision };
+            } else {
+              const identity = stamp => stamp.split(':', 2).join(':');
+              result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+            }
+          }
+        }
+        if (document === RESERVED_MAIN_DOC_ID) {
           const context = await (item.opening ?? this.get(id)).catch(() => null);
           const mainFreshness = context?.project?.inspectMainFreshness
             ? await context.project.inspectMainFreshness()
             : { status: 'unconfigured' };
-          if (mainFreshness.status === 'project-changed') return mainFreshness;
           if (result.status === 'unconfigured') return mainFreshness;
+          if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
+            return { ...result, mainFreshness };
+          }
         }
-        if (result.status !== 'unchanged-since-build' || !item.opening) return result;
-        const { project } = await item.opening;
-        const observed = await project.observedVersion(document);
-        if (!observed?.stamp) return result;
-        if (result.diskVersion === observed.stamp) return { ...result, admittedRevision: observed.revision };
-        const identity = stamp => stamp.split(':', 2).join(':');
-        return { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+        return result;
       },
       async readTasks(id, query) {
         const item = projects.get(id);

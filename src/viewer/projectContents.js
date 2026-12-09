@@ -290,10 +290,13 @@ export function projectContents(catalog) {
       seen.add(addressKey(validEntry));
       const isEntryUnbuilt = entryMember.status === 'unbuilt';
       const entryView = !isEntryUnbuilt && entryMember.views.find(view => view.id === validEntry.view);
-      const rowTitle = section?.title?.trim()
-        || entryMember.title?.trim()
-        || entryView?.title?.trim()
-        || folderName;
+      const isBuiltReservedMain = !scopedRoot && !draftScope && node.fullPath === 'main'
+        && !isEntryUnbuilt && isReservedMainMap(validEntry.map);
+      const sectionTitle = section?.title?.trim();
+      const modelTitle = entryMember.title?.trim() || entryView?.title?.trim();
+      const rowTitle = (isBuiltReservedMain && sectionTitle?.toLowerCase() === 'main' && modelTitle)
+        ? modelTitle
+        : (sectionTitle || modelTitle || folderName);
       primaryRow = {
         map: validEntry.map,
         view: validEntry.view,
