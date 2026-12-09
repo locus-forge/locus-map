@@ -1,0 +1,19 @@
+version = 1
+title = "How Locus Map Works"
+order = ["main", "architecture"]
+
+[models]
+"main/main.locus-map.json" = "main"
+"architecture/system-architecture/system-architecture.locus-map.json" = "system-architecture"
+"architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json" = "build-and-edit-sequence"
+"architecture/save-and-admission/save-and-admission.locus-map.json" = "save-and-admission"
+"architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json" = "workspace-and-surfaces"
+
+[topics."architecture"]
+title = "Architecture Deep Dives"
+order = [
+  "system-architecture",
+  "build-and-edit-sequence",
+  "save-and-admission",
+  "workspace-and-surfaces",
+]

@@ -28,6 +28,31 @@
 /.locus-pi/workflows/locus-map-compact/*
 !/.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs
 
+# Committed repository architecture map library (sidecars, locks, drafts, and scratch folders stay ignored).
+!/.locus-map/
+/.locus-map/*
+!/.locus-map/locus-map.toml
+!/.locus-map/README.md
+!/.locus-map/renders/
+/.locus-map/renders/*
+!/.locus-map/renders/*.png
+!/.locus-map/main/
+/.locus-map/main/*
+!/.locus-map/main/main.mjs
+!/.locus-map/main/main.locus-map.json
+!/.locus-map/architecture/
+/.locus-map/architecture/*
+!/.locus-map/architecture/*/
+/.locus-map/architecture/*/*
+!/.locus-map/architecture/*/*.mjs
+!/.locus-map/architecture/*/*.locus-map.json
+/.locus-map/**/.*
+/.locus-map/**/*.lock
+/.locus-map/**/artifacts/
+/.locus-map/**/drafts/
+/.locus-map/**/archive/
+/.locus-map/**/builds/
+
 # Short plans and machine-specific agent instructions stay local.
 .locus/plans/
 AGENTS.local.md
