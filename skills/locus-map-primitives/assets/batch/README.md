@@ -2,7 +2,7 @@
 
 The [batch importer](run-batch.mjs) calls the [filter](accept-batch.mjs) and stores eligible rows. Run `node validation/run-batch.mjs` from either generated project to reproduce the comparison. Read it alongside the [protocol](protocol.md) and [four-row comparison](results.html). The [PlantUML intake](intake.puml) and its [JavaScript equivalent](sources.mjs) tell the same story on one canvas. The optional second canvas expands its validation rules.
 
-From a project with Map installed, run the [example builder](build.mjs). Use two new directories to compare the source formats. Each invocation retains the input, the build artifacts, the reading materials and the [topic manifest](topic.json).
+From a project with Map installed, run the [example builder](build.mjs). Use two new directories to compare the source formats. Each invocation retains the input, the build artifacts, the reading materials and the [library manifest](locus-map.toml).
 
 ```sh
 BIN="$(pwd)/node_modules/.bin/locus-map"

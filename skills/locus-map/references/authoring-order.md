@@ -147,12 +147,12 @@ Neither the five phases nor several check questions permit building several diag
 - **Check:** `src/research/cli.mjs` admits every actual handoff. R7 separately accepts truth, the unchanged R0 frame,
   and the semantic sketch. The answer key remains separate from cold-reader tasks.
   Before the key is fixed, confirm that the chosen profile can express the required meaning and that it is
-  enough for the question. The research catalog does not set the canvas composition: the canvas carries a short
-  overview, details go to cards; a static image needs short atoms, and any rewording goes back through research
+  enough for the question. The research catalog does not set the canvas composition: the canvas keeps all requested visible content;
+  only supporting details go to cards; a static image needs short atoms, and any rewording goes back through research
   and a new R7. Every material causal claim of the expected answer needs an explicit carrier on the canvas;
   checking the listed IDs alone is not enough. R7 also checks node count, label length and the
   sufficiency of the whole answer; it does not accept a Fit forecast.
-  R6 gives every canvas node one primary reading role by its purpose in the answer: entry (the source-backed user
+  For a view with one main flow, R6 gives every canvas node one primary reading role by its purpose in the answer: entry (the source-backed user
   and the origin of the request; they may be one node), core (what the question is about), path (steps and
   integrations the main story passes through), result (what the story produces) or record (logs, journals and
   stored history that support the main story; a report or store that is itself an input, the core or a result
@@ -162,7 +162,9 @@ Neither the five phases nor several check questions permit building several diag
   entry, visit the core and path in story order, then the results, and finally inspect records.
   `readingOrder` describes the reader's visit order. The main path ends at its
   outcome. Supporting records sit beside the stages they support. R7 checks the
-  roles and the order against the sources.
+  roles and the order against the sources. For independent series or another requested spatial model,
+  use the same `placementIntent` and `readingOrder` fields to describe groups, axes and chronology
+  without inventing a shared entry/core or replacing the requested reading order.
 - **Return:** the diagnostic owner and stage named by admission; a `blocked` result never reaches authoring.
 
 ### S4. Author source and semantic compilation
@@ -195,6 +197,8 @@ Neither the five phases nor several check questions permit building several diag
   in `docs/C4-AUTO-LAYOUT.md`: a drop above 20% requires owner acceptance, and an
   unavailable baseline leaves the comparison unverified.
 
+  Preserve R6 spatial intent, including independent series without a common spine. The following
+  role arrangement applies to a view with one main flow; it must not replace requested axes or grouping.
   Map the R6 reading roles to regions. The entry comes first in the reading direction (left column or top row);
   the core takes the center; path nodes sit between the entry and the core or around the core in story order;
   the outcome ends the main path. Locate supporting records beside the step they
@@ -205,8 +209,9 @@ Neither the five phases nor several check questions permit building several diag
   family layout cannot place as a gap, and the role-to-region mapping as the composition intent.
 - **Leaves, optionally:** `placements.json` (see "Placements format") for intents no hint carries, so that S7
   reports each one as met or unmet on the final coordinates. The model's own `place` hints are checked without it.
-- **Check:** every accepted R6 placement intent maps to a composition operation or a recorded gap. Every reading
-  role has a region, and no record opens the reading order. The semantic
+- **Check:** every accepted R6 placement intent maps to a composition operation or a recorded gap. For a single-flow view, every reading
+  role has a region and supporting records do not open the story. Otherwise check the requested
+  groups, chronology, conclusions and reading order. The semantic
   phase must not call layout, and the layout phase must not change semantic declarations.
 - **Return:** R6 for the wrong view plan; S4 for a callback defect.
 
@@ -246,7 +251,8 @@ To check a document that was already edited by hand, assess its current scene an
   incorrect extra claims separately from the key score; each one is a failure routed below. For static delivery,
   the title and reader question are visible on the delivery surface: with `static-images` in the delivery contract,
   the builder adds them and the legend to the PNG; check them on the real image at the delivered scale.
-  The reader retells the story from the entry to the result and names the core without being told.
+  For a single-flow view, the reader retells the story from entry to result and names the core.
+  Otherwise the reader identifies the requested groups, order and conclusions without being told.
 - **Return:** record the stage, cause, fix and check. A wrong fact → R2–R7; scale or long text → R6; correct
   meaning hidden by placement or one failed trace → S5; another comprehension failure → R6; a profile limit → an
   honest alternative for the user. Two failed reader rounds cap one approach: revisit the cause and take the next

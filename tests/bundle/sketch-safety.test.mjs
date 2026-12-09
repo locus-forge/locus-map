@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { loadSketch } from '../../src/bundle/sketch.js';
+import { readSketchRevision } from '../../src/bundle/sketchRevisions.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { openProjectLibrary } from '../../scripts/lib/project-catalog.mjs';
 import { directoryIdentity } from '../../scripts/lib/library-directory.mjs';
@@ -35,13 +36,13 @@ test('drawing admission checks restored geometry, settings, and embedded image i
   ]) assert.throws(() => loadSketch(encode(body)), reason);
 });
 
-test('first save acknowledges the normalized destination and sent drawing before binding', async () => {
+test('first save acknowledges the normalized namesake destination and sent drawing before binding', async () => {
   const name = '  Cafe\u0301.EXCALIDRAW ';
-  const map = 'Café.excalidraw';
+  const map = 'Café/Café.excalidraw';
   const correct = { project: 'library', map, relativePath: map, kind: 'sketch', revision: '1',
     readOnly: false, outcome: 'confirmed', bundle: drawing };
   for (const packet of [
-    { ...correct, map: 'Other.excalidraw', relativePath: 'Other.excalidraw' },
+    { ...correct, map: 'Other/Other.excalidraw', relativePath: 'Other/Other.excalidraw' },
     { ...correct, bundle: altered },
     { ...correct, readOnly: true },
   ]) {
@@ -58,6 +59,11 @@ test('first save acknowledges the normalized destination and sent drawing before
   const client = createProjectClient({ url: 'http://127.0.0.1/?project=library#write=test',
     fetcher: () => Response.json(correct, { status: 201 }) });
   assert.equal((await client.createSketch(name, encode(drawing))).map, map);
+  // Group/name paths normalize to <group>/<name>/<name>.excalidraw.
+  const nestedMap = 'billing/checkout/checkout.excalidraw';
+  const nestedClient = createProjectClient({ url: 'http://127.0.0.1/?project=library#write=test',
+    fetcher: () => Response.json({ ...correct, map: nestedMap, relativePath: nestedMap }, { status: 201 }) });
+  assert.equal((await nestedClient.createSketch('billing/checkout', encode(drawing))).map, nestedMap);
 });
 
 async function fixture(t) {
@@ -88,6 +94,9 @@ test('post-publication cleanup and readback failures preserve an unknown outcome
     await assert.rejects(publishSketch({ library, map, text: encode(drawing), check, io: { ...fs, ...fault } }),
       { code: 'SKETCH_CREATE_UNCONFIRMED', outcome: 'unknown' });
     assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, map), 'utf8')), expected);
+    const revision = await readSketchRevision({ filePath: path.join(root, map), version: 1 });
+    assert.equal(revision.status, 'pending');
+    assert.deepEqual(JSON.parse(revision.text), drawing);
     await assert.rejects(fs.stat(path.join(root, '.' + map + '.locus-map.lock')), { code: 'ENOENT' });
   }
 });

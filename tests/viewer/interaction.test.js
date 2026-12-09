@@ -376,7 +376,7 @@ test('drilldownSizing scales visual badge down at overview zoom while keeping >=
   assert.ok(fallback.visual <= 14 && fallback.hit >= 22, JSON.stringify(fallback));
 });
 
-test('minimalist Inspector chrome, free resize, muted structural groups, and Edit-only area warnings', () => {
+test('minimalist Inspector chrome, free resize, 1-row = 1-page Contents rail, and Edit-only area warnings', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
   const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
   const positionHook = readFileSync(new URL('../../src/viewer/useInspectorPosition.js', import.meta.url), 'utf8');
@@ -391,13 +391,11 @@ test('minimalist Inspector chrome, free resize, muted structural groups, and Edi
   assert.match(positionHook, /const unlockResize = useCallback\(/);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top button\s*\{[^}]*border: 0; background: transparent/s);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);
-  assert.match(rail, /data-non-navigable=\{nonNavigable \|\| undefined\}/);
-  assert.match(rail, /data-node-anchor=\{nodeAnchor \|\| undefined\}/);
-  assert.match(rail, /aria-current=\{selected \? \(nodeAnchor \? 'location' : 'page'\) : undefined\}/);
-  assert.match(rail, /'Card on this page'/);
-  assert.match(chainCss, /\.lm-tree-destination\[aria-disabled="true"\]\s*\{[^}]*color: var\(--lm-muted\); opacity: \.68; cursor: default/s);
-  assert.match(chainCss, /\.lm-tree-destination:disabled\s*\{[^}]*color: var\(--lm-muted\); opacity: \.68; cursor: default/s);
-  assert.match(chainCss, /\.lm-tree-destination\[data-group-entry\]\s*\{[^}]*color: var\(--lm-muted\); opacity: \.72/s);
-  assert.match(chainCss, /\.lm-tree-row\[data-node-anchor\]\s*\{[^}]*color: var\(--lm-muted\)/s);
-  assert.match(chainCss, /\.lm-tree-row\[data-node-anchor\] strong\s*\{[^}]*font-size: 11\.5px; font-weight: 400; line-height: 16px/s);
+  assert.match(rail, /aria-current=\{selected \? 'page' : undefined\}/);
+  assert.match(rail, /className="lm-tree-disambiguator"/);
+  assert.match(rail, /className="lm-rail-diagnostics"/);
+  assert.doesNotMatch(rail, /groupFallback|data-group-entry|draftGroup|data-non-navigable/);
+  assert.match(chainCss, /\.lm-tree-disambiguator\s*\{/);
+  assert.match(chainCss, /\.lm-rail-diagnostics\s*\{/);
+  assert.match(chainCss, /\.lm-unbuilt-panel\s*\{/);
 });

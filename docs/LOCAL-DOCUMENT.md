@@ -14,11 +14,25 @@ Run the following from the directory that contains the project's `.locus-map` (o
 locus-map view --local
 ```
 
-Open the address printed by the launcher. The library recursively discovers finished `*.locus-map.json` maps and `*.excalidraw` drawings up to eight levels deep under `.locus-map/` and selects the first readable non-draft map in order. Nested folders directly form the **Contents** tree (`<topic>/<subtopic>/<subtopic>.locus-map.json` — do not insert an intermediate `pages/` folder). A leaf folder containing only its namesake document collapses into a single row titled by `model.title`.
+Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as a routable `UNBUILT` row that opens a status screen with the source path, **Open source in Zed**, and a copyable `locus-map build` command (and is **never** auto-executed by the viewer). Folders without their own namesake primary page are flattened (lifting their real descendant pages while keeping former siblings grouped and showing visible, keyboard-accessible path disambiguators when titles collide); nesting in `Contents` appears only beneath real parent pages, and empty non-topic folders stay hidden. Competing primary files, unavailable documents, and root or manifest diagnostics (such as `SOURCE_ROOT_REQUIRED`) appear above `Contents`, including in an empty library. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
 
-Place deliverable files outside working and archive folders. The scan skips `artifacts/`, `archive/`, `builds/`, legacy `build-N/`, `materials/`, `preflight/` and `viewer-check/` folders, hidden entries and symbolic links at every depth. Active review templates live under `<topic>/drafts/<variant>/<variant>.locus-map.json`, which appears as a dedicated **Drafts** (`DRAFT`) subgroup at the bottom of its topic (expanded while no final map exists, collapsed once the final map is delivered, and hidden once moved to `<topic>/archive/drafts/`). Select **Refresh library** to discover added or moved files without replacing the open editor. To define cross-document links, custom ordering, explicit source bindings, or custom navigation groups, add an optional [topic manifest](#open-a-project) (`topic.json`).
+Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row, and stay hidden once moved to `<topic>/archive/drafts/`. Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
 
-The location bar shows the project name, a readable topic/variant breadcrumb (with a `DRAFT` pill for items inside `drafts/`), and when an authored source file (`.mjs`, `.puml`, `.map.json`) is resolved beside the map or via `topic.json#sources`, a **Source** button to open it directly in Zed. Hover or focus any control to see its full target path. Narrow windows shorten the names while keeping all icons visible. When opened with `--source-root` or `source_root` in `projects.toml`, the folder icon opens that declared source directory in Zed; otherwise it opens the library. The document icon opens the active saved file at its registered location. All editor actions work in a read-only session when Zed is available. An unavailable source directory leaves the document action independent. An imported file has no bound project path. An empty library still lets you open the project in Zed or choose a file.
+### Reserved project main page (`main/main.mjs`)
+
+A library can declare a single reserved overview page at `<folder>/main/main.mjs` (and its built `<folder>/main/main.locus-map.json`), using the same namesake topic structure (`main/source/`, `main/materials/`, `main/artifacts/`, `main/drafts/`) in repository checkouts, `--local`, git worktrees, and `Personal` (`~/.locus-map/maps/main/`):
+
+```sh
+locus-map init main
+locus-map build --source .locus-map/main/main.mjs
+```
+
+- **Default entry and sidebar placement:** When `main/` exists (built or unbuilt, subject to `[models]` pin eligibility) and `locus-map.toml` does not explicitly set `entry`, the library opens `main` by default. `main` is pinned as the first top-level row (depth `0`) using its `model.title`, on the same level as other root topics — never as a parent wrapper around unrelated topics, and without attaching a permanent **Return to** pill to topics opened directly from `Contents`. Switching back to an already-open tab preserves the reader's last route; clicking the first row returns to `main`.
+- **Read-only `{ project }` catalog injection:** During `locus-map build`, `.mjs` author functions receive `{ ...sourcePrimitives, project }`, where `project` is a deeply frozen portable snapshot derived from the same `discoverLibrary` scanner (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`; containing `slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, and `children`, without host absolute paths).
+- **Zero-boilerplate `↘` drilldowns:** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for `↘` canvas drilldowns and Inspector mini-previews without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
+- **Freshness notice (no auto-execution):** The viewer never executes `main.mjs`. Publishing `main/main.locus-map.json` records the built `project.topics` snapshot in the machine-local `.build-inputs.json` state directory outside Git. When topics are added, removed, or renamed, they appear immediately in `Contents` after **Refresh library** and `main` shows a non-blocking banner (`Project pages changed — rebuild main`) with a copyable rebuild command. Manual Viewer Save layout edits on `main.locus-map.json` are protected by the same candidate/baseline flow as every other `.mjs` topic.
+
+The location bar shows the project name, a readable topic/variant breadcrumb (with a `DRAFT` pill for items inside `drafts/`), and when a namesake source file (`<name>.mjs` or `<name>.puml`) sits beside `<name>.locus-map.json`, a **Source** button to open it directly in Zed. Hover or focus any control to see its full target path. Narrow windows shorten the names while keeping all icons visible. When opened with `--source-root` or `source_root` in `projects.toml`, the folder icon opens that declared source directory in Zed; otherwise it opens the library. The document icon opens the active saved file at its registered location. All editor actions work in a read-only session when Zed is available. An unavailable source directory leaves the document action independent. An imported file has no bound project path. An empty library still lets you open the project in Zed or choose a file.
 
 ## Open a saved document
 
@@ -38,64 +52,55 @@ To give another browser on the same computer the current saved view, open the **
 
 ## Open a project
 
-Nested topic folders need no manifest to appear in **Contents**. Add an optional `topic.json` inside any topic folder (at any depth) only when you want a custom folder title, explicit entry view, child ordering, `modelId` pins, authored `sources`, cross-document `links` (`↘`), or custom `navigation` groups. `topic.json` overlays independently discovered documents under its folder — it never requires re-listing every file in a `documents` array.
+Nested topic folders need no manifest to appear in **Contents**. Add a single optional `<folder>/locus-map.toml` at the library root only when you want library-level `title`, `entry`, `order`, per-folder `[topics."<relative-folder>"]` metadata (`title`, `entry`, `order`, `models`), cross-document `[[links]]` (`↘`), or project-level `[[taskSources]]` and `[[mapSources]]`. `locus-map.toml` is read through `openStableDocumentFile` (rejecting symlinks and hardlinks) and overlays independently discovered topics — it never requires re-listing every file.
 
-```json
-{
-  "version": 1,
-  "title": "Architecture",
-  "entry": { "map": "overview/overview.locus-map.json", "view": "context" },
-  "order": ["overview", "workflows"],
-  "models": {
-    "overview/overview.locus-map.json": "context",
-    "workflows/viewer/viewer.locus-map.json": "drilldown"
-  },
-  "sources": {
-    "overview/overview.locus-map.json": "overview/overview.puml"
-  },
-  "links": [
-    {
-      "from": { "map": "overview/overview.locus-map.json", "view": "context", "trigger": "viewer" },
-      "to": { "map": "workflows/viewer/viewer.locus-map.json", "view": "drilldown" }
-    }
-  ]
-}
+```toml
+version = 1
+title = "Architecture"
+entry = { map = "overview/overview.locus-map.json", view = "context" }
+order = ["overview", "workflows"]
+
+[models]
+"overview/overview.locus-map.json" = "context"
+"workflows/viewer/viewer.locus-map.json" = "drilldown"
+
+[topics."workflows"]
+title = "Workflows"
+order = ["viewer"]
+
+[[links]]
+from = { map = "overview/overview.locus-map.json", view = "context", trigger = "viewer" }
+to = { map = "workflows/viewer/viewer.locus-map.json", view = "drilldown" }
 ```
 
-Every `map` path in `topic.json` is a portable relative path below the folder containing `topic.json`. A trigger is a node or relation ID on the source view. When `models` pins a `modelId`, a replaced file with a different model ID will not inherit stale links or navigation entries.
+Every `map` path at root in `locus-map.toml` is a portable relative path below `<folder>/` (and inside `[topics."<relative-folder>"]`, relative to that folder). A trigger is a node or relation ID on the source view. `[[links]].to` can target either a `.locus-map.json` view (with optional `node`) or a `.excalidraw` sketch (`view = "sketch"`, without `node`). When `models` pins a `modelId`, a replaced file with a different model ID will not inherit stale links or topic entries. `[[taskSources]]` and `[[mapSources]]` activate only when the tab or `--local` launch has a locally authorized `source_root`.
+
+Keep machine-local sidecar files outside Git (`.gitignore`): `.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, and `*.lock`.
 
 ```sh
-# From the project root: open a topic folder (.locus-map/<topic>/ or explicit topic.json)
+# From the project root: open a topic folder (.locus-map/<topic>/) or the library manifest
 locus-map view <topic>
-locus-map view .locus-map/<topic>/topic.json
+locus-map view .locus-map/locus-map.toml
 ```
 
-Open the printed address (or open the registered tab on `127.0.0.1:8181`). The section title opens the entry diagram. Its arrow shows or hides the children. Drag the sidebar border or focus it and use the arrow keys to adjust its width. The toolbar toggle restores the chosen width. The header shows the saved document title. The rail uses single-line labels and identifies the active page or its collapsed branch. Following an address opens the necessary ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload. For repeated titles, hover or focus the row to see its document and labeled view ID. Click a mapped node or relation to open its floating Inspector. Activate the named diagram action to open its target in this tab. Browser Back and Forward return to visited canvases. Links inside a single file continue to come from its own view chain.
+Open the printed address (or open the registered tab on `127.0.0.1:8181`). Every row in **Contents** opens its own real page; its arrow shows or hides nested subviews, subtopics, or drafts. Drag the sidebar border or focus it and use the arrow keys to adjust its width. The toolbar toggle restores the chosen width. The header shows the saved document title, and breadcrumbs reflect only real ancestor pages. The rail identifies the active page or its collapsed branch. Following a deep link opens the necessary real ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload using stable page-address keys so adding or building pages never collapses unrelated branches. For repeated titles, the row shows a visible, keyboard-accessible path disambiguator directly beneath the title, and hover or focus reveals full location context. Click a mapped node or relation to open its floating Inspector. Activate the named diagram action to open its target in this tab. Browser Back and Forward return to visited canvases and unbuilt topic screens. Links inside a single file continue to come from its own view chain.
 
-To open a canvas in another tab on the same machine, copy its address from the open project. A direct visit or reload of this address opens read-only. The private launch address enables writing for that tab. Keep the process running to use its addresses. The server remembers the identity of each registered file. If another process replaces a member with a new file at the same path, refresh or reopen to register that version.
+To open a canvas in another tab on the same machine, copy its address from the open project. A direct visit or reload of this address opens read-only. The private launch address enables writing for that tab. Keep the process running to use its addresses. The server verifies the path, parent chain, and file identity (`nlink === 1`, no symbolic links) of each registered file. If an external builder atomically replaces a library member at the same path with the same model ID, **Refresh library** (or reloading the browser tab) revalidates the replacement and loads the updated content without restarting the project server. If a bookmarked map address (`/?tab=...&map=...`, `/?cwd=...&map=...`, `/?project=...&map=...`, or `/?map=...`) is missing or unavailable, the viewer keeps the requested address visible in the URL and page instead of silently redirecting to the project entry, and offers **Refresh library** alongside available maps and the **Contents** sidebar; restoring the file and refreshing opens the requested map directly.
 
-### Open a named card from the project contents
+### Address a named card through a link
 
-A `topic.json` manifest can include an optional `navigation` array to group or sort destinations and optionally expose in-page card anchors (`{ "map", "view", "node" }`). Groups have a title and ordered children. Selecting the title opens the first available descendant in that order. Put the intended entry first. The separate arrow expands or collapses the group. The sidebar takes a leaf’s name from the saved view or card, and renders card anchors visually smaller and muted (`data-node-anchor`, `aria-current="location"` when selected) so they remain distinct from page destinations. Give each destination one place in `navigation`. Discovered views omitted from `navigation` still appear in the same contents tree.
-
-```json
-"navigation": [
-  { "title": "Forecast reliability", "children": [
-    { "map": "signals/signals.locus-map.json", "view": "comparison" },
-    { "map": "signals/signals.locus-map.json", "view": "comparison", "node": "timing" }
-  ] }
-]
-```
-
-Selecting a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. The back arrow beside the document location leads to the originating block. Its tooltip names the destination. A direct link uses the authored link to that card or view, preferring its enclosing topic entry as the source. If no source link is described, it offers the topic entry itself. Reload and browser Back restore the destination. A topic link may also specify `node` in its `to` address. An address containing only the map and view opens the whole diagram. Unavailable contents destinations appear disabled. Each path can contain up to eight entries, including its leaf. A manifest can contain up to 2,048 contents entries.
+A `[[links]]` entry targeting a `.locus-map.json` view may also specify `node` in its `to` address (`{ map = "...", view = "...", node = "..." }`); an address containing only `map` and `view` opens the whole diagram (or `.excalidraw` sketch when `view = "sketch"`). Opening a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. The back arrow beside the document location leads to the originating block. Its tooltip names the destination. A direct link uses the authored link to that card or view, preferring its enclosing topic entry as the source. If no source link is described, it offers the topic entry itself. Reload and browser Back restore the destination. Unavailable contents destinations appear disabled. Each nested folder path can contain up to eight levels.
 
 Selecting the active page in the sidebar checks its current revision. A changed
 page uses the normal unsaved-changes choice; an unchanged page keeps the
-current editor. Opening a project member again admits an in-place rebuild from its registered
-file with the declared model ID. A fresh revision binds the newly admitted
-model, view set and assets. A tab on an earlier revision must reopen the
-document or download its edits before reconciling the change. Replacement of
-the assigned file identity still requires reopening the project server.
+current editor. **Refresh library** and browser reload revalidate atomically
+replaced library files (preserving `nlink === 1`, symlink rejection, `modelId`
+matching, and held write locks) and update a clean active map while preserving
+`map`, `view`, and `node` when still present. A fresh revision binds the newly
+admitted model, view set and assets. A dirty editor keeps its unsaved draft and
+write lock intact; any save against an earlier revision is rejected with
+`DOCUMENT_CHANGED` so the tab must reopen the document or download its edits
+before reconciling the change.
 **Save** writes the active file with its admitted scenes. Changing views in
 one file preserves edits to its other views. Leaving an edited file offers a
 choice to save, discard the edits or stay. An unavailable target leaves the
@@ -159,7 +164,13 @@ locus-map view <topic> --source-root . --read-only
 
 The same option works with a saved document and with original-only references declared in the details index. The viewer resolves each declared `sourcePath` under that root and opens the existing regular file with the host's `zed` command. Both the editor action and **Copy path** work independently of Save permission. Imported files retain their packaged reading materials. Opening an original in Zed requires the file-backed viewer, the declared root and Zed on its executable path.
 
-**Open full original HTML** opens an assigned UTF-8 HTML original in a separate tab for both packaged reports and original-only HTML references. The source row keeps the Inspector open. The local report listener serves the original file with an opaque sandbox origin, inline styles and embedded images. Scripts, forms and external resources are disabled. Each read rechecks the saved assignment and regular file under the declared root, with the same 24 MiB bounded read as a local document. The report listener has no editor or Save commands.
+**Open full original HTML** opens an assigned UTF-8 HTML original in a separate tab for packaged reports, original-only HTML references, and declared HTML `sources` / `evidence`. The source row keeps the Inspector open. The dedicated second-port HTML listener (default `boundPort + 1`, e.g. `8182` for `8181`, falling back to an ephemeral port on conflict) serves readable origin-isolated URLs:
+
+```text
+http://127.0.0.1:<htmlPort>/<project-slug>/<sourcePath>?t=<context>.<hmac>
+```
+
+`<sourcePath>` is strictly relative to `source_root` (never exposing host paths). Every `GET` verifies the exact `Host`, rejects traversal/encoded path tricks, checks the per-launch HMAC binding the project, map, file ID, source path, and canonical pathname, and rereads the saved map to confirm the file is still assigned (unlinking revokes access immediately with `404`). Served responses carry `Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `COOP: same-origin`, `CORP: same-origin`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`. Served HTML originals must be **self-contained single-file HTML** (inline CSS, `data:` images, no external relative assets or JavaScript). The HTML listener has no viewer assets, editor commands, or Save endpoints.
 
 For an authoring rebuild of a bound single file, write the newly built result
 in place with the same model ID and root view ID. Reload reads and admits that
@@ -199,6 +210,43 @@ the `.puml` into a new build directory and replaces the root document automatica
 the build it was copied from, which `handoff.md` records as `Current document`. Any difference, including a Save
 without visible edits, is a difference of unknown origin: the new build stays a candidate beside the old document
 until the user chooses. The move/Save/reopen check runs on a copy outside the folder root for the same reason.
+
+### Native Draw sketches
+
+Generate each JS or PlantUML revision in a fresh build directory. A generator writing directly to a working drawing can overwrite it outside the viewer lock. To register the first generated version, publish its finished scene to a new drawing. Run the example from the diagram folder with the indicated build artifacts already present.
+
+```sh
+locus-map sketch publish board.excalidraw --from artifacts/builds/1/scene.excalidraw --source draw.mjs
+```
+
+**Save drawing** keeps a full numbered revision beside the working file, including its embedded images. History records its parent. Opening an older drawing registers the observed disk contents on the first save. A generated base is known when the drawing was published or a reviewed candidate was promoted. The hidden history directory travels with the drawing if you need these records on another machine. Ordinary Excalidraw files remain portable on their own.
+
+Check the result's paths and any `cleanupWarnings` after a CLI write. A confirmed result with a cleanup warning has already written the scene. If a command reports an unknown outcome, inspect the drawing and its history before retrying.
+
+After editing the drawing, generate the next version in a separate build directory. Inspect the two sets of changes against their common base.
+
+```sh
+locus-map sketch candidate board.excalidraw --candidate artifacts/builds/2/scene.excalidraw --review-dir artifacts/review-2
+```
+
+The review contains three full scenes and `review.json`. You can copy them for inspection. Keep the original review directory in place for promotion. For an existing drawing with no confirmed generated ancestor, supply `--base` with the original generated file. An optional `--source` identifies the author file for the agent. The command reads the supplied files and leaves the working drawing in place.
+
+For comparisons across builds, a generator can assign a stable string to each native part's `customData.locusMapSketchKey`, for example `experiment.search.title`. Use the same key for that part on each build. Duplicate keys or native IDs alone can be ambiguous when a generator adds or reorders shapes. The review retains unresolved changes for the agent. It also records changes in group membership, layout, text and bindings where correspondence is established.
+
+Give the review and the viewer's **Export edits** file to the agent. Carry agreed edits back into the author source, preserve independent source changes, rebuild to a fresh directory, and compare again. Promote the reconciled candidate only after checking it. Close a writable viewer for this drawing before promotion so the CLI can acquire its write lock.
+
+```sh
+locus-map sketch candidate board.excalidraw --candidate artifacts/builds/3/scene.excalidraw --review-dir artifacts/review-3
+locus-map sketch promote board.excalidraw --review-dir artifacts/review-3
+```
+
+Promotion refuses a changed target or changed review inputs inside the review directory. To recover an earlier scene after a later write, list its revisions and restore the desired version to a new file. A pending revision identifies an attempted write whose completion was not confirmed.
+
+```sh
+locus-map sketch history board/board.excalidraw
+locus-map sketch restore board/board.excalidraw --version 2 --out recovered
+# writes recovered/recovered.excalidraw (or <group>/<name>/<name>.excalidraw)
+```
 
 ## Write and access boundary
 

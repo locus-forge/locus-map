@@ -39,5 +39,5 @@ for (const source of [intake, rules]) {
   const saved = source.id + '.locus-map.json';
   await copyFile(join(build, saved), join(folder, saved));
 }
-await copy('topic.json', join(maps, 'topic.json'));
+await copy('locus-map.toml', join(maps, 'locus-map.toml'));
 console.log('Project ready at ' + project);

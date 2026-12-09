@@ -16,6 +16,7 @@ import { buildDrawScene } from '../../src/adapter/skeleton.js';
 import { buildExample, fixtureBuild } from './authored-map.js';
 import { sourcePrimitives } from '../../src/authoring/sourceView.js';
 import { publishOutput } from '../../src/authoring/buildDelivery.mjs';
+import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
 import { buildTaskDocument } from '../../scripts/lib/task-map-build.mjs';
 
@@ -108,11 +109,11 @@ test('operator-only HTTP reads use the selected repository and task ID, distingu
   const tomlSources = [source, { name: 'Missing', path: 'missing' }, { name: 'Empty', path: 'empty' }]
     .map(item => `{ name = ${JSON.stringify(item.name)}, path = ${JSON.stringify(item.path)}${item.includeArchived ? ', includeArchived = true' : ''} }`)
     .join(', ');
+  await fs.writeFile(path.join(mapRoot, 'locus-map.toml'), `taskSources = [${tomlSources}]\n`);
   await fs.writeFile(file, `[[projects]]
 name = "Maps"
 folder = "maps"
 source_root = "repository"
-taskSources = [${tomlSources}]
 
 [[projects]]
 name = "Sibling"
@@ -355,16 +356,116 @@ test('project modules keep local imports and the last good build survives change
   assert.equal(await fs.readFile(module, 'utf8'), script);
 });
 
+test('task rebuilds retain successive candidates after editor Save and resume after explicit adoption', async t => {
+  const { repo, root, source, write } = await fixture(t);
+  await write('W-1', 'W-1');
+  const starter = await fs.readFile(new URL('../../skills/locus-map/assets/task-map.mjs', import.meta.url), 'utf8');
+  const author = path.join(root, 'map.mjs');
+  await fs.writeFile(author, starter);
+  const options = { root: repo, tasksDir: source.path };
+  const dependencies = { build: fixtureBuild };
+  const output = path.join(root, 'map.locus-map.json');
+  const first = await buildTaskDocument(options, dependencies);
+  const editor = await openLocalDocument({ filePath: output });
+  try {
+    const opened = await editor.read();
+    const loaded = await loadChainBundle(JSON.stringify(opened.bundle));
+    const viewId = loaded.chain.rootViewId;
+    const scene = structuredClone(loaded.scenes[viewId]);
+    const face = scene.elements.find(el => el.customData?.locusMap?.role === 'shape');
+    face.backgroundColor = '#ffdd99';
+    const text = await saveChainBundle({ ...loaded, scenes: { ...loaded.scenes, [viewId]: scene } });
+    const saved = await editor.save({ revision: opened.revision, text });
+    assert.equal(saved.outcome, 'confirmed');
+  } finally { await editor.close(); }
+  const edited = await fs.readFile(output);
+
+  await fs.writeFile(author, starter.replace("title: 'Tasks'", "title: 'Refreshed work'"));
+  const a = await buildTaskDocument(options, dependencies);
+  assert((await fs.readFile(output)).equals(edited), 'A rebuild must preserve the editor save');
+  assert.equal(first.publication, 'published');
+  assert.equal(first.bundlePath, output);
+  assert.equal(a.publication, 'candidate');
+  assert.equal(a.currentBundlePath, output);
+  assert.equal(a.publishedBundlePath, undefined);
+  assert.equal(a.bundlePath, a.candidateBundlePath);
+  const candidate = await fs.readFile(a.candidateBundlePath);
+  assert.equal(JSON.parse(candidate).model.title, 'Refreshed work');
+
+  const b = await buildTaskDocument(options, dependencies);
+  assert.equal(b.publication, 'candidate');
+  assert.notEqual(a.candidateBundlePath, b.candidateBundlePath);
+  assert.deepEqual(await fs.readFile(a.candidateBundlePath), candidate);
+  assert.deepEqual(await fs.readFile(output), edited);
+
+  await fs.rename(output, output + '.archived');
+  await fs.copyFile(b.candidateBundlePath, output);
+  await fs.writeFile(author, starter.replace("title: 'Tasks'", "title: 'After adoption'"));
+  const c = await buildTaskDocument(options, dependencies);
+  assert.equal(c.publication, 'published');
+  assert.equal(c.bundlePath, output);
+  assert.equal(JSON.parse(await fs.readFile(output)).model.title, 'After adoption');
+  assert.deepEqual(await fs.readFile(output + '.archived'), edited);
+  assert.equal(JSON.parse(await fs.readFile(b.candidateBundlePath)).model.title, 'Refreshed work');
+});
+
+test('a legacy map stays intact while explicit build output retains a candidate', async t => {
+  const { repo, root, source, write } = await fixture(t);
+  await write('W-1', 'W-1');
+  const starter = await fs.readFile(new URL('../../skills/locus-map/assets/task-map.mjs', import.meta.url), 'utf8');
+  const author = path.join(root, 'map.mjs'), output = path.join(root, 'map.locus-map.json');
+  await fs.writeFile(author, starter);
+  await fs.writeFile(path.join(root, 'legacy.mjs'), starter);
+  const options = { root: repo, tasksDir: source.path };
+  const dependencies = { build: fixtureBuild };
+  const previous = await buildTaskDocument({ ...options, map: 'legacy.mjs' }, dependencies);
+  await fs.copyFile(previous.bundlePath, output);
+  const legacy = await fs.readFile(output);
+  const first = await buildTaskDocument({ ...options, outputDir: path.join(repo, 'first') }, dependencies);
+  assert.equal(first.publication, 'candidate');
+  assert.equal(first.currentBundlePath, output);
+  assert.equal(first.candidateBundlePath, first.bundlePath);
+  assert.equal(path.dirname(first.bundlePath), path.join(repo, 'first'));
+  assert.equal(first.publishedBundlePath, undefined);
+  assert.deepEqual(await fs.readFile(first.candidateBundlePath), legacy);
+
+  await fs.writeFile(author, starter.replace("title: 'Tasks'", "title: 'Rebuilt work'"));
+  const second = await buildTaskDocument({ ...options, outputDir: path.join(repo, 'second') }, dependencies);
+  assert.equal(second.publication, 'candidate', 'An identical candidate must not authorize replacing the existing file');
+  assert.deepEqual(await fs.readFile(output), legacy);
+  assert.deepEqual(await fs.readFile(first.candidateBundlePath), legacy);
+  assert.equal(JSON.parse(await fs.readFile(second.candidateBundlePath)).model.title, 'Rebuilt work');
+});
+
+test('a destination changed during a task build stays intact while the build retains a candidate', async t => {
+  const { repo, root, source, write } = await fixture(t);
+  await write('W-1', 'W-1');
+  await fs.copyFile(new URL('../../skills/locus-map/assets/task-map.mjs', import.meta.url), path.join(root, 'map.mjs'));
+  const options = { root: repo, tasksDir: source.path };
+  const output = path.join(root, 'map.locus-map.json');
+  await buildTaskDocument(options, { build: fixtureBuild });
+  const changed = Buffer.from('External edit during rendering\n');
+  const result = await buildTaskDocument(options, { build: async (input, callbacks) => {
+    await fs.writeFile(output, changed);
+    return fixtureBuild(input, callbacks);
+  } });
+  assert.equal(result.publication, 'candidate');
+  assert.deepEqual(await fs.readFile(output), changed);
+  assert.equal(JSON.parse(await fs.readFile(result.candidateBundlePath)).model.title, 'Tasks');
+});
+
 test('failed sibling publication rolls back the retained output and releases the writer lock', async t => {
   const { repo, root, source, write } = await fixture(t);
   await write('W-1', 'W-1');
   await fs.copyFile(new URL('../../skills/locus-map/assets/task-map.mjs', import.meta.url), path.join(root, 'map.mjs'));
   const outputDir = path.join(repo, 'retained');
   const dest = path.join(root, 'map.locus-map.json');
-  await fs.mkdir(dest);
-  await fs.writeFile(path.join(dest, 'other'), 'keep');
   const options = { root: repo, tasksDir: source.path, outputDir };
-  await assert.rejects(buildTaskDocument(options, { build: fixtureBuild }));
+  await assert.rejects(buildTaskDocument(options, { build: async (input, callbacks) => {
+    await fs.mkdir(dest);
+    await fs.writeFile(path.join(dest, 'other'), 'keep');
+    return fixtureBuild(input, callbacks);
+  } }), { code: 'UNSAFE_LOCAL_PATH' });
   await assert.rejects(fs.stat(outputDir), { code: 'ENOENT' });
   assert.equal(await fs.readFile(path.join(dest, 'other'), 'utf8'), 'keep');
   assert.deepEqual((await fs.readdir(root)).filter(name => name.startsWith('.')), []);

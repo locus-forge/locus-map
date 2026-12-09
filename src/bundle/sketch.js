@@ -2,14 +2,38 @@ import { isPortablePath } from '../contract/safety.js';
 import { BUNDLE_LIMITS, copyJson, record, rejectDuplicateJsonKeys, requireBundle } from './safety.js';
 
 export const sketchView = 'sketch';
-export const sketchNameError = 'Enter a drawing name of up to 149 UTF-8 bytes without path separators or a leading dot.';
+export const sketchNameError = 'Enter a drawing name (or group/name) of up to 149 UTF-8 bytes without a leading dot or reserved folder name.';
 export const isSketchPath = value => isPortablePath(value) && value.endsWith('.excalidraw')
   && value.split('/').every(part => !part.startsWith('.'));
+
+const RESERVED_SKETCH_SEGMENTS = new Set([
+  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
+  'preflight', 'viewer-check',
+]);
+const isReservedSketchDir = segment => RESERVED_SKETCH_SEGMENTS.has(segment.toLowerCase()) || /^build-\d+$/iu.test(segment);
 
 export function sketchFilename(name) {
   const title = typeof name === 'string' ? name.trim().normalize('NFC').replace(/\.excalidraw$/iu, '') : '';
   const file = title + '.excalidraw';
   return title && isSketchPath(file) && !file.includes('/') && new TextEncoder().encode(file).length <= 160 ? file : null;
+}
+
+export function sketchTopicPath(name) {
+  if (typeof name !== 'string') return null;
+  const trimmed = name.trim().normalize('NFC');
+  if (!trimmed || trimmed.startsWith('/') || trimmed.endsWith('/') || trimmed.includes('\\') || trimmed.includes('\0')) return null;
+  const rawParts = trimmed.split('/');
+  if (rawParts.length > 7) return null;
+  const segments = rawParts.map((part, index) => (
+    index === rawParts.length - 1 ? part.trim().replace(/\.excalidraw$/iu, '') : part.trim()
+  ));
+  if (segments.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.') || isReservedSketchDir(seg))) return null;
+  const leaf = segments.at(-1);
+  if (leaf.toLowerCase() === 'drafts') return null;
+  const file = `${leaf}.excalidraw`;
+  if (new TextEncoder().encode(file).length > 160) return null;
+  const full = `${segments.join('/')}/${file}`;
+  return isSketchPath(full) ? full : null;
 }
 
 // The pinned native renderer restores these drawing tools. Executable frames stay outside the local format.

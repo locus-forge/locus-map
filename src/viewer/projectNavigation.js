@@ -4,8 +4,61 @@ import { MIN_ZOOM, MAX_ZOOM } from './fit.js';
 import { isReservedKey } from '../contract/safety.js';
 
 const validId = id => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id) && !isReservedKey(id);
+export const unbuiltView = 'unbuilt';
+export const pageKey = ({ map, view }) => `${map}\0${view}`;
 
-export function readProjectRoute(url, project, entry) {
+const SHELL_SAFE = /^[A-Za-z0-9._/@:+-]+$/u;
+const shellQuote = value => (SHELL_SAFE.test(value) ? value : `'${value.replace(/'/gu, "'\\''")}'`);
+const trimSlashes = value => value.replace(/\/+$/u, '');
+
+function posixRelative(fromDir, toPath) {
+  const from = trimSlashes(fromDir).split('/').filter(Boolean);
+  const to = toPath.split('/').filter(Boolean);
+  if (!from.length || !to.length) return null;
+  let shared = 0;
+  while (shared < from.length && shared < to.length && from[shared] === to[shared]) shared++;
+  if (shared !== from.length) return null;
+  const rest = to.slice(shared);
+  return rest.length ? rest.join('/') : null;
+}
+
+export function unbuiltSourceDisplayPath(doc, catalog) {
+  const rel = doc?.sourcePath;
+  if (!rel) return null;
+  const libraryPath = catalog?.library?.path;
+  if (libraryPath) {
+    const normalizedLib = trimSlashes(libraryPath.replace(/\\/gu, '/'));
+    const full = `${normalizedLib}/${rel}`;
+    const projectPath = catalog?.workspace?.projectPath;
+    if (projectPath) {
+      const normalizedProject = trimSlashes(projectPath.replace(/\\/gu, '/'));
+      if (normalizedLib !== normalizedProject) {
+        const relative = posixRelative(normalizedProject, full);
+        if (relative) return relative;
+      }
+    }
+    return full;
+  }
+  const folder = catalog?.library?.folder || '.locus-map';
+  return `${folder}/${rel}`;
+}
+
+export function unbuiltBuildCommand(doc, catalog) {
+  const message = doc?.diagnostic?.message ?? '';
+  const match = /\bRun:\s*(.+)$/u.exec(message);
+  if (match) return match[1].trim();
+  const displayPath = unbuiltSourceDisplayPath(doc, catalog);
+  if (!displayPath) return null;
+  const target = shellQuote(displayPath);
+  if (displayPath.endsWith('.mjs')) {
+    return `locus-map build --source ${target}`;
+  }
+  const slash = displayPath.lastIndexOf('/');
+  const outDir = slash === -1 ? 'artifacts/builds/1' : `${displayPath.slice(0, slash)}/artifacts/builds/1`;
+  return `locus-map build --source ${target} --out-dir ${shellQuote(outDir)}`;
+}
+
+export function readProjectRoute(url, project, entry, { allowMissingView = false } = {}) {
   const { searchParams } = new URL(url);
   const projects = searchParams.getAll('project');
   const maps = searchParams.getAll('map');
@@ -13,8 +66,19 @@ export function readProjectRoute(url, project, entry) {
   const nodes = searchParams.getAll('node');
   if (projects.length === 1 && projects[0] === project) {
     if (maps.length === 0 && views.length === 0 && nodes.length === 0) return entry;
-    if (maps.length === 1 && views.length === 1 && validProjectDocumentId(maps[0]) && validId(views[0]) && (nodes.length === 0 || nodes.length === 1 && validId(nodes[0]))) {
-      return { map: maps[0], view: views[0], ...(nodes.length && { node: nodes[0] }) };
+    const hasValidView = views.length === 1 && validId(views[0]);
+    const missingViewAllowed = allowMissingView && views.length === 0;
+    if (
+      maps.length === 1
+      && validProjectDocumentId(maps[0])
+      && (hasValidView || missingViewAllowed)
+      && (nodes.length === 0 || (nodes.length === 1 && validId(nodes[0])))
+    ) {
+      return {
+        map: maps[0],
+        ...(hasValidView && { view: views[0] }),
+        ...(nodes.length && { node: nodes[0] }),
+      };
     }
   }
   throw new Error('The address must identify one project, map, and diagram.');
@@ -34,7 +98,7 @@ export function chainDetailTargets(chain, viewId) {
 
 /** Keep the document name visible when two files use the same card label. */
 export function destinationTitle(member, view, cardTitle) {
-  const viewTitle = member?.views?.find(item => item.id === view)?.title;
+  const viewTitle = member?.status === 'unbuilt' ? undefined : member?.views?.find(item => item.id === view)?.title;
   return [...new Set([member?.title, viewTitle, cardTitle].filter(Boolean))].join(' › ');
 }
 
@@ -66,34 +130,39 @@ export function qualifiedDetailTargets(catalog, route, installation) {
 }
 
 export function sectionEntry(catalog, route, contents) {
-  const rootSection = catalog?.sections?.find(section => section.folder === '' && section.entry);
-  if (rootSection) return rootSection.entry;
-  if (!catalog?.library || catalog.library.scoped) return catalog?.entry ?? null;
-  if (!route.map.includes('/')) return null;
-  const topFolder = route.map.split('/')[0];
-  const topSection = catalog?.sections?.find(section => section.folder === topFolder && section.entry);
-  if (topSection) return topSection.entry;
-  if (contents?.rows?.length) {
-    const mapDir = route.map.slice(0, route.map.lastIndexOf('/'));
-    let shallowest = null;
-    const visit = items => {
-      for (const item of items) {
-        if (item.folderPath && (mapDir === item.folderPath || mapDir.startsWith(item.folderPath + '/'))) {
-          if (item.available && item.map && !item.groupFallback) {
-            shallowest = { map: item.map, view: item.view };
-            return;
-          }
-          if (item.children) visit(item.children);
-          if (shallowest) return;
-        }
-      }
-    };
-    visit(contents.rows);
-    if (shallowest) return shallowest;
+  const pinRejected = new Set(
+    (catalog?.documents ?? []).filter(doc => doc?.pinUnavailable || doc?.pinConflict).map(doc => doc.id),
+  );
+  const unavailableFolders = new Set(
+    (catalog?.sections ?? []).filter(section => section?.rootUnavailable).map(section => section.folder),
+  );
+  const isAdmissible = candidate => Boolean(candidate?.map && !pinRejected.has(candidate.map));
+  if (catalog?.library && !catalog.library.scoped && route?.map?.includes('/')) {
+    const sectionsByFolder = new Map(
+      (catalog?.sections ?? [])
+        .filter(section => section.folder && !section.rootUnavailable && isAdmissible(section.entry))
+        .map(section => [section.folder, section.entry]),
+    );
+    const parts = route.map.split('/').slice(0, -1);
+    for (let i = parts.length; i > 0; i--) {
+      const folder = parts.slice(0, i).join('/');
+      if (sectionsByFolder.has(folder)) return sectionsByFolder.get(folder);
+    }
   }
-  const folder = contents?.locations.get(route.map);
-  const row = folder && contents.rows.find(item => item.folder === folder);
-  if (row) return row.available && !row.groupFallback ? { map: row.map, view: row.view } : null;
+  const rootSection = catalog?.sections?.find(section => section.folder === '' && !section.rootUnavailable && isAdmissible(section.entry));
+  if (rootSection) return rootSection.entry;
+  if (!catalog?.library || catalog.library.scoped) return isAdmissible(catalog?.entry) ? catalog.entry : null;
+  if (!route?.map?.includes('/')) return null;
+  const dest = contents?.destination?.(route);
+  if (dest?.ancestors?.length) {
+    for (const ancestorKey of dest.ancestors) {
+      const ancestor = contents.rowByKey?.get(ancestorKey);
+      const ancestorFolder = ancestor?.map?.includes('/') ? ancestor.map.slice(0, ancestor.map.lastIndexOf('/')) : '';
+      if (ancestor?.available && ancestor.map && ancestor.view && !unavailableFolders.has(ancestorFolder) && !pinRejected.has(ancestor.map)) {
+        return { map: ancestor.map, view: ancestor.view };
+      }
+    }
+  }
   return null;
 }
 
@@ -103,7 +172,7 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
   const root = sectionEntry(catalog, route, contents);
   if (sameProjectRoute(root, route)) return null;
   const doc = catalog.documents.find(member => member.id === root?.map);
-  const incoming = catalog.links.filter(link => !link.diagnostic && sameProjectRoute(link.to, route));
+  const incoming = catalog.links.filter(link => !link.diagnostic && !link.inferred && sameProjectRoute(link.to, route));
   const matching = (node, fromRoot) => incoming.find(link => link.to.node === node && (!fromRoot || sameProjectRoute(link.from, root)));
   const link = matching(route.node, true) || matching(route.node, false) || matching(undefined, true) || matching(undefined, false);
   if (link) {
@@ -121,8 +190,13 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
         title: node?.label || chain.views.find(view => view.id === parent).title };
     }
   }
-  return doc?.status === 'available' && doc.views?.some(view => view.id === root.view)
-    ? { route: root, title: doc.title } : null;
+  if (doc?.status === 'available' && doc.views?.some(view => view.id === root.view)) {
+    return { route: root, title: doc.title };
+  }
+  if (doc?.status === 'unbuilt' && root.view === unbuiltView) {
+    return { route: root, title: doc.title };
+  }
+  return null;
 }
 
 /** Browser entries represent visits; only an admitted editor advances the confirmed position. */
@@ -146,7 +220,7 @@ export function createProjectHistory(browser, project, workspace, initialTasks =
     url.search = '';
     url.hash = '';
     if (entry.empty || entry.sketchDraft) url.searchParams.set('project', selected);
-    if (route) for (const [key, value] of Object.entries({ project: selected, map: route.map, view: route.view, ...(route.node && { node: route.node }) })) {
+    if (route) for (const [key, value] of Object.entries({ project: selected, map: route.map, ...(route.view && { view: route.view }), ...(route.node && { node: route.node }) })) {
       url.searchParams.set(key, value);
     }
     return url;
@@ -227,7 +301,7 @@ export function createProjectHistory(browser, project, workspace, initialTasks =
     get currentIndex() { return confirmed; },
     back() { if (confirmed > 0) browser.history.back(); },
     rememberCamera(route, camera, selected = project) {
-      if (!route) return;
+      if (!route?.view) return;
       const key = cameraKey(route, selected);
       if (!camera) {
         cameras.delete(key);
@@ -238,7 +312,7 @@ export function createProjectHistory(browser, project, workspace, initialTasks =
       try { browser.sessionStorage?.setItem('locus-map:camera:' + session + key, JSON.stringify(camera)); } catch { /* Storage is optional. */ }
     },
     cameraFor(route, selected = project) {
-      if (!route) return null;
+      if (!route?.view) return null;
       const key = cameraKey(route, selected);
       if (cameras.has(key)) return cameras.get(key);
       try {

@@ -3,7 +3,8 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAndValidate } from '../contract/index.js';
-import { readDetailsFiles } from './readDetailsFiles.mjs';
+import { extractInlineMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from './readDetailsFiles.mjs';
+import { runMjsDiagramSource } from './canvasSource.mjs';
 import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
 import { projectedModel } from '../chain/projection.js';
 import { compareBuiltScenes } from '../../scripts/traceability/built-scene.mjs';
@@ -111,7 +112,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
   browserResolver = browserBuilder.resolveExecutable,
@@ -121,12 +122,49 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   onDiagnostic = () => {},
 } = {}) {
   const sourceFile = resolve(sourcePath);
-  const sourceText = emittedSource ?? await readFile(sourceFile, 'utf8').catch(error => {
-    throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
-  });
-  const imported = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.puml' ? parsePlantumlSource(sourceText, { sourcePath: sourceFile }) : null;
-  const source = imported?.source ?? parseDiagramSourceText(sourceText);
-  const emitSource = Boolean(imported) || emittedSource !== undefined;
+  const isMjsSource = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.mjs';
+  if (isMjsSource && detailsFilesPath !== undefined) {
+    throw new MapAuthoringError([{
+      code: 'INVALID_INVOCATION',
+      path: '/detailsFiles',
+      message: 'Native .mjs topic sources declare materials inline instead of using --details-files.',
+    }]);
+  }
+  let imported = null;
+  let source;
+  let inlineMaterials = null;
+  if (isMjsSource) {
+    const sourceBytes = await readFile(sourceFile).catch(error => {
+      throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
+    });
+    let effectiveProject = project;
+    if (effectiveProject === undefined) {
+      const { buildProjectCatalogSnapshot, inferLibraryContext } = await import('../../scripts/lib/project-catalog.mjs');
+      const context = await inferLibraryContext(sourceFile);
+      if (context) {
+        effectiveProject = await buildProjectCatalogSnapshot(context.libraryRoot, {
+          name: context.name,
+          folder: context.folder,
+        });
+      }
+    }
+    const executed = await runMjsDiagramSource({
+      filePath: sourceFile,
+      bytes: sourceBytes,
+      extractMaterials: extractInlineMaterials,
+      ...(effectiveProject !== undefined && { project: effectiveProject }),
+    });
+    source = executed.source;
+    inlineMaterials = executed.materials;
+  } else {
+    const sourceText = emittedSource ?? await readFile(sourceFile, 'utf8').catch(error => {
+      throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
+    });
+    imported = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.puml'
+      ? parsePlantumlSource(sourceText, { sourcePath: sourceFile }) : null;
+    source = imported?.source ?? parseDiagramSourceText(sourceText);
+  }
+  const emitSource = Boolean(imported) || isMjsSource || emittedSource !== undefined;
   const sourceDiagnostics = imported?.diagnostics ?? [];
   for (const diagnostic of sourceDiagnostics) onDiagnostic(diagnostic);
   let compiled;
@@ -158,14 +196,25 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       throw attributeChildFailure(error, name);
     }
   };
-  const materials = detailsFilesPath === undefined ? undefined : await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
+  let materials;
+  if (inlineMaterials) {
+    const effectiveSourceRoot = sourceRoot !== undefined ? resolve(sourceRoot) : await inferSourceRootForFile(sourceFile);
+    materials = await readInlineMaterials(inlineMaterials, {
+      baseDir: dirname(sourceFile),
+      sourceRoot: effectiveSourceRoot,
+      model,
+      deferCanvasBuilds: true,
+    });
+  } else if (detailsFilesPath !== undefined) {
+    materials = await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
+  }
   const withReadingFiles = candidate => materials ? parseAndValidate({
     ...candidate, assets: { ...candidate.assets, ...materials.metadata }, reading: materials.reading,
   }) : candidate;
   const viewId = chain.rootViewId;
   const viewModel = projectedModel(withReadingFiles(model), chain.views.find(view => view.id === viewId));
   validateView?.(viewModel);
-  const out = await prepareOutput(outputDir, materials ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
+  const out = await prepareOutput(outputDir, detailsFilesPath !== undefined ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
   const citationChecks = await checkCitationRanges([...source.nodes, ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);
   const stage = await createOutputStage(out);
 

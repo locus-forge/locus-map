@@ -13,31 +13,31 @@ Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 ## Create or revise
 
 Outside Pi, pick structure first via [visual composition](references/visual-composition.md):
-draft 1–4 options (`locus-map-draft`), build a Draw `.excalidraw` board, or follow sections 1–6 for `.locus-map.json`.
+draft useful options (`locus-map-draft`), build a Draw `.excalidraw` board, or follow sections 1–6 for `.locus-map.json`.
 Read `.locus-map/preferences.md`; to revise, use `<name>.feedback.md` and [Revise a diagram from feedback](references/revise.md).
 In Pi, Build reads preferences only if assigned. The current request takes precedence.
 
 ## 1. Frame one diagram
 
-For a new map, save the request verbatim with `reader-question`, `audience` and `outputLanguage` in `handoff.md`
-([template](assets/artifact-handoff.md)); preserve it on revision. Use the requested language or the request’s language, keeping code identifiers.
+Save the verbatim request, `reader-question`, `audience` and `outputLanguage` in [handoff.md](assets/artifact-handoff.md).
+Preserve them on revision. Use the requested language, keeping code identifiers.
 Read `docs/DIAGRAM-COMMUNICATION.md` for the shared reader contract.
 Ask only about unknowns that change the result, such as which workflow to show.
-A repository without a narrow question means a working overview:
-who starts, the main path, the result, important guards and stored state. Keep one diagram, not an automatic view tree.
+Without a narrow question, show who starts, the main path, result, guards and state in one working overview.
 
 Record as `Must show` what the request names for the reader to see: stages, actors, order or parallel work,
-hand-offs, decisions, stores. A request that names nothing specific needs no list. Keep every item and an explicitly
+hand-offs, decisions, stores, and spatial requirements from text or a sketch: canvas continuity,
+reading direction, grouping, chronology, adjacency, visible conclusions and click destinations.
+Treat repeated units in a sketch as a pattern, not a maximum count. A request that names nothing specific needs no list. Keep every item and an explicitly
 requested diagram type. Dropping an item, merging requested steps or replacing the subject is a narrowing: return it
 to the user with the options. A brief that delegates the diagram passes this frame unchanged.
 
-For a standalone source draft, trace caller/handoffs via [one connected diagram](references/connected-diagram.md) and its ↘ destination rules.
-Use the [diagram folder and source checkout](references/folder.md).
+For a source draft, follow [connected-diagram and ↘ rules](references/connected-diagram.md) and [diagram folder](references/folder.md).
 
 ## 2. Choose the family and route from the registry
 
 For local Tasks, [author the project's editable .mjs](references/task-maps.md) and preserve existing edits.
-Use one vertical canvas for all selected statuses with soft curves. Check bends, arrowheads and branch clearance
+By default, use one vertical canvas for all selected statuses with soft curves; preserve an explicitly requested order or composition. Check bends, arrowheads and branch clearance
 as described in `docs/DIAGRAM-COMMUNICATION.md`.
 
 First read [direction-first rules](references/checks.md#main-reading-path-warnings), before any layout or build.
@@ -56,7 +56,6 @@ An unsupported notation needs an explicit limit, a bounded alternative and agree
   [Pi handoff](references/pi-handoff.md); stopped-run reuse: `docs/PI-WORKFLOW.md`.
 
 Route sets evidence rules, not subject: it can depict research/Pi without running it.
-Not running Pi limits method only.
 Never mix research flags with `--source` or promote a draft to verified.
 Outside Pi duties, check [component checkpoint](references/component-checkpoint.md) before authoring when its triggers apply.
 
@@ -68,11 +67,11 @@ Read that `SKILL.md` and required references before authoring; Draw owns PlantUM
 Keep the selected family, route and `Must show` on the agreed surface; Draw refines composition, not the Map family.
 Budgets cannot remove required content. A semantic conflict returns to selection and its source owner.
 
-For a source draft choose direction before placement using the main reading path guidance in `docs/DIAGRAM-SOURCE.md`.
+Choose source direction before placement per `docs/DIAGRAM-SOURCE.md`.
 Keep the `.puml` and preview stub, or keep schema-v1 input and generator for JSON-only features (such as a foldable tree).
 Before building, reconcile each shown responsibility, relation, guard and boundary with the actual sources.
-A semantic correction returns to the source/facts and, on the research route, its required review. A geometry-only
-repair stays in the authoring/build loop. Moving a card in the viewer cannot establish a new semantic claim.
+Semantic corrections return to sources and required research review; geometry repairs stay in the build loop.
+Moving a card cannot establish a claim.
 
 ## 4. Build the Map document and inspect it
 
@@ -80,16 +79,17 @@ repair stays in the authoring/build loop. Moving a card in the viewer cannot est
 "$MAP_BIN" build --source DIR/<diagram>.puml --out-dir DIR/artifacts/builds/<n>
 ```
 
-See [build environment](references/build-environment.md) for browser/outputs/preflight. Run preflight before building; include it in build briefs.
+Run [build preflight](references/build-environment.md) before building; include it in briefs.
 
 Inspect the build's PNG and check report against the request, real handoffs and `Must show`.
-Keep inputs near consumers; use `--multi-screen` if reading zoom needs space. Whole-map Fit gives orientation.
+Keep inputs near consumers; on `build --source`, use `--multi-screen` for a continuous canvas read by panning.
+Whole-map Fit gives orientation; inspect each region at 100%. Check fixed-size images at the requested size.
+See [checks](references/checks.md) for the switch’s scope and preserved limits.
 Repair source into the next build directory via [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
 
 ## 5. Open, edit and reopen
 
-Checkout: `npm run build` once; npm includes the viewer.
-Standard launch (port `8181`, `~/.locus-map/projects.toml`, selects current tab):
+Checkout: `npm run build` once; npm includes the viewer. Standard launch (port `8181`, `~/.locus-map/projects.toml`):
 
 ```sh
 "$MAP_BIN" view
@@ -99,14 +99,13 @@ Running `8181`: open `http://127.0.0.1:8181/?cwd=<dir>` or **Refresh library**.
 Isolated topic: `"$MAP_BIN" view <diagram>`. Never save `#write=`.
 See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
 On a copy outside folder root, check open, whole-card move, Save and reopen.
-Presentation edits may be retained; changes to labels, identity or relation direction are refused by design.
-A build proves no viewer opening, saved change or reader understanding; record those separately.
+Presentation edits may be retained; semantic edits are refused. Record opening, saving and comprehension separately from a build.
 
 ## 6. Check understanding and hand off
 
+Compare composition with the request/sketch: green geometry cannot accept lost grouping, chronology or canvas continuity.
+Pass the requirements and agreed deviations to the reviewer with the output.
 After a correction, the coordinator records the checked outcome in the same feedback entry.
-
-For research-map demos, lead with the verified read-only viewer URL. Keep it running on the reader’s machine. Include the document and PNG.
 
 For the research route, follow `docs/DIAGRAM-COMMUNICATION.md`: retain unchanged first answers from a fresh reader
 who receives the public map and never the key, prior answers or private research history, then a separate assessment
@@ -116,5 +115,5 @@ For drafts without that trial, report comprehension as untested.
 Return the folder (`.puml`, document, `README.md` with the verified reopen command), the selected build's
 inspected PNG and check report; show the PNG itself where the reply can display images. State the source revision, claims
 state, remaining warnings, checks actually performed and any `Must show` item not shown, with who decided it.
-A source build is `claims: "unverified"` even when it renders and saves correctly. Human acceptance remains separate.
+Source builds remain `claims: "unverified"`. Human acceptance is separate.
 Neutral examples: [library examples](assets/examples/README.md); research examples stay with research.
