@@ -46,16 +46,16 @@ function enclosingDotLocusMapDir(targetPath) {
   }
 }
 
-async function collectEnclosingLibraryRoots(targetPath, registeredFolders) {
+async function collectEnclosingLibraryRoots(targetPath, registeredFolders, { includeSelf = false } = {}) {
   const roots = new Set();
   const home = await canonicalOrResolved(os.homedir());
   const homeDotLocus = path.join(home, '.locus-map');
   const homePersonalMaps = path.join(homeDotLocus, 'maps');
 
-  let cursor = path.dirname(targetPath);
+  let cursor = includeSelf ? targetPath : path.dirname(targetPath);
   while (true) {
     if (path.basename(cursor) === '.locus-map') {
-      if (cursor === homeDotLocus && relativeInside(homePersonalMaps, targetPath)) {
+      if (cursor === homeDotLocus && (targetPath === homePersonalMaps || relativeInside(homePersonalMaps, targetPath))) {
         roots.add(homePersonalMaps);
       } else {
         roots.add(cursor);
@@ -68,7 +68,7 @@ async function collectEnclosingLibraryRoots(targetPath, registeredFolders) {
     cursor = parent;
   }
   for (const folder of registeredFolders) {
-    if (relativeInside(folder, targetPath)) roots.add(folder);
+    if ((includeSelf && folder === targetPath) || relativeInside(folder, targetPath)) roots.add(folder);
   }
   return [...roots];
 }
@@ -165,25 +165,25 @@ async function validateTopicSegments(topicDir, output, targetPath) {
     if (cwdRel) {
       if (!sketchTopicPath(cwdRel)) throw error();
     } else {
-      const normalizedPosix = path.posix.normalize(output.replaceAll('\\', '/'));
-      const parts = normalizedPosix.split('/').filter(part => part && part !== '.');
-      let start = 0;
-      while (start < parts.length && parts[start] === '..') start++;
-      const rawTail = parts.slice(start);
-      if (rawTail.length) {
-        const last = rawTail.at(-1);
-        const stem = path.basename(canonicalTopicDir);
-        const tailSegments = last.toLowerCase().endsWith('.excalidraw')
-          ? (rawTail.length >= 2 && rawTail.at(-2) === stem ? rawTail.slice(0, -1) : [...rawTail.slice(0, -1), stem])
-          : rawTail;
-        if (tailSegments.length && !sketchTopicPath(tailSegments.join('/'))) throw error();
-      }
       const cwdShared = commonAncestor(canonicalCwd, canonicalTopicDir);
-      if (cwdShared && !genericRoots.has(cwdShared)) {
-        const cwdLibRoots = await collectEnclosingLibraryRoots(canonicalCwd, registered);
-        const climbsAboveCwdLib = cwdLibRoots.length > 0
-          && !cwdLibRoots.some(root => cwdShared === root || Boolean(relativeInside(root, cwdShared)));
-        if (!climbsAboveCwdLib) {
+      const cwdLibRoots = await collectEnclosingLibraryRoots(canonicalCwd, registered, { includeSelf: true });
+      const climbsAboveCwdLib = cwdLibRoots.length > 0
+        && (!cwdShared || !cwdLibRoots.some(root => cwdShared === root || Boolean(relativeInside(root, cwdShared))));
+      if (!climbsAboveCwdLib) {
+        const normalizedPosix = path.posix.normalize(output.replaceAll('\\', '/'));
+        const parts = normalizedPosix.split('/').filter(part => part && part !== '.');
+        let start = 0;
+        while (start < parts.length && parts[start] === '..') start++;
+        const rawTail = parts.slice(start);
+        if (rawTail.length) {
+          const last = rawTail.at(-1);
+          const stem = path.basename(canonicalTopicDir);
+          const tailSegments = last.toLowerCase().endsWith('.excalidraw')
+            ? (rawTail.length >= 2 && rawTail.at(-2) === stem ? rawTail.slice(0, -1) : [...rawTail.slice(0, -1), stem])
+            : rawTail;
+          if (tailSegments.length && !sketchTopicPath(tailSegments.join('/'))) throw error();
+        }
+        if (cwdShared && !genericRoots.has(cwdShared)) {
           const cwdSharedRel = relativeInside(cwdShared, canonicalTopicDir);
           if (cwdSharedRel && !sketchTopicPath(cwdSharedRel)) throw error();
         }

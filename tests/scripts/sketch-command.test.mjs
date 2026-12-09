@@ -171,16 +171,21 @@ test('the CLI retains saved edits across independent JS builds and promotes the 
   const normalizedOk = await sketchFrom(path.join(plainLib, 'team'), {}, 'restore', drawing, '--version', '1', '--out', 'sub/../../clean/snap');
   assert.equal(normalizedOk.drawing, path.join(plainLib, 'clean', 'snap', 'snap.excalidraw'));
 
-  // Unrelated destination under <workspace>/data/project-b/snap must not be falsely rejected when restoring from project-a/.locus-map/.
+  // Unrelated destination under <workspace>/data/project-b/snap must behave identically for relative and absolute --out
+  // when exiting an enclosing .locus-map library boundary (both from cwd=<workspace>/.locus-map and from outsideCwd).
   const workspaceRoot = await realpath(await mkdtemp(path.join(tmpdir(), 'locus-sketch-ws-')));
   t.after(() => rm(workspaceRoot, { recursive: true, force: true }));
-  const projALib = path.join(workspaceRoot, 'project-a', '.locus-map');
+  const wsDotLocus = path.join(workspaceRoot, '.locus-map');
   const projBDest = path.join(workspaceRoot, 'data', 'project-b');
-  await mkdir(projALib, { recursive: true });
+  await mkdir(wsDotLocus, { recursive: true });
   await mkdir(projBDest, { recursive: true });
-  const projADrawing = path.join(projALib, 'board', 'board.excalidraw');
-  await sketchFrom(workspaceRoot, {}, 'publish', projADrawing, '--from', initial);
-  const unrelatedRestored = await sketchFrom(outsideCwd, {}, 'restore', projADrawing, '--version', '1', '--out', path.join(projBDest, 'snap'));
+  const wsDrawing = path.join(wsDotLocus, 'board', 'board.excalidraw');
+  await sketchFrom(workspaceRoot, {}, 'publish', wsDrawing, '--from', initial);
+  const absFromLib = await sketchFrom(wsDotLocus, {}, 'restore', wsDrawing, '--version', '1', '--out', path.join(projBDest, 'snap-abs'));
+  assert.equal(absFromLib.drawing, path.join(projBDest, 'snap-abs', 'snap-abs.excalidraw'));
+  const relFromLib = await sketchFrom(wsDotLocus, {}, 'restore', wsDrawing, '--version', '1', '--out', '../data/project-b/snap-rel');
+  assert.equal(relFromLib.drawing, path.join(projBDest, 'snap-rel', 'snap-rel.excalidraw'));
+  const unrelatedRestored = await sketchFrom(outsideCwd, {}, 'restore', wsDrawing, '--version', '1', '--out', path.join(projBDest, 'snap'));
   assert.equal(unrelatedRestored.drawing, path.join(projBDest, 'snap', 'snap.excalidraw'));
 
   const changed = await generate('independent', { ...original, secondY: 120 });

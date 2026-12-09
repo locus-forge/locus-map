@@ -780,7 +780,7 @@ test('unbuilt topic instructions shell-quote names, ground in bound/scoped libra
   const quotedPumlDir = `.locus-map/Plan '"'"'v1'"'"'; echo bad`;
   assert.equal(
     pumlRow.diagnostic.message,
-    `Topic source has not been built yet. Run: [ ! -L '${quotedPumlDir}' ] && [ ! -L '${quotedPumlDir}/artifacts' ] && [ ! -L '${quotedPumlDir}/artifacts/builds' ] && mkdir -p '${quotedPumlDir}/artifacts/builds' && locus-map build --source '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.puml' --out-dir '${quotedPumlDir}/artifacts/builds/1' && [ ! -e '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && [ ! -L '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && ln '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' && rm '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json`,
+    `Topic source has not been built yet. Run: [ ! -L '${quotedPumlDir}' ] && [ ! -L '${quotedPumlDir}/artifacts' ] && [ ! -L '${quotedPumlDir}/artifacts/builds' ] && mkdir -p '${quotedPumlDir}/artifacts/builds' && locus-map build --source '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.puml' --out-dir '${quotedPumlDir}/artifacts/builds/1' && [ ! -e '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && [ ! -L '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && (tmp=$(mktemp '${quotedPumlDir}/artifacts/builds/.publish.XXXXXX') && trap 'rm -f "$tmp"' EXIT && cat '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json > "$tmp" && ln "$tmp" '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json')`,
   );
 
   // Execute the generated PlantUML command on a fresh topic, symlinked parent, and symlink/existing-file targets.
@@ -800,6 +800,7 @@ while [ $# -gt 0 ]; do
 done
 mkdir "$out" || exit 1
 printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
+printf '{"outputs":{"bundle":"diagram.locus-map.json"}}\\n' > "$out/check.json"
 `,
       { mode: 0o700 },
     );
@@ -809,11 +810,21 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
     const destMap = path.join(topicRoot, `${pumlTopic}.locus-map.json`);
     const artifactsDir = path.join(topicRoot, 'artifacts');
     const buildsDir = path.join(artifactsDir, 'builds');
+    const noLeftoverTemps = async () => {
+      const entries = await fs.readdir(buildsDir).catch(() => []);
+      assert.deepEqual(entries.filter(name => name.startsWith('.publish.')), [], 'no temporary publish file may remain');
+    };
 
-    // (a) Fresh topic without artifacts/builds creates parent dir, builds, publishes atomically, and leaves nlink === 1.
+    // (a) Fresh topic without artifacts/builds creates parent dir, builds, publishes atomically,
+    // preserves check.json's bundlePath, leaves nlink === 1 on both files, and cleans up temp files.
     await runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env });
+    const check = JSON.parse(await fs.readFile(path.join(buildsDir, '1', 'check.json'), 'utf8'));
+    const bundlePath = path.join(buildsDir, '1', check.outputs.bundle);
+    assert.equal(await fs.readFile(bundlePath, 'utf8'), '{"built":true}\n');
     assert.equal(await fs.readFile(destMap, 'utf8'), '{"built":true}\n');
+    assert.equal((await fs.lstat(bundlePath)).nlink, 1, 'build bundlePath must remain intact with nlink === 1');
     assert.equal((await fs.lstat(destMap)).nlink, 1, 'published file must have nlink === 1 for openStableDocumentFile');
+    await noLeftoverTemps();
 
     // (b) Symlinked parent directory (artifacts -> external dir) is refused before mkdir -p or build.
     const externalDir = path.join(base, 'external-artifacts');
@@ -825,13 +836,20 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
     assert.deepEqual(await fs.readdir(externalDir), [], 'symlinked artifacts target must remain untouched');
     await fs.rm(artifactsDir);
 
-    // (c) Existing regular file is preserved and command exits non-zero.
+    // (c) Existing regular file is preserved, command exits non-zero, and no temp file remains.
     await fs.rm(artifactsDir, { recursive: true, force: true });
     await fs.writeFile(destMap, '{"preserved":true}\n');
     await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
     assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
+    await noLeftoverTemps();
 
-    // (d) Live symlink at destination is never followed or clobbered.
+    // Even if ln itself races against an existing destination inside the publish subshell, trap cleans up "$tmp".
+    const publishSubshell = pumlCommand.slice(pumlCommand.indexOf('(tmp='));
+    await assert.rejects(runShell('/bin/sh', ['-c', publishSubshell], { cwd: repo, env }));
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
+    await noLeftoverTemps();
+
+    // (d) Live symlink at destination is never followed or clobbered, and no temp file remains.
     const victim = path.join(base, 'victim.txt');
     await fs.writeFile(victim, 'DO-NOT-OVERWRITE\n');
     await fs.rm(buildsDir, { recursive: true, force: true });
@@ -839,14 +857,16 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
     await fs.symlink(victim, destMap);
     await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
     assert.equal(await fs.readFile(victim, 'utf8'), 'DO-NOT-OVERWRITE\n');
+    await noLeftoverTemps();
 
-    // (e) Dangling symlink at destination does not create target file.
+    // (e) Dangling symlink at destination does not create target file, and no temp file remains.
     const danglingTarget = path.join(base, 'dangling-target.txt');
     await fs.rm(buildsDir, { recursive: true, force: true });
     await fs.rm(destMap);
     await fs.symlink(danglingTarget, destMap);
     await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
     await assert.rejects(fs.lstat(danglingTarget), { code: 'ENOENT' });
+    await noLeftoverTemps();
   }
 
   // 2. Scoped --topic launch preserves the scoped topic folder name in the command.
@@ -871,7 +891,7 @@ printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
   assert.ok(customMsg.includes(`[ ! -L '${path.join(customLib, 'billing', 'artifacts')}' ]`));
   assert.ok(customMsg.includes(`mkdir -p '${path.join(customLib, 'billing', 'artifacts', 'builds')}'`));
   assert.ok(customMsg.includes(`'${path.join(customLib, 'billing', 'billing.puml')}'`));
-  assert.ok(customMsg.includes(`ln '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json '${path.join(customLib, 'billing', 'billing.locus-map.json')}' && rm '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json`));
+  assert.ok(customMsg.includes(`(tmp=$(mktemp '${path.join(customLib, 'billing', 'artifacts', 'builds', '.publish.XXXXXX')}') && trap 'rm -f "$tmp"' EXIT && cat '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json > "$tmp" && ln "$tmp" '${path.join(customLib, 'billing', 'billing.locus-map.json')}')`));
 });
 
 test('conflicting model pins suppress links, omit rejected section.entry, and skip conflicted default-entry fallback', async t => {
