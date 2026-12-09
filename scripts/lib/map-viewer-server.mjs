@@ -105,13 +105,14 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   const capability = randomBytes(32).toString('hex');
   const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks);
   const discovery = (registry || hasSingleOperatorSources) ? randomBytes(32).toString('hex') : null;
-  const readOnlyWorkspaceLocation = (entryId, route) => {
+  const readOnlyProjectLocation = (entryId, route) => {
     const params = new URLSearchParams({ project: entryId });
     if (route?.map) params.set('map', route.map);
     if (route?.view) params.set('view', route.view);
     if (route?.node) params.set('node', route.node);
-    return `/?${params.toString()}#workspace=${encodeURIComponent(discovery)}`;
+    return `/?${params.toString()}`;
   };
+  const readOnlyWorkspaceLocation = (entryId, route) => `${readOnlyProjectLocation(entryId, route)}#workspace=${encodeURIComponent(discovery)}`;
   const singleProjectName = singleProject?.library?.name ?? (sourceRoot ? path.basename(sourceRoot) : 'local');
   const singleContext = { project: singleProject, originals: singleOriginals, name: singleProjectName };
   const projectMode = Boolean(singleProject || registry);
@@ -476,7 +477,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
             url.searchParams.get('view'),
             url.searchParams.get('node'),
           );
-          response.writeHead(302, { Location: readOnlyWorkspaceLocation(singleProject.id, route) });
+          response.writeHead(302, { Location: readOnlyProjectLocation(singleProject.id, route) });
           response.end();
           return;
         }

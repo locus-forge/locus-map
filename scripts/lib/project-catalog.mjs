@@ -668,12 +668,13 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     }
 
     const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const isEligibleUnbuiltDefault = row => row.status === 'unbuilt' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
     const first = library && (
       rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
       ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
       ?? rows.find(isEligibleDefault)
-      ?? rows.find(row => row.status === 'unbuilt' && !isDraftDoc(row))
-      ?? rows.find(row => row.status === 'unbuilt')
+      ?? rows.find(row => isEligibleUnbuiltDefault(row) && !isDraftDoc(row))
+      ?? rows.find(isEligibleUnbuiltDefault)
     );
     const firstEntry = first
       ? { map: first.id, view: first.status === 'unbuilt' ? 'unbuilt' : first.views[0].id }

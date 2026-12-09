@@ -1095,6 +1095,7 @@ test('empty library reports missing [topics."ghost"] folder diagnostic and unbui
   const beforeBuild = await fetch(directUnbuilt, { redirect: 'manual' });
   assert.equal(beforeBuild.status, 302);
   const beforeLoc = new URL(beforeBuild.headers.get('location'), unbuiltViewer.address.origin);
+  assert.equal(beforeLoc.hash, '', 'standalone redirect must not include any fragment');
   assert.equal(beforeLoc.searchParams.get('project'), entryBody.project);
   assert.equal(beforeLoc.searchParams.get('map'), 'solo/solo.locus-map.json');
   assert.equal(beforeLoc.searchParams.get('view'), 'unbuilt');
@@ -1103,7 +1104,70 @@ test('empty library reports missing [topics."ghost"] folder diagnostic and unbui
   const afterBuild = await fetch(directUnbuilt, { redirect: 'manual' });
   assert.equal(afterBuild.status, 302);
   const afterLoc = new URL(afterBuild.headers.get('location'), unbuiltViewer.address.origin);
+  assert.equal(afterLoc.hash, '', 'standalone redirect must not include any fragment after build');
   assert.equal(afterLoc.searchParams.get('project'), entryBody.project);
   assert.equal(afterLoc.searchParams.get('map'), 'solo/solo.locus-map.json');
   assert.equal(afterLoc.searchParams.get('view'), 'overview');
+
+  // Standalone viewer with authorized operator sources (taskSources + source_root) must NEVER leak #workspace= in Location or /api/entry.
+  const operatorProject = path.join(fixture.folder, 'operator-standalone');
+  await fs.mkdir(path.join(operatorProject, '.locus-map', 'pending'), { recursive: true });
+  await fs.mkdir(path.join(operatorProject, '.tasks'), { recursive: true });
+  await fs.writeFile(path.join(operatorProject, '.tasks', 'map.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(operatorProject, '.locus-map', 'pending', 'pending.mjs'), 'export default {};\n');
+  await fs.writeFile(
+    path.join(operatorProject, '.locus-map', 'locus-map.toml'),
+    'version = 1\n\n[[taskSources]]\nname = "Local tasks"\npath = ".tasks"\nmap = "map.mjs"\n',
+  );
+  const operatorViewer = await fixture.start({
+    libraryRoot: operatorProject,
+    sourceRoot: operatorProject,
+    sourceRootAuthorized: true,
+    readOnly: true,
+  });
+  const opToken = new URLSearchParams(operatorViewer.address.hash.slice(1)).get('workspace');
+  assert.ok(opToken, 'operator launch URL should carry a workspace token');
+  const opEntry = await (await fetch(`${operatorViewer.address.origin}/api/entry`)).json();
+  assert.deepEqual(opEntry, { project: operatorViewer.address.searchParams.get('project') });
+  const opDirect = `${operatorViewer.address.origin}/?map=${encodeURIComponent('pending/pending.locus-map.json')}&view=unbuilt`;
+  const opBefore = await fetch(opDirect, { redirect: 'manual' });
+  assert.equal(opBefore.status, 302);
+  const opBeforeHeader = opBefore.headers.get('location');
+  assert.equal(new URL(opBeforeHeader, operatorViewer.address.origin).hash, '');
+  assert.ok(!opBeforeHeader.includes(opToken), 'redirect Location must never leak operator workspace token');
+  await fs.writeFile(path.join(operatorProject, '.locus-map', 'pending', 'pending.locus-map.json'), fixture.initialText);
+  const opAfter = await fetch(opDirect, { redirect: 'manual' });
+  assert.equal(opAfter.status, 302);
+  const opAfterHeader = opAfter.headers.get('location');
+  const opAfterLoc = new URL(opAfterHeader, operatorViewer.address.origin);
+  assert.equal(opAfterLoc.hash, '');
+  assert.equal(opAfterLoc.searchParams.get('view'), 'overview');
+  assert.ok(!opAfterHeader.includes(opToken), 'post-build redirect Location must never leak operator workspace token');
+
+  // Unbuilt fallback for catalog.entry must skip maps with CONFLICTING_MODEL_PINS and select the next eligible unbuilt map.
+  const conflictingUnbuilt = path.join(fixture.folder, 'conflicting-unbuilt');
+  await fs.mkdir(path.join(conflictingUnbuilt, '.locus-map', 'alpha'), { recursive: true });
+  await fs.mkdir(path.join(conflictingUnbuilt, '.locus-map', 'beta'), { recursive: true });
+  await fs.writeFile(path.join(conflictingUnbuilt, '.locus-map', 'alpha', 'alpha.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(conflictingUnbuilt, '.locus-map', 'beta', 'beta.mjs'), 'export default {};\n');
+  await fs.writeFile(
+    path.join(conflictingUnbuilt, '.locus-map', 'locus-map.toml'),
+    [
+      'version = 1',
+      '',
+      '[models]',
+      '"alpha/alpha.locus-map.json" = "model-a"',
+      '',
+      '[topics."alpha"]',
+      'models = { "alpha.locus-map.json" = "model-b" }',
+      '',
+    ].join('\n'),
+  );
+  const conflictViewer = await fixture.start({ libraryRoot: conflictingUnbuilt, readOnly: true });
+  const conflictCatalog = await conflictViewer.client.readCatalog();
+  assert.ok(
+    conflictCatalog.diagnostics.some(item => item.code === 'CONFLICTING_MODEL_PINS'),
+    JSON.stringify(conflictCatalog.diagnostics),
+  );
+  assert.deepEqual(conflictCatalog.entry, { map: 'beta/beta.locus-map.json', view: 'unbuilt' });
 });
