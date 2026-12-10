@@ -206,23 +206,6 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
   </section></>;
 }
 
-export function DockedInspector({ model, originalBinding, indexes, focus, assetUrls, detailTarget, onChoose, onOpenDetails, onShowDiagram, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
-  const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
-  const taskPreview = originalBinding?.previews?.get(focus.id);
-  const taskDocument = useTaskDocument(taskPreview, originalBinding?.readOriginal);
-  const detailPreview = useDetailPreview(focus, detailTarget, resolveDetailPreview);
-  if (!item) return null;
-  const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
-  return <section className="lm-docked-inspector" aria-label={title} data-semantic-kind={focus.kind} data-semantic-id={item.id}>
-    <header><h2>{title}</h2>
-      {focus.kind === 'node' && <button type="button" onClick={() => onShowDiagram(item.id)}>
-        {diagramLanguage(model) === 'ru' ? 'Показать связи ↘' : 'Show in diagram ↘'}
-      </button>}
-    </header>
-    <InspectorContent {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent }} />
-  </section>;
-}
-
 function InspectorContent({ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
   taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
   const sourceRef = useRef(null);

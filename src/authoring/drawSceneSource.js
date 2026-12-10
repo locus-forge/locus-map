@@ -4,7 +4,6 @@ import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
 import { SEMANTIC_MAPPING_VERSION } from '../contract/documentVersions.js';
 import { deepFreeze, isReservedKey } from '../contract/safety.js';
 import { copyJson as copyBundleJson } from '../bundle/safety.js';
-import { validateReadingTable } from '../contract/readingTable.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 
 const ROOT_KEYS = new Set([
@@ -17,7 +16,6 @@ const ROOT_KEYS = new Set([
   'nodes',
   'relations',
   'bindings',
-  'readingTable',
 ]);
 
 const NODE_KEYS = new Set([
@@ -757,11 +755,6 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     };
   });
 
-  if (Object.hasOwn(source, 'readingTable')) {
-    const table = validateReadingTable(source.readingTable, modelNodes.map(node => node.id));
-    if (!table.valid) diagnostics.push(...table.diagnostics);
-  }
-
   if (diagnostics.length) throw new MapAuthoringError(diagnostics);
 
   // Stamp canonical customData.locusMap on every bound element.
@@ -821,7 +814,6 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
             maxNodes: modelNodes.length,
             nodeIds: modelNodes.map(node => node.id),
             edgeIds: modelEdges.map(edge => edge.id),
-            ...(Object.hasOwn(source, 'readingTable') ? { readingTable: source.readingTable } : {}),
           },
         ],
         links: [],

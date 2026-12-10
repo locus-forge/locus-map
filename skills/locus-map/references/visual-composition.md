@@ -5,7 +5,7 @@ and clickable semantic exploration in `.locus-map.json`. Any custom Draw `Scene`
 with `open-leaf`, `windowFrame`, `indentedTree`, `calloutRail`, `divider`, `insetPanel`, `keyValueRow`,
 `segmentBar`, custom columns/strips, or any of the 53 genres in `@locus-forge/locus-draw`) can be authored in
 `<topic>/<topic>.mjs` with semantic metadata (`draw-scene-v1`) and compiled directly into a standard clickable
-`<topic>.locus-map.json` with Inspector `details`, inline `materials`, `sources`, `readingTable`, `[[links]]`,
+`<topic>.locus-map.json` with Inspector `details`, inline `materials`, `sources`, `[[links]]`,
 and View/Edit/Save protection.
 
 Built-in boxed card profiles (`c4-reference-v1`, `editorial-v5`, `editorial-v4`, `task-card-v1`) are
@@ -45,7 +45,7 @@ Go straight to the canonical route without an exploratory template pass when the
 | --- | --- | --- |
 | Standard C4 architecture (Context, Container, Component) | Sections 1–6 of `skills/locus-map/SKILL.md` via [selection](selection.md) (recommended `c4-reference-v1`) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Step-by-step code workflow or branching pipeline with real handoffs | Sections 1–6 via [selection](selection.md) (recommended `editorial-v5` / `editorial-v4`, neutral base) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
-| Agreed custom visual composition **with** clickable Inspector `details`, `materials`, `sources`, `readingTable`, or `[[links]]` | Author `<topic>/<topic>.mjs` (`draw-scene-v1`, `Scene` + metadata) → `locus-map build --source` | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
+| Agreed custom visual composition **with** clickable Inspector `details`, `materials`, `sources`, or `[[links]]` | Author `<topic>/<topic>.mjs` (`draw-scene-v1`, `Scene` + metadata) → `locus-map build --source` | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Verified claims, physical `component` containment, ordered `sequence`, guarded `decision`, or ArchiMate subset | `skills/locus-map-research/SKILL.md` | `<topic>.locus-map.json` (R0–R7 accepted build) |
 | Local project task tracking | [Author a project task map](task-maps.md) | `<map>.locus-map.json` (`--tasks-dir`) |
 | Purely visual-only chart/board (`bar`, `line`, `heatmap`, `waterfall`, `radar`, `sankey`, timeline — no Inspector) | Author with installed Draw (below) | `<topic>.excalidraw` in `.locus-map/TOPIC/` |
@@ -67,7 +67,7 @@ or any topic where the best visual form is not obvious, use the mandatory **two-
 2. **Phase 2 — Grounded population without losing important data:**
    - Only after the user approves the visual template, perform full repository/source reading and populate
      the chosen `locus-draw` `Scene` directly in `<topic>/<topic>.mjs` (`draw-scene-v1`) with real data
-     and attached semantic metadata (`details`, `materials`, `sources`, `readingTable`, `[[links]]`) —
+     and attached semantic metadata (`details`, `materials`, `sources`, `[[links]]`) —
      without rewriting the approved composition into boxed card profiles.
    - **No-data-loss contract:** moving from a clean Phase 1 template to the final map MUST NOT drop
      important facts, metrics, comparators, formulas, constraints, technical identifiers (`M5/H1/D1`,
@@ -86,7 +86,7 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
 | How large is the difference and where does it occur? | **Measurement canvas**: shared-axis charts (`bar`, `line`, `scatter`, `heatmap`, `waterfall`, `radar`) + exact summary table | Draw JS `Scene` (`draw-scene-v1`) → `.locus-map.json` when clickable conclusions/Inspector are wanted, or `.excalidraw` when visual-only |
 | What is the conclusion and what supports it? | **Conclusion & evidence breakdown**: thesis, main finding, and caveat on canvas; protocols, LaTeX, PNG figures, and HTML reports on click | Draw JS `Scene` (`draw-scene-v1`) or recommended neutral `editorial-v5`/`editorial-v4` `<topic>.mjs` + inline `materials` → `.locus-map.json` |
 | How does the system, workflow, or decision work? | **Mechanism & architecture**: components, responsibilities, guards, stores, boundaries | Recommended `c4-reference-v1` / `editorial-v5`, custom `draw-scene-v1`, or `locus-map-research` R0–R7 → `.locus-map.json` |
-| Where should each audience start and drill down? | **Topic navigator**: nested namesake topic folders, foldable `readingTree`, docked `readingTable`, or optional `locus-map.toml` | `.locus-map.json` (`readingTree` / `readingTable` / `locus-map.toml`) + optional sibling topic `.excalidraw` |
+| Where should each audience start and drill down? | **Topic navigator**: nested namesake topic folders, foldable `readingTree`, or optional `locus-map.toml` | `.locus-map.json` (`readingTree` / `locus-map.toml`) + optional sibling topic `.excalidraw` |
 
 ## Deliver a custom Draw `Scene` into `.locus-map.json` (`draw-scene-v1`)
 
@@ -98,7 +98,7 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
    `customData: { locusSemanticId: id }`, top-level `bindings`, or inline `block`/`elements`/`elementIds`
    on `nodes` and `relations`. Wrap multi-element visual units in `scene.group([...])` so clicking any
    child element opens the same Inspector card.
-3. Attach `details` (CommonMark/LaTeX), inline `materials`, `sources`, and optional `readingTable` in
+3. Attach `details` (CommonMark/LaTeX), inline `materials`, and `sources` in
    the same `<topic>.mjs` export (`{ profile: "draw-scene-v1", id, title, question, scene, nodes, relations }`).
 4. Build via `locus-map build --source <topic>/<topic>.mjs` (see `docs/DIAGRAM-SOURCE.md`). This runs
    the official Chromium `restore()` + PNG check pipeline and publishes `<topic>/<topic>.locus-map.json`
@@ -121,7 +121,7 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
 ## Current viewer boundaries
 
 - **`draw-scene-v1` `.locus-map.json` maps** have full Viewer parity: clickable Inspector (`details`,
-  inline `materials`, `sources` with **Open in Zed** / **Copy path**), `readingTable`, incoming and
+  inline `materials`, `sources` with **Open in Zed** / **Copy path**), incoming and
   outgoing `[[links]]` (`from` + `node`), and View/Edit/Save with semantic admission protection.
 - **Standalone `.excalidraw` boards** open in **View** mode by default with a **View / Edit** toggle and
   save natively, and can be `[[links]].to` targets (`view = "sketch"`, without `node`), but cannot be

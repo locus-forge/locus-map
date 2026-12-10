@@ -13,7 +13,7 @@ Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 ## Recommended profiles (guidance, not restrictions)
 
 Built-in profiles guide common scenarios; they are **recommendations, not ceilings**. Any custom `@locus-forge/locus-draw` `Scene` with semantic metadata (`draw-scene-v1`) builds from `<topic>.mjs`
-into a clickable `.locus-map.json` (Inspector `details`, `materials`, `sources`, `readingTable`, `[[links]]`, View/Edit/Save):
+into a clickable `.locus-map.json` (Inspector `details`, `materials`, `sources`, `[[links]]`, View/Edit/Save):
 - **C4 architecture:** `c4-reference-v1` (opt-in colored: `c4-modern-v2`).
 - **Workflows, pipelines, grouped overviews:** `editorial-v5` or `editorial-v4` (neutral base).
 - **Local project tasks:** `task-card-v1` (`--tasks-dir`).

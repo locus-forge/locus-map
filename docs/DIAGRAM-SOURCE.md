@@ -93,7 +93,7 @@ Wrap multi-element visual units (rectangles, overlaid text, badges, icons) in `s
 ### Build, Inspector, and Edit/Save behavior
 
 - Run `locus-map build --source <topic>/<topic>.mjs` (same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` with manual-edit candidate protection.
-- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with **Open in Zed** / **Copy path**), `readingTable`, incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
+- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with **Open in Zed** / **Copy path**), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
 - Semantic admission permits cosmetic Edit/Save changes (moving, resizing, restyling elements, adding or removing decorative elements) while rejecting semantic drift: deleting or duplicating mapped parts, altering mapped text, reversing or altering mapped relation arrowheads, reassigning bindings, or introducing disallowed frames, images, or hyperlinks. Because custom Draw scenes cannot be auto-regenerated from card templates, `rebuildAvailable` is `false`.
 
 ## Package reading files with the diagram
@@ -469,26 +469,3 @@ A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
 The failing row is also printed to stderr and listed in the build diagnostics.
 It never fails the build, because a view without one flow must still build; the
 Map skill decides whether such a view may be delivered.
-
-## Reading table
-
-A schema-v1 JSON/card source or a `draw-scene-v1` Draw Scene `.mjs` source can include a top-level `readingTable`. Map compiles it
-into the schema-v3 view alongside the optional `readingTree`. For example, a
-view containing node `review` can include this companion.
-
-```json
-{
-  "columns": [{"id": "step", "label": "Step"}, {"id": "count", "label": "Files", "align": "right"}],
-  "filters": {"options": [{"id": "ready", "label": "Ready"}]},
-  "rows": [{"nodeId": "review", "filter": "ready", "cells": {"step": "Review", "count": {"text": "2", "subtext": "attached", "tone": "info"}}}]
-}
-```
-
-Declare 1–8 columns and 1–500 rows in display order. Each row chooses a distinct
-node from the view and supplies at least one declared column. Columns and filter
-options have unique stable IDs. Column labels allow 120 characters. Filters
-accept 1–16 options and an optional `allLabel`; filter labels allow 64 characters.
-A cell holds plain text or an object with required `text`, optional `subtext`
-(both up to 256 characters), and optional `tone` (`ok`, `bad`, `warn`, `info`,
-`neutral`). Set `dividerBefore: true` to separate a row visually. Set
-`defaultMode` to `canvas` to open the diagram first. The default is `table`.
