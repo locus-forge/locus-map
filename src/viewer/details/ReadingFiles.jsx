@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { hasHtmlOriginal, isLinkedMarkdown, reportTags } from '../../contract/readingMaterials.js';
 import { PathActionButtons } from '../PathActions.jsx';
+import { describeLinkedMarkdownError } from '../fileError.js';
 import { ReadingMarkdown } from './ReadingMarkdown.jsx';
 
 export function StaticCanvasPreview({ title, onOpenFull, compact = false }) {
@@ -73,10 +74,9 @@ export function htmlUrlFor(originalHtmlUrls, kind, id) {
 
 const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
 
-export function MaterialSource({ file, id, binding, className, moreMaterialsCount = 0, onJumpToMoreMaterials, language = 'en' }) {
+export function MaterialSource({ file, id, binding, className }) {
   const [message, setMessage] = useState('');
   const isShared = Boolean(binding?.shared);
-  const ru = language === 'ru';
   const zedAvailability = ownProp(binding?.originals, id);
   const revealAvailability = ownProp(binding?.originalReveals, id)
     ?? (zedAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function' ? 'available' : zedAvailability);
@@ -94,17 +94,8 @@ export function MaterialSource({ file, id, binding, className, moreMaterialsCoun
   const zedReason = isShared || zedAvailable ? undefined : (zedAvailability || 'Open this saved document with --source-root to use Zed.');
   const revealReason = isShared || revealAvailable ? undefined : (revealAvailability || 'Open this saved document with --source-root to open the folder.');
   const browserReason = isHtml && !href ? 'Open the bound viewer with the original available under its source root.' : undefined;
-  const jumpButton = moreMaterialsCount > 0 && typeof onJumpToMoreMaterials === 'function'
-    ? <button
-      type="button"
-      className="lm-more-materials-jump"
-      title={ru ? `Перейти к дополнительным материалам (${moreMaterialsCount})` : `Jump to additional materials (${moreMaterialsCount})`}
-      aria-label={ru ? `Перейти к дополнительным материалам (${moreMaterialsCount})` : `Jump to additional materials (${moreMaterialsCount})`}
-      onClick={onJumpToMoreMaterials}
-    >{ru ? `+${moreMaterialsCount} ещё ↓` : `+${moreMaterialsCount} more ↓`}</button>
-    : null;
 
-  if (!file?.sourcePath && (file?.kind === 'original' || !file?.name) && !jumpButton) return null;
+  if (!file?.sourcePath && (file?.kind === 'original' || !file?.name)) return null;
 
   return <header className={className ? `lm-material-source ${className}` : 'lm-material-source'}>
     {file.sourcePath && <>
@@ -126,15 +117,12 @@ export function MaterialSource({ file, id, binding, className, moreMaterialsCoun
           browserReason={browserReason}
           onStatus={setMessage}
         />
-        {jumpButton}
       </div>
       {!isShared && !zedAvailable && !revealAvailable && !href && <small>{zedReason}</small>}
     </>}
     {file.kind !== 'original' && file.name && <div className="lm-material-packaged">
       <span>Packaged file <code>{file.name}</code></span>
-      {!file.sourcePath && jumpButton}
     </div>}
-    {!file.sourcePath && (file.kind === 'original' || !file.name) && jumpButton}
     {message && <span role="status">{message}</span>}
   </header>;
 }
@@ -170,7 +158,7 @@ function LinkedMarkdown({ file, id, read, noSourceRoot = false, openRaw }) {
   if (!loaded || loaded.read !== read || loaded.id !== id || loaded.sourcePath !== sourcePath) {
     return <p className="lm-material-notice" role="status" data-markdown-pending="">Loading linked Markdown…</p>;
   }
-  if (loaded.error) return <p className="lm-material-notice" role="status">{loaded.error.message || 'Could not read the original Markdown.'}</p>;
+  if (loaded.error) return <p className="lm-material-notice" role="status">{describeLinkedMarkdownError(loaded.error)}</p>;
   return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} openRaw={openRaw} />;
 }
 
@@ -209,47 +197,48 @@ function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanva
   </article>;
 }
 
-function SupportingMaterial({ material, title, initiallyOpen, openRaw }) {
-  const [state, setState] = useState({ open: initiallyOpen, openRaw: initiallyOpen && openRaw });
-  return <details className="lm-supporting-material" data-material-id={material.id} open={state.open} onToggle={event => {
-    const open = event.currentTarget.open;
-    setState(previous => open === previous.open ? previous : { open, openRaw: false });
-  }}>
-    <summary>{title}</summary>
-    {state.open && <div className="lm-supporting-material-body"><Material {...material} openRaw={state.openRaw} /></div>}
-  </details>;
+export function materialTabLabels(ids, files) {
+  const entries = ids.map(id => {
+    const file = ownProp(files, id);
+    const full = file?.kind === 'canvas'
+      ? (file.title || file.sourcePath || file.name || id)
+      : (file?.sourcePath || file?.name || id);
+    const isPath = typeof full === 'string' && full.includes('/') && file?.kind !== 'canvas';
+    const parts = isPath ? full.split('/').filter(Boolean) : [String(full)];
+    return { id, full: String(full), parts, depth: 1 };
+  });
+  const labelOf = entry => entry.parts.slice(-entry.depth).join('/');
+  for (let pass = 0; pass < 8; pass++) {
+    const counts = new Map();
+    for (const entry of entries) {
+      const text = labelOf(entry);
+      counts.set(text, (counts.get(text) ?? 0) + 1);
+    }
+    let changed = false;
+    for (const entry of entries) {
+      if ((counts.get(labelOf(entry)) ?? 0) > 1 && entry.depth < entry.parts.length) {
+        entry.depth++;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return entries.map(entry => ({ id: entry.id, label: labelOf(entry), title: entry.full }));
 }
 
-export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [], openLinkedMarkdown = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false, language = 'en', supportingRef }) {
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, activeMaterialId, panelId, openLinkedMarkdown = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
   const ids = ownProp(reading?.items, elementId);
   if (!ids?.length) return null;
-  const ru = language === 'ru';
-  const [primaryId, ...supportingIds] = ids;
-  const primaryFile = ownProp(reading?.files, primaryId);
-  const primaryMaterial = {
-    file: primaryFile, id: primaryId, assetUrls, binding: originalBinding, canvasAttachments, onOpenCanvas,
+  const activeId = (activeMaterialId && ids.includes(activeMaterialId)) ? activeMaterialId : ids[0];
+  const activeFile = ownProp(reading?.files, activeId);
+  if (!activeFile) return null;
+  const activeMaterial = {
+    file: activeFile, id: activeId, assetUrls, binding: originalBinding, canvasAttachments, onOpenCanvas,
     PreviewComponent, hideSource: primarySourceHoisted,
   };
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
-    <section key={primaryId} aria-label="Primary document">
-      <Material {...primaryMaterial} openRaw={openLinkedMarkdown.includes(primaryId)} />
+    <section key={activeId} id={panelId} role={ids.length > 1 ? 'tabpanel' : undefined} aria-label="Primary document" data-material-id={activeId}>
+      <Material {...activeMaterial} openRaw={openLinkedMarkdown.includes(activeId)} />
     </section>
-    {supportingIds.length > 0 && <section ref={supportingRef} className="lm-supporting-materials" aria-label={ru ? 'Дополнительные материалы' : 'Additional materials'}>
-      <h3 className="lm-supporting-materials-heading">
-        {ru ? `Дополнительные материалы · ${supportingIds.length}` : `Additional materials · ${supportingIds.length}`}
-      </h3>
-      <div className="lm-supporting-materials-list">
-        {supportingIds.map(id => {
-          const file = ownProp(reading?.files, id);
-          const material = {
-            file, id, assetUrls, binding: originalBinding, canvasAttachments, onOpenCanvas,
-            PreviewComponent, hideSource: false,
-          };
-          const openRaw = openLinkedMarkdown.includes(id);
-          const summaryTitle = file.kind === 'canvas' ? (file.title || file.sourcePath || file.name) : (file.sourcePath || file.name);
-          return <SupportingMaterial key={id} material={material} title={summaryTitle} initiallyOpen={openMaterials.includes(id)} openRaw={openRaw} />;
-        })}
-      </div>
-    </section>}
   </section>;
 }

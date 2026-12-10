@@ -245,22 +245,22 @@ document offers **Open full original HTML** when a bound viewer can reach the
 original.
 
 When an element has a single assigned material, its path bar sits above the
-optional note and the document renders inline with no extra section chrome. When
-an element has multiple assigned materials (`N > 1`, with `M = N - 1`
-supporting files), the first material remains the primary inline document, its
-top path bar displays a compact `+M more ↓` jump cue, and the remaining
-materials follow in assignment order under an explicit **Additional materials ·
-M** (`Дополнительные материалы · M`) heading as individual bordered disclosures
-that lazily load and render their Markdown, HTML, or canvas content on expand. Bare file paths in `sources` (`Cited, not
-verified`) that exactly match a material's `sourcePath` on the same element are
-omitted from the bottom **Sources** disclosure so readers do not see the same
-file twice; when no distinct cited sources or verified `evidence` records remain,
-**Sources** is omitted, and when other sources remain, a brief note accounts for
-the omitted files already attached above. Line-range citations and all verified
-`evidence` records always remain in **Sources**. The source-path control copies
-the repository path and, in operator sessions, can reveal or open an available
-original in Zed. Each relationship row gives its direction, source, action and
-destination; selecting it opens its condition, endpoint controls and evidence.
+optional note and the document renders inline with no extra tab chrome. When an
+element has multiple assigned materials (`N > 1`), a horizontal tab strip at the
+top of the Inspector switches the active material in place (updating both the
+top path bar and the rendered Markdown, HTML, or canvas below without stacking
+vertical accordions). Card notes (**Note** / **Заметка**) can be collapsed or
+expanded from their heading, and the preference persists across cards. Bare file
+paths in `sources` (`Cited, not verified`) that exactly match a material's
+`sourcePath` on the same element are omitted from the bottom **Sources**
+disclosure so readers do not see the same file twice; when no distinct cited
+sources or verified `evidence` records remain, **Sources** is omitted, and when
+other sources remain, a brief note accounts for the omitted files already
+attached above. Line-range citations and all verified `evidence` records always
+remain in **Sources**. The source-path control copies the repository path and,
+in operator sessions, can reveal or open an available original in Zed. Each
+relationship row gives its direction, source, action and destination; selecting
+it opens its condition, endpoint controls and evidence.
 
 In **View**, selecting a mapped node or relation opens its floating Inspector.
 In **Edit**, canvas clicks use Excalidraw selection and tools. Hold Cmd on

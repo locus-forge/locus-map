@@ -340,13 +340,13 @@ test('the note precedes the first assigned document for both nodes and edges; su
     assert(primary.includes(first) && !primary.includes(next));
     assert(html.indexOf(item.body) < html.indexOf(first));
     assert(!html.includes(next), 'a closed supporting file is not mounted');
-    const expanded = render(model, kind, item.id, { restoreState: { openMaterials: model.reading.items[item.id].slice(1) } });
-    assert(expanded.indexOf(first) < expanded.indexOf(next));
+    const expanded = render(model, kind, item.id, { restoreState: { activeMaterialId: model.reading.items[item.id][1] } });
+    assert(expanded.includes(next) && !expanded.includes(first), 'selecting a second material tab renders it without stacking the first');
     assert(html.includes('docs/guide.md') && html.includes('reports/batch.html'));
   }
 });
 
-test('an original-only primary report has a visible full-original action before the secondary files', () => {
+test('an original-only primary report has a visible full-original action and keeps secondary materials behind top tabs', () => {
   const model = fixture(), node = model.nodes[0];
   const token = 'Y29udGV4dA.' + 'a'.repeat(43);
   const href = `http://127.0.0.1:1234/prediction/reports/full.html?t=${token}`;
@@ -354,7 +354,7 @@ test('an original-only primary report has a visible full-original action before 
     guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
   const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { 'file:report': href } } });
   assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
-  assert(html.indexOf('Open full original HTML') < html.indexOf('guide.md'));
+  assert(html.includes('Open full original HTML') && html.includes('data-material-tab="guide"') && !html.includes('Supporting material'));
 
   // Cited HTML sources and evidence records open through the same validated HTML URL allowlist,
   // and raw URL serialization (dot segments, backslashes, encoded traversal, legacy paths) is rejected before URL normalization.
@@ -413,15 +413,16 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
     items: { [node.id]: ['a'] },
   };
 
-  // Single material + identical bare source: no Additional materials heading, no jump cue, no redundant Sources section.
+  // Single material + identical bare source: no material tab strip, no redundant Sources section.
   const singleShared = render(model, 'node', node.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# A' } },
   });
+  assert(!singleShared.includes('lm-material-tabs'), 'single material must not render material tab strip');
   assert(!singleShared.includes('Additional materials'), 'single material must not render Additional materials section');
-  assert(!singleShared.includes('lm-more-materials-jump'), 'single material must not render jump button');
   assert(!singleShared.includes('data-card-section="sources"'), 'identical bare source already in materials must not duplicate Sources');
   assert(singleShared.includes('data-markdown-pending'), 'shared loopback binding with readOriginalMarkdown must load linked Markdown');
   assert(!singleShared.includes('Open this map from its local workspace'), 'shared loopback binding must not show offline workspace placeholder');
+  assert(singleShared.includes('lm-author-note-toggle') && singleShared.includes('aria-expanded="true"'), 'note must expose a collapsible toggle');
 
   // Unbound portable file and no-source-root library show accurate notices instead of fetching.
   const portable = render(model, 'node', node.id);
@@ -432,18 +433,18 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   assert(noSourceRoot.includes('Configure source_root for this library'));
   assert(!noSourceRoot.includes('data-markdown-pending'));
 
-  // Multiple materials (N=4) in English: shows +3 more ↓, Additional materials · 3, and hides redundant Sources · 4.
+  // Multiple materials (N=4) in English: renders top tab strip with concise basenames, no vertical accordions, and hides redundant Sources · 4.
   node.sources = [
     'experiments/assumptions/a.md',
     'experiments/assumptions/b.md',
-    'experiments/assumptions/c.md',
+    'experiments/other/a.md',
     'experiments/assumptions/d.md',
   ];
   model.reading = {
     files: {
       a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
       b: { kind: 'original', sourcePath: 'experiments/assumptions/b.md' },
-      c: { kind: 'original', sourcePath: 'experiments/assumptions/c.md' },
+      c: { kind: 'original', sourcePath: 'experiments/other/a.md' },
       d: { kind: 'original', sourcePath: 'experiments/assumptions/d.md' },
     },
     items: { [node.id]: ['a', 'b', 'c', 'd'] },
@@ -451,11 +452,14 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   const multiEn = render(model, 'node', node.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
   });
-  assert(multiEn.includes('+3 more ↓'), 'English top material bar must expose jump cue for supporting materials');
-  assert(multiEn.includes('Additional materials · 3'), 'English supporting materials must have an explicit count heading');
+  assert(multiEn.includes('role="tablist" aria-label="Materials"'), 'English multi-material card must render top material tabs');
+  assert(multiEn.includes('data-material-tab="a"') && multiEn.includes('aria-selected="true"'), 'first material tab starts selected');
+  assert(multiEn.includes('>assumptions/a.md</button>') && multiEn.includes('>other/a.md</button>'), 'duplicate basenames are disambiguated with parent folder');
+  assert(multiEn.includes('>b.md</button>') && multiEn.includes('>d.md</button>'), 'unique basenames stay concise');
+  assert(!multiEn.includes('Additional materials'), 'vertical accordion section must be replaced by top tabs');
   assert(!multiEn.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
-  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows +3 ещё ↓, Дополнительные материалы · 3, and hides redundant Sources · 4.
+  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows Russian tablist label and hides redundant Sources · 4.
   const ruModel = fixture();
   for (const item of ruModel.nodes) item.technical = { ...(item.technical ?? {}), language: 'ru' };
   const ruNode = ruModel.nodes[0];
@@ -479,8 +483,8 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   const multiRu = render(ruModel, 'node', ruNode.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
   });
-  assert(multiRu.includes('+3 ещё ↓'), 'top material bar must expose jump cue for supporting materials');
-  assert(multiRu.includes('Дополнительные материалы · 3'), 'supporting materials must have an explicit count heading');
+  assert(multiRu.includes('role="tablist" aria-label="Материалы"'), 'Russian multi-material card must label its top material tabs in Russian');
+  assert(!multiRu.includes('Дополнительные материалы'), 'vertical accordion section must not render');
   assert(!multiRu.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
   // Partial overlap + line-range citation: keep distinct paths and line-range citations, note omitted attached files.

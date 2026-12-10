@@ -5,7 +5,55 @@ export { fitZoomForBounds, MAX_ZOOM, MIN_ZOOM, REFERENCE_CANVAS, VIEWPORT_ZOOM_F
 
 // Official zoom bounds; the reader toolbar uses its own finer step.
 export const ZOOM_STEP = 0.05;
+export const WHEEL_ZOOM_STEP = ZOOM_STEP;
 const ANCHOR_PADDING = 24;
+
+/** Camera-only public app state, anchored on a viewport point (client coordinates). */
+export function zoomAtViewportPoint(appState, requestedZoom, clientX, clientY) {
+  const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(requestedZoom * 1e6) / 1e6));
+  const previous = appState.zoom.value;
+  const offsetLeft = Number.isFinite(appState.offsetLeft) ? appState.offsetLeft : 0;
+  const offsetTop = Number.isFinite(appState.offsetTop) ? appState.offsetTop : 0;
+  const vx = Number.isFinite(clientX) ? clientX - offsetLeft : appState.width / 2;
+  const vy = Number.isFinite(clientY) ? clientY - offsetTop : appState.height / 2;
+  return {
+    zoom: { value: zoom },
+    scrollX: appState.scrollX + vx * (1 / zoom - 1 / previous),
+    scrollY: appState.scrollY + vy * (1 / zoom - 1 / previous),
+  };
+}
+
+/** Map a Ctrl/Cmd + wheel delta to a smooth, bounded zoom target (~5% per scroll tick). */
+export function wheelZoomTarget(currentZoom, deltaY, { deltaMode = 0, step = WHEEL_ZOOM_STEP } = {}) {
+  if (!Number.isFinite(currentZoom) || currentZoom <= 0 || !Number.isFinite(deltaY) || deltaY === 0) {
+    return null;
+  }
+  const px = deltaMode === 1 ? deltaY * 32 : deltaMode === 2 ? deltaY * 100 : deltaY;
+  const normalized = Math.max(-1, Math.min(1, px / 100));
+  const factor = 1 - normalized * step;
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(currentZoom * factor * 1e6) / 1e6));
+}
+
+/** Intercept Ctrl/Cmd + wheel on the editor canvas before Excalidraw's coarse wheel zoom. */
+export function attachWheelZoom(container, { getApi, applyCamera, isEnabled = () => true } = {}) {
+  if (!container || typeof container.addEventListener !== 'function') return () => {};
+  const onWheel = event => {
+    if (!(event.metaKey || event.ctrlKey) || !isEnabled()) return;
+    if (typeof HTMLCanvasElement === 'undefined' || !(event.target instanceof HTMLCanvasElement)) return;
+    if (event.target.closest?.('.lm-inspector, .lm-map-controls-anchor, .lm-canvas-preview-stage')) return;
+    const api = getApi?.();
+    if (!api) return;
+    const state = api.getAppState?.();
+    const nextZoom = wheelZoomTarget(state?.zoom?.value, event.deltaY, { deltaMode: event.deltaMode });
+    if (nextZoom === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const next = zoomAtViewportPoint(state, nextZoom, event.clientX, event.clientY);
+    applyCamera(api, next);
+  };
+  container.addEventListener('wheel', onWheel, { passive: false, capture: true });
+  return () => container.removeEventListener('wheel', onWheel, { capture: true });
+}
 
 /** Camera-only public app state, anchored on the editor viewport centre. */
 export function zoomAtCenter(appState, requestedZoom) {

@@ -41,8 +41,11 @@ test('a saved material opens the declared original and reports a missing file in
   assert.equal((await service.open(snapshot, 'note', material.sourcePath)).opened, true);
   assert.equal(await fs.readFile(receipt, 'utf8'), original);
   await fs.unlink(original);
-  assert.match((await service.describe(snapshot)).originals.note, /unavailable/);
-  assert.match((await service.open(snapshot, 'note', material.sourcePath)).reason, /unavailable/);
+  const missingDescription = (await service.describe(snapshot)).originals.note;
+  assert.match(missingDescription, /File not found.*unavailable/);
+  const missingOpen = await service.open(snapshot, 'note', material.sourcePath);
+  assert.equal(missingOpen.code, 'FILE_NOT_FOUND');
+  assert.match(missingOpen.reason, /File not found.*unavailable/);
   assert.equal(material.text, 'Packaged text');
 });
 
@@ -391,7 +394,11 @@ test('a bound viewer reads the current contents of its assigned path-only Markdo
   await fs.writeFile(original, second);
   assert.equal(await sharedDocClient.readOriginalMarkdown('guide', sourcePath), second);
   await fs.unlink(original);
-  await assert.rejects(bound.readOriginalMarkdown('guide', sourcePath), /unavailable/);
+  await assert.rejects(bound.readOriginalMarkdown('guide', sourcePath), err => (
+    err?.code === 'FILE_NOT_FOUND' && /File not found.*unavailable/.test(err.message)
+  ));
+  const runtimeInfo = await (await fetch(`${wsOrigin}/api/runtime`)).json();
+  assert.match(runtimeInfo.appVersion, /^\d+\.\d+\.\d+/);
 });
 
 test('originalMaterials reveals reading files, opens declared referenced sources, and enforces symlink, hardlink, and revocation boundaries', {
@@ -637,4 +644,60 @@ test('originalMaterials resolves line-range citations consistently across descri
   ]) {
     assert.match((await service.openSource(snapshot, bad, { mode: 'zed' })).reason, /unavailable/);
   }
+});
+
+test('originalMaterials refuses symlink-parent oracles and reports SOURCE_ROOT_UNAVAILABLE when root disappears or is swapped', {
+  skip: process.platform === 'win32' && 'The fixture uses POSIX symlinks.',
+}, async t => {
+  const outer = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-root-swap-')));
+  t.after(() => fs.rm(outer, { recursive: true, force: true }));
+  const root = path.join(outer, 'repo');
+  const outside = path.join(outer, 'outside');
+  await fs.mkdir(path.join(root, 'docs'), { recursive: true });
+  await fs.mkdir(outside, { recursive: true });
+  await fs.symlink(outside, path.join(root, 'linked-dir'));
+  await fs.symlink(path.join(outside, 'does-not-exist.md'), path.join(root, 'docs', 'dangling.md'));
+  await fs.writeFile(path.join(root, 'docs', 'real.md'), '# Real');
+
+  const snapshot = {
+    bundle: {
+      model: {
+        reading: {
+          files: {
+            viaLinkDir: { kind: 'original', sourcePath: 'linked-dir/missing.md' },
+            dangling: { kind: 'original', sourcePath: 'docs/dangling.md' },
+            real: { kind: 'original', sourcePath: 'docs/real.md' },
+            missing: { kind: 'original', sourcePath: 'docs/missing.md' },
+          },
+        },
+      },
+    },
+  };
+
+  const service = await originalMaterials(root);
+
+  // Genuine missing file inside regular parents reports FILE_NOT_FOUND.
+  const genuineMissing = await service.readMarkdown(snapshot, 'missing', 'docs/missing.md');
+  assert.equal(genuineMissing.code, 'FILE_NOT_FOUND');
+
+  // Missing file through a symlinked directory and dangling symlinks never leak FILE_NOT_FOUND.
+  const viaLink = await service.readMarkdown(snapshot, 'viaLinkDir', 'linked-dir/missing.md');
+  assert.equal(viaLink.code, undefined);
+  assert.match(viaLink.reason, /unavailable/);
+  const dangling = await service.readMarkdown(snapshot, 'dangling', 'docs/dangling.md');
+  assert.equal(dangling.code, undefined);
+  assert.match(dangling.reason, /unavailable/);
+
+  // Swapping source_root for a symlink to an outside directory fails closed with SOURCE_ROOT_UNAVAILABLE.
+  await fs.rm(root, { recursive: true, force: true });
+  await fs.symlink(outside, root);
+  const swappedRead = await service.readMarkdown(snapshot, 'real', 'docs/real.md');
+  assert.equal(swappedRead.code, 'SOURCE_ROOT_UNAVAILABLE');
+  const swappedDescribe = await service.describe(snapshot);
+  assert.match(swappedDescribe.originals.real, /source root is unavailable/i);
+
+  // Deleting source_root entirely also reports SOURCE_ROOT_UNAVAILABLE, not FILE_NOT_FOUND.
+  await fs.unlink(root);
+  const deletedRead = await service.readMarkdown(snapshot, 'real', 'docs/real.md');
+  assert.equal(deletedRead.code, 'SOURCE_ROOT_UNAVAILABLE');
 });
