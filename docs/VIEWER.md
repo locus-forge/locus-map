@@ -232,8 +232,10 @@ $$
 
 When math delimiters overlap code, links, images, or literal HTML, the reader
 keeps the ordinary Markdown rendering. A leading YAML metadata mapping is
-hidden in the reading view. **View original
-Markdown** shows the complete packaged source, including metadata. Static HTML opens
+hidden in the reading view. **View original Markdown** shows the complete source,
+including metadata. A local workspace viewer with a configured source root reads
+an assigned path-only Markdown file from disk when its material opens. Use packaged
+Markdown when readers need the document in a portable copy. Static HTML opens
 inline. A path-only HTML document offers **Open full original HTML** when a bound
 viewer can reach the original. Additional files follow in assignment order under
 their own disclosures. The source-path control copies the repository path and can
