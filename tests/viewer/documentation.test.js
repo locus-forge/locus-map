@@ -775,3 +775,27 @@ test('ambiguous math delimiters preserve Markdown code, links and literal HTML',
     assert.match(render(model, 'node', node.id), expected);
   }
 });
+
+test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapper and safety intact', () => {
+  const model = fixture(), node = model.nodes[0], edge = model.edges[0];
+  node.bodyFormat = edge.bodyFormat = 'commonmark-v1';
+  node.body = [
+    '| Допущение | Политика | Область | Суть ограничения |',
+    '| --- | :---: | --- | --- |',
+    '| `20261012-news-development-time` | `block` | `development_only` | [doc](https://example.test/doc) ![bad](data:text/html,x) <script>bad()</script> |',
+  ].join('\n');
+  edge.body = '| Step | Metric |\n| --- | ---: |\n| 1 | $x^2$ |';
+  const nodeHtml = render(model, 'node', node.id);
+  assert(nodeHtml.includes('<blockquote class="lm-author-note"'));
+  assert(nodeHtml.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert(nodeHtml.includes('<th>Допущение</th>'));
+  assert(nodeHtml.includes('<th style="text-align:center">Политика</th>'));
+  assert(nodeHtml.includes('<code>20261012-news-development-time</code>'));
+  assert(nodeHtml.includes('href="https://example.test/doc"'));
+  assert(!nodeHtml.includes('<img') && !nodeHtml.includes('<script>'));
+  assert(nodeHtml.includes('&lt;script&gt;bad()&lt;/script&gt;'));
+  const edgeHtml = render(model, 'edge', edge.id);
+  assert(edgeHtml.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert(edgeHtml.includes('<th style="text-align:right">Metric</th>'));
+  assert.match(edgeHtml, /<math\b/);
+});
