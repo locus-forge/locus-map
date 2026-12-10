@@ -48,7 +48,7 @@ Before creating or changing a workflow, read the actual current Locus/Pi APIs. L
 
 ## Delivery
 
-When `AGENTS.local.md` exists, read and follow it: it holds local rules that are never committed.
+When `AGENTS.local.md` exists, read and follow it: it holds local rules that are never committed. In a linked worktree, also check the primary checkout listed by `git worktree list`.
 
 Enable the tracked `.githooks/pre-push` once per clone with `git config core.hooksPath .githooks` (it replaces `.git/hooks`). Before a push that sends a commit, it runs `npm run validate` from the repository root, after refusing tracked changes relative to `HEAD`, untracked non-ignored files, or a pushed revision that does not point to `HEAD`. Up-to-date and deletion-only pushes are not validated. It needs `node` and `npm` on the hook `PATH`.
 
