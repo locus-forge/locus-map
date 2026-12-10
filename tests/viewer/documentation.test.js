@@ -358,7 +358,7 @@ test('an original-only primary report has a visible full-original action before 
 
   // Cited HTML sources and evidence records open through the same validated HTML URL allowlist,
   // and raw URL serialization (dot segments, backslashes, encoded traversal, legacy paths) is rejected before URL normalization.
-  node.sources = ['reports/full.html'];
+  node.sources = ['reports/cited.html'];
   const evId = 'html-ev';
   const digest = `sha256:${'b'.repeat(64)}`;
   model.evidence[evId] = {
@@ -372,7 +372,7 @@ test('an original-only primary report has a visible full-original action before 
     originalBinding: {
       originalHtmlUrls: {
         'file:report': href,
-        'source:reports/full.html': href,
+        'source:reports/cited.html': href,
         [`evidence:${evId}`]: href,
       },
     },
@@ -392,13 +392,126 @@ test('an original-only primary report has a visible full-original action before 
       originalBinding: {
         originalHtmlUrls: {
           'file:report': badHref,
-          'source:reports/full.html': badHref,
+          'source:reports/cited.html': badHref,
           [`evidence:${evId}`]: badHref,
         },
       },
     });
     assert(!rendered.includes('127.0.0.1:1234'), `expected all three surfaces to reject ${badHref}`);
   }
+});
+
+test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare sources against materials, and reads linked Markdown on shared loopback bindings', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.evidence = [];
+  node.body = 'Short assumption summary.';
+  node.sources = ['experiments/assumptions/a.md'];
+  model.reading = {
+    files: {
+      a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
+    },
+    items: { [node.id]: ['a'] },
+  };
+
+  // Single material + identical bare source: no Additional materials heading, no jump cue, no redundant Sources section.
+  const singleShared = render(model, 'node', node.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# A' } },
+  });
+  assert(!singleShared.includes('Additional materials'), 'single material must not render Additional materials section');
+  assert(!singleShared.includes('lm-more-materials-jump'), 'single material must not render jump button');
+  assert(!singleShared.includes('data-card-section="sources"'), 'identical bare source already in materials must not duplicate Sources');
+  assert(singleShared.includes('data-markdown-pending'), 'shared loopback binding with readOriginalMarkdown must load linked Markdown');
+  assert(!singleShared.includes('Open this map from its local workspace'), 'shared loopback binding must not show offline workspace placeholder');
+
+  // Unbound portable file and no-source-root library show accurate notices instead of fetching.
+  const portable = render(model, 'node', node.id);
+  assert(portable.includes('Open this map from its local workspace to read the linked Markdown.'));
+  const noSourceRoot = render(model, 'node', node.id, {
+    originalBinding: { shared: true, linkedMarkdownAvailable: false, client: { readOriginalMarkdown: async () => '# A' } },
+  });
+  assert(noSourceRoot.includes('Configure source_root for this library'));
+  assert(!noSourceRoot.includes('data-markdown-pending'));
+
+  // Multiple materials (N=4) in English: shows +3 more ↓, Additional materials · 3, and hides redundant Sources · 4.
+  node.sources = [
+    'experiments/assumptions/a.md',
+    'experiments/assumptions/b.md',
+    'experiments/assumptions/c.md',
+    'experiments/assumptions/d.md',
+  ];
+  model.reading = {
+    files: {
+      a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
+      b: { kind: 'original', sourcePath: 'experiments/assumptions/b.md' },
+      c: { kind: 'original', sourcePath: 'experiments/assumptions/c.md' },
+      d: { kind: 'original', sourcePath: 'experiments/assumptions/d.md' },
+    },
+    items: { [node.id]: ['a', 'b', 'c', 'd'] },
+  };
+  const multiEn = render(model, 'node', node.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(multiEn.includes('+3 more ↓'), 'English top material bar must expose jump cue for supporting materials');
+  assert(multiEn.includes('Additional materials · 3'), 'English supporting materials must have an explicit count heading');
+  assert(!multiEn.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
+
+  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows +3 ещё ↓, Дополнительные материалы · 3, and hides redundant Sources · 4.
+  const ruModel = fixture();
+  for (const item of ruModel.nodes) item.technical = { ...(item.technical ?? {}), language: 'ru' };
+  const ruNode = ruModel.nodes[0];
+  ruNode.evidence = [];
+  ruNode.body = 'Четыре гипотезы в очереди.';
+  ruNode.sources = [
+    'experiments/assumptions/a.md',
+    'experiments/assumptions/b.md',
+    'experiments/assumptions/c.md',
+    'experiments/assumptions/d.md',
+  ];
+  ruModel.reading = {
+    files: {
+      a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
+      b: { kind: 'original', sourcePath: 'experiments/assumptions/b.md' },
+      c: { kind: 'original', sourcePath: 'experiments/assumptions/c.md' },
+      d: { kind: 'original', sourcePath: 'experiments/assumptions/d.md' },
+    },
+    items: { [ruNode.id]: ['a', 'b', 'c', 'd'] },
+  };
+  const multiRu = render(ruModel, 'node', ruNode.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(multiRu.includes('+3 ещё ↓'), 'top material bar must expose jump cue for supporting materials');
+  assert(multiRu.includes('Дополнительные материалы · 3'), 'supporting materials must have an explicit count heading');
+  assert(!multiRu.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
+
+  // Partial overlap + line-range citation: keep distinct paths and line-range citations, note omitted attached files.
+  ruNode.sources = [
+    ...ruNode.sources,
+    'experiments/assumptions/a.md:10-40',
+    'src/train.py',
+  ];
+  const partialRu = render(ruModel, 'node', ruNode.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(partialRu.includes('Sources · 2'), 'only non-duplicate sources (line range + distinct file) should be counted in Sources');
+  assert(partialRu.includes('experiments/assumptions/a.md:10-40'));
+  assert(partialRu.includes('src/train.py'));
+  assert(partialRu.includes('Ещё 4 указанных файла открыты выше в материалах.'));
+
+  // Verified evidence records always stay visible even when their path matches an attached material.
+  const evId = 'ev-match';
+  const digest = `sha256:${'c'.repeat(64)}`;
+  ruModel.evidence[evId] = {
+    state: 'available',
+    source: { type: 'document', path: 'experiments/assumptions/a.md', contentHash: digest },
+    freshness: { status: 'unchanged', checkedContentHash: digest },
+  };
+  ruNode.sources = ['experiments/assumptions/a.md'];
+  ruNode.evidence = [evId];
+  const withEvidence = render(ruModel, 'node', ruNode.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(withEvidence.includes('Sources · 1'), 'verified evidence must never be hidden by material deduplication');
+  assert(withEvidence.includes('Ещё 1 указанный файл открыт выше в материалах.'));
 });
 
 test('primary material path bar renders before the note with structured icon actions, cited source actions, and selectable external links', () => {

@@ -206,9 +206,24 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
   </section></>;
 }
 
+function attachedSourcesNote(count, ru) {
+  if (!ru) {
+    return count === 1
+      ? '1 other cited file is attached in materials above.'
+      : `${count} other cited files are attached in materials above.`;
+  }
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `Ещё ${count} указанный файл открыт выше в материалах.`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `Ещё ${count} указанных файла открыты выше в материалах.`;
+  return `Ещё ${count} указанных файлов открыты выше в материалах.`;
+}
 function InspectorContent({ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
   taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
   const sourceRef = useRef(null);
+  const supportingRef = useRef(null);
+  const ru = diagramLanguage(model) === 'ru';
+  const language = ru ? 'ru' : 'en';
   const openDetail = () => {
     if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
   };
@@ -224,14 +239,35 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
       {detailTarget.diagnostic && <p className="lm-detail-question">{detailTarget.diagnostic}</p>}
       {detailPreview && <PreviewComponent compact canvas={detailPreview} title={detailPreview.title || detailTarget.title} onOpenFull={openDetail} />}
     </section>;
-  const citedSources = Array.isArray(item.sources) ? item.sources : [];
+  const readingIds = !taskPreview ? (ownProp(model.reading?.items, item.id) ?? []) : [];
+  const primaryReadingId = readingIds[0];
+  const primaryReadingFile = primaryReadingId ? ownProp(model.reading?.files, primaryReadingId) : undefined;
+  const supportingCount = Math.max(0, readingIds.length - 1);
+  const assignedMaterialPaths = new Set(
+    readingIds
+      .map(id => ownProp(model.reading?.files, id)?.sourcePath)
+      .filter(value => typeof value === 'string')
+      .map(value => value.trim())
+      .filter(Boolean),
+  );
+  const allCitedSources = Array.isArray(item.sources) ? item.sources : [];
+  const citedSources = assignedMaterialPaths.size > 0
+    ? allCitedSources.filter(source => typeof source !== 'string' || !assignedMaterialPaths.has(source.trim()))
+    : allCitedSources;
+  const attachedCitedCount = allCitedSources.length - citedSources.length;
   const sourceCount = citedSources.length + item.evidence.length;
-  const primaryReadingId = !taskPreview ? model.reading?.items?.[item.id]?.[0] : undefined;
-  const primaryReadingFile = primaryReadingId ? model.reading?.files?.[primaryReadingId] : undefined;
   return <div key={`${focus.kind}:${item.id}`} className="lm-inspector-content">
-    {primaryReadingFile && <MaterialSource className="lm-material-source-top" file={primaryReadingFile} id={primaryReadingId} binding={originalBinding} />}
+    {primaryReadingFile && <MaterialSource
+      className="lm-material-source-top"
+      file={primaryReadingFile}
+      id={primaryReadingId}
+      binding={originalBinding}
+      moreMaterialsCount={supportingCount}
+      onJumpToMoreMaterials={supportingCount > 0 ? () => supportingRef.current?.scrollIntoView?.({ block: 'nearest' }) : undefined}
+      language={language}
+    />}
     {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note">
-      <strong>{diagramLanguage(model) === 'ru' ? 'Заметка' : 'Note'}</strong>
+      <strong>{ru ? 'Заметка' : 'Note'}</strong>
       {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
     </blockquote>}
     {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
@@ -239,7 +275,7 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} openLinkedMarkdown={restoreState?.openLinkedMarkdown}
       originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
       canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
-      primarySourceHoisted={Boolean(primaryReadingFile)} />}
+      primarySourceHoisted={Boolean(primaryReadingFile)} language={language} supportingRef={supportingRef} />}
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }
@@ -253,6 +289,7 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
       <summary>Sources · {sourceCount}</summary>
       <CitedSources sources={citedSources} binding={originalBinding} />
       <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalBinding={originalBinding} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
+      {attachedCitedCount > 0 && <p className="lm-cited-attached-note">{attachedSourcesNote(attachedCitedCount, ru)}</p>}
     </details>}
     </div>;
 }

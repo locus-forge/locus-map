@@ -234,15 +234,33 @@ $$
 When math delimiters overlap code, links, images, or literal HTML, the reader
 keeps the ordinary Markdown rendering. A leading YAML metadata mapping is
 hidden in the reading view. **View original Markdown** shows the complete source,
-including metadata. A local workspace viewer with a configured source root reads
-an assigned path-only Markdown file from disk when its material opens. Use packaged
-Markdown when readers need the document in a portable copy. Static HTML opens
-inline. A path-only HTML document offers **Open full original HTML** when a bound
-viewer can reach the original. Additional files follow in assignment order under
-their own disclosures. The source-path control copies the repository path and can
-open an available original in Zed. Each relationship
-row gives its direction, source, action and destination; selecting it opens its
-condition, endpoint controls and evidence.
+including metadata. A bound local viewer on `127.0.0.1` with a configured source
+root reads an assigned path-only Markdown file from disk when its material opens,
+including read-only loopback links (`/?tab=...`, `/?cwd=...`, `/?project=...`,
+and browser reloads) without exposing host Zed/Finder actions or write access.
+Offline/imported portable files have no local source binding and show a notice
+until opened from the local workspace; use packaged Markdown when readers need
+the document in a portable copy. Static HTML opens inline. A path-only HTML
+document offers **Open full original HTML** when a bound viewer can reach the
+original.
+
+When an element has a single assigned material, its path bar sits above the
+optional note and the document renders inline with no extra section chrome. When
+an element has multiple assigned materials (`N > 1`, with `M = N - 1`
+supporting files), the first material remains the primary inline document, its
+top path bar displays a compact `+M more ↓` jump cue, and the remaining
+materials follow in assignment order under an explicit **Additional materials ·
+M** (`Дополнительные материалы · M`) heading as individual bordered disclosures
+that lazily load and render their Markdown, HTML, or canvas content on expand. Bare file paths in `sources` (`Cited, not
+verified`) that exactly match a material's `sourcePath` on the same element are
+omitted from the bottom **Sources** disclosure so readers do not see the same
+file twice; when no distinct cited sources or verified `evidence` records remain,
+**Sources** is omitted, and when other sources remain, a brief note accounts for
+the omitted files already attached above. Line-range citations and all verified
+`evidence` records always remain in **Sources**. The source-path control copies
+the repository path and, in operator sessions, can reveal or open an available
+original in Zed. Each relationship row gives its direction, source, action and
+destination; selecting it opens its condition, endpoint controls and evidence.
 
 In **View**, selecting a mapped node or relation opens its floating Inspector.
 In **Edit**, canvas clicks use Excalidraw selection and tools. Hold Cmd on

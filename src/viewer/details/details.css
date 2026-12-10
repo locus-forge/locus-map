@@ -166,7 +166,9 @@
 .lm-inspector-content:has(.lm-canvas-preview) > :not(.lm-reading-files):not(.lm-details-section),
 .lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files > :not(:has(.lm-canvas-preview)),
 .lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files > section:has(.lm-canvas-preview) > :not(.lm-canvas-preview):not(:has(.lm-canvas-preview)),
-.lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files > details:has(.lm-canvas-preview) > :not(.lm-canvas-preview):not(:has(.lm-canvas-preview)),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-supporting-materials-list:has(.lm-canvas-preview) > details:not(:has(.lm-canvas-preview)),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-supporting-materials-list > details:has(.lm-canvas-preview) > :not(.lm-canvas-preview):not(:has(.lm-canvas-preview)),
+.lm-inspector-content:has(.lm-canvas-preview) .lm-supporting-material-body:has(.lm-canvas-preview) > :not(.lm-canvas-preview):not(:has(.lm-canvas-preview)),
 .lm-inspector-content:has(.lm-canvas-preview) .lm-reading-files article:has(.lm-canvas-preview) > :not(.lm-canvas-preview),
 .lm-inspector-content:has(.lm-canvas-preview) .lm-details-section > :not(.lm-canvas-preview) { zoom: var(--lm-inspector-zoom, 1); }
 .lm-reading-settings { min-width: 0; margin: 12px 0; border: 1px solid var(--lm-border); border-radius: 6px; }
@@ -188,10 +190,24 @@
 .lm-inspector .lm-inspector-top .lm-details-action { height: 26px; min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12px; }
 .lm-material-source { font-size: 12px; line-height: 1.45; color: var(--lm-muted); margin: 0 0 10px; }
 .lm-material-source-top { padding: 6px 10px; margin: 0 0 10px; border: 1px solid var(--lm-border); border-radius: 7px; background: #f8fafc; }
-.lm-material-packaged { font-size: 11px; color: var(--lm-muted); margin-top: 2px; }
+.lm-material-packaged { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--lm-muted); margin-top: 2px; }
+.lm-more-materials-jump { flex: none; margin-inline-start: auto; height: 22px; min-height: 22px; padding: 0 7px; border: 0; border-radius: 5px; background: rgb(15 23 42 / 5%); color: #475569; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+.lm-more-materials-jump:is(:hover, :focus-visible) { background: rgb(15 23 42 / 10%); color: #0f172a; }
+.lm-more-materials-jump:focus-visible { outline: 2px solid #2865c7; outline-offset: 1px; }
 .lm-material-notice { font-size: 12px; line-height: 1.5; color: var(--lm-muted); margin: 6px 0 8px; }
 .lm-material-source code, .lm-reading-files summary { overflow-wrap: anywhere; }
 .lm-material-source button { font: inherit; }
+.lm-material-source .lm-more-materials-jump { font-size: 11px; font-weight: 500; }
+.lm-supporting-materials { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--lm-border); }
+.lm-supporting-materials > h3.lm-supporting-materials-heading { margin: 0 0 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--lm-muted); }
+.lm-supporting-materials-list { display: flex; flex-direction: column; gap: 6px; }
+.lm-supporting-material { border: 1px solid var(--lm-border); border-radius: 7px; background: #f8fafc; overflow: hidden; }
+.lm-supporting-material > summary { padding: 7px 10px; font-size: 12px; line-height: 1.45; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--lm-text); }
+.lm-supporting-material > summary:hover { background: rgb(15 23 42 / 4%); color: #0f172a; }
+.lm-supporting-material[open] > summary { border-bottom: 1px solid var(--lm-border); background: #f1f5f9; }
+.lm-supporting-material-body { padding: 10px 12px 12px; background: #fff; }
+.lm-supporting-material-body > .lm-material-source { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #eef2f6; }
+.lm-cited-attached-note { margin: 8px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--lm-muted); }
 
 .lm-inspector { container-type: inline-size; }
 @container (max-width: 420px) {
