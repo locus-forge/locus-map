@@ -8,7 +8,7 @@ export const SCENARIO_ROLES = Object.freeze(['action', 'artifact', 'store', 'ser
 // Keep this research/workflow registry stable. Packet-free diagram profiles
 // extend model and chain admission without changing the existing research route.
 export const PRESENTATION_PROFILES = Object.freeze(['c4-2b', STRUCTURE_PROFILE, SCENARIO_PROFILE, ARCHIMATE_PROFILE]);
-export const ALL_PRESENTATION_PROFILES = Object.freeze([...PRESENTATION_PROFILES, 'c4-reference-v1', 'editorial-v1', 'editorial-v2', 'editorial-v3', 'editorial-v4', 'c4-modern-v1', 'c4-modern-v2', 'task-card-v1']);
+export const ALL_PRESENTATION_PROFILES = Object.freeze([...PRESENTATION_PROFILES, 'c4-reference-v1', 'editorial-v1', 'editorial-v2', 'editorial-v3', 'editorial-v4', 'editorial-v5', 'c4-modern-v1', 'c4-modern-v2', 'task-card-v1']);
 export const isPresentationProfile = value => ALL_PRESENTATION_PROFILES.includes(value);
 export const PROCESS_KINDS = Object.freeze(['action', 'process', 'workflow', 'activity', 'decision', 'outcome']);
 

@@ -77,8 +77,8 @@ test('a rendered native loop keeps its measured refusal through installed Draw, 
     diagnostic=error.diagnostics[0];
     assert.equal(diagnostic.code,'CURVE_UNREADABLE');assert.equal(diagnostic.path,'/relations/parcel-transfer');
     assert.match(diagnostic.message,/returns to within 0\.2 units of itself/);
-    assert.match(diagnostic.message,/skinparam linetype ortho/);
-    assert.match(diagnostic.message,/"routing":"orthogonal"/);
+    assert.match(diagnostic.message,/LM_LineShape\(rounded\)/);
+    assert.match(diagnostic.message,/"routing":"rounded"/);
     return true;
   });
   const report=JSON.parse(await readFile(join(outputDir,'check.json'),'utf8'));
