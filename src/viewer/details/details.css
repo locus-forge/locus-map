@@ -134,6 +134,15 @@
 .lm-commonmark-body blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--lm-border); }
 .lm-commonmark-body pre { max-width: 100%; padding: 12px; overflow: auto; white-space: pre; overflow-wrap: normal; background: #f7f7f9; font: 12px/1.7 monospace; tab-size: 4; }
 .lm-commonmark-body pre:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: -2px; }
+.lm-commonmark-body :not(pre) > code { padding: 1px 4px; border-radius: 4px; background: #f1f5f9; font: 0.88em/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.lm-commonmark-body .lm-table-scroll { max-width: 100%; margin: 10px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--lm-border); border-radius: 6px; background: #fff; }
+.lm-commonmark-body .lm-table-scroll:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: 1px; }
+.lm-commonmark-body .lm-table-scroll > table { width: max-content; min-width: 100%; border-collapse: collapse; border-style: hidden; font-size: 13px; line-height: 1.45; overflow-wrap: break-word; word-break: normal; }
+.lm-commonmark-body .lm-table-scroll :is(th, td) { padding: 7px 10px; border: 1px solid var(--lm-border); vertical-align: top; text-align: left; min-width: 48px; max-width: 32ch; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+.lm-commonmark-body .lm-table-scroll th { background: #f5f7fa; color: var(--lm-text); font-weight: 600; }
+.lm-commonmark-body .lm-table-scroll tbody tr:nth-child(even) { background: #fafbfc; }
+.lm-commonmark-body .lm-table-scroll tbody tr:hover { background: var(--lm-accent-soft); }
+.lm-commonmark-body .lm-table-scroll :is(th, td) code { white-space: normal; overflow-wrap: break-word; word-break: normal; }
 .lm-commonmark-body .lm-math-block { overflow-x: auto; }
 .lm-math-block > .katex-display { min-width: 100%; width: max-content; }
 .lm-commonmark-body img { max-width: 100%; height: auto; }
@@ -212,13 +221,10 @@
 .lm-inspector .lm-link-actions .lm-file-action-icon { width: 13px; height: 13px; }
 .lm-inspector .lm-link-actions .lm-file-action-tip { left: 0; right: auto; }
 
-.lm-author-note { margin: 8px 0 16px; padding: 0 0 0 12px; border-inline-start: 3px solid var(--lm-border); }
+.lm-author-note { min-width: 0; margin: 8px 0 16px; padding: 0 0 0 12px; border-inline-start: 3px solid var(--lm-border); }
 .lm-author-note > strong { font-size: 12px; color: var(--lm-muted); }
 .lm-author-note .lm-relationship-body, .lm-author-note p { margin: 4px 0; }
 .lm-reading-files article { min-width: 0; }
-.lm-reading-files .lm-commonmark-body { overflow-x: auto; }
-.lm-reading-files table { border-collapse: collapse; }
-.lm-reading-files :is(th, td) { border: 1px solid var(--lm-border); padding: .3em .6em; }
 .lm-markdown-source pre { overflow-x: auto; }
 
 .lm-canvas-preview { zoom: 1; margin: 8px 0; border: 1px solid var(--lm-border); border-radius: 8px; overflow: hidden; background: #fff; }
