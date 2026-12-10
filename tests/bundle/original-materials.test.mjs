@@ -305,7 +305,7 @@ test('multi-project HTML URLs distinguish tabs with identical relative paths and
   assert.ok(isolated.htmlPort > 0 && isolated.htmlPort !== Number(new URL(isolated.url).port));
 });
 
-test('a bound viewer reads the current contents of its assigned path-only Markdown', async t => {
+test('a bound viewer reads the current contents of its assigned path-only Markdown across operator and shared loopback links', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-linked-markdown-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const distDir = path.join(root, 'dist');
@@ -324,6 +324,23 @@ test('a bound viewer reads the current contents of its assigned path-only Markdo
   const first = '\uFEFF---\r\nowner: local\r\n---\r\n# Original heading\r\n\r\nFinal section.\r\n';
   const second = '# Updated heading\n';
   await fs.writeFile(original, first);
+  const registryFile = path.join(root, 'projects.toml');
+  await fs.writeFile(registryFile, [
+    '[[projects]]',
+    'name = "Prediction"',
+    `folder = ${JSON.stringify(libraryRoot)}`,
+    `source_root = ${JSON.stringify(root)}`,
+    '[[projects]]',
+    'name = "NoSource"',
+    `folder = ${JSON.stringify(path.join(root, 'no-source-lib'))}`,
+  ].join('\n'));
+  const noSourceFile = path.join(root, 'no-source-lib', 'plan', 'plan.locus-map.json');
+  await fs.mkdir(path.dirname(noSourceFile), { recursive: true });
+  await fs.writeFile(noSourceFile, await saveChainBundle({ ...loaded, model }));
+
+  const registry = await readWorkspaceRegistry(root, registryFile);
+  const workspace = await startMapViewer({ registry, distDir, readOnly: true });
+  t.after(() => workspace.close({ force: true }));
   const project = await startMapViewer({ libraryRoot: root, sourceRoot: root, distDir, readOnly: true });
   t.after(() => project.close({ force: true }));
   const single = await startMapViewer({ filePath, sourceRoot: root, distDir, readOnly: true });
@@ -335,15 +352,44 @@ test('a bound viewer reads the current contents of its assigned path-only Markdo
   const local = createLocalDocumentClient({ url: single.url });
   const sharedUrl = new URL(project.url);
   sharedUrl.hash = '';
-  const shared = createProjectClient({ url: sharedUrl.href }).document(map);
+  const sharedDocClient = createProjectClient({ url: sharedUrl.href }).document(map);
+  const sharedDoc = await sharedDocClient.read();
+  assert.equal(sharedDoc.shared, true);
+  assert.equal(sharedDoc.linkedMarkdownAvailable, undefined);
   assert.equal(await bound.readOriginalMarkdown('guide', sourcePath), first);
   assert.equal(await local.readOriginalMarkdown('guide', sourcePath), first);
-  await assert.rejects(shared.readOriginalMarkdown('guide', sourcePath), /operator launch address/);
+  assert.equal(await sharedDocClient.readOriginalMarkdown('guide', sourcePath), first);
+
+  // Standard local workspace URL /?tab=Prediction redirects to /?project=<id> without #workspace= and reads linked Markdown.
+  const wsOrigin = new URL(workspace.url).origin;
+  const tabRes = await fetch(`${wsOrigin}/?tab=Prediction`, { redirect: 'manual' });
+  assert.equal(tabRes.status, 302);
+  const redirectedUrl = new URL(tabRes.headers.get('location'), wsOrigin);
+  assert.equal(redirectedUrl.hash, '');
+  const tabClient = createProjectClient({ url: redirectedUrl.href }).document(map);
+  assert.equal(await tabClient.readOriginalMarkdown('guide', sourcePath), first);
+
+  // Cross-site, cross-port (same-site), and direct-navigation (none) browser fetches are rejected.
+  const mdQuery = `${redirectedUrl.origin}/api/original/markdown?project=${encodeURIComponent(redirectedUrl.searchParams.get('project'))}&map=${encodeURIComponent(map)}&file=guide&source=${encodeURIComponent(sourcePath)}`;
+  assert.equal((await fetch(mdQuery, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+  assert.equal((await fetch(mdQuery, { headers: { 'Sec-Fetch-Site': 'same-site' } })).status, 403);
+  assert.equal((await fetch(mdQuery, { headers: { 'Sec-Fetch-Site': 'none' } })).status, 403);
+  assert.equal((await fetch(mdQuery, { headers: { 'Sec-Fetch-Site': 'same-origin' } })).status, 200);
+
+  // A project tab without source_root marks linkedMarkdownAvailable: false and refuses disk reads.
+  const noSourceRes = await fetch(`${wsOrigin}/?tab=NoSource`, { redirect: 'manual' });
+  assert.equal(noSourceRes.status, 302);
+  const noSourceClient = createProjectClient({ url: new URL(noSourceRes.headers.get('location'), wsOrigin).href }).document(map);
+  const noSourceDoc = await noSourceClient.read();
+  assert.equal(noSourceDoc.linkedMarkdownAvailable, false);
+  await assert.rejects(noSourceClient.readOriginalMarkdown('guide', sourcePath), /source_root/);
+
   await fs.writeFile(path.join(root, 'docs', 'other.md'), '# Unassigned');
   await assert.rejects(bound.readOriginalMarkdown('guide', 'docs/other.md'), /unavailable/);
+  await assert.rejects(sharedDocClient.readOriginalMarkdown('guide', 'docs/other.md'), /unavailable/);
   await assert.rejects(bound.readOriginalMarkdown('other', sourcePath), /unavailable/);
   await fs.writeFile(original, second);
-  assert.equal(await bound.readOriginalMarkdown('guide', sourcePath), second);
+  assert.equal(await sharedDocClient.readOriginalMarkdown('guide', sourcePath), second);
   await fs.unlink(original);
   await assert.rejects(bound.readOriginalMarkdown('guide', sourcePath), /unavailable/);
 });

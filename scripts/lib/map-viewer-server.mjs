@@ -143,9 +143,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     const described = originals && baseSnapshot.kind !== 'sketch'
       ? await originals.describe(baseSnapshot, htmlServer, projectName, { includeHostActions })
       : baseSnapshot;
-    return !includeHostActions && hasHostActions
-      ? { ...described, shared: true }
+    const withLinkedMarkdownFlag = !originals && baseSnapshot.kind !== 'sketch'
+      ? { ...described, linkedMarkdownAvailable: false }
       : described;
+    return !includeHostActions && hasHostActions
+      ? { ...withLinkedMarkdownFlag, shared: true }
+      : withLinkedMarkdownFlag;
   };
   let origin;
   let boundPort = port;
@@ -359,11 +362,14 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         const markdown = url.pathname === '/api/original/markdown';
         const action = request.headers['x-locus-action'];
         const mode = action === 'open-in-file-manager' ? 'reveal' : action === 'open-in-zed' ? 'zed' : null;
-        if (markdown ? request.method !== 'GET' || request.headers['sec-fetch-site'] === 'cross-site'
+        const secFetchSite = request.headers['sec-fetch-site'];
+        if (markdown ? request.method !== 'GET' || (secFetchSite && secFetchSite !== 'same-origin')
           : request.method !== 'POST' || request.headers.origin !== requestOrigin || !mode) {
           return json(403, { message: 'Open the source from its local viewer.' });
         }
-        if (!hasHostActionAccess(request)) {
+        // Host actions (Zed/Finder) require the operator workspace token.
+        // Read-only linked Markdown follows the same loopback content boundary as sandboxed HTML originals.
+        if (!markdown && !hasHostActionAccess(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to open host files.' });
         }
         const sourceOnly = url.pathname === '/api/original/source';
@@ -378,7 +384,13 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (project ? query.get('project') !== project.id || !project.includes(query.get('map')) : query.get('document') !== document?.path) {
           return json(404, { message: 'This document is not assigned to this viewer.' });
         }
-        if (!originals) return json(409, { message: 'Start the viewer with --source-root to open original files.' });
+        if (!originals) {
+          return json(409, {
+            message: markdown
+              ? 'Configure source_root for this library (or start the viewer with --source-root) to read linked Markdown.'
+              : 'Start the viewer with --source-root to open original files.',
+          });
+        }
         const saved = project ? await project.read(query.get('map')) : await document.read();
         if (saved.kind === 'sketch') return json(404, { message: 'Drawings have no registered original materials.' });
         if (markdown) {

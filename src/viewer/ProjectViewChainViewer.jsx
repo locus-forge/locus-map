@@ -419,6 +419,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           source.installation.binding.fileManagerName = refreshed.fileManagerName;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
           source.installation.binding.shared = refreshed.shared === true;
+          source.installation.binding.linkedMarkdownAvailable = refreshed.linkedMarkdownAvailable;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
             ? refreshed.readOnlyReason
             : typeof refreshed.readOnlyReason?.message === 'string'
@@ -522,6 +523,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
               originals: saved.originals, originalReveals: saved.originalReveals,
               sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
               originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
+              linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
               writable: targetClient.canWrite && !saved.readOnly,
               readOnlyReason: typeof saved.readOnlyReason === 'string'
                 ? saved.readOnlyReason

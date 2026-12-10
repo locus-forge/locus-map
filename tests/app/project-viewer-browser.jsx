@@ -280,6 +280,8 @@ async function runViewer() {
   await until(() => primary.querySelector('h1')?.textContent === 'Linked runbook', 'the assigned Markdown did not render on selection');
   assert(primary.querySelector('li')?.textContent === 'Final section', 'the rendered document is incomplete');
   assert(card.querySelector('[data-card-section="note"]')?.textContent.includes('Graph note'), 'opening the original removed the graph note');
+  assert(card.querySelector('.lm-more-materials-jump')?.textContent.includes('+1 more'), 'top material bar did not show jump cue for supporting material');
+  assert(card.querySelector('.lm-supporting-materials-heading')?.textContent === 'Additional materials · 1', 'supporting materials section heading is missing');
   const raw = primary.querySelector('.lm-markdown-source');
   assert(!raw.open, 'the raw source disclosure should start closed');
   raw.querySelector('summary').click();

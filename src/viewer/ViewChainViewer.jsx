@@ -140,6 +140,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         originals: saved.originals, originalReveals: saved.originalReveals,
         sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
         originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
+        linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };
     })() : generateInstallation(model, chain, assets);
