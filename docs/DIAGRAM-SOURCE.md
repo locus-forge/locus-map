@@ -1,6 +1,8 @@
 # Draw sources as Locus Map documents
 
-Author native `<topic>/<topic>.mjs` modules (preferred for topics with inline materials or helper code under `source/`), `.puml` with the installed Locus Forge Locus Draw skill, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
+Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` with the installed Locus Forge Locus Draw skill, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
+
+Built-in boxed card profiles (`c4-reference-v1`, `editorial-v4`, `task-card-v1`, etc.) are **recommendations for common scenarios**, not restrictions. Whenever a custom visual layout (WBS strips, open-leaf horizontal trees, callout rails, segment bars, or tailored analytical boards) serves the reader better, author a `draw-scene-v1` `Scene` module and compile it straight into a full clickable `.locus-map.json` (see [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md)).
 
 Source C4 Component notation selects card vocabulary and appearance, not Map's
 `component` layout family. `src/authoring/diagramSource.js` compiles source input
@@ -41,6 +43,58 @@ For short titles that wrap on the standard editorial card, select
 `$tags="extra-wide"` on an `editorial-v2` through `editorial-v4` node (JSON source field
 `"size": "extra-wide"`). Draw gives that card a width of 420 scene units and
 fits its height to the content. Existing sizes retain their geometry.
+
+## Custom Draw scenes (`draw-scene-v1`)
+
+A `<topic>/<topic>.mjs` module may build any visual composition with `@locus-forge/locus-draw` (`Scene`, `layout.wbsTree`, `layout.horizontalTree`, `layout.windowFrame`, `layout.indentedTree`, `layout.calloutRail`, `divider`, `insetPanel`, `keyValueRow`, `segmentBar`, custom columns, etc.) and export a Draw Scene document (`profile: 'draw-scene-v1'`, or inferred automatically when `scene` is supplied):
+
+```js
+import { Scene, layout } from '@locus-forge/locus-draw';
+
+const scene = new Scene({ style: 'default', seed: 7 });
+const card = scene.rect(40, 40, 260, 120, { strokeColor: '#2563eb' });
+const title = scene.text('Family 1 · Baseline', 60, 62, { width: 220, fontSize: 16 });
+scene.group([card, title]);
+
+export default {
+  profile: 'draw-scene-v1',
+  id: 'experiment-families',
+  title: 'Experiment Families',
+  question: 'Which experiment family wins out-of-sample?',
+  detailsFormat: 'commonmark-v1',
+  scene, // live Scene instance, or scene.toSnapshot() / scene.toObject()
+  nodes: [
+    {
+      id: 'family-1',
+      label: 'Family 1 · Baseline',
+      elements: [card, title], // or block: placedBlock / elementIds: [...] / withSemanticId(...)
+      details: '## Verdict\n\nOutperforms baseline by **+4.2%**.',
+      materials: ['materials/family-1.md'],
+      sources: ['src/train.py:40-92'],
+    },
+  ],
+  relations: [],
+};
+```
+
+Both ESM (`import ... from '@locus-forge/locus-draw'`) and CommonJS (`createRequire(import.meta.url)('@locus-forge/locus-draw')`) resolve automatically to the builder's pinned `@locus-forge/locus-draw` package even when `<topic>.mjs` lives outside the Map checkout.
+
+### Semantic binding options
+
+Attach clickable scene elements to semantic `nodes` and `relations` using any combination of:
+
+1. **Inline on `nodes` / `relations`** (highest precedence per target): `block` (a `PlacedBlock` or array of `PlacedBlock`s), `elements` (element object/ID or array), `elementIds`, and optional `anchorId` / `labelId`.
+2. **Top-level `bindings`**: `{ nodes: { [id]: elementIds | { anchorId, elementIds } }, relations: { [id]: ... } }`.
+3. **Draw `PlacedBlock.withSemanticId(id)` / `scene.getBindings()`**: bindings emitted by `PlacedBlock.withSemanticId(...)` or Draw layout helpers are captured automatically.
+4. **Element metadata**: `customData: { locusSemanticId: id }` (with optional `locusSemanticKind: 'node' | 'edge'` and `locusSemanticRole: 'anchor' | 'label' | 'part'`).
+
+Wrap multi-element visual units (rectangles, overlaid text, badges, icons) in `scene.group([...])` or include all their element IDs in the binding so clicking any child or overlaid text opens that node's Inspector. Unbound decorative elements remain freely editable on the canvas without hijacking clicks.
+
+### Build, Inspector, and Edit/Save behavior
+
+- Run `locus-map build --source <topic>/<topic>.mjs` (same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` with manual-edit candidate protection.
+- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with **Open in Zed** / **Copy path**), `readingTable`, incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
+- Semantic admission permits cosmetic Edit/Save changes (moving, resizing, restyling elements, adding or removing decorative elements) while rejecting semantic drift: deleting or duplicating mapped parts, altering mapped text, reversing or altering mapped relation arrowheads, reassigning bindings, or introducing disallowed frames, images, or hyperlinks. Because custom Draw scenes cannot be auto-regenerated from card templates, `rebuildAvailable` is `false`.
 
 ## Package reading files with the diagram
 
@@ -418,7 +472,7 @@ Map skill decides whether such a view may be delivered.
 
 ## Reading table
 
-A schema-v1 JSON source can include a top-level `readingTable`. Map compiles it
+A schema-v1 JSON/card source or a `draw-scene-v1` Draw Scene `.mjs` source can include a top-level `readingTable`. Map compiles it
 into the schema-v3 view alongside the optional `readingTree`. For example, a
 view containing node `review` can include this companion.
 

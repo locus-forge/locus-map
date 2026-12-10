@@ -1,5 +1,6 @@
 import { buildScene, DrawSceneError } from '@locus-forge/locus-draw/scene';
 import { parseAndValidate } from '../contract/index.js';
+import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import { hasEdgeCues, requireCueAdmission } from './edgeCues.js';
 import { legendStyleDiagnostics } from './page.js';
 import { presentationDiagnostics } from './presentation.js';
@@ -16,6 +17,12 @@ export class SceneAdapterError extends Error {
 export function buildDrawScene(input, engines, options = {}) {
   requireCueAdmission(input);
   const model = hasEdgeCues(input) ? input : parseAndValidate(input);
+  if (isDrawSceneProfile(model.presentationProfile)) {
+    throw new SceneAdapterError(
+      'Draw Scene views are authored imperatively via locus-draw Scene and cannot be regenerated from model alone.',
+      [{ code: 'DRAW_SCENE_REBUILD_UNSUPPORTED', path: '/presentationProfile', message: 'Rebuild from the authoring .mjs source instead of regenerating from model.' }],
+    );
+  }
   const diagnostics = presentationDiagnostics(model);
   if (diagnostics.length)
     throw new SceneAdapterError(

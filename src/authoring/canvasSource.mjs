@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { execFileBounded } from './boundedProcess.mjs';
 import { compileDiagramSource, parseDiagramSourceText, validateDiagramSource } from './diagramSource.js';
+import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
 import { MapAuthoringError } from './mapAuthoring.js';
@@ -9,6 +10,24 @@ import { BUNDLE_LIMITS } from '../bundle/safety.js';
 
 const worker = fileURLToPath(new URL('./canvas-source-worker.mjs', import.meta.url));
 const bounds = { timeoutMs: 20_000, maxBuffer: 16 * 1024 * 1024 };
+
+function parseJsonDiagramOrDrawScene(text, filePath, extractMaterials) {
+  if (duplicateJsonKeys(text).length) {
+    throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: filePath, message: 'Diagram source JSON contains duplicate keys.' }]);
+  }
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch { return { source: parseDiagramSourceText(text), materials: null, drawBindings: null }; }
+  const extracted = extractMaterials ? extractMaterials(parsed) : { source: parsed, materials: null };
+  if (isDrawSceneSource(extracted.source)) {
+    return {
+      source: validateDrawSceneSource(extracted.source),
+      materials: extracted.materials,
+      drawBindings: null,
+    };
+  }
+  return { source: validateDiagramSource(extracted.source), materials: extracted.materials, drawBindings: null };
+}
 
 /**
  * Execute a trusted local `.mjs` diagram source once inside the isolated worker
@@ -29,18 +48,18 @@ export async function runMjsDiagramSource({ filePath, bytes, extractMaterials, p
   }
   const result = JSON.parse(stdout);
   if (result?.mode === 'cli') {
-    if (duplicateJsonKeys(result.text).length) {
-      throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: filePath, message: 'Diagram source JSON contains duplicate keys.' }]);
-    }
-    let parsed;
-    try { parsed = JSON.parse(result.text); }
-    catch { return { source: parseDiagramSourceText(result.text), materials: null }; }
-    const extracted = extractMaterials ? extractMaterials(parsed) : { source: parsed, materials: null };
-    return { source: validateDiagramSource(extracted.source), materials: extracted.materials };
+    return parseJsonDiagramOrDrawScene(result.text, filePath, extractMaterials);
   }
   if (result?.mode === 'export') {
     const extracted = extractMaterials ? extractMaterials(result.source, result.materials) : { source: result.source, materials: null };
-    return { source: validateDiagramSource(extracted.source), materials: extracted.materials };
+    if (isDrawSceneSource(extracted.source)) {
+      return {
+        source: validateDrawSceneSource(extracted.source, result.drawBindings ?? null),
+        materials: extracted.materials,
+        drawBindings: result.drawBindings ?? null,
+      };
+    }
+    return { source: validateDiagramSource(extracted.source), materials: extracted.materials, drawBindings: null };
   }
   throw new MapAuthoringError([{ code: 'INVALID_SOURCE', path: filePath, message: 'Invalid canvas source worker result.' }]);
 }
@@ -51,6 +70,7 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
     if (bytes.byteLength > BUNDLE_LIMITS.bundleBytes) throw new Error('Canvas source exceeds the size limit.');
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     let source;
+    let drawBindings = null;
     if (sourceFormat === 'mjs') {
       // Execute the admitted bytes once as trusted code in a Node subprocess with the builder's permissions.
       const { stdout } = await execFileBounded(process.execPath, [worker, filePath], {
@@ -58,15 +78,24 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
       });
       if (!stdout.trim()) throw new Error('Canvas source module must export a diagram source or write schema-v1 JSON to stdout.');
       const result = JSON.parse(stdout);
-      if (result?.mode === 'cli') source = parseDiagramSourceText(result.text);
-      else if (result?.mode === 'export') source = validateDiagramSource(result.source);
-      else throw new Error('Invalid canvas source worker result.');
+      if (result?.mode === 'cli') {
+        ({ source, drawBindings } = parseJsonDiagramOrDrawScene(result.text, filePath));
+      } else if (result?.mode === 'export') {
+        drawBindings = result.drawBindings ?? null;
+        source = isDrawSceneSource(result.source)
+          ? validateDrawSceneSource(result.source, drawBindings)
+          : validateDiagramSource(result.source);
+      } else throw new Error('Invalid canvas source worker result.');
     } else if (sourceFormat === 'puml') {
       imported = parsePlantumlSource(text, { sourcePath: filePath });
       source = imported.source;
     } else if (sourceFormat === 'map-json') {
-      source = parseDiagramSourceText(text);
+      ({ source, drawBindings } = parseJsonDiagramOrDrawScene(text, filePath));
     } else throw new Error('Unsupported canvas source format.');
+    if (isDrawSceneSource(source)) {
+      const { model, chain, scene } = compileDrawSceneSource(source, drawBindings, { validated: true });
+      return { sourceFormat, source, model, chain, scene, title: source.title || model.title };
+    }
     const { model, chain } = compileDiagramSource(source);
     return { sourceFormat, source, model, chain, title: source.title || model.title };
   } catch (error) {

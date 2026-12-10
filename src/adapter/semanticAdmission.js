@@ -4,7 +4,7 @@ import { handwrittenElement, hasHandwrittenText, presentation as drawPresentatio
 import { inspectPresentation } from '@locus-forge/locus-draw/geometry';
 import { toDrawInput, decodeDrawSnapshot } from './drawProjection.js';
 import { ARCHIMATE_PROFILE, archimateModelDiagnostics } from '../contract/archimateNotation.js';
-import { STRUCTURE_PROFILE, SCENARIO_PROFILE, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
+import { STRUCTURE_PROFILE, SCENARIO_PROFILE, isDrawSceneProfile, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
 import { isDiagramPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 import { sceneCardTemplate, contextualCardTemplate } from './cards/template.js';
 import { edgeLabel, semanticElementId } from './identity.js';
@@ -218,6 +218,165 @@ function edgeTextDiagnostic(edge, element) {
     : 'EDGE_LABEL_CHANGED';
 }
 
+const DRAW_SCENE_NODE_ROLES = new Set(['shape', 'part']);
+const DRAW_SCENE_EDGE_ROLES = new Set(['arrow', 'label', 'part']);
+const DRAW_SCENE_ALLOWED_TYPES = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'text', 'line', 'freedraw']);
+const DRAW_SCENE_FORBIDDEN_CUSTOM_KEYS = ['locusMapPresentation', 'locusMapAutoRoute', 'locusMapLabelAnchor', 'locusMapGroupGeometry'];
+
+/**
+ * Semantic admission for Draw `Scene`-authored views (`draw-scene-v1`).
+ * Unmapped decorative/structural elements and cosmetic edits to placement/style
+ * remain portable, while semantic identity, mapped text, and mapped relation
+ * direction are strictly protected across Edit, Save, and Reopen.
+ */
+function inspectDrawScene(model, elements, { baselineScene } = {}) {
+  const diagnostics = [];
+  const report = (code, element, message) => diagnostics.push({
+    code,
+    path: element?.id ? `$.elements[${JSON.stringify(element.id)}]` : '$.elements',
+    message,
+  });
+  const mappingVersion = mappingVersionForView(model);
+  const nodes = new Map(model.nodes.map(node => [node.id, node]));
+  const edges = new Map(model.edges.map(edge => [edge.id, edge]));
+  const byId = new Map();
+  const anchors = new Map();
+  const edgeLabels = new Map();
+
+  for (const element of elements) {
+    if (!element || typeof element !== 'object' || typeof element.id !== 'string') {
+      report('INVALID_ELEMENT', null, 'Every scene element must have an ID.');
+      continue;
+    }
+    if (byId.has(element.id)) {
+      report('DUPLICATE_ELEMENT_ID', element, 'Scene element IDs must be unique, including deleted elements.');
+    }
+    byId.set(element.id, element);
+    if (element.type === 'frame' || (element.frameId !== undefined && element.frameId !== null)) {
+      report('FRAME_CHANGED', element, 'Saved semantic scenes cannot contain frames or frame membership.');
+    }
+    if (element.link !== undefined && element.link !== null) {
+      report('UNSAFE_NAVIGATION', element, 'Scene links are unsupported; use validated evidence links in the inspector.');
+    }
+    if (element.boundElements !== undefined && element.boundElements !== null
+      && (!Array.isArray(element.boundElements) || !element.boundElements.every(validBoundElement))) {
+      report('MALFORMED_BINDING', element, 'Bound elements must contain only valid text or arrow references.');
+    }
+    if (element.type === 'image') {
+      report('UNKNOWN_MAPPING', element, 'Embedded scene images are not supported in portable Draw Scene documents.');
+    } else if (element.type !== 'frame' && !DRAW_SCENE_ALLOWED_TYPES.has(element.type)) {
+      report('UNSUPPORTED_SEMANTIC_ELEMENT', element, `Element type "${String(element.type)}" is not supported in portable semantic scenes.`);
+    }
+    if (element.customData && typeof element.customData === 'object'
+      && DRAW_SCENE_FORBIDDEN_CUSTOM_KEYS.some(key => Object.hasOwn(element.customData, key))) {
+      report('SCENE_PRESENTATION_CHANGED', element, 'Draw Scene elements cannot carry card-template presentation metadata.');
+    }
+    if (active(element)) {
+      if (!validGeometry(element)
+        || (element.type === 'text' && (!Number.isFinite(element.fontSize) || element.fontSize <= 0))
+        || (['arrow', 'line', 'freedraw'].includes(element.type) && !hasFiniteRoute(element))) {
+        report('INVALID_GEOMETRY', element, 'Active scene elements require finite geometry.');
+      }
+    }
+    const mapping = element.customData?.locusMap;
+    if (!mapping) continue;
+    const exact = mapping && typeof mapping === 'object' && !Array.isArray(mapping)
+      && Object.keys(mapping).sort().join(',') === MAPPING_KEYS.join(',')
+      && mapping.version === mappingVersion && mapping.modelId === model.id;
+    const allowedRoles = mapping.kind === 'node' ? DRAW_SCENE_NODE_ROLES
+      : mapping.kind === 'edge' ? DRAW_SCENE_EDGE_ROLES : null;
+    const target = mapping.kind === 'node' ? nodes.get(mapping.semanticId)
+      : mapping.kind === 'edge' ? edges.get(mapping.semanticId) : null;
+    if (!exact || !target || !allowedRoles?.has(mapping.role)) {
+      report('UNKNOWN_MAPPING', element, 'The element has an unknown, incomplete, or cross-view semantic mapping.');
+      continue;
+    }
+    if (!active(element)) {
+      report('DELETED_MAPPING', element, 'Mapped semantic elements must remain active.');
+      continue;
+    }
+    const isAnchor = (mapping.kind === 'node' && mapping.role === 'shape')
+      || (mapping.kind === 'edge' && mapping.role === 'arrow');
+    if (isAnchor) {
+      const anchorKey = `${mapping.kind}\u0000${mapping.semanticId}`;
+      if (anchors.has(anchorKey)) {
+        report('DUPLICATE_MAPPING', element, `Semantic anchor ${mapping.kind}:${mapping.semanticId} occurs more than once.`);
+      } else {
+        anchors.set(anchorKey, element);
+      }
+    } else if (mapping.kind === 'edge' && mapping.role === 'label') {
+      if (edgeLabels.has(mapping.semanticId)) {
+        report('DUPLICATE_MAPPING', element, `Semantic edge label edge:${mapping.semanticId} occurs more than once.`);
+      } else {
+        edgeLabels.set(mapping.semanticId, element);
+      }
+    }
+  }
+
+  for (const node of model.nodes) {
+    if (!anchors.has(`node\u0000${node.id}`)) {
+      report('MISSING_NODE_OCCURRENCE', null, `Node ${node.id} needs one active canonical anchor mapping.`);
+    }
+  }
+  for (const edge of model.edges) {
+    if (!anchors.has(`edge\u0000${edge.id}`)) {
+      report('MISSING_EDGE_OCCURRENCE', null, `Edge ${edge.id} needs one active canonical anchor mapping.`);
+    }
+  }
+
+  const baselineElements = baselineScene === undefined ? null : elementsOf(baselineScene);
+  if (baselineScene !== undefined && !Array.isArray(baselineElements)) {
+    report('INVALID_BASELINE_SCENE', null, 'The admitted live-edit baseline is not an Excalidraw scene.');
+  } else if (baselineElements) {
+    const baselineMappedById = new Map();
+    for (const previous of baselineElements) {
+      const prevMapping = previous?.customData?.locusMap;
+      if (!active(previous) || !prevMapping) continue;
+      baselineMappedById.set(previous.id, previous);
+      const actual = byId.get(previous.id);
+      if (!active(actual)) {
+        if (!actual || !actual.customData?.locusMap) {
+          report('DELETED_MAPPING', actual ?? previous, 'Mapped semantic elements must remain active.');
+        }
+        continue;
+      }
+      const nextMapping = actual.customData?.locusMap;
+      if (!nextMapping || MAPPING_KEYS.some(key => nextMapping[key] !== prevMapping[key])) {
+        report('UNKNOWN_MAPPING', actual, 'Live edits cannot reassign or remove a semantic mapping.');
+        continue;
+      }
+      if (actual.type !== previous.type) {
+        report(
+          prevMapping.kind === 'edge' ? 'EDGE_TYPE_CHANGED' : 'NODE_TYPE_CHANGED',
+          actual,
+          'Live edits cannot change the primitive type of a mapped semantic element.',
+        );
+      }
+      if (previous.type === 'text' && actual.type === 'text'
+        && (actual.originalText !== previous.originalText || compact(actual.text) !== compact(previous.text))) {
+        report(
+          prevMapping.kind === 'edge' ? 'EDGE_LABEL_CHANGED' : 'NODE_LABEL_CHANGED',
+          actual,
+          'Live edits cannot change text on a mapped semantic element; reconcile the authoring source instead.',
+        );
+      }
+      if (prevMapping.kind === 'edge' && prevMapping.role === 'arrow'
+        && (actual.startArrowhead !== previous.startArrowhead || actual.endArrowhead !== previous.endArrowhead)) {
+        report('EDGE_DIRECTION_CHANGED', actual, 'Live edits cannot reverse or change arrowheads on a mapped semantic relation.');
+      }
+    }
+    for (const element of elements) {
+      if (!active(element) || !element.customData?.locusMap) continue;
+      if (!baselineMappedById.has(element.id)) {
+        report('DUPLICATE_MAPPING', element, 'Live edits cannot duplicate or forge mapped semantic elements.');
+      }
+    }
+  }
+
+  const valid = diagnostics.every(diagnostic => diagnostic.severity === 'warning');
+  return { valid, diagnostics };
+}
+
 /** Admit a saved scene against one projected model while retaining its layout
  * and comparing family glyph topology independently of scene position. */
 export function inspectSavedSemanticScene(model, sceneOrElements, {
@@ -242,6 +401,9 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   if (profileDiagnostics.length) return { valid: false, diagnostics: profileDiagnostics };
   const elements = elementsOf(sceneOrElements);
   if (!Array.isArray(elements)) return { valid: false, diagnostics: [{ code: 'INVALID_SCENE', path: '$.elements', message: 'Expected an Excalidraw elements array or scene.' }] };
+  if (isDrawSceneProfile(model.presentationProfile)) {
+    return inspectDrawScene(model, elements, { baselineScene });
+  }
   const sceneBackground = colorAlpha(sceneOrElements?.appState?.viewBackgroundColor) === 1
     ? sceneOrElements.appState.viewBackgroundColor : '#ffffff';
   // Presentation belongs to the saved scene, never to semantic facts. Absence
@@ -979,6 +1141,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
  * The caller owns a detached save snapshot; element geometry is untouched. */
 export function normalizeSavedAuthoredText(model, scene, { sourceDescription } = {}) {
   requireCueAdmission(model);
+  if (isDrawSceneProfile(model.presentationProfile)) return scene;
   const template = sceneCardTemplate(scene);
   const edges = new Map(model.edges.map(edge => [edge.id, edge]));
   const list = elementsOf(scene) || [];
@@ -1008,12 +1171,42 @@ export function resolveSavedSemanticSelection(model, sceneOrElements, selectedId
   const ids = new Set(Array.isArray(selectedIds) || selectedIds instanceof Set
     ? selectedIds
     : Object.keys(selectedIds || {}).filter(id => selectedIds[id]));
+  const elements = elementsOf(sceneOrElements);
+  const drawScene = isDrawSceneProfile(model?.presentationProfile);
+  const groupMappings = drawScene ? new Map() : null;
+  if (drawScene) {
+    for (const element of elements) {
+      if (!active(element)) continue;
+      const mapping = element.customData?.locusMap;
+      if (!mapping || (mapping.kind !== 'node' && mapping.kind !== 'edge')) continue;
+      const targetKey = `${mapping.kind}\u0000${mapping.semanticId}`;
+      for (const groupId of Array.isArray(element.groupIds) ? element.groupIds : []) {
+        let targets = groupMappings.get(groupId);
+        if (!targets) {
+          targets = new Set();
+          groupMappings.set(groupId, targets);
+        }
+        targets.add(targetKey);
+      }
+    }
+  }
   const nodeIds = new Set(), edgeIds = new Set();
-  for (const element of elementsOf(sceneOrElements)) {
+  for (const element of elements) {
     if (!active(element) || !ids.has(element.id)) continue;
     const mapping = element.customData?.locusMap;
-    if (mapping?.kind === 'node') nodeIds.add(mapping.semanticId);
-    if (mapping?.kind === 'edge') edgeIds.add(mapping.semanticId);
+    if (mapping?.kind === 'node') { nodeIds.add(mapping.semanticId); continue; }
+    if (mapping?.kind === 'edge') { edgeIds.add(mapping.semanticId); continue; }
+    if (drawScene && Array.isArray(element.groupIds) && element.groupIds.length) {
+      for (const groupId of element.groupIds) {
+        const targets = groupMappings.get(groupId);
+        if (targets?.size === 1) {
+          const [kind, semanticId] = [...targets][0].split('\u0000');
+          if (kind === 'node') nodeIds.add(semanticId);
+          else if (kind === 'edge') edgeIds.add(semanticId);
+          break;
+        }
+      }
+    }
   }
   return { ...result, nodeIds: [...nodeIds].sort(), edgeIds: [...edgeIds].sort() };
 }

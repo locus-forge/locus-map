@@ -1,4 +1,5 @@
 import { CHAIN_BUNDLE_FORMAT, isChainBundleVersion, versionsForDocument } from '../contract/documentVersions.js';
+import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import { admitCueModel } from '../adapter/edgeCues.js';
 import { inspectSavedSemanticScene, normalizeSavedAuthoredText } from '../adapter/semanticAdmission.js';
 import { projectView } from '../adapter/chain.js';
@@ -295,13 +296,16 @@ async function verifyManifest(bundle) {
   return bytes;
 }
 
-function unsupportedMapping(version, { nested = false, canvasId } = {}) {
+function unsupportedMapping(version, { nested = false, canvasId, rebuildAvailable = true } = {}) {
   if (nested) {
     const error = new BundleError('UNSUPPORTED_MAPPING_VERSION', `Embedded canvas "${canvasId}" uses semantic-mapping version ${String(version)} and cannot be rebuilt through the parent document.`);
     return Object.assign(error, { rebuildAvailable: false, nestedCanvas: true, detectedMappingVersion: version });
   }
-  const error = new BundleError('UNSUPPORTED_MAPPING_VERSION', `This chain file uses semantic-mapping version ${String(version)}. Rebuild from model with the current mapping rules to open it; manual layout edits will be lost.`);
-  error.rebuildAvailable = true;
+  const message = rebuildAvailable
+    ? `This chain file uses semantic-mapping version ${String(version)}. Rebuild from model with the current mapping rules to open it; manual layout edits will be lost.`
+    : `This Draw Scene file uses semantic-mapping version ${String(version)} and must be rebuilt from its authoring .mjs source.`;
+  const error = new BundleError('UNSUPPORTED_MAPPING_VERSION', message);
+  error.rebuildAvailable = rebuildAvailable;
   error.detectedMappingVersion = version;
   return error;
 }
@@ -358,7 +362,9 @@ async function loadChainBundleInternal(input, rebuildOnly, { nested = false } = 
   requireBundle(bundle.manifest.version === required.version, 'UNSUPPORTED_VERSION', 'The bundle version must match the model and view features.');
   if (mappingVersion !== required.semanticMappingVersion) {
     requireBundle(mappingVersion > 2, 'INVALID_MANIFEST', 'The semantic mapping must match the bundle features.');
-    if (!rebuildOnly) throw unsupportedMapping(mappingVersion);
+    const hasDrawScene = isDrawSceneProfile(model.presentationProfile) || chain.views.some(view => isDrawSceneProfile(view.presentationProfile));
+    if (!rebuildOnly) throw unsupportedMapping(mappingVersion, { rebuildAvailable: !hasDrawScene });
+    if (hasDrawScene) throw unsupportedMapping(mappingVersion, { rebuildAvailable: false });
     freezeJson(bundle);
     return { bundle, model, chain, assets, canvases, semanticMappingVersion: mappingVersion };
   }

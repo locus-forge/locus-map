@@ -5,7 +5,9 @@ description: "Phase 1 visual-form exploration for open/analytical topics: builds
 
 # locus-map-draft
 
-Explore genuinely distinct visual forms before scanning a repository or building a full deliverable.
+Explore genuinely distinct visual forms using `@locus-forge/locus-draw` `Scene` primitives (`draw-scene-v1`)
+as well as recommended card profiles — and carry the approved variant straight into a clickable `.locus-map.json`
+in Phase 2 by attaching semantic metadata, without rewriting it into rigid card boxes.
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`.
 Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json`.
 Read Draw's `references/explore-variants.md`, `references/diagram-types.md`, and
@@ -15,8 +17,7 @@ in parallel; otherwise author sequentially, guided by
 [divergence axes and dummy templates](references/divergence-and-formats.md).
 
 Viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse are owned by `docs/VIEWER-LAUNCH.md`.
-Namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.toml` are owned by
-`docs/LOCAL-DOCUMENT.md`.
+Namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.toml` are owned by `docs/LOCAL-DOCUMENT.md`.
 
 ## 0. Decide whether Phase 1 drafting applies
 
@@ -41,7 +42,8 @@ docs or ask only about unknowns that materially change the visual form.
 Pick 1–4 genuinely contrasting visual forms (`1` to validate one concept, `2` for a focused trade-off,
 `3–4` for an open analytical/catalog comparison; honor an explicit count) using
 [divergence axes and dummy templates](references/divergence-and-formats.md).
-- **Real visual divergence, not box rearrangements:** vary visual form via **Locus Draw JS API**
+- **Real visual divergence, not box rearrangements:** card profiles (`c4-reference-v1`, `editorial-v5`,
+  `editorial-v4`) are **recommendations, not restrictions**. Vary visual form via **Locus Draw JS API**
   (`open-leaf` horizontal tree, `wbsTree` columns with status dots, `windowFrame` + `indentedTree` +
   `calloutRail`, minimalist analytical cards using `insetPanel` + `keyValueRow` + `segmentBar`,
   matrices/tables, or charts) instead of 3 grid permutations of identical `editorial-v5` cards.
@@ -53,21 +55,20 @@ Pick 1–4 genuinely contrasting visual forms (`1` to validate one concept, `2` 
   `skills/locus-map-primitives/references/card-presentation.md`.
 - Keep Canvas primary: do NOT substitute `readingTable` unless a table-first view was explicitly asked.
 
-## 3. Author Draw `.excalidraw` (or `.locus-map.json`) drafts and inspect PNGs
+## 3. Author interactive `.locus-map.json` (`draw-scene-v1`) or `.excalidraw` drafts and inspect PNGs
 
-Place active drafts under `TARGET_PROJECT/.locus-map/TOPIC/drafts/VARIANT_SLUG/` (never inside
-`artifacts/` and never using generic `draft.*` filenames):
+Place active drafts under `TARGET_PROJECT/.locus-map/TOPIC/drafts/VARIANT_SLUG/` (never inside `artifacts/`
+and never using generic `draft.*` filenames):
 
-- **Primary Phase 1 format (Locus Draw JS → `.excalidraw` + `.png`):** author `VARIANT_SLUG.mjs`
-  using `@locus-forge/locus-draw` (`Scene`, `layout.*`, `insetPanel`, `keyValueRow`, `segmentBar`,
-  `inspectSceneQuality`), export to `VARIANT_SLUG/artifacts/builds/1/`, inspect PNG + `diagnostics.json`,
-  and publish `VARIANT_SLUG/VARIANT_SLUG.excalidraw` via `locus-map sketch publish` alongside
-  `VARIANT_SLUG.png` and `VARIANT_SLUG.mjs`.
-- **Interactive `.locus-map.json` template candidate (when Inspector / `readingTree` / `[[links]]` is
-  being evaluated):** author `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`) with neutral base cards,
-  `claims: "unverified"`, `page` declared on-canvas, visible `DRAFT · CONCEPT` badge, and inline
-  `materials/` dummy slot contracts. Build via `locus-map build --source VARIANT_SLUG.mjs`, inspect the
-  PNG and `check.json`, and keep `VARIANT_SLUG.locus-map.json` beside `VARIANT_SLUG.mjs`.
+- **Default interactive format (`draw-scene-v1` or card-profile `.locus-map.json`):** author `VARIANT_SLUG.mjs`
+  returning a custom `@locus-forge/locus-draw` `Scene` (`{ profile: "draw-scene-v1", scene, nodes }`) or a
+  neutral card-profile source with `claims: "unverified"`, descriptive `model.title`, visible `DRAFT · CONCEPT`
+  marker, and inline `materials/` dummy slot contracts. For card profiles, declare `page` on-canvas. Build via
+  `locus-map build --source VARIANT_SLUG.mjs`, inspect the PNG and `check.json`, and keep
+  `VARIANT_SLUG.locus-map.json` beside `VARIANT_SLUG.mjs` (enables **Source** in Zed).
+- **Visual-only Draw board (`.excalidraw`):** when comparing purely visual charts (`heatmap`, `waterfall`,
+  `radar`, `sankey`) without Inspector cards, export via Draw to `VARIANT_SLUG/artifacts/builds/1/` and
+  publish `VARIANT_SLUG/VARIANT_SLUG.excalidraw` via `locus-map sketch publish` alongside `VARIANT_SLUG.png`.
 - Use `[slot ← source]` / `[TBD]` tags (never angle-bracket markup tokens, which fail `INVALID_TEXT`).
 
 ## 4. Preview in Locus Map and gather feedback
@@ -76,8 +77,8 @@ Show every `VARIANT_SLUG.png` inline beside a compact comparison table (visual f
 it reveals best, slot/detail contract, and target Phase 2 route).
 Preview through the standard workspace viewer on `8181` (see `docs/VIEWER-LAUNCH.md`):
 - Registered project with `8181` running: open
-  `http://127.0.0.1:8181/?cwd=TARGET_PROJECT&map=TOPIC/drafts/VARIANT_SLUG/VARIANT_SLUG.excalidraw`
-  (or `.locus-map.json`) and click **Refresh library**.
+  `http://127.0.0.1:8181/?cwd=TARGET_PROJECT&map=TOPIC/drafts/VARIANT_SLUG/VARIANT_SLUG.locus-map.json`
+  (or `.excalidraw`) and click **Refresh library**.
 - Unregistered project: suggest `[[projects]]` in `~/.locus-map/projects.toml` or run `locus-map view --local`.
 
 Ask which template (or combination of components) to lock before starting Phase 2 data grounding.
@@ -95,7 +96,10 @@ checklist** in `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/chos
 
 Route into **Phase 2 (full repo reading and complete data population without dropping real facts,
 metrics, formulas, or sources)**:
-- **Draw visual board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`visual-composition.md`).
-- **Interactive semantic map (`.locus-map.json`) or hybrid pair:** populate via `skills/locus-map/SKILL.md`.
+- **Interactive semantic map (`.locus-map.json`, including custom `draw-scene-v1` scenes):** populate the
+  approved composition directly in `TOPIC/TOPIC.mjs` via `skills/locus-map/SKILL.md` by filling real data
+  and attaching metadata (`details`, `materials`, `sources`, `readingTable`, `[[links]]`) — without
+  rewriting a chosen `locus-draw` `Scene` into card boxes.
+- **Visual-only Draw board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`visual-composition.md`).
 - **Verified source-backed research (`skills/locus-map-research/SKILL.md`):** pass verbatim framing
   to R0, withhold drafts from R1–R5, and supply `chosen-direction.md` only at R6 (`duties: ["authorBuild"]`).

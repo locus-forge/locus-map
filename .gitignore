@@ -56,8 +56,9 @@
 # Short plans and machine-specific agent instructions stay local.
 .locus/plans/
 AGENTS.local.md
-# New ADRs stay local; already tracked records under docs/adr/ remain versioned.
-docs/adr/
+# New ADRs stay local; tracked and explicitly promoted records under docs/adr/ remain versioned.
+docs/adr/*
+!docs/adr/ADR-008-2026-12-10-draw-scene-interactive-maps/
 
 # Dependencies, generated builds and local test output.
 node_modules

@@ -3,13 +3,15 @@ import { ARCHIMATE_PROFILE } from './archimateNotation.js';
 export const STRUCTURE_PROFILE = 'compact-b-structure-v1';
 // Accepted scenario profile. Keep the persisted candidate IDs for S2 documents.
 export const SCENARIO_PROFILE = 'compact-b-scenario-candidate-v1';
+export const DRAW_SCENE_PROFILE = 'draw-scene-v1';
 export const SCENARIO_PRESENTATION = 'scenario-candidate-v1';
 export const SCENARIO_ROLES = Object.freeze(['action', 'artifact', 'store', 'service', 'decision', 'outcome']);
 // Keep this research/workflow registry stable. Packet-free diagram profiles
 // extend model and chain admission without changing the existing research route.
 export const PRESENTATION_PROFILES = Object.freeze(['c4-2b', STRUCTURE_PROFILE, SCENARIO_PROFILE, ARCHIMATE_PROFILE]);
-export const ALL_PRESENTATION_PROFILES = Object.freeze([...PRESENTATION_PROFILES, 'c4-reference-v1', 'editorial-v1', 'editorial-v2', 'editorial-v3', 'editorial-v4', 'editorial-v5', 'c4-modern-v1', 'c4-modern-v2', 'task-card-v1']);
+export const ALL_PRESENTATION_PROFILES = Object.freeze([...PRESENTATION_PROFILES, 'c4-reference-v1', 'editorial-v1', 'editorial-v2', 'editorial-v3', 'editorial-v4', 'editorial-v5', 'c4-modern-v1', 'c4-modern-v2', 'task-card-v1', DRAW_SCENE_PROFILE]);
 export const isPresentationProfile = value => ALL_PRESENTATION_PROFILES.includes(value);
+export const isDrawSceneProfile = value => value === DRAW_SCENE_PROFILE;
 export const PROCESS_KINDS = Object.freeze(['action', 'process', 'workflow', 'activity', 'decision', 'outcome']);
 
 export function structureRoleDiagnostics(model) {
