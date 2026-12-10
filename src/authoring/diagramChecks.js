@@ -5,6 +5,7 @@ import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO 
 import { inspectPageLayout } from '../adapter/page.js';
 import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
 import { C4_REFERENCE_PROFILE, TASK_CARD_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
+import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 
 export const DIAGRAM_READABILITY = Object.freeze({
   viewport: Object.freeze({ width: 1600, height: 1000 }),
@@ -294,6 +295,31 @@ export function inspectCardSlotOverload(model) {
 
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
 export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen = false }) {
+  if (isDrawSceneProfile(model.presentationProfile)) {
+    const checks = [];
+    const viewport = browserMeasurement?.viewport;
+    checks.push(check('OFFICIAL_RENDER', 'error', officialBrowser === true, [], officialBrowser === true, true));
+    checks.push(check('PNG_VIEWPORT', 'error', viewport?.width === DIAGRAM_READABILITY.viewport.width
+      && viewport?.height === DIAGRAM_READABILITY.viewport.height
+      && browserMeasurement?.png?.width === DIAGRAM_READABILITY.viewport.width
+      && browserMeasurement?.png?.height === DIAGRAM_READABILITY.viewport.height, [],
+    browserMeasurement?.png ?? null, DIAGRAM_READABILITY.viewport));
+    checks.push(check('DEVICE_SCALE', 'error', browserMeasurement?.deviceScaleFactor === 1, [],
+      browserMeasurement?.deviceScaleFactor ?? null, 1));
+    const zoom = browserMeasurement?.fitZoom;
+    checks.push(check('FIT_ZOOM_MIN', multiScreen === true ? 'warning' : 'error', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.failBelow,
+      [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.failBelow }));
+    checks.push(check('FIT_ZOOM_WARNING', 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.warnBelow,
+      [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.warnBelow }));
+    const missingDetails = [
+      ...model.nodes.filter(node => !String(node.body ?? '').trim()).map(node => node.id),
+      ...model.edges.filter(edge => !String(edge.body ?? '').trim()).map(edge => edge.id),
+    ].filter(id => !model.reading?.items[id]?.some(ref => model.reading.files[ref].kind !== 'original'));
+    const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
+    checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
+    checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
+    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null };
+  }
   const checks = mainPathChecks(model, scene, mainPath);
   const viewport = browserMeasurement?.viewport;
   checks.push(check('OFFICIAL_RENDER', 'error', officialBrowser === true, [], officialBrowser === true, true));

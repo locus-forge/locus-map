@@ -60,9 +60,11 @@ of the same `editorial-v5` card grid with different column counts:
 
 | Axis | Contrasting choices |
 | --- | --- |
-| 1. Visual form (primary) | **Open-leaf tree** (`layout.horizontalTree`, `nodeStyle: "open-leaf"`, borderless leaves) vs. **WBS columns** (`layout.wbsTree`, vertical spines + status dots + bottom-corridor cross-links) vs. **Windowed registry + walkthrough rail** (`layout.windowFrame` + `layout.indentedTree` + `layout.calloutRail`) vs. **Minimalist analytical cards** (white cards, thin border, corner status chip, `insetPanel` + `keyValueRow` + `segmentBar`, 1–2 accents) vs. **Chart / matrix board** (`heatmap`, `bar`, `line`, `waterfall`, `quadrant`, table) vs. **Interactive semantic map** (`.locus-map.json` on `editorial-v4`/`editorial-v5`, `c4-reference-v1`; `c4-modern-v2` opt-in only) |
+| 1. Visual form (primary) | **Open-leaf tree** (`layout.horizontalTree`, `nodeStyle: "open-leaf"`, borderless leaves) vs. **WBS columns** (`layout.wbsTree`, vertical spines + status dots + bottom-corridor cross-links) vs. **Windowed registry + walkthrough rail** (`layout.windowFrame` + `layout.indentedTree` + `layout.calloutRail`) vs. **Minimalist analytical cards** (white cards, thin border, corner status chip, `insetPanel` + `keyValueRow` + `segmentBar`, 1–2 accents) vs. **Chart / matrix board** (`heatmap`, `bar`, `line`, `waterfall`, `quadrant`, table) vs. **Recommended card grids** (`editorial-v5`/`editorial-v4`, `c4-reference-v1`; `c4-modern-v2` opt-in only) |
 | 2. Visual weight & density | Borderless single-line tree leaves + subtle branch tint vs. compact dot-status WBS items vs. structured 2–3 slot analytical cards (`Title + meta`, `insetPanel` metric split, 1-line takeaway) |
-| 3. Detail & click contract | Visual-only self-contained Draw board (`.excalidraw`) vs. hybrid sibling `.excalidraw` + `.locus-map.json` index vs. interactive `.locus-map.json` with inline `materials` Markdown/LaTeX/HTML, foldable `readingTree`, or `locus-map.toml` `[[links]]` |
+| 3. Detail & click contract | Interactive `draw-scene-v1` `.locus-map.json` (custom Draw `Scene` + bound clickable blocks, inline `materials`, `sources`, `readingTable`, `[[links]]`) vs. card-profile `.locus-map.json` (foldable `readingTree`, `[[links]]`) vs. purely visual-only Draw board (`.excalidraw`) |
+
+Card profiles are **recommendations for common scenarios, not a ceiling**: any draft built on `locus-draw` `Scene` primitives (`draw-scene-v1`) compiles into an interactive `.locus-map.json` immediately and carries forward to Phase 2 by attaching real metadata/details to its bound elements — without rewriting into boxed cards.
 
 ## Draft worker brief and budget
 

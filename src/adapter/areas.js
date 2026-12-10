@@ -1,4 +1,5 @@
 import { areaGeometry as geometry } from '@locus-forge/locus-draw/geometry';
+import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import {
   presentationInput,
   decodeDrawSnapshot,
@@ -76,8 +77,10 @@ export const inspectAreaScene = (model, elements, report) =>
     ),
   );
 export const inspectAreaLayout = (model, elements, options) =>
-  geometry.inspectAreaLayout(
-    presentationInput(model),
-    neutral(model, elements),
-    options,
-  );
+  isDrawSceneProfile(model?.presentationProfile)
+    ? []
+    : geometry.inspectAreaLayout(
+      presentationInput(model),
+      neutral(model, elements),
+      options,
+    );
