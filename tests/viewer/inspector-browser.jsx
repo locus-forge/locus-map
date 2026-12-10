@@ -555,7 +555,7 @@ try {
     viewportResult.textContent = JSON.stringify({ innerWidth: window.innerWidth, devicePixelRatio: window.devicePixelRatio,
       pageWidth: document.documentElement.clientWidth, pageScrollWidth: document.documentElement.scrollWidth,
       cardWidth: card()?.clientWidth, cardScrollWidth: card()?.scrollWidth,
-      guideReachable: Boolean(document.querySelector('.lm-diagram-guide summary')),
+      guideReachable: Boolean(document.querySelector('.lm-legend-toggle')),
       controls: [...(card()?.querySelectorAll('.lm-inspector-top button') || [])].map(button => ({ label: button.getAttribute('aria-label'), x: button.getBoundingClientRect().x, right: button.getBoundingClientRect().right })),
     });
   });

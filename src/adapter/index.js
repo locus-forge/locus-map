@@ -13,15 +13,16 @@ export { inspectSavedSemanticScene, resolveSavedSemanticSelection, SEMANTIC_MAPP
 export { semanticElementId } from './identity.js';
 export { projectView, ViewProjectionError } from './chain.js';
 
-export { diagramGuide, isGuideElement } from './presentation.js';
+export { diagramGuide, isGuideElement, isGuideKeyElement } from './presentation.js';
+export { isPageLegendElement } from './page.js';
 
 export const RENDERER_VERSION = '0.18.1';
 
 /** Official browser conversion is deliberately isolated from pure Node imports. */
-export async function createScene(input, { onLayoutDiagnostics, onTextSlots, sourceDescription, style, handwrittenCardFill } = {}) {
+export async function createScene(input, { onLayoutDiagnostics, onTextSlots, sourceDescription, style, handwrittenCardFill, includePageLegend = false } = {}) {
   const model = await admitCueModel(input);
   const layoutEngines = needsLayoutEngines(model) ? await initLayoutEngines() : undefined;
-  const {build}=buildDrawScene(model,layoutEngines,{onLayoutDiagnostics,onTextSlots,sourceDescription,style,handwrittenCardFill});
+  const {build}=buildDrawScene(model,layoutEngines,{onLayoutDiagnostics,onTextSlots,sourceDescription,style,handwrittenCardFill,includePageLegend});
   const {convertScene}=await import('@locus-forge/locus-draw/scene/browser');
   let scene;
   try {scene=await convertScene(build);} catch(error) {if(error.diagnostics)throw new SceneAdapterError(error.message,error.diagnostics.map(item=>({...item,path:item.path==='/'?'$':item.path})));throw error;}

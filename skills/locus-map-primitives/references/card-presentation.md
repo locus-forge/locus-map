@@ -56,7 +56,9 @@ Code: :quiz-api → SubmitUseCase :: execute()
 - **Folded-corner document shape (`shape: "document"` / default `kind: "artifact"` styling)**: preserve source-backed semantics (`kind: "artifact"` stays `"artifact"` — never relabel an artifact as `kind: "component"` just to hide the corner). Instead, set `shape: "card"` on a profile that admits node appearance overrides, or choose a presentation that keeps a plain rectangular silhouette unless distinguishing physical documents/files from runtime components is load-bearing and explained in the legend and anatomy note.
 - **Single status slot & badge discipline**: state status/priority/progress **once** — never duplicate the same state across `badge`, `technology`, and `tag` (for example, `planned · p1` + `Plan reviewed` + `PLAN READY`). In equal-width grids using `editorial-v4` or `c4-modern-v2`, avoid combining `badge` pills with varying title lengths: a badge stays inline next to short titles but drops onto a second line under slightly longer titles, breaking list rhythm.
 
-## Add a card-anatomy reading guide
+## Declare custom notation once and add a card-anatomy reading guide
+
+Author every map-specific notation meaning **once** in `page.legend.items` (or PlantUML `LM_LegendItem`) referencing a real node, relation, or area in the current view. Do not create free-form legend boxes on the canvas: the interactive viewer displays authored legend entries vertically in order from the circled `ⓘ` button beside the minimap and omits generated canvas legend blocks, while keeping coverage (`LEGEND_STYLE_MISSING`) and collision (`LEGEND_SAMPLE_COLLISION`) checks active. When a map has no custom meanings, omit `page.legend.items` so the viewer shows the profile or bound task conventions.
 
 Whenever a diagram uses non-trivial editorial cards, structured workflow slots, custom accents/tones, shapes, or dashed/solid border rules, add a compact reading guide explaining **what each card slot, shape, fill, and border means** — a shape list in `page.legend` alone does not explain card slots:
 

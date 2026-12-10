@@ -24,7 +24,7 @@ import { containsBox, firstPointY, inspectCueLayout } from './layoutDiagnostics.
 import { createGuideSkeleton, guideTextSource, isGuideElement, legacyCe6cadaOriginalText, nodeGroupId, nodeShape, presentationStyle } from './presentation.js';
 import { parseAndValidate } from '../contract/index.js';
 import { areaElementId, areaSceneParts, areaStyle } from './areas.js';
-import { legendReferencedNodeIds, legendReferencedRelationIds, protectedSceneParts, sceneCardHatches, verifiedNodeGroupTranslation } from './page.js';
+import { isPageLegendElement, legendReferencedNodeIds, legendReferencedRelationIds, modelWithoutPageLegend, protectedSceneParts, sceneCardHatches, verifiedNodeGroupTranslation } from './page.js';
 import { edgeGroupId, relationLabelText } from './relationLabels.js';
 import { routeEntersBox } from './routeGeometry.js';
 import {
@@ -298,7 +298,11 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   const cardHatches = sceneCardHatches(elementsOf(baselineScene) ?? elements, template.id);
   const expectedCardPaint = (node, paint) => cardHatches.has(node.id) && template.id !== ARCHIMATE_PROFILE
     ? handwrittenElement({ type: 'rectangle', ...paint }, cardHatches.get(node.id)) : paint;
-  const areaParts = areaSceneParts(model), protectedParts = protectedSceneParts(model, cardHatches);
+  const baselineElements = baselineScene === undefined ? null : elementsOf(baselineScene);
+  const hasPageLegend = elements.some(element => isPageLegendElement(model, element))
+    || Boolean(Array.isArray(baselineElements) && baselineElements.some(element => isPageLegendElement(model, element)));
+  const pageModel = hasPageLegend ? model : modelWithoutPageLegend(model);
+  const areaParts = areaSceneParts(model), protectedParts = protectedSceneParts(pageModel, cardHatches);
   const annotationPolicy = {
     guideElements: guideById,
     guideGroupIds: guideGroups,
@@ -316,7 +320,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   };
   const decoded = decodeDrawSnapshot(model,elements,protectedParts);
   const baseline = baselineScene ? decodeDrawSnapshot(model,elementsOf(baselineScene),protectedParts) : null;
-  const geometryInspection = inspectPresentation(toDrawInput(model,{template,sourceDescription}),decoded.snapshot,{
+  const geometryInspection = inspectPresentation(toDrawInput(model,{template,sourceDescription,includePageLegend:hasPageLegend}),decoded.snapshot,{
     ...(baseline ? {baseline:baseline.snapshot} : {}),
     ...(model.page?.geometry?.version === 1 ? {persistedGroups:model.page.geometry.parts} : {}),
   });
@@ -883,7 +887,6 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     }
   }
 
-  const baselineElements = baselineScene === undefined ? null : elementsOf(baselineScene);
   if (baselineScene !== undefined && !Array.isArray(baselineElements)) {
     report('INVALID_BASELINE_SCENE', null, 'The admitted live-edit baseline is not an Excalidraw scene.');
   } else if (baselineElements) {
@@ -978,7 +981,9 @@ export function normalizeSavedAuthoredText(model, scene, { sourceDescription } =
   requireCueAdmission(model);
   const template = sceneCardTemplate(scene);
   const edges = new Map(model.edges.map(edge => [edge.id, edge]));
-  for (const element of elementsOf(scene) || []) {
+  const list = elementsOf(scene) || [];
+  const pageParts = protectedSceneParts(list.some(element => isPageLegendElement(model, element)) ? model : modelWithoutPageLegend(model));
+  for (const element of list) {
     const mapping = element?.customData?.locusMap;
     if (element?.type === 'text' && mapping?.kind === 'edge' && mapping.role === 'label') {
       const edge = edges.get(mapping.semanticId);
@@ -986,7 +991,7 @@ export function normalizeSavedAuthoredText(model, scene, { sourceDescription } =
       if (edge) element.originalText = isDiagramPresentationProfile(model.presentationProfile)
         ? element.text : resolveEdgeDisplay(model, edge);
     } else if (element?.type === 'text' && mapping?.kind === 'page') {
-      const part = protectedSceneParts(model).get(element.id);
+      const part = pageParts.get(element.id);
       if (part?.text !== undefined) element.originalText = part.text;
     } else if (element?.type === 'text' && !mapping && isGuideElement(model, element)) {
       const source = guideTextSource(model, element.id, { template, sourceDescription });

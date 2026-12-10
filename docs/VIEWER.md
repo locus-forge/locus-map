@@ -74,7 +74,8 @@ replacement it keeps the values installed with the current document.
 - `toolbarTarget`: optional DOM element that receives the interaction toolbar
   (View/Edit, **Options** with the item picker and theme, **Path** and the hint)
   through a React portal. The camera controls (`−`, zoom percentage, `+`,
-  **Readable**, **Fit**) always stay in the canvas stage.
+  **Readable**, **Fit**, and the circled `ⓘ` legend button) always stay in the
+  canvas stage.
 - `statusTarget`: optional DOM element that receives, through a React portal, the
   warning-level diagnostics that scene inspection reports for a valid scene, such
   as a route search that stopped early. Drift, refused-replacement and Edit-mode
@@ -396,10 +397,30 @@ revision are shared once per group. Document sources retain their snapshot SHA-2
 without adding a repository or revision. Sources from the same repository at
 different revisions remain separate groups.
 
-The app places one collapsed HTML Legend / About disclosure before the canvas
-only for `archimate-application-v1`. Retained profiles keep their disclosure after
-the canvas. This HTML reading help is separate from the native key in scene/image
-exports; saved native guides retain their existing admission and geometry rules.
+### Single vertical legend
+
+Every profile exposes its model-backed HTML reading guide and notation key from
+a single circled `ⓘ` button integrated into the camera controls beside the
+minimap (remaining available when the minimap is collapsed), with no standalone
+guide rows above or below the canvas. The popover opens above the controls with
+one sample and label per vertical row, scrolls long lists within a bounded
+height, closes on `Escape` (returning focus to `ⓘ`) or on a map/linked-view
+switch, and preserves camera state, canvas size, and scene data. When a map
+declares `page.legend.items`, the popover displays those authored rows in order
+using each referenced node, relation, or area element's painted shape, fill,
+stroke, and arrowhead; without an authored list, it shows the profile or bound
+task conventions for the current view. Generated legend blocks from Draw
+(`page.legend` roles and native guide `:key` elements) are suppressed on the
+interactive canvas and minimap while preserving authored headers, descriptions,
+ordinary notes, and round-trip edit/save/reopen of retained scenes.
+
+Reader example: open a deployment map whose `page.legend.items` names a dashed
+delivery boundary and an orange verified handoff arrow. The canvas and minimap
+omit the painted legend block while keeping the title, question, areas, cards,
+and arrows. Click `ⓘ` beside the minimap (expanded or collapsed) to read the
+vertical key in authored order, press `Escape` to dismiss it and return focus to
+`ⓘ`, then switch to a standard map or the Tasks canvas to inspect its own key
+with the popover starting closed.
 
 ### Application-subset meaning
 
@@ -417,8 +438,9 @@ canvas beyond the drawing. Zooming out past Fit shrinks the drawing inside that
 window. Click a location to center the viewport there, or drag the
 outline to pan. Focus the overview with Tab and use arrow keys to move half a
 screen, Shift + arrow to move one screen, or Home to center the diagram.
-The chevron in the upper-right corner collapses the minimap. Zoom, Readable
-and Fit sit beside the overview and remain available when it is collapsed.
+The chevron in the upper-right corner collapses the minimap. Zoom, Readable,
+Fit, and the circled `ⓘ` legend button sit beside the overview and remain
+available when it is collapsed.
 In Edit mode the minimap starts collapsed in a strip below the native editor.
 Panning keeps the current scale, editing history and saved scene.
 
@@ -451,7 +473,7 @@ Every model receives the same public camera controls:
 The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
-For editorial diagrams, expand the diagram key beneath the canvas to see the current card fills and relationship strokes. The accent identifies the author’s emphasized card. Declared legend labels describe their sampled treatments. Diagonal card hatching is drawn separately from the relationship line.
+For editorial and C4 source diagrams, open the `ⓘ` legend button beside the minimap to see the vertical key of current card fills, area boundaries, and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments; diagonal card hatching is noted separately from the relationship line.
 
 ## Reading a table alongside the diagram
 

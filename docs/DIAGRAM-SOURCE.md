@@ -35,7 +35,7 @@ as do `c4-modern-v1` and `editorial-v3`. All four and `editorial-v2` accept per-
 `iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
 and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
 
-In `editorial-v2`, `editorial-v3` and `editorial-v4`, omit `accent` for a neutral page. Set `tone` on any number of source nodes to `negative`, `caution` or `positive`. One card can carry either a tone or the existing author accent. State the outcome in the visible tag or body. For an exported legend in the reader’s language, declare one labeled sample per visual treatment in `page.legend`.
+In `editorial-v2`, `editorial-v3` and `editorial-v4`, omit `accent` for a neutral page. Set `tone` on any number of source nodes to `negative`, `caution` or `positive`. One card can carry either a tone or the existing author accent. State the outcome in the visible tag or body. Declare each map-specific notation meaning once in `page.legend.items` (or PlantUML `LM_LegendItem`) referencing a real node, relation, or area in the current view; the interactive viewer renders authored entries vertically in order from the `ⓘ` control beside the minimap (without painting a duplicate legend on the canvas) and falls back to profile or bound task conventions when no authored list is supplied. Coverage (`LEGEND_STYLE_MISSING`) and collision (`LEGEND_SAMPLE_COLLISION`) diagnostics remain active.
 
 For short titles that wrap on the standard editorial card, select
 `$tags="extra-wide"` on an `editorial-v2` through `editorial-v4` node (JSON source field
@@ -247,14 +247,13 @@ Grid coordinates are resolved after card measurement and are not persisted as
 a second position source. Saved admission checks the painted scene without
 running Graphviz.
 
-Page text and legend samples use disjoint stable scene IDs and canonical groups.
-The viewer omits its duplicate HTML title/question only when native page copy is
-present; older documents retain the HTML heading. Page and graph collisions,
+Page text and any retained legend samples use disjoint stable scene IDs and canonical groups.
+Fresh Map scenes keep `page.legend` in the model while omitting painted `legend-*` elements from the interactive canvas; retained saved scenes with painted legend parts still enforce the full protected contract on open and save while suppressing only those legend parts in viewer display. Page and graph collisions,
 hidden copy, opaque covers, text changes, sample changes, bindings, and foreign
 group membership fail. Moving the complete page group remains portable.
 Removing a protected mapping, squeezing protected `lineHeight`, or covering a
 protected part with either an opaque fill or a sufficiently thick opaque stroke
-also fails. A relation referenced by a legend sample cannot be restyled on its
+also fails. A relation or node referenced by a legend sample cannot be restyled on its
 own; it must retain the canonical painted treatment represented by that sample.
 Saved chain files carry a closed internal cache of protected group-relative
 page/area geometry. It is not a source field and contains no automatic node

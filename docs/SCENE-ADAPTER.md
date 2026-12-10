@@ -131,11 +131,20 @@ admitted legacy file is re-saved, old `originalText` line breaks are silently
 normalized to the current canonical source while visible text and geometry stay
 unchanged.
 
-The model-backed HTML viewer disclosure precedes the canvas only for
-`archimate-application-v1`; retained profiles keep it after the canvas. It is
-separate from native scene/export annotations. Fresh ArchiMate scenes retain a
-native key above the graph. Fresh official 2B scenes omit native title/scope/key,
-so their canvas and ordinary image exports contain only the diagram.
+The model-backed HTML viewer guide opens as a single vertical popover from the
+circled `ⓘ` control beside the minimap for every profile, without standalone
+header or footer disclosure bars. Fresh Map scenes keep authored `page.legend`
+declarations in the model (retaining coverage/collision checks and protected
+owner treatments) while omitting painted `legend-*` elements at composition.
+Fresh official 2B scenes omit native title/scope/key, so their canvas and
+ordinary image exports contain only the diagram. Retained saved scenes that
+already carry painted `page.legend` parts or native guide `:key` elements are
+validated in full first; the interactive viewer suppresses only those known
+generated legend elements from canvas and minimap display while preserving
+headers, descriptions, ordinary notes, and round-trip edit/save/reopen. Fresh
+ArchiMate scenes retain their native guide in the saved scene for existing
+admission and export contracts while suppressing the native `:key` block on the
+interactive canvas.
 
 Static delivery is the exception. When the research packet's `delivery.surfaces`
 includes `static-images`, the builder composes a separate export snapshot P from

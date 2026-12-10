@@ -1,6 +1,7 @@
 import { buildScene, DrawSceneError } from '@locus-forge/locus-draw/scene';
 import { parseAndValidate } from '../contract/index.js';
 import { hasEdgeCues, requireCueAdmission } from './edgeCues.js';
+import { legendStyleDiagnostics } from './page.js';
 import { presentationDiagnostics } from './presentation.js';
 import { toDrawInput, attachDrawMetadata } from './drawProjection.js';
 import { mapDiagnostic } from './autoLayout/shared.js';
@@ -23,9 +24,13 @@ export function buildDrawScene(input, engines, options = {}) {
     );
   try {
     const build = buildScene(toDrawInput(model, options), { runtime: engines, style: options.style, handwrittenCardFill: options.handwrittenCardFill });
+    // Keep coverage and collision checks when the interactive scene omits the painted page legend.
+    const legendDiagnostics = options.includePageLegend === false
+      ? legendStyleDiagnostics(model).map(mapDiagnostic)
+      : [];
     const layout = {
       ...build.layout,
-      diagnostics: build.layout.diagnostics.map(mapDiagnostic),
+      diagnostics: [...build.layout.diagnostics.map(mapDiagnostic), ...legendDiagnostics],
       constraints: build.layout.constraints
         ? {
             ...build.layout.constraints,
@@ -38,7 +43,7 @@ export function buildDrawScene(input, engines, options = {}) {
     const mapped = {
       ...build,
       layout,
-      diagnostics: build.diagnostics.map(mapDiagnostic),
+      diagnostics: [...build.diagnostics.map(mapDiagnostic), ...legendDiagnostics],
     };
     options.onLayoutDiagnostics?.(structuredClone(mapped.diagnostics));
     options.onTextSlots?.(structuredClone(mapped.textSlots));
