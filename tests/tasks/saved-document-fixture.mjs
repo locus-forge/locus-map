@@ -47,12 +47,14 @@ export async function savedTaskFixture(root) {
   const author = await openLocalDocument({ filePath, readOnly: true });
   let document;
   try { document = await author.read(); } finally { await author.close(); }
+  const libraryDir = join(root, '.locus-map');
+  await mkdir(libraryDir, { recursive: true });
+  await writeFile(join(libraryDir, 'locus-map.toml'), 'taskSources = [{ name = "Local tasks", path = "items" }]\n');
   const registryPath = join(root, 'registry.toml');
   await writeFile(registryPath, `[[projects]]
 name = "Work"
 folder = ".locus-map"
 source_root = "."
-taskSources = [{ name = "Local tasks", path = "items" }]
 `);
   const registry = await readProjectRegistry(root, registryPath);
   const distDir = join(root, 'static');

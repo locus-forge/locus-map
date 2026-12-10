@@ -1,7 +1,7 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
-import { loadSketch, isSketchPath, sketchFilename, sketchNameError, sketchView } from './sketch.js';
+import { loadSketch, isSketchPath, sketchNameError, sketchTopicPath, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
-import { confirmDocumentSave, failure, originalMaterialOpener, validRevision } from './localDocumentClient.js';
+import { confirmDocumentSave, failure, originalMaterialOpener, originalSourceOpener, validRevision } from './localDocumentClient.js';
 
 const validId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
@@ -16,8 +16,11 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   const address = new URL(url);
   const [id, ...otherIds] = address.searchParams.getAll('project');
   if (!validId(id) || otherIds.length) throw failure('INVALID_PROJECT', 'The address does not specify one project.', 'rejected');
-  const [token, ...otherTokens] = new URLSearchParams(address.hash.slice(1)).getAll('write');
+  const hashParams = new URLSearchParams(address.hash.slice(1));
+  const [token, ...otherTokens] = hashParams.getAll('write');
   const capability = otherTokens.length ? null : token;
+  const [workspaceToken, ...otherWorkspaceTokens] = hashParams.getAll('workspace');
+  const workspaceCapability = otherWorkspaceTokens.length ? null : workspaceToken;
   const bindings = new Map();
   let catalogRequest = 0;
   const endpoint = (suffix = '', map, extra) => {
@@ -28,6 +31,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
   };
   const request = (url, options) => fetcher(url, { cache: 'no-store', redirect: 'error', ...options });
   const auth = capability ? { 'X-Locus-Write': capability } : {};
+  const workspaceAuth = workspaceCapability ? { 'X-Locus-Workspace': workspaceCapability } : {};
 
   async function readResponse(response, write = false) {
     const body = await response.json();
@@ -89,14 +93,19 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     'The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.');
   async function readSketch(map) {
     return validateSketch(await readResponse(await request(capability ? endpoint('/open', map) : endpoint('/document', map),
-      capability ? { method: 'POST', headers: auth } : undefined)), map);
+      capability
+        ? { method: 'POST', headers: { ...auth, ...workspaceAuth } }
+        : (workspaceCapability ? { headers: workspaceAuth } : undefined))), map);
   }
 
   return {
-    id, canWrite: Boolean(capability),
+    id, canWrite: Boolean(capability), workspaceCredential: workspaceCapability,
     async readCatalog({ refresh = false, signal } = {}) {
       const current = ++catalogRequest;
-      const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), { signal }));
+      const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), {
+        ...(workspaceCapability && { headers: workspaceAuth }),
+        signal,
+      }));
       signal?.throwIfAborted();
       const library = catalog?.library;
       if (catalog?.project !== id || !(validAddress(catalog.entry, library?.sketches === true ? validProjectDocumentId : validProjectMapId)
@@ -109,12 +118,12 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         const validMemberPath = sketch ? isSketchPath : validPath;
         const mapIdValid = library ? validMemberPath(item?.id) && item.id === item.relativePath : validId(item?.id);
         const modelIdValid = sketch ? item?.modelId === undefined
-          : validId(item?.modelId) || (library && item?.status === 'unavailable' && item.modelId === undefined);
+          : validId(item?.modelId) || (library && ['unavailable', 'unbuilt'].includes(item?.status) && item.modelId === undefined);
         if (sketch && Array.isArray(item?.views) && (item.views.length > 1 || item.views.some(view => view?.id !== sketchView))) throw invalid();
         if (!mapIdValid || !modelIdValid || documents.has(item.id)
           || (item.relativePath !== undefined && !validMemberPath(item.relativePath))
           || (item.sourcePath !== undefined && !isPortablePath(item.sourcePath))
-          || typeof item.title !== 'string' || !['available', 'unavailable'].includes(item.status)
+          || typeof item.title !== 'string' || !['available', 'unavailable', 'unbuilt'].includes(item.status)
           || !Array.isArray(item.views) || item.views.some(view => !validId(view?.id) || typeof view.title !== 'string'
             || typeof view.family !== 'string' || !Number.isInteger(view.depth) || view.depth < 0)) throw invalid();
         const bound = bindings.get(item.id);
@@ -122,35 +131,59 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
           || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
         documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
       }
-      if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validAddress(link.to)
+      const validLinkTarget = to => validAddress(
+        to,
+        library?.sketches === true && to?.node === undefined ? validProjectDocumentId : validProjectMapId,
+      );
+      if (catalog.links.some(link => !validAddress(link?.from) || !validId(link.from.trigger) || !validLinkTarget(link.to)
+        || (link.inferred !== undefined && typeof link.inferred !== 'boolean')
         || [link.sourceNodeLabel, link.targetNodeLabel].some(label => label !== undefined && typeof label !== 'string'))) throw invalid();
+      if (catalog.mainFreshness !== undefined) {
+        const mf = catalog.mainFreshness;
+        const stringArray = value => value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
+        if (!mf || typeof mf !== 'object' || Array.isArray(mf)
+          || !['unchanged', 'unchanged-since-open', 'unchanged-since-build', 'project-changed', 'unknown'].includes(mf.status)
+          || (mf.sinceBuild !== undefined && typeof mf.sinceBuild !== 'boolean')
+          || (mf.command !== undefined && typeof mf.command !== 'string')
+          || !stringArray(mf.added) || !stringArray(mf.removed) || !stringArray(mf.changed)) throw invalid();
+      }
       if (current === catalogRequest) {
         bindings.clear();
         for (const [map, binding] of documents) bindings.set(map, binding);
       }
       return catalog;
     },
-    async previewDocument(map) {
+    async previewDocument(map, { signal } = {}) {
       if (!validProjectDocumentId(map)) throw invalid();
       const bound = bindings.get(map);
-      const value = await readResponse(await request(endpoint('/document', map), { method: 'GET' }));
+      const value = await readResponse(await request(endpoint('/document', map), {
+        method: 'GET',
+        ...(workspaceCapability && { headers: workspaceAuth }),
+        ...(signal && { signal }),
+      }));
       const sketch = bound?.kind ? bound.kind === 'sketch' : value?.kind === 'sketch';
       return sketch ? validateSketch(value, map, { requireReadOnly: true })
         : validateResponse(value, map, bound, { requireReadOnly: true });
     },
     async openInZed(map, target) {
       const response = await readResponse(await request(endpoint('/zed', map, target && target !== 'document' ? { target } : undefined), {
-        method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
+        method: 'POST', headers: { ...workspaceAuth, 'X-Locus-Action': 'open-in-zed' },
+      }));
+      if (response?.opened !== true) throw invalid();
+    },
+    async revealInFileManager(map, target) {
+      const response = await readResponse(await request(endpoint('/reveal', map, target && target !== 'document' ? { target } : undefined), {
+        method: 'POST', headers: { ...workspaceAuth, 'X-Locus-Action': 'open-in-file-manager' },
       }));
       if (response?.opened !== true) throw invalid();
     },
     async createSketch(name, text) {
-      const map = sketchFilename(name);
+      const map = sketchTopicPath(name);
       if (!map) throw failure('INVALID_DOCUMENT', sketchNameError, 'rejected');
       const expected = canonicalJson(JSON.parse(text));
       const url = endpoint('/sketch') + '&' + new URLSearchParams({ name });
       try {
-        const response = await request(url, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: text });
+        const response = await request(url, { method: 'POST', headers: { ...auth, ...workspaceAuth, 'Content-Type': 'application/json' }, body: text });
         const result = await readResponse(response, true);
         const confirmed = validateSketch(result, map);
         if (response.status !== 201 || confirmed.readOnly || confirmed.outcome !== 'confirmed'
@@ -162,7 +195,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       }
     },
     async recoverSketch(name, text) {
-      const map = sketchFilename(name);
+      const map = sketchTopicPath(name);
       if (!map) throw failure('INVALID_DOCUMENT', sketchNameError, 'rejected');
       try {
         await this.readCatalog({ refresh: true });
@@ -182,7 +215,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         save: ({ revision, text }) => confirmDocumentSave({
           text, read: () => readSketch(map), validateResponse: value => validateSketch(value, map),
           send: () => request(documentEndpoint, { method: 'POST', headers: {
-            ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
+            ...auth, ...workspaceAuth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
           }, body: text }),
         }),
       };
@@ -199,14 +232,27 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         return result;
       }
       return {
-        openOriginal: originalMaterialOpener(documentEndpoint, fetcher),
-        read: () => capability ? readWith({ method: 'POST', headers: auth }, endpoint('/open', map)) : readWith(),
+        openOriginal: originalMaterialOpener(documentEndpoint, fetcher, { headers: workspaceAuth }),
+        revealOriginal: originalMaterialOpener(documentEndpoint, fetcher, {
+          action: 'open-in-file-manager',
+          errorMessage: 'Could not open the file folder in the file manager.',
+          headers: workspaceAuth,
+        }),
+        openSourceFile: originalSourceOpener(documentEndpoint, fetcher, { headers: workspaceAuth }),
+        revealSourceFile: originalSourceOpener(documentEndpoint, fetcher, {
+          action: 'open-in-file-manager',
+          errorMessage: 'Could not open the source file folder in the file manager.',
+          headers: workspaceAuth,
+        }),
+        read: () => capability
+          ? readWith({ method: 'POST', headers: { ...auth, ...workspaceAuth } }, endpoint('/open', map))
+          : readWith(workspaceCapability ? { headers: workspaceAuth } : undefined),
         save({ revision, text }) {
           return confirmDocumentSave({
             text, validateResponse: value => validateResponse(value, map, bound),
-            read: () => readWith({ headers: auth }),
+            read: () => readWith({ headers: { ...auth, ...workspaceAuth } }),
             send: () => request(documentEndpoint, { method: 'POST', headers: {
-              ...auth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
+              ...auth, ...workspaceAuth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision,
             }, body: text }),
           });
         },

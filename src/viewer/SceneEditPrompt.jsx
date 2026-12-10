@@ -1,7 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatSceneEditPrompt, sceneEditChanges } from './sceneEditPrompt.js';
+import { createEditHandoff, downloadEditHandoff, snapshotEditScene } from './editHandoff.js';
 
-export function SceneEditPrompt({ api, baseline, target, model, drift, readDraftElements, inspectScene, flush, bound }) {
+export function EditHandoffButton({ readHandoff, disabled }) {
+  const [exporting, setExporting] = useState(false);
+  const [message, setMessage] = useState('');
+  const pending = useRef(false);
+  const download = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setExporting(true);
+    setMessage('');
+    try {
+      const data = await readHandoff();
+      if (!data) { setMessage('Finish the current edit before exporting.'); return; }
+      const handoff = createEditHandoff(data);
+      const { renderEditHandoffPreview } = await import('./editHandoffPreview.js');
+      handoff.preview = await renderEditHandoffPreview(handoff);
+      downloadEditHandoff(handoff);
+      setMessage(handoff.preview.error
+        ? 'Edits exported. PNG previews could not be rendered.'
+        : 'Edits exported. Give the downloaded file to your authoring agent.');
+    } catch (error) {
+      setMessage('Could not export edits. ' + error.message);
+    } finally {
+      pending.current = false;
+      setExporting(false);
+    }
+  };
+
+  return <><button type="button" disabled={disabled || exporting} onClick={download}>{exporting ? 'Exporting edits…' : 'Export edits'}</button>
+    {message && <span role="status">{message}</span>}</>;
+}
+
+export function SceneEditPrompt({ api, baseline, target, model, drift, readDraftElements, inspectScene, flush, bound, revision }) {
   const [expanded, setExpanded] = useState(false), [preview, setPreview] = useState('');
   const [feedback, setFeedback] = useState(null);
   const text = useRef(null);
@@ -9,7 +41,7 @@ export function SceneEditPrompt({ api, baseline, target, model, drift, readDraft
     const elements = readDraftElements();
     if (!elements) return '';
     const inspection = inspectScene(model, elements);
-    return formatSceneEditPrompt({ target, model, changes: sceneEditChanges(baseline, elements),
+    return formatSceneEditPrompt({ target, model, changes: sceneEditChanges(baseline.elements, elements),
       diagnostics: inspection.valid ? [] : inspection.diagnostics });
   };
 
@@ -41,14 +73,27 @@ export function SceneEditPrompt({ api, baseline, target, model, drift, readDraft
     }
   };
 
+  const readHandoff = async () => {
+    if (!await flush()) return null;
+    const elements = readDraftElements();
+    if (!elements) return null;
+    return {
+      target: { ...target, kind: 'semantic-view', openedRevision: revision?.opened ?? null, knownRevision: revision?.known?.() ?? null },
+      before: snapshotEditScene(baseline),
+      after: snapshotEditScene({ elements, appState: api.getAppState(), files: api.getFiles() }),
+      model, inspectScene,
+    };
+  };
+
   return <details className={'lm-edit-prompt' + (drift ? ' lm-drift' : '')}
     onToggle={event => { setExpanded(event.currentTarget.open); setFeedback(null); }}>
     <summary>Prompt{drift && <span> · Reconciliation needed</span>}</summary>
     {expanded && <div className="lm-edit-prompt-body">
-      <p>{drift ? 'Scene and model are out of sync. Inspection and valid export require reconciliation. ' : ''}
-        Copy the changes for your authoring agent. Keep this draft open until you have the prompt.</p>
+      <p>{drift ? 'Scene and model are out of sync. Saving this draft requires reconciliation. ' : ''}
+        Give your authoring agent the exported edits or copy the text prompt.</p>
       <button type="button" onClick={copy}>Copy prompt</button>
       <span role="status">{(feedback?.prompt === undefined || feedback.prompt === preview) && feedback?.message}</span>
+      <EditHandoffButton readHandoff={readHandoff} />
       {preview ? <textarea ref={text} aria-label="Prompt for the authoring agent" readOnly value={preview} /> : <p>No element changes in this view.</p>}
       <p>{bound ? 'After the agent rebuilds the file in place, reload to open the disk version. If the file was replaced, relaunch the viewer.' : 'After the agent rebuilds the document, open the new file in the viewer.'} Reloading discards unsaved edits.</p>
     </div>}

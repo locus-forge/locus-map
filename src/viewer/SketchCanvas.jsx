@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
 import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
+import { sketchLibraryBinding } from './sketchLibrary.js';
+import { EditHandoffButton } from './SceneEditPrompt.jsx';
+import { snapshotEditScene } from './editHandoff.js';
 
 const options = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } };
 const copy = (text, name) => {
@@ -46,6 +49,8 @@ class SketchInstallBoundary extends React.Component {
 
 export async function createSketchSession({ saved, client, folder, onCreate }) {
   let binding = saved;
+  const openedRevision = saved?.revision ?? null;
+  let openedText;
   let text, baseline, revision = saved?.revision;
   let version = 0;
   let latestWrite = null;
@@ -74,12 +79,21 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
     capture(elements, appState, files, editorBusy, recapture) {
       if (!imagesSettled(elements, appState, files, editorBusy, recapture) || !drawingSettled(appState)) return false;
       const snapshot = serializeAsJSON(elements, appState, files, 'local');
+      openedText ??= snapshot;
       baseline ??= snapshot;
       if (text === snapshot) return true;
       if (text !== undefined) version++;
       text = snapshot;
       publish({});
       return true;
+    },
+    readEditHandoff(title) {
+      return {
+        target: { kind: 'sketch', document: binding?.documentPath ?? binding?.path ?? null,
+          projectId: client.id, mapId: binding?.map, viewId: sketchView, title, openedRevision, knownRevision: revision ?? null },
+        before: snapshotEditScene(JSON.parse(openedText)),
+        after: snapshotEditScene(JSON.parse(text)),
+      };
     },
     async save({ copy: download = false, recover = false } = {}) {
       if (pendingSave) return pendingSave;
@@ -128,6 +142,10 @@ export function SketchCanvas({
   const editor = useRef(null);
   const cursorObserver = useRef(null);
   const nativeEditor = useRef(null);
+  const [library] = useState(() => sketchLibraryBinding(session.initialData, {
+    restoreItem: item => restoreLibraryItems([item], 'unpublished'),
+    onWriteError: () => api.current?.setToast({ message: 'Could not save the library in this browser. Export the library to keep your changes.' }),
+  }));
   const [mode, setMode] = useState(() => (session.binding ? 'view' : 'edit'));
   const [ready, setReady] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -209,8 +227,8 @@ export function SketchCanvas({
   }
   async function flush() {
     const input = host.current?.querySelector('.excalidraw-wysiwyg');
-    if (input && document.activeElement === input) {
-      input.blur();
+    if (input || api.current?.getAppState().editingTextElement) {
+      if (input && document.activeElement === input) input.blur();
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
     return capture();
@@ -262,6 +280,7 @@ export function SketchCanvas({
     if (result.error && !session.snapshot().error) onFileError(result.error);
   }
   const documentName = session.binding?.map.split('/').at(-1).slice(0, -'.excalidraw'.length) ?? 'New drawing';
+  const readHandoff = async () => active && await flush() ? session.readEditHandoff(documentName) : null;
   const saveDisabled = saving || !session.canSave || (!session.binding && !dirty);
   const saveTitle = session.canSave ? 'Save drawing' : (session.binding?.readOnlyReason?.message ?? 'Read-only drawing');
   const documentControls = <>
@@ -339,12 +358,15 @@ export function SketchCanvas({
               <button type="button" title="Fit · show the whole drawing" onClick={fitDrawing}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
             </div>
           </div>}
-          <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={value => { api.current = value; }} initialData={session.initialData}
+          <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={value => { api.current = value; }} {...library}
             onChange={onChange} onScrollChange={(_x, _y, value) => setZoom(value.value)} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'}
             UIOptions={options} aiEnabled={false} validateEmbeddable={false}
             onLinkOpen={(_element, event) => event.preventDefault()} langCode="en" /></SketchInstallBoundary></div>
         </section>
       </div>
     </div>
+    {mode === 'edit' && <div className="lm-edit-prompt"><div className="lm-edit-prompt-body">
+      <EditHandoffButton disabled={!active || !ready} readHandoff={readHandoff} />
+    </div></div>}
   </article>;
 }

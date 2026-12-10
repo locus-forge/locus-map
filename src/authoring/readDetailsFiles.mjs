@@ -1,4 +1,5 @@
-import { basename, dirname, extname, posix, resolve } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { basename, dirname, extname, posix, relative, resolve, sep } from 'node:path';
 import { parse } from 'parse5';
 import { parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
@@ -22,7 +23,7 @@ function fail(path, message) {
 function relativeMaterialPath(base, input) {
   if (typeof input !== 'string' || !input || /^\/|[\\:#?\u0000-\u001f\u007f]/u.test(input)) fail(String(input), 'Expected a relative local file.');
   const name = posix.normalize(posix.join(base, input));
-  if (!isPortablePath(name)) fail(input, 'File must stay under the details index directory.');
+  if (!isPortablePath(name)) fail(input, 'File must stay under the topic or details directory.');
   return name;
 }
 function decodeText(bytes, name) {
@@ -33,6 +34,103 @@ function localImagePath(owner, src) {
   let name;
   try { name = decodeURIComponent(src); } catch { fail(owner, 'Invalid image path encoding.'); }
   return relativeMaterialPath(posix.dirname(owner), name);
+}
+
+/** Walk parent directories of a file to find the enclosing repository above `.locus-map/`. */
+export async function inferSourceRootForFile(filePath) {
+  let current = await realpath(dirname(resolve(filePath))).catch(() => dirname(resolve(filePath)));
+  while (true) {
+    const parent = dirname(current);
+    if (basename(current) === '.locus-map' && parent !== current) return parent;
+    if (parent === current) return undefined;
+    current = parent;
+  }
+}
+
+/**
+ * Extract inline `materials` from a diagram source (root `materials`, per-node/relation
+ * `materials`, and optional named export `materials`) before Draw schema validation.
+ */
+export function extractInlineMaterials(rawSource, exportedMaterials) {
+  if (!rawSource || typeof rawSource !== 'object' || Array.isArray(rawSource)) {
+    return { source: rawSource, materials: null };
+  }
+  const items = Object.create(null);
+  const sourcePaths = Object.create(null);
+  let hasAny = false;
+
+  const appendEntries = (elementId, entries, location) => {
+    if (!Array.isArray(entries) || !entries.length || entries.length > readingLimits.perItem) {
+      fail(location, 'Expected a non-empty list of 1–12 material entries.');
+    }
+    hasAny = true;
+    items[elementId] = [...(items[elementId] ?? []), ...entries];
+  };
+
+  const mergeContainer = (container, location) => {
+    if (container === undefined) return;
+    if (!container || typeof container !== 'object' || Array.isArray(container)) {
+      fail(location, 'Expected materials to be an object mapping element IDs to material lists, or { items, sourcePaths }.');
+    }
+    if (Object.hasOwn(container, 'items')) {
+      const unexpected = Object.keys(container).filter(key => !['items', 'sourcePaths'].includes(key));
+      if (unexpected.length) fail(location, `Unexpected materials setting: ${unexpected.join(', ')}.`);
+      if (!container.items || typeof container.items !== 'object' || Array.isArray(container.items)) {
+        fail(`${location}/items`, 'Expected materials.items to map element IDs to material lists.');
+      }
+      for (const [elementId, entries] of Object.entries(container.items)) {
+        appendEntries(elementId, entries, `${location}/items/${elementId}`);
+      }
+      if (container.sourcePaths !== undefined) {
+        if (!container.sourcePaths || typeof container.sourcePaths !== 'object' || Array.isArray(container.sourcePaths)) {
+          fail(`${location}/sourcePaths`, 'Expected sourcePaths to map material names to repository-relative paths.');
+        }
+        for (const [name, origin] of Object.entries(container.sourcePaths)) {
+          if (!isPortablePath(name) || !isPortablePath(origin)) {
+            fail(name, 'Expected portable material and repository-relative source paths.');
+          }
+          sourcePaths[name] = origin;
+        }
+      }
+      return;
+    }
+    for (const [elementId, entries] of Object.entries(container)) {
+      appendEntries(elementId, entries, `${location}/${elementId}`);
+    }
+  };
+
+  const stripElementMaterials = (list, kind) => {
+    if (!Array.isArray(list)) return list;
+    let changed = false;
+    const cleaned = list.map((item, index) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item) || !Object.hasOwn(item, 'materials')) return item;
+      changed = true;
+      const { materials, ...rest } = item;
+      const id = typeof item.id === 'string' && item.id ? item.id : `${kind}[${index}]`;
+      appendEntries(id, materials, `/${kind}/${id}/materials`);
+      return rest;
+    });
+    return changed ? cleaned : list;
+  };
+
+  const { materials: rootMaterials, ...rest } = rawSource;
+  const cleanedNodes = stripElementMaterials(rest.nodes, 'nodes');
+  const cleanedRelations = stripElementMaterials(rest.relations, 'relations');
+  mergeContainer(rootMaterials, '/materials');
+  mergeContainer(exportedMaterials, '/materials');
+
+  const source = Object.hasOwn(rawSource, 'materials') || cleanedNodes !== rest.nodes || cleanedRelations !== rest.relations
+    ? {
+      ...rest,
+      ...(rest.nodes !== undefined && { nodes: cleanedNodes }),
+      ...(rest.relations !== undefined && { relations: cleanedRelations }),
+    }
+    : rawSource;
+
+  return {
+    source,
+    materials: hasAny ? { items, sourcePaths } : null,
+  };
 }
 
 async function importReport(html, name, image) {
@@ -93,10 +191,8 @@ async function importReport(html, name, image) {
   return content;
 }
 
-/** Local build input only. Bundle readers receive documents and validated asset bytes, never a filesystem resolver. */
-export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCanvasBuilds = false } = {}) {
-  const indexFile = resolve(indexPath), root = await localRoot(dirname(indexFile));
-  let remaining = 32 * 1024 * 1024;
+async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePaths = {}, sourceRoot, model, buildCanvas, deferCanvasBuilds = false, initialRemaining = 32 * 1024 * 1024 }) {
+  let remaining = initialRemaining;
   async function read(name, limit) {
     const bytes = await readLocalBytes(root, name, Math.min(remaining, limit), { singleLink: true })
       .catch(error => fail(name, error.message));
@@ -104,20 +200,14 @@ export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCan
     remaining -= bytes.length;
     return bytes;
   }
-  const indexText = decodeText(await read(basename(indexFile), 256 * 1024), indexFile);
-  let index;
-  try { index = JSON.parse(indexText); } catch { fail(indexFile, 'Invalid details index JSON.'); }
-  if (duplicateJsonKeys(indexText).length || !index || index.version !== 1 || Object.keys(index).some(key => !['version', 'items', 'sourcePaths'].includes(key)) ||
-    !index.items || typeof index.items !== 'object' || Array.isArray(index.items) || !Object.keys(index.items).length) {
-    fail(indexFile, 'Expected {version: 1, items: {elementId: [materials]}} with unique keys. List packaged paths or {sourcePath} references.');
+  const canonicalSourceRoot = sourceRoot ? await realpath(resolve(sourceRoot)).catch(() => null) : null;
+  function autoSourcePath(materialName) {
+    if (!canonicalSourceRoot) return undefined;
+    const abs = resolve(root, materialName);
+    const rel = relative(canonicalSourceRoot, abs).split(sep).join('/');
+    return isPortablePath(rel) ? rel : undefined;
   }
-  const sourcePaths = index.sourcePaths === undefined ? {} : index.sourcePaths;
-  if (!sourcePaths || typeof sourcePaths !== 'object' || Array.isArray(sourcePaths)) {
-    fail(indexFile, 'Expected sourcePaths to map material names to repository-relative paths.');
-  }
-  for (const [name, origin] of Object.entries(sourcePaths)) {
-    if (!isPortablePath(name) || !isPortablePath(origin)) fail(name, 'Expected portable material and repository-relative source paths.');
-  }
+
   const members = new Set([...model.nodes, ...model.edges].map(element => element.id));
   const files = {}, items = {}, metadata = {};
   const assets = new Map();
@@ -161,14 +251,24 @@ export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCan
     return 'reading-' + (count + 1);
   }
   function addOriginal(ref, element) {
-    if (!ref || Array.isArray(ref) || Object.keys(ref).length !== 1 || !Object.hasOwn(ref, 'sourcePath') || !isPortablePath(ref.sourcePath)) {
+    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) {
+      fail(element, 'Expected a packaged path or {sourcePath} / {original} reference.');
+    }
+    const keys = Object.keys(ref);
+    let sourcePath;
+    if (keys.length === 1 && Object.hasOwn(ref, 'sourcePath') && isPortablePath(ref.sourcePath)) {
+      sourcePath = ref.sourcePath;
+    } else if (keys.length === 1 && Object.hasOwn(ref, 'original') && typeof ref.original === 'string') {
+      const name = relativeMaterialPath('.', ref.original);
+      sourcePath = autoSourcePath(name);
+      if (!sourcePath) fail(element, `Cannot compute sourcePath for original "${ref.original}" without a source root containing the topic folder.`);
+    } else {
       fail(element, 'Expected a packaged path or {sourcePath} with a repository-relative original path.');
     }
-    const path = ref.sourcePath;
-    if (originals.has(path)) return originals.get(path);
-    const id = nextFileId(path);
-    files[id] = { kind: 'original', sourcePath: path };
-    originals.set(path, id);
+    if (originals.has(sourcePath)) return originals.get(sourcePath);
+    const id = nextFileId(sourcePath);
+    files[id] = { kind: 'original', sourcePath };
+    originals.set(sourcePath, id);
     return id;
   }
   const canvases = new Map();
@@ -200,10 +300,16 @@ export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCan
     }
     files[id] = { kind: 'canvas', name, canvasId, format, title, sourceFormat };
   }
-  async function addFile(request) {
+  async function addFile(request, explicitSourcePath) {
     const name = relativeMaterialPath('.', request);
     if (name.length > 256) fail(name, 'Reading file path exceeds 256 characters.');
-    if (documents.has(name)) return documents.get(name);
+    if (documents.has(name)) {
+      const existingId = documents.get(name);
+      if (explicitSourcePath && files[existingId].sourcePath && files[existingId].sourcePath !== explicitSourcePath) {
+        fail(name, 'Conflicting sourcePath overrides for the same reading file.');
+      }
+      return existingId;
+    }
     const id = nextFileId(name);
     const ext = extname(name).toLowerCase();
     const canvas = canvasExtensions.find(([suffix]) => name.toLowerCase().endsWith(suffix));
@@ -235,15 +341,32 @@ export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCan
       }
     }
     if (reportNodes > readingLimits.nodes || textSize > readingLimits.text) fail(name, 'Reading collection exceeds the content limit.');
-    if (Object.hasOwn(sourcePaths, name)) files[id].sourcePath = sourcePaths[name];
+    const resolvedSourcePath = explicitSourcePath
+      ?? (Object.hasOwn(sourcePaths, name) ? sourcePaths[name] : autoSourcePath(name));
+    if (resolvedSourcePath !== undefined) files[id].sourcePath = resolvedSourcePath;
     documents.set(name, id);
     return id;
   }
-  for (const [element, paths] of Object.entries(index.items)) {
-    if (!members.has(element) || !Array.isArray(paths) || !paths.length || paths.length > readingLimits.perItem) fail(element, 'Expected an existing node or relationship and one or more files.');
+  for (const [element, paths] of Object.entries(itemsSpec)) {
+    if (!members.has(element) || !Array.isArray(paths) || !paths.length || paths.length > readingLimits.perItem) {
+      fail(element, 'Expected an existing node or relationship and one or more files.');
+    }
     const assigned = [];
     for (const entry of paths) {
-      const id = typeof entry === 'string' ? await addFile(entry) : addOriginal(entry, element);
+      let id;
+      if (typeof entry === 'string') {
+        id = await addFile(entry);
+      } else if (entry && typeof entry === 'object' && !Array.isArray(entry) && Object.hasOwn(entry, 'file')) {
+        const keys = Object.keys(entry);
+        if (keys.some(k => !['file', 'sourcePath'].includes(k))
+          || typeof entry.file !== 'string'
+          || (entry.sourcePath !== undefined && !isPortablePath(entry.sourcePath))) {
+          fail(element, 'Expected { file, sourcePath? } with portable relative paths.');
+        }
+        id = await addFile(entry.file, entry.sourcePath);
+      } else {
+        id = addOriginal(entry, element);
+      }
       if (assigned.includes(id)) fail(element, 'Duplicate reading file for this element.');
       assigned.push(id);
     }
@@ -256,7 +379,7 @@ export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCan
   validateReadingMaterials(reading, { ...model, assets: { ...model.assets, ...metadata } },
     (_code, path, message) => fail(path, message));
   async function buildAll(builder) {
-    if (pending.length && typeof builder !== 'function') fail(indexFile, 'Canvas sources require a canvas builder.');
+    if (pending.length && typeof builder !== 'function') fail(indexLabel, 'Canvas sources require a canvas builder.');
     for (const entry of pending) {
       try {
         const result = await builder(entry);
@@ -293,4 +416,51 @@ export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCan
   const buildPendingCanvases = builder => building ??= buildAll(builder);
   if (!deferCanvasBuilds) await buildPendingCanvases(buildCanvas);
   return { reading, metadata, assets, canvases, pendingCanvases: pending, buildPendingCanvases };
+}
+
+/** Read inline materials declared inside `<topic>/<topic>.mjs`, resolving paths relative to `baseDir` and auto-computing `sourcePath` relative to `sourceRoot`. */
+export async function readInlineMaterials(spec, { baseDir, sourceRoot, model, buildCanvas, deferCanvasBuilds = false }) {
+  const root = await localRoot(resolve(baseDir));
+  return collectReadingMaterials({
+    root,
+    indexLabel: `${resolve(baseDir)}/materials`,
+    itemsSpec: spec.items,
+    sourcePaths: spec.sourcePaths ?? {},
+    sourceRoot,
+    model,
+    buildCanvas,
+    deferCanvasBuilds,
+  });
+}
+
+/** Local build input only. Bundle readers receive documents and validated asset bytes, never a filesystem resolver. */
+export async function readDetailsFiles(indexPath, model, { buildCanvas, deferCanvasBuilds = false } = {}) {
+  const indexFile = resolve(indexPath), root = await localRoot(dirname(indexFile));
+  const indexBytes = await readLocalBytes(root, basename(indexFile), 256 * 1024, { singleLink: true })
+    .catch(error => fail(basename(indexFile), error.message));
+  if (!indexBytes) fail(basename(indexFile), 'Referenced file does not exist.');
+  const indexText = decodeText(indexBytes, indexFile);
+  let index;
+  try { index = JSON.parse(indexText); } catch { fail(indexFile, 'Invalid details index JSON.'); }
+  if (duplicateJsonKeys(indexText).length || !index || index.version !== 1 || Object.keys(index).some(key => !['version', 'items', 'sourcePaths'].includes(key)) ||
+    !index.items || typeof index.items !== 'object' || Array.isArray(index.items) || !Object.keys(index.items).length) {
+    fail(indexFile, 'Expected {version: 1, items: {elementId: [materials]}} with unique keys. List packaged paths or {sourcePath} references.');
+  }
+  const sourcePaths = index.sourcePaths === undefined ? {} : index.sourcePaths;
+  if (!sourcePaths || typeof sourcePaths !== 'object' || Array.isArray(sourcePaths)) {
+    fail(indexFile, 'Expected sourcePaths to map material names to repository-relative paths.');
+  }
+  for (const [name, origin] of Object.entries(sourcePaths)) {
+    if (!isPortablePath(name) || !isPortablePath(origin)) fail(name, 'Expected portable material and repository-relative source paths.');
+  }
+  return collectReadingMaterials({
+    root,
+    indexLabel: indexFile,
+    itemsSpec: index.items,
+    sourcePaths,
+    model,
+    buildCanvas,
+    deferCanvasBuilds,
+    initialRemaining: 32 * 1024 * 1024 - indexBytes.length,
+  });
 }

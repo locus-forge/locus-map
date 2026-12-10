@@ -225,10 +225,17 @@ async function main() {
     const isolated = await viewer(bin, ['--local', '--read-only'], options);
     try {
       const address = new URL(isolated.url);
-      assert.equal(address.hash, '');
+      const hashParams = new URLSearchParams(address.hash.slice(1));
+      assert.equal(hashParams.has('write'), false);
+      const workspaceToken = hashParams.get('workspace');
+      assert.ok(workspaceToken, 'Read-only --local launch must issue an operator workspace token without write access.');
       const catalogUrl = new URL('/api/project', address);
       catalogUrl.search = address.search;
-      assert.equal((await (await fetch(catalogUrl)).json()).workspace.projectPath, cwd);
+      const sharedCatalog = await (await fetch(catalogUrl)).json();
+      assert.equal(sharedCatalog.workspace.shared, true);
+      assert.equal(sharedCatalog.workspace.projectPath, undefined);
+      const operatorCatalog = await (await fetch(catalogUrl, { headers: { 'X-Locus-Workspace': workspaceToken } })).json();
+      assert.equal(operatorCatalog.workspace.projectPath, cwd);
     } finally { await isolated.close(); }
     await exec(process.execPath, [join(mapRoot, 'src/research/cli.mjs'), '--init', join(cwd, 'packet.json')], options);
     const research = join(cwd, 'research-input');
@@ -289,4 +296,4 @@ async function main() {
 }
 
 try { await main(); }
-catch (error) { console.error(`check-npm: ${error.message.replace(/#write=[^\s"']+/gu, '#write=[redacted]')}`); process.exitCode = 1; }
+catch (error) { console.error(`check-npm: ${error.message.replace(/#(write|workspace)=[^\s"']+/gu, '#$1=[redacted]')}`); process.exitCode = 1; }

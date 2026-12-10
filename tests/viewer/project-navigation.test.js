@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectContents } from '../../src/viewer/projectContents.js';
-import { createProjectHistory, qualifiedDetailTargets, projectReturnTarget, readProjectRoute } from '../../src/viewer/projectNavigation.js';
+import { readLaunch } from '../../src/viewer/launch.js';
+import { pageKey, projectContents, unbuiltView } from '../../src/viewer/projectContents.js';
+import {
+  createProjectHistory,
+  qualifiedDetailTargets,
+  projectReturnTarget,
+  readProjectRoute,
+  sectionEntry,
+  unbuiltBuildCommand,
+  unbuiltSourceDisplayPath,
+} from '../../src/viewer/projectNavigation.js';
 
 const overview = { map: 'overview', view: 'root' };
 const details = { map: 'details', view: 'root' };
@@ -146,60 +155,119 @@ test('a new traversal can supersede the rollback of a refused traversal', async 
 });
 
 
-test('folder contents preserve repeated titles, authored groups, nested topics, and drafts behavior', () => {
-  const doc = (id, relativePath, title = 'Same root') => ({ id, relativePath, status: 'available', title,
-    views: [{ id: 'root', title: 'Diagram' }, { id: 'leaf', title: 'Appendix' }] });
-  const leaf = { map: 'first/a.locus-map.json', view: 'leaf', available: true, title: 'Appendix' };
-  const card = { ...leaf, node: 'result', title: 'Finding' };
-  const contents = projectContents({
+test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores legacy section.navigation, and shows visible disambiguators', () => {
+  const single = (rel, title, views = [{ id: 'root', title }]) => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views,
+  });
+
+  // Acceptance control case: a/api, b/api, a/api/drafts/v1
+  const control = projectContents({
     library: { folder: '.locus-map' },
-    entry: { map: 'first/a.locus-map.json', view: 'root' },
     documents: [
-      doc('first/a.locus-map.json', 'first/a.locus-map.json'),
-      doc('second/b.locus-map.json', 'second/b.locus-map.json'),
+      single('a/api/api.locus-map.json', 'API'),
+      single('b/api/api.locus-map.json', 'API'),
+      single('a/api/drafts/v1/v1.locus-map.json', 'V1'),
     ],
     sections: [
-      { folder: 'first', entry: { map: 'first/a.locus-map.json', view: 'root' }, navigation: [{ title: 'Authored group', children: [leaf, card] }] },
+      // Legacy section.navigation must be ignored completely (no authored groups or groupFallback).
+      {
+        folder: 'a',
+        title: 'Cardless A',
+        navigation: [{ title: 'Legacy Authored Group', children: [{ map: 'a/api/api.locus-map.json', view: 'root' }] }],
+      },
     ],
   });
-  assert.equal(contents.rows.length, 2);
-  assert.deepEqual(contents.rows.map(item => contents.describe(item)), ['.locus-map/first', '.locus-map/second']);
-  assert.equal(contents.locations.get('second/b.locus-map.json'), '.locus-map/second');
-  assert.equal(contents.rows[0].children[0].title, 'Authored group');
-  assert.equal(contents.rows[0].children[0].map, leaf.map);
-  assert.equal(contents.rows[0].children[0].view, leaf.view);
-  assert.equal(contents.destination(leaf).item.title, 'Appendix');
-  assert.deepEqual(contents.destination(card).ancestors, [0, 0]);
-  assert.equal(contents.destination({ ...leaf, node: 'another-card' }).item, leaf);
-  assert.equal(contents.describe(contents.destination(leaf).item), 'Document: first/a.locus-map.json (view: leaf)');
-  assert.equal(contents.destination({ map: 'second/b.locus-map.json', view: 'leaf' }).item.title, 'Appendix');
-  assert.equal(contents.rows[0].children.length, 1);
+  assert.equal(control.rows.length, 2, 'empty cardless folders a/ and b/ must be flattened');
+  assert.deepEqual(control.rows.map(row => row.title), ['API', 'API']);
+  assert.deepEqual(control.rows.map(row => row.disambiguator), ['a/', 'b/']);
+  assert.deepEqual(control.rows.map(row => control.describe(row)), ['.locus-map/a/api', '.locus-map/b/api']);
+  assert.equal(control.rows[0].groupFallback, undefined);
+  assert.equal(control.rows[1].groupFallback, undefined);
+  assert.equal(control.rows[0].children.length, 1, 'drafts/ wrapper must be flattened directly under a/api');
+  assert.equal(control.rows[0].children[0].title, 'V1');
+  assert.equal(control.rows[0].children[0].isDraft, true);
+  assert.equal(control.rows[0].children[0].draftGroup, undefined);
+  assert.equal(control.rows[1].children, undefined);
+  // Breadcrumbs strictly use real ancestor pages (never cardless a/ or Drafts wrapper).
+  assert.equal(control.breadcrumbs.get('a/api/api.locus-map.json'), 'API');
+  assert.equal(control.breadcrumbs.get('b/api/api.locus-map.json'), 'API');
+  assert.equal(control.breadcrumbs.get('a/api/drafts/v1/v1.locus-map.json'), 'API › V1');
+  assert.equal(control.isDraft.has('a/api/drafts/v1/v1.locus-map.json'), true);
 
-  // Nested topic hierarchy without pages/, namesake collapse, order, and drafts subgroup
-  const single = (rel, title) => ({ id: rel, relativePath: rel, status: 'available', title, views: [{ id: 'main', title }] });
-  const nested = projectContents({
+  // Compound sortKey keeps flattened siblings grouped (payments/* before shipping/*) and respects subfolder order.
+  const grouped = projectContents({
     library: { folder: '.locus-map' },
     documents: [
+      single('shipping/tracking/tracking.locus-map.json', 'Tracking'),
+      single('payments/retry/retry.locus-map.json', 'Retry'),
+      single('shipping/auth/auth.locus-map.json', 'Auth'),
+      single('payments/auth/auth.locus-map.json', 'Auth'),
+    ],
+  });
+  assert.deepEqual(
+    grouped.rows.map(row => [row.title, row.disambiguator ?? null]),
+    [
+      ['Auth', 'payments/'],
+      ['Retry', null],
+      ['Auth', 'shipping/'],
+      ['Tracking', null],
+    ],
+  );
+
+  // Subfolder order is preserved after flattening cardless folders.
+  const orderedCardless = projectContents({
+    library: { folder: '.locus-map' },
+    documents: [
+      single('payments/auth/auth.locus-map.json', 'Auth'),
+      single('payments/retry/retry.locus-map.json', 'Retry'),
+      single('shipping/auth/auth.locus-map.json', 'Auth'),
+    ],
+    sections: [
+      { folder: 'payments', order: ['retry', 'auth'] },
+    ],
+  });
+  assert.deepEqual(
+    orderedCardless.rows.map(row => row.map),
+    [
+      'payments/retry/retry.locus-map.json',
+      'payments/auth/auth.locus-map.json',
+      'shipping/auth/auth.locus-map.json',
+    ],
+  );
+
+  // Drafts with no final parent lift to top level, preserve [topics."exp/drafts"] order, sort after non-drafts,
+  // and never include the cardless parent title in breadcrumbs.
+  const draftsOnly = projectContents({
+    library: { folder: '.locus-map' },
+    documents: [
+      single('zebra/zebra.locus-map.json', 'Zebra'),
       single('exp/drafts/t2/t2.locus-map.json', 'Variant 2'),
       single('exp/drafts/t1/t1.locus-map.json', 'Variant 1'),
+      single('alpha/alpha.locus-map.json', 'Alpha'),
     ],
     sections: [
       { folder: 'exp', title: 'Experiments Overview' },
       { folder: 'exp/drafts', order: ['t1', 't2'] },
     ],
   });
-  assert.equal(nested.rows.length, 1);
-  assert.equal(nested.rows[0].title, 'Experiments Overview');
-  assert.equal(nested.rows[0].children[0].title, 'Drafts');
-  assert.equal(nested.rows[0].children[0].draftGroup, true);
-  // Expanded by default while no final map exists in exp/
-  assert.equal(nested.initiallyCollapsed.has('0/0'), false);
-  // Ordered by topic.json#order and namesake-collapsed into direct leaf rows
-  assert.deepEqual(nested.rows[0].children[0].children.map(item => item.title), ['Variant 1', 'Variant 2']);
-  assert.equal(nested.breadcrumbs.get('exp/drafts/t1/t1.locus-map.json'), 'Experiments Overview › Variant 1');
-  assert.equal(nested.isDraft.has('exp/drafts/t1/t1.locus-map.json'), true);
+  assert.deepEqual(
+    draftsOnly.rows.map(row => [row.title, Boolean(row.isDraft)]),
+    [
+      ['Alpha', false],
+      ['Zebra', false],
+      ['Variant 1', true],
+      ['Variant 2', true],
+    ],
+  );
+  assert.equal(draftsOnly.breadcrumbs.get('exp/drafts/t1/t1.locus-map.json'), 'Variant 1');
+  assert.equal(draftsOnly.isDraft.has('exp/drafts/t1/t1.locus-map.json'), true);
 
-  // Once a final map exists in exp/, Drafts collapses by default
+  // Drafts beneath a real parent page inline directly at the end of siblings (no Drafts wrapper),
+  // even when manifest order explicitly lists "drafts" ahead of ordinary children.
   const withFinal = projectContents({
     library: { folder: '.locus-map' },
     documents: [
@@ -207,9 +275,221 @@ test('folder contents preserve repeated titles, authored groups, nested topics, 
       single('exp/subtopic/subtopic.locus-map.json', 'Subtopic A'),
       single('exp/drafts/t1/t1.locus-map.json', 'Variant 1'),
     ],
+    sections: [
+      { folder: 'exp', order: ['drafts', 'subtopic'] },
+    ],
   });
-  assert.equal(withFinal.rows[0].children.map(c => c.title).join(','), 'Subtopic A,Drafts');
-  assert.equal(withFinal.initiallyCollapsed.has('0/1'), true);
+  assert.equal(withFinal.rows.length, 1);
+  assert.equal(withFinal.rows[0].title, 'Experiments Overview');
+  assert.deepEqual(
+    withFinal.rows[0].children.map(child => [child.title, Boolean(child.isDraft)]),
+    [['Subtopic A', false], ['Variant 1', true]],
+  );
+  assert.equal(withFinal.breadcrumbs.get('exp/drafts/t1/t1.locus-map.json'), 'Experiments Overview › Variant 1');
+});
+
+test('scoped root topics own their children and cardless folders with descendant entry do not reparent siblings', () => {
+  const single = (rel, title) => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: [{ id: 'root', title }],
+  });
+
+  // Scoped topic root (e.g. locus-map view .locus-map/billing): billing.locus-map.json owns child and drafts/v1.
+  const scoped = projectContents({
+    library: { folder: 'billing', scoped: true },
+    documents: [
+      single('billing.locus-map.json', 'Billing'),
+      single('child/child.locus-map.json', 'Child Topic'),
+      single('drafts/v1/v1.locus-map.json', 'Draft V1'),
+    ],
+  });
+  assert.equal(scoped.rows.length, 1);
+  assert.equal(scoped.rows[0].map, 'billing.locus-map.json');
+  assert.deepEqual(
+    scoped.rows[0].children.map(child => [child.title, Boolean(child.isDraft)]),
+    [['Child Topic', false], ['Draft V1', true]],
+  );
+  assert.equal(scoped.breadcrumbs.get('child/child.locus-map.json'), 'Billing › Child Topic');
+  assert.equal(scoped.breadcrumbs.get('drafts/v1/v1.locus-map.json'), 'Billing › Draft V1');
+
+  // Cardless folder with [topics."group"] entry pointing to a descendant must keep siblings side-by-side.
+  const cardlessWithEntry = projectContents({
+    library: { folder: '.locus-map' },
+    documents: [
+      single('group/api/api.locus-map.json', 'API'),
+      single('group/other/other.locus-map.json', 'Other'),
+    ],
+    sections: [
+      { folder: 'group', entry: { map: 'group/api/api.locus-map.json', view: 'root' } },
+    ],
+  });
+  assert.equal(cardlessWithEntry.rows.length, 2, 'group/other must stay a sibling of group/api');
+  assert.deepEqual(cardlessWithEntry.rows.map(row => row.title), ['API', 'Other']);
+  assert.equal(cardlessWithEntry.rows[0].children, undefined);
+});
+
+test('direct links to flattened leaves preserve authored Return targets while declared roots stay suppressed', () => {
+  const single = (rel, title) => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: [{ id: 'root', title }],
+  });
+  const catalog = {
+    library: { folder: '.locus-map' },
+    documents: [
+      single('a/api/api.locus-map.json', 'API A'),
+      single('b/api/api.locus-map.json', 'API B'),
+    ],
+    links: [
+      {
+        from: { map: 'a/api/api.locus-map.json', view: 'root', trigger: 'gateway' },
+        to: { map: 'b/api/api.locus-map.json', view: 'root' },
+        sourceNodeLabel: 'Gateway',
+      },
+    ],
+  };
+  const contents = projectContents(catalog);
+  assert.equal(sectionEntry(catalog, { map: 'b/api/api.locus-map.json', view: 'root' }, contents), null);
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'b/api/api.locus-map.json', view: 'root' }, null, contents),
+    { route: { map: 'a/api/api.locus-map.json', view: 'root', node: 'gateway' }, title: 'Gateway' },
+  );
+  // A leaf without an incoming link still returns null.
+  assert.equal(projectReturnTarget(catalog, { map: 'a/api/api.locus-map.json', view: 'root' }, null, contents), null);
+
+  // When b/api IS the declared root entry, Return is suppressed unless crossed via explicit origin.
+  const declaredRootCatalog = {
+    ...catalog,
+    sections: [{ folder: '', entry: { map: 'b/api/api.locus-map.json', view: 'root' } }],
+  };
+  assert.equal(
+    projectReturnTarget(declaredRootCatalog, { map: 'b/api/api.locus-map.json', view: 'root' }, null, contents),
+    null,
+  );
+});
+
+test('stable page-address collapse keys survive sibling additions and expand deep-linked ancestors with Return to', () => {
+  const doc = (rel, title, views) => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: views.map((v, i) => ({ id: v.id, title: v.title, depth: v.depth ?? (i === 0 ? 0 : 1) })),
+  });
+  const baseCatalog = {
+    library: { folder: '.locus-map' },
+    documents: [
+      doc('a/api/api.locus-map.json', 'API', [{ id: 'root', title: 'API' }]),
+      doc('a/api/sub/sub.locus-map.json', 'Subtopic', [
+        { id: 'main', title: 'Subtopic' },
+        { id: 'deep', title: 'Deep View' },
+      ]),
+      doc('a/api/sub/drafts/v1/v1.locus-map.json', 'Draft V1', [{ id: 'main', title: 'Draft V1' }]),
+    ],
+    links: [],
+  };
+  const before = projectContents(baseCatalog);
+  const subKey = pageKey({ map: 'a/api/sub/sub.locus-map.json', view: 'main' });
+  const apiKey = pageKey({ map: 'a/api/api.locus-map.json', view: 'root' });
+  assert.equal(before.initiallyCollapsed.has(subKey), true, 'nested branch should use stable map\\0view key');
+  assert.equal(before.initiallyCollapsed.has(apiKey), false, 'top-level branch starts expanded');
+  assert.deepEqual(
+    before.destination({ map: 'a/api/sub/drafts/v1/v1.locus-map.json', view: 'main' }).ancestors,
+    [apiKey, subKey],
+  );
+  assert.deepEqual(
+    before.destination({ map: 'a/api/sub/sub.locus-map.json', view: 'deep' }).ancestors,
+    [apiKey, subKey],
+  );
+
+  // Adding a new earlier sibling page must NOT alter existing collapse keys or ancestor keys.
+  const after = projectContents({
+    ...baseCatalog,
+    documents: [
+      doc('0-intro/0-intro.locus-map.json', 'Intro', [{ id: 'root', title: 'Intro' }]),
+      ...baseCatalog.documents,
+    ],
+  });
+  assert.equal(after.initiallyCollapsed.has(subKey), true);
+  assert.deepEqual(
+    after.destination({ map: 'a/api/sub/drafts/v1/v1.locus-map.json', view: 'main' }).ancestors,
+    [apiKey, subKey],
+  );
+
+  // sectionEntry & projectReturnTarget resolve without relying on wrapper folderPath nodes.
+  const nestedDraftRoute = { map: 'a/api/sub/drafts/v1/v1.locus-map.json', view: 'main' };
+  assert.deepEqual(sectionEntry(baseCatalog, nestedDraftRoute, before), {
+    map: 'a/api/api.locus-map.json',
+    view: 'root',
+  });
+  assert.deepEqual(projectReturnTarget(baseCatalog, nestedDraftRoute, null, before), {
+    route: { map: 'a/api/api.locus-map.json', view: 'root' },
+    title: 'API',
+  });
+  // Top-level flattened page does not emit a redundant Return target to itself.
+  assert.equal(projectReturnTarget(baseCatalog, { map: 'a/api/api.locus-map.json', view: 'root' }, null, before), null);
+});
+
+test('projectContents surfaces root, missing-folder, competing, and unavailable diagnostics without overwriting per folder', () => {
+  const emptyWithRootDiagnostics = projectContents({
+    library: { folder: '.locus-map' },
+    documents: [],
+    diagnostics: [
+      { code: 'SOURCE_ROOT_REQUIRED', folder: '', message: 'taskSources require source_root.' },
+      { code: 'FOLDER_CATALOG_UNAVAILABLE', folder: '', message: 'Invalid locus-map.toml syntax.' },
+      { code: 'FOLDER_CONTENTS_INCOMPLETE', folder: 'missing-topic', message: 'Missing declared model.' },
+    ],
+  });
+  assert.equal(emptyWithRootDiagnostics.rows.length, 0);
+  assert.equal(emptyWithRootDiagnostics.diagnostics.length, 3);
+  assert.deepEqual(
+    emptyWithRootDiagnostics.diagnostics.map(item => [item.code, item.root, item.folder ?? '']),
+    [
+      ['SOURCE_ROOT_REQUIRED', true, ''],
+      ['FOLDER_CATALOG_UNAVAILABLE', true, ''],
+      ['FOLDER_CONTENTS_INCOMPLETE', false, 'missing-topic'],
+    ],
+  );
+
+  // Competing primary files and broken JSON stay visible in diagnostics, never as non-clickable rows in Contents.
+  const withConflicts = projectContents({
+    library: { folder: '.locus-map' },
+    documents: [
+      {
+        id: 'conflict/conflict.locus-map.json',
+        relativePath: 'conflict/conflict.locus-map.json',
+        status: 'unavailable',
+        title: 'conflict',
+        views: [],
+        diagnostic: { code: 'COMPETING_PRIMARY_FILES', message: 'Competing primary files in "conflict".' },
+      },
+      {
+        id: 'broken/broken.locus-map.json',
+        relativePath: 'broken/broken.locus-map.json',
+        status: 'unavailable',
+        title: 'broken',
+        views: [],
+        diagnostic: { code: 'INVALID_PROJECT_DOCUMENT', message: 'Invalid JSON.' },
+      },
+    ],
+    diagnostics: [
+      { code: 'COMPETING_PRIMARY_FILES', folder: 'conflict', message: 'Competing primary files in "conflict".' },
+    ],
+  });
+  assert.equal(withConflicts.rows.length, 0, 'unavailable/competing docs must not render as non-clickable nav rows');
+  assert.equal(withConflicts.diagnostics.length, 2, 'duplicate competing diagnostic must be deduplicated while keeping broken doc');
+  assert.deepEqual(
+    withConflicts.diagnostics.map(item => [item.code, item.folder]),
+    [
+      ['COMPETING_PRIMARY_FILES', 'conflict'],
+      ['INVALID_PROJECT_DOCUMENT', 'broken'],
+    ],
+  );
 });
 
 test('direct links return to their authored source while only an actual crossing adds a return on the root', () => {
@@ -371,7 +651,7 @@ test('projectContents preserves a document sharing a stem with a subfolder and i
   assert(siblingCollision.destination({ map: 'billing/topic/child.locus-map.json', view: 'root' }), 'subfolder sharing sibling doc stem must remain');
 });
 
-test('projectReturnTarget resolves root topic.json entry and incoming link for collapsed subtopic leaves', () => {
+test('projectReturnTarget resolves root locus-map.toml entry and incoming link for collapsed subtopic leaves', () => {
   const intakeRoute = { map: 'intake/intake.locus-map.json', view: 'intake' };
   const rulesRoute = { map: 'rules/rules.locus-map.json', view: 'rules', node: 'unique' };
   const scopedCatalog = {
@@ -410,4 +690,542 @@ test('projectReturnTarget resolves root topic.json entry and incoming link for c
     title: 'Store unique rows',
   });
   assert.equal(projectReturnTarget(scopedCatalog, intakeRoute, null, scopedContents), null);
+});
+
+test('projectContents makes unbuilt .mjs/.puml topics routable pages with build commands and real parent nesting', () => {
+  const catalog = {
+    library: { folder: '.locus-map' },
+    documents: [
+      {
+        id: 'pending/pending.locus-map.json',
+        relativePath: 'pending/pending.locus-map.json',
+        sourcePath: 'pending/pending.mjs',
+        status: 'unbuilt',
+        title: 'pending',
+        views: [],
+        diagnostic: { code: 'TOPIC_UNBUILT', message: 'Topic source has not been built yet. Run: locus-map build --source .locus-map/pending/pending.mjs' },
+      },
+      {
+        id: 'pending/drafts/v1/v1.locus-map.json',
+        relativePath: 'pending/drafts/v1/v1.locus-map.json',
+        status: 'available',
+        title: 'Draft V1',
+        views: [{ id: 'root', title: 'Draft V1', depth: 0 }],
+      },
+      {
+        id: 'my topic/my topic.locus-map.json',
+        relativePath: 'my topic/my topic.locus-map.json',
+        sourcePath: 'my topic/my topic.puml',
+        status: 'unbuilt',
+        title: 'My Topic',
+        views: [],
+        diagnostic: { code: 'TOPIC_UNBUILT', message: 'Topic source has not been built yet.' },
+      },
+    ],
+    links: [],
+  };
+  const result = projectContents(catalog);
+  assert.equal(result.rows.length, 2);
+  const mjsRow = result.rows.find(row => row.map === 'pending/pending.locus-map.json');
+  assert.equal(mjsRow.unbuilt, true);
+  assert.equal(mjsRow.available, true);
+  assert.equal(mjsRow.view, unbuiltView);
+  assert.equal(mjsRow.sourcePath, 'pending/pending.mjs');
+  assert.equal(mjsRow.children.length, 1);
+  assert.equal(mjsRow.children[0].title, 'Draft V1');
+  assert.equal(mjsRow.children[0].isDraft, true);
+  assert.equal(result.destination({ map: 'pending/pending.locus-map.json', view: unbuiltView }).item, mjsRow);
+  assert.deepEqual(
+    readProjectRoute('http://localhost/?project=demo&map=pending%2Fpending.locus-map.json&view=unbuilt', 'demo', overview),
+    { map: 'pending/pending.locus-map.json', view: unbuiltView },
+  );
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'pending/drafts/v1/v1.locus-map.json', view: 'root' }, null, result),
+    { route: { map: 'pending/pending.locus-map.json', view: unbuiltView }, title: 'pending' },
+  );
+  assert.equal(
+    unbuiltBuildCommand(catalog.documents[0], catalog),
+    'locus-map build --source .locus-map/pending/pending.mjs',
+  );
+  // Catalog-owned Run: command wins verbatim even on scoped/custom paths.
+  assert.equal(
+    unbuiltBuildCommand(
+      {
+        sourcePath: 'pending/pending.mjs',
+        diagnostic: { message: 'Topic source has not been built yet. Run: locus-map build --source .locus-map/billing/pending/pending.mjs' },
+      },
+      { library: { folder: 'billing', path: '/repo/.locus-map/billing' }, workspace: { projectPath: '/repo' } },
+    ),
+    'locus-map build --source .locus-map/billing/pending/pending.mjs',
+  );
+  // Fallback derives scoped and external/Personal paths accurately and uses shell-safe --out-dir for .puml.
+  assert.equal(
+    unbuiltSourceDisplayPath(
+      { sourcePath: 'pending/pending.mjs' },
+      { library: { folder: 'billing', path: '/repo/.locus-map/billing' }, workspace: { projectPath: '/repo' } },
+    ),
+    '.locus-map/billing/pending/pending.mjs',
+  );
+  assert.equal(
+    unbuiltSourceDisplayPath(
+      { sourcePath: 'pending/pending.mjs' },
+      { library: { folder: 'maps', path: '/Users/me/.locus-map/maps' }, workspace: { projectPath: '/Users/me/.locus-map/maps' } },
+    ),
+    '/Users/me/.locus-map/maps/pending/pending.mjs',
+  );
+  assert.equal(
+    unbuiltBuildCommand(catalog.documents[2], catalog),
+    "locus-map build --source '.locus-map/my topic/my topic.puml' --out-dir '.locus-map/my topic/artifacts/builds/1'",
+  );
+});
+
+test('nested declared section root takes precedence over parent and root entries while siblings return to it', () => {
+  const catalog = {
+    project: 'demo',
+    library: { folder: '.locus-map', name: 'demo', scoped: false },
+    entry: { map: 'overview/overview.locus-map.json', view: 'root' },
+    sections: [
+      {
+        folder: '',
+        title: 'Library Root',
+        entry: { map: 'overview/overview.locus-map.json', view: 'root' },
+      },
+      {
+        folder: 'team',
+        title: 'Team',
+        entry: { map: 'team/index/index.locus-map.json', view: 'root' },
+      },
+      {
+        folder: 'team/payments',
+        title: 'Payments',
+        entry: { map: 'team/payments/main/main.locus-map.json', view: 'root' },
+      },
+    ],
+    documents: [
+      {
+        id: 'overview/overview.locus-map.json',
+        relativePath: 'overview/overview.locus-map.json',
+        title: 'Overview',
+        status: 'available',
+        views: [{ id: 'root', title: 'Overview', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'team/index/index.locus-map.json',
+        relativePath: 'team/index/index.locus-map.json',
+        title: 'Team Index',
+        status: 'available',
+        views: [{ id: 'root', title: 'Team Index', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'team/other/other.locus-map.json',
+        relativePath: 'team/other/other.locus-map.json',
+        title: 'Team Other',
+        status: 'available',
+        views: [{ id: 'root', title: 'Team Other', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'team/payments/main/main.locus-map.json',
+        relativePath: 'team/payments/main/main.locus-map.json',
+        title: 'Payments Main',
+        status: 'available',
+        views: [{ id: 'root', title: 'Payments Main', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'team/payments/retry/retry.locus-map.json',
+        relativePath: 'team/payments/retry/retry.locus-map.json',
+        title: 'Retry Flow',
+        status: 'available',
+        views: [{ id: 'root', title: 'Retry Flow', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'misc/leaf/leaf.locus-map.json',
+        relativePath: 'misc/leaf/leaf.locus-map.json',
+        title: 'Misc Leaf',
+        status: 'available',
+        views: [{ id: 'root', title: 'Misc Leaf', family: 'semantic', depth: 0 }],
+      },
+    ],
+    links: [
+      {
+        from: { map: 'overview/overview.locus-map.json', view: 'root', trigger: 'pay' },
+        to: { map: 'team/payments/main/main.locus-map.json', view: 'root' },
+        sourceNodeLabel: 'Payments Card',
+      },
+      {
+        from: { map: 'overview/overview.locus-map.json', view: 'root', trigger: 'team' },
+        to: { map: 'team/index/index.locus-map.json', view: 'root' },
+        sourceNodeLabel: 'Team Card',
+      },
+    ],
+    diagnostics: [],
+  };
+  const contents = projectContents(catalog);
+  const rootRoute = { map: 'overview/overview.locus-map.json', view: 'root' };
+  const teamRoot = { map: 'team/index/index.locus-map.json', view: 'root' };
+  const teamOther = { map: 'team/other/other.locus-map.json', view: 'root' };
+  const nestedRoot = { map: 'team/payments/main/main.locus-map.json', view: 'root' };
+  const nestedSibling = { map: 'team/payments/retry/retry.locus-map.json', view: 'root' };
+  const outsideLeaf = { map: 'misc/leaf/leaf.locus-map.json', view: 'root' };
+
+  assert.deepEqual(sectionEntry(catalog, nestedRoot, contents), nestedRoot);
+  assert.equal(projectReturnTarget(catalog, nestedRoot, null, contents), null);
+  assert.deepEqual(projectReturnTarget(catalog, nestedSibling, null, contents), {
+    route: nestedRoot,
+    title: 'Payments Main',
+  });
+  assert.deepEqual(sectionEntry(catalog, teamRoot, contents), teamRoot);
+  assert.equal(projectReturnTarget(catalog, teamRoot, null, contents), null);
+  assert.deepEqual(sectionEntry(catalog, teamOther, contents), teamRoot);
+  assert.deepEqual(projectReturnTarget(catalog, teamOther, null, contents), {
+    route: teamRoot,
+    title: 'Team Index',
+  });
+  assert.deepEqual(sectionEntry(catalog, outsideLeaf, contents), rootRoute);
+  assert.deepEqual(projectReturnTarget(catalog, outsideLeaf, null, contents), {
+    route: rootRoute,
+    title: 'Overview',
+  });
+
+  // A pin-rejected nested section entry must fall back to the enclosing team entry.
+  const pinRejectedCatalog = {
+    ...catalog,
+    documents: catalog.documents.map(doc => (
+      doc.id === nestedRoot.map ? { ...doc, pinUnavailable: true } : doc
+    )),
+  };
+  assert.deepEqual(sectionEntry(pinRejectedCatalog, nestedSibling, projectContents(pinRejectedCatalog)), teamRoot);
+});
+
+test('stale manifest entry.view falls back to valid namesake parent while keeping diagnostic', () => {
+  const catalog = {
+    project: 'demo',
+    library: { folder: '.locus-map', name: 'demo', scoped: false },
+    entry: { map: 'billing/billing.locus-map.json', view: 'overview' },
+    sections: [
+      {
+        folder: 'billing',
+        title: 'Billing',
+        entry: { map: 'billing/billing.locus-map.json', view: 'retired' },
+        rootUnavailable: true,
+      },
+    ],
+    documents: [
+      {
+        id: 'billing/billing.locus-map.json',
+        relativePath: 'billing/billing.locus-map.json',
+        title: 'Billing',
+        status: 'available',
+        views: [{ id: 'overview', title: 'Billing Overview', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'billing/child/child.locus-map.json',
+        relativePath: 'billing/child/child.locus-map.json',
+        title: 'Child',
+        status: 'available',
+        views: [{ id: 'overview', title: 'Child Overview', family: 'semantic', depth: 0 }],
+      },
+      {
+        id: 'billing/drafts/v1/v1.locus-map.json',
+        relativePath: 'billing/drafts/v1/v1.locus-map.json',
+        title: 'V1',
+        status: 'available',
+        views: [{ id: 'overview', title: 'V1', family: 'semantic', depth: 0 }],
+      },
+    ],
+    links: [],
+    diagnostics: [
+      {
+        code: 'FOLDER_CONTENTS_INCOMPLETE',
+        folder: 'billing',
+        message: 'Some topic destinations are missing or no longer match their declared model.',
+      },
+    ],
+  };
+  const contents = projectContents(catalog);
+  assert.equal(contents.rows.length, 1);
+  assert.equal(contents.rows[0].map, 'billing/billing.locus-map.json');
+  assert.equal(contents.rows[0].view, 'overview');
+  assert.deepEqual(
+    contents.rows[0].children.map(child => [child.map, Boolean(child.isDraft)]),
+    [
+      ['billing/child/child.locus-map.json', false],
+      ['billing/drafts/v1/v1.locus-map.json', true],
+    ],
+  );
+  assert.ok(
+    contents.diagnostics.some(item => item.code === 'FOLDER_CONTENTS_INCOMPLETE' && item.folder === 'billing'),
+    JSON.stringify(contents.diagnostics),
+  );
+});
+
+test('reserved main pins as the first depth-0 sidebar row using model.title without wrapping siblings or attaching Return to', () => {
+  const single = (rel, title, view = 'overview') => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: [{ id: view, title, family: 'semantic', depth: 0 }],
+  });
+
+  const catalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: { map: 'main/main.locus-map.json', view: 'main' },
+    documents: [
+      single('alpha/alpha.locus-map.json', 'Alpha Service'),
+      single('main/main.locus-map.json', 'Architecture Overview', 'main'),
+      single('main/drafts/v2/v2.locus-map.json', 'Overview Draft', 'main'),
+      single('zebra/zebra.locus-map.json', 'Zebra Pipeline'),
+    ],
+    sections: [
+      { folder: '', order: ['zebra', 'alpha'] },
+    ],
+    links: [
+      {
+        from: { map: 'main/main.locus-map.json', view: 'main', trigger: 'alpha' },
+        to: { map: 'alpha/alpha.locus-map.json', view: 'overview' },
+        sourceNodeLabel: 'Alpha Service',
+        inferred: true,
+      },
+      {
+        from: { map: 'alpha/alpha.locus-map.json', view: 'overview', trigger: 'pipe' },
+        to: { map: 'zebra/zebra.locus-map.json', view: 'overview' },
+        sourceNodeLabel: 'Pipeline Handoff',
+      },
+    ],
+  };
+
+  const contents = projectContents(catalog);
+  // main is pinned first at depth 0, followed by zebra then alpha per locus-map.toml#order.
+  assert.deepEqual(
+    contents.rows.map(row => [row.map, row.title, row.depth, Boolean(row.isMain)]),
+    [
+      ['main/main.locus-map.json', 'Architecture Overview', 0, true],
+      ['zebra/zebra.locus-map.json', 'Zebra Pipeline', 0, false],
+      ['alpha/alpha.locus-map.json', 'Alpha Service', 0, false],
+    ],
+  );
+  // main only owns its own drafts, never wrapping sibling root topics.
+  assert.deepEqual(contents.rows[0].children.map(child => child.map), ['main/drafts/v2/v2.locus-map.json']);
+  assert.equal(contents.destination({ map: 'alpha/alpha.locus-map.json', view: 'overview' }).ancestors.length, 0);
+
+  // Direct visit to alpha (inferred link only) does NOT attach a permanent Return to pill.
+  assert.equal(projectReturnTarget(catalog, { map: 'alpha/alpha.locus-map.json', view: 'overview' }, null, contents), null);
+  // Drilling down from main passes explicit origin and DOES show Return to.
+  const drilldownOrigin = { route: { map: 'main/main.locus-map.json', view: 'main', node: 'alpha' }, title: 'Alpha Service' };
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'alpha/alpha.locus-map.json', view: 'overview' }, drilldownOrigin, contents),
+    drilldownOrigin,
+  );
+  // Manual non-inferred [[links]] still provide Return to on direct visit.
+  assert.deepEqual(
+    projectReturnTarget(catalog, { map: 'zebra/zebra.locus-map.json', view: 'overview' }, null, contents),
+    { route: { map: 'alpha/alpha.locus-map.json', view: 'overview', node: 'pipe' }, title: 'Pipeline Handoff' },
+  );
+
+  // main/drafts alone (no main/main.*) is NOT pinned first, and nested a/main is NOT pinned at root.
+  const edgeCases = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('beta/beta.locus-map.json', 'Beta'),
+      single('a/main/main.locus-map.json', 'Nested Main'),
+      single('main/drafts/v1/v1.locus-map.json', 'Main Draft Only'),
+    ],
+    links: [],
+  });
+  assert.deepEqual(
+    edgeCases.rows.map(row => [row.map, Boolean(row.isMain), Boolean(row.isDraft)]),
+    [
+      ['a/main/main.locus-map.json', false, false],
+      ['beta/beta.locus-map.json', false, false],
+      ['main/drafts/v1/v1.locus-map.json', false, true],
+    ],
+  );
+
+  // Built reserved main prefers admitted model.title over raw "main" in [topics.main].title,
+  // while respecting explicit non-"main" section titles and retaining unbuilt fallback.
+  const rawMainSection = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+      single('alpha/alpha.locus-map.json', 'Alpha'),
+    ],
+    sections: [{ folder: 'main', title: 'main' }],
+    links: [],
+  });
+  assert.equal(rawMainSection.rows[0].title, 'System Atlas');
+
+  const customMainSection = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+    ],
+    sections: [{ folder: 'main', title: 'Custom Overview' }],
+    links: [],
+  });
+  assert.equal(customMainSection.rows[0].title, 'Custom Overview');
+
+  const unbuiltMainFallback = projectContents({
+    library: { folder: '.locus-map', scoped: false },
+    documents: [
+      {
+        id: 'main/main.locus-map.json',
+        relativePath: 'main/main.locus-map.json',
+        sourcePath: 'main/main.mjs',
+        status: 'unbuilt',
+        title: 'main',
+        views: [],
+      },
+    ],
+    sections: [{ folder: 'main', title: 'main' }],
+    links: [],
+  });
+  assert.equal(unbuiltMainFallback.rows[0].title, 'main');
+  assert.equal(unbuiltMainFallback.rows[0].isMain, true);
+});
+
+test('readLaunch restores workspace credential before creating initial projectClient so reload refresh is authenticated', async () => {
+  const requests = [];
+  const fetcher = async (url, options = {}) => {
+    requests.push({ url, headers: options.headers ?? {} });
+    return {
+      ok: true,
+      async json() {
+        return {
+          project: 'atlas',
+          entry: { map: 'main/main.locus-map.json', view: 'main' },
+          documents: [{
+            id: 'main/main.locus-map.json',
+            relativePath: 'main/main.locus-map.json',
+            modelId: 'main',
+            title: 'Atlas',
+            status: 'available',
+            views: [{ id: 'main', title: 'Atlas', family: 'semantic', depth: 0 }],
+          }],
+          links: [],
+          library: { name: 'Atlas', zedAvailable: false },
+          mainFreshness: { status: 'project-changed', added: ['gamma'], removed: [], changed: [] },
+        };
+      },
+    };
+  };
+
+  // On reload with stripped hash, history.state workspace credential must authenticate the initial projectClient.
+  const reloadLaunch = readLaunch({
+    location: { href: 'http://127.0.0.1:8181/?project=atlas' },
+    history: {
+      state: { locusMapVisit: { project: 'atlas', workspace: 'ws-token-reload' } },
+      replaceState() {},
+    },
+    performance: { getEntriesByType: () => [{ type: 'reload' }] },
+    fetcher,
+  });
+  assert.equal(reloadLaunch.workspace?.credential, 'ws-token-reload');
+  const refreshed = await reloadLaunch.projectClient.readCatalog({ refresh: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers['X-Locus-Workspace'], 'ws-token-reload');
+  assert.equal(refreshed.mainFreshness?.status, 'project-changed');
+
+  // Fresh navigation (non-reload) with no hash must NOT inherit history.state workspace credential.
+  requests.length = 0;
+  const freshLaunch = readLaunch({
+    location: { href: 'http://127.0.0.1:8181/?project=atlas' },
+    history: {
+      state: { locusMapVisit: { project: 'atlas', workspace: 'ws-token-reload' } },
+      replaceState() {},
+    },
+    performance: { getEntriesByType: () => [{ type: 'navigate' }] },
+    fetcher,
+  });
+  assert.equal(freshLaunch.workspace, undefined);
+  await freshLaunch.projectClient.readCatalog({ refresh: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].headers['X-Locus-Workspace'], undefined);
+});
+
+test('readProjectRoute allowMissingView accepts view-less bookmarks while keeping default strict, and history preserves view-less missing routes', () => {
+  const url = 'http://127.0.0.1:8181/?project=demo&map=target%2Ftarget.locus-map.json';
+  const urlWithNode = `${url}&node=core`;
+  assert.throws(() => readProjectRoute(url, 'demo', overview), /one project, map, and diagram/u);
+  assert.deepEqual(readProjectRoute(url, 'demo', overview, { allowMissingView: true }), {
+    map: 'target/target.locus-map.json',
+  });
+  assert.deepEqual(readProjectRoute(urlWithNode, 'demo', overview, { allowMissingView: true }), {
+    map: 'target/target.locus-map.json',
+    node: 'core',
+  });
+  assert.throws(() => readProjectRoute('http://127.0.0.1:8181/?project=demo&map=..%2Fescape.locus-map.json', 'demo', overview, { allowMissingView: true }));
+
+  const browser = testBrowser();
+  const history = createProjectHistory(browser, 'demo');
+  history.start();
+  assert(history.commit({ project: 'demo', route: { map: 'target/target.locus-map.json', node: 'core' } }));
+  const committed = new URL(browser.location.href);
+  assert.equal(committed.searchParams.get('project'), 'demo');
+  assert.equal(committed.searchParams.get('map'), 'target/target.locus-map.json');
+  assert.equal(committed.searchParams.get('view'), null);
+  assert.equal(committed.searchParams.get('node'), 'core');
+  assert.equal(committed.hash, '');
+});
+
+test('readLaunch captures validated unmatched tab bookmarks safely and strips unsafe/traversal parameters and hashes', () => {
+  const replaced = [];
+  const validMissing = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=MissingProj&map=target%2Ftarget.locus-map.json&view=overview&node=core#workspace=secret'),
+    history: { state: null, replaceState(_state, _title, url) { replaced.push(String(url)); } },
+  });
+  assert.equal(validMissing.projectClient, undefined);
+  assert.equal(validMissing.workspace, undefined);
+  assert.deepEqual(validMissing.missingProject, {
+    tab: 'MissingProj',
+    map: 'target/target.locus-map.json',
+    view: 'overview',
+    node: 'core',
+  });
+  assert.equal(replaced.length, 1);
+  assert.equal(new URL(replaced[0]).hash, '');
+
+  const unsafeMissing = readLaunch({
+    location: new URL(`http://127.0.0.1:8181/?tab=${'x'.repeat(200)}&map=..%2Fescape.locus-map.json&view=__proto__`),
+    history: { state: null, replaceState() {} },
+  });
+  assert.deepEqual(unsafeMissing.missingProject, { tab: null });
+
+  // Raw tab validation rejects control characters (e.g. %0A) and raw length > 128 even if trimmed length <= 128.
+  const controlTab = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=B%0A'),
+    history: { state: null, replaceState() {} },
+  });
+  assert.deepEqual(controlTab.missingProject, { tab: null });
+  const paddedOversizedTab = readLaunch({
+    location: new URL(`http://127.0.0.1:8181/?tab=${encodeURIComponent(' '.repeat(128) + 'B')}`),
+    history: { state: null, replaceState() {} },
+  });
+  assert.deepEqual(paddedOversizedTab.missingProject, { tab: null });
+
+  // Conflicting ?tab= + ?project= or ?document= must NOT construct a client or leak tokens.
+  const replacedConflicting = [];
+  const conflictingProject = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=Retired&project=demo#workspace=secret&write=secret'),
+    history: { state: null, replaceState(_state, _title, url) { replacedConflicting.push(String(url)); } },
+  });
+  assert.equal(conflictingProject.projectClient, undefined);
+  assert.equal(conflictingProject.documentClient, undefined);
+  assert.equal(conflictingProject.workspace, undefined);
+  assert.equal(conflictingProject.initialError, undefined);
+  assert.deepEqual(conflictingProject.missingProject, { tab: 'Retired', conflicting: true });
+  assert.equal(replacedConflicting.length, 1);
+  assert.equal(new URL(replacedConflicting[0]).hash, '');
+
+  const replacedConflictingDoc = [];
+  const conflictingDocument = readLaunch({
+    location: new URL('http://127.0.0.1:8181/?tab=Retired&document=%2Ftmp%2Fa.locus-map.json#write=secret'),
+    history: { state: null, replaceState(_state, _title, url) { replacedConflictingDoc.push(String(url)); } },
+  });
+  assert.equal(conflictingDocument.projectClient, undefined);
+  assert.equal(conflictingDocument.documentClient, undefined);
+  assert.equal(conflictingDocument.workspace, undefined);
+  assert.equal(conflictingDocument.initialError, undefined);
+  assert.deepEqual(conflictingDocument.missingProject, { tab: 'Retired', conflicting: true });
+  assert.equal(replacedConflictingDoc.length, 1);
+  assert.equal(new URL(replacedConflictingDoc[0]).hash, '');
 });

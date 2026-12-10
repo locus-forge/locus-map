@@ -94,11 +94,13 @@ test('a personal library adopts an agent-created directory once and enforces ske
   const owner = client(viewer.url);
   assert.deepEqual((await owner.readCatalog()).documents, []);
   const library = join(home, '.locus-map', 'maps');
-  const nested = join(library, 'Agent pages');
-  await fs.mkdir(nested, { recursive: true });
-  await fs.writeFile(join(nested, 'valid.locus-map.json'), await documentText());
+  const validDir = join(library, 'Agent pages', 'valid');
+  const wrongDir = join(library, 'Agent pages', 'wrong');
+  await fs.mkdir(validDir, { recursive: true });
+  await fs.mkdir(wrongDir, { recursive: true });
+  await fs.writeFile(join(validDir, 'valid.locus-map.json'), await documentText());
   const drawing = JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} });
-  await fs.writeFile(join(nested, 'wrong.locus-map.json'), drawing);
+  await fs.writeFile(join(wrongDir, 'wrong.locus-map.json'), drawing);
   const refreshed = await owner.readCatalog({ refresh: true });
   assert.deepEqual(refreshed.documents.map(row => row.status), ['available', 'unavailable']);
   await assert.rejects(owner.createSketch('../Escape', drawing), { code: 'INVALID_DOCUMENT' });

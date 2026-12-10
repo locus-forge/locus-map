@@ -1,130 +1,34 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { parse as parseToml } from 'smol-toml';
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
-import { exactKeys, rejectDuplicateJsonKeys } from '../../src/bundle/safety.js';
-import { isPortablePath, isReservedKey } from '../../src/contract/safety.js';
-import { isSketchPath, loadSketch, sketchFilename, sketchNameError, sketchView } from '../../src/bundle/sketch.js';
+import { stamp as fileStatStamp } from '../../src/bundle/stableDocumentFile.mjs';
+import { deepFreeze, isPortablePath } from '../../src/contract/safety.js';
+import { isSketchPath, loadSketch, sketchNameError, sketchTopicPath, sketchView } from '../../src/bundle/sketch.js';
 import { captureDirectory, directoryIdentity, checkLibraryDirectory } from './library-directory.mjs';
+import { readLibraryManifest } from './library-manifest.mjs';
+import { bindMapInputs, inspectMainCatalogFreshness } from './project-map-inputs.mjs';
+import { bindTaskSources } from './project-tasks.mjs';
 import { publishSketch } from './sketch-publication.mjs';
 
+export { parseLibraryManifest } from './library-manifest.mjs';
+
+export const RESERVED_MAIN_DOC_ID = 'main/main.locus-map.json';
+export const RESERVED_MAIN_SKETCH_ID = 'main/main.excalidraw';
+export const RESERVED_MAIN_SOURCE_PATH = 'main/main.mjs';
+export const isReservedMainDocId = id => id === RESERVED_MAIN_DOC_ID || id === RESERVED_MAIN_SKETCH_ID;
+
 const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: 8 };
-const validId = value => typeof value === 'string' && value.length <= 128
-  && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
-const isMapPath = value => isPortablePath(value) && value.endsWith('.locus-map.json');
-const isTopicDocPath = value => isMapPath(value) || isSketchPath(value);
-const isChildName = value => typeof value === 'string' && value.length > 0 && value.length <= 128
-  && !value.includes('/') && !value.includes('\\') && !value.startsWith('.') && value !== '.' && value !== '..' && !isReservedKey(value);
 const linkKey = ({ map, view, trigger }) => `${map}\0${view}\0${trigger}`;
 
-const allowedTopicKeys = ['version', 'title', 'entry', 'order', 'models', 'sources', 'links', 'navigation'];
-
-export function parseTopicManifest(text) {
-  const requireManifest = (condition, message) => {
-    if (!condition) throw new DocumentError('INVALID_PROJECT', message);
-  };
-  const manifest = JSON.parse(text);
-  rejectDuplicateJsonKeys(text);
-  requireManifest(manifest && typeof manifest === 'object' && !Array.isArray(manifest), 'Topic manifest must be a JSON object.');
-  const presentKeys = allowedTopicKeys.filter(key => Object.hasOwn(manifest, key));
-  exactKeys(manifest, ['version', ...presentKeys.filter(key => key !== 'version')], 'Topic manifest');
-  requireManifest(manifest.version === 1, 'Expected a version 1 topic manifest.');
-
-  let title;
-  if (Object.hasOwn(manifest, 'title')) {
-    requireManifest(typeof manifest.title === 'string' && manifest.title.trim() && manifest.title.length <= 256, 'Topic title must be a non-empty string.');
-    title = manifest.title.trim();
-  }
-
-  const checkAddress = (address, fields, label, pathCheck = isMapPath) => {
-    requireManifest(address && typeof address === 'object' && !Array.isArray(address), `${label} must be an object.`);
-    exactKeys(address, fields, label);
-    for (const field of fields) {
-      if (field === 'map') requireManifest(pathCheck(address.map), `${label} must use a portable relative document path.`);
-      else requireManifest(validId(address[field]), `${label} must use stable IDs.`);
-    }
-  };
-
-  let entry;
-  if (Object.hasOwn(manifest, 'entry')) {
-    checkAddress(manifest.entry, ['map', 'view'], 'Topic entry', isTopicDocPath);
-    entry = manifest.entry;
-  }
-
-  let order;
-  if (Object.hasOwn(manifest, 'order')) {
-    requireManifest(Array.isArray(manifest.order) && manifest.order.length > 0 && manifest.order.length <= limits.documents,
-      'Topic order must be a non-empty list of child names.');
-    const seen = new Set();
-    for (const name of manifest.order) {
-      requireManifest(isChildName(name) && !seen.has(name), 'Topic order entries must be unique child folder or file names.');
-      seen.add(name);
-    }
-    order = manifest.order;
-  }
-
-  const models = new Map();
-  if (Object.hasOwn(manifest, 'models')) {
-    requireManifest(manifest.models && typeof manifest.models === 'object' && !Array.isArray(manifest.models),
-      'Topic models must map relative map paths to model IDs.');
-    const entries = Object.entries(manifest.models);
-    requireManifest(entries.length <= limits.documents, `Expected at most ${limits.documents} model pins.`);
-    for (const [docPath, modelId] of entries) {
-      requireManifest(isMapPath(docPath) && validId(modelId), 'Topic models must map portable .locus-map.json paths to stable model IDs.');
-      models.set(docPath, modelId);
-    }
-  }
-
-  const sources = new Map();
-  if (Object.hasOwn(manifest, 'sources')) {
-    requireManifest(manifest.sources && typeof manifest.sources === 'object' && !Array.isArray(manifest.sources),
-      'Topic sources must map relative map paths to relative source files.');
-    const entries = Object.entries(manifest.sources);
-    requireManifest(entries.length <= limits.documents, `Expected at most ${limits.documents} source bindings.`);
-    for (const [docPath, sourcePath] of entries) {
-      requireManifest(isMapPath(docPath) && isPortablePath(sourcePath), 'Topic sources must use portable relative paths.');
-      sources.set(docPath, sourcePath);
-    }
-  }
-
-  const links = [];
-  if (Object.hasOwn(manifest, 'links')) {
-    requireManifest(Array.isArray(manifest.links) && manifest.links.length <= limits.links, `Expected at most ${limits.links} topic links.`);
-    for (const link of manifest.links) {
-      exactKeys(link, ['from', 'to'], 'Topic link');
-      checkAddress(link.from, ['map', 'view', 'trigger'], 'Topic link source', isMapPath);
-      checkAddress(link.to, Object.hasOwn(link.to ?? {}, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Topic link target', isMapPath);
-      links.push(link);
-    }
-  }
-
-  let navigation;
-  if (Object.hasOwn(manifest, 'navigation')) {
-    const targets = new Set();
-    let count = 0;
-    const visit = (items, depth) => {
-      requireManifest(Array.isArray(items) && items.length && depth <= limits.maxDepth, 'Navigation needs nonempty groups within eight levels.');
-      for (const item of items) {
-        requireManifest(++count <= 2048 && item && typeof item === 'object', 'Invalid or oversized topic navigation.');
-        if (Object.hasOwn(item, 'children')) {
-          exactKeys(item, ['title', 'children'], 'Navigation group');
-          requireManifest(typeof item.title === 'string' && item.title.trim() && item.title.length <= 256, 'Navigation groups need a title.');
-          visit(item.children, depth + 1);
-        } else {
-          checkAddress(item, Object.hasOwn(item, 'node') ? ['map', 'view', 'node'] : ['map', 'view'], 'Navigation destination', isTopicDocPath);
-          const key = JSON.stringify([item.map, item.view, item.node]);
-          requireManifest(!targets.has(key), 'Navigation needs one location per destination.');
-          targets.add(key);
-        }
-      }
-    };
-    visit(manifest.navigation, 1);
-    navigation = manifest.navigation;
-  }
-
-  return { version: 1, title, entry, order, models, sources, links, navigation };
-}
+const excludedLibraryDirectories = new Set([
+  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
+  'preflight', 'viewer-check',
+]);
+export const isIgnoredLibraryDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
 
 const diagnostic = (code, message) => ({ code, message });
 const writeLimit = error => {
@@ -148,7 +52,7 @@ export function projectDiagnostic(error) {
     case 'PROJECT_UNAVAILABLE': case 'PROJECT_ADDRESS_NOT_FOUND': return diagnostic(error.code, error.message);
     case 'SKETCH_CREATE_UNCONFIRMED': case 'NAME_CONFLICT': case 'DOCUMENT_MISSING': return diagnostic(error.code, error.message);
     case 'ENOENT': return diagnostic('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
-    case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The assigned document changed. Open it again, or restart the project if it was replaced.');
+    case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The assigned document changed. Select Refresh library to load the replacement, or reopen it.');
     case 'INVALID_PATH': case 'ELOOP': case 'ENOTDIR':
       return diagnostic('INVALID_PATH', 'The assigned path must be a regular project file with no symbolic or hard links.');
     case 'EACCES': case 'EPERM': return diagnostic('DOCUMENT_INACCESSIBLE', 'The assigned document cannot be accessed.');
@@ -183,7 +87,7 @@ function admitLinks(links, summaries) {
       else if (from.map === to.map) problem = diagnostic('PROJECT_LINK_SAME_DOCUMENT', 'Project links must connect different documents.');
       else if (!target?.triggers.has(to.view)) {
         problem = diagnostic('PROJECT_TARGET_UNAVAILABLE', target?.row.diagnostic?.message ?? 'The destination view is unavailable.');
-      } else if (to.node && !target.nodes.get(to.view).has(to.node)) {
+      } else if (to.node && !target.nodes?.get(to.view)?.has(to.node)) {
         problem = diagnostic('PROJECT_TARGET_UNAVAILABLE', `The destination card "${to.node}" is unavailable in this diagram.`);
       }
       const sourceNodeLabel = source.nodes.get(from.view).has(from.trigger) && source.labels.get(from.trigger);
@@ -219,8 +123,15 @@ function summarize(document, bundle) {
     for (const child of children.get(id)) visit(child, depth + 1);
   };
   visit(chain.rootViewId, 0);
+  const rootView = views.get(chain.rootViewId);
   return {
     row: { ...document, status: 'available', title: model.title, views: rows },
+    question: chain.question ?? rootView?.question ?? model.description ?? null,
+    nodeSources: new Map(
+      model.nodes
+        .filter(node => Array.isArray(node.sources) && node.sources.length > 0)
+        .map(node => [node.id, node.sources]),
+    ),
     nodes: new Map(chain.views.map(view => [view.id, new Set(view.nodeIds)])),
     labels: new Map(model.nodes.map(node => [node.id, node.label])),
     triggers: new Map(chain.views.map(view => [view.id, new Set([...view.nodeIds, ...view.edgeIds])])),
@@ -249,8 +160,9 @@ async function resolveSafeSourceFile(libraryPath, relativeSourcePath) {
   const fullPath = path.join(libraryPath, ...relativeSourcePath.split('/'));
   try {
     const stat = await fs.lstat(fullPath);
-    if (!stat.isFile()) return null;
+    if (!stat.isFile() || stat.nlink !== 1) return null;
     const real = await fs.realpath(fullPath);
+    if (real !== fullPath) return null;
     const rel = path.relative(libraryPath, real);
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
     return real;
@@ -259,22 +171,7 @@ async function resolveSafeSourceFile(libraryPath, relativeSourcePath) {
   }
 }
 
-async function findSiblingSource(libraryPath, docRelativePath) {
-  const dir = path.posix.dirname(docRelativePath);
-  const stem = path.posix.basename(docRelativePath, '.locus-map.json');
-  const candidates = [`${stem}.mjs`, `${stem}.puml`, `${stem}.map.json`, 'gen.mjs', 'build.mjs'];
-  for (const name of candidates) {
-    const rel = dir === '.' ? name : `${dir}/${name}`;
-    const full = await resolveSafeSourceFile(libraryPath, rel);
-    if (full) return rel;
-  }
-  return null;
-}
-
-const excludedLibraryDirectories = new Set(['archive', 'artifacts', 'builds', 'materials', 'preflight', 'viewer-check']);
-const libraryWorkDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
-
-export async function openProjectLibrary({ directory, libraryDirectory, sourceRoot, workspaceIdentity, binding, name, sketches = true, scoped = false, id = `library-${randomUUID()}` }) {
+export async function openProjectLibrary({ directory, libraryDirectory, sourceRoot, sourceRootAuthorized = Boolean(sourceRoot), workspaceIdentity, binding, name, sketches = true, scoped = false, id = `library-${randomUUID()}` }) {
   if (!binding && !libraryDirectory && !path.isAbsolute(directory)) {
     throw new DocumentError('INVALID_PROJECT', 'An absolute project directory is required.');
   }
@@ -289,37 +186,159 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   }
   const check = create => checkLibraryDirectory(library, root, create);
   await check();
+  const isScoped = Boolean(scoped || libraryDirectory);
+  const authorizedSourceRoot = Boolean(sourceRoot && sourceRootAuthorized);
   const workspacePath = sourceRoot ?? root?.path ?? library.path;
+  const displayBase = root?.path ?? sourceRoot ?? null;
   const sourceWorkspace = sourceRoot && await editorWorkspace(workspacePath, true, workspaceIdentity);
   const workspace = async () => sourceWorkspace || await editorWorkspace(workspacePath, false, (root ?? library).identity);
+
+  let taskSources = [];
+  let inputMaps = [];
+  let readTasks = null;
+  let mapInputs = null;
+  const sourceBindingErrors = [];
+  if (authorizedSourceRoot && library.identity) {
+    const manifestResult = await readLibraryManifest(library);
+    if (manifestResult.manifest && (manifestResult.manifest.taskSources.length || manifestResult.manifest.mapSources.length)) {
+      const sourceDir = await captureDirectory(sourceRoot);
+      if (sourceDir.identity && (workspaceIdentity === undefined || sourceDir.identity === workspaceIdentity)) {
+        if (manifestResult.manifest.taskSources.length) {
+          try {
+            readTasks = await bindTaskSources(library, sourceDir, manifestResult.manifest.taskSources);
+            taskSources = manifestResult.manifest.taskSources;
+          } catch (error) {
+            sourceBindingErrors.push(error.message || 'Could not bind taskSources from locus-map.toml.');
+          }
+        }
+        if (manifestResult.manifest.mapSources.length) {
+          try {
+            mapInputs = await bindMapInputs(sourceDir, library, manifestResult.manifest.mapSources);
+            inputMaps = manifestResult.manifest.mapSources.map(row => row.document);
+          } catch (error) {
+            sourceBindingErrors.push(error.message || 'Could not bind mapSources from locus-map.toml.');
+          }
+        }
+      }
+    }
+  }
+
   const scan = async () => {
     await check();
-    const result = await discoverLibrary(library, sketches);
+    const result = await discoverLibrary(library, {
+      sketches,
+      scoped: isScoped,
+      hasAuthorizedSourceRoot: authorizedSourceRoot,
+      displayBase,
+      sourceBindingErrors,
+    });
     await check();
     return result;
   };
-  return openProject({
+  const freshnessBoundaries = [];
+  const seenBoundaryPaths = new Set();
+  const addBoundary = async dirOrPath => {
+    if (!dirOrPath) return;
+    if (typeof dirOrPath === 'string') {
+      const raw = path.resolve(dirOrPath);
+      const captured = await captureDirectory(raw, true);
+      if (captured?.path && !seenBoundaryPaths.has(captured.path)) {
+        seenBoundaryPaths.add(captured.path);
+        freshnessBoundaries.push(captured);
+      }
+      if (!seenBoundaryPaths.has(raw)) {
+        seenBoundaryPaths.add(raw);
+        freshnessBoundaries.push({ path: raw, identity: null });
+      }
+      return;
+    }
+    if (!dirOrPath?.path || seenBoundaryPaths.has(dirOrPath.path)) return;
+    seenBoundaryPaths.add(dirOrPath.path);
+    freshnessBoundaries.push(dirOrPath);
+  };
+  await addBoundary(root);
+  if (sourceRoot) await addBoundary(sourceRoot);
+  if (path.basename(library.path) === '.locus-map' && path.dirname(library.path) !== library.path) {
+    await addBoundary(path.dirname(library.path));
+  }
+  const project = await openProject({
     projectRoot: library,
+    freshnessRepo: freshnessBoundaries[0] ?? null,
+    freshnessExtraBoundaries: freshnessBoundaries.slice(1),
+    displayBase,
     catalog: { id, documents: [], links: [] },
     library: {
       name: name ?? path.basename(root?.path ?? library.path),
       folder: path.basename(library.path),
       path: library.path,
       sketches,
-      scoped: Boolean(scoped || libraryDirectory),
+      scoped: isScoped,
+      ...(taskSources.length && { taskSources }),
+      ...(inputMaps.length && { inputMaps }),
     },
     workspace,
     scan,
     check,
     publish: sketches ? (map, text) => publishSketch({ library, map, text, check }) : undefined,
   });
+  return {
+    ...project,
+    taskSources,
+    inputMaps,
+    readTasks,
+    mapInputs,
+  };
 }
 
-async function discoverLibrary(projectRoot, sketches) {
+function docRel(folderRel, filename) {
+  return folderRel ? `${folderRel}/${filename}` : filename;
+}
+
+function shellArg(value) {
+  return /^[a-zA-Z0-9_./:=-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
+}
+
+function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
+  const fullSource = path.join(libraryPath, ...sourceRel.split('/'));
+  const fullMap = path.join(libraryPath, ...mapRel.split('/'));
+  const fullTopicDir = path.dirname(fullMap);
+  const fullArtifactsDir = path.join(fullTopicDir, 'artifacts');
+  const fullBuildsDir = path.join(fullArtifactsDir, 'builds');
+  const fullOutDir = path.join(fullBuildsDir, '1');
+  const formatPath = target => {
+    if (displayBase) {
+      const rel = path.relative(displayBase, target);
+      if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+        return rel.split(path.sep).join('/');
+      }
+    }
+    return target;
+  };
+  const sourceArg = formatPath(fullSource);
+  if (sourceRel.endsWith('.mjs')) {
+    return `Topic source has not been built yet. Run: locus-map build --source ${shellArg(sourceArg)}`;
+  }
+  const topicDirArg = formatPath(fullTopicDir);
+  const artifactsArg = formatPath(fullArtifactsDir);
+  const buildsArg = formatPath(fullBuildsDir);
+  const outArg = formatPath(fullOutDir);
+  const mapArg = formatPath(fullMap);
+  const tmpTemplateArg = `${buildsArg}/.publish.XXXXXX`;
+  return `Topic source has not been built yet. Run: [ ! -L ${shellArg(topicDirArg)} ] && [ ! -L ${shellArg(artifactsArg)} ] && [ ! -L ${shellArg(buildsArg)} ] && mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && (tmp=$(mktemp ${shellArg(tmpTemplateArg)}) && trap 'rm -f "$tmp"' EXIT && cat ${shellArg(outArg)}/*.locus-map.json > "$tmp" && ln "$tmp" ${shellArg(mapArg)})`;
+}
+
+export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
   const { path: libraryPath, identity } = projectRoot;
   const documents = [];
-  const manifests = [];
+  const diagnostics = [];
   let entriesSeen = 0;
+
+  function addDocument(doc) {
+    if (documents.length === limits.documents) {
+      throw new DocumentError('INVALID_PROJECT', `Expected at most ${limits.documents} library documents.`);
+    }
+    documents.push(doc);
+  }
 
   async function discover(parts = []) {
     if (parts.length > limits.maxDepth) return;
@@ -330,74 +349,614 @@ async function discoverLibrary(projectRoot, sketches) {
     if (entriesSeen > limits.libraryEntries) throw new DocumentError('INVALID_PROJECT', 'The diagram library has too many entries to scan.');
     // Sort in filesystem-independent order, so discovery and the default entry are repeatable.
     entries.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name));
+
+    const folderRel = parts.join('/');
+    const inspectTopicFiles = parts.length > 0 || scoped;
+    if (inspectTopicFiles) {
+      const folderName = parts.length > 0 ? parts[parts.length - 1] : path.basename(libraryPath);
+      const regularFiles = new Set(
+        entries
+          .filter(item => !item.name.startsWith('.') && !item.isSymbolicLink() && item.isFile())
+          .map(item => item.name),
+      );
+      const mapName = `${folderName}.locus-map.json`;
+      const mjsName = `${folderName}.mjs`;
+      const pumlName = `${folderName}.puml`;
+      const sketchName = `${folderName}.excalidraw`;
+
+      const hasMap = regularFiles.has(mapName) && isPortablePath(docRel(folderRel, mapName));
+      const hasMjs = regularFiles.has(mjsName) && isPortablePath(docRel(folderRel, mjsName));
+      const hasPuml = regularFiles.has(pumlName) && isPortablePath(docRel(folderRel, pumlName));
+      const hasSketch = sketches && regularFiles.has(sketchName) && isSketchPath(docRel(folderRel, sketchName));
+
+      const competingSources = hasMjs && hasPuml;
+      const competingSketch = hasSketch && (hasMap || hasMjs || hasPuml);
+
+      if (competingSketch) {
+        const present = [hasMap && mapName, hasSketch && sketchName, hasMjs && mjsName, hasPuml && pumlName].filter(Boolean);
+        const message = `Competing primary files in "${folderRel || folderName}": ${present.join(', ')}. Keep one primary format per topic folder.`;
+        diagnostics.push({ code: 'COMPETING_PRIMARY_FILES', folder: folderRel, message });
+        const mapRel = docRel(folderRel, mapName);
+        addDocument({
+          id: mapRel, path: mapRel, title: folderName, competing: true,
+          diagnostic: { code: 'COMPETING_PRIMARY_FILES', message },
+        });
+      } else if (hasMap) {
+        const mapRel = docRel(folderRel, mapName);
+        let sourcePath;
+        if (competingSources) {
+          diagnostics.push({
+            code: 'COMPETING_PRIMARY_FILES',
+            folder: folderRel,
+            message: `Competing topic sources in "${folderRel || folderName}": ${mjsName} and ${pumlName}. Keep one source format per topic folder.`,
+          });
+        } else if (hasMjs) {
+          sourcePath = docRel(folderRel, mjsName);
+        } else if (hasPuml) {
+          sourcePath = docRel(folderRel, pumlName);
+        }
+        addDocument({ id: mapRel, path: mapRel, sketch: false, ...(sourcePath && { sourcePath }) });
+      } else if (hasSketch) {
+        const sketchRel = docRel(folderRel, sketchName);
+        addDocument({ id: sketchRel, path: sketchRel, sketch: true });
+      } else if (competingSources) {
+        const message = `Competing topic sources in "${folderRel || folderName}": ${mjsName} and ${pumlName}. Keep one source format per topic folder.`;
+        diagnostics.push({ code: 'COMPETING_PRIMARY_FILES', folder: folderRel, message });
+        const mapRel = docRel(folderRel, mapName);
+        addDocument({
+          id: mapRel, path: mapRel, title: folderName, competing: true,
+          diagnostic: { code: 'COMPETING_PRIMARY_FILES', message },
+        });
+      } else if (hasMjs || hasPuml) {
+        // Never execute .mjs automatically during discovery/refresh; show as an unbuilt row.
+        const mapRel = docRel(folderRel, mapName);
+        const sourceRel = docRel(folderRel, hasMjs ? mjsName : pumlName);
+        addDocument({
+          id: mapRel,
+          path: mapRel,
+          title: folderName,
+          unbuilt: true,
+          sourcePath: sourceRel,
+          diagnostic: { code: 'TOPIC_UNBUILT', message: unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) },
+        });
+      }
+    }
+
     for (const item of entries) {
-      if (item.name.startsWith('.')) continue;
+      if (item.name.startsWith('.') || item.isSymbolicLink()) continue;
+      if (!item.isDirectory() || isIgnoredLibraryDirectory(item.name)) continue;
       const child = [...parts, item.name];
       const relativePath = child.join('/');
       if (!isPortablePath(relativePath)) continue;
-      if (item.isDirectory() && !libraryWorkDirectory(item.name)) await discover(child);
-      else if (item.isFile() && item.name === 'topic.json') manifests.push({ folder: parts.join('/'), relativePath });
-      else if (item.isFile() && (item.name.endsWith('.locus-map.json') || (sketches && isSketchPath(relativePath)))) {
-        if (documents.length === limits.documents) throw new DocumentError('INVALID_PROJECT', `Expected at most ${limits.documents} library documents.`);
-        documents.push({ id: relativePath, path: relativePath, sketch: isSketchPath(relativePath) });
-      }
+      await discover(child);
     }
   }
+
   if (identity !== null) await discover();
 
   const sections = [];
-  const diagnostics = [];
-  const explicitSources = new Map();
-  const folderDepth = folder => (folder ? folder.split('/').length : 0);
-  // Process shallower manifests first so deeper (more specific) topic.json overrides source bindings cleanly.
-  manifests.sort((a, b) => folderDepth(a.folder) - folderDepth(b.folder));
-
-  for (const { folder, relativePath } of manifests) {
-    const prefix = folder ? folder + '/' : '';
-    const hasMembers = documents.some(doc => !folder || doc.path.startsWith(prefix));
-    if (!hasMembers) continue;
-    try {
-      const file = await openStableDocumentFile({ filePath: path.join(libraryPath, relativePath), projectRoot, maxBytes: limits.bytes });
-      const authored = parseTopicManifest((await file.read()).text);
-      const qualifyPath = rel => prefix + rel;
-      const qualify = address => ({ ...address, map: qualifyPath(address.map) });
-      const qualifyItem = item => item.children ? { ...item, children: item.children.map(qualifyItem) } : qualify(item);
-
-      const identities = [...authored.models.entries()].map(([rel, modelId]) => [qualifyPath(rel), modelId]);
-      for (const [docRel, sourceRel] of authored.sources.entries()) {
-        explicitSources.set(qualifyPath(docRel), qualifyPath(sourceRel));
-      }
-      sections.push({
-        folder,
-        ...(authored.title && { title: authored.title }),
-        ...(authored.entry && { entry: qualify(authored.entry) }),
-        ...(authored.order && { order: authored.order }),
-        ...(authored.navigation && { navigation: authored.navigation.map(qualifyItem) }),
-        identities,
-        links: authored.links.map(link => ({ from: qualify(link.from), to: qualify(link.to) })),
+  if (identity !== null) {
+    const manifestResult = await readLibraryManifest(projectRoot);
+    if (manifestResult.exists && manifestResult.error) {
+      diagnostics.push({
+        code: 'FOLDER_CATALOG_UNAVAILABLE',
+        message: manifestResult.error.message || 'Could not use locus-map.toml.',
+        folder: '',
       });
-    } catch {
-      diagnostics.push({ code: 'FOLDER_CATALOG_UNAVAILABLE', message: 'Could not use the topic manifest.', folder });
+    } else if (manifestResult.manifest) {
+      const manifest = manifestResult.manifest;
+      if ((manifest.taskSources.length || manifest.mapSources.length) && !hasAuthorizedSourceRoot) {
+        diagnostics.push({
+          code: 'SOURCE_ROOT_REQUIRED',
+          folder: '',
+          message: 'taskSources and mapSources in locus-map.toml require a locally authorized source_root (set source_root in projects.toml or pass --source-root).',
+        });
+      }
+      for (const message of sourceBindingErrors) {
+        diagnostics.push({
+          code: 'FOLDER_CATALOG_UNAVAILABLE',
+          folder: '',
+          message,
+        });
+      }
+      const docIds = new Set(documents.map(doc => doc.id));
+      const rootHasSectionData = Boolean(
+        manifest.title || manifest.entry || manifest.order
+        || manifest.models.size || manifest.links.length,
+      );
+      if (rootHasSectionData) {
+        sections.push({
+          folder: '',
+          ...(manifest.title && { title: manifest.title }),
+          ...(manifest.entry && { entry: manifest.entry }),
+          ...(manifest.order && { order: manifest.order }),
+          identities: [...manifest.models.entries()],
+          links: manifest.links,
+        });
+      }
+      for (const [folder, topicSection] of manifest.topics.entries()) {
+        const prefix = `${folder}/`;
+        const qualifyPath = rel => (
+          rel.startsWith(prefix) && !docIds.has(`${prefix}${rel}`) ? rel : `${prefix}${rel}`
+        );
+        const qualify = address => ({ ...address, map: qualifyPath(address.map) });
+        sections.push({
+          folder,
+          ...(topicSection.title && { title: topicSection.title }),
+          ...(topicSection.entry && { entry: qualify(topicSection.entry) }),
+          ...(topicSection.order && { order: topicSection.order }),
+          identities: [...topicSection.models.entries()].map(([rel, modelId]) => [qualifyPath(rel), modelId]),
+          links: [],
+        });
+      }
     }
-  }
-
-  for (const doc of documents) {
-    if (doc.sketch) continue;
-    const declared = explicitSources.get(doc.path);
-    if (declared) {
-      const full = await resolveSafeSourceFile(libraryPath, declared);
-      if (full) { doc.sourcePath = declared; continue; }
-    }
-    const sibling = await findSiblingSource(libraryPath, doc.path);
-    if (sibling) doc.sourcePath = sibling;
   }
 
   return { documents, sections, diagnostics };
 }
 
-async function openProject({ projectRoot, catalog: { id: project, entry, documents, links, navigation }, manifestIdentity,
+const isDraftRelativePath = rel => /(?:^|\/)drafts\//i.test(rel ?? '');
+const isMainFolderPath = rel => rel === 'main' || rel.startsWith('main/');
+
+function docStemName(relativePath) {
+  const base = relativePath.split('/').at(-1) ?? relativePath;
+  if (base.endsWith('.locus-map.json')) return base.slice(0, -'.locus-map.json'.length);
+  if (base.toLowerCase().endsWith('.excalidraw')) return base.slice(0, -'.excalidraw'.length);
+  return base;
+}
+
+function sortSnapshotEntries(entries, order) {
+  const rank = new Map((order ?? []).map((name, index) => [name, index]));
+  const explicitRank = entry => {
+    if (rank.has(entry.sortKey)) return rank.get(entry.sortKey);
+    if (rank.has(entry.originSegment)) return rank.get(entry.originSegment);
+    return Infinity;
+  };
+  return [...entries].sort((a, b) => {
+    const aRank = explicitRank(a);
+    const bRank = explicitRank(b);
+    if (aRank !== bRank) return aRank - bRank;
+    if (a.originSegment !== b.originSegment) return a.originSegment < b.originSegment ? -1 : 1;
+    if (a.subIndex !== b.subIndex) return a.subIndex - b.subIndex;
+    if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? -1 : 1;
+    return a.topic.slug < b.topic.slug ? -1 : Number(a.topic.slug > b.topic.slug);
+  });
+}
+
+function portableTopicMapPath(docId, libraryFolder) {
+  return libraryFolder === '.locus-map' ? `.locus-map/${docId}` : docId;
+}
+
+/**
+ * Derive the deterministic, portable `project.topics` tree from `discoverLibrary` results
+ * and admitted summaries — excluding `main/`, `drafts/`, and ignored directories, sorted by
+ * `locus-map.toml#order`, and flattening cardless grouping folders to match `Contents`.
+ */
+export function buildProjectTopicsTree({ documents, sections = [], summaries, globalUnavailable = new Set(), libraryFolder = '.locus-map' }) {
+  const sectionsByFolder = new Map(sections.map(section => [section.folder ?? '', section]));
+  const createNode = (name, fullPath) => ({ name, fullPath, docs: [], subfolders: new Map() });
+  const rootNode = createNode('', '');
+
+  for (const doc of documents ?? []) {
+    const rel = doc.relativePath ?? doc.path ?? doc.id;
+    if (!rel || isMainFolderPath(rel) || isDraftRelativePath(rel)) continue;
+    const parts = rel.split('/');
+    let cursor = rootNode;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      const nextPath = cursor.fullPath ? `${cursor.fullPath}/${seg}` : seg;
+      if (!cursor.subfolders.has(seg)) cursor.subfolders.set(seg, createNode(seg, nextPath));
+      cursor = cursor.subfolders.get(seg);
+    }
+    cursor.docs.push(doc);
+  }
+
+  function topicFromDoc(doc, folderPath, section) {
+    const docId = doc.id;
+    const summary = summaries.get(docId);
+    const row = summary?.row;
+    const pinBlocked = globalUnavailable.has(docId);
+    const kind = (row?.kind === 'sketch' || doc.sketch) ? 'sketch' : 'map';
+    const rawStatus = row?.status ?? (doc.unbuilt ? 'unbuilt' : doc.competing ? 'unavailable' : 'unavailable');
+    const status = pinBlocked ? 'unavailable' : rawStatus;
+    const rootViewId = status === 'available'
+      ? (row?.views?.[0]?.id ?? (kind === 'sketch' ? sketchView : null))
+      : null;
+    const title = section?.title?.trim()
+      || row?.title?.trim()
+      || doc.title?.trim()
+      || docStemName(docId);
+    const question = status === 'available' ? (summary?.question ?? null) : null;
+    return {
+      slug: folderPath || docStemName(docId),
+      title,
+      question,
+      mapPath: portableTopicMapPath(docId, libraryFolder),
+      rootViewId,
+      kind,
+      status,
+      children: [],
+    };
+  }
+
+  function buildFolder(node) {
+    const section = sectionsByFolder.get(node.fullPath);
+    const isRoot = !node.fullPath;
+    const primaryDoc = isRoot
+      ? null
+      : (node.docs.find(doc => docStemName(doc.relativePath ?? doc.path ?? doc.id) === node.name) ?? node.docs[0] ?? null);
+
+    const childEntries = [];
+    for (const [subName, subNode] of node.subfolders) {
+      const subEntries = buildFolder(subNode);
+      subEntries.forEach((entry, idx) => {
+        const liftedSortKey = entry.wasFlattened ? `${subName}/${entry.sortKey}` : subName;
+        childEntries.push({
+          topic: entry.topic,
+          sortKey: liftedSortKey,
+          originSegment: subName,
+          subIndex: idx,
+        });
+      });
+    }
+    const sorted = sortSnapshotEntries(childEntries, section?.order);
+    if (isRoot) return sorted.map(entry => entry.topic);
+    if (primaryDoc) {
+      const topic = topicFromDoc(primaryDoc, node.fullPath, section);
+      if (sorted.length) topic.children = sorted.map(entry => entry.topic);
+      return [{
+        topic,
+        sortKey: node.name,
+        originSegment: node.name,
+        subIndex: 0,
+        wasFlattened: false,
+      }];
+    }
+    return sorted.map(entry => ({ ...entry, wasFlattened: true }));
+  }
+
+  return buildFolder(rootNode);
+}
+
+function normalizeDiagramSourceRef(source, libraryFolder, summaries) {
+  if (typeof source !== 'string' || !isPortablePath(source)) return null;
+  const isDiagram = value => isPortablePath(value) && (value.endsWith('.locus-map.json') || isSketchPath(value));
+  if (summaries.has(source) && isDiagram(source)) return source;
+  if (source.startsWith('.locus-map/')) {
+    const stripped = source.slice('.locus-map/'.length);
+    return isDiagram(stripped) ? stripped : null;
+  }
+  if (libraryFolder && libraryFolder !== '.locus-map' && source.startsWith(`${libraryFolder}/`)) {
+    const stripped = source.slice(libraryFolder.length + 1);
+    if (isDiagram(stripped)) return stripped;
+  }
+  return isDiagram(source) ? source : null;
+}
+
+function inferMainSourceLinks({ summaries, manualLinkKeys, globalUnavailable, conflictingPins, libraryFolder }) {
+  if (globalUnavailable.has(RESERVED_MAIN_DOC_ID) || conflictingPins.has(RESERVED_MAIN_DOC_ID)) return [];
+  const mainSummary = summaries.get(RESERVED_MAIN_DOC_ID);
+  if (!mainSummary || mainSummary.row.status !== 'available' || !mainSummary.nodeSources?.size) return [];
+  const inferred = [];
+  for (const view of mainSummary.row.views ?? []) {
+    const viewNodes = mainSummary.nodes?.get(view.id);
+    if (!viewNodes) continue;
+    for (const nodeId of viewNodes) {
+      const from = { map: RESERVED_MAIN_DOC_ID, view: view.id, trigger: nodeId };
+      const key = linkKey(from);
+      if (mainSummary.internal.has(key) || manualLinkKeys.has(key)) continue;
+      const sources = mainSummary.nodeSources.get(nodeId);
+      if (!sources?.length) continue;
+      const candidates = new Set();
+      for (const source of sources) {
+        const ref = normalizeDiagramSourceRef(source, libraryFolder, summaries);
+        if (ref) candidates.add(ref);
+      }
+      if (candidates.size !== 1) continue;
+      const [targetId] = candidates;
+      if (targetId === RESERVED_MAIN_DOC_ID) continue;
+      if (globalUnavailable.has(targetId) || conflictingPins.has(targetId)) continue;
+      const target = summaries.get(targetId);
+      if (!target || target.row.status !== 'available' || !target.row.views?.length) continue;
+      inferred.push({
+        from,
+        to: { map: targetId, view: target.row.views[0].id },
+        inferred: true,
+      });
+    }
+  }
+  return inferred;
+}
+
+function isInsideDir(candidate, root) {
+  const rel = path.relative(root, candidate);
+  return Boolean(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+async function readRegisteredProjectEntries(projectsFile) {
+  const home = os.homedir();
+  const override = projectsFile ?? process.env.LOCUS_MAP_PROJECTS_FILE;
+  const candidate = override ? path.resolve(override) : path.join(home, '.locus-map', 'projects.toml');
+  let text;
+  try {
+    text = await fs.readFile(candidate, 'utf8');
+  } catch {
+    return [];
+  }
+  let config;
+  try {
+    config = parseToml(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(config?.projects)) return [];
+  const baseDir = path.dirname(candidate);
+  const resolveDir = raw => {
+    if (typeof raw !== 'string' || !raw.trim() || raw.includes('\0')) return null;
+    return raw.startsWith('~/') ? path.resolve(home, raw.slice(2)) : path.resolve(baseDir, raw);
+  };
+  const entries = [];
+  for (const item of config.projects) {
+    const rawFolder = resolveDir(item?.folder);
+    if (!rawFolder) continue;
+    const folder = await fs.realpath(rawFolder).catch(() => rawFolder);
+    const rawSourceRoot = Object.hasOwn(item, 'source_root') ? resolveDir(item.source_root) : null;
+    const sourceRoot = rawSourceRoot ? await fs.realpath(rawSourceRoot).catch(() => rawSourceRoot) : null;
+    const name = typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : path.basename(folder);
+    entries.push({ name, folder, sourceRoot });
+  }
+  return entries;
+}
+
+/**
+ * Infer the enclosing Locus Map library root for a `.mjs` topic source file.
+ * Handles Personal (`~/.locus-map/maps/`), registered `[[projects]]` folders from
+ * `projects.toml` / `LOCUS_MAP_PROJECTS_FILE`, standard repo `.locus-map/`, and
+ * explicit `locus-map.toml` libraries. Never guesses unanchored parent directories.
+ */
+export async function inferLibraryContext(sourceFilePath, { projectsFile } = {}) {
+  const resolved = await fs.realpath(path.resolve(sourceFilePath)).catch(() => path.resolve(sourceFilePath));
+  const toPosixRel = (base, target) => path.relative(base, target).split(path.sep).join('/');
+  const pathDepth = dir => path.resolve(dir).split(path.sep).filter(Boolean).length;
+
+  const realHome = await fs.realpath(os.homedir()).catch(() => path.resolve(os.homedir()));
+  const personalMaps = path.join(realHome, '.locus-map', 'maps');
+  const realPersonalMaps = await fs.realpath(personalMaps).catch(() => personalMaps);
+
+  // Compare Personal and explicitly registered [[projects]] folders by path depth:
+  // deepest enclosing folder wins, with explicit registration winning on a tie.
+  const candidates = [];
+  if (isInsideDir(resolved, realPersonalMaps)) {
+    candidates.push({
+      folder: realPersonalMaps,
+      name: 'Personal',
+      sourceRoot: null,
+      explicit: false,
+    });
+  }
+  const registered = await readRegisteredProjectEntries(projectsFile);
+  for (const entry of registered) {
+    if (!isInsideDir(resolved, entry.folder)) continue;
+    candidates.push({
+      folder: entry.folder,
+      name: entry.name,
+      sourceRoot: entry.sourceRoot,
+      explicit: true,
+    });
+  }
+  let best = null;
+  for (const candidate of candidates) {
+    if (!best) {
+      best = candidate;
+      continue;
+    }
+    const candDepth = pathDepth(candidate.folder);
+    const bestDepth = pathDepth(best.folder);
+    if (candDepth > bestDepth || (candDepth === bestDepth && candidate.explicit && !best.explicit)) {
+      best = candidate;
+    }
+  }
+  if (best) {
+    const rel = toPosixRel(best.folder, resolved);
+    if (!best.explicit) {
+      return {
+        libraryRoot: best.folder,
+        repositoryRoot: null,
+        folder: 'maps',
+        name: 'Personal',
+        isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+      };
+    }
+    const folderName = path.basename(best.folder) || best.folder;
+    const inferredRepo = best.sourceRoot
+      ?? (folderName === '.locus-map' && path.dirname(best.folder) !== best.folder
+        ? path.dirname(best.folder)
+        : null);
+    return {
+      libraryRoot: best.folder,
+      repositoryRoot: inferredRepo,
+      folder: folderName,
+      name: best.name,
+      isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+    };
+  }
+
+  // Walk upward to find an enclosing `.locus-map` directory.
+  let cursor = path.dirname(resolved);
+  for (let depth = 0; depth <= limits.maxDepth + 1; depth++) {
+    const parent = path.dirname(cursor);
+    if (path.basename(cursor) === '.locus-map' && parent !== cursor) {
+      const rel = toPosixRel(cursor, resolved);
+      return {
+        libraryRoot: cursor,
+        repositoryRoot: parent,
+        folder: '.locus-map',
+        name: path.basename(parent) || '.locus-map',
+        isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+      };
+    }
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  // Otherwise check ancestors (above the topic folder) for a regular locus-map.toml manifest.
+  cursor = path.dirname(path.dirname(resolved));
+  for (let depth = 0; depth < limits.maxDepth; depth++) {
+    const manifestStat = await fs.lstat(path.join(cursor, 'locus-map.toml')).catch(() => null);
+    if (manifestStat?.isFile() && !manifestStat.isSymbolicLink()) {
+      const rel = toPosixRel(cursor, resolved);
+      const folderName = path.basename(cursor) || cursor;
+      return {
+        libraryRoot: cursor,
+        repositoryRoot: null,
+        folder: folderName,
+        name: folderName,
+        isReservedMain: rel === RESERVED_MAIN_SOURCE_PATH,
+      };
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  return null;
+}
+
+/**
+ * Scan a library with `discoverLibrary` and return a deterministic, deeply frozen,
+ * portable `project` snapshot for `.mjs` build injection (`await author({ ...sourcePrimitives, project })`).
+ * An optional `cache` Map caches per-file parsed summaries keyed by file stat stamp.
+ */
+export async function buildProjectCatalogSnapshot(libraryPath, { name, folder, cache, onRead } = {}) {
+  const library = await captureDirectory(libraryPath, false);
+  const libraryFolder = folder ?? path.basename(library.path);
+  const fallbackName = name ?? (libraryFolder === '.locus-map'
+    ? (path.basename(path.dirname(library.path)) || '.locus-map')
+    : libraryFolder);
+  if (!library.identity) {
+    cache?.clear();
+    return deepFreeze({ name: fallbackName, title: null, folder: libraryFolder, topics: [] });
+  }
+  const { documents, sections } = await discoverLibrary(library, {
+    sketches: true,
+    scoped: false,
+    hasAuthorizedSourceRoot: false,
+  });
+  const summaries = new Map();
+  const activeIds = new Set();
+  for (const doc of documents) {
+    const rel = doc.path ?? doc.id;
+    if (isMainFolderPath(rel) || isDraftRelativePath(rel)) continue;
+    activeIds.add(doc.id);
+    if (doc.unbuilt) {
+      cache?.delete(doc.id);
+      summaries.set(doc.id, {
+        row: { id: doc.id, relativePath: rel, title: doc.title, status: 'unbuilt', views: [] },
+      });
+      continue;
+    }
+    if (doc.competing) {
+      cache?.delete(doc.id);
+      summaries.set(doc.id, {
+        row: { id: doc.id, relativePath: rel, title: doc.title, status: 'unavailable', views: [] },
+      });
+      continue;
+    }
+    const sketch = Boolean(doc.sketch);
+    const stem = path.posix.basename(doc.id, sketch ? '.excalidraw' : '.locus-map.json');
+    const filePath = path.join(library.path, rel);
+    let currentStamp = null;
+    if (cache) {
+      const stat = await fs.lstat(filePath).catch(() => null);
+      if (stat?.isFile() && !stat.isSymbolicLink() && stat.nlink === 1) {
+        const real = await fs.realpath(filePath).catch(() => null);
+        if (real === filePath) currentStamp = fileStatStamp(stat);
+      }
+      const cached = currentStamp !== null ? cache.get(doc.id) : null;
+      if (cached && cached.stamp === currentStamp && cached.sketch === sketch) {
+        summaries.set(doc.id, cached.summary);
+        continue;
+      }
+    }
+    try {
+      const file = await openStableDocumentFile({ filePath, projectRoot: library });
+      const { text, stamp: readStamp } = await file.read();
+      onRead?.(doc.id);
+      let summary;
+      if (sketch) {
+        loadSketch(text);
+        summary = {
+          row: { id: doc.id, relativePath: rel, kind: 'sketch', title: stem, status: 'available', views: [{ id: sketchView, title: stem, family: sketchView, depth: 0 }] },
+          question: null,
+        };
+      } else {
+        const loaded = await loadChainBundle(text);
+        summary = summarize({ id: doc.id, relativePath: rel, modelId: loaded.model.id }, loaded.bundle);
+      }
+      summaries.set(doc.id, summary);
+      cache?.set(doc.id, { stamp: readStamp ?? currentStamp, sketch, summary });
+    } catch {
+      const summary = {
+        row: { id: doc.id, relativePath: rel, ...(sketch && { kind: 'sketch' }), title: stem, status: 'unavailable', views: [] },
+        question: null,
+      };
+      summaries.set(doc.id, summary);
+      if (currentStamp !== null) cache?.set(doc.id, { stamp: currentStamp, sketch, summary });
+      else cache?.delete(doc.id);
+    }
+  }
+  if (cache) {
+    for (const key of cache.keys()) {
+      if (!activeIds.has(key)) cache.delete(key);
+    }
+  }
+  const allPinnedIdentities = new Map();
+  for (const section of sections ?? []) {
+    for (const [map, modelId] of section.identities ?? []) {
+      let pins = allPinnedIdentities.get(map);
+      if (!pins) {
+        pins = new Set();
+        allPinnedIdentities.set(map, pins);
+      }
+      pins.add(modelId);
+    }
+  }
+  const globalUnavailable = new Set();
+  for (const [map, pins] of allPinnedIdentities.entries()) {
+    if (pins.size > 1) {
+      globalUnavailable.add(map);
+      continue;
+    }
+    const [modelId] = pins;
+    const row = summaries.get(map)?.row;
+    if (!row || row.status !== 'available' || row.modelId !== modelId) {
+      globalUnavailable.add(map);
+    }
+  }
+  const rootSection = sections.find(section => section.folder === '');
+  const topics = buildProjectTopicsTree({
+    documents,
+    sections,
+    summaries,
+    globalUnavailable,
+    libraryFolder,
+  });
+  return deepFreeze({
+    name: rootSection?.title ?? fallbackName,
+    title: rootSection?.title ?? null,
+    folder: libraryFolder,
+    topics,
+  });
+}
+
+async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
+  const heldWriters = new Map();
+  let unbuiltSources = new Map();
+  let initialMainTopics = null;
+  const freshnessCache = new Map();
+  let pendingFreshness = null;
   const identities = new Set(manifestIdentity ? [manifestIdentity] : []);
   let closing = false;
   let queue = Promise.resolve();
@@ -411,14 +970,28 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     return next;
   }
   const closeWriter = member => member.writer?.close();
-  async function register({ id, modelId, path: relativePath, sketch, sourcePath }) {
-    const retained = members.get(id);
-    if (retained?.file) {
+  async function register({ id, modelId, path: relativePath, sketch, sourcePath }, { revalidate = false } = {}) {
+    const retained = members.get(id) ?? heldWriters.get(id);
+    if (retained?.file && retained.document.relativePath === relativePath) {
+      heldWriters.delete(id);
       retained.document.sourcePath = sourcePath;
+      if (revalidate) {
+        try {
+          const { changed } = await retained.file.revalidate();
+          if (changed && !retained.writer) retained.stamp = undefined;
+          retained.registrationError = undefined;
+        } catch (error) {
+          // Keep retained.file bound (preserving original parents[]) and any active writer/lock;
+          // record registrationError consistently in both read-only and writable modes until revalidated.
+          retained.registrationError = error;
+          return retained;
+        }
+      }
       return retained;
     }
+    const preservedModelId = modelId ?? retained?.document?.modelId;
     const member = {
-      document: { id, modelId, relativePath, ...(sketch && { kind: 'sketch' }), ...(sourcePath && { sourcePath }) },
+      document: { id, modelId: preservedModelId, relativePath, ...(sketch && { kind: 'sketch' }), ...(sourcePath && { sourcePath }) },
     };
     try {
       member.file = await openStableDocumentFile({ filePath: path.join(projectRoot.path, relativePath), projectRoot });
@@ -430,11 +1003,35 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     return member;
   }
   let discovered;
-  async function admit(next) {
+  async function admit(next, { revalidate = false } = {}) {
     const registered = new Map();
-    for (const document of next.documents) registered.set(document.id, await register(document));
-    const retired = [...members].filter(([map]) => !registered.has(map));
+    const nextUnbuiltSources = new Map();
+    for (const document of next.documents) {
+      if (document.unbuilt) {
+        if (document.sourcePath) nextUnbuiltSources.set(document.id, document.sourcePath);
+        continue;
+      }
+      if (document.competing) continue;
+      registered.set(document.id, await register(document, { revalidate }));
+    }
+    const retired = [];
+    for (const [map, member] of members) {
+      if (registered.get(map) === member) continue;
+      if (member.writer && member.document.kind !== 'sketch' && !registered.has(map)) {
+        // Retain active built-map writers and locks across refreshes when a map temporarily disappears or turns unbuilt.
+        member.registrationError = new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
+        heldWriters.set(map, member);
+      } else {
+        retired.push([map, member]);
+      }
+    }
+    for (const [map, member] of [...heldWriters]) {
+      if (!registered.has(map)) continue;
+      heldWriters.delete(map);
+      if (registered.get(map) !== member) retired.push([map, member]);
+    }
     members = registered;
+    unbuiltSources = nextUnbuiltSources;
     discovered = next;
     for (const [, member] of retired) {
       try { await closeWriter(member); }
@@ -485,17 +1082,51 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
   }
 
   async function index(refresh) {
-    if (refresh && scan) await admit(await scan());
+    if (refresh && scan) await admit(await scan(), { revalidate: true });
     const { sections, diagnostics } = discovered;
     const summaries = new Map();
-    for (const [map, member] of members) {
+    for (const doc of discovered.documents) {
+      if (doc.unbuilt) {
+        summaries.set(doc.id, {
+          row: {
+            id: doc.id,
+            relativePath: doc.path,
+            title: doc.title,
+            status: 'unbuilt',
+            views: [],
+            ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
+            diagnostic: doc.diagnostic,
+          },
+          triggers: new Map(), internal: new Set(),
+        });
+        continue;
+      }
+      if (doc.competing) {
+        summaries.set(doc.id, {
+          row: {
+            id: doc.id,
+            relativePath: doc.path,
+            title: doc.title,
+            status: 'unavailable',
+            views: [],
+            diagnostic: doc.diagnostic,
+          },
+          triggers: new Map(), internal: new Set(),
+        });
+        continue;
+      }
+      const member = members.get(doc.id);
+      if (!member) continue;
+      const map = doc.id;
       const sketch = member.document.kind === 'sketch';
       const title = path.posix.basename(map, sketch ? '.excalidraw' : '.locus-map.json');
       try {
         const { bundle } = await read(map);
         summaries.set(map, sketch ? {
           row: { ...member.document, title, status: 'available', views: [{ id: sketchView, title, family: sketchView, depth: 0 }] },
-          triggers: new Map(), internal: new Set(),
+          nodes: new Map([[sketchView, new Set()]]),
+          triggers: new Map([[sketchView, new Set()]]),
+          internal: new Set(),
         } : summarize(member.document, bundle));
       } catch (error) {
         summaries.set(map, {
@@ -504,91 +1135,239 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
         });
       }
     }
-    const resolveNavigation = item => {
-      if (item.children) return { title: item.title, children: item.children.map(resolveNavigation) };
-      const member = summaries.get(item.map);
-      const view = member?.row.views.find(candidate => candidate.id === item.view);
-      const title = item.node
-        ? member?.nodes?.get(item.view)?.has(item.node) && member.labels.get(item.node)
-        : view?.title;
-      return { ...item, title: title || item.node || item.view, available: Boolean(title) };
-    };
+    // Include any freshly created member (e.g. publishSketch) that isn't in discovered.documents yet.
+    for (const [map, member] of members) {
+      if (summaries.has(map)) continue;
+      const sketch = member.document.kind === 'sketch';
+      const title = path.posix.basename(map, sketch ? '.excalidraw' : '.locus-map.json');
+      try {
+        const { bundle } = await read(map);
+        summaries.set(map, sketch ? {
+          row: { ...member.document, title, status: 'available', views: [{ id: sketchView, title, family: sketchView, depth: 0 }] },
+          nodes: new Map([[sketchView, new Set()]]),
+          triggers: new Map([[sketchView, new Set()]]),
+          internal: new Set(),
+        } : summarize(member.document, bundle));
+      } catch (error) {
+        summaries.set(map, {
+          row: { ...member.document, title: library ? title : map, status: 'unavailable', views: [], diagnostic: projectDiagnostic(error) },
+          triggers: new Map(), internal: new Set(),
+        });
+      }
+    }
     const rows = [...summaries.values()].map(summary => summary.row);
     const isDraftDoc = row => /(?:^|\/)drafts\//i.test(row.relativePath ?? '');
-    const first = library && (
-      rows.find(row => row.status === 'available' && row.kind !== 'sketch' && !isDraftDoc(row))
-      ?? rows.find(row => row.status === 'available' && row.kind !== 'sketch')
-      ?? rows.find(row => row.status === 'available')
-    );
+    const discoveredTopicFolders = new Set();
+    for (const row of rows) {
+      const rel = row.relativePath ?? row.id;
+      const parts = rel.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        discoveredTopicFolders.add(parts.slice(0, i).join('/'));
+      }
+    }
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
+    const allPinnedIdentities = new Map();
+    for (const section of sections ?? []) {
+      for (const [map, modelId] of section.identities ?? []) {
+        let pins = allPinnedIdentities.get(map);
+        if (!pins) {
+          pins = new Set();
+          allPinnedIdentities.set(map, pins);
+        }
+        pins.add(modelId);
+      }
+    }
+    const conflictingPins = new Set();
+    const globalUnavailable = new Set();
+    for (const [map, pins] of allPinnedIdentities.entries()) {
+      if (pins.size > 1) {
+        conflictingPins.add(map);
+        globalUnavailable.add(map);
+        sectionDiagnostics.push({
+          code: 'CONFLICTING_MODEL_PINS',
+          folder: '',
+          message: `Conflicting model pins declared for "${map}": ${[...pins].join(', ')}.`,
+        });
+        continue;
+      }
+      const [modelId] = pins;
+      const row = summaries.get(map)?.row;
+      if (!row || row.status !== 'available' || row.modelId !== modelId) {
+        globalUnavailable.add(map);
+      }
+    }
+
+    const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const isEligibleUnbuiltDefault = row => row.status === 'unbuilt' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
+    const eligibleMain = library && !library.scoped
+      ? rows.find(row => isReservedMainDocId(row.relativePath) && (isEligibleDefault(row) || isEligibleUnbuiltDefault(row)))
+      : undefined;
+    const first = library
+      ? (
+        eligibleMain
+        ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch' && !isDraftDoc(row))
+        ?? rows.find(row => isEligibleDefault(row) && row.kind !== 'sketch')
+        ?? rows.find(isEligibleDefault)
+        ?? rows.find(row => isEligibleUnbuiltDefault(row) && !isDraftDoc(row))
+        ?? rows.find(isEligibleUnbuiltDefault)
+      )
+      : undefined;
+    const firstEntry = first
+      ? { map: first.id, view: first.status === 'unbuilt' ? 'unbuilt' : first.views[0].id }
+      : null;
+
     let rootEntry = null;
+    const manualLinkKeys = new Set(links.map(link => linkKey(link.from)));
     const qualified = sections?.map(section => {
       const unavailable = new Set(section.identities.filter(([map, modelId]) => {
+        if (conflictingPins.has(map)) return true;
         const row = summaries.get(map)?.row;
         return !row || row.status !== 'available' || row.modelId !== modelId;
       }).map(([map]) => map));
       const rootUnavailable = Boolean(section.entry && (
         unavailable.has(section.entry.map)
+        || globalUnavailable.has(section.entry.map)
         || !summaries.get(section.entry.map)?.row.views.some(view => view.id === section.entry.view)
       ));
-      if (unavailable.size || rootUnavailable) {
+      const missingFolder = Boolean(section.folder && !discoveredTopicFolders.has(section.folder));
+      if (unavailable.size || rootUnavailable || missingFolder) {
         sectionDiagnostics.push({
           code: 'FOLDER_CONTENTS_INCOMPLETE',
-          message: 'Some topic destinations are missing or no longer match their declared model.',
+          message: missingFolder && !unavailable.size && !rootUnavailable
+            ? `Declared topic folder "${section.folder}" is missing or has no discovered topics.`
+            : 'Some topic destinations are missing or no longer match their declared model.',
           folder: section.folder,
         });
       }
-      const retain = item => {
-        if (item.children) {
-          const children = item.children.flatMap(retain);
-          return children.length ? [{ ...item, children }] : [];
-        }
-        return unavailable.has(item.map) ? [] : [resolveNavigation(item)];
-      };
       for (const link of section.links) {
+        manualLinkKeys.add(linkKey(link.from));
         // Missing targets can be described by admitLinks. An existing unrelated
         // model at that address must never receive the original link.
-        if (unavailable.has(link.from.map) || (unavailable.has(link.to.map) && summaries.has(link.to.map))) continue;
+        if (globalUnavailable.has(link.from.map) || (globalUnavailable.has(link.to.map) && summaries.has(link.to.map))) continue;
         qualifiedLinks.push(link);
       }
       if (section.folder === '' && section.entry && !rootUnavailable) rootEntry = section.entry;
       return {
         folder: section.folder,
         ...(section.title && { title: section.title }),
-        ...(section.entry && { entry: section.entry }),
+        ...(section.entry && !rootUnavailable && { entry: section.entry }),
         ...(section.order && { order: section.order }),
-        ...(section.navigation && { navigation: section.navigation.flatMap(retain) }),
         ...(rootUnavailable && { rootUnavailable }),
       };
     });
+    if (library && !library.scoped) {
+      for (const link of inferMainSourceLinks({
+        summaries,
+        manualLinkKeys,
+        globalUnavailable,
+        conflictingPins,
+        libraryFolder: library.folder,
+      })) {
+        qualifiedLinks.push(link);
+      }
+    }
+    const annotatedRows = rows.map(row => (
+      globalUnavailable.has(row.id)
+        ? { ...row, pinUnavailable: true, ...(conflictingPins.has(row.id) && { pinConflict: true }) }
+        : row
+    ));
     const admitted = admitLinks(qualifiedLinks, summaries);
+    let mainFreshness;
+    if (library && !library.scoped) {
+      const mainRow = summaries.get(RESERVED_MAIN_DOC_ID)?.row;
+      if (
+        mainRow?.status === 'available'
+        && mainRow.sourcePath === RESERVED_MAIN_SOURCE_PATH
+        && !globalUnavailable.has(RESERVED_MAIN_DOC_ID)
+        && !conflictingPins.has(RESERVED_MAIN_DOC_ID)
+      ) {
+        const currentTopics = buildProjectTopicsTree({
+          documents: discovered.documents,
+          sections,
+          summaries,
+          globalUnavailable,
+          libraryFolder: library.folder,
+        });
+        if (initialMainTopics === null) initialMainTopics = currentTopics;
+        mainFreshness = await inspectMainCatalogFreshness({
+          library: projectRoot,
+          repository: freshnessRepo,
+          extraBoundaries: freshnessExtraBoundaries,
+          document: RESERVED_MAIN_DOC_ID,
+          sourcePath: RESERVED_MAIN_SOURCE_PATH,
+          currentTopics,
+          openBaseline: initialMainTopics,
+          displayBase,
+        });
+      }
+    }
     return {
       ...(folder && { folder }),
       ...(workspace && { workspace: (await workspace()).info }),
       ...(qualified && { sections: qualified }),
+      ...(mainFreshness && { mainFreshness }),
       project,
-      entry: entry ?? rootEntry ?? (first ? { map: first.id, view: first.views[0].id } : null),
-      ...(navigation && { navigation: navigation.map(resolveNavigation) }),
-      documents: rows,
+      entry: entry ?? rootEntry ?? firstEntry,
+      documents: annotatedRows,
       links: admitted.links,
       diagnostics: [...admitted.diagnostics, ...sectionDiagnostics],
     };
   }
 
+  const hasMainSource = () => Boolean(
+    library && !library.scoped && (
+      members.get(RESERVED_MAIN_DOC_ID)?.document?.sourcePath === RESERVED_MAIN_SOURCE_PATH
+      || unbuiltSources.get(RESERVED_MAIN_DOC_ID) === RESERVED_MAIN_SOURCE_PATH
+    ),
+  );
+
   return {
     id: project, entry, includes: map => members.has(map),
+    hasHeldWriter: map => heldWriters.has(map),
+    hasSource: map => members.has(map) || unbuiltSources.has(map),
+    hasMainSource,
     read: (map, authorized) => serial(() => read(map, authorized)),
     observedVersion: map => serial(() => {
       const member = members.get(map);
       if (!member) return null;
       return member.writer?.observedVersion() ?? { stamp: member.stamp, revision: member.revision };
     }),
+    inspectMainFreshness: () => {
+      if (closing) return Promise.reject(new DocumentError('OWNER_CLOSED', 'The project viewer is closing.'));
+      if (!library || library.scoped) return Promise.resolve({ status: 'unconfigured' });
+      const member = members.get(RESERVED_MAIN_DOC_ID);
+      if (!member || member.document.sourcePath !== RESERVED_MAIN_SOURCE_PATH) {
+        return Promise.resolve({ status: 'unconfigured' });
+      }
+      if (!pendingFreshness) {
+        pendingFreshness = (async () => {
+          if (check) await check();
+          const snapshot = await buildProjectCatalogSnapshot(projectRoot.path, {
+            name: library.name,
+            folder: library.folder,
+            cache: freshnessCache,
+          });
+          if (initialMainTopics === null) initialMainTopics = snapshot.topics;
+          return inspectMainCatalogFreshness({
+            library: projectRoot,
+            repository: freshnessRepo,
+            extraBoundaries: freshnessExtraBoundaries,
+            document: RESERVED_MAIN_DOC_ID,
+            sourcePath: RESERVED_MAIN_SOURCE_PATH,
+            currentTopics: snapshot.topics,
+            openBaseline: initialMainTopics,
+            displayBase,
+          });
+        })().finally(() => { pendingFreshness = null; });
+      }
+      return pendingFreshness;
+    },
     catalog: (refresh = false) => serial(() => index(refresh)),
     library,
     ...(publish && {
       create: (name, text) => serial(async () => {
-        const map = sketchFilename(name);
+        const map = sketchTopicPath(name);
         if (!map) throw new DocumentError('INVALID_DOCUMENT', sketchNameError);
         await admit(await scan());
         if (members.size === limits.documents && !members.has(map)) {
@@ -604,14 +1383,19 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       workspace: (await workspace()).info,
       editorPaths: (map, target = 'document') => serial(async () => {
         if (map === null) return [await (await workspace()).openProjectPath()];
-        const member = memberFor(map);
         if (target === 'source') {
           if (check) await check();
-          if (!member.document.sourcePath) throw new DocumentError('DOCUMENT_MISSING', 'No authored source file is bound to this map.');
-          const verified = await resolveSafeSourceFile(projectRoot.path, member.document.sourcePath);
+          const hasMember = members.has(map);
+          const sourcePath = hasMember ? members.get(map).document.sourcePath : unbuiltSources.get(map);
+          if (!hasMember && !unbuiltSources.has(map)) {
+            throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'This document is no longer assigned to the viewer.');
+          }
+          if (!sourcePath) throw new DocumentError('DOCUMENT_MISSING', 'No authored source file is bound to this map.');
+          const verified = await resolveSafeSourceFile(projectRoot.path, sourcePath);
           if (!verified) throw new DocumentError('DOCUMENT_MISSING', 'The authored source file is unavailable.');
           return [verified];
         }
+        const member = memberFor(map);
         await member.file.read();
         return [member.file.path];
       }),
@@ -636,6 +1420,9 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
       }
     }),
     save: (map, input) => serial(async () => {
+      if (heldWriters.has(map)) {
+        throw new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
+      }
       const member = memberFor(map);
       if (!member.writer) throw new DocumentError('READ_ONLY', 'Open the assigned document for writing before saving.');
       return scoped(map, member, await member.writer.save(input));
@@ -643,8 +1430,17 @@ async function openProject({ projectRoot, catalog: { id: project, entry, documen
     async close() {
       closing = true;
       await queue;
-      const results = await Promise.allSettled([...members.values()].map(closeWriter));
-      const failure = results.find(result => result.status === 'rejected');
+      const activeResults = await Promise.allSettled([...members.values()].map(async member => {
+        if (!member.writer) return;
+        await closeWriter(member);
+        member.writer = undefined;
+      }));
+      const heldResults = await Promise.allSettled([...heldWriters.entries()].map(async ([map, member]) => {
+        await closeWriter(member);
+        member.writer = undefined;
+        heldWriters.delete(map);
+      }));
+      const failure = [...activeResults, ...heldResults].find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
     },
   };

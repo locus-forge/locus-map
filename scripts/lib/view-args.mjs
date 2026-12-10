@@ -65,8 +65,22 @@ async function resolveTopicTarget(target, cwd) {
   const directKind = await statKind(direct);
   if (directKind === 'file') {
     const base = path.basename(direct);
-    if (base === 'topic.json' || base.toLowerCase().endsWith('.excalidraw')) {
-      return { mode: 'topic', targetPath: path.dirname(direct) };
+    if (base === 'locus-map.toml') {
+      const parent = path.dirname(direct);
+      if (path.basename(parent) === '.locus-map') {
+        return { mode: 'library', targetPath: path.dirname(parent) };
+      }
+      return { mode: 'topic', targetPath: parent };
+    }
+    if (base.toLowerCase().endsWith('.excalidraw')) {
+      const stem = base.slice(0, -'.excalidraw'.length);
+      const parent = path.dirname(direct);
+      if (!base.endsWith('.excalidraw') || !stem || path.basename(parent) !== stem) {
+        throw new Error(
+          `Drawing "${base}" must live in a namesake topic folder (${stem || '<name>'}/${stem || '<name>'}.excalidraw) to open with locus-map view.`,
+        );
+      }
+      return { mode: 'topic', targetPath: parent };
     }
     return { mode: 'document', targetPath: direct };
   }
@@ -82,13 +96,9 @@ async function resolveTopicTarget(target, cwd) {
     if (topicDirKind === 'dir') {
       return { mode: 'topic', targetPath: topicDir };
     }
-    const directDoc = path.resolve(cwd, '.locus-map', `${target}.locus-map.json`);
-    if (await statKind(directDoc) === 'file') {
-      return { mode: 'document', targetPath: directDoc };
-    }
     throw new Error(
       `Cannot find topic or diagram "${target}". `
-      + `Checked "${target}", ".locus-map/${target}/", and ".locus-map/${target}.locus-map.json".`,
+      + `Checked "${target}" and ".locus-map/${target}/".`,
     );
   }
   return { mode: 'document', targetPath: direct };
@@ -107,12 +117,13 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
   let noSourceRoot = false;
   let readOnly = false;
   let port;
+  let htmlPort;
   let previousDocument;
 
   for (let index = 0; index < args.length; index++) {
     const token = args[index];
     if (token === '--document') throw new Error('Pass the document as the first argument to view.');
-    if (token === '--project') throw new Error('The --project flag was removed. Pass a topic directory, topic.json, or use "locus-map view --local".');
+    if (token === '--project') throw new Error('The --project flag was removed. Pass a topic directory, locus-map.toml, or use "locus-map view --local".');
     if (!token.startsWith('-')) {
       if (positional !== undefined) throw new Error(usage);
       positional = token;
@@ -127,11 +138,12 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
     if (!value || value.startsWith('-')) throw new Error(usage);
     if (token === '--source-root') sourceRoot = path.resolve(resolvedCwd, value);
     else if (token === '--previous-document') previousDocument = path.resolve(resolvedCwd, value);
-    else if (token === '--port') {
+    else if (token === '--port' || token === '--html-port') {
       if (!/^[0-9]+$/.test(value)) throw new Error(usage);
       const parsed = Number(value);
       if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) throw new Error(usage);
-      port = value;
+      if (token === '--port') port = value;
+      else htmlPort = value;
     } else throw new Error(usage);
   }
 
@@ -150,14 +162,19 @@ export async function resolveViewArgs(args, { cwd = process.cwd(), usage }) {
 
   if (previousDocument !== undefined && mode !== 'document') throw new Error(usage);
 
-  const effectiveSourceRoot = mode === 'user-projects'
+  const explicitSourceRoot = mode === 'user-projects' ? undefined : sourceRoot;
+  const inferredSourceRoot = mode === 'user-projects' || explicitSourceRoot !== undefined || noSourceRoot
     ? undefined
-    : sourceRoot ?? (noSourceRoot ? undefined : await inferSourceRoot(mode, targetPath, resolvedCwd));
+    : await inferSourceRoot(mode, targetPath, resolvedCwd);
+  const effectiveSourceRoot = explicitSourceRoot ?? inferredSourceRoot;
+  const sourceRootAuthorized = explicitSourceRoot !== undefined;
 
   const openArgs = [`--${mode}`, targetPath];
   if (previousDocument !== undefined) openArgs.push('--previous-document', previousDocument);
-  if (effectiveSourceRoot !== undefined) openArgs.push('--source-root', effectiveSourceRoot);
+  if (explicitSourceRoot !== undefined) openArgs.push('--source-root', explicitSourceRoot);
+  else if (inferredSourceRoot !== undefined) openArgs.push('--inferred-source-root', inferredSourceRoot);
   if (readOnly) openArgs.push('--read-only');
   if (port !== undefined) openArgs.push('--port', port);
-  return { mode, targetPath, sourceRoot: effectiveSourceRoot, openArgs };
+  if (htmlPort !== undefined) openArgs.push('--html-port', htmlPort);
+  return { mode, targetPath, sourceRoot: effectiveSourceRoot, sourceRootAuthorized, openArgs };
 }

@@ -1,5 +1,13 @@
+import { pageKey, unbuiltView } from './projectNavigation.js';
+
+export { pageKey, unbuiltView };
+
 const addressKey = ({ map, view, node }) => JSON.stringify([map, view, node]);
 const visibleTitle = title => title.trim().replace(/\s+/gu, ' ');
+const docDir = relativePath => {
+  const index = (relativePath ?? '').lastIndexOf('/');
+  return index === -1 ? '' : relativePath.slice(0, index);
+};
 const docStem = relativePath => {
   const base = relativePath.split('/').at(-1) ?? relativePath;
   if (base.endsWith('.locus-map.json')) return base.slice(0, -'.locus-map.json'.length);
@@ -7,6 +15,8 @@ const docStem = relativePath => {
   return base;
 };
 const isDraftPath = relativePath => /(?:^|\/)drafts\//i.test(relativePath ?? '');
+const isReservedMainMap = map => map === 'main/main.locus-map.json' || map === 'main/main.excalidraw';
+const isPageDoc = doc => doc.status === 'unbuilt' || (doc.status === 'available' && Boolean(doc.views?.length));
 
 function createFolderNode(name, fullPath) {
   return {
@@ -17,37 +27,64 @@ function createFolderNode(name, fullPath) {
   };
 }
 
-function defaultFolderEntry(node) {
-  const available = node.docs.filter(doc => doc.views?.length);
-  if (!available.length) return null;
-  const namesake = available.find(doc => docStem(doc.relativePath ?? doc.id) === node.name);
-  const preferred = namesake ?? available.find(doc => doc.kind !== 'sketch') ?? available[0];
-  return preferred ? { map: preferred.id, view: preferred.views[0].id } : null;
+function defaultFolderEntry(node, folderName = node.name) {
+  const pages = node.docs.filter(isPageDoc);
+  if (!pages.length) return null;
+  const namesake = folderName ? pages.find(doc => docStem(doc.relativePath ?? doc.id) === folderName) : null;
+  const preferred = namesake
+    ?? pages.find(doc => doc.status === 'available' && doc.kind !== 'sketch')
+    ?? pages.find(doc => doc.status === 'available')
+    ?? pages[0];
+  if (!preferred) return null;
+  return preferred.status === 'unbuilt'
+    ? { map: preferred.id, view: unbuiltView }
+    : { map: preferred.id, view: preferred.views[0].id };
 }
 
 function sortChildEntries(entries, order) {
   const rank = new Map((order ?? []).map((name, index) => [name, index]));
+  const explicitRank = entry => {
+    if (rank.has(entry.sortKey)) return rank.get(entry.sortKey);
+    if (rank.has(entry.originSegment)) return rank.get(entry.originSegment);
+    return Infinity;
+  };
   return [...entries].sort((a, b) => {
-    const aRank = rank.has(a.sortKey) ? rank.get(a.sortKey) : Infinity;
-    const bRank = rank.has(b.sortKey) ? rank.get(b.sortKey) : Infinity;
+    if (Boolean(a.isPinnedMain) !== Boolean(b.isPinnedMain)) return a.isPinnedMain ? -1 : 1;
+    if (a.isDraft !== b.isDraft) return a.isDraft ? 1 : -1;
+    const aRank = explicitRank(a);
+    const bRank = explicitRank(b);
     if (aRank !== bRank) return aRank - bRank;
-    const aDraft = a.sortKey.toLowerCase() === 'drafts';
-    const bDraft = b.sortKey.toLowerCase() === 'drafts';
-    if (aDraft !== bDraft) return aDraft ? 1 : -1;
-    if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? -1 : 1;
+    if (a.originSegment !== b.originSegment) return a.originSegment < b.originSegment ? -1 : 1;
     if (a.kind !== b.kind) return a.kind === 'doc' ? -1 : 1;
-    const aId = a.kind === 'doc' ? a.doc.id : a.node.fullPath;
-    const bId = b.kind === 'doc' ? b.doc.id : b.node.fullPath;
-    return aId < bId ? -1 : Number(aId > bId);
+    if (a.subIndex !== b.subIndex) return a.subIndex - b.subIndex;
+    if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? -1 : 1;
+    if (a.row.map !== b.row.map) return a.row.map < b.row.map ? -1 : 1;
+    return a.row.view < b.row.view ? -1 : Number(a.row.view > b.row.view);
   });
 }
 
-function documentRows(doc, seen, { includeRoot = true } = {}) {
+function documentRows(doc, seen, { includeRoot = true, isDraft = false, topicRoots } = {}) {
   const out = [];
-  if (doc.status !== 'available') {
-    out.push({ title: doc.title, diagnostic: doc.diagnostic?.message ?? doc.message ?? 'Document unavailable' });
+  if (doc.status === 'unbuilt') {
+    const target = { map: doc.id, view: unbuiltView };
+    const key = addressKey(target);
+    if (seen.has(key)) return out;
+    seen.add(key);
+    const row = {
+      ...target,
+      title: doc.title?.trim() || docStem(doc.relativePath ?? doc.id),
+      available: true,
+      unbuilt: true,
+      depth: 0,
+      ...(isDraft && { isDraft: true }),
+      ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
+      diagnostic: doc.diagnostic?.message ?? doc.message ?? 'Topic source has not been built yet.',
+    };
+    topicRoots?.add(row);
+    out.push(row);
     return out;
   }
+  if (doc.status !== 'available') return out;
   const views = doc.views ?? [];
   if (!views.length) return out;
   const first = views[0];
@@ -57,12 +94,25 @@ function documentRows(doc, seen, { includeRoot = true } = {}) {
 
   if (includeRoot && !seen.has(firstKey)) {
     seen.add(firstKey);
-    const rootItem = { ...firstTarget, title: doc.title?.trim() || first.title, available: true, depth: 0 };
+    const rootItem = {
+      ...firstTarget,
+      title: doc.title?.trim() || first.title,
+      available: true,
+      depth: 0,
+      ...(isDraft && { isDraft: true }),
+    };
+    topicRoots?.add(rootItem);
     if (extraViews.length) {
       rootItem.children = extraViews.map(view => {
         const target = { map: doc.id, view: view.id };
         seen.add(addressKey(target));
-        return { ...target, title: view.title, available: true, depth: Math.max(0, (view.depth || 1) - 1) };
+        return {
+          ...target,
+          title: view.title,
+          available: true,
+          depth: Math.max(0, (view.depth || 1) - 1),
+          ...(isDraft && { isDraft: true }),
+        };
       });
     }
     out.push(rootItem);
@@ -72,24 +122,120 @@ function documentRows(doc, seen, { includeRoot = true } = {}) {
       const key = addressKey(target);
       if (!seen.has(key)) {
         seen.add(key);
-        out.push({ ...target, title: view.title, available: true, depth: view.depth });
+        out.push({
+          ...target,
+          title: view.title,
+          available: true,
+          depth: Math.max(0, (view.depth || 1) - 1),
+          ...(isDraft && { isDraft: true }),
+        });
       }
     }
   }
   return out;
 }
 
-// Derive the rail, locations, and readable breadcrumbs from the admitted catalog.
-// Nested folders directly form the Contents hierarchy; optional topic.json manifests
-// overlay titles, entries, sibling ordering, links, and opt-in navigation groups.
+function parentDisambiguator(item, topicRoots) {
+  const dir = docDir(item.map);
+  if (!dir) return '';
+  if (topicRoots.has(item)) {
+    const slash = dir.lastIndexOf('/');
+    if (slash !== -1) {
+      let parent = dir.slice(0, slash);
+      if (parent.toLowerCase().endsWith('/drafts')) {
+        parent = parent.slice(0, -'/drafts'.length);
+      }
+      if (parent) return `${parent}/`;
+    }
+  }
+  return `${dir}/`;
+}
+
+function assignDisambiguators(titleGroups, topicRoots) {
+  for (const group of titleGroups.values()) {
+    if (group.length <= 1) continue;
+    const tier1 = group.map(item => parentDisambiguator(item, topicRoots));
+    if (tier1.every(Boolean) && new Set(tier1).size === group.length) {
+      group.forEach((item, index) => { item.disambiguator = tier1[index]; });
+      continue;
+    }
+    const tier2 = group.map(item => {
+      const dir = docDir(item.map);
+      return dir ? `${dir}/` : item.map;
+    });
+    if (tier2.every(Boolean) && new Set(tier2).size === group.length) {
+      group.forEach((item, index) => { item.disambiguator = tier2[index]; });
+      continue;
+    }
+    const sameMap = group.every(item => item.map === group[0].map);
+    group.forEach(item => {
+      item.disambiguator = sameMap ? item.view : `${item.map} (${item.view})`;
+    });
+  }
+}
+
+function collectDiagnostics(catalog) {
+  const diagnostics = [];
+  const seen = new Set();
+  const add = ({ code, folder = '', title, path, message, root = false }) => {
+    const text = message?.trim();
+    if (!text) return;
+    const key = JSON.stringify([code ?? '', folder, text]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    diagnostics.push({
+      ...(code && { code }),
+      ...(folder && { folder }),
+      ...(title && { title }),
+      ...(path && { path }),
+      root,
+      message: text,
+    });
+  };
+
+  // Root-level and unscoped non-link catalog diagnostics first (e.g. SOURCE_ROOT_REQUIRED, manifest errors).
+  for (const item of catalog.diagnostics ?? []) {
+    if (item.folder === '' || (item.folder === undefined && !item.from)) {
+      add({ code: item.code, folder: '', message: item.message, root: true });
+    }
+  }
+  // Folder-scoped catalog diagnostics, including missing [topics."..."] folders and competing primary files.
+  for (const item of catalog.diagnostics ?? []) {
+    if (item.folder) {
+      add({ code: item.code, folder: item.folder, message: item.message, root: false });
+    }
+  }
+  // Unavailable documents (broken JSON, competing primary files not already listed above).
+  for (const doc of catalog.documents ?? []) {
+    if (doc.status !== 'unavailable') continue;
+    const rel = doc.relativePath ?? doc.id;
+    const folder = docDir(rel);
+    add({
+      code: doc.diagnostic?.code,
+      folder,
+      title: doc.title?.trim() || docStem(rel),
+      path: rel,
+      message: doc.diagnostic?.message ?? doc.message ?? 'Document unavailable',
+      root: false,
+    });
+  }
+  return diagnostics;
+}
+
+// Derive the rail, diagnostics, locations, and real-ancestor breadcrumbs from the admitted catalog.
+// Every Contents row maps 1:1 to a real page (built map view, sketch, or unbuilt source topic).
+// Cardless folders and drafts/ wrappers are flattened while preserving sibling grouping order;
+// optional locus-map.toml manifests overlay titles, entries, sibling ordering, and links.
 export function projectContents(catalog) {
   const locations = new Map();
   const breadcrumbs = new Map();
   const isDraft = new Set();
   const documents = new Map((catalog.documents ?? []).map(doc => [doc.id, doc]));
   const sectionsByFolder = new Map((catalog.sections ?? []).map(section => [section.folder ?? '', section]));
-  const noticesByFolder = new Map((catalog.diagnostics ?? []).filter(item => item.folder !== undefined).map(item => [item.folder, item.message]));
   const rootLabel = catalog.library?.folder ?? catalog.folder ?? '.locus-map';
+  const diagnostics = collectDiagnostics(catalog);
+  const seen = new Set();
+  const topicRoots = new Set();
 
   const tree = createFolderNode('', '');
   for (const doc of catalog.documents ?? []) {
@@ -107,139 +253,165 @@ export function projectContents(catalog) {
     locations.set(doc.id, cursor.fullPath ? `${rootLabel}/${cursor.fullPath}` : rootLabel);
   }
 
-  function buildNavigationRows(navigation, seen, scopeDocs) {
-    function visit(item) {
-      if (item.children) {
-        const children = item.children.flatMap(visit);
-        const first = children.find(child => child.available);
-        return children.length ? [{
-          title: item.title,
-          children,
-          ...(first && { available: true, map: first.map, view: first.view, ...(first.node && { node: first.node }), groupFallback: true }),
-        }] : [];
-      }
-      const key = addressKey(item);
-      if (!scopeDocs.has(item.map) || seen.has(key)) return [];
-      seen.add(key);
-      return [item];
-    }
-    return (navigation ?? []).flatMap(visit);
-  }
+  const scopedRoot = Boolean(catalog.library?.scoped);
 
-  function collectScopeDocs(node, set = new Set()) {
-    for (const doc of node.docs) set.add(doc.id);
-    for (const sub of node.subfolders.values()) collectScopeDocs(sub, set);
-    return set;
-  }
-
-  function hasNonDraftDocs(node) {
-    if (node.docs.some(doc => doc.status === 'available' && !isDraftPath(doc.relativePath ?? doc.id))) return true;
-    for (const [name, sub] of node.subfolders) {
-      if (name.toLowerCase() === 'drafts') continue;
-      if (hasNonDraftDocs(sub)) return true;
-    }
-    return false;
-  }
-
-  function buildFolder(node, depth, parentHasFinal, ancestorTitles) {
+  function buildFolder(node, inDrafts) {
     const section = sectionsByFolder.get(node.fullPath);
-    const notice = noticesByFolder.get(node.fullPath);
-    const isDraftGroup = node.name.toLowerCase() === 'drafts';
-    const location = node.fullPath ? `${rootLabel}/${node.fullPath}` : rootLabel;
+    const isRoot = !node.fullPath;
+    const isDraftFolder = node.name.toLowerCase() === 'drafts';
+    const draftScope = inDrafts || isDraftFolder;
+    const folderName = isRoot ? (scopedRoot ? rootLabel : '') : node.name;
+    const ownedDocIds = new Set(node.docs.map(doc => doc.id));
 
-    // Namesake leaf collapse: `<slug>/<slug>.locus-map.json` with no subfolders,
-    // no custom navigation, and no notice collapses into one clean leaf row.
-    if (node.fullPath && node.subfolders.size === 0 && node.docs.length === 1 && !section?.navigation && !notice && !isDraftGroup) {
-      const only = node.docs[0];
-      const stem = docStem(only.relativePath ?? only.id);
-      if (stem === node.name || depth > 0) {
-        const seen = new Set();
-        const leafRows = documentRows(only, seen, { includeRoot: true });
-        if (leafRows.length === 1) {
-          const leaf = leafRows[0];
-          const displayTitle = section?.title || leaf.title;
-          const trail = [...ancestorTitles, displayTitle].filter(Boolean);
-          breadcrumbs.set(only.id, trail.join(' › '));
-          if (depth === 0) {
-            return [{ ...leaf, title: displayTitle, folder: location }];
-          }
-          return [{ ...leaf, title: displayTitle }];
-        }
+    // Tree parent ownership comes strictly from a page physically owned by this directory
+    // (including a scoped topic root). A manifest entry pointing at a descendant remains a
+    // navigation destination without reparenting unrelated sibling folders beneath it, and a
+    // stale manifest entry.view falls back to the directory's valid namesake page while
+    // retaining the manifest diagnostic.
+    const isValidOwnedEntry = candidate => {
+      if (!candidate || !ownedDocIds.has(candidate.map) || seen.has(addressKey(candidate))) return false;
+      const member = documents.get(candidate.map);
+      if (!member) return false;
+      return (member.status === 'available' && Boolean(member.views?.some(view => view.id === candidate.view)))
+        || (member.status === 'unbuilt' && candidate.view === unbuiltView);
+    };
+    const declaredOwnedEntry = !section?.rootUnavailable && isValidOwnedEntry(section?.entry)
+      ? section.entry
+      : null;
+    const fallbackOwnedEntry = defaultFolderEntry(node, folderName);
+    const validEntry = (isRoot && !scopedRoot) || isDraftFolder
+      ? null
+      : (declaredOwnedEntry ?? (isValidOwnedEntry(fallbackOwnedEntry) ? fallbackOwnedEntry : null));
+    const entryMember = validEntry ? documents.get(validEntry.map) : null;
+
+    let primaryRow = null;
+    let extraViewRows = [];
+    if (validEntry) {
+      seen.add(addressKey(validEntry));
+      const isEntryUnbuilt = entryMember.status === 'unbuilt';
+      const entryView = !isEntryUnbuilt && entryMember.views.find(view => view.id === validEntry.view);
+      const isBuiltReservedMain = !scopedRoot && !draftScope && node.fullPath === 'main'
+        && !isEntryUnbuilt && isReservedMainMap(validEntry.map);
+      const sectionTitle = section?.title?.trim();
+      const modelTitle = entryMember.title?.trim() || entryView?.title?.trim();
+      const rowTitle = (isBuiltReservedMain && sectionTitle?.toLowerCase() === 'main' && modelTitle)
+        ? modelTitle
+        : (sectionTitle || modelTitle || folderName);
+      primaryRow = {
+        map: validEntry.map,
+        view: validEntry.view,
+        title: rowTitle,
+        available: true,
+        depth: 0,
+        ...(draftScope && { isDraft: true }),
+        ...(isEntryUnbuilt && {
+          unbuilt: true,
+          ...(entryMember.sourcePath && { sourcePath: entryMember.sourcePath }),
+          diagnostic: entryMember.diagnostic?.message ?? entryMember.message ?? 'Topic source has not been built yet.',
+        }),
+      };
+      topicRoots.add(primaryRow);
+      if (!isEntryUnbuilt) {
+        extraViewRows = documentRows(entryMember, seen, { includeRoot: false, isDraft: draftScope, topicRoots });
       }
     }
 
-    const scopeDocs = collectScopeDocs(node);
-    const entryCandidate = !node.fullPath ? null : (section?.rootUnavailable ? null : (section?.entry ?? defaultFolderEntry(node)));
-    const entryMember = entryCandidate && documents.get(entryCandidate.map);
-    const validEntry = entryCandidate && entryMember?.views?.some(view => view.id === entryCandidate.view) ? entryCandidate : null;
-    const seen = new Set(validEntry ? [addressKey(validEntry)] : []);
-
-    const folderTitle = section?.title
-      || (isDraftGroup ? 'Drafts' : null)
-      || (validEntry ? entryMember.title?.trim() : null)
-      || node.name;
-
-    const nextAncestors = node.fullPath
-      ? [...ancestorTitles, ...(isDraftGroup ? [] : [folderTitle])]
-      : ancestorTitles;
-
-    if (validEntry) {
-      breadcrumbs.set(validEntry.map, nextAncestors.join(' › ') || folderTitle);
-    }
-
-    const children = [];
-    if (section?.navigation) {
-      children.push(...buildNavigationRows(section.navigation, seen, scopeDocs));
-    }
-
-    // Order immediate docs (by stem) and immediate subfolders together without collisions when a doc and subfolder share a stem.
-    const itemEntries = [];
+    const childEntries = [];
     for (const doc of node.docs) {
-      itemEntries.push({ sortKey: docStem(doc.relativePath ?? doc.id), kind: 'doc', doc });
+      if (validEntry && doc.id === validEntry.map) continue;
+      const docIsDraft = draftScope || isDraftPath(doc.relativePath ?? doc.id);
+      const docRows = documentRows(doc, seen, { includeRoot: true, isDraft: docIsDraft, topicRoots });
+      const stem = docStem(doc.relativePath ?? doc.id);
+      docRows.forEach((row, idx) => {
+        childEntries.push({
+          row,
+          sortKey: stem,
+          originSegment: stem,
+          subIndex: idx,
+          isDraft: docIsDraft,
+          kind: 'doc',
+        });
+      });
     }
     for (const [subName, subNode] of node.subfolders) {
-      itemEntries.push({ sortKey: subName, kind: 'folder', node: subNode });
+      const subEntries = buildFolder(subNode, draftScope);
+      const subIsDraftDir = subName.toLowerCase() === 'drafts';
+      subEntries.forEach((entry, idx) => {
+        const liftedSortKey = entry.wasFlattened || subIsDraftDir
+          ? `${subName}/${entry.sortKey}`
+          : subName;
+        const entryIsDraft = entry.isDraft || subIsDraftDir;
+        const isPinnedMain = isRoot && !scopedRoot && !entryIsDraft && subName === 'main' && isReservedMainMap(entry.row.map);
+        childEntries.push({
+          row: isPinnedMain ? { ...entry.row, isMain: true } : entry.row,
+          sortKey: liftedSortKey,
+          originSegment: subName,
+          subIndex: idx,
+          isDraft: entryIsDraft,
+          ...(isPinnedMain && { isPinnedMain: true }),
+          kind: 'folder',
+        });
+      });
     }
 
-    const thisHasFinal = hasNonDraftDocs(node);
-    const orderedEntries = sortChildEntries(itemEntries, section?.order);
-    for (const entry of orderedEntries) {
-      if (entry.kind === 'doc') {
-        const doc = entry.doc;
-        const isEntryDoc = validEntry && doc.id === validEntry.map;
-        const rows = documentRows(doc, seen, { includeRoot: !isEntryDoc });
-        if (!breadcrumbs.has(doc.id)) {
-          const docTitle = doc.title?.trim() || docStem(doc.relativePath ?? doc.id);
-          breadcrumbs.set(doc.id, [...nextAncestors, docTitle].filter(Boolean).join(' › '));
-        }
-        children.push(...rows);
-      } else {
-        children.push(...buildFolder(entry.node, depth + 1, thisHasFinal, nextAncestors));
+    const sorted = sortChildEntries(childEntries, section?.order);
+    if (isRoot) {
+      if (primaryRow) {
+        const children = [...extraViewRows, ...sorted.map(entry => entry.row)];
+        if (children.length) primaryRow.children = children;
+        return [primaryRow];
       }
+      return sorted.map(entry => entry.row);
     }
-
-    // If the folder has no direct entry map (pure grouping folder like `drafts/` or
-    // a drafting-phase topic), bind its click target to its first available descendant.
-    const firstDescendant = !validEntry ? children.find(child => child.available && child.map) : null;
-    const navTarget = validEntry
-      ? { map: validEntry.map, view: validEntry.view, available: true }
-      : firstDescendant
-        ? { map: firstDescendant.map, view: firstDescendant.view, ...(firstDescendant.node && { node: firstDescendant.node }), available: true, groupFallback: true }
-        : {};
-
-    if (!node.fullPath) return children;
-    return [{
-      ...navTarget,
-      title: folderTitle,
-      children,
-      folderPath: node.fullPath,
-      ...(depth === 0 && { folder: location }),
-      ...(isDraftGroup && { draftGroup: true, collapseByDefault: parentHasFinal }),
-      ...(notice && { notice }),
-    }];
+    if (primaryRow) {
+      const children = [...extraViewRows, ...sorted.map(entry => entry.row)];
+      if (children.length) primaryRow.children = children;
+      return [{
+        row: primaryRow,
+        sortKey: node.name,
+        originSegment: node.name,
+        subIndex: 0,
+        isDraft: draftScope,
+        kind: 'folder',
+        wasFlattened: false,
+      }];
+    }
+    return sorted.map(entry => ({ ...entry, wasFlattened: true }));
   }
 
-  const rows = buildFolder(tree, -1, false, []);
+  const rows = buildFolder(tree, false);
+
+  const destinations = new Map();
+  const rowByKey = new Map();
+  const titleGroups = new Map();
+  const initiallyCollapsed = new Set();
+  let maxDepth = 1;
+
+  function index(items, ancestors = [], ancestorTitles = []) {
+    for (const item of items) {
+      const key = pageKey(item);
+      maxDepth = Math.max(maxDepth, ancestors.length + (item.depth || 0));
+      const trail = [...ancestorTitles, item.title];
+      if (!breadcrumbs.has(item.map)) {
+        breadcrumbs.set(item.map, trail.join(' › '));
+      }
+      rowByKey.set(key, item);
+      const titleKey = visibleTitle(item.title);
+      if (!titleGroups.has(titleKey)) titleGroups.set(titleKey, []);
+      titleGroups.get(titleKey).push(item);
+      if (!destinations.has(addressKey(item))) {
+        destinations.set(addressKey(item), { item, ancestors });
+      }
+      if (item.children?.length) {
+        if (catalog.library && ancestors.length > 0) {
+          initiallyCollapsed.add(key);
+        }
+        index(item.children, [...ancestors, key], trail);
+      }
+    }
+  }
+  index(rows);
+  assignDisambiguators(titleGroups, topicRoots);
 
   // Ensure every document has a readable breadcrumb fallback.
   for (const doc of catalog.documents ?? []) {
@@ -248,39 +420,18 @@ export function projectContents(catalog) {
     }
   }
 
-  const destinations = new Map(), counts = new Map(), initiallyCollapsed = new Set();
-  let maxDepth = 1;
-  function index(items, ancestors = []) {
-    items.forEach((item, i) => {
-      const path = [...ancestors, i];
-      const key = path.join('/');
-      maxDepth = Math.max(maxDepth, ancestors.length + (item.depth || 0));
-      if (item.map && !item.groupFallback) {
-        const titleKey = visibleTitle(item.title);
-        counts.set(titleKey, (counts.get(titleKey) || 0) + 1);
-        if (!destinations.has(addressKey(item))) {
-          destinations.set(addressKey(item), { item, ancestors });
-        }
-      }
-      if (item.children) {
-        if (item.draftGroup) {
-          if (item.collapseByDefault) initiallyCollapsed.add(key);
-        } else if (catalog.library && !item.folder && !item.folderPath) {
-          initiallyCollapsed.add(key);
-        }
-        index(item.children, path);
-      }
-    });
-  }
-  index(rows);
-
   function describe(item) {
-    if (counts.get(visibleTitle(item.title)) > 1) {
-      return item.folder || item.folderPath || `Document: ${item.map} (view: ${item.view}${item.node ? ', card: ' + item.node : ''})`;
+    const group = titleGroups.get(visibleTitle(item.title));
+    if (group && group.length > 1) {
+      const location = locations.get(item.map);
+      if (location && new Set(group.map(member => locations.get(member.map))).size === group.length) {
+        return location;
+      }
+      return `Document: ${item.map} (view: ${item.view}${item.node ? ', card: ' + item.node : ''})`;
     }
   }
   function destination(route) {
     return destinations.get(addressKey(route)) ?? destinations.get(addressKey({ map: route.map, view: route.view }));
   }
-  return { rows, locations, breadcrumbs, isDraft, describe, destination, initiallyCollapsed, maxDepth };
+  return { rows, diagnostics, locations, breadcrumbs, isDraft, describe, destination, rowByKey, initiallyCollapsed, maxDepth };
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ControlIcon } from './ControlIcon.jsx';
+import { PathActionButtons } from './PathActions.jsx';
 
 const launchLabels = {
   workspace: 'Workspace',
@@ -38,16 +39,23 @@ function accessExplanation(info, canWrite) {
   return 'Read-only tab (opened via /?cwd=, shared link, or page reload). Server allows writes on the original launch URL.';
 }
 
+const runtimeCache = new Map();
+function runtimeCacheKey(credential) {
+  return `${globalThis.location?.origin ?? ''}\0${credential ?? ''}`;
+}
+
 export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject }) {
+  const cacheKey = runtimeCacheKey(workspace?.credential);
   const [open, setOpen] = useState(false);
-  const [info, setInfo] = useState(null);
+  const [info, setInfo] = useState(() => runtimeCache.get(cacheKey) ?? null);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState('');
   const [zedMessage, setZedMessage] = useState('');
   const container = useRef(null);
-  const copyTimer = useRef(null);
 
-  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
+  useEffect(() => {
+    setInfo(runtimeCache.get(cacheKey) ?? null);
+  }, [cacheKey]);
 
   const loadRuntime = useCallback(async (signal) => {
     try {
@@ -57,13 +65,14 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
       if (!response.ok) return;
       const data = await response.json();
       if (data?.version === 1) {
+        runtimeCache.set(cacheKey, data);
         setInfo(data);
         setError(null);
       }
     } catch (failure) {
       if (failure?.name !== 'AbortError') setError('Runtime details are unavailable.');
     }
-  }, [workspace?.credential]);
+  }, [cacheKey, workspace?.credential]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,17 +106,6 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
   const showWarningDot = isEnvOverride || hasUnavailableProject;
   const triggerLabel = isNonDefaultPort ? `:${info.port}` : '';
 
-  async function copyPath(value) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied('Copied');
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => { setCopied(''); copyTimer.current = null; }, 2000);
-    } catch {
-      setCopied('Copy manually');
-    }
-  }
-
   async function openConfigInZed() {
     setZedMessage('');
     try {
@@ -118,6 +116,19 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
       if (!response.ok) setZedMessage(body.message || 'Could not open configuration in Zed.');
     } catch {
       setZedMessage('Could not open configuration in Zed.');
+    }
+  }
+
+  async function revealConfigInFileManager() {
+    setZedMessage('');
+    try {
+      const headers = { 'X-Locus-Action': 'open-in-file-manager' };
+      if (workspace?.credential) headers['X-Locus-Workspace'] = workspace.credential;
+      const response = await fetch('/api/runtime/reveal', { method: 'POST', headers, cache: 'no-store', redirect: 'error' });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) setZedMessage(body.message || 'Could not open configuration folder.');
+    } catch {
+      setZedMessage('Could not open configuration folder.');
     }
   }
 
@@ -168,14 +179,28 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
           </div>
           {info.config?.path && <div className="lm-vs-path-row">
             <code title={info.config.path}>{shortenHome(info.config.path)}{!info.config.exists ? ' (not created)' : ''}</code>
-            <button type="button" onClick={() => copyPath(info.config.path)}>{copied || 'Copy'}</button>
-            {info.config.exists && info.zedAvailable && <button type="button" onClick={openConfigInZed}>Open in Zed</button>}
+            <PathActionButtons
+              copyValue={info.config.path}
+              fileManagerName={info.fileManagerName}
+              onReveal={info.config.exists && info.fileManagerAvailable ? revealConfigInFileManager : undefined}
+              revealDisabled={!info.config.exists || !info.fileManagerAvailable}
+              revealReason={!info.config.exists ? 'Configuration file not created yet.' : (!info.fileManagerAvailable ? 'File manager unavailable.' : undefined)}
+              onOpenZed={info.config.exists && info.zedAvailable ? openConfigInZed : undefined}
+              zedDisabled={!info.config.exists || !info.zedAvailable}
+              zedReason={!info.config.exists ? 'Configuration file not created yet.' : (!info.zedAvailable ? 'Zed unavailable.' : undefined)}
+              onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)}
+            />
           </div>}
           {info.target && <div className="lm-vs-path-row">
             <code title={info.target}>{shortenHome(info.target)}</code>
-            <button type="button" onClick={() => copyPath(info.target)}>{copied || 'Copy'}</button>
+            <PathActionButtons copyValue={info.target} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} />
           </div>}
-          {info.sourceRoot && <p className="lm-vs-note">Source root: <code title={info.sourceRoot}>{shortenHome(info.sourceRoot)}</code></p>}
+          {info.sourceRoot && <div className="lm-vs-path-row">
+            <span className="lm-vs-note">Source root:</span>
+            <code title={info.sourceRoot}>{shortenHome(info.sourceRoot)}</code>
+            <PathActionButtons copyValue={info.sourceRoot} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} />
+          </div>}
+          {copied && copied !== 'Copied' && <p className="lm-vs-note" role="status">{copied}</p>}
           {zedMessage && <p className="lm-vs-error" role="status">{zedMessage}</p>}
           {info.launchMode === 'workspace' && <p className="lm-vs-note">Restart the viewer after editing <code>projects.toml</code>. Use Refresh library for new maps or drafts.</p>}
         </section>
@@ -195,8 +220,8 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
                   <span className={`lm-vs-status lm-vs-status-${item.available ? 'ok' : 'bad'}`}>{statusText}</span>
                 </div>
                 <div className="lm-vs-project-paths">
-                  <span title={item.folder}>folder: <code>{shortenHome(item.folder)}</code></span>
-                  {item.sourceRoot && <span title={item.sourceRoot}>source: <code>{shortenHome(item.sourceRoot)}</code></span>}
+                  <span className="lm-vs-project-path" title={item.folder}>folder: <code>{shortenHome(item.folder)}</code> <PathActionButtons copyValue={item.folder} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} /></span>
+                  {item.sourceRoot && <span className="lm-vs-project-path" title={item.sourceRoot}>source: <code>{shortenHome(item.sourceRoot)}</code> <PathActionButtons copyValue={item.sourceRoot} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} /></span>}
                 </div>
               </li>;
             })}

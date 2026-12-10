@@ -7,10 +7,12 @@ import { openLocalDocument, openLocalDocumentForComparison, DocumentError } from
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { compareMapDocuments } from '../../src/authoring/sceneComparison.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
-import { openProjectLibrary, projectDiagnostic } from './project-catalog.mjs';
-import { startOriginalReportServer } from './original-report-server.mjs';
+import { validProjectDocumentId } from '../../src/bundle/projectClient.js';
+import { isReservedKey } from '../../src/contract/safety.js';
+import { openProjectLibrary, projectDiagnostic, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
+import { startOriginalHtmlServer } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
-import { findZed, openInZed } from './zed.mjs';
+import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
 
 const defaultDist = fileURLToPath(new URL('../../dist/', import.meta.url));
 const mimeTypes = {
@@ -77,16 +79,20 @@ async function saveInput(request) {
 }
 
 /** Serves the assigned file, topic folder, or workspace registry alongside compiled assets. */
-export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, readOnly = false, port = 0, distDir = defaultDist }) {
+export async function startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot, sourceRootAuthorized = Boolean(sourceRoot), readOnly = false, port = 0, htmlPort, distDir = defaultDist }) {
   if ([filePath, topicPath, libraryRoot, registry].filter(Boolean).length !== 1 || (!filePath && previousDocumentPath !== undefined)) {
     throw new DocumentError('INVALID_PATH', 'Choose one document, topic directory, or project library.');
   }
+  if (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535)) {
+    throw new DocumentError('INVALID_PATH', 'HTML port must be an integer from 0 to 65535.');
+  }
   const singleOriginals = await originalMaterials(sourceRoot);
-  let reports;
+  let htmlServer;
   const assets = await staticFiles(distDir);
-  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sketches: true })
-    : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sketches: true, scoped: true }) : null;
+  const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sourceRootAuthorized, sketches: true })
+    : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sourceRootAuthorized, sketches: true, scoped: true }) : null;
   const zed = registry || singleProject?.editorPaths ? await findZed() : null;
+  const fileManager = registry || singleProject?.editorPaths ? await findFileManager() : null;
   const previous = previousDocumentPath === undefined ? null : await openLocalDocumentForComparison({ filePath: previousDocumentPath });
   let document;
   try {
@@ -100,46 +106,82 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   } catch (error) { await document?.close(); await previous?.close(); throw error; }
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
-  const discovery = registry && randomBytes(32).toString('hex');
-  const readOnlyWorkspaceLocation = (entryId, route) => {
+  const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks || singleProject?.hasMainSource?.());
+  const hasHostActions = Boolean(registry || singleProject || singleOriginals);
+  const discovery = hasHostActions ? randomBytes(32).toString('hex') : null;
+  const readOnlyProjectLocation = (entryId, route) => {
     const params = new URLSearchParams({ project: entryId });
     if (route?.map) params.set('map', route.map);
     if (route?.view) params.set('view', route.view);
     if (route?.node) params.set('node', route.node);
-    return `/?${params.toString()}#workspace=${encodeURIComponent(discovery)}`;
+    return `/?${params.toString()}`;
   };
-  const singleContext = { project: singleProject, originals: singleOriginals };
+  const singleProjectName = singleProject?.library?.name ?? (sourceRoot ? path.basename(sourceRoot) : 'local');
+  const singleContext = { project: singleProject, originals: singleOriginals, name: singleProjectName };
   const projectMode = Boolean(singleProject || registry);
-  const describe = (snapshot, originals) => originals && snapshot.kind !== 'sketch' ? originals.describe(snapshot, reports) : snapshot;
+  const sanitizeHostSnapshot = (snapshot, includeHostActions) => {
+    if (includeHostActions || !snapshot || typeof snapshot !== 'object') return snapshot;
+    const { documentPath: _documentPath, ...publicSnapshot } = snapshot;
+    return publicSnapshot;
+  };
+  const sanitizePublicDiagnostic = (item, hostPaths) => {
+    if (!item || typeof item !== 'object') return item;
+    if (item.code === 'TOPIC_UNBUILT') {
+      return { code: 'TOPIC_UNBUILT', message: 'Topic source has not been built yet.' };
+    }
+    if (typeof item.message !== 'string') return item;
+    let message = item.message;
+    for (const hostPath of hostPaths) {
+      if (hostPath && message.includes(hostPath)) {
+        message = message.split(hostPath).join('<library>');
+      }
+    }
+    return message === item.message ? item : { ...item, message };
+  };
+  const describe = async (snapshot, originals, projectName, { includeHostActions = false } = {}) => {
+    const baseSnapshot = sanitizeHostSnapshot(snapshot, includeHostActions);
+    const described = originals && baseSnapshot.kind !== 'sketch'
+      ? await originals.describe(baseSnapshot, htmlServer, projectName, { includeHostActions })
+      : baseSnapshot;
+    return !includeHostActions && hasHostActions
+      ? { ...described, shared: true }
+      : described;
+  };
   let origin;
   let boundPort = port;
   let allowedHosts;
   const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
-  const isWorkspaceOperator = request => Boolean(registry && authenticated(request.headers['x-locus-workspace'], discovery));
+  const isWorkspaceOperator = request => Boolean(discovery && authenticated(request.headers['x-locus-workspace'], discovery));
+  const hasHostActionAccess = request => isWorkspaceOperator(request);
 
   async function buildRuntimeInfo(request) {
     const base = {
       version: 1,
       host: '127.0.0.1',
       port: boundPort,
+      htmlPort: htmlServer?.port ?? null,
       requestedPort: port,
       pid: process.pid,
       serverReadOnly: readOnly,
       sessionWritable: canWrite(request),
       zedAvailable: Boolean(zed),
+      fileManagerAvailable: Boolean(fileManager),
+      fileManagerName: fileManager?.name ?? null,
     };
+    if (hasHostActions && !isWorkspaceOperator(request)) {
+      return {
+        ...base,
+        launchMode: 'shared',
+        zedAvailable: false,
+        fileManagerAvailable: false,
+        fileManagerName: null,
+        config: null,
+        target: null,
+        sourceRoot: null,
+        projects: [],
+      };
+    }
     if (registry) {
-      if (!isWorkspaceOperator(request)) {
-        return {
-          ...base,
-          launchMode: 'shared',
-          zedAvailable: false,
-          config: null,
-          target: null,
-          sourceRoot: null,
-          projects: [],
-        };
-      }
       return {
         ...base,
         launchMode: 'workspace',
@@ -215,43 +257,89 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
         return json(200, await buildRuntimeInfo(request));
       }
-      if (url.pathname === '/api/runtime/zed') {
-        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== 'open-in-zed') {
-          return json(403, { message: 'Open Zed from this local viewer.' });
+      if (url.pathname === '/api/runtime/zed' || url.pathname === '/api/runtime/reveal') {
+        const reveal = url.pathname === '/api/runtime/reveal';
+        const expectedAction = reveal ? 'open-in-file-manager' : 'open-in-zed';
+        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== expectedAction) {
+          return json(403, { message: reveal ? 'Open the file manager from this local viewer.' : 'Open Zed from this local viewer.' });
         }
-        if (registry && !isWorkspaceOperator(request)) {
+        if (!hasHostActionAccess(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to access configuration.' });
         }
-        if (!zed) return json(409, { message: 'The Zed command is unavailable on the viewer host.' });
+        if (reveal ? !fileManager : !zed) {
+          return json(409, { message: reveal ? 'The file manager command is unavailable on the viewer host.' : 'The Zed command is unavailable on the viewer host.' });
+        }
         if (!registry?.configExists || !registry?.file) {
           return json(404, { message: 'No configuration file exists on disk for this launch.' });
         }
-        try { await openInZed(zed, [registry.file]); }
-        catch { return json(409, { message: 'Zed could not open the configuration file.' }); }
+        try {
+          if (reveal) await openInFileManager(fileManager, registry.file, { kind: 'file' });
+          else await openInZed(zed, [registry.file]);
+        } catch {
+          return json(409, { message: reveal ? `${fileManager.name} could not open the configuration folder.` : 'Zed could not open the configuration file.' });
+        }
         return json(200, { opened: true });
       }
-      if (registry && url.pathname === '/api/entry') {
+      if ((registry || singleProject) && url.pathname === '/api/entry') {
         if (request.method !== 'GET') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
         if (request.headers['sec-fetch-site'] === 'cross-site') {
           return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
         }
-        return json(200, { project: registry.entry, workspace: discovery });
+        return json(200, { project: registry ? registry.entry : singleProject.id });
       }
-      if (registry && url.pathname === '/api/projects') {
+      if ((registry || singleProject) && url.pathname === '/api/projects') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to switch projects.' });
         }
-        return json(200, { projects: registry.list });
+        if (registry) return json(200, { projects: registry.list });
+        return json(200, {
+          projects: [{
+            id: singleProject.id,
+            name: singleProject.library.name,
+            ...(singleProject.inputMaps?.length && { inputMaps: singleProject.inputMaps }),
+            ...(singleProject.taskSources?.length && { taskSources: singleProject.taskSources }),
+            available: true,
+          }],
+        });
       }
-      if (registry && url.pathname === '/api/project/map-inputs') {
+      if ((registry || hasSingleOperatorSources) && url.pathname === '/api/project/map-inputs') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open the project from its operator launch address.' });
         }
         const query = url.searchParams;
         if (query.size !== 2 || !query.has('project') || !query.has('map')) return json(400, { message: 'Invalid map selection.' });
-        return json(200, await registry.readMapInputs(query.get('project'), query.get('map')));
+        if (registry) return json(200, await registry.readMapInputs(query.get('project'), query.get('map')));
+        if (query.get('project') !== singleProject.id) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Unknown project for this launch.' });
+        }
+        const docId = query.get('map');
+        let result = singleProject.mapInputs ? await singleProject.mapInputs.inspect(docId) : { status: 'unconfigured' };
+        if (result.status === 'unchanged-since-build') {
+          const observed = await singleProject.observedVersion(docId);
+          if (observed?.stamp) {
+            if (result.diskVersion === observed.stamp) {
+              result = { ...result, admittedRevision: observed.revision };
+            } else {
+              const identity = stamp => stamp.split(':', 2).join(':');
+              result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+            }
+          }
+        }
+        if (docId === RESERVED_MAIN_DOC_ID) {
+          let mainFreshness;
+          try {
+            mainFreshness = await singleProject.inspectMainFreshness();
+          } catch {
+            mainFreshness = { status: 'unknown' };
+          }
+          if (result.status === 'unconfigured') return json(200, mainFreshness);
+          if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
+            return json(200, { ...result, mainFreshness });
+          }
+        }
+        return json(200, result);
       }
-      if (registry && url.pathname === '/api/project/tasks') {
+      if ((registry || singleProject?.readTasks) && url.pathname === '/api/project/tasks') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
           return json(403, { message: 'Open Tasks from the operator launch address.' });
         }
@@ -260,16 +348,28 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!query.has('project') || !query.has('source') || [...query.keys()].some(key => !allowed.includes(key) || query.getAll(key).length !== 1)) {
           return json(400, { message: 'Invalid project task selection.' });
         }
-        return json(200, await registry.readTasks(query.get('project'), { source: query.get('source'), task: query.get('task') }));
+        if (registry) return json(200, await registry.readTasks(query.get('project'), { source: query.get('source'), task: query.get('task') }));
+        if (query.get('project') !== singleProject.id) {
+          return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Unknown project for this launch.' });
+        }
+        return json(200, await singleProject.readTasks({ source: query.get('source'), task: query.get('task') }));
       }
       const context = () => registry ? registry.get(url.searchParams.get('project')) : singleContext;
-      if (url.pathname === '/api/original') {
-        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== 'open-in-zed') {
+      if (url.pathname === '/api/original' || url.pathname === '/api/original/source') {
+        const action = request.headers['x-locus-action'];
+        const mode = action === 'open-in-file-manager' ? 'reveal' : action === 'open-in-zed' ? 'zed' : null;
+        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || !mode) {
           return json(403, { message: 'Open the source from its local viewer.' });
         }
+        if (!hasHostActionAccess(request)) {
+          return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to open host files.' });
+        }
+        const sourceOnly = url.pathname === '/api/original/source';
         const query = url.searchParams;
-        const names = projectMode ? ['project', 'map', 'file', 'source'] : ['document', 'file', 'source'];
-        if (names.length !== query.size || !names.every(name => query.has(name))) {
+        const names = sourceOnly
+          ? (projectMode ? ['project', 'map', 'source'] : ['document', 'source'])
+          : (projectMode ? ['project', 'map', 'file', 'source'] : ['document', 'file', 'source']);
+        if (names.length !== query.size || !names.every(name => query.getAll(name).length === 1)) {
           return json(404, { message: 'This document is not assigned to this viewer.' });
         }
         const { project, originals } = await context();
@@ -279,12 +379,19 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!originals) return json(409, { message: 'Start the viewer with --source-root to open original files.' });
         const saved = project ? await project.read(query.get('map')) : await document.read();
         if (saved.kind === 'sketch') return json(404, { message: 'Drawings have no registered original materials.' });
-        const result = await originals.open(saved, query.get('file'), query.get('source'));
+        const result = sourceOnly
+          ? await originals.openSource(saved, query.get('source'), { mode })
+          : await originals.open(saved, query.get('file'), query.get('source'), { mode });
         return result.opened ? json(200, result) : json(409, { message: result.reason });
       }
-      if ((registry || singleProject?.editorPaths) && url.pathname === '/api/project/zed') {
-        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== 'open-in-zed') {
-          return json(403, { message: 'Open Zed from this local project viewer.' });
+      if ((registry || singleProject?.editorPaths) && (url.pathname === '/api/project/zed' || url.pathname === '/api/project/reveal')) {
+        const reveal = url.pathname === '/api/project/reveal';
+        const expectedAction = reveal ? 'open-in-file-manager' : 'open-in-zed';
+        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== expectedAction) {
+          return json(403, { message: reveal ? 'Open the file manager from this local project viewer.' : 'Open Zed from this local project viewer.' });
+        }
+        if (!hasHostActionAccess(request)) {
+          return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to open project files.' });
         }
         const query = url.searchParams;
         const map = query.get('map');
@@ -296,13 +403,21 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
         const { project } = await context();
-        if (query.get('project') !== project.id || (map !== null && !project.includes(map))) {
+        const assigned = map === null
+          || (target === 'source' ? (project.hasSource?.(map) ?? project.includes(map)) : project.includes(map));
+        if (query.get('project') !== project.id || !assigned) {
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
-        if (!zed) return json(409, { message: 'The Zed command is unavailable on the viewer host.' });
+        if (reveal ? !fileManager : !zed) {
+          return json(409, { message: reveal ? 'The file manager command is unavailable on the viewer host.' : 'The Zed command is unavailable on the viewer host.' });
+        }
         const paths = await project.editorPaths(map, target);
-        try { await openInZed(zed, paths); }
-        catch { return json(409, { message: 'Zed could not open the requested project or map.' }); }
+        try {
+          if (reveal) await openInFileManager(fileManager, paths[0], { kind: map === null ? 'directory' : 'file' });
+          else await openInZed(zed, paths);
+        } catch {
+          return json(409, { message: reveal ? `${fileManager.name} could not open the requested location.` : 'Zed could not open the requested project or map.' });
+        }
         return json(200, { opened: true });
       }
       if ((registry || singleProject?.library?.sketches) && url.pathname === '/api/project/sketch') {
@@ -315,7 +430,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'Select a library and name for the drawing.' });
         }
         const { project } = await context();
-        return json(201, await project.create(query.get('name'), await jsonBody(request)));
+        return json(201, sanitizeHostSnapshot(await project.create(query.get('name'), await jsonBody(request)), hasHostActionAccess(request)));
       }
       if (projectMode && ['/api/project', '/api/project/document', '/api/project/open'].includes(url.pathname)) {
         const catalogRequest = url.pathname === '/api/project';
@@ -332,20 +447,65 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!reading && (request.headers.origin !== requestOrigin || !canWrite(request))) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
         }
-        const { project, originals } = await context();
-        if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map))) {
+        const { project, originals, name: projectName } = await context();
+        const saveRequest = !reading && !openRequest;
+        if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map) && !(saveRequest && project.hasHeldWriter?.(map)))) {
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'This address is not assigned to the viewer project.', outcome: 'rejected' });
         }
+        const operatorHost = hasHostActionAccess(request);
         if (reading) {
-          if (!catalogRequest) return json(200, await describe(await project.read(map, canWrite(request)), originals));
+          if (!catalogRequest) {
+            return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName, { includeHostActions: operatorHost }));
+          }
           const catalog = await project.catalog(refresh);
+          const hostCaps = {
+            zedAvailable: operatorHost && Boolean(zed),
+            fileManagerAvailable: operatorHost && Boolean(fileManager),
+            fileManagerName: operatorHost ? (fileManager?.name ?? null) : null,
+          };
+          let libraryInfo;
+          if (project.library) {
+            const standaloneFlag = singleProject && !registry ? { standalone: true } : {};
+            if (operatorHost) {
+              libraryInfo = { ...project.library, ...hostCaps, ...standaloneFlag };
+            } else {
+              const { taskSources: _taskSources, inputMaps: _inputMaps, path: _path, ...publicLibrary } = project.library;
+              libraryInfo = { ...publicLibrary, ...hostCaps, ...standaloneFlag };
+            }
+          }
+          let workspaceInfo;
+          if (catalog.workspace) {
+            if (operatorHost) {
+              workspaceInfo = { ...catalog.workspace, ...hostCaps };
+            } else {
+              const { projectPath: _projectPath, ...publicWorkspace } = catalog.workspace;
+              workspaceInfo = { ...publicWorkspace, ...hostCaps, shared: true };
+            }
+          }
+          const { mainFreshness, ...baseCatalog } = catalog;
+          let publicCatalog = baseCatalog;
+          if (!operatorHost) {
+            const hostPaths = [project.library?.path, catalog.workspace?.projectPath].filter(Boolean);
+            publicCatalog = {
+              ...baseCatalog,
+              documents: baseCatalog.documents.map(doc => doc.diagnostic
+                ? { ...doc, diagnostic: sanitizePublicDiagnostic(doc.diagnostic, hostPaths) }
+                : doc),
+              ...(Array.isArray(baseCatalog.diagnostics) && {
+                diagnostics: baseCatalog.diagnostics.map(item => sanitizePublicDiagnostic(item, hostPaths)),
+              }),
+            };
+          }
           return json(200, {
-            ...catalog,
-            ...(project.library && { library: { ...project.library, zedAvailable: Boolean(zed) } }),
-            ...(catalog.workspace && { workspace: { ...catalog.workspace, zedAvailable: Boolean(zed) } }),
+            ...publicCatalog,
+            ...(operatorHost && (registry || hasSingleOperatorSources) && mainFreshness && { mainFreshness }),
+            ...(libraryInfo && { library: libraryInfo }),
+            ...(workspaceInfo && { workspace: workspaceInfo }),
           });
         }
-        return json(200, openRequest ? await describe(await project.open(map), originals) : await project.save(map, await saveInput(request)));
+        return json(200, openRequest
+          ? await describe(await project.open(map), originals, projectName, { includeHostActions: operatorHost })
+          : sanitizeHostSnapshot(await project.save(map, await saveInput(request)), operatorHost));
       }
       if (document && url.pathname === '/api/document') {
         const requested = url.searchParams.get('document');
@@ -358,7 +518,14 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           if (!snapshot.loaded.scenes) throw new DocumentError('UNSUPPORTED_MAPPING_VERSION', 'The presentation of the previous version is not supported; only a limited mapping is available.');
           return json(200, { path: previous.path, revision: previousRevision, readOnly: true, bundle: snapshot.loaded.bundle });
         }
-        if (request.method === 'GET') return json(200, await describe(await withComparison(await document.read(), requestOrigin), singleOriginals));
+        if (request.method === 'GET') {
+          return json(200, await describe(
+            await withComparison(await document.read(), requestOrigin),
+            singleOriginals,
+            singleProjectName,
+            { includeHostActions: hasHostActionAccess(request) },
+          ));
+        }
         if (request.method !== 'POST') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.', outcome: 'rejected' });
         if (request.headers.origin !== requestOrigin || !canWrite(request)) {
           return json(403, { code: 'READ_ONLY', message: 'No permission to write this document.', outcome: 'rejected' });
@@ -367,31 +534,92 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return json(200, await withComparison(confirmed, requestOrigin));
       }
       if (!['GET', 'HEAD'].includes(request.method)) return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+      const validRouteId = value => typeof value === 'string' && value.length <= 128
+        && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
+      const preservedDeepLinkRoute = (requestedMap, requestedView, requestedNode) => {
+        if (!validProjectDocumentId(requestedMap)) return undefined;
+        if (requestedView !== null && !validRouteId(requestedView)) return undefined;
+        if (requestedNode !== null && !validRouteId(requestedNode)) return undefined;
+        return {
+          map: requestedMap,
+          ...(requestedView && { view: requestedView }),
+          ...(requestedNode && { node: requestedNode }),
+        };
+      };
+      const resolveDeepLinkRoute = async (project, requestedMap, requestedView, requestedNode) => {
+        if (!requestedMap) return undefined;
+        const fallback = preservedDeepLinkRoute(requestedMap, requestedView, requestedNode);
+        try {
+          const refreshedInitial = !project.includes(requestedMap) || requestedView === 'unbuilt';
+          let catalog = await project.catalog(refreshedInitial);
+          let member = catalog.documents.find(doc => doc.id === requestedMap);
+          if (!refreshedInitial && (!member || member.status === 'unavailable')) {
+            catalog = await project.catalog(true);
+            member = catalog.documents.find(doc => doc.id === requestedMap);
+          }
+          if (member?.views?.length) {
+            const view = requestedView ?? member.views[0].id;
+            if (member.views.some(item => item.id === view)) {
+              if (requestedNode !== null && !validRouteId(requestedNode)) return undefined;
+              return { map: requestedMap, view, ...(requestedNode && { node: requestedNode }) };
+            }
+            if (view === 'unbuilt' && !requestedNode) {
+              return { map: requestedMap, view: member.views[0].id };
+            }
+          } else if (member?.status === 'unbuilt' && !requestedNode && (!requestedView || requestedView === 'unbuilt')) {
+            return { map: requestedMap, view: 'unbuilt' };
+          }
+        } catch { /* Preserve the validated requested address so the viewer reports unavailability visibly. */ }
+        return fallback;
+      };
       if (registry && url.pathname === '/' && url.search !== '') {
         const keys = [...url.searchParams.keys()];
         const hasSelector = keys.includes('cwd') || keys.includes('tab');
         const allowedKeys = new Set(['cwd', 'tab', 'map', 'view', 'node']);
         const validSelector = hasSelector && keys.every(key => allowedKeys.has(key) && url.searchParams.getAll(key).length === 1);
         if (validSelector) {
-          const targetId = await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
-          const requestedMap = url.searchParams.get('map');
-          let requestedView = url.searchParams.get('view');
-          const requestedNode = url.searchParams.get('node');
-          let route;
-          if (requestedMap) {
-            try {
-              const { project } = await registry.get(targetId);
-              const catalog = await project.catalog(!project.includes(requestedMap));
-              const member = catalog.documents.find(doc => doc.id === requestedMap);
-              if (member?.views?.length) {
-                requestedView ??= member.views[0].id;
-                if (member.views.some(view => view.id === requestedView)) {
-                  route = { map: requestedMap, view: requestedView, ...(requestedNode && { node: requestedNode }) };
-                }
+          const explicitTab = url.searchParams.has('tab');
+          const matchedTabId = explicitTab ? registry.resolveTab?.(url.searchParams.get('tab')) : null;
+          if (!explicitTab || matchedTabId) {
+            const targetId = matchedTabId ?? await registry.resolveEntry({ cwd: url.searchParams.get('cwd'), tab: url.searchParams.get('tab') });
+            let route;
+            if (url.searchParams.get('map')) {
+              try {
+                const { project } = await registry.get(targetId);
+                route = await resolveDeepLinkRoute(
+                  project,
+                  url.searchParams.get('map'),
+                  url.searchParams.get('view'),
+                  url.searchParams.get('node'),
+                );
+              } catch {
+                route = preservedDeepLinkRoute(
+                  url.searchParams.get('map'),
+                  url.searchParams.get('view'),
+                  url.searchParams.get('node'),
+                );
               }
-            } catch { /* Fall back to selecting the tab entry when deep-link map is unavailable. */ }
+            }
+            response.writeHead(302, { Location: readOnlyProjectLocation(targetId, route) });
+            response.end();
+            return;
           }
-          response.writeHead(302, { Location: readOnlyWorkspaceLocation(targetId, route) });
+          // Explicit unmatched `tab`: fall through to serve index.html (200) without redirecting
+          // to another project or leaking any operator/write credentials.
+        }
+      }
+      if (singleProject && url.pathname === '/' && url.search !== '') {
+        const keys = [...url.searchParams.keys()];
+        const allowedKeys = new Set(['map', 'view', 'node']);
+        const validDirectRoute = keys.includes('map') && keys.every(key => allowedKeys.has(key) && url.searchParams.getAll(key).length === 1);
+        if (validDirectRoute) {
+          const route = await resolveDeepLinkRoute(
+            singleProject,
+            url.searchParams.get('map'),
+            url.searchParams.get('view'),
+            url.searchParams.get('node'),
+          );
+          response.writeHead(302, { Location: readOnlyProjectLocation(singleProject.id, route) });
           response.end();
           return;
         }
@@ -420,11 +648,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
   try {
-    if (singleOriginals || registry?.hasOriginals) reports = await startOriginalReportServer(async (map, id, sourcePath, projectId) => {
-      const { project, originals } = registry ? await registry.get(projectId) : singleContext;
-      const snapshot = project ? await project.read(map) : await document.read();
-      return originals.readHtml(snapshot, id, sourcePath);
-    });
     await new Promise((resolve, reject) => {
       server.once('error', reject);
       server.listen(port, '127.0.0.1', resolve);
@@ -432,14 +655,41 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     boundPort = server.address().port;
     origin = `http://127.0.0.1:${boundPort}`;
     allowedHosts = new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
-  } catch (error) { await reports?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close(); throw error; }
+    if (singleOriginals || registry?.hasOriginals) {
+      const configuredHtmlPort = htmlPort ?? registry?.htmlPort;
+      const desiredHtmlPort = configuredHtmlPort !== undefined
+        ? configuredHtmlPort
+        : (port === 0 || boundPort >= 65535 ? 0 : boundPort + 1);
+      htmlServer = await startOriginalHtmlServer(async (map, kind, id, sourcePath, projectId) => {
+        if (registry) {
+          if (!projectId || !map) return null;
+          const { project, originals } = await registry.get(projectId);
+          if (!originals || !project.includes(map)) return null;
+          const snapshot = await project.read(map);
+          return originals.readHtml(snapshot, kind, id, sourcePath);
+        }
+        if (singleProject) {
+          if (projectId !== singleProject.id || !map || !singleProject.includes(map)) return null;
+          const snapshot = await singleProject.read(map);
+          return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
+        }
+        if (projectId !== null || map !== null) return null;
+        const snapshot = await document.read();
+        return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
+      }, { port: desiredHtmlPort });
+    }
+  } catch (error) {
+    if (server.listening) await new Promise(resolve => server.close(() => resolve()));
+    await htmlServer?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close();
+    throw error;
+  }
   const launch = new URL('/', origin);
   if (registry) launch.searchParams.set('project', registry.entry);
   else if (singleProject) launch.search = new URLSearchParams({ project: singleProject.id, ...singleProject.entry });
   else launch.search = 'document=' + encodeURIComponent(document.path);
   const fragment = new URLSearchParams();
   if (!readOnly) fragment.set('write', capability);
-  if (registry) fragment.set('workspace', discovery);
+  if (discovery) fragment.set('workspace', discovery);
   launch.hash = fragment.toString();
   const url = launch.href;
   const destroyConnections = () => {
@@ -448,6 +698,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   };
   return {
     url,
+    htmlPort: htmlServer?.port ?? null,
     documentPath: document?.path,
     previousDocumentPath: previous?.path,
     close: ({ force = false } = {}) => {
@@ -457,7 +708,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           server.closeIdleConnections?.();
           for (const socket of sockets) if (socket.bytesRead === 0 && !socket._httpMessage) socket.destroy();
           if (force) destroyConnections();
-          try { await Promise.all([closed, reports?.close()]); }
+          try { await Promise.all([closed, htmlServer?.close()]); }
           finally {
             serverClosed = true;
             if (registry) await registry.close();

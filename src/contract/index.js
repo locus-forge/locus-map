@@ -1,7 +1,7 @@
 import { copyJson, deepFreeze, duplicateJsonKeys, LIMITS } from './safety.js';
 import { checkModel } from './validation.js';
 
-export { LIMITS, isSafeUrl, isPortablePath, isReservedKey } from './safety.js';
+export { LIMITS, isSafeUrl, isPortablePath, citationFilePath, isReservedKey } from './safety.js';
 export { STATUSES, LAYOUT_FAMILIES, EDGE_KINDS, FRESHNESS_STATUSES } from './validation.js';
 export { C4_TYPES, PRESENTATION_VERSION, RETIRED_PRESENTATION_VERSION } from './c4Presentation.js';
 

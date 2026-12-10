@@ -113,7 +113,8 @@ const hostBuild = await build({
       export const FONT_FAMILY = { Virgil: 1 };
       export const newElementWith = () => { throw new Error('Unexpected editor execution'); };
       export const viewportCoordsToSceneCoords = newElementWith, sceneCoordsToViewportCoords = newElementWith;
-      export const exportToCanvas = newElementWith, getCommonBounds = newElementWith, hashElementsVersion = newElementWith;`, loader: 'js' }));
+      export const exportToCanvas = newElementWith, exportToSvg = newElementWith, restore = newElementWith, convertToExcalidrawElements = newElementWith;
+      export const getCommonBounds = newElementWith, hashElementsVersion = newElementWith;`, loader: 'js' }));
   } }],
 });
 let hostCode = hostBuild.outputFiles[0].text;

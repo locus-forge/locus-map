@@ -1,10 +1,35 @@
-import React, { useState } from 'react';
-import { isSafeUrl } from '../../contract/index.js';
+import React, { useEffect, useState } from 'react';
+import { citationFilePath, isSafeUrl } from '../../contract/index.js';
+import { ActionIcon, PathActionButtons } from '../PathActions.jsx';
+import { htmlUrlFor } from './ReadingFiles.jsx';
 
 const SOURCE_PREVIEW_LIMIT = 4;
+const isHtmlPath = value => typeof value === 'string' && /\.html?$/iu.test(value);
+const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
 
-export function SourceLink({ href, children, externalIndicator = false }) {
-  return isSafeUrl(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}{externalIndicator && <span aria-hidden="true"> ↗</span>}</a> : <span>{children}</span>;
+export function SourceLink({ href, children, externalIndicator = false, showCopy = false }) {
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    if (status !== 'Path copied.') return;
+    const timer = setTimeout(() => setStatus(''), 1600);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  if (!isSafeUrl(href)) return <span>{children}</span>;
+  const labelText = typeof children === 'string' && children.trim() ? children.trim() : href;
+  return <span className="lm-link-with-actions">
+    <a className="lm-link-label" href={href} target="_blank" rel="noopener noreferrer">
+      <span>{children}</span>
+      <ActionIcon name="browser" />
+    </a>
+    {showCopy && <PathActionButtons
+      className="lm-link-actions"
+      copyValue={href}
+      copyLabel={`Copy link — ${labelText}`}
+      onStatus={setStatus}
+    />}
+    {status && status !== 'Path copied.' && <span className="lm-source-action-status" role="status">{status} <code>{href}</code></span>}
+  </span>;
 }
 
 // Presentation groups retain the original records. Repository identity includes
@@ -20,15 +45,58 @@ function sourceGroups(ids, indexes) {
   return [...groups.values()];
 }
 
-function SourceReference({ item }) {
+function SourceReference({ id, item, originalBinding }) {
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (message !== 'Path copied.') return;
+    const timer = setTimeout(() => setMessage(''), 1600);
+    return () => clearTimeout(timer);
+  }, [message]);
+
   if (!item) return <li className="lm-source-reference" role="alert"><strong>Evidence record unavailable.</strong></li>;
   if (item.state === 'missing') return <li className="lm-source-reference"><p>{item.reason}</p>{item.note && <p>{item.note}</p>}</li>;
   const { source } = item;
   const location = `${source.path}${source.lineRange ? `:${source.lineRange.start}–${source.lineRange.end}` : ''}`;
   const story = item.note?.trim();
+  const isShared = Boolean(originalBinding?.shared);
+  const filePath = citationFilePath(source.path);
+  const sourceInfo = filePath
+    ? (ownProp(originalBinding?.sourceFiles, filePath)
+      ?? (!isShared && originalBinding?.sourceFiles
+        ? (originalBinding.sourceActions ?? { zed: 'available', reveal: 'available' })
+        : undefined))
+    : undefined;
+  const hasSourceActions = !isShared && Boolean(filePath && sourceInfo);
+  const zedAvailable = hasSourceActions && sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
+  const revealAvailable = hasSourceActions && sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';
+  const externalHref = isSafeUrl(item.url) ? item.url : undefined;
+  const reportHref = !externalHref && filePath && isHtmlPath(filePath) ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'evidence', id) : undefined;
+  const browserHref = externalHref || reportHref;
+  const showBrowser = Boolean(browserHref || (hasSourceActions && filePath && isHtmlPath(filePath)));
+
   return <li className="lm-source-reference">
     {story && <p className="lm-source-story">{story}</p>}
-    <SourceLink href={item.url} externalIndicator>{location}</SourceLink>
+    <div className="lm-source-path">
+      <span>{location}</span>
+      <PathActionButtons
+        copyValue={source.path}
+        copyLabel={`Copy path — ${source.path}`}
+        fileManagerName={originalBinding?.fileManagerName}
+        onReveal={hasSourceActions && revealAvailable ? () => originalBinding.client.revealSourceFile(filePath) : undefined}
+        revealDisabled={hasSourceActions && !revealAvailable}
+        revealReason={hasSourceActions && !revealAvailable ? (sourceInfo?.reveal || 'File unavailable under source root.') : undefined}
+        onOpenZed={hasSourceActions && zedAvailable ? () => originalBinding.client.openSourceFile(filePath) : undefined}
+        zedDisabled={hasSourceActions && !zedAvailable}
+        zedReason={hasSourceActions && !zedAvailable ? (sourceInfo?.zed || 'Zed or file unavailable under source root.') : undefined}
+        showBrowser={showBrowser}
+        browserHref={browserHref}
+        browserLabel={`Open ${location} in browser`}
+        browserTooltip="Open in browser"
+        browserReason={showBrowser && !browserHref ? 'Original HTML unavailable under source root.' : undefined}
+        onStatus={setMessage}
+      />
+    </div>
+    {message && <span className="lm-source-action-status" role="status">{message}</span>}
     <SourceObservation freshness={item.freshness} />
   </li>;
 }
@@ -44,7 +112,7 @@ function SourceGroupHeading({ group }) {
   return 'Unavailable evidence';
 }
 
-function SourceReferences({ groups }) {
+function SourceReferences({ groups, originalBinding }) {
   return <div className="lm-source-reference-groups">{groups.map(group => <section
     className="lm-source-reference-group"
     data-source-type={group.type}
@@ -52,7 +120,7 @@ function SourceReferences({ groups }) {
   >
     <h4 className="lm-source-group-heading"><SourceGroupHeading group={group} /></h4>
     {group.revision && <details className="lm-source-details lm-source-provenance"><summary>Pinned revision</summary><code>{group.revision}</code></details>}
-    <ul className="lm-evidence">{group.records.map(record => <SourceReference key={record.id} item={record.item} />)}</ul>
+    <ul className="lm-evidence">{group.records.map(record => <SourceReference key={record.id} id={record.id} item={record.item} originalBinding={originalBinding} />)}</ul>
   </section>)}</div>;
 }
 
@@ -75,14 +143,14 @@ function SourceObservation({ freshness }) {
   </details>;
 }
 
-export function SourceEvidence({ ids, indexes, initiallyExpanded = false, showEmpty = true }) {
+export function SourceEvidence({ ids, indexes, originalBinding, initiallyExpanded = false, showEmpty = true }) {
   const [expanded, setExpanded] = useState(initiallyExpanded);
   if (!ids.length) return showEmpty ? <p className="lm-muted">No source evidence was supplied.</p> : null;
   const groups = sourceGroups(ids, indexes);
   const many = ids.length > SOURCE_PREVIEW_LIMIT;
   const visibleGroups = expanded || !many ? groups : visibleSourceGroups(groups, SOURCE_PREVIEW_LIMIT);
   return <>
-    <SourceReferences groups={visibleGroups} />
+    <SourceReferences groups={visibleGroups} originalBinding={originalBinding} />
     {many && <button type="button" className="lm-source-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? `Show first ${SOURCE_PREVIEW_LIMIT} sources` : `Show all ${ids.length} sources`}</button>}
     <EvidenceSummary ids={ids} indexes={indexes} />
 
