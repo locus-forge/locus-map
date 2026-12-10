@@ -9,7 +9,9 @@ import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
 import { projectedModel } from '../chain/projection.js';
 import { compareBuiltScenes } from '../../scripts/traceability/built-scene.mjs';
 import { MapAuthoringError } from './mapAuthoring.js';
+import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { compileDiagramSource, parseDiagramSourceText } from './diagramSource.js';
+import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
 import { diagramCheckReport, evaluateDiagramChecks } from './diagramChecks.js';
@@ -160,6 +162,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   let imported = null;
   let source;
   let inlineMaterials = null;
+  let drawBindings = null;
   if (isMjsSource) {
     const sourceBytes = await readFile(sourceFile).catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
@@ -183,36 +186,55 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     });
     source = executed.source;
     inlineMaterials = executed.materials;
+    drawBindings = executed.drawBindings ?? null;
   } else {
     const sourceText = emittedSource ?? await readFile(sourceFile, 'utf8').catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
     });
     imported = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.puml'
       ? parsePlantumlSource(sourceText, { sourcePath: sourceFile }) : null;
-    source = imported?.source ?? parseDiagramSourceText(sourceText);
+    if (imported) {
+      source = imported.source;
+    } else {
+      let rawParsed;
+      try { rawParsed = JSON.parse(sourceText); } catch { rawParsed = null; }
+      if (isDrawSceneSource(rawParsed)) {
+        if (duplicateJsonKeys(sourceText).length) {
+          throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: sourceFile, message: 'Diagram source JSON contains duplicate keys.' }]);
+        }
+        source = validateDrawSceneSource(rawParsed);
+      } else {
+        source = parseDiagramSourceText(sourceText);
+      }
+    }
   }
-  const emitSource = Boolean(imported) || isMjsSource || emittedSource !== undefined;
+  const isDrawScene = isDrawSceneSource(source);
+  const emitSource = !isDrawScene && (Boolean(imported) || isMjsSource || emittedSource !== undefined);
   const sourceDiagnostics = imported?.diagnostics ?? [];
   for (const diagnostic of sourceDiagnostics) onDiagnostic(diagnostic);
   let compiled;
-  try { compiled = compileDiagramSource(source, { profileResolver }); }
-  catch (error) {
+  try {
+    compiled = isDrawScene
+      ? compileDrawSceneSource(source, drawBindings, { validated: true })
+      : compileDiagramSource(source, { profileResolver });
+  } catch (error) {
     if (imported && error.diagnostics) throw new MapAuthoringError(locatePlantumlDiagnostics(error.diagnostics, imported.locations, sourceFile));
     throw error;
   }
   let { model, chain } = compiled;
+  const authoredScene = compiled.scene ?? null;
   let browserResolution, selectedBrowser;
   const ensureBrowser = () => browserResolution ??= Promise.resolve().then(async () => {
     selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
     return selectedBrowser;
   });
-  const buildInBrowser = async (model, chain) => browserBuilder({
-    projectRoot, model, chain, staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
+  const buildInBrowser = async (model, chain, scenes) => browserBuilder({
+    projectRoot, model, chain, ...(scenes ? { scenes } : {}), staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
     browser: await ensureBrowser(), chromiumPath, viewport: { width: 1600, height: 1000 }, timeoutMs,
   });
-  const buildCanvas = async ({ name, model, chain }) => {
+  const buildCanvas = async ({ name, model, chain, scene }) => {
     try {
-      const child = await buildInBrowser(model, chain);
+      const child = await buildInBrowser(model, chain, scene ? { [chain.rootViewId]: scene } : undefined);
       admitBuiltDelivery(child, chain.views.map(view => view.id), { viewportFramed: true });
       const errors = child.layoutDiagnostics.flatMap(row => row.diagnostics
         .filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning')
@@ -242,7 +264,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   const viewModel = projectedModel(withReadingFiles(model), chain.views.find(view => view.id === viewId));
   validateView?.(viewModel);
   const out = await prepareOutput(outputDir, detailsFilesPath !== undefined ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
-  const citationChecks = await checkCitationRanges([...source.nodes, ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);
+  const citationChecks = await checkCitationRanges([...(source.nodes ?? []), ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);
   const stage = await createOutputStage(out);
 
   const pngName = `${source.id}.png`, bundleName = `${source.id}.locus-map.json`;
@@ -273,7 +295,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   try {
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
     if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
-    browser = structuredClone(await buildInBrowser(model, chain));
+    browser = structuredClone(await buildInBrowser(model, chain, authoredScene ? { [viewId]: authoredScene } : undefined));
     const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true });
     imageBuffer = delivery.imageBuffers[viewId];
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;

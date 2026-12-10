@@ -10,7 +10,7 @@ export { createSceneSkeleton, SceneAdapterError } from './skeleton.js';
 export { initLayoutEngines, LayoutEngineError } from './autoLayout/engines.js';
 export { inspectSemanticDrift, resolveSemanticSelection } from './drift.js';
 export { inspectSavedSemanticScene, resolveSavedSemanticSelection, SEMANTIC_MAPPING_VERSION } from './semanticAdmission.js';
-export { semanticElementId } from './identity.js';
+export { semanticElementId, findSemanticElement } from './identity.js';
 export { projectView, ViewProjectionError } from './chain.js';
 
 export { diagramGuide, isGuideElement, isGuideKeyElement } from './presentation.js';

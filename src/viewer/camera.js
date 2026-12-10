@@ -26,12 +26,28 @@ const READABLE_BODY_ROLES = new Set(['responsibility', 'outcome', 'body', 'descr
 /** Keep primary node names at least 14 CSS pixels and card body text at least 12.5 CSS pixels in the reading frame. */
 export function readableZoomFloor(elements) {
   let floor = 0.6;
+  let hasCardRoleText = false;
+  let minDrawSceneBodySize = Infinity;
+  let hasDrawSceneMapping = false;
   for (const element of elements ?? []) {
-    if (element?.type !== 'text' || element.isDeleted || !Number.isFinite(element.fontSize) || element.fontSize <= 0) continue;
+    if (!element || element.isDeleted) continue;
     const mapping = element.customData?.locusMap;
-    if (mapping?.kind !== 'node') continue;
-    if (READABLE_NAME_ROLES.has(mapping.role)) floor = Math.max(floor, READABLE_NAME_PX / element.fontSize);
-    else if (READABLE_BODY_ROLES.has(mapping.role)) floor = Math.max(floor, READABLE_BODY_PX / element.fontSize);
+    if (mapping?.kind === 'node' && (mapping.role === 'part' || (mapping.role === 'shape' && !element.id?.startsWith('lm:')))) {
+      hasDrawSceneMapping = true;
+    }
+    if (element.type !== 'text' || !Number.isFinite(element.fontSize) || element.fontSize <= 0) continue;
+    if (mapping?.kind === 'node' && READABLE_NAME_ROLES.has(mapping.role)) {
+      hasCardRoleText = true;
+      floor = Math.max(floor, READABLE_NAME_PX / element.fontSize);
+    } else if (mapping?.kind === 'node' && READABLE_BODY_ROLES.has(mapping.role)) {
+      hasCardRoleText = true;
+      floor = Math.max(floor, READABLE_BODY_PX / element.fontSize);
+    } else if (element.fontSize >= 10.5) {
+      minDrawSceneBodySize = Math.min(minDrawSceneBodySize, element.fontSize);
+    }
+  }
+  if (!hasCardRoleText && hasDrawSceneMapping && Number.isFinite(minDrawSceneBodySize)) {
+    floor = Math.max(floor, Math.min(1.25, READABLE_BODY_PX / minDrawSceneBodySize));
   }
   return Math.min(MAX_ZOOM, floor);
 }

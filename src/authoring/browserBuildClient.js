@@ -29,10 +29,26 @@ function encodeResult(value) {
   return btoa(binary);
 }
 
+function stripUndefinedElementFields(elements) {
+  return elements.map(element => {
+    if (!element || typeof element !== 'object') return element;
+    const cleaned = {};
+    for (const [key, value] of Object.entries(element)) {
+      if (value !== undefined) cleaned[key] = value;
+    }
+    return cleaned;
+  });
+}
+
 async function restoredScene(projection, scene, viewId, sourceDescription) {
   await loadSceneFonts(scene.elements);
   const restored = restore(structuredClone(await hydrateScene(scene)), null, null, { repairBindings: true, refreshDimensions: true });
-  const reopened = sanitizeChainScene({ ...scene, elements: restored.elements, appState: restored.appState, files: restored.files }, projection);
+  const reopened = sanitizeChainScene({
+    ...scene,
+    elements: stripUndefinedElementFields(restored.elements),
+    appState: restored.appState,
+    files: restored.files,
+  }, projection);
   const admission = inspectSavedSemanticScene(projection, reopened, { baselineScene: scene, sourceDescription });
   if (!admission.valid) throw Object.assign(new Error(`Official restore changed ${viewId}.`), { diagnostics: admission.diagnostics });
   return reopened;
@@ -62,6 +78,18 @@ function measurementRole(element) {
 }
 
 function measureDiagramText(elements, fitZoom, textSlots) {
+  if (textSlots === null) {
+    let fontsAvailable = true;
+    for (const element of elements) {
+      if (element.type !== 'text' || element.isDeleted || !Number.isFinite(element.fontSize) || element.fontSize <= 0 || typeof element.text !== 'string' || !element.text.length) continue;
+      if (element.fontFamily === 2) continue; // System Helvetica is not registered in document.fonts.
+      const family = fontNames.get(element.fontFamily);
+      if (!family || !document.fonts.check(`${element.fontSize}px "${family}"`, element.text)) {
+        fontsAvailable = false;
+      }
+    }
+    return { fontsAvailable, text: {}, overflows: [] };
+  }
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
   const byRole = new Map(), overflows = [], slots = new Map((textSlots ?? []).map(slot => [slot.id, slot]));
@@ -154,20 +182,26 @@ try {
     }
     output.textContent = encodeResult({ ok: true, mode, viewport: observedViewport, scenes, checks });
   } else {
-    const { model, chain } = input;
+    const { model, chain, scenes: suppliedScenes } = input;
     const images = {}, exportScenes = {}, layoutDiagnostics = [], diagramMeasurements = {};
     for (const view of chain?.views ?? [{ id: model.id }]) {
       const projection = chain ? projectedModel(model, view) : model;
       const sourceDescription = chain ? model.description : undefined;
-      let diagnostics, textSlots;
-      const created = await createScene(projection, {
-        style, handwrittenCardFill,
-        sourceDescription,
-        onLayoutDiagnostics: rows => { diagnostics = rows; },
-        onTextSlots: rows => { textSlots = rows; },
-      });
-      if (!Array.isArray(diagnostics)) throw Object.assign(new Error(`No layout diagnostics for ${view.id}.`), { code: 'BUILD_DIAGNOSTIC_SET' });
-      if (frameToViewport && !Array.isArray(textSlots)) throw Object.assign(new Error(`No card text slots for ${view.id}.`), { code: 'BUILD_TEXT_SLOT_SET' });
+      let diagnostics, textSlots, created;
+      if (suppliedScenes && Object.hasOwn(suppliedScenes, view.id)) {
+        created = suppliedScenes[view.id];
+        diagnostics = [];
+        textSlots = null;
+      } else {
+        created = await createScene(projection, {
+          style, handwrittenCardFill,
+          sourceDescription,
+          onLayoutDiagnostics: rows => { diagnostics = rows; },
+          onTextSlots: rows => { textSlots = rows; },
+        });
+        if (!Array.isArray(diagnostics)) throw Object.assign(new Error(`No layout diagnostics for ${view.id}.`), { code: 'BUILD_DIAGNOSTIC_SET' });
+        if (frameToViewport && !Array.isArray(textSlots)) throw Object.assign(new Error(`No card text slots for ${view.id}.`), { code: 'BUILD_TEXT_SLOT_SET' });
+      }
       const scene = normalizeSavedAuthoredText(projection, await restoredScene(projection, created, view.id, sourceDescription), { sourceDescription });
       const staticScene = staticDelivery
         ? await createStaticDeliveryScene(projection, scene, { sourceDescription, guideLanguage: STATIC_EXPORT.guideLanguage })

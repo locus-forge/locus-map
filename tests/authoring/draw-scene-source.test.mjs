@@ -1,0 +1,515 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Scene, SCENE_EPOCH, MONOSPACE, PlacedBlock, boundsFor, divider, segmentBar, layout } from '@locus-forge/locus-draw';
+import { DRAW_SCENE_PROFILE } from '../../src/contract/presentationProfile.js';
+import { createChainBundle, loadChainBundle } from '../../src/bundle/chain.js';
+import {
+  findSemanticElement,
+  inspectSavedSemanticScene,
+  resolveSavedSemanticSelection,
+  semanticElementId,
+} from '../../src/adapter/index.js';
+import { legendReferencedNodeIds, legendStyleDiagnostics } from '../../src/adapter/page.js';
+import { inspectAreaLayout } from '../../src/adapter/areas.js';
+import { resolveHit } from '../../src/viewer/interaction.js';
+import { drilldownAnchor } from '../../src/viewer/geometry.js';
+import { focusStrokes } from '../../src/viewer/highlight.js';
+import { indexModel } from '../../src/contract/index.js';
+import { runMjsDiagramSource, compileCanvasSourceFile } from '../../src/authoring/canvasSource.mjs';
+import { compileDrawSceneSource, prepareDrawSceneExport } from '../../src/authoring/drawSceneSource.js';
+import { extractInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
+import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
+import { buildTopicModule } from '../../scripts/lib/topic-map-build.mjs';
+
+const BROWSER_TESTS = process.env.LOCUS_MAP_BROWSER_TESTS === '1';
+
+function buildSevenFamilyRealCaseModule({ useCreateRequire = false } = {}) {
+  const importHeader = useCreateRequire
+    ? `import { createRequire } from 'node:module';
+const { Scene, SCENE_EPOCH, MONOSPACE, PlacedBlock, boundsFor, divider, segmentBar } = createRequire(import.meta.url)('@locus-forge/locus-draw');`
+    : `import { Scene, SCENE_EPOCH, MONOSPACE, PlacedBlock, boundsFor, divider, segmentBar } from '@locus-forge/locus-draw';`;
+
+  return `${importHeader}
+
+export default () => {
+  const scene = new Scene({ style: 'default', seed: 503, now: SCENE_EPOCH, background: '#ffffff' });
+  const INK = '#0f172a', MUTED = '#64748b', BORDER = '#cbd5e1', LIGHT_BG = '#f8fafc', LINE_COLOR = '#94a3b8';
+  const STATUS = {
+    closed: { dot: '#94a3b8', border: '#cbd5e1', bg: '#f8fafc', badgeText: '#475569' },
+    pivot: { dot: '#2563eb', border: '#2563eb', bg: '#eff6ff', badgeText: '#1d4ed8' },
+    revisit: { dot: '#0f766e', border: '#0f766e', bg: '#f0fdfa', badgeText: '#115e59' },
+    blocked: { dot: '#d97706', border: '#d97706', bg: '#fffbeb', badgeText: '#92400e' },
+  };
+  scene.text(32, 18, 'Семейства ML- и алгоритмических экспериментов', { size: 24, color: INK, family: 2 });
+  scene.text(32, 50, '7 семейств в линию · «Вывод ↗» — кликабельный', { size: 12.5, color: MUTED, family: 2 });
+
+  const families = [
+    { id: 'f1', title: '1. Свечи M5/H1 и 2д', sub: 'Ridge, CatBoost · 36', status: 'closed', what: 'Прогноз M5 и H1', milestones: '• M5 базовые\\n• H1 ранг', forecast: 'M5 <= 0 · H1 0.072', backtest: 'H1 -20.2%', verdictTag: 'Закрыто', verdictText: 'Внутридневной сигнал не окупает комиссии.' },
+    { id: 'f2', title: '2. Горизонты 1-30д', sub: 'Ridge · 49', status: 'closed', what: 'Перебор 1-30д', milestones: '• 1-30д\\n• Новые фичи', forecast: 'хуже среднего', backtest: 'H1 -250.7 б.п.', verdictTag: 'Остановлено', verdictText: 'Линейная Ridge не обгоняет среднее.' },
+    { id: 'f3', title: '3. Дневные D1: отбор', sub: 'Ridge · 6', status: 'pivot', what: 'Широта рынка и close', milestones: '• Close-признак\\n• Ревизия 06.12', forecast: 'close откл.', backtest: 'Стоп на старой цели', verdictTag: 'Поворот курса', verdictText: 'Дальше только исполнимые forward_exec_*.' },
+    { id: 'f4', title: '4. Риск-тайминг D1->5д', sub: 'Волатильность · 3', status: 'pivot', what: 'Хвост риска и ребаланс', milestones: '• Хвост 10%\\n• 5д vs 1д', forecast: '349 vs 207', backtest: '5д +376.5к ₽', verdictTag: 'Частично полезно', verdictText: '5д ребаланс взят базой ADR-010 v3.' },
+    { id: 'f5', title: '5. Foundation Kronos', sub: 'D1 zero-shot · 4', status: 'revisit', what: 'Mini / Base без дообучения', milestones: '• Mini и Base\\n• Бэктест', forecast: 'RMSE 1186 vs 238', backtest: '-9.3% vs +0.5%', verdictTag: 'Нужно дообучение', verdictText: 'Возврат только с fine-tune на MOEX.' },
+    { id: 'f6', title: '6. Новостной контур', sub: '65.5к статей · 67', status: 'blocked', what: 'Разметка и вето на вход', milestones: '• 65.5к новостей\\n• 54 вето', forecast: 'фичи хуже Ridge', backtest: '9/9 CI', verdictTag: 'Пауза (блок)', verdictText: 'Закрыто до фикса времени и ISIN.' },
+    { id: 'f7', title: '7. Правила без ML', sub: 'SMA и пробой · 24', status: 'closed', what: 'SMA и пробой оборота', milestones: '• SMA фильтр\\n• Пробой В4', forecast: 'пробой > p95', backtest: 'стресс 44%/21%', verdictTag: 'Откл. (Волна 4)', verdictText: 'Зависел от 1 бумаги и 1 недели.' },
+  ];
+
+  const x0 = 32, colW = 232, colGap = 18;
+  const totalW = families.length * colW + (families.length - 1) * colGap;
+  const rootW = 490, rootH = 40, rootX = x0 + Math.round((totalW - rootW) / 2), rootY = 86;
+  scene.rect(rootX, rootY, rootW, rootH, { color: '#2563eb', backgroundColor: '#eff6ff', strokeWidth: 1.5, cornerRadius: 10, roughness: 0 });
+  scene.text(rootX, rootY + 11, 'Программа исследований · 7 семейств · 189 карт.', { size: 14, color: '#1e3a8a', family: 2, width: rootW, align: 'center' });
+
+  const headerY = 156, headerH = 54, busY = Math.round((rootY + rootH + headerY) / 2);
+  const firstCenterX = x0 + Math.round(colW / 2), lastCenterX = x0 + totalW - Math.round(colW / 2);
+  scene.line([[rootX + Math.round(rootW / 2), rootY + rootH], [rootX + Math.round(rootW / 2), busY]], { color: LINE_COLOR, strokeWidth: 1.2, roughness: 0, roundness: null });
+  scene.line([[firstCenterX, busY], [lastCenterX, busY]], { color: LINE_COLOR, strokeWidth: 1.2, roughness: 0, roundness: null });
+
+  const slotIndent = 16, slotW = colW - slotIndent;
+  const y1 = headerY + headerH + 12, h1 = 64;
+  const y2 = y1 + h1 + 8, h2 = 74;
+  const y3 = y2 + h2 + 8, h3 = 48;
+  const y4 = y3 + h3 + 8, h4 = 52;
+  const y5 = y4 + h4 + 14, h5 = 88;
+  const verdictBlocks = {};
+
+  for (let i = 0; i < families.length; i++) {
+    const f = families[i];
+    const st = STATUS[f.status];
+    const cx = x0 + i * (colW + colGap);
+    const centerX = cx + Math.round(colW / 2);
+    scene.line([[centerX, busY], [centerX, headerY]], { color: LINE_COLOR, strokeWidth: 1.2, roughness: 0, roundness: null });
+    scene.rect(cx, headerY, colW, headerH, { color: '#475569', backgroundColor: LIGHT_BG, strokeWidth: 1.3, cornerRadius: 8, roughness: 0 });
+    scene.text(cx + 10, headerY + 9, f.title, { size: 13.5, color: INK, family: 2, width: colW - 20 });
+    scene.text(cx + 10, headerY + 31, f.sub, { size: 11, color: MUTED, family: 2, width: colW - 20 });
+
+    const spineX = cx + 8, sx = cx + slotIndent;
+    scene.line([[spineX, headerY + headerH], [spineX, y5 + Math.round(h5 / 2)]], { color: BORDER, strokeWidth: 1.2, roughness: 0, roundness: null });
+    for (const [sy, sh] of [[y1, h1], [y2, h2], [y3, h3], [y4, h4], [y5, h5]]) {
+      const midY = sy + Math.round(sh / 2);
+      scene.line([[spineX, midY], [sx, midY]], { color: BORDER, strokeWidth: 1.2, roughness: 0, roundness: null });
+    }
+    scene.rect(sx, y1, slotW, h1, { color: '#e2e8f0', backgroundColor: '#ffffff', strokeWidth: 1, cornerRadius: 6, roughness: 0 });
+    scene.text(sx + 10, y1 + 6, 'ЧТО ПРОВЕРЯЛИ', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y1 + 20, f.what, { size: 11, color: '#334155', family: 2, width: slotW - 18 });
+    scene.rect(sx, y2, slotW, h2, { color: '#e2e8f0', backgroundColor: '#ffffff', strokeWidth: 1, cornerRadius: 6, roughness: 0 });
+    scene.text(sx + 10, y2 + 6, 'КЛЮЧЕВЫЕ ВЕХИ', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y2 + 20, f.milestones, { size: 11, color: '#334155', family: 2, width: slotW - 18 });
+    scene.rect(sx, y3, slotW, h3, { color: '#e2e8f0', backgroundColor: LIGHT_BG, strokeWidth: 1, cornerRadius: 6, roughness: 0 });
+    scene.text(sx + 10, y3 + 6, 'ПРОГНОЗ / СИГНАЛ', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y3 + 22, f.forecast, { size: 11, color: INK, family: MONOSPACE, width: slotW - 18 });
+    scene.rect(sx, y4, slotW, h4, { color: '#e2e8f0', backgroundColor: LIGHT_BG, strokeWidth: 1, cornerRadius: 6, roughness: 0 });
+    scene.text(sx + 10, y4 + 6, 'БЭКТЕСТ (С КОМИССИЯМИ)', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y4 + 23, f.backtest, { size: 10.8, color: INK, family: MONOSPACE, width: slotW - 18 });
+
+    const vRect = scene.rect(sx, y5, slotW, h5, { color: st.border, backgroundColor: st.bg, strokeWidth: f.status === 'closed' ? 1.2 : 1.5, cornerRadius: 8, roughness: 0 });
+    const vDot = scene.ellipse(sx + 10, y5 + 11, 8, 8, { color: st.dot, backgroundColor: st.dot, strokeWidth: 1, roughness: 0 });
+    const vTitle = scene.text(sx + 23, y5 + 8, \`ВЫВОД · \${f.verdictTag}\`, { size: 10.5, color: st.badgeText, family: 2, width: slotW - 44 });
+    const vArrow = scene.text(sx + slotW - 22, y5 + 7, '↗', { size: 13, color: st.badgeText, family: 2, width: 16, align: 'right' });
+    const vDiv = divider(scene, sx + 10, y5 + 26, slotW - 20, { color: f.status === 'closed' ? '#e2e8f0' : st.border, opacity: 45, strokeWidth: 1 });
+    const vText = scene.text(sx + 10, y5 + 32, f.verdictText, { size: 11.2, color: INK, family: 2, width: slotW - 18 });
+    const vDivEls = Array.isArray(vDiv?.elements) ? vDiv.elements : [vDiv];
+    verdictBlocks[f.id] = scene.group([vRect, vDot, vTitle, vArrow, ...vDivEls, vText])
+      .withBindingTarget(vRect)
+      .withSemanticId({ kind: 'node', id: f.id, title: \`\${f.title} — Вывод\` });
+  }
+
+  const bottomY = y5 + h5 + 56, bottomGap = 24;
+  const leftW = Math.round(verdictBlocks.f4.bounds.right - x0);
+  const rightW = totalW - leftW - bottomGap, bottomH = 102;
+  const courseRect = scene.rect(x0, bottomY, leftW, bottomH, { color: '#2563eb', backgroundColor: '#ffffff', strokeWidth: 1.4, cornerRadius: 8, roughness: 0 });
+  const courseTitle = scene.text(x0 + 16, bottomY + 12, 'Итог и курс с 06.12.2026', { size: 14.5, color: INK, family: 2 });
+  courseRect.customData = { locusSemanticId: { kind: 'node', id: 'course', anchor: true } };
+  courseTitle.customData = { locusSemanticId: 'course' };
+
+  const bx = x0 + leftW + bottomGap;
+  const pendingRect = scene.rect(bx, bottomY, rightW, bottomH, { color: '#d97706', backgroundColor: '#ffffff', strokeWidth: 1.3, cornerRadius: 8, roughness: 0 });
+  const pendingTitle = scene.text(bx + 16, bottomY + 12, 'Открытые pending-допущения (4 из 39)', { size: 14.5, color: INK, family: 2 });
+  segmentBar(scene, bx + 16, bottomY + 38, rightW - 32, 3, 4, { height: 9, filledColor: '#d97706', emptyColor: '#f1f5f9', emptyStrokeColor: BORDER, label: '3 block / 1 allow_dev', labelColor: '#92400e', labelSize: 11.5, labelFamily: MONOSPACE, roughness: 0 });
+  const pendingBlock = new PlacedBlock([pendingRect, pendingTitle], boundsFor([pendingRect, pendingTitle])).withBindingTarget(pendingRect);
+
+  const ax3 = Math.round(verdictBlocks.f3.bounds.centerX);
+  const arrowF3 = scene.arrow([[ax3, Math.round(verdictBlocks.f3.bounds.bottom + 2)], [ax3, bottomY - 2]], { color: '#2563eb', strokeWidth: 1.5, roughness: 0 });
+  const labelF3 = scene.text(ax3 + 10, Math.round((verdictBlocks.f3.bounds.bottom + bottomY) / 2) - 8, 'поворот 06.12', { size: 11.5, color: '#2563eb', family: 2 });
+
+  return {
+    schemaVersion: 1,
+    id: 'ml-experiment-families',
+    title: 'Семейства ML- и алгоритмических экспериментов',
+    question: 'Какие семейства гипотез проверены и почему 0 кандидатов в Engine?',
+    scene,
+    nodes: [
+      ...families.map(f => ({
+        id: f.id,
+        label: \`\${f.title} — Вывод\`,
+        details: \`## \${f.verdictTag}\\n\\n\${f.verdictText}\`,
+        detailsFormat: 'commonmark-v1',
+        sources: [\`experiments/\${f.id}/summary.md:1-20\`],
+        ...(f.id === 'f1' ? { materials: ['materials/f1-verdict.md'] } : {}),
+      })),
+      {
+        id: 'course',
+        label: 'Итог и курс с 06.12.2026',
+        details: 'Переход на исполнимые forward_exec_* и базу ADR-010 v3.',
+        detailsFormat: 'commonmark-v1',
+        sources: ['docs/adr/ADR-010.md:1-50'],
+      },
+      {
+        id: 'pending',
+        label: 'Открытые pending-допущения',
+        block: pendingBlock,
+        details: '3 block-допущения и 1 allow_dev.',
+        sources: ['docs/assumptions.md:1-40'],
+      },
+    ],
+    relations: [
+      {
+        id: 'f3-to-course',
+        from: 'f3',
+        to: 'course',
+        label: 'поворот 06.12',
+        elements: [arrowF3, labelF3],
+        details: 'Ревизия цели 06.12 закрыла forward_close_return.',
+        sources: ['docs/adr/ADR-010.md:10-25'],
+      },
+    ],
+    readingTable: {
+      defaultMode: 'canvas',
+      columns: [{ id: 'family', label: 'Семейство' }, { id: 'status', label: 'Статус' }],
+      rows: families.map(f => ({ nodeId: f.id, cells: { family: f.title, status: f.verdictTag } })),
+    },
+  };
+};
+`;
+}
+
+test('draw-scene-v1 compiles real 7-family Draw Scene with withSemanticId, customData, block, relations, materials and readingTable', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'locus-draw-scene-real-'));
+  try {
+    const filePath = join(dir, 'ml-experiment-families.mjs');
+    const sourceText = buildSevenFamilyRealCaseModule({ useCreateRequire: false });
+    await writeFile(filePath, sourceText, 'utf8');
+
+    const executed = await runMjsDiagramSource({
+      filePath,
+      bytes: Buffer.from(sourceText, 'utf8'),
+      extractMaterials: extractInlineMaterials,
+    });
+    assert.ok(executed.materials);
+    assert.deepEqual(executed.materials.items.f1, ['materials/f1-verdict.md']);
+
+    const { model, chain, scene } = compileDrawSceneSource(executed.source, executed.drawBindings, { validated: true });
+    assert.equal(model.presentationProfile, DRAW_SCENE_PROFILE);
+    assert.equal(model.nodes.length, 9);
+    assert.equal(model.edges.length, 1);
+    assert.equal(model.nodes[0].technical?.language, 'ru');
+    assert.equal(chain.views[0].presentationProfile, DRAW_SCENE_PROFILE);
+    assert.equal(chain.views[0].readingTable.rows.length, 7);
+
+    // Every arrow gets explicit elbowed: false so Excalidraw restore never introduces undefined own keys.
+    const arrowEl = scene.elements.find(el => el.type === 'arrow');
+    assert.equal(arrowEl.elbowed, false);
+
+    // Build and round-trip portable bundle.
+    const bundle = await createChainBundle({ model, chain, scenes: { [model.id]: scene } });
+    assert.equal(bundle.manifest.version, 4);
+    assert.equal(bundle.manifest.semanticMappingVersion, 2);
+    const loaded = await loadChainBundle(JSON.stringify(bundle));
+    assert.equal(loaded.model.id, 'ml-experiment-families');
+    const loadedScene = loaded.scenes[model.id];
+
+    // Guarded template-only helpers do not crash on draw-scene-v1.
+    assert.deepEqual(legendStyleDiagnostics(loaded.model), []);
+    assert.equal(legendReferencedNodeIds(loaded.model).size, 0);
+    assert.deepEqual(inspectAreaLayout(loaded.model, loadedScene.elements), []);
+
+    // Clicking verdict card text opens f1 Inspector via resolveHit.
+    const f1Text = loadedScene.elements.find(el => el.type === 'text' && el.text.includes('ВЫВОД · Закрыто'));
+    assert.ok(f1Text);
+    const hit = resolveHit(loaded.model, loadedScene.elements, { x: f1Text.x + 10, y: f1Text.y + 5 });
+    assert.equal(hit.valid, true);
+    assert.deepEqual(hit.focus, { kind: 'node', id: 'f1' });
+
+    // Edge label was promoted to role: 'label', so edge drilldownAnchor and focusStrokes work.
+    const byId = new Map(loadedScene.elements.map(el => [el.id, el]));
+    const edgeLabelEl = findSemanticElement(byId, 'edge', 'f3-to-course', 'label');
+    assert.ok(edgeLabelEl);
+    assert.ok(drilldownAnchor(byId, 'f1', 1));
+    assert.ok(drilldownAnchor(byId, 'f3-to-course', 1));
+
+    const indexes = indexModel(loaded.model);
+    const strokes = focusStrokes(loadedScene.elements, indexes, { kind: 'node', id: 'f3' });
+    assert.ok(strokes.length >= 2); // f3 shape + f3-to-course arrow + course shape
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('canvas-source-worker resolves createRequire("@locus-forge/locus-draw") from an external directory and shares PlacedBlock', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'locus-draw-scene-cjs-'));
+  try {
+    const filePath = join(dir, 'external-cjs.mjs');
+    const sourceText = buildSevenFamilyRealCaseModule({ useCreateRequire: true });
+    await writeFile(filePath, sourceText, 'utf8');
+
+    const executed = await runMjsDiagramSource({
+      filePath,
+      bytes: Buffer.from(sourceText, 'utf8'),
+      extractMaterials: extractInlineMaterials,
+    });
+    const { model, scene } = compileDrawSceneSource(executed.source, executed.drawBindings, { validated: true });
+    assert.equal(model.nodes.length, 9);
+    // f1..f7 were bound via PlacedBlock.withSemanticId inside the createRequire module!
+    assert.ok(findSemanticElement(scene.elements, 'node', 'f1'));
+    assert.ok(findSemanticElement(scene.elements, 'node', 'f7'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('draw-scene-v1 semantic admission protects identity, text and arrow direction across Edit/Save/Reopen while permitting cosmetic edits', async () => {
+  const scene = new Scene({ style: 'default', seed: 11, now: SCENE_EPOCH });
+  const aRect = scene.rect(20, 20, 180, 70, { color: '#2563eb', backgroundColor: '#eff6ff', roughness: 0 });
+  const aTitle = scene.text(30, 35, 'Alpha Card', { size: 14, color: '#0f172a', family: 2 });
+  const aBlock = scene.group([aRect, aTitle]).withBindingTarget(aRect);
+  const bRect = scene.rect(280, 20, 180, 70, { color: '#0f766e', backgroundColor: '#f0fdfa', roughness: 0 });
+  const arrow = scene.arrow([[200, 55], [280, 55]], { color: '#2563eb', strokeWidth: 1.5, roughness: 0 });
+  const deco = scene.rect(20, 140, 100, 40, { color: '#94a3b8', roughness: 0 });
+
+  const prepared = prepareDrawSceneExport({
+    id: 'edit-check',
+    title: 'Edit Check',
+    scene,
+    nodes: [
+      { id: 'alpha', label: 'Alpha', block: aBlock, details: 'Alpha details' },
+      { id: 'beta', label: 'Beta', elements: [bRect], details: 'Beta details' },
+    ],
+    relations: [
+      { id: 'a-to-b', from: 'alpha', to: 'beta', label: 'feeds', elements: [arrow] },
+    ],
+  });
+  const { model, chain, scene: compiledScene } = compileDrawSceneSource(prepared.source, prepared.drawBindings);
+  const savedBundle = await createChainBundle({ model, chain, scenes: { [model.id]: compiledScene } });
+  const baseline = savedBundle.scenes[model.id];
+
+  // 1. Cosmetic edits (move, resize, restyle, add/delete decorative element) pass Save & Reopen.
+  const cosmetic = structuredClone(baseline);
+  const movedA = cosmetic.elements.find(el => el.id === aRect.id);
+  movedA.x += 50;
+  movedA.y += 30;
+  movedA.width += 20;
+  movedA.backgroundColor = '#dbeafe';
+  cosmetic.elements = cosmetic.elements.filter(el => el.id !== deco.id);
+  cosmetic.elements.push({
+    ...structuredClone(deco),
+    id: 'user-added-note',
+    x: 40,
+    y: 200,
+  });
+  const savedCosmetic = await createChainBundle({ model, chain, scenes: { [model.id]: cosmetic }, baselineScenes: { [model.id]: baseline } });
+  const reopenedCosmetic = await loadChainBundle(JSON.stringify(savedCosmetic));
+  assert.equal(reopenedCosmetic.scenes[model.id].elements.find(el => el.id === aRect.id).x, aRect.x + 50);
+
+  // 2. Editing text on a mapped text element is rejected under baseline.
+  const textDrift = structuredClone(baseline);
+  const editedTitle = textDrift.elements.find(el => el.id === aTitle.id);
+  editedTitle.text = 'Tampered';
+  editedTitle.originalText = 'Tampered';
+  const textResult = inspectSavedSemanticScene(model, textDrift, { baselineScene: baseline });
+  assert.equal(textResult.valid, false);
+  assert.ok(textResult.diagnostics.some(d => d.code === 'NODE_LABEL_CHANGED'));
+
+  // 3. Reversing a mapped arrow's arrowheads is rejected under baseline.
+  const arrowDrift = structuredClone(baseline);
+  const reversedArrow = arrowDrift.elements.find(el => el.id === arrow.id);
+  reversedArrow.startArrowhead = 'arrow';
+  reversedArrow.endArrowhead = null;
+  const arrowResult = inspectSavedSemanticScene(model, arrowDrift, { baselineScene: baseline });
+  assert.equal(arrowResult.valid, false);
+  assert.ok(arrowResult.diagnostics.some(d => d.code === 'EDGE_DIRECTION_CHANGED'));
+
+  // 4. Duplicating a mapped non-anchor part (Cmd+D) is rejected under baseline.
+  const dupPart = structuredClone(baseline);
+  dupPart.elements.push({ ...structuredClone(aTitle), id: 'cloned-part-id', customData: structuredClone(baseline.elements.find(el => el.id === aTitle.id).customData) });
+  const dupResult = inspectSavedSemanticScene(model, dupPart, { baselineScene: baseline });
+  assert.equal(dupResult.valid, false);
+  assert.ok(dupResult.diagnostics.some(d => d.code === 'DUPLICATE_MAPPING'));
+
+  // 5. Soft-deleting a mapped part and stripping its customData is rejected under baseline.
+  const strippedDelete = structuredClone(baseline);
+  const targetPart = strippedDelete.elements.find(el => el.id === aTitle.id);
+  targetPart.isDeleted = true;
+  delete targetPart.customData;
+  const delResult = inspectSavedSemanticScene(model, strippedDelete, { baselineScene: baseline });
+  assert.equal(delResult.valid, false);
+  assert.ok(delResult.diagnostics.some(d => d.code === 'DELETED_MAPPING'));
+
+  // 6. Grouping an unmapped child with a mapped anchor resolves clicks on the child to the anchor's node.
+  const grouped = structuredClone(baseline);
+  const groupId = 'shared-group-1';
+  grouped.elements.find(el => el.id === bRect.id).groupIds = [groupId];
+  grouped.elements.push({ ...structuredClone(deco), id: 'grouped-child', groupIds: [groupId] });
+  const sel = resolveSavedSemanticSelection(model, grouped, ['grouped-child']);
+  assert.equal(sel.valid, true);
+  assert.deepEqual(sel.nodeIds, ['beta']);
+
+  // 7. Decorative element with a spoofed canonical ID cannot hijack findSemanticElement.
+  const spoofed = structuredClone(baseline);
+  spoofed.elements.unshift({ ...structuredClone(deco), id: semanticElementId('node', 'alpha') });
+  assert.equal(findSemanticElement(spoofed.elements, 'node', 'alpha')?.id, aRect.id);
+  assert.equal(findSemanticElement(new Map(spoofed.elements.map(el => [el.id, el])), 'node', 'alpha')?.id, aRect.id);
+
+  // 8. Edge without explicit text label still resolves a drilldownAnchor via arrow midpoint.
+  const byId = new Map(baseline.elements.map(el => [el.id, el]));
+  assert.ok(drilldownAnchor(byId, 'a-to-b', 1));
+});
+
+test('draw-scene-v1 tolerates indentedTree slash-IDs in passive bindings and rejects bad bindings/conflicts cleanly', () => {
+  const scene = new Scene({ style: 'default', seed: 19, now: SCENE_EPOCH });
+  const tree = layout.indentedTree(scene, {
+    id: 'overview',
+    name: 'Overview/',
+    kind: 'folder',
+    children: [
+      { id: 'src/app.js', name: 'src/app.js', kind: 'file' },
+    ],
+  }, { x: 20, y: 20 });
+  assert.ok(tree.rows['src/app.js']);
+
+  // Passive slash-ID `src/app.js` does not break validation when explicit valid nodes are declared.
+  const prepared = prepareDrawSceneExport({
+    id: 'tree-check',
+    title: 'Tree Check',
+    scene,
+    nodes: [{ id: 'overview', label: 'Overview', details: 'Root folder.' }],
+  });
+  const compiled = compileDrawSceneSource(prepared.source, prepared.drawBindings);
+  assert.equal(compiled.model.nodes.length, 1);
+
+  // Conflicting aliases on relations are rejected identically to nodes.
+  const rScene = new Scene({ style: 'default', seed: 21, now: SCENE_EPOCH });
+  const n1 = rScene.rect(0, 0, 100, 50);
+  const n2 = rScene.rect(180, 0, 100, 50);
+  const arr = rScene.arrow([[100, 25], [180, 25]]);
+  assert.throws(
+    () => compileDrawSceneSource(prepareDrawSceneExport({
+      id: 'rel-conflict',
+      title: 'Rel Conflict',
+      scene: rScene,
+      nodes: [
+        { id: 'n1', label: 'N1', elements: [n1] },
+        { id: 'n2', label: 'N2', elements: [n2] },
+      ],
+      relations: [
+        { id: 'e1', from: 'n1', to: 'n2', label: 'One', title: 'Two', elements: [arr] },
+      ],
+    }).source),
+    error => error.diagnostics?.some(d => d.code === 'CONFLICTING_FIELDS'),
+  );
+
+  // Unbound node fails with DRAW_SCENE_UNBOUND_NODE.
+  assert.throws(
+    () => compileDrawSceneSource(prepareDrawSceneExport({
+      id: 'unbound-check',
+      title: 'Unbound',
+      scene: rScene,
+      nodes: [{ id: 'missing', label: 'Missing' }],
+    }).source),
+    error => error.diagnostics?.some(d => d.code === 'DRAW_SCENE_UNBOUND_NODE'),
+  );
+
+  // Overlapping bindings across two nodes fail with DRAW_SCENE_OVERLAPPING_BINDING.
+  assert.throws(
+    () => compileDrawSceneSource(prepareDrawSceneExport({
+      id: 'overlap-check',
+      title: 'Overlap',
+      scene: rScene,
+      nodes: [
+        { id: 'n1', label: 'N1', elements: [n1] },
+        { id: 'n2', label: 'N2', elements: [n1] },
+      ],
+    }).source),
+    error => error.diagnostics?.some(d => d.code === 'DRAW_SCENE_OVERLAPPING_BINDING'),
+  );
+});
+
+test('compileCanvasSourceFile rejects duplicate JSON keys in CLI mode and admits draw-scene-v1 attachments', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'locus-draw-scene-attach-'));
+  try {
+    const dupScript = `process.stdout.write('{"id":"x","title":"A","title":"B","scene":{"type":"excalidraw","version":2,"elements":[]}}');`;
+    const dupPath = join(dir, 'dup.mjs');
+    await assert.rejects(
+      () => compileCanvasSourceFile({ filePath: dupPath, bytes: Buffer.from(dupScript, 'utf8'), sourceFormat: 'mjs' }),
+      error => error.diagnostics?.some(d => d.code === 'DUPLICATE_JSON_KEY'),
+    );
+
+    const validScript = `import { Scene, SCENE_EPOCH } from '@locus-forge/locus-draw';
+export default () => {
+  const scene = new Scene({ style: 'default', seed: 3, now: SCENE_EPOCH });
+  const r = scene.rect(0, 0, 120, 60);
+  return { id: 'child-draw', title: 'Child Draw', scene, nodes: [{ id: 'c1', label: 'Child 1', elements: [r] }] };
+};`;
+    const compiled = await compileCanvasSourceFile({
+      filePath: join(dir, 'child-draw.mjs'),
+      bytes: Buffer.from(validScript, 'utf8'),
+      sourceFormat: 'mjs',
+    });
+    assert.equal(compiled.model.presentationProfile, DRAW_SCENE_PROFILE);
+    assert.ok(compiled.scene);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('real Chromium buildDiagram and namesake buildTopicModule publish, protect manual Save edits, and pass official restore', { skip: !BROWSER_TESTS }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'locus-draw-scene-e2e-'));
+  try {
+    const topicDir = join(root, '.locus-map', 'ml-experiment-families');
+    await mkdir(join(topicDir, 'materials'), { recursive: true });
+    await writeFile(join(topicDir, 'materials', 'f1-verdict.md'), '# F1 Verdict\n\nDetailed backtest breakdown.\n', 'utf8');
+    const sourcePath = join(topicDir, 'ml-experiment-families.mjs');
+    await writeFile(sourcePath, buildSevenFamilyRealCaseModule({ useCreateRequire: false }), 'utf8');
+
+    // 1. Official buildDiagram with --out-dir (PNG + check.json + .locus-map.json + official Chromium restore).
+    const outDir = join(root, 'build-out');
+    const built = await buildDiagram({ sourcePath, outputDir: outDir });
+    assert.equal(built.render, 'passed');
+    const check = JSON.parse(await readFile(built.checkPath, 'utf8'));
+    assert.equal(check.status, 'draft');
+    assert.ok(check.checks.some(row => row.code === 'OFFICIAL_RESTORE' && row.passed));
+    const pngBytes = await readFile(built.pngPath);
+    assert.ok(pngBytes.length > 5000);
+
+    // 2. Namesake topic publication via buildTopicModule + Edit/Save protection.
+    const firstPub = await buildTopicModule({ sourcePath });
+    assert.equal(firstPub.publication, 'published');
+    const publishedText = await readFile(firstPub.publishedBundlePath, 'utf8');
+    const loaded = await loadChainBundle(publishedText);
+    assert.equal(loaded.model.presentationProfile, DRAW_SCENE_PROFILE);
+    assert.equal(loaded.model.nodes.length, 9);
+    assert.ok(loaded.model.reading?.items?.f1?.length === 1);
+
+    // Simulate a manual Viewer Save (moving f1 card by +40px) and verify rebuild preserves it as a candidate!
+    const movedScene = structuredClone(loaded.scenes[loaded.model.id]);
+    const f1Anchor = findSemanticElement(movedScene.elements, 'node', 'f1');
+    f1Anchor.x += 40;
+    const manualBundle = await createChainBundle({
+      model: loaded.model,
+      chain: loaded.chain,
+      scenes: { [loaded.model.id]: movedScene },
+      baselineScenes: loaded.scenes,
+      assets: loaded.assets,
+    });
+    await writeFile(firstPub.publishedBundlePath, `${JSON.stringify(manualBundle)}\n`, 'utf8');
+
+    const secondPub = await buildTopicModule({ sourcePath });
+    assert.equal(secondPub.publication, 'candidate');
+    assert.ok(secondPub.candidateBundlePath);
+    const preserved = await loadChainBundle(await readFile(firstPub.publishedBundlePath, 'utf8'));
+    assert.equal(findSemanticElement(preserved.scenes[preserved.model.id].elements, 'node', 'f1').x, f1Anchor.x);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

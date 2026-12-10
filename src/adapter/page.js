@@ -1,4 +1,5 @@
 import { pageGeometry as geometry } from '@locus-forge/locus-draw/geometry';
+import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import {
   presentationInput,
   decodeDrawSnapshot,
@@ -37,7 +38,7 @@ export function modelWithoutPageLegend(model) {
 export const resolvedLegend = (model, ...args) =>
   geometry.resolvedLegend(presentationInput(model), ...args);
 export const legendStyleDiagnostics = (model, ...args) =>
-  geometry.legendStyleDiagnostics(presentationInput(model), ...args);
+  isDrawSceneProfile(model?.presentationProfile) ? [] : geometry.legendStyleDiagnostics(presentationInput(model), ...args);
 export function createPageLayer(model, ...args) {
   const result = geometry.createPageLayer(presentationInput(model), ...args);
   {
@@ -79,9 +80,9 @@ export function protectedGroupGeometryCatalog(model, elements) {
   return parts ? { version: 1, parts } : null;
 }
 export const legendReferencedRelationIds = (model, ...args) =>
-  geometry.legendReferencedRelationIds(presentationInput(model), ...args);
+  isDrawSceneProfile(model?.presentationProfile) ? new Set() : geometry.legendReferencedRelationIds(presentationInput(model), ...args);
 export const legendReferencedNodeIds = (model, ...args) =>
-  geometry.legendReferencedNodeIds(presentationInput(model), ...args);
+  isDrawSceneProfile(model?.presentationProfile) ? new Set() : geometry.legendReferencedNodeIds(presentationInput(model), ...args);
 export const verifiedNodeGroupTranslation = (previous, elements, nodeId) =>
   geometry.verifiedNodeGroupTranslation(
     hydrateSnapshot(decodeDrawSnapshot(null, previous).snapshot),

@@ -1,6 +1,6 @@
 import { exportToCanvas, getCommonBounds, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip } from './geometry.js';
-import { semanticElementId } from '../adapter/identity.js';
+import { findSemanticElement } from '../adapter/identity.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { focusStrokes, pathPrimitives, paintHighlights } from './highlight.js';
 
@@ -150,7 +150,7 @@ export function DrilldownOverlay({ api, stageRef, targets, onOpenDetails }) {
       const next = [...targets].flatMap(([id, target]) => {
         const anchor = drilldownAnchor(byId, id, state.zoom.value);
         if (!anchor) return [];
-        const shape = byId.get(semanticElementId('node', id));
+        const shape = findSemanticElement(byId, 'node', id);
         const { hit, visual } = drilldownSizing(shape, state.zoom.value);
         const anchors = shape ? [anchor, drilldownAnchor(byId, id, state.zoom.value, { side: 'left' })] : [anchor];
         const points = anchors.map(value => { const point = sceneCoordsToViewportCoords(value, state); return { x: point.x - stage.left, y: point.y - stage.top }; });

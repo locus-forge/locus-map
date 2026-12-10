@@ -1,5 +1,14 @@
 import { sanitizeAppState } from '../bundle/scene.js';
 
+function cleanElement(element) {
+  const copy = structuredClone(element);
+  if (!copy || typeof copy !== 'object') return copy;
+  for (const key of Object.keys(copy)) {
+    if (copy[key] === undefined) delete copy[key];
+  }
+  return copy;
+}
+
 /** Detach editor-owned objects, keep all edits (including semantic drift), and
  * apply exactly the bundle's presentation-state allowlist. */
 export function currentScene(elements, appState, files = {}) {
@@ -7,7 +16,7 @@ export function currentScene(elements, appState, files = {}) {
   const sceneFiles = Object.fromEntries(Object.entries(files).filter(([id]) => usedFileIds.has(id)));
   return {
     type: 'excalidraw', version: 2, source: 'locus-map',
-    elements: structuredClone(elements), appState: sanitizeAppState(appState), files: structuredClone(sceneFiles),
+    elements: elements.map(cleanElement), appState: sanitizeAppState(appState), files: structuredClone(sceneFiles),
   };
 }
 
