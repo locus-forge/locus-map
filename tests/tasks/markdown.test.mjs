@@ -11,7 +11,7 @@ const { outputFiles } = await build({ entryPoints: [entry], bundle: true, write:
   format: 'esm', external: ['react'] });
 const react = pathToFileURL(createRequire(import.meta.url).resolve('react')).href;
 const code = outputFiles[0].text.replace(/from "react"/gu, `from '${react}'`);
-const { ReadingMarkdown, LocalMarkdownBody } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+const { NoteMarkdownBody, ReadingMarkdown, LocalMarkdownBody } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 
 test('local task reading shares card formatting and displays only its own title once', () => {
@@ -20,7 +20,7 @@ test('local task reading shares card formatting and displays only its own title 
   const shared = render(ReadingMarkdown, { file: { text: body, images: {} } });
   const local = render(LocalMarkdownBody, { body: '# W-1: Test\n\n' + body, id: 'W-1', title: 'Test' });
   assert.equal(local, shared);
-  for (const html of ['<h2>Notes</h2>', '<strong>Important</strong>', '<code>code</code>', '<blockquote>', '<li>', '<pre', '<a ', '<table>', '&lt;b&gt;']) assert(local.includes(html));
+  for (const html of ['<h2>Notes</h2>', '<strong>Important</strong>', '<code>code</code>', '<blockquote>', '<li>', '<pre', '<a ', '<div class="lm-table-scroll" tabindex="0"><table>', '&lt;b&gt;']) assert(local.includes(html));
   const image = render(LocalMarkdownBody, { body: '![diagram](https://example.test/image.png)', id: 'W-1', title: 'Test' });
   assert(image.includes('diagram') && !image.includes('<img'));
   assert(render(LocalMarkdownBody, { body: '---\nextra: body content\n---\n', id: 'W-1', title: 'Test' }).includes('extra: body content'));
@@ -45,4 +45,35 @@ test('local task Markdown renders math in the shared reading view', () => {
   const html = render(LocalMarkdownBody, { body: '# Ratio **test** $a/b$\n\nRatio $a/b$.', id: 'W-1', title: 'Ratio test $a/b$' });
   assert.match(html, /<math\b/);
   assert.doesNotMatch(html, /<h1>/);
+});
+
+test('NoteMarkdownBody renders GFM pipe tables with scroll wrapper, alignment, math and safety checks', () => {
+  const tableBody = [
+    '| Допущение | Политика | Область | Суть ограничения |',
+    '| :--- | :---: | ---: | --- |',
+    '| `20261012-news-development-time` | `block` | `development_only` | [ok](https://example.test/a) [bad](javascript:alert(1)) <b>raw</b> |',
+  ].join('\n');
+  const html = render(NoteMarkdownBody, { body: tableBody });
+  assert(html.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert(html.includes('<th style="text-align:left">Допущение</th>'));
+  assert(html.includes('<th style="text-align:center">Политика</th>'));
+  assert(html.includes('<th style="text-align:right">Область</th>'));
+  assert(html.includes('<code>20261012-news-development-time</code>'));
+  assert(html.includes('href="https://example.test/a"'));
+  assert(!html.includes('javascript:alert'));
+  assert(html.includes('&lt;b&gt;raw&lt;/b&gt;') && !html.includes('<b>raw</b>'));
+
+  const withMath = render(NoteMarkdownBody, { body: '| Metric | Formula |\n| --- | --- |\n| Ratio | $a/b$ |' });
+  assert(withMath.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert.match(withMath, /<math\b/);
+
+  const ambiguousMathWithTable = render(NoteMarkdownBody, {
+    body: '| Item | Rule |\n| --- | --- |\n| Cost | Price $5 then `echo x$` |',
+  });
+  assert(ambiguousMathWithTable.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert(ambiguousMathWithTable.includes('<code>echo x$</code>'));
+  assert.doesNotMatch(ambiguousMathWithTable, /<math\b/);
+
+  const oversized = render(NoteMarkdownBody, { body: '| A |\n| --- |\n| ' + 'x'.repeat(17_000) + ' |' });
+  assert(oversized.includes('role="alert"') && !oversized.includes('<table>'));
 });

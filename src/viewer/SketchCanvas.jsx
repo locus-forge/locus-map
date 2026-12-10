@@ -3,7 +3,7 @@ import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializ
 import { ControlIcon } from './ControlIcon.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
-import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from './camera.js';
+import { attachWheelZoom, fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 import { sketchLibraryBinding } from './sketchLibrary.js';
 import { EditHandoffButton } from './SceneEditPrompt.jsx';
@@ -193,6 +193,15 @@ export function SketchCanvas({
     api.current.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
     setZoom(next.zoom.value);
   }
+  useEffect(() => attachWheelZoom(host.current, {
+    getApi: () => api.current,
+    isEnabled: () => ready && active,
+    applyCamera: (editorApi, next) => {
+      cancelScheduledFit();
+      editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+      setZoom(next.zoom.value);
+    },
+  }), [ready, active]);
   async function changeMode(next) {
     if (!ready || next === mode || switching.current) return;
     cancelScheduledFit();

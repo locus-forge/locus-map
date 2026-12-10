@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ControlIcon } from './ControlIcon.jsx';
 import { PathActionButtons } from './PathActions.jsx';
+import { LOCUS_MAP_VERSION } from './version.js';
 
 const launchLabels = {
   workspace: 'Workspace',
@@ -160,6 +161,10 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
         <section className="lm-vs-section" aria-label="Runtime and access">
           <h4>Runtime &amp; Access</h4>
           <dl className="lm-vs-grid">
+            {(info.appVersion || LOCUS_MAP_VERSION) && <>
+              <dt>Version</dt>
+              <dd><code>v{info.appVersion || LOCUS_MAP_VERSION}</code></dd>
+            </>}
             <dt>Server</dt>
             <dd><code>{info.host}:{info.port}</code> <span className="lm-vs-muted">PID {info.pid}</span></dd>
             <dt>Launch</dt>

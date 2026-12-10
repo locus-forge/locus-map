@@ -1,6 +1,5 @@
 import {
   DrawSourceError,
-  copyJson,
   toDrawing,
   parseDiagramSourceText as parseSourceText,
   validateDiagramSource as validateSource,
@@ -9,8 +8,6 @@ import {
 import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
 import { DIAGRAM_CARD_PRESENTATION } from '../contract/diagramPresentation.js';
-import { deepFreeze } from '../contract/safety.js';
-import { validateReadingTable } from '../contract/readingTable.js';
 
 import { MapAuthoringError } from './mapAuthoring.js';
 
@@ -28,25 +25,11 @@ export function withMapSourceErrors(operation) {
 }
 
 export function parseDiagramSourceText(text) {
-  try {
-    return withMapSourceErrors(() => parseSourceText(text));
-  } catch (error) {
-    // Draw reports unknown root fields only after its JSON limits and duplicate-key check.
-    if (!error.diagnostics?.some(item => item.code === 'UNKNOWN_FIELD' && item.path === '/readingTable')) throw error;
-    return validateDiagramSource(JSON.parse(text));
-  }
+  return withMapSourceErrors(() => parseSourceText(text));
 }
 
 export function validateDiagramSource(input) {
-  if (!input || !Object.hasOwn(input, 'readingTable')) return withMapSourceErrors(() => validateSource(input));
-  const diagnostics = [];
-  const copy = copyJson(input, (code, path, message) => diagnostics.push({ code, path, message }));
-  if (diagnostics.length) throw new MapAuthoringError(diagnostics);
-  const { readingTable, ...drawingSource } = copy;
-  const source = withMapSourceErrors(() => validateSource(drawingSource));
-  const table = validateReadingTable(readingTable, source.nodes.map(node => node.id));
-  if (!table.valid) throw new MapAuthoringError(table.diagnostics);
-  return deepFreeze({ ...source, readingTable });
+  return withMapSourceErrors(() => validateSource(input));
 }
 
 export function compileDiagramSource(
@@ -56,10 +39,6 @@ export function compileDiagramSource(
       REGISTERED_SOURCE_PRESENTATION_PROFILES[profile],
   } = {},
 ) {
-  let readingTable;
-  if (Object.hasOwn(source, 'readingTable')) {
-    ({ readingTable, ...source } = validateDiagramSource(source));
-  }
   const presentationProfile = profileResolver(source.profile);
   if (typeof presentationProfile !== 'string')
     throw new MapAuthoringError([
@@ -131,7 +110,6 @@ export function compileDiagramSource(
           maxNodes: nodes.length,
           nodeIds: nodes.map((node) => node.id),
           edgeIds: edges.map((edge) => edge.id),
-          ...(readingTable && { readingTable }),
           ...(source.readingTree && { readingTree: source.readingTree }),
           ...(Object.keys(layout).length > 1
             ? {

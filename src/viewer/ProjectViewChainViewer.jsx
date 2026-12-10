@@ -19,7 +19,8 @@ import { MissingMapScreen } from './MissingMapScreen.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { sketchView } from '../bundle/sketch.js';
-import { NETWORK_SERVER_HINT, attachFileErrorContext, isNetworkFetchError, targetFilePath } from './fileError.js';
+import { attachFileErrorContext, errorHint, targetFilePath } from './fileError.js';
+import { LOCUS_MAP_VERSION } from './version.js';
 
 const EXPLICIT_FILE_PATH = Symbol('explicitFilePath');
 const offersTasks = project => Boolean(project?.legacy || project?.taskSources?.length);
@@ -114,7 +115,7 @@ function labelFor(catalog, route) {
 function describeFailure(label, error, filePath, { explicitPath = false } = {}) {
   const cause = error.diagnostics?.[0] ?? error;
   const resolvedPath = explicitPath ? (filePath || undefined) : (error.filePath || filePath || undefined);
-  const hint = error.hint ?? (isNetworkFetchError(error) || isNetworkFetchError(cause) ? NETWORK_SERVER_HINT : undefined);
+  const hint = errorHint(error, cause);
   return Object.assign(new Error(`Could not open ${label}. ${cause.message}`), {
     code: cause.code ?? error.code,
     ...(resolvedPath && { filePath: resolvedPath }),
@@ -419,6 +420,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           source.installation.binding.fileManagerName = refreshed.fileManagerName;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
           source.installation.binding.shared = refreshed.shared === true;
+          source.installation.binding.linkedMarkdownAvailable = refreshed.linkedMarkdownAvailable;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
             ? refreshed.readOnlyReason
             : typeof refreshed.readOnlyReason?.message === 'string'
@@ -522,6 +524,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
               originals: saved.originals, originalReveals: saved.originalReveals,
               sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
               originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
+              linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
               writable: targetClient.canWrite && !saved.readOnly,
               readOnlyReason: typeof saved.readOnlyReason === 'string'
                 ? saved.readOnlyReason
@@ -1085,9 +1088,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     <button type="button" aria-pressed={!tasksOpen} onClick={() => showTasks(false)}>Maps</button>
     <button type="button" aria-pressed={tasksOpen} disabled={Boolean(prompt || pending)} onClick={() => showTasks(true)}>Tasks</button>
   </nav>}</>;
-  const viewerSettings = <ViewerSettings workspace={workspace} selectedProjectId={selectedId}
+  const versionBadge = LOCUS_MAP_VERSION
+    ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
+    : null;
+  const viewerSettings = <><ViewerSettings workspace={workspace} selectedProjectId={selectedId}
     canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
-    onSelectProject={workspace ? selectProjectTab : undefined} />;
+    onSelectProject={workspace ? selectProjectTab : undefined} />{versionBadge}</>;
   const renderSlot = (slot, visible) => {
     const slotCatalog = visible ? catalog : slot.catalog;
     const slotContents = visible ? contents : slot.contents;

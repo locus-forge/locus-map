@@ -19,7 +19,7 @@ async function loadJsxModule(relPath) {
   const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
-const { Inspector, DockedInspector } = await loadJsxModule('../../src/viewer/Inspector.jsx');
+const { Inspector } = await loadJsxModule('../../src/viewer/Inspector.jsx');
 const { ProjectLocation, updateLocationHint } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
 const { UnbuiltTopicScreen } = await loadJsxModule('../../src/viewer/UnbuiltTopicScreen.jsx');
 const { copyableLocationPath, projectRelativePath } = await loadJsxModule('../../src/viewer/PathActions.jsx');
@@ -43,9 +43,9 @@ function render(model, kind = 'node', id = 'api', props = {}) {
 const visibleText = html => html.replace(/<[^>]*>/gu, ' ').replace(/&(?:amp|quot|#x27);/gu, ' ').replace(/\s+/gu, ' ').trim();
 const sectionPosition = (html, name) => html.indexOf(`data-card-section="${name}"`);
 
-test('native-page views omit the duplicate HTML heading while older views retain it', () => {
+test('native-page and draw-scene-v1 views omit the duplicate HTML heading while older views retain it', () => {
   const source = readFileSync(new URL('../../src/viewer/ViewChainViewer.jsx', import.meta.url), 'utf8');
-  assert.match(source, /\{!view\.page && <div className="lm-chain-heading">/);
+  assert.match(source, /\{!view\.page && !isDrawSceneProfile\(view\.presentationProfile\) && <div className="lm-chain-heading">/);
   assert.match(source, /<section\s+className="lm-chain-canvas"[^<>]*?aria-label=\{`\$\{view\.title\} diagram`\}>/);
 });
 
@@ -106,27 +106,7 @@ test('contract card text contains no model, edge or view IDs and no legacy displ
   const nodeText = visibleText(render(overview, 'node', 'node-system', { detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' }, onOpenDetails() {} }));
   const detail = projectView(model, chain, 'request-sequence');
   const edgeText = visibleText(render(detail, 'edge', 'message-store'));
-  const dockedNodeHtml = renderToStaticMarkup(React.createElement(DockedInspector, {
-    model: overview, indexes: indexModel(overview), focus: { kind: 'node', id: 'node-system' },
-    detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' }, onChoose() {}, onOpenDetails() {}, onShowDiagram() {},
-  }));
-  const { model: diagramModel } = compileDiagramSource({
-    schemaVersion: 1, id: 'docked-edge-check', profile: 'editorial-v1', title: 'Docked Edge Check', accent: 'target-node',
-    nodes: [
-      { id: 'source-node', label: 'Source Node', body: 'Start' },
-      { id: 'target-node', label: 'Target Node', body: 'End' },
-    ],
-    relations: [{ id: 'unnamed-rel', from: 'source-node', to: 'target-node', kind: 'data', label: '' }],
-    layout: { mode: 'auto', routing: 'curved' },
-  });
-  const dockedEdgeHtml = renderToStaticMarkup(React.createElement(DockedInspector, {
-    model: diagramModel, indexes: indexModel(diagramModel), focus: { kind: 'edge', id: 'unnamed-rel' },
-    onChoose() {}, onOpenDetails() {}, onShowDiagram() {},
-  }));
-  assert.ok(dockedEdgeHtml.includes('aria-label="Source Node → Target Node"'), 'DockedInspector should compute fallback aria-label for unlabeled edges');
-  assert.ok(dockedEdgeHtml.includes('<h2>Source Node → Target Node</h2>'), 'DockedInspector should compute fallback heading for unlabeled edges');
-  assert.equal(visibleText(dockedEdgeHtml).includes('unnamed-rel'), false);
-  for (const text of [nodeText, edgeText, visibleText(dockedNodeHtml)]) {
+  for (const text of [nodeText, edgeText]) {
     for (const id of [model.id, ...model.nodes.map(item => item.id), ...model.edges.map(item => item.id), ...chain.views.map(view => view.id)]) assert.equal(text.includes(id), false, id);
     assert.equal(/\b(?:V\d+|A\d{2}|G\d{2})\b/u.test(text), false);
     assert.equal(text.includes('Claim: current'), false);
@@ -360,13 +340,13 @@ test('the note precedes the first assigned document for both nodes and edges; su
     assert(primary.includes(first) && !primary.includes(next));
     assert(html.indexOf(item.body) < html.indexOf(first));
     assert(!html.includes(next), 'a closed supporting file is not mounted');
-    const expanded = render(model, kind, item.id, { restoreState: { openMaterials: model.reading.items[item.id].slice(1) } });
-    assert(expanded.indexOf(first) < expanded.indexOf(next));
+    const expanded = render(model, kind, item.id, { restoreState: { activeMaterialId: model.reading.items[item.id][1] } });
+    assert(expanded.includes(next) && !expanded.includes(first), 'selecting a second material tab renders it without stacking the first');
     assert(html.includes('docs/guide.md') && html.includes('reports/batch.html'));
   }
 });
 
-test('an original-only primary report has a visible full-original action before the secondary files', () => {
+test('an original-only primary report has a visible full-original action and keeps secondary materials behind top tabs', () => {
   const model = fixture(), node = model.nodes[0];
   const token = 'Y29udGV4dA.' + 'a'.repeat(43);
   const href = `http://127.0.0.1:1234/prediction/reports/full.html?t=${token}`;
@@ -374,11 +354,11 @@ test('an original-only primary report has a visible full-original action before 
     guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
   const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { 'file:report': href } } });
   assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
-  assert(html.indexOf('Open full original HTML') < html.indexOf('guide.md'));
+  assert(html.includes('Open full original HTML') && html.includes('data-material-tab="guide"') && !html.includes('Supporting material'));
 
   // Cited HTML sources and evidence records open through the same validated HTML URL allowlist,
   // and raw URL serialization (dot segments, backslashes, encoded traversal, legacy paths) is rejected before URL normalization.
-  node.sources = ['reports/full.html'];
+  node.sources = ['reports/cited.html'];
   const evId = 'html-ev';
   const digest = `sha256:${'b'.repeat(64)}`;
   model.evidence[evId] = {
@@ -392,7 +372,7 @@ test('an original-only primary report has a visible full-original action before 
     originalBinding: {
       originalHtmlUrls: {
         'file:report': href,
-        'source:reports/full.html': href,
+        'source:reports/cited.html': href,
         [`evidence:${evId}`]: href,
       },
     },
@@ -412,13 +392,130 @@ test('an original-only primary report has a visible full-original action before 
       originalBinding: {
         originalHtmlUrls: {
           'file:report': badHref,
-          'source:reports/full.html': badHref,
+          'source:reports/cited.html': badHref,
           [`evidence:${evId}`]: badHref,
         },
       },
     });
     assert(!rendered.includes('127.0.0.1:1234'), `expected all three surfaces to reject ${badHref}`);
   }
+});
+
+test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare sources against materials, and reads linked Markdown on shared loopback bindings', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.evidence = [];
+  node.body = 'Short assumption summary.';
+  node.sources = ['experiments/assumptions/a.md'];
+  model.reading = {
+    files: {
+      a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
+    },
+    items: { [node.id]: ['a'] },
+  };
+
+  // Single material + identical bare source: no material tab strip, no redundant Sources section.
+  const singleShared = render(model, 'node', node.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# A' } },
+  });
+  assert(!singleShared.includes('lm-material-tabs'), 'single material must not render material tab strip');
+  assert(!singleShared.includes('Additional materials'), 'single material must not render Additional materials section');
+  assert(!singleShared.includes('data-card-section="sources"'), 'identical bare source already in materials must not duplicate Sources');
+  assert(singleShared.includes('data-markdown-pending'), 'shared loopback binding with readOriginalMarkdown must load linked Markdown');
+  assert(!singleShared.includes('Open this map from its local workspace'), 'shared loopback binding must not show offline workspace placeholder');
+  assert(singleShared.includes('lm-author-note-toggle') && singleShared.includes('aria-expanded="true"'), 'note must expose a collapsible toggle');
+
+  // Unbound portable file and no-source-root library show accurate notices instead of fetching.
+  const portable = render(model, 'node', node.id);
+  assert(portable.includes('Open this map from its local workspace to read the linked Markdown.'));
+  const noSourceRoot = render(model, 'node', node.id, {
+    originalBinding: { shared: true, linkedMarkdownAvailable: false, client: { readOriginalMarkdown: async () => '# A' } },
+  });
+  assert(noSourceRoot.includes('Configure source_root for this library'));
+  assert(!noSourceRoot.includes('data-markdown-pending'));
+
+  // Multiple materials (N=4) in English: renders top tab strip with concise basenames, no vertical accordions, and hides redundant Sources · 4.
+  node.sources = [
+    'experiments/assumptions/a.md',
+    'experiments/assumptions/b.md',
+    'experiments/other/a.md',
+    'experiments/assumptions/d.md',
+  ];
+  model.reading = {
+    files: {
+      a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
+      b: { kind: 'original', sourcePath: 'experiments/assumptions/b.md' },
+      c: { kind: 'original', sourcePath: 'experiments/other/a.md' },
+      d: { kind: 'original', sourcePath: 'experiments/assumptions/d.md' },
+    },
+    items: { [node.id]: ['a', 'b', 'c', 'd'] },
+  };
+  const multiEn = render(model, 'node', node.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(multiEn.includes('role="tablist" aria-label="Materials"'), 'English multi-material card must render top material tabs');
+  assert(multiEn.includes('data-material-tab="a"') && multiEn.includes('aria-selected="true"'), 'first material tab starts selected');
+  assert(multiEn.includes('>assumptions/a.md</button>') && multiEn.includes('>other/a.md</button>'), 'duplicate basenames are disambiguated with parent folder');
+  assert(multiEn.includes('>b.md</button>') && multiEn.includes('>d.md</button>'), 'unique basenames stay concise');
+  assert(!multiEn.includes('Additional materials'), 'vertical accordion section must be replaced by top tabs');
+  assert(!multiEn.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
+
+  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows Russian tablist label and hides redundant Sources · 4.
+  const ruModel = fixture();
+  for (const item of ruModel.nodes) item.technical = { ...(item.technical ?? {}), language: 'ru' };
+  const ruNode = ruModel.nodes[0];
+  ruNode.evidence = [];
+  ruNode.body = 'Четыре гипотезы в очереди.';
+  ruNode.sources = [
+    'experiments/assumptions/a.md',
+    'experiments/assumptions/b.md',
+    'experiments/assumptions/c.md',
+    'experiments/assumptions/d.md',
+  ];
+  ruModel.reading = {
+    files: {
+      a: { kind: 'original', sourcePath: 'experiments/assumptions/a.md' },
+      b: { kind: 'original', sourcePath: 'experiments/assumptions/b.md' },
+      c: { kind: 'original', sourcePath: 'experiments/assumptions/c.md' },
+      d: { kind: 'original', sourcePath: 'experiments/assumptions/d.md' },
+    },
+    items: { [ruNode.id]: ['a', 'b', 'c', 'd'] },
+  };
+  const multiRu = render(ruModel, 'node', ruNode.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(multiRu.includes('role="tablist" aria-label="Материалы"'), 'Russian multi-material card must label its top material tabs in Russian');
+  assert(!multiRu.includes('Дополнительные материалы'), 'vertical accordion section must not render');
+  assert(!multiRu.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
+
+  // Partial overlap + line-range citation: keep distinct paths and line-range citations, note omitted attached files.
+  ruNode.sources = [
+    ...ruNode.sources,
+    'experiments/assumptions/a.md:10-40',
+    'src/train.py',
+  ];
+  const partialRu = render(ruModel, 'node', ruNode.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(partialRu.includes('Sources · 2'), 'only non-duplicate sources (line range + distinct file) should be counted in Sources');
+  assert(partialRu.includes('experiments/assumptions/a.md:10-40'));
+  assert(partialRu.includes('src/train.py'));
+  assert(partialRu.includes('Ещё 4 указанных файла открыты выше в материалах.'));
+
+  // Verified evidence records always stay visible even when their path matches an attached material.
+  const evId = 'ev-match';
+  const digest = `sha256:${'c'.repeat(64)}`;
+  ruModel.evidence[evId] = {
+    state: 'available',
+    source: { type: 'document', path: 'experiments/assumptions/a.md', contentHash: digest },
+    freshness: { status: 'unchanged', checkedContentHash: digest },
+  };
+  ruNode.sources = ['experiments/assumptions/a.md'];
+  ruNode.evidence = [evId];
+  const withEvidence = render(ruModel, 'node', ruNode.id, {
+    originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
+  });
+  assert(withEvidence.includes('Sources · 1'), 'verified evidence must never be hidden by material deduplication');
+  assert(withEvidence.includes('Ещё 1 указанный файл открыт выше в материалах.'));
 });
 
 test('primary material path bar renders before the note with structured icon actions, cited source actions, and selectable external links', () => {
@@ -794,4 +891,28 @@ test('ambiguous math delimiters preserve Markdown code, links and literal HTML',
     node.body = text;
     assert.match(render(model, 'node', node.id), expected);
   }
+});
+
+test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapper and safety intact', () => {
+  const model = fixture(), node = model.nodes[0], edge = model.edges[0];
+  node.bodyFormat = edge.bodyFormat = 'commonmark-v1';
+  node.body = [
+    '| Допущение | Политика | Область | Суть ограничения |',
+    '| --- | :---: | --- | --- |',
+    '| `20261012-news-development-time` | `block` | `development_only` | [doc](https://example.test/doc) ![bad](data:text/html,x) <script>bad()</script> |',
+  ].join('\n');
+  edge.body = '| Step | Metric |\n| --- | ---: |\n| 1 | $x^2$ |';
+  const nodeHtml = render(model, 'node', node.id);
+  assert(nodeHtml.includes('<blockquote class="lm-author-note"'));
+  assert(nodeHtml.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert(nodeHtml.includes('<th>Допущение</th>'));
+  assert(nodeHtml.includes('<th style="text-align:center">Политика</th>'));
+  assert(nodeHtml.includes('<code>20261012-news-development-time</code>'));
+  assert(nodeHtml.includes('href="https://example.test/doc"'));
+  assert(!nodeHtml.includes('<img') && !nodeHtml.includes('<script>'));
+  assert(nodeHtml.includes('&lt;script&gt;bad()&lt;/script&gt;'));
+  const edgeHtml = render(model, 'edge', edge.id);
+  assert(edgeHtml.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
+  assert(edgeHtml.includes('<th style="text-align:right">Metric</th>'));
+  assert.match(edgeHtml, /<math\b/);
 });

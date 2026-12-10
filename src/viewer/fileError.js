@@ -1,4 +1,5 @@
 export const NETWORK_SERVER_HINT = 'The local viewer server may be unreachable or stopped.';
+export const STALE_LAUNCH_HINT = 'The viewer server may have restarted. Reopen the launch URL printed by locus-map view.';
 
 export function isNetworkFetchError(error, depth = 0) {
   if (!error || typeof error !== 'object' || depth > 4) return false;
@@ -8,6 +9,33 @@ export function isNetworkFetchError(error, depth = 0) {
     return true;
   }
   return Boolean(error.cause && isNetworkFetchError(error.cause, depth + 1));
+}
+
+export function isStaleLaunchError(error, depth = 0) {
+  if (!error || typeof error !== 'object' || depth > 4) return false;
+  if (error.code === 'PROJECT_ADDRESS_NOT_FOUND' && /Unknown project for this launch/iu.test(String(error.message ?? ''))) {
+    return true;
+  }
+  return Boolean(error.cause && isStaleLaunchError(error.cause, depth + 1));
+}
+
+export function errorHint(error, cause = error?.diagnostics?.[0] ?? error) {
+  if (error?.hint) return error.hint;
+  if (isNetworkFetchError(error) || isNetworkFetchError(cause)) return NETWORK_SERVER_HINT;
+  if (isStaleLaunchError(error) || isStaleLaunchError(cause)) return STALE_LAUNCH_HINT;
+  return undefined;
+}
+
+export function describeLinkedMarkdownError(error) {
+  const message = typeof error?.message === 'string' && error.message.trim()
+    ? error.message.trim()
+    : 'Could not read the original Markdown.';
+  const hint = errorHint(error);
+  if (hint && !message.includes(hint)) {
+    const suffix = /[.!?]$/u.test(message) ? ' ' : '. ';
+    return `${message}${suffix}${hint}`;
+  }
+  return message;
 }
 
 const trimTrailingSlashes = value => value.replace(/\/+$/u, '');
@@ -42,7 +70,7 @@ export function attachFileErrorContext(error, filePath) {
   if (!error || typeof error !== 'object') return error;
   const cause = error.diagnostics?.[0] ?? error;
   const resolvedPath = error.nestedCanvas ? error.filePath : (error.filePath || filePath || undefined);
-  const hint = error.hint ?? (isNetworkFetchError(error) || isNetworkFetchError(cause) ? NETWORK_SERVER_HINT : undefined);
+  const hint = errorHint(error, cause);
   if (resolvedPath === error.filePath && hint === error.hint) return error;
   const next = Object.assign(new Error(error.message), error);
   next.name = error.name;

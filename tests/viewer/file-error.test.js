@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NETWORK_SERVER_HINT,
+  STALE_LAUNCH_HINT,
   attachFileErrorContext,
+  describeLinkedMarkdownError,
   isNetworkFetchError,
+  isStaleLaunchError,
   targetFilePath,
 } from '../../src/viewer/fileError.js';
 import { confirmDocumentSave } from '../../src/bundle/localDocumentClient.js';
@@ -119,4 +122,26 @@ test('real confirmDocumentSave preserves network failure cause for SAVE_UNCONFIR
   const enriched = attachFileErrorContext(caught, '/repo/.locus-map/overview.locus-map.json');
   assert.equal(enriched.filePath, '/repo/.locus-map/overview.locus-map.json');
   assert.equal(enriched.hint, NETWORK_SERVER_HINT);
+});
+
+test('stale launch errors and linked Markdown fetch errors produce actionable guidance', () => {
+  const stale = Object.assign(new Error('Unknown project for this launch.'), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+  assert.equal(isStaleLaunchError(stale), true);
+  assert.equal(isStaleLaunchError(Object.assign(new Error('Other'), { code: 'PROJECT_ADDRESS_NOT_FOUND' })), false);
+  const enrichedStale = attachFileErrorContext(stale, '/repo/.locus-map');
+  assert.equal(enrichedStale.hint, STALE_LAUNCH_HINT);
+  assert.equal(enrichedStale.filePath, '/repo/.locus-map');
+
+  assert.equal(
+    describeLinkedMarkdownError(new TypeError('Load failed')),
+    `Load failed. ${NETWORK_SERVER_HINT}`,
+  );
+  assert.equal(
+    describeLinkedMarkdownError(stale),
+    `Unknown project for this launch. ${STALE_LAUNCH_HINT}`,
+  );
+  assert.equal(
+    describeLinkedMarkdownError(new Error('File not found under the declared source root (unavailable).')),
+    'File not found under the declared source root (unavailable).',
+  );
 });

@@ -96,9 +96,65 @@ try {
   await until(() => api, 'Empty-node viewer did not install');
   await choose('node:api');
   assert(!card().querySelector('.lm-author-note') && !card().querySelector('[role="alert"]'), 'Admissible empty CommonMark node produced an error');
+  const tableModel = structuredClone(reopened.model);
+  tableModel.nodes[0].body = [
+    'Ограничения переноса до закрытия допущений:',
+    '',
+    '| Допущение | Политика | Область | Суть ограничения |',
+    '| --- | :---: | --- | --- |',
+    '| `20261012-news-development-time` | `block` | `development_only` | Новостные признаки не подтверждены для онлайн-инференса без утечки будущего. |',
+    '| `20261206-adr010-v3-price-return-account-conditions` | `block` | `account_slice` | Доходность по барам считается без комиссий; [bad](javascript:alert(1)) <b>literal</b>. |',
+    '',
+    'Текст после таблицы остаётся в ширине заметки.',
+  ].join('\n');
+  tableModel.reading = {
+    files: { guide: { kind: 'markdown', name: 'guide.md', images: {}, text: '| Поле | Значение |\n| --- | --- |\n| `status` | `ready` |' } },
+    items: { api: ['guide'] },
+  };
+  api = null;
+  root.render(<DiagramViewer key="table" model={projectView(tableModel, chain, 'markdown')} scene={scene} onReady={value => { api = value; }} />);
+  await until(() => api, 'Table viewer did not install');
+  await choose('node:api');
+  function inspectNoteTable(label) {
+    const note = card().querySelector('.lm-author-note .lm-commonmark-body');
+    const scroll = note?.querySelector('.lm-table-scroll');
+    const table = scroll?.querySelector('table');
+    assert(scroll && table, `${label}: note pipe table did not render inside .lm-table-scroll`);
+    assert(scroll.tabIndex === 0, `${label}: .lm-table-scroll is not keyboard focusable`);
+    const headers = [...table.querySelectorAll('thead th')];
+    assert(headers.length === 4, `${label}: expected 4 table columns`);
+    for (const th of headers) {
+      assert(th.getBoundingClientRect().width >= 56, `${label}: header "${th.textContent}" collapsed to ${th.getBoundingClientRect().width}px`);
+    }
+    const cells = [...table.querySelectorAll('tbody tr:nth-child(2) td')];
+    assert(cells[0].getBoundingClientRect().width >= 160, `${label}: identifier column collapsed`);
+    assert(cells[3].getBoundingClientRect().width >= 160, `${label}: description column collapsed`);
+    const shortCodes = [...table.querySelectorAll('tbody td:nth-child(2) code, tbody td:nth-child(3) code')];
+    for (const tag of shortCodes) {
+      assert(tag.getClientRects().length === 1, `${label}: short code tag "${tag.textContent}" broke across lines`);
+    }
+    assert(!table.querySelector('a, b'), `${label}: unsafe link or raw HTML became active DOM inside table`);
+    assert(table.textContent.includes('<b>literal</b>'), `${label}: literal HTML text inside table was lost`);
+    assert(card().scrollWidth <= card().clientWidth + 1, `${label}: table caused Inspector card overflow`);
+    assert(note.scrollWidth <= note.clientWidth + 1, `${label}: note body scrolled horizontally instead of .lm-table-scroll`);
+    const trailing = note.querySelector('p:last-of-type');
+    assert(trailing.getBoundingClientRect().width <= scroll.getBoundingClientRect().width + 1, `${label}: prose expanded to table scroll width`);
+    const readingTable = card().querySelector('.lm-reading-files .lm-table-scroll > table');
+    assert(readingTable && readingTable.getBoundingClientRect().width >= readingTable.parentElement.clientWidth - 2, `${label}: reading Markdown table missing or not filling container`);
+    return {
+      cardWidth: Math.round(card().getBoundingClientRect().width),
+      scrollClientWidth: scroll.clientWidth,
+      scrollWidth: scroll.scrollWidth,
+      headerWidths: headers.map(th => Math.round(th.getBoundingClientRect().width)),
+    };
+  }
+  const narrowTable = inspectNoteTable('narrow');
+  assert(narrowTable.scrollWidth > narrowTable.scrollClientWidth, 'Narrow Inspector table did not activate horizontal scroll');
   host.style.width = '1280px';
+  await until(() => card().getBoundingClientRect().width >= 600 && insideStage(), 'Inspector did not widen for table check');
+  const wideTable = inspectNoteTable('wide');
   await checkTaskInspector({ root, host, assert, until });
-  output.textContent = JSON.stringify({ ok: true, taskOriginalOnSelection: true, wide, narrow, canvasNameLines: canvasName.text.split('\n').length, canvasNamePreserved: true, nodeAndRelation: true, math: true, htmlLiteral: true, safeLinks: true, visibleTextParity: true, officialSaveOpen: true, emptyNode: true, sceneUnchanged: true });
+  output.textContent = JSON.stringify({ ok: true, taskOriginalOnSelection: true, wide, narrow, narrowTable, wideTable, canvasNameLines: canvasName.text.split('\n').length, canvasNamePreserved: true, nodeAndRelation: true, math: true, htmlLiteral: true, safeLinks: true, visibleTextParity: true, officialSaveOpen: true, emptyNode: true, sceneUnchanged: true });
 } catch (error) {
   output.textContent = JSON.stringify({ ok: false, message: error.message, stack: error.stack, diagnostics: error.diagnostics });
 }
