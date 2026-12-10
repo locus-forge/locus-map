@@ -602,10 +602,27 @@ test('grid area header collision emits actionable minimum vertical gap hint with
     },
   });
 
-  // 1. Single lower area overlapped by a node in the row above.
+  const shiftSavedLowerRow = (fixture, targetGapY, anchorElementId = 'lm:node:bottom_card:shape') => {
+    const scene = structuredClone(fixture.scene);
+    const topShape = scene.elements.find(element => element.id === 'lm:node:top_card:shape');
+    const anchor = scene.elements.find(element => element.id === anchorElementId);
+    const deltaY = (topShape.y + topShape.height + targetGapY) - anchor.y;
+    for (const element of scene.elements) {
+      const mapping = element.customData?.locusMap;
+      if (mapping?.semanticId === 'bottom_card' || mapping?.semanticId === 'area_lower' || mapping?.semanticId === 'note:n1'
+        || element.id === anchorElementId || element.id.includes(':area_lower:')) {
+        element.y += deltaY;
+      }
+    }
+    return scene;
+  };
+
+  // 1. Single lower area overlapped by a node in the row above (saved/unwidened scene; fresh Draw 0.5+ widens rows automatically).
   const singleArea = [{ id: 'area_lower', title: 'Lower Area', nodes: ['bottom_card'] }];
   const single = makeGridCollision(24, singleArea);
-  const singleCheck = inspectSavedSemanticScene(single.projection, single.scene);
+  assert.equal(inspectSavedSemanticScene(single.projection, single.scene).valid, true);
+  const singleCollidingScene = shiftSavedLowerRow(single, 24);
+  const singleCheck = inspectSavedSemanticScene(single.projection, singleCollidingScene);
   assert.equal(singleCheck.valid, false);
   const singleHidden = singleCheck.diagnostics.filter(item => item.code === 'PAGE_PART_HIDDEN');
   const singleHints = singleHidden.filter(item => item.message.includes('layout.grid.gap[1]'));
@@ -625,7 +642,8 @@ test('grid area header collision emits actionable minimum vertical gap hint with
     { id: 'area_lower', title: 'Lower Area', nodes: ['bottom_card'] },
   ];
   const stacked = makeGridCollision(24, stackedAreas);
-  const stackedCheck = inspectSavedSemanticScene(stacked.projection, stacked.scene);
+  assert.equal(inspectSavedSemanticScene(stacked.projection, stacked.scene).valid, true);
+  const stackedCheck = inspectSavedSemanticScene(stacked.projection, shiftSavedLowerRow(stacked, 24));
   assert.equal(stackedCheck.valid, false);
   const stackedHints = stackedCheck.diagnostics.filter(
     item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
@@ -679,7 +697,7 @@ test('grid area header collision emits actionable minimum vertical gap hint with
   assert.equal(autoHidden.some(item => item.message.includes('layout.grid.gap[1]')), false);
 
   // 5. Missing lower area shape omits numeric gap target and gives only separation guidance.
-  const missingShapeScene = structuredClone(single.scene);
+  const missingShapeScene = structuredClone(singleCollidingScene);
   missingShapeScene.elements.find(element => element.customData?.locusMap?.role === 'area-shape').isDeleted = true;
   const missingShapeCheck = inspectSavedSemanticScene(single.projection, missingShapeScene);
   const missingShapeHints = missingShapeCheck.diagnostics.filter(
@@ -774,13 +792,16 @@ test('grid area header collision emits actionable minimum vertical gap hint with
   const widenedBottom = autoWidened.scene.elements.find(element => element.id === 'lm:node:bottom_card:shape');
   const effectiveGap = widenedBottom.y - (widenedTop.y + widenedTop.height);
   assert(effectiveGap > 64, `expected auto-widened gap > 64, got ${effectiveGap}`);
-  const widenedCheck = inspectSavedSemanticScene(autoWidened.projection, autoWidened.scene);
+  // Shift the lower row to the label-auto-widened band (121 px, before area row widening) so a fallback to 64 px would suggest < 121 and fail.
+  const labelAutoGap = 121;
+  const widenedCollidingScene = shiftSavedLowerRow(autoWidened, labelAutoGap);
+  const widenedCheck = inspectSavedSemanticScene(autoWidened.projection, widenedCollidingScene);
   const widenedHint = widenedCheck.diagnostics.find(
     item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
   );
   assert(widenedHint, `expected PAGE_PART_HIDDEN gap hint on auto-widened grid (effectiveGap=${effectiveGap}, diagnostics=${JSON.stringify(widenedCheck.diagnostics)})`);
   const suggestedWidenedGap = Number(widenedHint.message.match(/at least (\d+) px/)[1]);
-  assert(suggestedWidenedGap > effectiveGap, `expected > effectiveGap ${effectiveGap}, got ${suggestedWidenedGap}`);
+  assert(suggestedWidenedGap > labelAutoGap, `expected > labelAutoGap ${labelAutoGap}, got ${suggestedWidenedGap}`);
 
   // 9. Attached grid page note determines an area's top row; rebuilding with suggested minGap clears the collision.
   const makeNoteAnchoredArea = gapY => preparedSource({
@@ -804,7 +825,9 @@ test('grid area header collision emits actionable minimum vertical gap hint with
     },
   });
   const noteCollision = makeNoteAnchoredArea(24);
-  const noteCheck = inspectSavedSemanticScene(noteCollision.projection, noteCollision.scene);
+  assert.equal(inspectSavedSemanticScene(noteCollision.projection, noteCollision.scene).valid, true);
+  const noteAnchorId = noteCollision.scene.elements.find(element => element.customData?.locusMap?.semanticId === 'note:n1').id;
+  const noteCheck = inspectSavedSemanticScene(noteCollision.projection, shiftSavedLowerRow(noteCollision, 24, noteAnchorId));
   const noteHint = noteCheck.diagnostics.find(
     item => item.code === 'PAGE_PART_HIDDEN' && item.message.includes('layout.grid.gap[1]'),
   );
