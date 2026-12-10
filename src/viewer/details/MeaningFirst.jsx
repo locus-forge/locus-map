@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { archimateTypeLabel, archimateRelationMeaning } from '../../adapter/archimatePresentation.js';
 import { isDiagramPresentationProfile } from '../../contract/diagramPresentation.js';
+import { isDrawSceneProfile } from '../../contract/presentationProfile.js';
 import { parseRelationshipBody } from '../../contract/relationshipBody.js';
 import { BodyBlocks, InlineText } from './RelationshipBody.jsx';
 import { RelationshipPhrase, relationshipParts } from './PhraseAndCondition.jsx';
@@ -49,7 +50,7 @@ function Relations({ nodeId, edges, indexes, onChoose }) {
 export function NodeNoteBody({ item, model }) {
   if (item.bodyFormat === 'commonmark-v1') return <NoteMarkdownBody body={item.body} />;
   const paragraphs = textField(item.body).split(/\n\s*\n/u).map(text => text.trim()).filter(Boolean);
-  if (isDiagramPresentationProfile(model.presentationProfile)) {
+  if (isDiagramPresentationProfile(model.presentationProfile) || isDrawSceneProfile(model.presentationProfile)) {
     const { blocks, error } = parseRelationshipBody(item.body);
     return <div className="lm-body lm-body-paragraphs"><BodyBlocks blocks={error ? paragraphs.map(text => ({ type: 'paragraph', text })) : blocks} /></div>;
   }

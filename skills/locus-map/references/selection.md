@@ -67,15 +67,24 @@ changed research meaning requires renewed independent acceptance. Geometry alone
 
 ## Choose a card presentation
 
+Built-in card profiles are **recommendations for common, agreed scenarios — not restrictions or a ceiling**.
+When a custom visual composition answers the reader's question better than boxed cards, author a Draw `Scene`
+(`profile: "draw-scene-v1"`) in `<topic>/<topic>.mjs` and attach semantic metadata (`details`, `materials`, `sources`,
+`readingTable`, `[[links]]`) directly to its bound elements — see `docs/DIAGRAM-SOURCE.md`.
+
 Run `locus-map doctor --json`. Resolve `references/presentation-profiles.md` relative to
 `drawSkillPath` to compare the installed Draw specimens before selecting the profile and node
 overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-primitives/references/card-presentation.md`.
 
-- **Standard C4 architecture overviews (default):** strictly use canonical **`c4-reference-v1`** for Context, Container and
+- **Custom Draw `Scene` compositions (`draw-scene-v1`):** use `@locus-forge/locus-draw` `Scene` primitives (`wbsTree`,
+  `horizontalTree`, `windowFrame`, `indentedTree`, `calloutRail`, `segmentBar`, custom columns/strips) directly in
+  `<topic>.mjs` with `withSemanticId(...)` / `block` / `elements` bindings to produce a full clickable `.locus-map.json`
+  with Inspector, materials, sources, `readingTable`, `[[links]]`, and View/Edit/Save protection.
+- **Standard C4 architecture overviews (recommended default):** use canonical **`c4-reference-v1`** for Context, Container and
   Component diagrams. Keep its standard C4 roles and built-in low-chroma palette (blue family for owned
   systems/containers/components, cylinder for data stores, muted grey for external systems, dashed system boundaries)
   with no ad-hoc pastel color overrides, decorative badges or extra icons.
-- **Workflows, pipelines and grouped overviews:** choose **`editorial-v5`** or **`editorial-v4`** (or another Map-admitted editorial
+- **Workflows, pipelines and grouped overviews (recommended default):** choose **`editorial-v5`** or **`editorial-v4`** (or another Map-admitted editorial
   profile listed in `docs/capabilities.json` and Draw's `references/presentation-profiles.md`). Keep the canvas and cards **neutral by default**:
   reserve `accent` or `tone` for **1–2 genuine highlights** (active pivot, open blocker) rather than coloring most of the board red/amber.
   Closed research branches (`no_candidate`, `closed`) stay neutral; never invent synthetic arrows for catalogs or matrices without a real flow.

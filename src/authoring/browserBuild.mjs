@@ -56,15 +56,17 @@ export function admitBrowserWorkerInput(value, operation) {
   const valid = operation === '--cleanup'
     ? closed(value, ['ownerToken']) && tokenShape(value.ownerToken)
     : operation === '--run' && ['build', 'restore'].includes(value?.mode)
-      && closed(value, ['mode', 'projectRoot', 'chromiumPath', 'viewport', 'timeoutMs', 'ownerToken', value.mode === 'build' ? 'model' : 'bundle'], value.mode === 'build' ? ['chain', 'staticDelivery', 'frameToViewport', 'style', 'handwrittenCardFill'] : [])
+      && closed(value, ['mode', 'projectRoot', 'chromiumPath', 'viewport', 'timeoutMs', 'ownerToken', value.mode === 'build' ? 'model' : 'bundle'], value.mode === 'build' ? ['chain', 'scenes', 'staticDelivery', 'frameToViewport', 'style', 'handwrittenCardFill'] : [])
       && text(value.projectRoot) && text(value.chromiumPath) && viewportShape(value.viewport)
       && positive(value.timeoutMs) && tokenShape(value.ownerToken)
       && (value.mode === 'build' ? record(value.model) && (!Object.hasOwn(value, 'chain') || record(value.chain))
+        && (!Object.hasOwn(value, 'scenes') || (record(value.scenes) && Object.values(value.scenes).every(record)))
         && (!Object.hasOwn(value, 'staticDelivery') || boolean(value.staticDelivery))
         && (!Object.hasOwn(value, 'style') || ['default', 'handwritten'].includes(value.style))
         && (!Object.hasOwn(value, 'handwrittenCardFill') || (value.style === 'handwritten' && ['solid', 'hachure'].includes(value.handwrittenCardFill)))
         && (!Object.hasOwn(value, 'frameToViewport') || boolean(value.frameToViewport))
-        && !(value.staticDelivery === true && value.frameToViewport === true) : text(value.bundle));
+        && !(value.staticDelivery === true && value.frameToViewport === true)
+        && !(value.staticDelivery === true && Object.hasOwn(value, 'scenes')) : text(value.bundle));
   if (!valid) throw failure('BROWSER_PROTOCOL', 'Unknown or incomplete browser process input shape.');
   return value;
 }
@@ -109,7 +111,7 @@ export function runBrowserBuild(options) { return runBrowserOperation({ ...optio
 runBrowserBuild.resolveExecutable = resolveBrowserExecutable;
 export function runBrowserRestore(options) { return runBrowserOperation({ ...options, mode: 'restore' }); }
 
-async function runBrowserOperation({ mode, projectRoot, model, chain, bundle, chromiumPath, browser, viewport = { width: 1440, height: 900 }, timeoutMs = 90000, staticDelivery = false, frameToViewport = false, style, handwrittenCardFill }) {
+async function runBrowserOperation({ mode, projectRoot, model, chain, scenes, bundle, chromiumPath, browser, viewport = { width: 1440, height: 900 }, timeoutMs = 90000, staticDelivery = false, frameToViewport = false, style, handwrittenCardFill }) {
   if (process.platform === 'win32') throw failure('BROWSER_PLATFORM_UNSUPPORTED', 'The CLI build supports macOS/Linux with POSIX process ownership; viewing maps in the browser is not restricted.');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw failure('BROWSER_TIMEOUT_REQUIRED', 'Waiting for the browser requires a finite positive timeout.');
   if (!viewportShape(viewport)) throw failure('BROWSER_VIEWPORT_REQUIRED', 'Positive integer CSS width/height are required.');
@@ -120,7 +122,7 @@ async function runBrowserOperation({ mode, projectRoot, model, chain, bundle, ch
   let initialError;
   try {
     const { stdout } = await execFileBounded(process.execPath, [worker, '--run', profile], {
-      input: JSON.stringify({ mode, projectRoot, ...(mode === 'build' ? { model, chain, staticDelivery, frameToViewport, style, handwrittenCardFill } : { bundle }), chromiumPath, viewport, timeoutMs, ownerToken }), timeoutMs, maxBuffer: 64 * 1024 * 1024,
+      input: JSON.stringify({ mode, projectRoot, ...(mode === 'build' ? { model, chain, ...(scenes !== undefined && { scenes }), staticDelivery, frameToViewport, style, handwrittenCardFill } : { bundle }), chromiumPath, viewport, timeoutMs, ownerToken }), timeoutMs, maxBuffer: 64 * 1024 * 1024,
     }).catch(error => { throw failure(error.timedOut ? 'BROWSER_TIMEOUT' : 'BROWSER_BUILD_FAILED', describeProcessFailure(error, 'node-worker', 'run', [ownerToken])); });
     let envelope;
     try { envelope = JSON.parse(stdout); } catch { throw failure('BROWSER_PROTOCOL', 'The child process did not deliver the complete build result.'); }

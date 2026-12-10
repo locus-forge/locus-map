@@ -33,7 +33,7 @@ function binding(value) {
   // Excalidraw 0.18.1 stores an unclamped signed-distance ratio (binding.ts),
   // and restore.ts preserves it. Keep exact finite values under our numeric
   // safety ceiling; official conversion can produce 1.0000000000000007.
-  const result = fields(value, { elementId: safeId, focus: number, gap: v => number(v, 0), fixedPoint: point }, 'Binding');
+  const result = fields(value, { elementId: safeId, focus: number, gap: v => number(v, 0), fixedPoint: v => v === null || point(v) }, 'Binding');
   requireBundle(['elementId', 'focus', 'gap'].every(key => Object.hasOwn(result, key)), 'INVALID_SCENE', 'A scene binding is incomplete.');
   return result;
 }
@@ -82,7 +82,7 @@ function sanitizeElement(raw, mappingVersion) {
   }
   if (element.type === 'text') {
     Object.assign(element, fields(raw, {
-    text, originalText: text, fontSize: v => number(v, 1, 512), fontFamily: v => integer(v, 1, 8),
+    text, originalText: text, fontSize: v => number(v, 1, 512), fontFamily: v => integer(v, 1, 9),
     textAlign: choice(['left', 'center', 'right']), verticalAlign: choice(['top', 'middle', 'bottom']),
     containerId: nullableId, autoResize: bool, lineHeight: v => number(v, 0.1, 10),
     }, 'Text element'));

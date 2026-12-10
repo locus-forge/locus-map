@@ -1,10 +1,35 @@
 // Build-time .mjs sources run as trusted code in a Node subprocess with the builder's permissions.
 import { writeSync } from 'node:fs';
+import { createRequire, registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { PlacedBlock } from '@locus-forge/locus-draw';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
 import { deepFreeze } from '../contract/safety.js';
-import { pathToFileURL } from 'node:url';
-import { registerHooks } from 'node:module';
+import { isDrawSceneSource, prepareDrawSceneExport } from './drawSceneSource.js';
 import { sourcePrimitives } from './sourceView.js';
+
+const workerRequire = createRequire(import.meta.url);
+
+// Track PlacedBlock.withSemanticId(...) calls via the public PlacedBlock prototype
+// so Draw Scene sources can bind clickable blocks without touching private Draw internals.
+const trackedBlockMeta = new WeakMap();
+const trackedBlocksByElement = new WeakMap();
+const originalWithSemanticId = PlacedBlock.prototype.withSemanticId;
+PlacedBlock.prototype.withSemanticId = function withSemanticIdTracked(meta) {
+  trackedBlockMeta.set(this, meta && typeof meta === 'object' ? { ...meta } : meta);
+  if (Array.isArray(this.elements)) {
+    for (const element of this.elements) {
+      if (!element || typeof element !== 'object') continue;
+      let blocks = trackedBlocksByElement.get(element);
+      if (!blocks) {
+        blocks = new Set();
+        trackedBlocksByElement.set(element, blocks);
+      }
+      blocks.add(this);
+    }
+  }
+  return originalWithSemanticId.call(this, meta);
+};
 
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
@@ -14,7 +39,11 @@ const url = pathToFileURL(filePath).href;
 process.argv = [process.execPath, filePath];
 registerHooks({
   resolve(specifier, context, next) {
-    return specifier === url ? { url, shortCircuit: true } : next(specifier, context);
+    if (specifier === url) return { url, shortCircuit: true };
+    if (specifier === '@locus-forge/locus-draw' || specifier.startsWith('@locus-forge/locus-draw/')) {
+      return { url: pathToFileURL(workerRequire.resolve(specifier)).href, shortCircuit: true };
+    }
+    return next(specifier, context);
   },
   load(target, context, next) {
     return target === url ? { format: 'module', source, shortCircuit: true } : next(target, context);
@@ -98,9 +127,16 @@ if (author !== undefined) {
   const exportedMaterials = mod.materials !== undefined
     ? (typeof mod.materials === 'function' ? await mod.materials(authorContext) : mod.materials)
     : undefined;
+  const prepared = isDrawSceneSource(evaluated)
+    ? prepareDrawSceneExport(evaluated, {
+      blockMetaOf: block => trackedBlockMeta.get(block),
+      blocksForElement: element => trackedBlocksByElement.get(element),
+    })
+    : { source: evaluated, drawBindings: null };
   exportResult = {
     mode: 'export',
-    source: evaluated,
+    source: prepared.source,
+    ...(prepared.drawBindings !== null && { drawBindings: prepared.drawBindings }),
     ...(exportedMaterials !== undefined && { materials: exportedMaterials }),
   };
   hasExport = true;

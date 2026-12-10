@@ -1,6 +1,7 @@
 import { installCatalogFiles } from '../bundle/catalogFiles.js';
 import { ControlIcon } from './ControlIcon.jsx';
 import { cameraFromAppState } from './viewChainState.js';
+import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { sceneCardTemplate } from '../adapter/cards/template.js';
 import { createPortal, flushSync } from 'react-dom';
@@ -8,7 +9,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { CaptureUpdateAction, Excalidraw, newElementWith, viewportCoordsToSceneCoords, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import '@excalidraw/excalidraw/index.css';
 import { indexModel } from '../contract/index.js';
-import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
+import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
 import { currentScene, documentDraftElements, sameInstallation } from './sceneState.js';
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
@@ -40,7 +41,7 @@ const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false,
 
 function frameReadableGraph(api, graph, firstNodeId) {
   const viewport = api.getAppState();
-  const first = firstNodeId && graph.find(el => el.id === semanticElementId('node', firstNodeId));
+  const first = firstNodeId && findSemanticElement(graph, 'node', firstNodeId);
   const frame = readableFrame(graph, viewport, first);
   const camera = frame.mode === 'fit'
     ? fitCamera(graph, viewport, { minZoom: frame.floor, maxZoom: Math.max(1, frame.floor) })
@@ -287,10 +288,10 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const choose = useCallback((next, inspectorState, opener = document.activeElement) => {
     const latest = latestRef.current;
     if (!api || latest.replacementError || !sameInstallation(installedRef.current, latest.model, latest.scene)) return;
-    const id = semanticElementId(next.kind, next.id);
     const candidateElements = treeRef.current
       ? nativeElementsRef.current
       : mergeRetainedLegend(latest.model, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current);
+    const id = findSemanticElement(candidateElements, next.kind, next.id)?.id ?? semanticElementId(next.kind, next.id);
     const result = latest.resolveSelection(latest.model, candidateElements, [id]);
     setInspection(result);
     const resolved = singleSelection(result);
@@ -408,7 +409,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       const viewport = currentViewport(), elements = api.getSceneElements();
       const graph = elements.filter(element => !isGuideElement(model, element));
       const base = fit ? fitCamera(graph, viewport) : camera;
-      const shape = entryNode && elements.find(element => element.id === semanticElementId('node', entryNode));
+      const shape = entryNode && findSemanticElement(elements, 'node', entryNode);
       return shape ? revealCamera(sceneBounds([shape]), base, viewport) : base;
     };
     const matchesEntry = state => entryCamera && state.scrollX === entryCamera.scrollX
@@ -442,12 +443,13 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       const tree = treeRef.current;
       if (id) {
         const elements = tree ? nativeElementsRef.current : mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current);
-        const result = latestRef.current.resolveSelection(model, draftElements(elements), [semanticElementId('node', id)]);
+        const targetId = findSemanticElement(elements, 'node', id)?.id ?? semanticElementId('node', id);
+        const result = latestRef.current.resolveSelection(model, draftElements(elements), [targetId]);
         if (singleSelection(result)?.id !== id) throw new Error('The selected card is unavailable in this diagram.');
       }
       const revealed = id && tree && !tree.state.boxes.has(id) ? tree.prepared.reveal(tree.state, id) : null;
       const elements = revealed?.elements ?? api.getSceneElements();
-      if (id && !elements.some(element => !element.isDeleted && element.id === semanticElementId('node', id))) {
+      if (id && !findSemanticElement(elements, 'node', id)) {
         throw new Error('The selected card is unavailable in this diagram.');
       }
       // The history owner can refuse a visit. Keep all editor changes behind its commit.
@@ -696,8 +698,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     if (!api || !validFocus || !stageRef.current) return null;
     const elements = api.getSceneElements(), state = api.getAppState();
     const byId = new Map(elements.map(element => [element.id, element]));
-    const element = (validFocus.kind === 'edge' && byId.get(semanticElementId('edge', validFocus.id, 'label')))
-      || byId.get(semanticElementId(validFocus.kind, validFocus.id));
+    const element = (validFocus.kind === 'edge' && findSemanticElement(byId, 'edge', validFocus.id, 'label'))
+      || findSemanticElement(byId, validFocus.kind, validFocus.id);
     if (!element) return null;
     const stage = stageRef.current.getBoundingClientRect();
     const offsetLeft = Number.isFinite(state.offsetLeft) ? state.offsetLeft : stage.left;
@@ -713,7 +715,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       return { x: start.x - offsetLeft, y: start.y - offsetTop, width: end.x - start.x, height: end.y - start.y };
     };
     const obstacles = visibleModel.nodes.flatMap(node => {
-      const shape = byId.get(semanticElementId('node', node.id));
+      const shape = findSemanticElement(byId, 'node', node.id);
       const box = shape && shape !== element ? viewportBox(shape) : null;
       return box ? [box] : [];
     });
@@ -730,7 +732,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         if (!event.target.value) { close(); return; }
         const [kind, ...id] = event.target.value.split(':'); choose({ kind, id: id.join(':') });
       }}><option value="">Choose an item…</option><optgroup label="Nodes">{visibleModel.nodes.map(node => <option key={node.id} value={`node:${node.id}`}>{personPickerLabel(node)}</option>)}</optgroup><optgroup label="Relations">{visibleModel.edges.map(edge => <option key={edge.id} value={`edge:${edge.id}`}>{edge.label}</option>)}</optgroup></select></label>      <div className="lm-appearance" role="group" aria-label="Drawing appearance">
-        <button type="button" disabled={controlsDisabled} aria-pressed={drawingStyle === 'mixed' ? 'mixed' : drawingStyle === 'on'} title="Change native block and straight-arrow roughness. Curved routes, text and role glyphs keep their appearance. Mixed means saved styles differ or use another roughness." onClick={toggleSketch}>Sketch: {drawingStyle === 'mixed' ? 'Mixed' : drawingStyle === 'on' ? 'On' : 'Off'}</button>
+        {model.presentationProfile !== DRAW_SCENE_PROFILE && <button type="button" disabled={controlsDisabled} aria-pressed={drawingStyle === 'mixed' ? 'mixed' : drawingStyle === 'on'} title="Change native block and straight-arrow roughness. Curved routes, text and role glyphs keep their appearance. Mixed means saved styles differ or use another roughness." onClick={toggleSketch}>Sketch: {drawingStyle === 'mixed' ? 'Mixed' : drawingStyle === 'on' ? 'On' : 'Off'}</button>}
         <button className="lm-theme-toggle" type="button" disabled={controlsDisabled} aria-pressed={theme === 'dark'} aria-label="Dark theme" title="Switch the official editor between light and dark for this session" onClick={toggleTheme}>Theme: {theme === 'dark' ? 'Dark' : 'Light'}</button>
       </div>
       </div></details>
@@ -749,7 +751,10 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const warnings = sceneWarnings.length > 0 && !loading && !drift && <span className="lm-scene-warning" role="status">
     {sceneWarnings.map((item, index) => <span key={`${item.code}:${item.path}:${index}`} title={`${item.code} ${item.path ?? ''}`}>{item.message}</span>)}
   </span>;
-  const legendTriggerLabel = useMemo(() => diagramGuideTriggerLabel(model), [model]);
+  const legendTriggerLabel = useMemo(
+    () => (model.presentationProfile === DRAW_SCENE_PROFILE ? null : diagramGuideTriggerLabel(model)),
+    [model],
+  );
   const guideElements = tree
     ? nativeElementsRef.current
     : (api ? fullSceneElements(api.getSceneElementsIncludingDeleted()) : scene.elements);

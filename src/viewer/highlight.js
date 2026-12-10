@@ -1,4 +1,4 @@
-import { boundTextBox, semanticElementId } from '../adapter/index.js';
+import { boundTextBox, findSemanticElement, semanticElementId } from '../adapter/index.js';
 import { rotationCenter } from './geometry.js';
 
 /** Viewport rectangles only; strict comparison preserves the corner tie order. */
@@ -53,16 +53,35 @@ export function focusStrokes(elements, indexes, focus) {
   };
   for (const id of nodeIds) {
     const selected = focus.kind === 'node' && focus.id === id;
-    add(semanticElementId('node', id), selected);
-    add(semanticElementId('node', id, 'lifeline'), selected);
-    const capId = semanticElementId('node', id, 'card-cap'), cap = byId.get(capId);
-    add(semanticElementId('node', id, 'card-outline'), selected, cap);
-    add(capId, selected);
-    add(semanticElementId('node', id, 'card-fold'), selected);
+    const canonicalNodeId = semanticElementId('node', id);
+    const canonicalNode = byId.get(canonicalNodeId);
+    const isCanonicalCard = canonicalNode?.customData?.locusMap?.kind === 'node'
+      && canonicalNode.customData.locusMap.semanticId === id
+      && canonicalNode.customData.locusMap.role === 'shape';
+    if (isCanonicalCard) {
+      add(canonicalNodeId, selected);
+      add(semanticElementId('node', id, 'lifeline'), selected);
+      const capId = semanticElementId('node', id, 'card-cap'), cap = byId.get(capId);
+      add(semanticElementId('node', id, 'card-outline'), selected, cap);
+      add(capId, selected);
+      add(semanticElementId('node', id, 'card-fold'), selected);
+    } else {
+      const anchor = findSemanticElement(byId, 'node', id);
+      if (anchor && anchor.type !== 'text' && anchor.strokeColor !== 'transparent') {
+        add(anchor.id, selected);
+      } else {
+        const visiblePart = [...byId.values()].find(el =>
+          el.customData?.locusMap?.kind === 'node' && el.customData.locusMap.semanticId === id
+          && el.type !== 'text' && el.strokeColor !== 'transparent');
+        if (visiblePart) add(visiblePart.id, selected);
+      }
+    }
   }
   for (const id of edgeIds) {
-    const arrowId = semanticElementId('edge', id);
-    const arrow = byId.get(arrowId), label = byId.get(semanticElementId('edge', id, 'label'));
+    const arrow = findSemanticElement(byId, 'edge', id);
+    if (!arrow || arrow.type === 'text') continue;
+    const arrowId = arrow.id;
+    const label = findSemanticElement(byId, 'edge', id, 'label');
     const mask = byId.get(semanticElementId('edge', id, 'label-mask'));
     const clip = mask || (label?.containerId === arrowId && arrow ? boundTextBox(label, arrow) : null);
     add(arrowId, focus.kind === 'edge' && focus.id === id, clip);
@@ -91,9 +110,15 @@ export function pathPrimitives(elements, path) {
     });
   };
   path.nodeIds.forEach((id, index) => {
-    add(semanticElementId('node', id), index + 1);
+    const nodeAnchor = findSemanticElement(byId, 'node', id);
+    add(nodeAnchor?.id ?? semanticElementId('node', id), index + 1);
     add(semanticElementId('node', id, 'lifeline'));
-    if (index < path.edgeIds.length) add(semanticElementId('edge', path.edgeIds[index]), undefined, semanticElementId('edge', path.edgeIds[index], 'label'));
+    if (index < path.edgeIds.length) {
+      const edgeId = path.edgeIds[index];
+      const edgeAnchor = findSemanticElement(byId, 'edge', edgeId);
+      const edgeLabelEl = findSemanticElement(byId, 'edge', edgeId, 'label');
+      add(edgeAnchor?.id ?? semanticElementId('edge', edgeId), undefined, edgeLabelEl?.id ?? semanticElementId('edge', edgeId, 'label'));
+    }
   });
   return primitives;
 }

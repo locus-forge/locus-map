@@ -119,7 +119,7 @@ export function compareBuiltScenes(model, chain, builtScenes, observedScenes, { 
       // a dimension one or two floating-point units away from the saved value.
       for (const [index, part] of actual.elements.entries()) {
         const original = expected.elements[index];
-        if (part.type !== 'line' || part.customData?.locusMap?.role !== 'card-outline' || part.id !== original?.id) continue;
+        if (!['line', 'arrow'].includes(part.type) || part.id !== original?.id) continue;
         for (const field of ['width', 'height']) {
           const tolerance = 4 * Number.EPSILON * Math.max(1, original[field]);
           if (Math.abs(part[field] - original[field]) <= tolerance) part[field] = original[field];

@@ -1,7 +1,7 @@
 import { supportsDecision } from '@locus-forge/locus-draw/source';
 import { validateReadingMaterials } from './readingMaterials.js';
 import { archimateModelDiagnostics } from './archimateNotation.js';
-import { ALL_PRESENTATION_PROFILES, SCENARIO_PROFILE, scenarioRoleDiagnostics } from './presentationProfile.js';
+import { ALL_PRESENTATION_PROFILES, SCENARIO_PROFILE, isDrawSceneProfile, scenarioRoleDiagnostics } from './presentationProfile.js';
 import { LIMITS, isPlainText, isPortablePath, isReservedKey, isSafeUrl, pointer } from './safety.js';
 import {
   C4_TYPES,
@@ -183,7 +183,7 @@ export function checkModel(model, report) {
   function edge(value, path) {
     if (!object(value, path, ['id', 'from', 'to', 'label', 'kind', 'status', 'evidence'], ['condition', 'order', 'body', 'bodyFormat', 'notation', 'technology', 'sources'])) return;
     for (const key of ['id', 'from', 'to']) id(value[key], at(path, key));
-    text(value.label, at(path, 'label'), 256, isDiagramPresentationProfile(model.presentationProfile));
+    text(value.label, at(path, 'label'), 256, isDiagramPresentationProfile(model.presentationProfile) || isDrawSceneProfile(model.presentationProfile));
     if (has(value, 'technology')) text(value.technology, at(path, 'technology'), 120, true);
     if (has(value, 'sources')) citations(value.sources, at(path, 'sources'));
     bodyFormat(value, path);
@@ -309,6 +309,14 @@ export function checkModel(model, report) {
 
 function checkPresentation(model, report) {
   if (!Array.isArray(model.nodes)) return;
+  if (isDrawSceneProfile(model.presentationProfile)) {
+    model.nodes.slice(0, LIMITS.nodes).forEach((node, index) => {
+      if (isRecord(node?.technical) && has(node.technical, 'presentation')) {
+        report('UNSUPPORTED_PRESENTATION', `/nodes/${index}/technical/presentation`, 'Draw Scene nodes do not carry card-template technical.presentation markers.');
+      }
+    });
+    return;
+  }
   if (model.presentationProfile === SCENARIO_PROFILE) {
     for (const item of scenarioRoleDiagnostics(model)) report(item.code, item.path, item.message);
     return;

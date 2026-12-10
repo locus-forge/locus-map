@@ -79,7 +79,7 @@ function inputPlugin(input, resultPath, accept, refuse) {
   };
 }
 
-async function runOwnedBrowser({ mode, projectRoot, model, chain, bundle, style, handwrittenCardFill, staticDelivery = false, frameToViewport = false, chromiumPath, viewport, timeoutMs, ownerToken }, profile) {
+async function runOwnedBrowser({ mode, projectRoot, model, chain, scenes, bundle, style, handwrittenCardFill, staticDelivery = false, frameToViewport = false, chromiumPath, viewport, timeoutMs, ownerToken }, profile) {
   if (!chromiumPath) throw failure('BROWSER_REQUIRED', 'No resolved browser executable was supplied. Pass --chromium PATH or set CHROMIUM_PATH; the build does not download a browser.');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw failure('BROWSER_TIMEOUT_REQUIRED', 'Waiting for the browser requires a finite positive timeout.');
   const executable = resolve(chromiumPath);
@@ -98,7 +98,7 @@ async function runOwnedBrowser({ mode, projectRoot, model, chain, bundle, style,
     // and the dependency cache and prepared public assets live in the owned temporary directory.
     const owned = await realpath(profile);
     server = await createViteServer({ root: projectRoot, configLoader: 'native', cacheDir: join(owned, 'vite-cache'), publicDir: join(owned, 'public'),
-      logLevel: 'error', plugins: [inputPlugin({ mode, model, chain, bundle, ...(mode === 'build' ? { staticDelivery, frameToViewport, style, handwrittenCardFill } : {}), viewport }, `/__locus-map-build-result/${token}`, accept, refuse)], server: { host: '127.0.0.1', port, strictPort: true } });
+      logLevel: 'error', plugins: [inputPlugin({ mode, model, chain, ...(scenes !== undefined && { scenes }), bundle, ...(mode === 'build' ? { staticDelivery, frameToViewport, style, handwrittenCardFill } : {}), viewport }, `/__locus-map-build-result/${token}`, accept, refuse)], server: { host: '127.0.0.1', port, strictPort: true } });
     await server.listen();
     const result = await runBrowserUntilResult({ executable, profile, viewport, timeoutMs,
       maxBuffer: MAX_RESULT_BYTES, frameToViewport, completed,

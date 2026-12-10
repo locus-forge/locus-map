@@ -1,4 +1,4 @@
-import { semanticElementId } from '../adapter/identity.js';
+import { findSemanticElement } from '../adapter/identity.js';
 import { boundTextBox } from '../adapter/layoutDiagnostics.js';
 
 /** Excalidraw's point-based elements rotate around their local point-bounds
@@ -21,21 +21,29 @@ export function rotationCenter(element) {
 /** Fixed-size drilldown controls use scene anchors from the actual installed
  * element. Edge targets sit beside their label instead of covering the action. */
 export function drilldownAnchor(elementsById, id, zoom, { side = 'right' } = {}) {
-  const node = elementsById.get(semanticElementId('node', id));
-  const label = elementsById.get(semanticElementId('edge', id, 'label'));
-  const arrow = elementsById.get(semanticElementId('edge', id));
+  const node = findSemanticElement(elementsById, 'node', id);
+  const label = findSemanticElement(elementsById, 'edge', id, 'label');
+  const arrow = findSemanticElement(elementsById, 'edge', id);
   const bound = arrow && !arrow.isDeleted && label && !label.isDeleted
     ? label.containerId === null ? label : boundTextBox(label, arrow) : null;
-  const element = node && !node.isDeleted ? node : bound;
-  if (!element) return null;
-  // A node action straddles its actual corner at every zoom. A fixed screen
-  // offset detached it from miniature cards and changed the apparent owner.
-  const dx = element === node ? element.width / 2 * (side === 'left' ? -1 : 1)
-    : element.width / 2 + 18 / zoom;
-  const dy = element === node ? -element.height / 2 : 0;
-  const angle = element.angle || 0, center = rotationCenter(element);
-  return { sceneX: center.x + dx * Math.cos(angle) - dy * Math.sin(angle),
-    sceneY: center.y + dx * Math.sin(angle) + dy * Math.cos(angle) };
+  if (node && !node.isDeleted) {
+    const dx = node.width / 2 * (side === 'left' ? -1 : 1);
+    const dy = -node.height / 2;
+    const angle = node.angle || 0, center = rotationCenter(node);
+    return { sceneX: center.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+      sceneY: center.y + dx * Math.sin(angle) + dy * Math.cos(angle) };
+  }
+  if (bound) {
+    const dx = bound.width / 2 + 18 / zoom;
+    const angle = bound.angle || 0, center = rotationCenter(bound);
+    return { sceneX: center.x + dx * Math.cos(angle),
+      sceneY: center.y + dx * Math.sin(angle) };
+  }
+  if (arrow && !arrow.isDeleted) {
+    const center = rotationCenter(arrow);
+    return { sceneX: center.x + 18 / zoom, sceneY: center.y };
+  }
+  return null;
 }
 
 
