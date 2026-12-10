@@ -31,6 +31,7 @@ test('versioned source profiles are registered in the public compiler', () => {
     'editorial-v2': 'editorial-v2',
     'editorial-v3': 'editorial-v3',
     'editorial-v4': 'editorial-v4',
+    'editorial-v5': 'editorial-v5',
     'c4-modern-v2': 'c4-modern-v2',
     'c4-modern-v1': 'c4-modern-v1',
     'task-card-v1': 'task-card-v1',
@@ -169,7 +170,7 @@ test('Map adds only document fields around the Draw page and restores semantic h
   }
 });
 
-for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v4', 'c4-modern-v2']) {
+for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v4', 'editorial-v5', 'c4-modern-v2']) {
   test(`role-card decisions and per-view appearance use the selected node IDs in ${profile}`, () => {
     const source = structuredClone(fixture);
     source.profile = profile;
