@@ -5,8 +5,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDiagram, routeDetours } from '../../src/authoring/buildDiagram.mjs';
-import { DIAGRAM_READABILITY, evaluateDiagramChecks, inspectTitleWraps } from '../../src/authoring/diagramChecks.js';
+import { buildDiagram, presentationWarnings, routeDetours } from '../../src/authoring/buildDiagram.mjs';
+import { DIAGRAM_READABILITY, evaluateDiagramChecks, inspectCardSlotOverload, inspectTitleWraps, inspectToneSaturation } from '../../src/authoring/diagramChecks.js';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
 import { textExceedsSlot } from '../../src/authoring/diagramText.js';
@@ -790,4 +790,158 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
     { id: 'hw_fits_wide', kind: 'component', size: 'extra-wide', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
   ], 'handwritten');
   assert.deepEqual(inspectTitleWraps(handwrittenWide.model, handwrittenWide.scene), []);
+});
+
+test('TONE_SATURATION_WARNING flags traffic-light editorial boards while allowing calm neutral boards', () => {
+  const makeBoard = (presentationProfile, nodeTones = {}, accent) => ({
+    presentationProfile,
+    nodes: ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, label: `Card ${id}`, body: 'Summary.' })),
+    edges: [],
+    layout: {
+      presentation: {
+        ...(accent ? { accent } : {}),
+        ...(Object.keys(nodeTones).length ? { nodeTones } : {}),
+        relations: {},
+      },
+    },
+  });
+  const scene = { elements: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) => shape(`shape-${id}`, id, index * 240, 0)) };
+
+  // Calm board: 1 accent + 1 caution out of 6 cards stays passing.
+  const calm = evaluateDiagramChecks({
+    model: makeBoard('editorial-v5', { b: 'caution' }, 'a'),
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  const calmRow = calm.checks.find(row => row.code === 'TONE_SATURATION_WARNING');
+  assert.equal(calmRow.severity, 'warning');
+  assert.equal(calmRow.passed, true);
+  assert.deepEqual(calmRow.ids, []);
+  assert.deepEqual(presentationWarnings(calm.checks), []);
+
+  // Traffic-light board: 3 negative + 1 caution out of 6 cards (66.7% alert) warns without failing the build.
+  const saturated = evaluateDiagramChecks({
+    model: makeBoard('editorial-v5', { a: 'negative', b: 'negative', c: 'negative', d: 'caution' }),
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(saturated.passed, true);
+  const satRow = saturated.checks.find(row => row.code === 'TONE_SATURATION_WARNING');
+  assert.equal(satRow.severity, 'warning');
+  assert.equal(satRow.passed, false);
+  assert.deepEqual(satRow.ids, ['a', 'b', 'c', 'd']);
+  assert.equal(satRow.value.negative, 3);
+  assert.equal(satRow.value.caution, 1);
+  const warnings = presentationWarnings(saturated.checks);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].code, 'TONE_SATURATION_WARNING');
+  assert.match(warnings[0].message, /neutral by default/i);
+
+  // Colored saturation via positive/accent >= 60% also warns.
+  const multiColored = inspectToneSaturation(makeBoard('editorial-v4', { a: 'positive', b: 'positive', c: 'caution' }, 'd'));
+  assert.equal(multiColored.saturated, true);
+  assert.deepEqual(multiColored.ids, ['c', 'a', 'b', 'd']);
+
+  // Small boards (< 4 nodes) do not trigger saturation, and non-editorial profiles omit the check.
+  const tiny = inspectToneSaturation({
+    presentationProfile: 'editorial-v5',
+    nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+    edges: [],
+    layout: { presentation: { nodeTones: { a: 'negative', b: 'caution' } } },
+  });
+  assert.equal(tiny.saturated, false);
+
+  const c4 = evaluateDiagramChecks({
+    model: makeBoard('c4-reference-v1'),
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(c4.checks.find(row => row.code === 'TONE_SATURATION_WARNING'), undefined);
+});
+
+test('CARD_SLOT_OVERLOAD_WARNING catches stacked metadata and overlong ALL-CAPS tags while allowing clean 3-slot cards', () => {
+  const overloadModel = {
+    presentationProfile: 'editorial-v5',
+    nodes: [
+      {
+        id: 'clean_workflow',
+        label: 'Step 1 · Validate submission',
+        body: 'Details.',
+        technical: {
+          technology: 'Code: :quiz-api -> SubmitUseCase :: execute()',
+          responsibility: '• Checks active attempt\n• Rejects duplicate answers\n• Persists payload',
+        },
+      },
+      {
+        id: 'stacked_dense',
+        label: 'Return Horizons 1–30d',
+        body: 'Details.',
+        technical: {
+          tag: 'CLOSED',
+          technology: '49 cards · Ridge / CatBoost',
+          responsibility: '• Line 1 forecast\n• Line 2 account\n• Line 3 stop verdict',
+        },
+      },
+      {
+        id: 'long_caps_tag',
+        label: 'News Signals Pipeline',
+        body: 'Details.',
+        technical: {
+          tag: 'PAUSED · NO CANDIDATE · WAVE 4',
+          responsibility: 'Awaiting point-in-time fix.',
+        },
+      },
+      {
+        id: 'triple_meta',
+        label: 'Daily Risk Overlay',
+        body: 'Details.',
+        technical: {
+          tag: 'PIVOT',
+          technology: '9 cards · ADR-010 v3',
+          responsibility: 'Short summary.',
+        },
+      },
+    ],
+    edges: [],
+    layout: {
+      presentation: {
+        nodeAppearance: {
+          triple_meta: { badge: 'ACTIVE' },
+        },
+        relations: {},
+      },
+    },
+  };
+  const findings = inspectCardSlotOverload(overloadModel);
+  assert.deepEqual(findings.map(item => item.id), ['stacked_dense', 'long_caps_tag', 'triple_meta']);
+  assert.deepEqual(findings[0].reasons, ['stacked-slots']);
+  assert.deepEqual(findings[1].reasons, ['overlong-uppercase-tag']);
+  assert.deepEqual(findings[2].reasons, ['stacked-metadata']);
+
+  const scene = { elements: overloadModel.nodes.map((node, index) => shape(`shape-${node.id}`, node.id, index * 240, 0)) };
+  const evaluated = evaluateDiagramChecks({
+    model: overloadModel,
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(evaluated.passed, true);
+  const row = evaluated.checks.find(item => item.code === 'CARD_SLOT_OVERLOAD_WARNING');
+  assert.equal(row.severity, 'warning');
+  assert.equal(row.passed, false);
+  assert.deepEqual(row.ids, ['stacked_dense', 'long_caps_tag', 'triple_meta']);
+  assert.equal(presentationWarnings(evaluated.checks).some(item => item.code === 'CARD_SLOT_OVERLOAD_WARNING'), true);
+
+  // task-card-v1 omits CARD_SLOT_OVERLOAD_WARNING because its card schema owns fixed header metadata.
+  const taskModel = { ...overloadModel, presentationProfile: 'task-card-v1' };
+  const taskEval = evaluateDiagramChecks({
+    model: taskModel,
+    scene,
+    browserMeasurement: passingMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(taskEval.checks.find(item => item.code === 'CARD_SLOT_OVERLOAD_WARNING'), undefined);
 });

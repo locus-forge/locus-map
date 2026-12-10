@@ -350,4 +350,21 @@ test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeho
   const divergence = await read(path.join(root, 'skills/locus-map-draft/references/divergence-and-formats.md'));
   assert.match(divergence, /c4-reference-v1/);
   assert.match(divergence, /c4-modern-v2`?\s+opt-in only/i);
+  assert.match(divergence, /open-leaf/);
+  assert.match(divergence, /wbsTree/);
+  assert.match(divergence, /calloutRail/);
+  assert.match(divergence, /insetPanel/);
+
+  const draftMain = await read(path.join(root, 'skills/locus-map-draft/SKILL.md'));
+  assert.match(draftMain, /explore-variants\.md/);
+  assert.match(draftMain, /no-data-loss/i);
+
+  const visualComp = await read(path.join(root, 'skills/locus-map/references/visual-composition.md'));
+  assert.match(visualComp, /Default tracks/i);
+  assert.match(visualComp, /No-data-loss contract/i);
+
+  const cardPresentation = await read(path.join(root, 'skills/locus-map-primitives/references/card-presentation.md'));
+  assert.match(cardPresentation, /no_candidate/);
+  assert.match(cardPresentation, /CARD_SLOT_OVERLOAD_WARNING/);
+  assert.match(cardPresentation, /Clear engineering naming/i);
 });

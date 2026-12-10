@@ -108,6 +108,33 @@ export const routeDetours = checks => checks
     };
   });
 
+/** Surface visual-calm and slot-overload warnings in diagnostics and stderr. */
+export const presentationWarnings = checks => checks
+  .filter(row => ['TONE_SATURATION_WARNING', 'CARD_SLOT_OVERLOAD_WARNING'].includes(row.code) && !row.passed)
+  .map(row => {
+    const ids = row.ids?.length ? row.ids.join(', ') : 'unknown';
+    if (row.code === 'TONE_SATURATION_WARNING') {
+      const value = row.value ?? {};
+      return {
+        code: row.code,
+        severity: 'warning',
+        path: '/layout/presentation/nodeTones',
+        ids: row.ids ?? [],
+        message: `Editorial canvas is saturated with colored tones (${value.colored ?? 0}/${value.total ?? 0} colored; `
+          + `${value.negative ?? 0} negative, ${value.caution ?? 0} caution; cards: ${ids}). `
+          + 'Keep cards neutral by default, reserve color for 1–2 genuine highlights, and leave closed/negative research outcomes neutral.',
+      };
+    }
+    return {
+      code: row.code,
+      severity: 'warning',
+      path: row.ids?.length === 1 ? `/nodes/${row.ids[0]}` : '/nodes',
+      ids: row.ids ?? [],
+      message: `Overloaded card slots detected on ${ids}. `
+        + 'Keep a minimalist 3-slot anatomy (label, one concise metadata line, short body), avoid long ALL-CAPS tags, and move extra detail to Inspector.',
+    };
+  });
+
 const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
@@ -283,6 +310,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       ...legendDiagnostics,
       ...mainPathMissing(evaluation.checks),
       ...routeDetours(evaluation.checks),
+      ...presentationWarnings(evaluation.checks),
     ];
 
     if (materials) {
@@ -361,11 +389,11 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!published && missing.length && Array.isArray(error?.diagnostics)
       && !hasDiagnostic(sourceDiagnostics, 'MAIN_PATH_MISSING')
       && !hasDiagnostic(error.diagnostics, 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
-    for (const detour of routeDetours(checkRows)) {
+    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows)]) {
       if (!published && Array.isArray(error?.diagnostics)
-        && !hasDiagnostic(sourceDiagnostics, detour.code, detour.ids)
-        && !hasDiagnostic(error.diagnostics, detour.code, detour.ids)) {
-        error.diagnostics.push(detour);
+        && !hasDiagnostic(sourceDiagnostics, warning.code, warning.ids)
+        && !hasDiagnostic(error.diagnostics, warning.code, warning.ids)) {
+        error.diagnostics.push(warning);
       }
     }
     if (!publishing && !published) await publishFailure(error);

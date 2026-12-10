@@ -4,7 +4,7 @@ import { inspectDiagramLayout } from './diagramLayoutChecks.js';
 import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
 import { inspectPageLayout } from '../adapter/page.js';
 import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
-import { C4_REFERENCE_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
+import { C4_REFERENCE_PROFILE, TASK_CARD_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 
 export const DIAGRAM_READABILITY = Object.freeze({
   viewport: Object.freeze({ width: 1600, height: 1000 }),
@@ -48,7 +48,8 @@ export const expectsMainPath = profile => profile === C4_REFERENCE_PROFILE || is
 // Authoring-only path: geometry comes from the final card shapes, never source cells.
 function mainPathChecks(model, scene, mainPath) {
   const declared = Array.isArray(mainPath) && mainPath.length > 0;
-  const missing = expectsMainPath(model.presentationProfile)
+  const hasEdges = Array.isArray(model?.edges) && model.edges.length > 0;
+  const missing = expectsMainPath(model.presentationProfile) && (declared || hasEdges)
     ? [check('MAIN_PATH_MISSING', 'warning', declared, [], declared, true)] : [];
   if (!declared) return missing;
   const cards = new Map(scene.elements.filter(element => {
@@ -208,6 +209,89 @@ export function inspectTitleWraps(model, scene) {
   return findings;
 }
 
+const TONE_SATURATION_LIMITS = Object.freeze({
+  minNodes: 4,
+  maxAlertShare: 0.5,
+  maxColoredShare: 0.6,
+});
+const MAX_UPPERCASE_TAG_CHARS = 18;
+const DENSE_BODY_LINES = 3;
+const DENSE_BODY_CHARS = 120;
+
+/** Flag editorial boards flooded with negative/caution or colored card fills instead of a neutral base. */
+export function inspectToneSaturation(model) {
+  const nodes = Array.isArray(model?.nodes) ? model.nodes : [];
+  const total = nodes.length;
+  const presentation = model?.layout?.presentation ?? {};
+  const nodeTones = presentation.nodeTones ?? {};
+  const accent = presentation.accent;
+  const negativeIds = [];
+  const cautionIds = [];
+  const positiveIds = [];
+  const accentIds = [];
+  for (const node of nodes) {
+    const tone = nodeTones[node.id];
+    if (tone === 'negative') negativeIds.push(node.id);
+    else if (tone === 'caution') cautionIds.push(node.id);
+    else if (tone === 'positive') positiveIds.push(node.id);
+    else if (accent && node.id === accent) accentIds.push(node.id);
+  }
+  const alertIds = [...negativeIds, ...cautionIds];
+  const coloredIds = [...alertIds, ...positiveIds, ...accentIds];
+  const alertShare = total > 0 ? alertIds.length / total : 0;
+  const coloredShare = total > 0 ? coloredIds.length / total : 0;
+  const saturated = total >= TONE_SATURATION_LIMITS.minNodes
+    && (alertShare >= TONE_SATURATION_LIMITS.maxAlertShare || coloredShare >= TONE_SATURATION_LIMITS.maxColoredShare);
+  return {
+    saturated,
+    ids: saturated ? (alertShare >= TONE_SATURATION_LIMITS.maxAlertShare ? alertIds : coloredIds) : [],
+    value: {
+      negative: negativeIds.length,
+      caution: cautionIds.length,
+      colored: coloredIds.length,
+      total,
+      alertShare: Number(alertShare.toFixed(4)),
+      coloredShare: Number(coloredShare.toFixed(4)),
+    },
+    limit: TONE_SATURATION_LIMITS,
+  };
+}
+
+/** Flag cards that stack tag/badge + technology + dense body together or use overlong ALL-CAPS tags. */
+export function inspectCardSlotOverload(model) {
+  const nodes = Array.isArray(model?.nodes) ? model.nodes : [];
+  const nodeAppearance = model?.layout?.presentation?.nodeAppearance ?? {};
+  const findings = [];
+  for (const node of nodes) {
+    const tag = typeof node?.technical?.tag === 'string' ? node.technical.tag.trim() : '';
+    const technology = typeof node?.technical?.technology === 'string' ? node.technical.technology.trim() : '';
+    const badge = typeof nodeAppearance?.[node.id]?.badge === 'string' ? nodeAppearance[node.id].badge.trim() : '';
+    const body = typeof node?.technical?.responsibility === 'string' ? node.technical.responsibility.trim() : '';
+    const bodyLines = body ? body.replace(/\r\n?/gu, '\n').split('\n').filter(line => line.trim()).length : 0;
+    const bodyChars = [...body].length;
+    const denseBody = bodyLines >= DENSE_BODY_LINES || bodyChars >= DENSE_BODY_CHARS;
+    const reasons = [];
+    if (tag && [...tag].length > MAX_UPPERCASE_TAG_CHARS && tag === tag.toUpperCase() && /\p{Lu}/u.test(tag)) {
+      reasons.push('overlong-uppercase-tag');
+    }
+    if ((tag || badge) && technology && denseBody) reasons.push('stacked-slots');
+    if (tag && badge && technology) reasons.push('stacked-metadata');
+    if (!reasons.length) continue;
+    findings.push({
+      id: node.id,
+      reasons,
+      slots: {
+        hasTag: Boolean(tag),
+        hasBadge: Boolean(badge),
+        hasTechnology: Boolean(technology),
+        bodyLines,
+        bodyChars,
+      },
+    });
+  }
+  return findings;
+}
+
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
 export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen = false }) {
   const checks = mainPathChecks(model, scene, mainPath);
@@ -268,6 +352,31 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
     checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
     checks.push(check('CONDITION_NOT_VISIBLE', 'warning', hiddenConditions.length === 0, hiddenConditions, hiddenConditions.length, 0));
+    if (isEditorialPresentationProfile(model.presentationProfile)) {
+      const toneSaturation = inspectToneSaturation(model);
+      checks.push(check(
+        'TONE_SATURATION_WARNING',
+        'warning',
+        !toneSaturation.saturated,
+        toneSaturation.ids,
+        toneSaturation.value,
+        toneSaturation.limit,
+      ));
+    }
+    if (model.presentationProfile !== TASK_CARD_PROFILE) {
+      const slotOverloads = inspectCardSlotOverload(model);
+      checks.push({
+        ...check(
+          'CARD_SLOT_OVERLOAD_WARNING',
+          'warning',
+          slotOverloads.length === 0,
+          slotOverloads.map(row => row.id),
+          { count: slotOverloads.length },
+          { maxCount: 0 },
+        ),
+        ...(slotOverloads.length ? { details: slotOverloads } : {}),
+      });
+    }
   }
 
   const endpoints = new Map(model.edges.map(edge => [edge.id, [edge.from, edge.to]]));
