@@ -1,7 +1,7 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
 import { loadSketch, isSketchPath, sketchNameError, sketchTopicPath, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
-import { confirmDocumentSave, failure, originalMaterialOpener, originalSourceOpener, validRevision } from './localDocumentClient.js';
+import { confirmDocumentSave, failure, originalMarkdownReader, originalMaterialOpener, originalSourceOpener, validRevision } from './localDocumentClient.js';
 
 const validId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
@@ -232,6 +232,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         return result;
       }
       return {
+        readOriginalMarkdown: originalMarkdownReader(documentEndpoint, fetcher, workspaceAuth),
         openOriginal: originalMaterialOpener(documentEndpoint, fetcher, { headers: workspaceAuth }),
         revealOriginal: originalMaterialOpener(documentEndpoint, fetcher, {
           action: 'open-in-file-manager',

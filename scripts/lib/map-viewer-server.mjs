@@ -355,10 +355,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return json(200, await singleProject.readTasks({ source: query.get('source'), task: query.get('task') }));
       }
       const context = () => registry ? registry.get(url.searchParams.get('project')) : singleContext;
-      if (url.pathname === '/api/original' || url.pathname === '/api/original/source') {
+      if (['/api/original', '/api/original/source', '/api/original/markdown'].includes(url.pathname)) {
+        const markdown = url.pathname === '/api/original/markdown';
         const action = request.headers['x-locus-action'];
         const mode = action === 'open-in-file-manager' ? 'reveal' : action === 'open-in-zed' ? 'zed' : null;
-        if (request.method !== 'POST' || request.headers.origin !== requestOrigin || !mode) {
+        if (markdown ? request.method !== 'GET' || request.headers['sec-fetch-site'] === 'cross-site'
+          : request.method !== 'POST' || request.headers.origin !== requestOrigin || !mode) {
           return json(403, { message: 'Open the source from its local viewer.' });
         }
         if (!hasHostActionAccess(request)) {
@@ -373,12 +375,16 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           return json(404, { message: 'This document is not assigned to this viewer.' });
         }
         const { project, originals } = await context();
-        if (project ? query.get('project') !== project.id || !project.includes(query.get('map')) : query.get('document') !== document.path) {
+        if (project ? query.get('project') !== project.id || !project.includes(query.get('map')) : query.get('document') !== document?.path) {
           return json(404, { message: 'This document is not assigned to this viewer.' });
         }
         if (!originals) return json(409, { message: 'Start the viewer with --source-root to open original files.' });
         const saved = project ? await project.read(query.get('map')) : await document.read();
         if (saved.kind === 'sketch') return json(404, { message: 'Drawings have no registered original materials.' });
+        if (markdown) {
+          const result = await originals.readMarkdown(saved, query.get('file'), query.get('source'));
+          return result.reason ? json(409, { message: result.reason }) : json(200, result);
+        }
         const result = sourceOnly
           ? await originals.openSource(saved, query.get('source'), { mode })
           : await originals.open(saved, query.get('file'), query.get('source'), { mode });
