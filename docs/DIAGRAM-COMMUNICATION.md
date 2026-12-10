@@ -249,8 +249,8 @@ patterns and status display belong to SCENE-ADAPTER.md.
 ### Compact application-profile reading context
 
 For the ArchiMate application subset, put the title, reader question, bounded scope and a compact,
-expanded type/relation key above the graph in static exports. A visible **Legend / About** control
-exposes the same context and full pinned source repository/revision in the viewer. Do not rely on
+expanded type/relation key above the graph in static exports. The circled `ⓘ` **Legend / About** control
+beside the minimap exposes the same context and full pinned source repository/revision in the viewer. Do not rely on
 a collapsed control to explain a PNG, or use a long bottom block to compensate for unclear arrows.
 
 Explain Access read as data → consumer and write as active element → data; its active endpoint

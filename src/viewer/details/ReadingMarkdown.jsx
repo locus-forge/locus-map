@@ -41,7 +41,7 @@ function renderTokens(tokens, file, assetUrls) {
       case 'inline': children.push(<React.Fragment key={key}>{renderTokens(token.children, file, assetUrls)}</React.Fragment>); break;
       case 'image': {
         const destination = token.attrGet('src');
-        const packaged = file && assetUrls?.get(file.images[destination]);
+        const packaged = file && assetUrls?.get(file.images?.[destination]);
         const src = file ? typeof packaged === 'string' && packaged.startsWith('blob:') && packaged
           : isSafeUrl(destination) && destination;
         children.push(src ? <img key={key} src={src} alt={token.meta.alt} loading="lazy"
@@ -70,7 +70,8 @@ export function NoteMarkdownBody({ body }) {
 }
 
 export function ReadingMarkdown({ file, assetUrls }) {
-  const parsed = React.useMemo(() => parseStoredMarkdown(file, { math: true }), [file]);
+  const parsed = React.useMemo(() => file.kind === 'original'
+    ? parseReadingMarkdown(file.text, { math: true }) : parseStoredMarkdown(file, { math: true }), [file]);
   if (!parsed) return <p role="alert">Unable to render this Markdown. Open its original below.</p>;
   if ('legacyBody' in parsed) return <CommonMarkBody body={parsed.legacyBody} images={file.images} assetUrls={assetUrls} />;
   return <div className="lm-commonmark-body">{renderTokens(parsed.tokens, file, assetUrls)}</div>;

@@ -2,7 +2,7 @@ import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
 import { openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
-import { hasHtmlOriginal } from '../../src/contract/readingMaterials.js';
+import { hasHtmlOriginal, isLinkedMarkdown, readingLimits } from '../../src/contract/readingMaterials.js';
 import { citationFilePath, isPortablePath } from '../../src/contract/safety.js';
 
 import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
@@ -209,6 +209,18 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       if (!projectRoot || !isPortablePath(expectedPath) || !isAssignedHtml(snapshot, kind, id, expectedPath)) return null;
       const original = await openStableDocumentFile({ filePath: path.join(root, expectedPath), projectRoot });
       return (await original.read()).text;
+    },
+    async readMarkdown(snapshot, id, expectedPath) {
+      if (!projectRoot || !isLinkedMarkdown(assigned(snapshot, id, expectedPath))) return { reason: unavailable };
+      try {
+        const original = await openStableDocumentFile({
+          filePath: path.join(root, expectedPath), projectRoot, maxBytes: readingLimits.text * 4,
+        });
+        const { text } = await original.read();
+        return text.length <= readingLimits.text ? { text } : { reason: 'This Markdown exceeds the reader size limit.' };
+      } catch (error) {
+        return { reason: error.code === 'INVALID_DOCUMENT' ? error.message : unavailable };
+      }
     },
     async open(snapshot, id, expectedPath, { mode = 'zed' } = {}) {
       const file = assigned(snapshot, id, expectedPath);

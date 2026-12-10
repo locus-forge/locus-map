@@ -10,6 +10,8 @@ import { originalMaterials } from '../../scripts/lib/original-materials.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { readWorkspaceRegistry } from '../../scripts/lib/project-registry.mjs';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
+import { createLocalDocumentClient } from '../../src/bundle/localDocumentClient.js';
+import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { documentText } from '../fixtures/document.mjs';
 
 test('a saved material opens the declared original and reports a missing file independently of its packaged text', {
@@ -301,6 +303,49 @@ test('multi-project HTML URLs distinguish tabs with identical relative paths and
   const isolated = await startMapViewer({ libraryRoot: alphaRoot, sourceRoot: alphaRoot, port: 0, distDir });
   t.after(() => isolated.close({ force: true }));
   assert.ok(isolated.htmlPort > 0 && isolated.htmlPort !== Number(new URL(isolated.url).port));
+});
+
+test('a bound viewer reads the current contents of its assigned path-only Markdown', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-linked-markdown-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const distDir = path.join(root, 'dist');
+  const libraryRoot = path.join(root, '.locus-map');
+  const filePath = path.join(libraryRoot, 'plan', 'plan.locus-map.json');
+  const sourcePath = 'docs/guide.md';
+  await Promise.all([distDir, path.dirname(filePath), path.join(root, 'docs')].map(dir => fs.mkdir(dir, { recursive: true })));
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+  const loaded = await loadChainBundle(await documentText());
+  const model = { ...loaded.model, reading: {
+    files: { guide: { kind: 'original', sourcePath } },
+    items: { [loaded.model.nodes[0].id]: ['guide'] },
+  } };
+  await fs.writeFile(filePath, await saveChainBundle({ ...loaded, model }));
+  const original = path.join(root, sourcePath);
+  const first = '\uFEFF---\r\nowner: local\r\n---\r\n# Original heading\r\n\r\nFinal section.\r\n';
+  const second = '# Updated heading\n';
+  await fs.writeFile(original, first);
+  const project = await startMapViewer({ libraryRoot: root, sourceRoot: root, distDir, readOnly: true });
+  t.after(() => project.close({ force: true }));
+  const single = await startMapViewer({ filePath, sourceRoot: root, distDir, readOnly: true });
+  t.after(() => single.close({ force: true }));
+
+  const projectClient = createProjectClient({ url: project.url });
+  const map = (await projectClient.readCatalog()).documents[0].id;
+  const bound = projectClient.document(map);
+  const local = createLocalDocumentClient({ url: single.url });
+  const sharedUrl = new URL(project.url);
+  sharedUrl.hash = '';
+  const shared = createProjectClient({ url: sharedUrl.href }).document(map);
+  assert.equal(await bound.readOriginalMarkdown('guide', sourcePath), first);
+  assert.equal(await local.readOriginalMarkdown('guide', sourcePath), first);
+  await assert.rejects(shared.readOriginalMarkdown('guide', sourcePath), /operator launch address/);
+  await fs.writeFile(path.join(root, 'docs', 'other.md'), '# Unassigned');
+  await assert.rejects(bound.readOriginalMarkdown('guide', 'docs/other.md'), /unavailable/);
+  await assert.rejects(bound.readOriginalMarkdown('other', sourcePath), /unavailable/);
+  await fs.writeFile(original, second);
+  assert.equal(await bound.readOriginalMarkdown('guide', sourcePath), second);
+  await fs.unlink(original);
+  await assert.rejects(bound.readOriginalMarkdown('guide', sourcePath), /unavailable/);
 });
 
 test('originalMaterials reveals reading files, opens declared referenced sources, and enforces symlink, hardlink, and revocation boundaries', {

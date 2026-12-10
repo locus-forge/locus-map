@@ -1,7 +1,6 @@
 import { installCatalogFiles } from '../bundle/catalogFiles.js';
 import { ControlIcon } from './ControlIcon.jsx';
 import { cameraFromAppState } from './viewChainState.js';
-import { ARCHIMATE_PROFILE } from '../contract/archimateNotation.js';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { sceneCardTemplate } from '../adapter/cards/template.js';
 import { createPortal, flushSync } from 'react-dom';
@@ -18,7 +17,8 @@ import { Inspector } from './Inspector.jsx';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
 export { CanvasPreview };
 export { EmbeddedExcalidrawEditor } from './EmbeddedExcalidrawEditor.jsx';
-import { DiagramGuide } from './DiagramGuide.jsx';
+import { DiagramGuide, diagramGuideTriggerLabel } from './DiagramGuide.jsx';
+import { extractRetainedLegend, filterCanvasLegendElements, mergeRetainedLegend } from './canvasLegend.js';
 import { sketchState, setSketch } from '../adapter/drawingStyle.js';
 import { legendReferencedNodeIds } from '../adapter/page.js';
 import { personPickerLabel } from '../adapter/nativePresentation.js';
@@ -159,8 +159,12 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
   const [areaWarnings, setAreaWarnings] = useState([]);
   const [sceneWarnings, setSceneWarnings] = useState([]);
-  const stageRef = useRef(null), returnFocusRef = useRef(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [legendMaxHeight, setLegendMaxHeight] = useState(null);
+  const legendPanelId = useId();
+  const stageRef = useRef(null), returnFocusRef = useRef(null), legendAnchorRef = useRef(null), legendToggleRef = useRef(null);
   const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
+  const retainedLegendRef = useRef(null), retainedFilesRef = useRef({});
   const spaceRef = useRef(false), gestureRef = useRef(createGestureTracker());
   const suspendedRef = useRef(suspended);
   suspendedRef.current = suspended;
@@ -176,9 +180,11 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const openedElements = openedScene.elements;
   const openedIds = useMemo(() => new Set(openedElements.map(element => element.id)), [openedElements]);
   const draftElements = useCallback(elements => documentDraftElements(elements, openedIds), [openedIds]);
+  const fullSceneElements = useCallback(elements => mergeRetainedLegend(latestRef.current?.model ?? model, elements, retainedLegendRef.current), [model]);
   const readDraftElements = useCallback(() =>
-    sameInstallation(installedRef.current, model, scene) && !treeRef.current && api ? draftElements(api.getSceneElementsIncludingDeleted()) : null,
-  [model, scene, api, draftElements]);
+    sameInstallation(installedRef.current, model, scene) && !treeRef.current && api
+      ? draftElements(fullSceneElements(api.getSceneElementsIncludingDeleted())) : null,
+  [model, scene, api, draftElements, fullSceneElements]);
   const showTree = useCallback((prepared, state) => {
     const current = { prepared, state };
     treeRef.current = current;
@@ -225,7 +231,27 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     stageRef.current?.focus({ preventScroll: true });
   }, []);
   const close = useCallback(() => { clearInspection(); restoreOpener(); }, [clearInspection, restoreOpener]);
-  useEffect(() => { if (suspended || transitioning) clearInspection(); }, [suspended, transitioning, clearInspection]);
+  const closeLegend = useCallback((restoreFocus = false) => {
+    setLegendOpen(false);
+    if (restoreFocus) legendToggleRef.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => { if (suspended || transitioning) { clearInspection(); setLegendOpen(false); } }, [suspended, transitioning, clearInspection]);
+  useLayoutEffect(() => {
+    if (!legendOpen || !stageRef.current) { setLegendMaxHeight(null); return; }
+    const measure = () => {
+      const stageHeight = stageRef.current?.clientHeight ?? 0;
+      const controlsHeight = mode === 'view'
+        ? (legendAnchorRef.current?.querySelector('.lm-map-controls')?.getBoundingClientRect().height ?? 0)
+        : 0;
+      if (stageHeight > 0) setLegendMaxHeight(Math.max(120, Math.min(460, Math.floor(stageHeight - controlsHeight - 18))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stageRef.current);
+    const controls = legendAnchorRef.current?.querySelector('.lm-map-controls');
+    if (controls) observer.observe(controls);
+    return () => observer.disconnect();
+  }, [legendOpen, mode]);
   const refusalFocusRef = useRef(false);
   if (replacementError && stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) refusalFocusRef.current = true;
   useLayoutEffect(() => {
@@ -250,7 +276,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const emitScene = useCallback((elements, appState, files) => {
     const latest = latestRef.current;
     if (!sameInstallation(installedRef.current, latest.model, latest.scene)) return;
-    const snapshot = currentScene(latest.draftElements(elements), appState, files);
+    const snapshot = currentScene(latest.draftElements(elements), appState, { ...retainedFilesRef.current, ...(files || {}) });
     const fingerprint = JSON.stringify(snapshot);
     if (fingerprint !== lastEmissionRef.current) {
       lastEmissionRef.current = fingerprint;
@@ -262,7 +288,10 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const latest = latestRef.current;
     if (!api || latest.replacementError || !sameInstallation(installedRef.current, latest.model, latest.scene)) return;
     const id = semanticElementId(next.kind, next.id);
-    const result = latest.resolveSelection(latest.model, treeRef.current ? nativeElementsRef.current : api.getSceneElements(), [id]);
+    const candidateElements = treeRef.current
+      ? nativeElementsRef.current
+      : mergeRetainedLegend(latest.model, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current);
+    const result = latest.resolveSelection(latest.model, candidateElements, [id]);
     setInspection(result);
     const resolved = singleSelection(result);
     if (resolved) {
@@ -281,7 +310,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     return entry ? { focus: entry.focus, history: previous.history.slice(0, -1), restore: entry.state } : previous;
   }), []);
 
-  const onChange = useCallback((elements, appState, files) => {
+  const onChange = useCallback((visibleElements, appState, files) => {
     const latest = latestRef.current;
     if (!sameInstallation(installedRef.current, latest.model, latest.scene)) return;
     if (treeRef.current) {
@@ -289,6 +318,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       setZoom(appState.zoom.value);
       return;
     }
+    let elements = mergeRetainedLegend(latest.model, visibleElements, retainedLegendRef.current);
     const incoming = latest.inspectScene(latest.model, latest.draftElements(elements));
     const restoreBoundEndpoints = !appState.selectedLinearElement && !appState.editingLinearElement
       && !elements.some(element => element.type === 'arrow' && appState.selectedElementIds?.[element.id]);
@@ -299,7 +329,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const repaired = pageNotes !== elements;
     if (repaired) {
       nativeElementsRef.current = structuredClone(pageNotes);
-      api?.updateScene({ elements: pageNotes, captureUpdate: CaptureUpdateAction.NEVER });
+      api?.updateScene({ elements: filterCanvasLegendElements(latest.model, pageNotes), captureUpdate: CaptureUpdateAction.NEVER });
       elements = pageNotes;
     } else nativeElementsRef.current = structuredClone(elements);
     setDrawingStyle(sketchState(elements, legendNodes));
@@ -330,7 +360,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const shouldRestoreFocus = stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')
       || (latestRef.current.focus && document.activeElement === document.body);
     treeRef.current = null; setTree(null);
-    clearInspection(); setLocatedNode(null); clearPathState(); setDrift(null); setSceneWarnings([]); setLoading(true); setMode('view'); gestureRef.current.reset();
+    clearInspection(); setLegendOpen(false); setLocatedNode(null); clearPathState(); setDrift(null); setSceneWarnings([]); setLoading(true); setMode('view'); gestureRef.current.reset();
     if (!api) return;
     let cancelled = false, frame;
     const restoreFocusAfterRender = () => {
@@ -356,7 +386,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const capture = () => {
       if (cancelled || hasUnfinishedEdit()) return false;
       if (treeRef.current) return true; // The full draft was captured before projection.
-      emitScene(api.getSceneElementsIncludingDeleted(), api.getAppState(), api.getFiles());
+      emitScene(mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current), api.getAppState(), api.getFiles());
       return true;
     };
     const flush = async () => {
@@ -411,7 +441,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const prepareLocation = (id, camera = cameraForVisit()) => {
       const tree = treeRef.current;
       if (id) {
-        const elements = tree ? nativeElementsRef.current : api.getSceneElements();
+        const elements = tree ? nativeElementsRef.current : mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current);
         const result = latestRef.current.resolveSelection(model, draftElements(elements), [semanticElementId('node', id)]);
         if (singleSelection(result)?.id !== id) throw new Error('The selected card is unavailable in this diagram.');
       }
@@ -443,9 +473,14 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         }
         const input = structuredClone(scene);
         // The admitted scene is renderer-ready. Re-conversion can alter IDs and geometry.
+        // Retained generated canvas legends stay out of display while round-tripping intact.
+        const retainedLegend = extractRetainedLegend(model, input.elements);
+        retainedLegendRef.current = retainedLegend;
+        retainedFilesRef.current = structuredClone(input.files || {});
+        const displayElements = filterCanvasLegendElements(model, input.elements);
         const theme = api.getAppState().theme;
         api.resetScene();
-        api.updateScene({ elements: input.elements, appState: {
+        api.updateScene({ elements: displayElements, appState: {
           ...input.appState, theme, ...(initialCamera || {}), selectedElementIds: {}, selectedGroupIds: {},
           activeTool: { type: 'selection', customType: null, locked: false, lastActiveTool: null },
           viewModeEnabled: true, zenModeEnabled: true, exportEmbedScene: false,
@@ -464,7 +499,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
           return choose({ kind: 'node', id });
         };
         installedRef.current = { model, scene, flush, inspectLocated, fitVisit };
-        const elements = api.getSceneElementsIncludingDeleted();
+        const elements = mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegend);
         const result = inspectScene(model, elements);
         if (!result.valid && !draftDrift && latestRef.current.onInstalled) {
           throw Object.assign(new Error('The editor could not install the admitted scene.'), { diagnostics: result.diagnostics });
@@ -512,9 +547,16 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const keyboard = event => {
       if (suspendedRef.current || transitioningRef.current) return;
       if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
-      if (event.type === 'keydown' && event.key === 'Escape' && focus && stageRef.current?.contains(document.activeElement)) {
+      if (event.type === 'keydown' && event.key === 'Escape') {
         if (event.defaultPrevented || event.target?.closest?.('.lm-canvas-preview-stage') || document.activeElement?.closest?.('.lm-canvas-preview-stage')) return;
-        event.preventDefault(); event.stopPropagation(); close();
+        const inLegend = Boolean(legendAnchorRef.current?.contains(document.activeElement)
+          || legendAnchorRef.current?.contains(event.target));
+        if (legendOpen && (inLegend || (!focus && stageRef.current?.contains(document.activeElement)))) {
+          event.preventDefault(); event.stopPropagation(); closeLegend(true); return;
+        }
+        if (focus && stageRef.current?.contains(document.activeElement)) {
+          event.preventDefault(); event.stopPropagation(); close();
+        }
       }
     };
     const blur = () => { tracker.reset(); spaceRef.current = false; };
@@ -526,7 +568,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       window.removeEventListener('pointerup', finish); window.removeEventListener('pointercancel', finish);
       window.removeEventListener('keydown', keyboard, true); window.removeEventListener('keyup', keyboard, true); window.removeEventListener('blur', blur);
     };
-  }, [focus, close]);
+  }, [focus, close, legendOpen, closeLegend]);
 
   const toggleSketch = () => {
     if (!api || loading || !sameInstallation(installedRef.current, model, scene)) return;
@@ -536,8 +578,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       const styled = setSketch(full, sketchState(full, legendNodes) !== 'on', newElementWith, legendNodes);
       const prepared = current.prepared.restyle(styled);
       if (!prepared) return;
-      api.updateScene({ elements: full, captureUpdate: CaptureUpdateAction.NEVER });
-      api.updateScene({ elements: styled, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+      api.updateScene({ elements: filterCanvasLegendElements(model, full), captureUpdate: CaptureUpdateAction.NEVER });
+      api.updateScene({ elements: filterCanvasLegendElements(model, styled), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
       nativeElementsRef.current = styled;
       emitScene(styled, api.getAppState(), api.getFiles());
       setDrawingStyle(sketchState(styled, legendNodes));
@@ -557,11 +599,11 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     if (next === mode) return;
     if (treeRef.current) {
       treeRef.current = null; setTree(null);
-      api.updateScene({ elements: structuredClone(nativeElementsRef.current), captureUpdate: CaptureUpdateAction.NEVER });
+      api.updateScene({ elements: filterCanvasLegendElements(model, structuredClone(nativeElementsRef.current)), captureUpdate: CaptureUpdateAction.NEVER });
     } else if (next === 'view' && readingTree && !replacementError) {
       const installation = installedRef.current;
       if (!installation || !await installation.flush() || installation !== installedRef.current) return;
-      const full = api.getSceneElementsIncludingDeleted();
+      const full = mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current);
       const admission = inspectScene(model, draftElements(full));
       setInspection(admission);
       if (admission.valid) {
@@ -607,7 +649,11 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       const box = element.containerId ? boundTextBox(element, byId.get(element.containerId)) : null;
       return box ? { ...element, ...box } : element;
     });
-    const resolver = treeRef.current ? (m, _els, ids) => latestRef.current.resolveSelection(m, nativeElementsRef.current, ids) : latestRef.current.resolveSelection;
+    const resolver = (m, _els, ids) => latestRef.current.resolveSelection(
+      m,
+      treeRef.current ? nativeElementsRef.current : mergeRetainedLegend(m, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current),
+      ids,
+    );
     const result = resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
     setInspection(result);
     if (result.focus) choose(result.focus, undefined, stageRef.current);
@@ -703,20 +749,37 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const warnings = sceneWarnings.length > 0 && !loading && !drift && <span className="lm-scene-warning" role="status">
     {sceneWarnings.map((item, index) => <span key={`${item.code}:${item.path}:${index}`} title={`${item.code} ${item.path ?? ''}`}>{item.message}</span>)}
   </span>;
-  const navigationControls = <div className="lm-map-controls">
-    {!loading && <Minimap api={api} scene={scene} stageRef={stageRef} initiallyOpen={mode === 'view'} />}
-    <div className="lm-camera" role="group" aria-label="Diagram framing">
+  const legendTriggerLabel = useMemo(() => diagramGuideTriggerLabel(model), [model]);
+  const guideElements = tree
+    ? nativeElementsRef.current
+    : (api ? fullSceneElements(api.getSceneElementsIncludingDeleted()) : scene.elements);
+  const navigationControls = <div ref={legendAnchorRef} className="lm-map-controls-anchor">
+    {!suspended && legendOpen && legendTriggerLabel && <div className="lm-diagram-guide-popover" style={legendMaxHeight ? { '--lm-legend-max-height': `${legendMaxHeight}px` } : undefined}>
+      <DiagramGuide
+        id={legendPanelId}
+        relationKeys={originalBinding?.relationKeys}
+        model={model}
+        elements={guideElements}
+        sourceDescription={sourceDescription}
+        template={sceneCardTemplate(scene)}
+        onClose={() => closeLegend(true)}
+      />
+    </div>}
+    <div className="lm-map-controls">
+      {!loading && <Minimap api={api} scene={scene} stageRef={stageRef} initiallyOpen={mode === 'view'} />}
+      <div className="lm-camera" role="group" aria-label="Diagram framing">
         <button type="button" disabled={controlsDisabled || zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
         <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
         <button type="button" disabled={controlsDisabled || zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
         <button type="button" disabled={controlsDisabled} title="Readable · zoom to read card text" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
         <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+        {legendTriggerLabel && <button ref={legendToggleRef} type="button" className="lm-legend-toggle" disabled={controlsDisabled} aria-label={legendTriggerLabel} title={legendTriggerLabel} aria-expanded={legendOpen} aria-controls={legendPanelId} onClick={() => setLegendOpen(value => !value)}><ControlIcon name="info" /></button>}
       </div>
+    </div>
   </div>;
   return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
     {!suspended && (statusTarget ? createPortal(warnings, statusTarget) : warnings)}
     {!suspended && (toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar)}
-    {!suspended && model.presentationProfile === ARCHIMATE_PROFILE && <DiagramGuide model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
     <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.('.lm-inspector')) gestureRef.current.cancel(event); }}>
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
       {mode === 'view' && navigationControls}
@@ -740,7 +803,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
       <SceneEditPrompt api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}
         drift={drift} readDraftElements={readDraftElements} inspectScene={inspectScene} flush={installedRef.current.flush} bound={Boolean(originalBinding)} />}
-    {!suspended && model.presentationProfile !== ARCHIMATE_PROFILE && <DiagramGuide relationKeys={originalBinding?.relationKeys} model={model} elements={api?.getSceneElements() ?? scene.elements} sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />}
   </div>;
 }
 

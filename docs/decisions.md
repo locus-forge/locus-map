@@ -2,7 +2,7 @@
 title: "Accepted viewer design decisions"
 type: index
 status: active
-updated: "2026-12-05T01:08:00Z"
+updated: "2026-12-10T17:30:00Z"
 description: "Decision records and reading contracts for Locus Map viewer design"
 ---
 
@@ -18,6 +18,6 @@ description: "Decision records and reading contracts for Locus Map viewer design
 | ADR-006 | 2026-12-05 | — | active | Keep library tabs and document location on fixed rows | [Decision and rationale](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md) |
 | ADR-007 | 2026-12-05 | — | active | Keep canvas selection native in Edit | [Decision and rationale](adr/ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) |
 
-When the owner accepts a lasting change to a viewer interaction, record the decision, reason and reader example in a dated ADR under `docs/adr/`. Add it to this ledger and update the affected viewer or authoring contract. Link any superseded decision to its replacement.
+When the owner accepts a lasting change to a viewer interaction, record the decision, reason and reader example in a dated ADR under `docs/adr/` (or in `VIEWER.md` while new `docs/adr/` entries stay local). Add it to this ledger and update the affected viewer or authoring contract. Link any superseded decision to its replacement.
 
-For the task canvas, [project Tasks](VIEWER-LAUNCH.md#open-a-projects-local-tasks) defines the vertical reading order, navigation index and relationship key below the canvas. The [default connector shape](DIAGRAM-SOURCE.md#default-connector-shape) applies to generated diagrams.
+For the interactive notation key, [single vertical legend](VIEWER.md#single-vertical-legend) replaces the standalone top/bottom guide rows and suppresses generated canvas legends behind the circled `ⓘ` control beside the minimap. For the task canvas, [project Tasks](VIEWER-LAUNCH.md#open-a-projects-local-tasks) defines the vertical reading order, navigation index and relationship key in the legend popover. The [default connector shape](DIAGRAM-SOURCE.md#default-connector-shape) applies to generated diagrams.

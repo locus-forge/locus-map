@@ -6,6 +6,7 @@ const { CaptureUpdateAction, Excalidraw, restore } = ExcalidrawPackage;
 import { installCatalogFiles } from '../../bundle/catalogFiles.js';
 import { sketchSettings } from '../../bundle/sketch.js';
 import { isGuideElement } from '../../adapter/index.js';
+import { filterCanvasLegendElements } from '../canvasLegend.js';
 import { fitCamera } from '../camera.js';
 import { ControlIcon } from '../ControlIcon.jsx';
 
@@ -176,8 +177,9 @@ export function CanvasPreview({ canvas, title, onOpenFull, compact = false }) {
             if (prepared.format === 'locus-map') {
               modelRef.current = prepared.model;
               const { input } = prepared;
+              const displayElements = prepared.model ? filterCanvasLegendElements(prepared.model, input.elements) : input.elements;
               api.updateScene({
-                elements: input.elements,
+                elements: displayElements,
                 appState: {
                   ...input.appState,
                   theme: 'light',

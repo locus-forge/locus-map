@@ -5,6 +5,9 @@ import { isPlainText, isPortablePath, isReservedKey } from './safety.js';
 export const hasHtmlOriginal = file => (file?.kind === 'report' || file?.kind === 'original')
   && typeof file.sourcePath === 'string' && /\.html?$/iu.test(file.sourcePath);
 
+export const isLinkedMarkdown = file => file?.kind === 'original'
+  && isPortablePath(file.sourcePath) && /\.(?:md|markdown)$/iu.test(file.sourcePath);
+
 // Saved reports contain text, these inert elements, and references to bundle images.
 export const reportTags = new Set('div p h1 h2 h3 h4 h5 h6 blockquote pre code strong em b i sub sup del ul ol li dl dt dd table caption thead tbody tfoot tr th td figure figcaption br hr'.split(' '));
 export const readingLimits = Object.freeze({ files: 128, canvases: 16, perItem: 12, nodes: 12000, depth: 20, text: readingTextLimit });

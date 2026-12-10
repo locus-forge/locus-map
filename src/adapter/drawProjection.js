@@ -47,11 +47,13 @@ export function toDrawInput(
     sourceDescription,
     template = modelCardTemplate(model),
     includeGuide = true,
+    includePageLegend = true,
   } = {},
 ) {
   const { edgeCues, presentation, ...layout } = model.layout;
   const { version: presentationVersion, ...visual } = presentation ?? {};
   const { version: pageVersion, geometry, ...page } = model.page ?? {};
+  const drawPage = model.page ? (includePageLegend ? page : { ...page, legend: false }) : undefined;
   return {
     id: model.id,
     title: model.title,
@@ -65,7 +67,7 @@ export function toDrawInput(
       authoredText: resolveEdgeAuthoredText(model, edge),
     })),
     layout: { ...layout, ...(presentation ? { presentation: visual } : {}) },
-    ...(model.page ? { page } : {}),
+    ...(drawPage ? { page: drawPage } : {}),
     ...(includeGuide
       ? { guide: diagramGuide(model, { template, sourceDescription }) }
       : {}),

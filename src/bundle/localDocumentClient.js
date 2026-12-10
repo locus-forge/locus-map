@@ -45,6 +45,21 @@ export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'op
   };
 }
 
+export function originalMarkdownReader(documentEndpoint, fetcher, headers) {
+  return async (id, sourcePath, signal) => {
+    const url = new URL(documentEndpoint);
+    url.pathname = '/api/original/markdown';
+    url.searchParams.set('file', id);
+    url.searchParams.set('source', sourcePath);
+    const response = await fetcher(url.href, { cache: 'no-store', redirect: 'error', headers, signal });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || typeof result?.text !== 'string') {
+      throw new Error(typeof result?.message === 'string' ? result.message : 'Could not read the original Markdown.');
+    }
+    return result.text;
+  };
+}
+
 export function originalSourceOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Could not open the source file.', headers = {} } = {}) {
   return async sourcePath => {
     const url = new URL(documentEndpoint);
@@ -124,6 +139,7 @@ export function createLocalDocumentClient({ url, fetcher = globalThis.fetch }) {
   return {
     path: documentPath,
     workspaceCredential: workspaceCapability,
+    readOriginalMarkdown: originalMarkdownReader(endpoint, fetcher, workspaceAuth),
     openOriginal: originalMaterialOpener(endpoint, fetcher, { headers: workspaceAuth }),
     revealOriginal: originalMaterialOpener(endpoint, fetcher, {
       action: 'open-in-file-manager',

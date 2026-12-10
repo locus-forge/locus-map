@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { hasHtmlOriginal, reportTags } from '../../contract/readingMaterials.js';
+import { hasHtmlOriginal, isLinkedMarkdown, reportTags } from '../../contract/readingMaterials.js';
 import { PathActionButtons } from '../PathActions.jsx';
 import { ReadingMarkdown } from './ReadingMarkdown.jsx';
 
@@ -124,8 +124,41 @@ export function MaterialSource({ file, id, binding, className }) {
   </header>;
 }
 
-function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, hideSource = false }) {
+function MarkdownMaterial({ file, assetUrls, source, linkedId, openRaw }) {
+  return <article aria-label={file.name ?? file.sourcePath} data-linked-markdown={linkedId}>
+    {source}
+    <ReadingMarkdown file={file} assetUrls={assetUrls} />
+    <details className="lm-markdown-source" open={openRaw || undefined}><summary>View original Markdown</summary><pre tabIndex={0}>{file.text}</pre></details>
+  </article>;
+}
+
+function LinkedMarkdown({ file, id, read, openRaw }) {
+  const { sourcePath } = file;
+  const [loaded, setLoaded] = useState(null);
+  useEffect(() => {
+    if (!read) return;
+    const request = new AbortController();
+    const publish = result => {
+      if (!request.signal.aborted) setLoaded({ read, id, sourcePath, ...result });
+    };
+    read(id, sourcePath, request.signal).then(text => publish({ text }), error => publish({ error }));
+    return () => request.abort();
+  }, [read, id, sourcePath]);
+
+  if (!read) return <p className="lm-material-notice">Open this map from its local workspace to read the linked Markdown.</p>;
+  if (!loaded || loaded.read !== read || loaded.id !== id || loaded.sourcePath !== sourcePath) {
+    return <p className="lm-material-notice" role="status" data-markdown-pending="">Loading linked Markdown…</p>;
+  }
+  if (loaded.error) return <p className="lm-material-notice" role="status">{loaded.error.message || 'Could not read the original Markdown.'}</p>;
+  return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} openRaw={openRaw} />;
+}
+
+function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, hideSource = false, openRaw }) {
   const source = !hideSource && <MaterialSource file={file} id={id} binding={binding} />;
+  if (isLinkedMarkdown(file)) return <>
+    {source}
+    <LinkedMarkdown file={file} id={id} read={binding?.shared ? undefined : binding?.client?.readOriginalMarkdown} openRaw={openRaw} />
+  </>;
   const href = hasHtmlOriginal(file) && htmlUrlFor(binding?.originalHtmlUrls, 'file', id);
   const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
   if (file.kind === 'original') return <>
@@ -144,35 +177,36 @@ function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanva
       />
     </article>;
   }
+  if (file.kind === 'markdown') return <MarkdownMaterial file={file} assetUrls={assetUrls} source={source} />;
   return <article aria-label={file.name}>
     {source}
-    {file.kind === 'report' && <p className="lm-material-notice">Static HTML view. Interactive content and the original layout are omitted.{unavailable}</p>}
-    {file.kind === 'markdown'
-      ? <ReadingMarkdown file={file} assetUrls={assetUrls} />
-      : <div className="lm-reading-report" tabIndex={0}>{file.content.map((node, i) => reportElement(node, i, assetUrls))}</div>}
-    {file.kind === 'markdown' && <details className="lm-markdown-source"><summary>View original Markdown</summary><pre tabIndex={0}>{file.text}</pre></details>}
+    <p className="lm-material-notice">Static HTML view. Interactive content and the original layout are omitted.{unavailable}</p>
+    <div className="lm-reading-report" tabIndex={0}>{file.content.map((node, i) => reportElement(node, i, assetUrls))}</div>
   </article>;
 }
 
-function SupportingMaterial({ id, title, initiallyOpen, children }) {
-  const [open, setOpen] = useState(initiallyOpen);
-  return <details data-material-id={id} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{title}</summary>{open && children}
+function SupportingMaterial({ material, title, initiallyOpen, openRaw }) {
+  const [state, setState] = useState({ open: initiallyOpen, openRaw: initiallyOpen && openRaw });
+  return <details data-material-id={material.id} open={state.open} onToggle={event => {
+    const open = event.currentTarget.open;
+    setState(previous => open === previous.open ? previous : { open, openRaw: false });
+  }}>
+    <summary>{title}</summary>{state.open && <Material {...material} openRaw={state.openRaw} />}
   </details>;
 }
 
-export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [], openLinkedMarkdown = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
   const ids = reading?.items[elementId];
   if (!ids?.length) return null;
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     {ids.map((id, index) => {
       const file = reading.files[id];
-      const material = <Material file={file} id={id} assetUrls={assetUrls} binding={originalBinding}
-        canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} PreviewComponent={PreviewComponent}
-        hideSource={primarySourceHoisted && index === 0} />;
+      const material = { file, id, assetUrls, binding: originalBinding, canvasAttachments, onOpenCanvas,
+        PreviewComponent, hideSource: primarySourceHoisted && index === 0 };
+      const openRaw = openLinkedMarkdown.includes(id);
       const summaryTitle = file.kind === 'canvas' ? (file.title || file.sourcePath || file.name) : (file.sourcePath || file.name);
-      return index === 0 ? <section key={id} aria-label="Primary document">{material}</section>
-        : <SupportingMaterial key={id} id={id} title={summaryTitle} initiallyOpen={openMaterials.includes(id)}>{material}</SupportingMaterial>;
+      return index === 0 ? <section key={id} aria-label="Primary document"><Material {...material} openRaw={openRaw} /></section>
+        : <SupportingMaterial key={id} material={material} title={summaryTitle} initiallyOpen={openMaterials.includes(id)} openRaw={openRaw} />;
     })}
   </section>;
 }

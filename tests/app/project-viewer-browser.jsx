@@ -190,6 +190,17 @@ async function runPhone(client, catalog, saved) {
 async function runViewer() {
   stage = 'prepare saved fixture';
   const [model, chain] = await Promise.all(['model', 'chain'].map(name => fetch(`/tests/fixtures/chain/${name}.json`).then(response => response.json())));
+  const original = '---\nowner: local\n---\n\n# Linked runbook\n\n' + 'Run the preflight check.\n\n'.repeat(24) + '- Final section\n';
+  let originalAvailable = true;
+  let originalGate;
+  model.nodes.find(node => node.id === 'api').body = 'Graph note';
+  model.reading = {
+    files: {
+      runbook: { kind: 'original', sourcePath: 'docs/runbook.md' },
+      appendix: { kind: 'original', sourcePath: 'docs/appendix.md' },
+    },
+    items: { api: ['runbook', 'appendix'] },
+  };
   // The middle view also links onward, so a return must distinguish two views in the same file.
   chain.links.push({ fromViewId: middle, trigger: 'api', toViewId: detail });
   const fixture = await generateInstallation(model, chain, {});
@@ -218,6 +229,14 @@ async function runViewer() {
   const client = {
     id: project, canWrite: true, readCatalog: async () => catalog,
     document: map => ({
+      async readOriginalMarkdown(id, sourcePath) {
+        await delay(50);
+        if (id === 'appendix' && sourcePath === 'docs/appendix.md') return '# Linked appendix\n';
+        assert(id === 'runbook' && sourcePath === 'docs/runbook.md', 'Inspector requested the wrong original');
+        await originalGate;
+        if (!originalAvailable) throw new Error('The original file is unavailable.');
+        return original;
+      },
       async read() {
         await readHook(map);
         const snapshot = saved.get(map);
@@ -257,6 +276,66 @@ async function runViewer() {
   const card = await clickNode('api');
   assert(route() === `overview/${home}` && card.getAttribute('aria-modal') === 'false'
     && document.activeElement.getAttribute('aria-label') === 'Close details', 'ordinary click changed route or lost Inspector focus');
+  const primary = card.querySelector('[aria-label="Primary document"]');
+  await until(() => primary.querySelector('h1')?.textContent === 'Linked runbook', 'the assigned Markdown did not render on selection');
+  assert(primary.querySelector('li')?.textContent === 'Final section', 'the rendered document is incomplete');
+  assert(card.querySelector('[data-card-section="note"]')?.textContent.includes('Graph note'), 'opening the original removed the graph note');
+  const raw = primary.querySelector('.lm-markdown-source');
+  assert(!raw.open, 'the raw source disclosure should start closed');
+  raw.querySelector('summary').click();
+  assert(raw.open && raw.querySelector('pre').textContent === original, 'the disclosure did not show the exact Markdown');
+  const appendix = () => card.querySelector('[data-material-id="appendix"]');
+  appendix().querySelector('summary').click();
+  await until(() => appendix().querySelector('h1')?.textContent === 'Linked appendix', 'the supporting Markdown did not load');
+  appendix().querySelector('.lm-markdown-source summary').click();
+  const connections = () => card.querySelector('.lm-connections');
+  connections().querySelector('summary').click();
+  const connection = () => connections().querySelector('button');
+  const openRelationAndBack = async () => {
+    connection().click();
+    await until(() => card.dataset.semanticKind === 'edge', 'the Inspector did not open the connected relation');
+    card.querySelector('[aria-label="Back to previous details"]').click();
+    await until(() => card.dataset.semanticId === 'api' && connections().open && document.activeElement === connection(),
+      'Back did not restore the node connection');
+  };
+  const waitForOriginals = () => until(() => !card.querySelector('[data-markdown-pending]'), 'original Markdown did not settle');
+  card.scrollTop = 120;
+  const sourceScroll = card.scrollTop;
+  await openRelationAndBack();
+  await waitForOriginals();
+  assert(sourceScroll > 0 && Math.abs(card.scrollTop - sourceScroll) < 1, 'Back did not restore scroll after the Markdown loaded');
+  assert(card.querySelector('[aria-label="Primary document"] .lm-markdown-source[open]') && appendix().querySelector('.lm-markdown-source[open]'),
+    'Back did not restore both raw Markdown disclosures');
+
+  const delayedOriginal = deferred();
+  originalGate = delayedOriginal.promise;
+  await openRelationAndBack();
+  assert(card.querySelector('[aria-label="Primary document"] [data-markdown-pending]'), 'the test must interact during a pending read');
+  const settings = card.querySelector('[aria-label="Reading settings"]');
+  settings.focus();
+  settings.click();
+  connections().querySelector('summary').click();
+  card.scrollTop = 0;
+  delayedOriginal.resolve();
+  await waitForOriginals();
+  originalGate = undefined;
+  assert(document.activeElement === settings && card.scrollTop === 0 && !connections().open,
+    'the late original undid the reader’s focus, scroll, or disclosure changes');
+  settings.click();
+  connections().querySelector('summary').click();
+
+  originalAvailable = false;
+  await openRelationAndBack();
+  await waitForOriginals();
+  assert(card.querySelector('[aria-label="Primary document"] [role="status"]')?.textContent.includes('unavailable')
+    && appendix().querySelector('.lm-markdown-source[open]'), 'an unavailable original displaced the other material states');
+  appendix().querySelector('.lm-markdown-source summary').click();
+  appendix().querySelector('summary').click();
+  await until(() => !appendix().querySelector('article'), 'closing the supporting disclosure did not unmount its reader');
+  appendix().querySelector('summary').click();
+  await until(() => appendix().querySelector('.lm-markdown-source'), 'the supporting Markdown did not reopen');
+  assert(!appendix().querySelector('.lm-markdown-source').open, 'reopening a supporting file replayed stale raw disclosure state');
+  originalAvailable = true;
   const action = card.querySelector('.lm-details-action');
   const arrow = card.querySelector('[aria-label^="Open diagram:"]');
   assert(action?.textContent === 'Details file › Support map' && arrow?.textContent === '↘', 'Inspector must expose both target controls');

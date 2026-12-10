@@ -42,7 +42,7 @@ For a research history, name the study in the page title. For a hypothesis-led a
 
 Open the delivered project in Locus Map. Follow the route from the contents to an experiment and its sources, then read the full canvas at the intended zoom. Lead a research-map demonstration with a verified read-only link on the viewer host and keep its process running.
 
-State the comparator and result on the card. Use a negative tone for every observed deterioration, including multiple on a page. Label an unstable gain, an unchanged result, uncertain economics and future work in words. A page with no losses can have zero red cards. Declare representative samples in the exported legend. Check both themes and reopen the saved scene.
+State the comparator and result on the card. Keep cards neutral by default: reserve `tone: "negative"` or `tone: "caution"` for 1–2 live blockers or critical exceptions rather than flooding the canvas with red/amber fills. Completed negative research outcomes (`no_candidate`, `closed`, `stopped`), unstable gains, unchanged results, uncertain economics, and future work stay neutral and are stated clearly in words or a compact status pill/dot. A research summary with no winning candidates can have zero red cards. Declare representative samples in the exported legend. Check both themes and reopen the saved scene. Follow `skills/locus-map-primitives/references/card-presentation.md` for clear engineering naming — never compress titles into ambiguous stubs or raw internal ticket codes just to clear a wrap warning.
 
 Keep topic contents focused on real diagram pages organized as nested namesake folders (using `order` and `[topics."..."]` in `locus-map.toml` only when custom titles, entry points, or sibling ordering are needed). Keep cross-canvas drilldowns in `[[links]]` (including optional `node` targets on `.locus-map.json` views or `view = "sketch"` targets on `.excalidraw` sketches) and attach the protocol and report to each node. If two results fed the experiment, draw and source both labeled relations to the same card in an ordinary view. Reserve foldable reading trees for single-parent canvases. See the topic contents guidance in `docs/LOCAL-DOCUMENT.md`.
 For requested soft lines, keep rounded or curved routing while adjusting
@@ -82,7 +82,9 @@ supporting cards beside the steps that use them.
 | Code | Means | What to do |
 |---|---|---|
 | `FIT_ZOOM_WARNING` | Overview zoom below 0.70 | Inspect the overview and the intended reading region |
-| `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width guidance above; preserve requested canvas qualifiers and balanced multi-line titles when shortening would lose meaning |
+| `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width and engineering naming guidance above; preserve technical specifics and clarity rather than compressing titles into cryptic stubs |
+| `TONE_SATURATION_WARNING` | Editorial canvas is flooded with colored tones (`negative`/`caution` on `>= 50%` of cards or `>= 60%` colored cards across `>= 4` cards) | Return cards to neutral by default, reserve color for 1–2 genuine highlights (active pivot or live blocker), and keep closed/negative research outcomes neutral with text or a compact status pill |
+| `CARD_SLOT_OVERLOAD_WARNING` | One or more cards stack `tag`/`badge` + `technology` + dense `body` together or use an overlong ALL-CAPS `tag` | Trim to the minimalist 3-slot anatomy (`label`, one metadata line, concise `body`), drop redundant tags/badges, and move extended detail to Inspector `details` |
 | `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Retain the overview as an orientation aid and verify each continuation at 100% |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check each flagged element against its source. Add a note for a real condition, payload or consequence. A clear label can stand alone; record the warning instead of adding filler. See [connected diagrams](connected-diagram.md) and the [installed Draw skill](draw-skill.md). |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
@@ -200,8 +202,10 @@ Top-aligned cards of unequal height can therefore stay straight. A V with
 separated bands turns once; a V with overlapping bands has no turn. All limits
 are zero. Without a declaration, none of these four rows is emitted.
 
-A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
+A source build of a C4 or editorial view with at least one relation adds `MAIN_PATH_MISSING`
 (`warning`): `passed: true` when the path is declared, `passed: false` without it.
+Edge-free catalogs, summaries, and comparison boards (`relations: []`) omit `MAIN_PATH_MISSING`
+so the check never pressures authors into inventing artificial arrows.
 The failing row is also printed to stderr and listed in the build diagnostics.
 It never fails the build, because a view without one flow must still build; the
 Map skill decides whether such a view may be delivered.

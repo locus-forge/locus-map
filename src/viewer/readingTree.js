@@ -1,5 +1,5 @@
 import { compactTreeCaption, compactTreeCard, layoutCompactTree } from '@locus-forge/locus-draw/geometry';
-import { createPageLayer } from '../adapter/page.js';
+import { createPageLayer, isPageLegendElement, modelWithoutPageLegend } from '../adapter/page.js';
 
 const mapping = element => element.customData?.locusMap;
 const point = (x, y) => ({ x, y });
@@ -8,7 +8,8 @@ const graphExtent = boxes => ({
   right: Math.max(...boxes.map(b => b.x + b.width)), bottom: Math.max(...boxes.map(b => b.y + b.height)),
 });
 const textRoles = new Set(['name', 'technology', 'responsibility', 'tag', 'type', 'claim', 'outcome', 'external']);
-const pageRoles = new Set(['eyebrow', 'title', 'question', 'footer', 'legend-title', 'legend-sample', 'legend-label']);
+const pageRoles = new Set(['eyebrow', 'title', 'question', 'footer']);
+const isSupportedPageRole = role => pageRoles.has(role) || (typeof role === 'string' && role.startsWith('legend-'));
 
 /** A reading projection can only be created from an already admitted full scene. */
 export function prepareReadingTree(model, declaration, elements, beforeFold = new Map()) {
@@ -19,7 +20,7 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
     if (el.isDeleted) continue;
     const m = mapping(el);
     // A free annotation or area can depend on its physical position. Keep the full drawing.
-    if (!m || el.frameId || el.angle || (m.kind === 'page' && !pageRoles.has(m.role))) return null;
+    if (!m || el.frameId || el.angle || (m.kind === 'page' && !isSupportedPageRole(m.role))) return null;
     if (m.kind === 'node') groups.get(m.semanticId)?.set(m.role, el);
     else if (m.kind === 'edge') {
       if (!['arrow', 'label', 'label-mask'].includes(m.role)) return null;
@@ -56,11 +57,11 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
 
   function project(collapsed = new Set(), pins = new Map(), savedLayout) {
     const layout = savedLayout ?? layoutCompactTree(declaration.rootId, [...cards.values()], edges, collapsed, pins, origin);
-    const page = new Map((model.page ? createPageLayer(model, { boxes: layout.boxes, edgeRoutes: layout.routes }).pageElements : [])
+    const page = new Map((model.page ? createPageLayer(modelWithoutPageLegend(model), { boxes: layout.boxes, edgeRoutes: layout.routes }).pageElements : [])
       .map(part => [part.id, part]));
     const visibleIds = new Set(elements.filter(el => {
       const m = mapping(el);
-      return m && !el.isDeleted && (m.kind === 'page' || (m.kind === 'node' ? layout.boxes : layout.routes).has(m.semanticId));
+      return m && !el.isDeleted && !isPageLegendElement(model, el) && (m.kind === 'page' || (m.kind === 'node' ? layout.boxes : layout.routes).has(m.semanticId));
     }).map(el => el.id));
     const result = elements.filter(e => visibleIds.has(e.id)).map(el => {
       const { kind, role, semanticId: id } = mapping(el);

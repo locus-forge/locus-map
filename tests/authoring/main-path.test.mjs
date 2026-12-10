@@ -64,6 +64,17 @@ test('C4 and editorial source builds report whether a main path is declared', ()
         assert.deepEqual(row(declared, 'MISSING'), { code: 'MAIN_PATH_MISSING', severity: 'warning', passed: true, ids: [], value: true, limit: true });
     }
     assert.deepEqual(rows('task-card-v1', undefined), []);
+
+    // Edge-free catalogs/matrices omit MAIN_PATH_MISSING so authors are not pressured to invent artificial arrows.
+    const catalogScene = { elements: [[0, 0], [100, 0]].map(([x, y], i) => ({ id: `card-${ids[i]}`, type: 'rectangle', x, y, width: 40, height: 40,
+        angle: 0, isDeleted: false, customData: { locusMap: { kind: 'node', role: 'shape', semanticId: ids[i] } } })) };
+    for (const profile of ['c4-reference-v1', 'editorial-v4', 'editorial-v5']) {
+        const catalogChecks = evaluateDiagramChecks({
+            model: { presentationProfile: profile, nodes: [{ id: 'a' }, { id: 'b' }], edges: [] },
+            scene: catalogScene,
+        }).checks.filter(c => c.code.startsWith('MAIN_PATH_'));
+        assert.deepEqual(catalogChecks, []);
+    }
 });
 test('buildDiagram passes source mainPath separately and publishes its warnings with a browser double', async (t) => {
     const { mkdtemp, readFile, rm } = await import('node:fs/promises');
