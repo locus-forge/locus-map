@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, WHEEL_ZOOM_STEP, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
+import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
 
 test('step zoom preserves the viewport centre in scene coordinates and returns camera state only', () => {
   for (const zoom of [0.1, 0.67, 1, 4, 29.9]) {
@@ -162,4 +162,57 @@ test('zoomAtViewportPoint keeps the scene point beneath the cursor fixed', () =>
   assert.ok(Math.abs(after[0] - before[0]) < 1e-9);
   assert.ok(Math.abs(after[1] - before[1]) < 1e-9);
   assert.equal(next.zoom.value, 1.05);
+});
+
+test('attachWheelZoom filters non-canvas targets and excluded containers while preventing default on canvas Ctrl/Cmd+wheel', () => {
+  class FakeCanvas {
+    constructor(excluded = false) { this.excluded = excluded; }
+    closest() { return this.excluded ? {} : null; }
+  }
+  const prevCanvas = globalThis.HTMLCanvasElement;
+  globalThis.HTMLCanvasElement = FakeCanvas;
+  try {
+    let listener = null;
+    const container = {
+      addEventListener(type, fn, opts) { assert.equal(type, 'wheel'); assert.equal(opts.capture, true); assert.equal(opts.passive, false); listener = fn; },
+      removeEventListener(type, fn) { if (type === 'wheel' && listener === fn) listener = null; },
+    };
+    const applied = [];
+    let enabled = true;
+    const api = { getAppState: () => ({ width: 800, height: 600, offsetLeft: 0, offsetTop: 0, scrollX: 0, scrollY: 0, zoom: { value: 1 } }) };
+    const detach = attachWheelZoom(container, {
+      getApi: () => api,
+      isEnabled: () => enabled,
+      applyCamera: (_api, next) => applied.push(next),
+    });
+    const dispatch = (overrides = {}) => {
+      let prevented = false, stopped = false;
+      listener({
+        metaKey: true, ctrlKey: false, deltaY: -100, deltaMode: 0, clientX: 400, clientY: 300,
+        target: new FakeCanvas(false),
+        preventDefault() { prevented = true; },
+        stopPropagation() { stopped = true; },
+        ...overrides,
+      });
+      return { prevented, stopped };
+    };
+    // Plain wheel without modifier is untouched.
+    assert.deepEqual(dispatch({ metaKey: false }), { prevented: false, stopped: false });
+    // Non-canvas or excluded canvas (Inspector / minimap / preview) is untouched.
+    assert.deepEqual(dispatch({ target: {} }), { prevented: false, stopped: false });
+    assert.deepEqual(dispatch({ target: new FakeCanvas(true) }), { prevented: false, stopped: false });
+    // Disabled guard leaves event untouched.
+    enabled = false;
+    assert.deepEqual(dispatch(), { prevented: false, stopped: false });
+    enabled = true;
+    // Active canvas Cmd+wheel applies ~5% zoom and cancels Excalidraw's handler.
+    assert.deepEqual(dispatch(), { prevented: true, stopped: true });
+    assert.equal(applied.length, 1);
+    assert.equal(applied[0].zoom.value, 1.05);
+    detach();
+    assert.equal(listener, null);
+  } finally {
+    if (prevCanvas === undefined) delete globalThis.HTMLCanvasElement;
+    else globalThis.HTMLCanvasElement = prevCanvas;
+  }
 });

@@ -285,8 +285,10 @@ async function runViewer() {
   assert(noteToggle()?.getAttribute('aria-expanded') === 'true', 'note toggle should start expanded');
   noteToggle().click();
   await until(() => noteToggle()?.getAttribute('aria-expanded') === 'false' && !card.querySelector('.lm-author-note-body'), 'clicking note toggle did not collapse the note');
+  assert(localStorage.getItem('locus-map.inspector.notesHidden') === '1', 'collapsed note preference did not persist to localStorage');
   noteToggle().click();
   await until(() => noteToggle()?.getAttribute('aria-expanded') === 'true' && card.querySelector('.lm-author-note-body')?.textContent.includes('Graph note'), 'clicking note toggle did not expand the note');
+  assert(localStorage.getItem('locus-map.inspector.notesHidden') === null, 're-expanding note did not clear persisted hidden state');
   const tab = id => card.querySelector(`[data-material-tab="${id}"]`);
   assert(tab('runbook')?.getAttribute('aria-selected') === 'true' && tab('appendix')?.getAttribute('aria-selected') === 'false', 'top material tabs did not render for multi-material card');
   assert(!card.querySelector('.lm-supporting-materials'), 'vertical supporting materials accordion should not render');

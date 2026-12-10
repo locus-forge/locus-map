@@ -14,7 +14,7 @@ import { chainDetailTargets, destinationTitle, qualifiedDetailTargets } from './
 import * as DiagramViewerModule from './DiagramViewer.jsx';
 import { RegenerationComparison } from './RegenerationComparison.jsx';
 import { cameraFromAppState, createViewChainState } from './viewChainState.js';
-import { NETWORK_SERVER_HINT, STALE_LAUNCH_HINT, attachFileErrorContext, isNetworkFetchError, isStaleLaunchError, targetFilePath } from './fileError.js';
+import { attachFileErrorContext, errorHint, targetFilePath } from './fileError.js';
 import { LOCUS_MAP_VERSION } from './version.js';
 import './theme.css';
 import './viewChain.css';
@@ -52,12 +52,7 @@ export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismis
   if (!error) return null;
   const cause = error.diagnostics?.[0] ?? error;
   const message = cause.message || error.message;
-  const hint = error.hint
-    ?? (isNetworkFetchError(error) || isNetworkFetchError(cause)
-      ? NETWORK_SERVER_HINT
-      : isStaleLaunchError(error) || isStaleLaunchError(cause)
-        ? STALE_LAUNCH_HINT
-        : '');
+  const hint = errorHint(error, cause) ?? '';
   const copyPath = async () => {
     if (!filePath) return;
     const requestId = ++copyRequestRef.current;

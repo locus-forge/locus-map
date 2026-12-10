@@ -19,7 +19,7 @@ import { MissingMapScreen } from './MissingMapScreen.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { sketchView } from '../bundle/sketch.js';
-import { NETWORK_SERVER_HINT, attachFileErrorContext, isNetworkFetchError, targetFilePath } from './fileError.js';
+import { attachFileErrorContext, errorHint, targetFilePath } from './fileError.js';
 import { LOCUS_MAP_VERSION } from './version.js';
 
 const EXPLICIT_FILE_PATH = Symbol('explicitFilePath');
@@ -115,7 +115,7 @@ function labelFor(catalog, route) {
 function describeFailure(label, error, filePath, { explicitPath = false } = {}) {
   const cause = error.diagnostics?.[0] ?? error;
   const resolvedPath = explicitPath ? (filePath || undefined) : (error.filePath || filePath || undefined);
-  const hint = error.hint ?? (isNetworkFetchError(error) || isNetworkFetchError(cause) ? NETWORK_SERVER_HINT : undefined);
+  const hint = errorHint(error, cause);
   return Object.assign(new Error(`Could not open ${label}. ${cause.message}`), {
     code: cause.code ?? error.code,
     ...(resolvedPath && { filePath: resolvedPath }),

@@ -187,7 +187,6 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
     const activeTab = card.querySelector('[data-material-tab][aria-selected="true"]')?.dataset.materialTab;
     onChoose(next, { scrollTop: card.scrollTop,
       ...(activeTab ? { activeMaterialId: activeTab } : {}),
-      openMaterials: [...card.querySelectorAll('details[data-material-id][open]')].map(details => details.dataset.materialId),
       disclosures: [...stableDisclosures(card)].map(details => details.open),
       openLinkedMarkdown: [...card.querySelectorAll('[data-linked-markdown] details[open]')]
         .map(details => details.closest('[data-linked-markdown]').dataset.linkedMarkdown),
@@ -249,6 +248,7 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
   taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, notesHidden = false, onToggleNotes }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
+  const materialPanelId = useId();
   const ru = diagramLanguage(model) === 'ru';
   const openDetail = () => {
     if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
@@ -288,13 +288,15 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
   const sourceCount = citedSources.length + item.evidence.length;
   return <div className="lm-inspector-content">
     {tabs.length > 1 && <div className="lm-material-tabs" role="tablist" aria-label={ru ? 'Материалы' : 'Materials'}>
-      {tabs.map(tab => {
+      {tabs.map((tab, index) => {
         const selected = tab.id === activeReadingId;
         return <button
           key={tab.id}
+          id={`${materialPanelId}-tab-${index}`}
           type="button"
           role="tab"
           aria-selected={selected}
+          aria-controls={materialPanelId}
           data-material-tab={tab.id}
           title={tab.title}
           onClick={() => setSelectedMaterialId(tab.id)}
@@ -302,6 +304,7 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
       })}
     </div>}
     {activeReadingFile && <MaterialSource
+      key={activeReadingId}
       className="lm-material-source-top"
       file={activeReadingFile}
       id={activeReadingId}
@@ -312,7 +315,7 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
         type="button"
         className="lm-author-note-toggle"
         aria-expanded={!notesHidden}
-        aria-controls={noteBodyId}
+        aria-controls={notesHidden ? undefined : noteBodyId}
         onClick={onToggleNotes}
       >
         <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
@@ -324,7 +327,8 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     </blockquote>}
     {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
       <TaskDocument task={taskPreview} document={taskDocument} />
-    </section> : <ReadingFiles activeMaterialId={activeReadingId} openLinkedMarkdown={restoreState?.openLinkedMarkdown}
+    </section> : <ReadingFiles activeMaterialId={activeReadingId} panelId={tabs.length > 1 ? materialPanelId : undefined}
+      openLinkedMarkdown={restoreState?.openLinkedMarkdown}
       originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
       canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
       primarySourceHoisted={Boolean(activeReadingFile)} />}

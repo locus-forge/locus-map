@@ -226,7 +226,7 @@ export function materialTabLabels(ids, files) {
   return entries.map(entry => ({ id: entry.id, label: labelOf(entry), title: entry.full }));
 }
 
-export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, activeMaterialId, openLinkedMarkdown = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, activeMaterialId, panelId, openLinkedMarkdown = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
   const ids = ownProp(reading?.items, elementId);
   if (!ids?.length) return null;
   const activeId = (activeMaterialId && ids.includes(activeMaterialId)) ? activeMaterialId : ids[0];
@@ -237,7 +237,7 @@ export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, a
     PreviewComponent, hideSource: primarySourceHoisted,
   };
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
-    <section key={activeId} role={ids.length > 1 ? 'tabpanel' : undefined} aria-label="Primary document" data-material-id={activeId}>
+    <section key={activeId} id={panelId} role={ids.length > 1 ? 'tabpanel' : undefined} aria-label="Primary document" data-material-id={activeId}>
       <Material {...activeMaterial} openRaw={openLinkedMarkdown.includes(activeId)} />
     </section>
   </section>;

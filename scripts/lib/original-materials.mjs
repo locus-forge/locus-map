@@ -11,7 +11,19 @@ const notFound = 'File not found under the declared source root (unavailable).';
 const unreadable = 'Permission denied reading the original file under the declared source root (unavailable).';
 const isHtmlPath = value => isPortablePath(value) && /\.html?$/iu.test(value);
 
-async function isInsideRegularParents(root, candidate) {
+async function verifyRootIdentity(projectRoot) {
+  if (!projectRoot) return false;
+  try {
+    const stat = await fs.lstat(projectRoot.path);
+    return !stat.isSymbolicLink() && stat.isDirectory() && `${stat.dev}:${stat.ino}` === projectRoot.identity;
+  } catch {
+    return false;
+  }
+}
+
+async function isInsideRegularParents(projectRoot, candidate) {
+  if (!await verifyRootIdentity(projectRoot)) return false;
+  const root = projectRoot.path;
   let current = path.dirname(candidate);
   while (current !== root) {
     const relative = path.relative(root, current);
@@ -137,25 +149,23 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
   const noSourceRoot = 'The declared source root is unavailable. Restart the viewer with its repository directory.';
 
   async function locatePath(sourcePath) {
-    if (!projectRoot) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+    if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
     if (!isPortablePath(sourcePath)) return { reason: unavailable };
     const candidate = path.join(root, sourcePath);
     try {
       // Only an ordinary original beneath the declared root can leave the viewer.
-      const current = await fs.stat(root);
-      if (`${current.dev}:${current.ino}` !== projectRoot.identity) {
-        return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
-      }
       const info = await fs.lstat(candidate);
       if (!info.isFile() || info.nlink !== 1) return { reason: unavailable };
       if (await fs.realpath(candidate) !== candidate) return { reason: unavailable };
       await fs.access(candidate, constants.R_OK);
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
       return { path: candidate, browserReadable: info.size <= BUNDLE_LIMITS.bundleBytes };
     } catch (error) {
-      if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(root, candidate)) {
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+      if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
         return { code: 'FILE_NOT_FOUND', reason: notFound };
       }
-      if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(root, candidate)) {
+      if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(projectRoot, candidate)) {
         return { code: 'FILE_UNREADABLE', reason: unreadable };
       }
       return { reason: unavailable };
@@ -163,7 +173,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
   }
 
   async function locate(file) {
-    if (!projectRoot) return { reason: 'The declared source root is unavailable. Restart the viewer with its repository directory.' };
+    if (!projectRoot) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
     if (!isPortablePath(file?.sourcePath) || !['markdown', 'report', 'original', 'canvas'].includes(file.kind)) {
       return { reason: unavailable };
     }
@@ -242,7 +252,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       return (await original.read()).text;
     },
     async readMarkdown(snapshot, id, expectedPath) {
-      if (!projectRoot) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
       if (!isLinkedMarkdown(assigned(snapshot, id, expectedPath))) return { reason: unavailable };
       const candidate = path.join(root, expectedPath);
       try {
@@ -254,12 +264,13 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
           ? { text }
           : { code: 'INVALID_DOCUMENT', reason: 'This Markdown exceeds the reader size limit.' };
       } catch (error) {
+        if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
         if (error?.code === 'INVALID_DOCUMENT') return { code: 'INVALID_DOCUMENT', reason: error.message };
         if (error?.code === 'DOCUMENT_CHANGED') return { code: 'DOCUMENT_CHANGED', reason: error.message };
-        if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(root, candidate)) {
+        if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
           return { code: 'FILE_NOT_FOUND', reason: notFound };
         }
-        if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(root, candidate)) {
+        if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(projectRoot, candidate)) {
           return { code: 'FILE_UNREADABLE', reason: unreadable };
         }
         return { reason: unavailable };

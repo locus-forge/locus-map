@@ -19,17 +19,21 @@ export function isStaleLaunchError(error, depth = 0) {
   return Boolean(error.cause && isStaleLaunchError(error.cause, depth + 1));
 }
 
+export function errorHint(error, cause = error?.diagnostics?.[0] ?? error) {
+  if (error?.hint) return error.hint;
+  if (isNetworkFetchError(error) || isNetworkFetchError(cause)) return NETWORK_SERVER_HINT;
+  if (isStaleLaunchError(error) || isStaleLaunchError(cause)) return STALE_LAUNCH_HINT;
+  return undefined;
+}
+
 export function describeLinkedMarkdownError(error) {
   const message = typeof error?.message === 'string' && error.message.trim()
     ? error.message.trim()
     : 'Could not read the original Markdown.';
-  if (isNetworkFetchError(error)) {
+  const hint = errorHint(error);
+  if (hint && !message.includes(hint)) {
     const suffix = /[.!?]$/u.test(message) ? ' ' : '. ';
-    return `${message}${suffix}${NETWORK_SERVER_HINT}`;
-  }
-  if (isStaleLaunchError(error)) {
-    const suffix = /[.!?]$/u.test(message) ? ' ' : '. ';
-    return `${message}${suffix}${STALE_LAUNCH_HINT}`;
+    return `${message}${suffix}${hint}`;
   }
   return message;
 }
@@ -66,12 +70,7 @@ export function attachFileErrorContext(error, filePath) {
   if (!error || typeof error !== 'object') return error;
   const cause = error.diagnostics?.[0] ?? error;
   const resolvedPath = error.nestedCanvas ? error.filePath : (error.filePath || filePath || undefined);
-  const hint = error.hint
-    ?? (isNetworkFetchError(error) || isNetworkFetchError(cause)
-      ? NETWORK_SERVER_HINT
-      : isStaleLaunchError(error) || isStaleLaunchError(cause)
-        ? STALE_LAUNCH_HINT
-        : undefined);
+  const hint = errorHint(error, cause);
   if (resolvedPath === error.filePath && hint === error.hint) return error;
   const next = Object.assign(new Error(error.message), error);
   next.name = error.name;
