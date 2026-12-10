@@ -7,6 +7,7 @@ import { isMarkdownText } from '@locus-forge/locus-draw/source';
 // Packaged files have a document budget, independent of the short element body.
 export const readingTextLimit = 512_000;
 export const readingTokenLimit = 32_000;
+export const noteTextLimit = 16_384;
 function readingParser({ tables = false, math = false } = {}) {
   const parser = new MarkdownIt('commonmark', { maxNesting: 100 });
   // Collect authored destinations. The asset and link renderers decide which to open.
@@ -34,8 +35,8 @@ function withoutFrontMatter(raw) {
   return source;
 }
 
-function parseMarkdown(source, parser, { frontMatter = true } = {}) {
-  if (typeof source !== 'string' || source.length > readingTextLimit || !isMarkdownText(source)) return null;
+function parseMarkdown(source, parser, { frontMatter = true, maxLength = readingTextLimit } = {}) {
+  if (typeof source !== 'string' || source.length > maxLength || !isMarkdownText(source)) return null;
   try {
     const body = frontMatter ? withoutFrontMatter(source) : source;
     const env = {};
@@ -46,7 +47,7 @@ function parseMarkdown(source, parser, { frontMatter = true } = {}) {
     const tokens = parser.parse(body, env);
     const limit = Math.min(readingTokenLimit, 1024 + source.length * 2);
     const images = [], literalTokens = [];
-    let count = 0, hasMath = false;
+    let count = 0, hasMath = false, hasTable = false;
     const pending = tokens.slice();
     while (pending.length) {
       const token = pending.pop();
@@ -54,6 +55,7 @@ function parseMarkdown(source, parser, { frontMatter = true } = {}) {
       // of presenting the surviving prefix as the whole document.
       if (++count > limit || token.level >= parser.options.maxNesting - 1) return null;
       if (token.type === 'math_inline' || token.type === 'math_block') hasMath = true;
+      if (token.type === 'table_open') hasTable = true;
       if (literalMarkdown.has(token.type)) literalTokens.push([token.type, token.content, token.attrs, token.info]);
       if (token.type === 'image') {
         // Keep the plain Markdown reading of image labels, including math delimiters.
@@ -64,7 +66,7 @@ function parseMarkdown(source, parser, { frontMatter = true } = {}) {
       }
       if (token.children) for (const child of token.children) pending.push(child);
     }
-    return { tokens, images, count, hasMath, literalTokens };
+    return { tokens, images, count, hasMath, hasTable, literalTokens };
   } catch { return null; }
 }
 
@@ -82,9 +84,11 @@ export function parseReadingMarkdown(source, { frontMatter = true, math = false 
   return math ? parseMathMarkdown(source, mathParser, markdownParser, options) : parseMarkdown(source, markdownParser, options);
 }
 
-export function parseNoteMath(body) {
-  return parseMathMarkdown(body, commonMarkMathParser, legacyParser, { frontMatter: false });
+export function parseNoteMarkdown(body) {
+  return parseMathMarkdown(body, mathParser, markdownParser, { frontMatter: false, maxLength: noteTextLimit });
 }
+
+export const parseNoteMath = parseNoteMarkdown;
 
 // Old bundles cataloged images with CommonMark, even inside front matter and
 // in cells outside a pipe table's header. Use the same grammar for admission

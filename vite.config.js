@@ -1,10 +1,20 @@
 import { defineConfig } from 'vite';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { prepareAssets } from './scripts/prepare-assets.mjs';
 import { prepareViteCache } from './scripts/vite-cache.mjs';
 import { BROWSER_DEPENDENCIES } from './scripts/vite-browser-dependencies.mjs';
+
+const pkgVersion = (() => {
+  try {
+    const parsed = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+    return typeof parsed?.version === 'string' ? parsed.version : '';
+  } catch {
+    return '';
+  }
+})();
 
 // Both the UI server and programmatic official-browser builds need the same
 // local runtime assets. No runtime fetch goes to a CDN or the source checkout.
@@ -12,6 +22,7 @@ import { BROWSER_DEPENDENCIES } from './scripts/vite-browser-dependencies.mjs';
 // or the temporary directory a map build passes so that it writes nothing into the checkout.
 export default defineConfig(({ command, isPreview }) => {
   const config = {
+    define: { __LOCUS_MAP_VERSION__: JSON.stringify(pkgVersion) },
     resolve: { dedupe: ['react', 'react-dom', '@excalidraw/excalidraw'] },
     plugins: [{
       name: 'locus-map-local-assets',

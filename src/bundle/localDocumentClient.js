@@ -40,8 +40,13 @@ export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'op
     url.searchParams.set('file', id);
     url.searchParams.set('source', sourcePath);
     const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
-    const result = await response.json();
-    if (!response.ok || result.opened !== true) throw new Error(result.message || errorMessage);
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.opened !== true) {
+      throw Object.assign(new Error(result?.message || errorMessage), {
+        ...(result?.code ? { code: result.code } : {}),
+        status: response.status,
+      });
+    }
   };
 }
 
@@ -54,7 +59,10 @@ export function originalMarkdownReader(documentEndpoint, fetcher, headers) {
     const response = await fetcher(url.href, { cache: 'no-store', redirect: 'error', headers, signal });
     const result = await response.json().catch(() => null);
     if (!response.ok || typeof result?.text !== 'string') {
-      throw new Error(typeof result?.message === 'string' ? result.message : 'Could not read the original Markdown.');
+      throw Object.assign(new Error(typeof result?.message === 'string' ? result.message : 'Could not read the original Markdown.'), {
+        ...(result?.code ? { code: result.code } : {}),
+        status: response.status,
+      });
     }
     return result.text;
   };
@@ -66,8 +74,13 @@ export function originalSourceOpener(documentEndpoint, fetcher, { action = 'open
     url.pathname = '/api/original/source';
     url.searchParams.set('source', sourcePath);
     const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
-    const result = await response.json();
-    if (!response.ok || result.opened !== true) throw new Error(result.message || errorMessage);
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.opened !== true) {
+      throw Object.assign(new Error(result?.message || errorMessage), {
+        ...(result?.code ? { code: result.code } : {}),
+        status: response.status,
+      });
+    }
   };
 }
 

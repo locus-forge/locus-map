@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import * as ExcalidrawPackage from '@excalidraw/excalidraw';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { sketchSettings } from '../bundle/sketch.js';
-import { fitCamera } from './camera.js';
+import { attachWheelZoom, fitCamera } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 
 const { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } = ExcalidrawPackage;
@@ -244,6 +244,14 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
       callbacksRef.current.onEditor?.(null);
     };
   }, [api, drawing, capture, flush, ensureCursorObserver]);
+
+  useEffect(() => attachWheelZoom(stageRef.current, {
+    getApi: () => api,
+    isEnabled: () => !loading && installedRef.current,
+    applyCamera: (editorApi, next) => {
+      editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+    },
+  }), [api, loading]);
 
   const changeSketchMode = async next => {
     if (next === sketchMode) return;

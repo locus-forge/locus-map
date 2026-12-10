@@ -7,7 +7,39 @@ import { citationFilePath, isPortablePath } from '../../src/contract/safety.js';
 
 import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
 const unavailable = 'The original file is unavailable under the declared source root.';
+const notFound = 'File not found under the declared source root (unavailable).';
+const unreadable = 'Permission denied reading the original file under the declared source root (unavailable).';
 const isHtmlPath = value => isPortablePath(value) && /\.html?$/iu.test(value);
+
+async function verifyRootIdentity(projectRoot) {
+  if (!projectRoot) return false;
+  try {
+    const stat = await fs.lstat(projectRoot.path);
+    return !stat.isSymbolicLink() && stat.isDirectory() && `${stat.dev}:${stat.ino}` === projectRoot.identity;
+  } catch {
+    return false;
+  }
+}
+
+async function isInsideRegularParents(projectRoot, candidate) {
+  if (!await verifyRootIdentity(projectRoot)) return false;
+  const root = projectRoot.path;
+  let current = path.dirname(candidate);
+  while (current !== root) {
+    const relative = path.relative(root, current);
+    if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+      return false;
+    }
+    try {
+      const stat = await fs.lstat(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
+    } catch (error) {
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') return false;
+    }
+    current = path.dirname(current);
+  }
+  return true;
+}
 
 function assigned(snapshot, id, expectedPath) {
   const files = snapshot.bundle.model.reading?.files;
@@ -117,22 +149,31 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
   const noSourceRoot = 'The declared source root is unavailable. Restart the viewer with its repository directory.';
 
   async function locatePath(sourcePath) {
-    if (!projectRoot) return { reason: noSourceRoot };
+    if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
     if (!isPortablePath(sourcePath)) return { reason: unavailable };
     const candidate = path.join(root, sourcePath);
     try {
       // Only an ordinary original beneath the declared root can leave the viewer.
-      const current = await fs.stat(root);
-      if (`${current.dev}:${current.ino}` !== projectRoot.identity || await fs.realpath(candidate) !== candidate) return { reason: unavailable };
       const info = await fs.lstat(candidate);
       if (!info.isFile() || info.nlink !== 1) return { reason: unavailable };
+      if (await fs.realpath(candidate) !== candidate) return { reason: unavailable };
       await fs.access(candidate, constants.R_OK);
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
       return { path: candidate, browserReadable: info.size <= BUNDLE_LIMITS.bundleBytes };
-    } catch { return { reason: unavailable }; }
+    } catch (error) {
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+      if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
+        return { code: 'FILE_NOT_FOUND', reason: notFound };
+      }
+      if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(projectRoot, candidate)) {
+        return { code: 'FILE_UNREADABLE', reason: unreadable };
+      }
+      return { reason: unavailable };
+    }
   }
 
   async function locate(file) {
-    if (!projectRoot) return { reason: 'The declared source root is unavailable. Restart the viewer with its repository directory.' };
+    if (!projectRoot) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
     if (!isPortablePath(file?.sourcePath) || !['markdown', 'report', 'original', 'canvas'].includes(file.kind)) {
       return { reason: unavailable };
     }
@@ -211,15 +252,28 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       return (await original.read()).text;
     },
     async readMarkdown(snapshot, id, expectedPath) {
-      if (!projectRoot || !isLinkedMarkdown(assigned(snapshot, id, expectedPath))) return { reason: unavailable };
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+      if (!isLinkedMarkdown(assigned(snapshot, id, expectedPath))) return { reason: unavailable };
+      const candidate = path.join(root, expectedPath);
       try {
         const original = await openStableDocumentFile({
-          filePath: path.join(root, expectedPath), projectRoot, maxBytes: readingLimits.text * 4,
+          filePath: candidate, projectRoot, maxBytes: readingLimits.text * 4,
         });
         const { text } = await original.read();
-        return text.length <= readingLimits.text ? { text } : { reason: 'This Markdown exceeds the reader size limit.' };
+        return text.length <= readingLimits.text
+          ? { text }
+          : { code: 'INVALID_DOCUMENT', reason: 'This Markdown exceeds the reader size limit.' };
       } catch (error) {
-        return { reason: error.code === 'INVALID_DOCUMENT' ? error.message : unavailable };
+        if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+        if (error?.code === 'INVALID_DOCUMENT') return { code: 'INVALID_DOCUMENT', reason: error.message };
+        if (error?.code === 'DOCUMENT_CHANGED') return { code: 'DOCUMENT_CHANGED', reason: error.message };
+        if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
+          return { code: 'FILE_NOT_FOUND', reason: notFound };
+        }
+        if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(projectRoot, candidate)) {
+          return { code: 'FILE_UNREADABLE', reason: unreadable };
+        }
+        return { reason: unavailable };
       }
     },
     async open(snapshot, id, expectedPath, { mode = 'zed' } = {}) {

@@ -234,15 +234,33 @@ $$
 When math delimiters overlap code, links, images, or literal HTML, the reader
 keeps the ordinary Markdown rendering. A leading YAML metadata mapping is
 hidden in the reading view. **View original Markdown** shows the complete source,
-including metadata. A local workspace viewer with a configured source root reads
-an assigned path-only Markdown file from disk when its material opens. Use packaged
-Markdown when readers need the document in a portable copy. Static HTML opens
-inline. A path-only HTML document offers **Open full original HTML** when a bound
-viewer can reach the original. Additional files follow in assignment order under
-their own disclosures. The source-path control copies the repository path and can
-open an available original in Zed. Each relationship
-row gives its direction, source, action and destination; selecting it opens its
-condition, endpoint controls and evidence.
+including metadata. A bound local viewer on `127.0.0.1` with a configured source
+root reads an assigned path-only Markdown file from disk when its material opens,
+including read-only loopback links (`/?tab=...`, `/?cwd=...`, `/?project=...`,
+and browser reloads) without exposing host Zed/Finder actions or write access.
+Offline/imported portable files have no local source binding and show a notice
+until opened from the local workspace; use packaged Markdown when readers need
+the document in a portable copy. Static HTML opens inline. A path-only HTML
+document offers **Open full original HTML** when a bound viewer can reach the
+original.
+
+When an element has a single assigned material, its path bar sits above the
+optional note and the document renders inline with no extra tab chrome. When an
+element has multiple assigned materials (`N > 1`), a horizontal tab strip at the
+top of the Inspector switches the active material in place (updating both the
+top path bar and the rendered Markdown, HTML, or canvas below without stacking
+vertical accordions). Card notes (**Note** / **Заметка**) can be collapsed or
+expanded from their heading, and the preference persists across cards. Bare file
+paths in `sources` (`Cited, not verified`) that exactly match a material's
+`sourcePath` on the same element are omitted from the bottom **Sources**
+disclosure so readers do not see the same file twice; when no distinct cited
+sources or verified `evidence` records remain, **Sources** is omitted, and when
+other sources remain, a brief note accounts for the omitted files already
+attached above. Line-range citations and all verified `evidence` records always
+remain in **Sources**. The source-path control copies the repository path and,
+in operator sessions, can reveal or open an available original in Zed. Each
+relationship row gives its direction, source, action and destination; selecting
+it opens its condition, endpoint controls and evidence.
 
 In **View**, selecting a mapped node or relation opens its floating Inspector.
 In **Edit**, canvas clicks use Excalidraw selection and tools. Hold Cmd on
@@ -474,16 +492,3 @@ The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
 For editorial and C4 source diagrams, open the `ⓘ` legend button beside the minimap to see the vertical key of current card fills, area boundaries, and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments; diagonal card hatching is noted separately from the relationship line.
-
-## Reading a table alongside the diagram
-
-Views with a [reading table](DIAGRAM-SOURCE.md#reading-table) offer **Table**
-and **Diagram**. Filter buttons show row counts. Select a row or use the arrow
-keys and Enter to read its note, files and sources in the docked Inspector.
-**Show in diagram ↘** reveals the node, expands any folded ancestors and opens
-its canvas Inspector. Switching to Diagram also frames the selected row.
-Returning to Table highlights the inspected node when it has a row and clears
-a filter that hides it. A project link to a specific node opens the canvas
-directly. The editor stays mounted while the table is open. Save and reopen
-retain the authored table and its default mode. Reading selections and filters
-belong to the current visit.

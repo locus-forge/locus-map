@@ -490,10 +490,13 @@ async function runStandalone() {
   slider.dispatchEvent(new Event('input', { bubbles: true }));
   card().querySelector('.lm-settings-toggle').click();
 
-  // 5. Expanding supporting Excalidraw attachment mounts a second CanvasPreview.
-  const supporting = card().querySelector('details[data-material-id="canvas-sketch"]');
-  supporting.querySelector('summary').click();
-  await until(() => supporting.querySelector('.lm-canvas-preview-stage canvas'), 'Supporting Excalidraw canvas preview did not mount');
+  // 5. Switching to the Excalidraw attachment tab mounts its CanvasPreview lazily, then switching back restores the primary canvas.
+  const materialTab = id => card().querySelector(`[data-material-tab="${id}"]`);
+  const activePanel = () => card().querySelector('section[aria-label="Primary document"]');
+  materialTab('canvas-sketch').click();
+  await until(() => activePanel()?.dataset.materialId === 'canvas-sketch' && activePanel().querySelector('.lm-canvas-preview-stage canvas'), 'Supporting Excalidraw canvas preview did not mount');
+  materialTab('canvas-map').click();
+  await until(() => activePanel()?.dataset.materialId === 'canvas-map' && activePanel().querySelector('.lm-canvas-preview-stage canvas'), 'Primary locus-map canvas preview did not remount after tab switch');
 
   // 6. Click ↗ on the primary 2-view locus-map canvas preview to pop out full-screen.
   const headerRowsBefore = host.querySelectorAll('.lm-chain-header, .lm-document-location, .lm-route-context').length;
@@ -589,9 +592,8 @@ async function runStandalone() {
 
   // 8b-deferred. Deferred startup failure in EmbeddedExcalidrawEditor must leave status='failed' (never hang in 'loading').
   await selectInspectorItem(host, 'node:gateway');
-  const supportingDeferred = card().querySelector('details[data-material-id="canvas-sketch"]');
-  supportingDeferred.querySelector('summary').click();
-  await until(() => supportingDeferred.querySelector('.lm-canvas-open-full'), 'Supporting Excalidraw pop-out button missing before deferred failure test');
+  materialTab('canvas-sketch').click();
+  await until(() => activePanel()?.dataset.materialId === 'canvas-sketch' && activePanel().querySelector('.lm-canvas-open-full'), 'Supporting Excalidraw pop-out button missing before deferred failure test');
   const realGetBoundingClientRect = Element.prototype.getBoundingClientRect;
   let injectedDeferredFailure = false;
   Element.prototype.getBoundingClientRect = function patchedRect() {
@@ -603,7 +605,7 @@ async function runStandalone() {
     return realGetBoundingClientRect.apply(this, arguments);
   };
   try {
-    supportingDeferred.querySelector('.lm-canvas-open-full').click();
+    activePanel().querySelector('.lm-canvas-open-full').click();
     await until(() => host.querySelector('.lm-chain-file-message')?.textContent.includes('Deferred sketch camera failure.'),
       'Deferred EmbeddedExcalidrawEditor failure did not surface via FileMessage');
     assert(!host.querySelector('.lm-chain-file-path'), 'Deferred EmbeddedExcalidrawEditor failure must not bleed parent diagram path');
@@ -619,13 +621,12 @@ async function runStandalone() {
     Element.prototype.getBoundingClientRect = realGetBoundingClientRect;
   }
 
-  // 8b. Re-open gateway, expand supporting Excalidraw attachment, pop it out full-screen,
+  // 8b. Re-open gateway, switch to Excalidraw attachment tab, pop it out full-screen,
   // test native Undo, rejected drawing blocking flush/save/return, then valid edit + Save + Return.
   await selectInspectorItem(host, 'node:gateway');
-  const supportingAgain = card().querySelector('details[data-material-id="canvas-sketch"]');
-  supportingAgain.querySelector('summary').click();
-  await until(() => supportingAgain.querySelector('.lm-canvas-open-full'), 'Supporting Excalidraw pop-out button missing');
-  supportingAgain.querySelector('.lm-canvas-open-full').click();
+  materialTab('canvas-sketch').click();
+  await until(() => activePanel()?.dataset.materialId === 'canvas-sketch' && activePanel().querySelector('.lm-canvas-open-full'), 'Supporting Excalidraw pop-out button missing');
+  activePanel().querySelector('.lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sketch-notes', 'Full-screen Excalidraw canvas did not open');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Embedded Excalidraw editor did not finish loading');
   modeButton('Edit').click();
@@ -692,13 +693,13 @@ async function runStandalone() {
 
   // 8c. Dense 160,000-point .excalidraw renders in both CanvasPreview and EmbeddedExcalidrawEditor without stack overflow.
   await selectInspectorItem(host, 'node:gateway');
-  const supportingHeavy = card().querySelector('details[data-material-id="canvas-heavy"]');
-  supportingHeavy.querySelector('summary').click();
-  await until(() => supportingHeavy.querySelector('.lm-canvas-preview-stage canvas')
-    && !supportingHeavy.querySelector('.lm-canvas-preview .lm-canvas-fit')?.disabled,
+  materialTab('canvas-heavy').click();
+  await until(() => activePanel()?.dataset.materialId === 'canvas-heavy'
+    && activePanel().querySelector('.lm-canvas-preview-stage canvas')
+    && !activePanel().querySelector('.lm-canvas-preview .lm-canvas-fit')?.disabled,
   '160,000-point CanvasPreview did not fit cleanly');
-  assert(!supportingHeavy.querySelector('.lm-canvas-preview-fallback'), '160,000-point CanvasPreview rendered fallback error');
-  supportingHeavy.querySelector('.lm-canvas-open-full').click();
+  assert(!activePanel().querySelector('.lm-canvas-preview-fallback'), '160,000-point CanvasPreview rendered fallback error');
+  activePanel().querySelector('.lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'heavy-sketch', '160,000-point Excalidraw canvas did not open');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, '160,000-point EmbeddedExcalidrawEditor did not finish loading');
   assert(!host.querySelector('.lm-chain-file-message'), 'Unexpected error loading 160,000-point Excalidraw canvas');

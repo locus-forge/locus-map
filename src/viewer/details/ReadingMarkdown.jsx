@@ -1,7 +1,7 @@
 import React from 'react';
 import katex from 'katex';
 import { isSafeUrl } from '../../contract/safety.js';
-import { parseNoteMath, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
+import { parseNoteMarkdown, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
 import { CommonMarkBody, LocalMarkdownBody as CommonMarkOriginal } from './CommonMarkBody.jsx';
 import { SourceLink } from './SourceEvidence.jsx';
 
@@ -14,6 +14,11 @@ function MathFormula({ source, displayMode }) {
   } catch {
     return <Element {...props}><code>{source}</code></Element>;
   }
+}
+
+function tableCellAlign(token) {
+  const match = /^text-align:(left|center|right)$/u.exec(token.attrGet('style') ?? '');
+  return match ? match[1] : undefined;
 }
 
 // Build React children only from the Markdown grammar. HTML tokens are text;
@@ -33,7 +38,18 @@ function renderTokens(tokens, file, assetUrls) {
         const link = <SourceLink key={key} href={open.attrGet('href')}>{children}</SourceLink>;
         parent.push(file ? link : <span key={key} title={open.attrGet('title') || undefined}>{link}</span>);
       }
-      else parent.push(React.createElement(open.tag, { key, ...(open.tag === 'ol' && { start: open.attrGet('start') }) }, children));
+      else if (open.tag === 'table') {
+        parent.push(<div key={key} className="lm-table-scroll" tabIndex={0}><table>{children}</table></div>);
+      }
+      else {
+        const props = { key };
+        if (open.tag === 'ol') props.start = open.attrGet('start');
+        if (open.tag === 'th' || open.tag === 'td') {
+          const textAlign = tableCellAlign(open);
+          if (textAlign) props.style = { textAlign };
+        }
+        parent.push(React.createElement(open.tag, props, children));
+      }
       continue;
     }
     const children = stack.at(-1).children, key = children.length;
@@ -64,8 +80,8 @@ function renderTokens(tokens, file, assetUrls) {
 }
 
 export function NoteMarkdownBody({ body }) {
-  const parsed = React.useMemo(() => parseNoteMath(body), [body]);
-  if (!parsed?.hasMath) return <CommonMarkBody body={body} />;
+  const parsed = React.useMemo(() => parseNoteMarkdown(body), [body]);
+  if (!parsed || (!parsed.hasMath && !parsed.hasTable)) return <CommonMarkBody body={body} />;
   return <div className="lm-commonmark-body">{renderTokens(parsed.tokens)}</div>;
 }
 

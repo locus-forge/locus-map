@@ -53,7 +53,6 @@ Pick 1–4 genuinely contrasting visual forms (`1` to validate one concept, `2` 
 - **Clear engineering naming:** preserve concrete technical terms (`M5/H1/D1`, `Ridge`, `CatBoost`,
   `Kronos`, `SMA`), state role/meaning explicitly, and keep opaque ticket codes out of titles; follow
   `skills/locus-map-primitives/references/card-presentation.md`.
-- Keep Canvas primary: do NOT substitute `readingTable` unless a table-first view was explicitly asked.
 
 ## 3. Author interactive `.locus-map.json` (`draw-scene-v1`) or `.excalidraw` drafts and inspect PNGs
 
@@ -98,7 +97,7 @@ Route into **Phase 2 (full repo reading and complete data population without dro
 metrics, formulas, or sources)**:
 - **Interactive semantic map (`.locus-map.json`, including custom `draw-scene-v1` scenes):** populate the
   approved composition directly in `TOPIC/TOPIC.mjs` via `skills/locus-map/SKILL.md` by filling real data
-  and attaching metadata (`details`, `materials`, `sources`, `readingTable`, `[[links]]`) — without
+  and attaching metadata (`details`, `materials`, `sources`, `[[links]]`) — without
   rewriting a chosen `locus-draw` `Scene` into card boxes.
 - **Visual-only Draw board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`visual-composition.md`).
 - **Verified source-backed research (`skills/locus-map-research/SKILL.md`):** pass verbatim framing
