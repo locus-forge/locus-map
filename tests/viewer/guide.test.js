@@ -1,6 +1,8 @@
 import test from 'node:test';
 import { candidateModel, compactFixture } from '../fixtures/profiles.mjs';
 import { parseAndValidate } from '../../src/contract/index.js';
+import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { projectedModel } from '../../src/chain/projection.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { ARCHIMATE_PROFILE } from '../../src/contract/archimateNotation.js';
 import { personFixture } from '../adapter/person-fixture.js';
@@ -19,7 +21,7 @@ const { outputFiles } = await build({
   external: ['react'],
 });
 const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
-const { DiagramGuide } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const { DiagramGuide, diagramGuideTriggerLabel } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/layouts/semantic.json', import.meta.url)));
 
 test('real decorative HTML key renders the selected C4 line glyph primitives', () => {
@@ -42,37 +44,103 @@ test('layout fixture guide uses the one explained convention without changing mo
   assert.equal(renderToStaticMarkup(React.createElement(DiagramGuide, { model: null })), '');
 });
 
-test('viewer has model-backed reading context and fits content separately from exported guide annotations', () => {
+test('viewer has model-backed reading context inside camera controls and fits content separately from exported guide annotations', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
-  assert.ok(viewer.includes('sourceDescription={sourceDescription} template={sceneCardTemplate(scene)} />'));
+  assert.ok(viewer.includes('sourceDescription={sourceDescription}'));
+  assert.ok(viewer.includes('template={sceneCardTemplate(scene)}'));
+  assert.ok(viewer.includes('className="lm-legend-toggle"'));
   assert.ok(viewer.includes('api.getSceneElements().filter(element => !isGuideElement(model, element))'));
   assert.equal(viewer.includes('exportToSvg'), false, 'Continue using the official existing export pipeline.');
 });
 
-test('v4 guide is collapsed by default and retains the complete role/arrow key behind About this map', () => {
+test('v4 guide retains the complete vertical role/arrow key with reading hints', () => {
   const model = personFixture();
   const html = renderToStaticMarkup(React.createElement(DiagramGuide, { model }));
-  assert.ok(html.startsWith('<details class="lm-diagram-guide"'));
-  assert.equal(/<details[^>]*\bopen(?:=|\s|>)/.test(html), false);
-  assert.ok(html.includes('About this map'));
+  assert.ok(html.startsWith('<section class="lm-diagram-guide"'));
+  assert.equal(diagramGuideTriggerLabel(model), 'About this map');
   const key = html.slice(html.indexOf('lm-diagram-key'), html.indexOf('<h3'));
-  for (const label of ['Default key:', 'Person', 'Software System', 'Container', 'Component', 'Data Store', 'Artifact', 'Call / dependency / flow', 'Data transfer']) assert.ok(key.includes(label), label);
+  for (const label of ['Default key:', 'Person', 'Software System', 'Container', 'Component', 'Data Store', 'Artifact', 'Call / dependency / flow', 'Data transfer']) assert.ok(html.includes(label), label);
   assert.ok(key.includes('<svg'));
   assert.ok(html.includes('Highlights are temporary and are not exported.'));
   assert.equal(html.includes('internal-software'), false);
 });
 
-test('the collapsed About this map drawer renders the bound task relationship key once', () => {
+test('bound task relationship key renders once without claim-status prose', () => {
   const relationKeys = [
     { id: 'dependency', label: 'Blocks', stroke: '#4F5D75', strokeStyle: 'solid', arrowhead: 'triangle' },
     { id: 'flow', label: 'Parent of', stroke: '#4F5D75', strokeStyle: 'dashed', arrowhead: 'triangle' },
   ];
   const html = renderToStaticMarkup(React.createElement(DiagramGuide, { model: personFixture(), relationKeys }));
-  assert(!/<details[^>]*\bopen(?:=|\s|>)/u.test(html));
   const key = html.slice(html.indexOf('lm-diagram-key'), html.indexOf('<h3'));
   for (const label of ['Blocks', 'Parent of']) assert.equal(key.split(label).length - 1, 1);
   assert(!key.includes('Call / dependency / flow'));
   assert.doesNotMatch(html, /solid = current claim/i);
+});
+
+test('authored page.legend.items preserves custom area, relation and node labels in authored order across profiles', async () => {
+  const { savedCardTemplate } = await import('../../src/adapter/cards/template.js');
+  for (const profile of ['editorial-v4', 'c4-reference-v1']) {
+    const source = validateDiagramSource({
+      schemaVersion: 1,
+      id: `deploy-${profile}`,
+      title: 'Схема доставки',
+      question: 'Как релиз проходит границу доставки?',
+      profile,
+      ...(profile.startsWith('editorial') ? { accent: 'release' } : {}),
+      language: 'ru',
+      nodes: [
+        { id: 'build', label: 'Сборка', kind: 'component' },
+        { id: 'release', label: 'Релиз', kind: 'component' },
+      ],
+      relations: [
+        { id: 'handoff', from: 'build', to: 'release', label: 'сигнал OK', colour: 'accent', line: 'solid' },
+      ],
+      areas: [
+        { id: 'delivery', title: 'Контур доставки', style: profile === 'c4-reference-v1' ? 'dashed' : 'outline', nodes: ['build', 'release'] },
+      ],
+      layout: { mode: 'grid', routing: 'orthogonal', cells: { build: [0, 0], release: [0, 1] } },
+      page: {
+        legend: {
+          mode: 'declared',
+          title: 'Условные обозначения',
+          items: [
+            { id: 'boundary', label: 'Граница доставки', sample: { area: 'delivery' } },
+            { id: 'ok-signal', label: 'Проверенный стык / сигнал OK', sample: { relation: 'handoff' } },
+            { id: 'release-step', label: 'Ключевой шаг релиза', sample: { node: 'release' } },
+          ],
+        },
+      },
+    });
+    const { model, chain } = compileDiagramSource(source);
+    const projection = projectedModel(model, chain.views[0]);
+    const scene = sceneFor(projection, { includePageLegend: false });
+
+    const html = renderToStaticMarkup(React.createElement(DiagramGuide, {
+      model: projection,
+      elements: scene.elements,
+      template: savedCardTemplate(profile),
+    }));
+    const boundaryPos = html.indexOf('Граница доставки');
+    const handoffPos = html.indexOf('Проверенный стык / сигнал OK');
+    const releasePos = html.indexOf('Ключевой шаг релиза');
+    assert.ok(boundaryPos > 0 && handoffPos > boundaryPos && releasePos > handoffPos, `${profile}: authored legend order must be preserved`);
+    assert.equal(html.includes('>Область<'), false, `${profile}: custom area label must not revert to generic Область`);
+    assert.equal(html.includes('>Обычная карточка<'), false, `${profile}: declared legend must not append undeclared generic card rows`);
+    const arrow = scene.elements.find(el => el.customData?.locusMap?.kind === 'edge' && el.customData.locusMap.semanticId === 'handoff');
+    assert.ok(html.includes(`stroke="${arrow.strokeColor}"`), `${profile}: arrow sample must match actual relation color`);
+    assert.ok(html.includes('M21 6 L30 12 L21 18 Z'), `${profile}: arrow sample must render filled triangle arrowhead`);
+
+    // Also verify unprefixed area semanticId lookup normalization.
+    const unprefixed = structuredClone(scene.elements);
+    const areaEl = unprefixed.find(el => el.customData?.locusMap?.role === 'area-shape');
+    areaEl.customData.locusMap.semanticId = 'delivery';
+    const normalizedHtml = renderToStaticMarkup(React.createElement(DiagramGuide, {
+      model: projection,
+      elements: unprefixed,
+      template: savedCardTemplate(profile),
+    }));
+    assert.ok(normalizedHtml.includes('Граница доставки'), `${profile}: unprefixed area semanticId must match authored legend item`);
+  }
 });
 
 test('Sketch uses official element updates, never rebuilds or resets presentation/theme, and reports mixed style', () => {
@@ -98,7 +166,6 @@ test('HTML key follows the installed old/new presentation rather than silently c
   for (const label of ['Person', 'Component', 'Data Store']) assert.ok(oldHtml.includes(label) && newHtml.includes(label));
 });
 
-
 // Render the actual installed host's JSX. Only the third-party editor is a
 // placeholder: this checks host DOM/tab-order semantics, not browser geometry.
 const viewerSource = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
@@ -121,7 +188,7 @@ let hostCode = hostBuild.outputFiles[0].text;
 for (const name of ['react', 'react-dom']) hostCode = hostCode.replaceAll(`from "${name}"`, `from '${pathToFileURL(require.resolve(name)).href}'`);
 const { InstalledViewer } = await import(`data:text/javascript;base64,${Buffer.from(hostCode).toString('base64')}`);
 
-test('CQ-F-002: actual installed host keeps retained DOM/tab order and moves only ArchiMate guide first', t => {
+test('installed host mounts one closed legend toggle inside camera controls with no standalone guide rows', t => {
   const report = console.error;
   // SSR cannot execute layout effects. Keep other warnings/errors visible;
   // actual focus, scroll and bounds remain browser-harness obligations.
@@ -141,18 +208,17 @@ test('CQ-F-002: actual installed host keeps retained DOM/tab order and moves onl
   }
   for (const { model, scene } of cases) {
     const html = renderToStaticMarkup(React.createElement(InstalledViewer, { model, scene }));
-    const guideStart = html.indexOf('<details class="lm-diagram-guide"');
     const stageStart = html.indexOf('<div class="lm-viewer-stage"');
-    assert.ok(guideStart >= 0 && stageStart >= 0);
-    assert.equal((html.match(/class="lm-diagram-guide"/g) || []).length, 1);
-    assert.equal(guideStart < stageStart, model.presentationProfile === ARCHIMATE_PROFILE);
+    const toggleStart = html.indexOf('class="lm-legend-toggle"');
+    assert.ok(stageStart >= 0 && toggleStart > stageStart, 'legend toggle lives inside the stage camera controls');
+    assert.equal((html.match(/class="lm-legend-toggle"/g) || []).length, 1);
+    assert.equal(html.includes('<details class="lm-diagram-guide"'), false, 'no standalone top or bottom guide disclosure remains');
+    assert.equal(html.includes('class="lm-diagram-guide-popover"'), false, 'legend popover is closed by default');
+    assert.match(html.slice(toggleStart, toggleStart + 260), /aria-expanded="false"/);
     assert.match(html.slice(stageStart, stageStart + 200), /tabindex="0" role="region"/);
-    assert.match(html.slice(guideStart), /<summary>/, 'The disclosure remains a native focusable summary');
-    assert.doesNotMatch(html.slice(guideStart, html.indexOf('>', guideStart)), /\bopen(?:=|\s|>)/);
     assert.match(html, /data-official-editor-placeholder="true"/);
   }
 });
-
 
 test('CQ-F-001: actual HTML guide shows both complete independent texts only for ArchiMate', () => {
   const model = personFixture();

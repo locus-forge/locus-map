@@ -1,7 +1,7 @@
 import { supportsNodeAppearance } from '@locus-forge/locus-draw/source';
 import { loadIconFile } from '@locus-forge/locus-draw/assets/browser';
 import React, { useEffect, useId, useState } from 'react';
-import { EditorialKey } from './EditorialKey.jsx';
+import { EditorialKey, hasDeclaredLegendItems } from './EditorialKey.jsx';
 import { ARCHIMATE_PROFILE } from '../contract/archimateNotation.js';
 import { diagramGuide, glyphParts } from '../adapter/presentation.js';
 import { cardTemplate, contextualCardTemplate } from '../adapter/cards/template.js';
@@ -41,32 +41,79 @@ function RoleSample({ role, template }) {
     </g>
   </svg>;
 }
+
 function ArrowSample({ relation }) {
-  return <svg className="lm-key-arrow" viewBox="0 0 32 24" aria-hidden="true" focusable="false"><path d="M1 12 H29" fill="none" stroke={relation.stroke} strokeWidth={relation.strokeWidth ?? 1.75} strokeDasharray={relation.strokeStyle === 'dashed' ? '5 3' : relation.strokeStyle === 'dotted' ? '1 3' : undefined} /><path d="M22 7 L29 12 L22 17" fill="none" stroke={relation.stroke} strokeWidth={relation.strokeWidth ?? 1.75} />{relation.arrowhead === 'triangle' && <path d="M21 6 L30 12 L21 18 Z" fill={relation.stroke} />}</svg>;
+  const strokeWidth = relation.strokeWidth ?? 1.75;
+  const strokeDasharray = relation.strokeStyle === 'dashed' ? '5 3' : relation.strokeStyle === 'dotted' ? '1.5 3' : undefined;
+  const path = relation.curved ? 'M1 14 Q15 6 29 12' : 'M1 12 H29';
+  const head = relation.arrowhead === undefined ? 'arrow' : relation.arrowhead;
+  return <svg className="lm-key-arrow" viewBox="0 0 32 24" aria-hidden="true" focusable="false">
+    <path d={path} fill="none" stroke={relation.stroke} strokeWidth={strokeWidth} strokeDasharray={strokeDasharray} />
+    {head === 'arrow' && <path d="M22 7 L29 12 L22 17" fill="none" stroke={relation.stroke} strokeWidth={strokeWidth} />}
+    {head === 'triangle' && <path d="M21 6 L30 12 L21 18 Z" fill={relation.stroke} />}
+    {head === 'dot' && <circle cx="27" cy="12" r="3" fill={relation.stroke} />}
+    {head === 'bar' && <path d="M28 6 V18" fill="none" stroke={relation.stroke} strokeWidth={strokeWidth} />}
+  </svg>;
+}
+
+export function diagramGuideTriggerLabel(model) {
+  if (!model?.nodes?.length || typeof model.title !== 'string') return null;
+  if (model.presentationProfile === ARCHIMATE_PROFILE) return 'Legend / About';
+  const language = diagramLanguage(model);
+  if (hasDeclaredLegendItems(model) || supportsNodeAppearance(model.presentationProfile)) {
+    return language === 'ru' ? 'Условные обозначения' : 'Diagram key';
+  }
+  return presentationLabels(language, model.presentationProfile).about;
 }
 
 /** Reading context is always model-backed, never copied from editable canvas text. */
-export function DiagramGuide({ model, elements, relationKeys, sourceDescription, template: selectedTemplate }) {
-  const [open, setOpen] = useState(false);
-  const editorial = supportsNodeAppearance(model?.presentationProfile) && elements;
-  const template = contextualCardTemplate(model, cardTemplate({ template: selectedTemplate }));
+export function DiagramGuide({ model, elements, relationKeys, sourceDescription, template: selectedTemplate, onClose, id }) {
   if (!model?.nodes?.length || typeof model.title !== 'string') return null;
+  const template = contextualCardTemplate(model, cardTemplate({ template: selectedTemplate }));
   const guide = diagramGuide(model, { template, sourceDescription });
   const language = diagramLanguage(model), labels = presentationLabels(language, model.presentationProfile);
-  return <details className="lm-diagram-guide" aria-label={labels.about} lang={language} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{model.presentationProfile === ARCHIMATE_PROFILE ? 'Legend / About' : editorial ? (language === 'ru' ? 'Условные обозначения' : 'Diagram key') : labels.about}{' '}<span>{guide.title}</span>{template.hideComponentType && <strong>{' · '}{language === 'ru' ? 'Компоненты' : 'Components'}</strong>}</summary>
+  const declared = hasDeclaredLegendItems(model) && Boolean(elements?.length);
+  const editorial = !declared && supportsNodeAppearance(model?.presentationProfile) && Boolean(elements?.length) && relationKeys === undefined;
+  const closeLabel = language === 'ru' ? 'Закрыть условные обозначения' : 'Close legend';
+  return <section id={id} className="lm-diagram-guide" aria-label={labels.about} lang={language}>
+    <header className="lm-diagram-guide-header">
+      <div className="lm-diagram-guide-heading">
+        <h2>{guide.title}</h2>
+        {template.hideComponentType && <strong className="lm-diagram-guide-badge">{language === 'ru' ? 'Компоненты' : 'Components'}</strong>}
+      </div>
+      {onClose && <button type="button" className="lm-diagram-guide-close" aria-label={closeLabel} title={closeLabel} onClick={onClose}>×</button>}
+    </header>
     <div className="lm-diagram-guide-content">
-      <h2>{guide.title}</h2>
       {guide.scope && <p className="lm-diagram-scope">{guide.scope}</p>}
-      {editorial ? open && <EditorialKey relationKeys={guide.relationKeys} RoleSample={RoleSample} template={template} ArrowSample={ArrowSample} model={model} elements={elements} language={language} /> : <div className="lm-diagram-key" aria-label={labels.keyAria}>
-        <span>{guide.fillLabel}</span>
-        {guide.roles.map(role => <span className="lm-diagram-role" key={role.id}><RoleSample role={role} template={template} />{role.label}</span>)}
-        {(relationKeys ?? guide.relationKeys)?.map(relation => <span className="lm-diagram-role" key={relation.id}><ArrowSample relation={relation} />{relation.label}</span>)}
-      </div>}
+      {(declared || editorial)
+        ? <EditorialKey
+            relationKeys={relationKeys ?? guide.relationKeys}
+            RoleSample={RoleSample}
+            template={template}
+            ArrowSample={ArrowSample}
+            model={model}
+            elements={elements}
+            language={language}
+            declaredOnly={declared}
+            keyAria={labels.keyAria}
+          />
+        : <>
+            {guide.fillLabel && <p className="lm-diagram-key-title">{guide.fillLabel}</p>}
+            <div className="lm-diagram-key" aria-label={labels.keyAria}>
+              {guide.roles.map(role => <div className="lm-diagram-role" key={role.id}>
+                <span className="lm-diagram-swatch" aria-hidden="true"><RoleSample role={role} template={template} /></span>
+                <span className="lm-diagram-role-label">{role.label}</span>
+              </div>)}
+              {(relationKeys ?? guide.relationKeys)?.map(relation => <div className="lm-diagram-role" key={relation.id}>
+                <span className="lm-diagram-swatch" aria-hidden="true"><ArrowSample relation={relation} /></span>
+                <span className="lm-diagram-role-label">{relation.label}</span>
+              </div>)}
+            </div>
+          </>}
       <h3>{labels.howTo}</h3>
       <p className="lm-diagram-claims">{guide.orderHint}</p>
       {relationKeys === undefined && <p className="lm-diagram-claims">{guide.claims}</p>}
       <p className="lm-diagram-claims">{labels.selection}</p>
     </div>
-  </details>;
+  </section>;
 }

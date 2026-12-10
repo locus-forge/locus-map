@@ -18,6 +18,8 @@
 .lm-picker select { width: 100%; max-width: 100%; padding: 7px; color: var(--lm-text); border: 1px solid var(--lm-border); border-radius: 8px; background: var(--lm-surface); font: inherit; font-size: 12px; }
 .lm-appearance { display: flex; flex-wrap: wrap; gap: 8px; }
 .lm-appearance button { border: 1px solid var(--lm-border); border-radius: 8px; padding: 7px 9px; font-size: 12px; background: var(--lm-surface); color: var(--lm-text); cursor: pointer; }
+.lm-map-controls-anchor { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: max-content; max-width: 100%; }
+.lm-viewer-stage > .lm-map-controls-anchor { position: absolute; z-index: 3; bottom: 3px; left: 3px; max-width: calc(100% - 6px); }
 .lm-map-controls { display: flex; align-items: stretch; width: max-content; max-width: 100%; overflow: hidden; border: 1px solid var(--lm-border); border-radius: 6px; background: var(--lm-surface); color: var(--lm-text); box-shadow: 0 1px 4px #0002; }
 .lm-viewer-stage > .lm-map-controls { position: absolute; z-index: 3; bottom: 3px; left: 3px; max-width: calc(100% - 6px); }
 .lm-viewer[data-theme="dark"] .lm-map-controls {
@@ -25,13 +27,12 @@
 }
 .lm-camera { display: flex; align-items: center; gap: 0; font-size: 11px; }
 .lm-camera button, .lm-minimap-toggle { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 3px; padding: 0; color: inherit; background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
-.lm-camera button:hover, .lm-minimap-toggle:hover { background: var(--lm-accent-soft); }
+.lm-camera button:hover, .lm-minimap-toggle:hover, .lm-legend-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); }
 .lm-camera button:disabled { opacity: .4; cursor: default; }
 .lm-camera output { min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
 .lm-map-controls:has(.lm-minimap-toggle[aria-expanded="true"]) .lm-camera {
-  display: grid; grid-template-columns: repeat(2, 24px); align-content: center; justify-items: center; border-left: 1px solid var(--lm-border);
+  display: grid; grid-template-columns: 24px minmax(32px, auto) 24px; align-content: center; justify-items: center; border-left: 1px solid var(--lm-border);
 }
-.lm-map-controls:has(.lm-minimap-toggle[aria-expanded="true"]) output { grid-column: 1 / -1; grid-row: 2; }
 .lm-map-controls button:focus-visible { outline-offset: -2px; }
 .lm-viewer .excalidraw .zoom-actions { display: none; }
 /* The official mobile menu opens above its trigger. Keep both on the right. */
@@ -55,4 +56,4 @@
 @media (max-width: 600px) { .lm-hint { display: none; } }
 
 /* Reserve space below the native editor controls while editing. */
-.lm-edit-navigation { flex: none; padding: 2px 3px; background: var(--lm-surface); }
+.lm-edit-navigation { position: relative; z-index: 4; flex: none; padding: 2px 3px; background: var(--lm-surface); }

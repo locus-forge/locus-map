@@ -25,6 +25,15 @@ export const pageGroupId = geometry.pageGroupId;
 export const pageRoleElementId = geometry.pageRoleElementId;
 export const pageNoteElementId = geometry.pageNoteElementId;
 export const pageLegendElementId = geometry.pageLegendElementId;
+export function isPageLegendElement(model, element) {
+  const mark = element?.customData?.locusMap;
+  if (mark?.kind === 'page' && typeof mark.role === 'string' && mark.role.startsWith('legend-')) return true;
+  return Boolean(model?.id && typeof element?.id === 'string'
+    && element.id.startsWith(`lm:page:${encodeURIComponent(model.id)}:legend:`));
+}
+export function modelWithoutPageLegend(model) {
+  return model?.page ? { ...model, page: { ...model.page, legend: false } } : model;
+}
 export const resolvedLegend = (model, ...args) =>
   geometry.resolvedLegend(presentationInput(model), ...args);
 export const legendStyleDiagnostics = (model, ...args) =>
@@ -60,9 +69,12 @@ export function sceneCardHatches(elements, profile) {
 export const protectedSceneParts = (model, cardHatches) =>
   mapParts(geometry.protectedSceneParts({...presentationInput(model), cardHatches}));
 export function protectedGroupGeometryCatalog(model, elements) {
+  const sceneElements = Array.isArray(elements) ? elements : elements?.elements ?? [];
+  const pageModel = sceneElements.some(element => isPageLegendElement(model, element))
+    ? model : modelWithoutPageLegend(model);
   const parts = geometry.protectedGroupGeometryCatalog(
-    presentationInput(model),
-    neutral(model, elements),
+    presentationInput(pageModel),
+    neutral(pageModel, elements),
   );
   return parts ? { version: 1, parts } : null;
 }
@@ -101,8 +113,12 @@ export const inspectPageScene = (
       },
     ),
   );
-export const inspectPageLayout = (model, elements) =>
-  geometry.inspectPageLayout(
-    presentationInput(model),
-    neutral(model, elements),
+export const inspectPageLayout = (model, elements) => {
+  const sceneElements = Array.isArray(elements) ? elements : elements?.elements ?? [];
+  const pageModel = sceneElements.some(element => isPageLegendElement(model, element))
+    ? model : modelWithoutPageLegend(model);
+  return geometry.inspectPageLayout(
+    presentationInput(pageModel),
+    neutral(pageModel, elements),
   );
+};

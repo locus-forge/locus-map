@@ -76,6 +76,9 @@ function CitedSources({ sources, binding }) {
   </div>;
 }
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const stableDisclosures = card => card.querySelectorAll('details:not([data-linked-markdown] details)');
+const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *)');
+
 function useDetailPreview(focus, detailTarget, resolveDetailPreview) {
   const [detailPreview, setDetailPreview] = useState(null);
   const detailTargetRef = useRef(detailTarget);
@@ -126,25 +129,43 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
     if (!card || waitingToRestore) return;
-    if (canRestore) {
-      card.querySelectorAll('details').forEach((details, index) => { details.open = restoreState.disclosures[index] || false; });
-      const controls = card.querySelectorAll('button, a[href], summary, [tabindex]');
-      (controls[restoreState.focusIndex] || closeRef.current)?.focus({ preventScroll: true });
-      card.scrollTop = restoreState.scrollTop;
-    } else {
+    if (!canRestore) {
       card.scrollTop = 0;
       closeRef.current?.focus({ preventScroll: true });
+      return;
     }
+    stableDisclosures(card).forEach((details, index) => { details.open = restoreState.disclosures[index] || false; });
+    (navigationControls(card)[restoreState.focusIndex] || closeRef.current)?.focus({ preventScroll: true });
+    card.scrollTop = restoreState.scrollTop;
+
+    // Retry scroll after the originals establish the card's height. A reader
+    // who starts interacting with the card takes over its scroll position.
+    const readingPending = () => card.querySelector('[data-markdown-pending]');
+    if (!readingPending()) return;
+    const input = new AbortController();
+    const stop = () => { observer.disconnect(); input.abort(); };
+    const observer = new MutationObserver(() => {
+      if (readingPending()) return;
+      stop();
+      card.scrollTop = restoreState.scrollTop;
+    });
+    observer.observe(card, { subtree: true, childList: true, attributeFilter: ['data-markdown-pending'] });
+    for (const type of ['focusin', 'keydown', 'pointerdown', 'click', 'wheel', 'touchmove']) {
+      card.addEventListener(type, stop, { capture: true, signal: input.signal });
+    }
+    return stop;
   }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore]);
   const navigate = (next, control) => {
     const card = cardRef.current;
-    // Back restores this item's unchanged content. Model/scene replacement
-    // discards history before a different control/disclosure order can appear.
+    // Linked originals can change while away. Their controls cannot shift the
+    // indices of the graph controls, and raw disclosures follow material IDs.
     onChoose(next, { scrollTop: card.scrollTop,
       openMaterials: [...card.querySelectorAll('details[data-material-id][open]')].map(details => details.dataset.materialId),
-      disclosures: [...card.querySelectorAll('details')].map(details => details.open),
+      disclosures: [...stableDisclosures(card)].map(details => details.open),
+      openLinkedMarkdown: [...card.querySelectorAll('[data-linked-markdown] details[open]')]
+        .map(details => details.closest('[data-linked-markdown]').dataset.linkedMarkdown),
       sourceExpanded: card.querySelector('.lm-source-toggle')?.getAttribute('aria-expanded') === 'true',
-      focusIndex: [...card.querySelectorAll('button, a[href], summary, [tabindex]')].indexOf(control || document.activeElement),
+      focusIndex: [...navigationControls(card)].indexOf(control || document.activeElement),
     });
   };
   const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
@@ -232,7 +253,8 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     </blockquote>}
     {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
       <TaskDocument task={taskPreview} document={taskDocument} />
-    </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
+    </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} openLinkedMarkdown={restoreState?.openLinkedMarkdown}
+      originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
       canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
       primarySourceHoisted={Boolean(primaryReadingFile)} />}
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {

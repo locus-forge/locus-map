@@ -1,14 +1,16 @@
 ---
 name: locus-map-draft
-description: "Formalizes an open-ended visual request, builds 1–3 annotated dummy templates (wireframe + source contract) as interactive .locus-map.json canvases for early layout feedback, and routes the approved format onward."
+description: "Phase 1 visual-form exploration for open/analytical topics: builds 1–4 distinct Locus Draw templates (wireframe + slot contract) without deep repo scanning, then locks a no-data-loss handoff for Phase 2."
 ---
 
 # locus-map-draft
 
-Agree on visual structure and field provenance in Locus Map before full research or delivery.
+Explore genuinely distinct visual forms before scanning a repository or building a full deliverable.
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`.
 Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json`.
-This skill grants no agent-launch authority. When the host permits subagents, run 1–3 draft workers
+Read Draw's `references/explore-variants.md`, `references/diagram-types.md`, and
+`references/javascript-authoring.md` relative to `drawSkillPath` before authoring templates.
+This skill grants no agent-launch authority. When the host permits subagents, run draft workers
 in parallel; otherwise author sequentially, guided by
 [divergence axes and dummy templates](references/divergence-and-formats.md).
 
@@ -16,80 +18,84 @@ Viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse are owned by `doc
 Namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.toml` are owned by
 `docs/LOCAL-DOCUMENT.md`.
 
-## 0. Decide whether drafting helps
+## 0. Decide whether Phase 1 drafting applies
 
-Skip drafting when layout and visual form are already fixed: route directly to
-`skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`.
-Use `locus-map-draft` when the layout is open (e.g., an ML overview, multi-direction board, or
-hierarchy), competing Canvas compositions fit, or the user wants dummy templates first.
+- **Skip drafting (default tracks):** standard C4 architecture (`c4-reference-v1`), step-by-step code
+  workflows/pipelines with fixed card anatomy, local task lists (`--tasks-dir`), or targeted revisions.
+  Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`.
+- **Use Phase 1 drafting (custom / open / analytical tracks):** experiment summaries, catalogs,
+  comparison matrices, research overviews, multi-stream inventories, or any topic where the right
+  visual form is not obvious — and never assume the answer must be a boxes-and-arrows graph.
 
-## 1. Formalize framing without scanning the full repo
+## 1. Frame the reader need without scanning the full repo
 
-Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, `Must show`, spatial requirements from any sketch within `Must show`, known
-`provided-facts`, and template slots (`missing-or-unverified`) in
-`TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/session.md` (or
-`~/.locus-map/maps/TOPIC/artifacts/drafts/SESSION_ID/session.md` when no project directory is given).
-**Save tokens:** do NOT read hundreds of cards or code files during drafting; read at most top-level
-entry docs or ask only about unknowns that materially change the template layout.
+Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, `Must show`, spatial
+requirements from any sketch within `Must show`, known `provided-facts`, and template slots
+(`missing-or-unverified`) in `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/session.md`
+(or `~/.locus-map/maps/TOPIC/artifacts/drafts/SESSION_ID/session.md` when no project directory is given).
+**Save tokens:** do NOT scan hundreds of cards or code files in Phase 1; read at most top-level entry
+docs or ask only about unknowns that materially change the visual form.
 
-## 2. Design 1–3 annotated dummy templates
+## 2. Design 1–4 visually distinct descriptive templates
 
-Pick 1–3 Canvas candidates (`1` to validate one layout, `2` for a focused trade-off, `3` for a genuinely open comparison; honor an explicit count)
-using [divergence axes and dummy templates](references/divergence-and-formats.md).
-**Dummy-template rule (wireframe + source contract):** annotate each card/section slot with
-**what goes there**, **where it comes from (`source`)**, **who/how populates it**, and **what opens
-on click** (keep at most one short format example). Do NOT dump real tables or long prose on drafts.
-Do NOT enable `readingTable` unless a table view was explicitly asked: keep Canvas as the primary
-surface. Vary only choices the user left open; differences may be density or card treatment within a fixed spatial model.
+Pick 1–4 genuinely contrasting visual forms (`1` to validate one concept, `2` for a focused trade-off,
+`3–4` for an open analytical/catalog comparison; honor an explicit count) using
+[divergence axes and dummy templates](references/divergence-and-formats.md).
+- **Real visual divergence, not box rearrangements:** vary visual form via **Locus Draw JS API**
+  (`open-leaf` horizontal tree, `wbsTree` columns with status dots, `windowFrame` + `indentedTree` +
+  `calloutRail`, minimalist analytical cards using `insetPanel` + `keyValueRow` + `segmentBar`,
+  matrices/tables, or charts) instead of 3 grid permutations of identical `editorial-v5` cards.
+- **Descriptive slot contract:** show *what sits where* — `[Title]`, `[Slot ← source]`, clean status
+  marker (dot or subtle corner pill on a neutral base — no red/amber traffic-light fills), and
+  connections **only where a real dependency exists**.
+- **Clear engineering naming:** preserve concrete technical terms (`M5/H1/D1`, `Ridge`, `CatBoost`,
+  `Kronos`, `SMA`), state role/meaning explicitly, and keep opaque ticket codes out of titles; follow
+  `skills/locus-map-primitives/references/card-presentation.md`.
+- Keep Canvas primary: do NOT substitute `readingTable` unless a table-first view was explicitly asked.
 
-## 3. Author interactive `.locus-map.json` drafts and inspect PNGs
+## 3. Author Draw `.excalidraw` (or `.locus-map.json`) drafts and inspect PNGs
 
 Place active drafts under `TARGET_PROJECT/.locus-map/TOPIC/drafts/VARIANT_SLUG/` (never inside
 `artifacts/` and never using generic `draft.*` filenames):
 
-- **Default format (`.locus-map.json`):** author `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`)
-  generating a schema-v1 map with `claims: "unverified"`, a descriptive `model.title`, `page`
-  declared on-canvas, visible `DRAFT · CONCEPT` badge, and inline `materials` dummy Markdown slot
-  contracts under `VARIANT_SLUG/materials/`. Build via `locus-map build --source VARIANT_SLUG.mjs`
-  (or `--out-dir VARIANT_SLUG/artifacts/builds/1/`), visually inspect the PNG, and verify
-  `VARIANT_SLUG/VARIANT_SLUG.locus-map.json` is published beside `VARIANT_SLUG.mjs`.
-  Keeping `VARIANT_SLUG.mjs` beside the bundle automatically enables **Source** (`Open source in Zed`).
-- **Explicit visual-only chart exception (`.excalidraw`):** use Draw → `VARIANT_SLUG.excalidraw`
-  only when the user explicitly requests a non-semantic chart board (`heatmap`, `waterfall`, `radar`,
-  `sankey`) with no clickable Inspector cards.
-- Add an optional `[topics."TOPIC"]` / `[topics."TOPIC/drafts"]` stanza in
-  `TARGET_PROJECT/.locus-map/locus-map.toml` if you want a custom topic title or fixed variant order.
-- Use `[slot ← source]` / `[TBD]` tags (never angle-bracket tags, which fail `INVALID_TEXT`).
+- **Primary Phase 1 format (Locus Draw JS → `.excalidraw` + `.png`):** author `VARIANT_SLUG.mjs`
+  using `@locus-forge/locus-draw` (`Scene`, `layout.*`, `insetPanel`, `keyValueRow`, `segmentBar`,
+  `inspectSceneQuality`), export to `VARIANT_SLUG/artifacts/builds/1/`, inspect PNG + `diagnostics.json`,
+  and publish `VARIANT_SLUG/VARIANT_SLUG.excalidraw` via `locus-map sketch publish` alongside
+  `VARIANT_SLUG.png` and `VARIANT_SLUG.mjs`.
+- **Interactive `.locus-map.json` template candidate (when Inspector / `readingTree` / `[[links]]` is
+  being evaluated):** author `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`) with neutral base cards,
+  `claims: "unverified"`, `page` declared on-canvas, visible `DRAFT · CONCEPT` badge, and inline
+  `materials/` dummy slot contracts. Build via `locus-map build --source VARIANT_SLUG.mjs`, inspect the
+  PNG and `check.json`, and keep `VARIANT_SLUG.locus-map.json` beside `VARIANT_SLUG.mjs`.
+- Use `[slot ← source]` / `[TBD]` tags (never angle-bracket markup tokens, which fail `INVALID_TEXT`).
 
 ## 4. Preview in Locus Map and gather feedback
 
-Show every `VARIANT_SLUG.png` inline beside a short trade-off table (Canvas layout, density,
-click-detail contract, and target route).
+Show every `VARIANT_SLUG.png` inline beside a compact comparison table (visual form, footprint, what
+it reveals best, slot/detail contract, and target Phase 2 route).
+Preview through the standard workspace viewer on `8181` (see `docs/VIEWER-LAUNCH.md`):
+- Registered project with `8181` running: open
+  `http://127.0.0.1:8181/?cwd=TARGET_PROJECT&map=TOPIC/drafts/VARIANT_SLUG/VARIANT_SLUG.excalidraw`
+  (or `.locus-map.json`) and click **Refresh library**.
+- Unregistered project: suggest `[[projects]]` in `~/.locus-map/projects.toml` or run `locus-map view --local`.
 
-Preview through the standard workspace viewer on `8181` (never create `.viewer.toml` and never pass
-`LOCUS_MAP_PROJECTS_FILE` or `--port 0`; see `docs/VIEWER-LAUNCH.md`):
-- If `TARGET_PROJECT` is registered in `~/.locus-map/projects.toml` and `8181` is running, open
-  `http://127.0.0.1:8181/?cwd=TARGET_PROJECT&map=TOPIC/drafts/VARIANT_SLUG/VARIANT_SLUG.locus-map.json`
-  (or click **Refresh library**).
-- If `TARGET_PROJECT` is unregistered, either suggest adding its `[[projects]]` stanza to
-  `~/.locus-map/projects.toml` or run `locus-map view TOPIC` / `locus-map view --local`.
+Ask which template (or combination of components) to lock before starting Phase 2 data grounding.
 
-Ask which template (or component combination) to lock before filling real repository data.
+## 5. Lock Phase 2 no-data-loss handoff and route onward
 
-## 5. Lock the visual reference and route onward
+Save the approved visual direction, slot contracts, and mandatory **Phase 2 grounding & no-data-loss
+checklist** in `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/chosen-direction.md` using
+[chosen-direction handoff template](assets/chosen-direction.md). After delivering the final map, move
+`TOPIC/drafts/` to `TOPIC/archive/drafts/` so finished topics stay clean in **Contents**.
 
-Save the approved composition, slot contracts, and grounding checklist in
-`TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/chosen-direction.md` using the
-[chosen-direction handoff template](assets/chosen-direction.md). Once the final map is delivered,
-move `TARGET_PROJECT/.locus-map/TOPIC/drafts/` to `TARGET_PROJECT/.locus-map/TOPIC/archive/drafts/`
-so finished topics stay clean in **Contents**.
+**Evidence firewall:** drafts express visual structure only. Never cite any file under `drafts/` or
+`archive/` in `facts.md`, `citations.json`, `sourceBindings`, `--snapshot-documents`, or final
+`materials`, and never promote a draft directly as a verified map.
 
-**Evidence firewall:** dummy templates express visual structure only. Never cite any file under
-`drafts/` or `archive/` in `facts.md`, `citations.json`, `sourceBindings`, `--snapshot-documents`,
-or final inline `materials`, and never promote a draft directly as a verified map.
-
-Route the approved template into the matching downstream flow (full repo reading happens here):
-- **Interactive semantic map (`.locus-map.json`):** populate via `skills/locus-map/SKILL.md` (`source`).
-- **Explicit Draw chart visual (`.excalidraw`):** populate via `skills/locus-map/SKILL.md`.
+Route into **Phase 2 (full repo reading and complete data population without dropping real facts,
+metrics, formulas, or sources)**:
+- **Draw visual board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`visual-composition.md`).
+- **Interactive semantic map (`.locus-map.json`) or hybrid pair:** populate via `skills/locus-map/SKILL.md`.
 - **Verified source-backed research (`skills/locus-map-research/SKILL.md`):** pass verbatim framing
   to R0, withhold drafts from R1–R5, and supply `chosen-direction.md` only at R6 (`duties: ["authorBuild"]`).

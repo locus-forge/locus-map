@@ -11,7 +11,7 @@ Require Step 1 approval before building the full deliverable whenever any of the
 - The diagram family, presentation profile, or sequence-vs-workflow boundary is open (see [selection](selection.md)).
 - It is the **first diagram in a project** with no approved `.locus-map/preferences.md` visual defaults.
 
-You may skip Step 1 when none of the triggers above apply, for a targeted revision to an already-approved canvas, when the user explicitly opts out, or when a non-interactive / delegated one-shot brief cannot pause for human approval. When skipping a triggered workflow, record `Component checkpoint: skipped — <reason>` in `handoff.md`.
+You may skip Step 1 when none of the triggers above apply, when the user already approved visual form and slot anatomy in Phase 1 (`locus-map-draft` + `chosen-direction.md`), for a targeted revision to an already-approved canvas, when the user explicitly opts out, or when a non-interactive / delegated one-shot brief cannot pause for human approval. When skipping a triggered workflow, record `Component checkpoint: skipped — <reason>` in `handoff.md`.
 
 ## Step 1: Diagram plan and real Draw specimens (wait for approval)
 
