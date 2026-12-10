@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -15,6 +16,14 @@ import { originalMaterials } from './original-materials.mjs';
 import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
 
 const defaultDist = fileURLToPath(new URL('../../dist/', import.meta.url));
+const appVersion = (() => {
+  try {
+    const parsed = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    return typeof parsed?.version === 'string' && parsed.version.trim() ? parsed.version.trim() : null;
+  } catch {
+    return null;
+  }
+})();
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff',
@@ -160,6 +169,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   async function buildRuntimeInfo(request) {
     const base = {
       version: 1,
+      ...(appVersion ? { appVersion } : {}),
       host: '127.0.0.1',
       port: boundPort,
       htmlPort: htmlServer?.port ?? null,
@@ -395,12 +405,16 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (saved.kind === 'sketch') return json(404, { message: 'Drawings have no registered original materials.' });
         if (markdown) {
           const result = await originals.readMarkdown(saved, query.get('file'), query.get('source'));
-          return result.reason ? json(409, { message: result.reason }) : json(200, result);
+          return result.reason
+            ? json(409, { ...(result.code && { code: result.code }), message: result.reason })
+            : json(200, result);
         }
         const result = sourceOnly
           ? await originals.openSource(saved, query.get('source'), { mode })
           : await originals.open(saved, query.get('file'), query.get('source'), { mode });
-        return result.opened ? json(200, result) : json(409, { message: result.reason });
+        return result.opened
+          ? json(200, result)
+          : json(409, { ...(result.code && { code: result.code }), message: result.reason });
       }
       if ((registry || singleProject?.editorPaths) && (url.pathname === '/api/project/zed' || url.pathname === '/api/project/reveal')) {
         const reveal = url.pathname === '/api/project/reveal';

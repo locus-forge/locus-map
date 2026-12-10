@@ -12,7 +12,7 @@ import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
 import { currentScene, documentDraftElements, sameInstallation } from './sceneState.js';
-import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
+import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, attachWheelZoom, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
@@ -557,6 +557,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       window.removeEventListener('keydown', keyboard, true); window.removeEventListener('keyup', keyboard, true); window.removeEventListener('blur', blur);
     };
   }, [focus, close, legendOpen, closeLegend]);
+
+  useEffect(() => attachWheelZoom(stageRef.current, {
+    getApi: () => api,
+    isEnabled: () => !suspendedRef.current && !transitioningRef.current && !loading,
+    applyCamera: (editorApi, next) => {
+      editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+      setZoom(next.zoom.value);
+    },
+  }), [api, loading]);
 
   const toggleSketch = () => {
     if (!api || loading || !sameInstallation(installedRef.current, model, scene)) return;

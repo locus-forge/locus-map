@@ -41,8 +41,11 @@ test('a saved material opens the declared original and reports a missing file in
   assert.equal((await service.open(snapshot, 'note', material.sourcePath)).opened, true);
   assert.equal(await fs.readFile(receipt, 'utf8'), original);
   await fs.unlink(original);
-  assert.match((await service.describe(snapshot)).originals.note, /unavailable/);
-  assert.match((await service.open(snapshot, 'note', material.sourcePath)).reason, /unavailable/);
+  const missingDescription = (await service.describe(snapshot)).originals.note;
+  assert.match(missingDescription, /File not found.*unavailable/);
+  const missingOpen = await service.open(snapshot, 'note', material.sourcePath);
+  assert.equal(missingOpen.code, 'FILE_NOT_FOUND');
+  assert.match(missingOpen.reason, /File not found.*unavailable/);
   assert.equal(material.text, 'Packaged text');
 });
 
@@ -391,7 +394,11 @@ test('a bound viewer reads the current contents of its assigned path-only Markdo
   await fs.writeFile(original, second);
   assert.equal(await sharedDocClient.readOriginalMarkdown('guide', sourcePath), second);
   await fs.unlink(original);
-  await assert.rejects(bound.readOriginalMarkdown('guide', sourcePath), /unavailable/);
+  await assert.rejects(bound.readOriginalMarkdown('guide', sourcePath), err => (
+    err?.code === 'FILE_NOT_FOUND' && /File not found.*unavailable/.test(err.message)
+  ));
+  const runtimeInfo = await (await fetch(`${wsOrigin}/api/runtime`)).json();
+  assert.match(runtimeInfo.appVersion, /^\d+\.\d+\.\d+/);
 });
 
 test('originalMaterials reveals reading files, opens declared referenced sources, and enforces symlink, hardlink, and revocation boundaries', {

@@ -279,17 +279,21 @@ async function runViewer() {
   const primary = card.querySelector('[aria-label="Primary document"]');
   await until(() => primary.querySelector('h1')?.textContent === 'Linked runbook', 'the assigned Markdown did not render on selection');
   assert(primary.querySelector('li')?.textContent === 'Final section', 'the rendered document is incomplete');
+  assert(document.querySelector('.lm-viewer-version')?.textContent.startsWith('v'), 'header did not show Locus Map version');
   assert(card.querySelector('[data-card-section="note"]')?.textContent.includes('Graph note'), 'opening the original removed the graph note');
-  assert(card.querySelector('.lm-more-materials-jump')?.textContent.includes('+1 more'), 'top material bar did not show jump cue for supporting material');
-  assert(card.querySelector('.lm-supporting-materials-heading')?.textContent === 'Additional materials · 1', 'supporting materials section heading is missing');
+  const noteToggle = () => card.querySelector('.lm-author-note-toggle');
+  assert(noteToggle()?.getAttribute('aria-expanded') === 'true', 'note toggle should start expanded');
+  noteToggle().click();
+  await until(() => noteToggle()?.getAttribute('aria-expanded') === 'false' && !card.querySelector('.lm-author-note-body'), 'clicking note toggle did not collapse the note');
+  noteToggle().click();
+  await until(() => noteToggle()?.getAttribute('aria-expanded') === 'true' && card.querySelector('.lm-author-note-body')?.textContent.includes('Graph note'), 'clicking note toggle did not expand the note');
+  const tab = id => card.querySelector(`[data-material-tab="${id}"]`);
+  assert(tab('runbook')?.getAttribute('aria-selected') === 'true' && tab('appendix')?.getAttribute('aria-selected') === 'false', 'top material tabs did not render for multi-material card');
+  assert(!card.querySelector('.lm-supporting-materials'), 'vertical supporting materials accordion should not render');
   const raw = primary.querySelector('.lm-markdown-source');
   assert(!raw.open, 'the raw source disclosure should start closed');
   raw.querySelector('summary').click();
   assert(raw.open && raw.querySelector('pre').textContent === original, 'the disclosure did not show the exact Markdown');
-  const appendix = () => card.querySelector('[data-material-id="appendix"]');
-  appendix().querySelector('summary').click();
-  await until(() => appendix().querySelector('h1')?.textContent === 'Linked appendix', 'the supporting Markdown did not load');
-  appendix().querySelector('.lm-markdown-source summary').click();
   const connections = () => card.querySelector('.lm-connections');
   connections().querySelector('summary').click();
   const connection = () => connections().querySelector('button');
@@ -306,8 +310,20 @@ async function runViewer() {
   await openRelationAndBack();
   await waitForOriginals();
   assert(sourceScroll > 0 && Math.abs(card.scrollTop - sourceScroll) < 1, 'Back did not restore scroll after the Markdown loaded');
-  assert(card.querySelector('[aria-label="Primary document"] .lm-markdown-source[open]') && appendix().querySelector('.lm-markdown-source[open]'),
-    'Back did not restore both raw Markdown disclosures');
+  assert(tab('runbook')?.getAttribute('aria-selected') === 'true'
+    && card.querySelector('[aria-label="Primary document"] .lm-markdown-source[open]'),
+    'Back did not restore active material tab and its raw Markdown disclosure');
+  tab('appendix').click();
+  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked appendix', 'switching top material tab did not load the appendix Markdown');
+  assert(card.querySelector('.lm-material-source-top code')?.textContent === 'docs/appendix.md', 'top path bar did not update to active tab');
+  card.querySelector('[aria-label="Primary document"] .lm-markdown-source summary').click();
+  await openRelationAndBack();
+  await waitForOriginals();
+  assert(tab('appendix')?.getAttribute('aria-selected') === 'true'
+    && card.querySelector('[aria-label="Primary document"] .lm-markdown-source[open]'),
+    'Back did not restore second material tab and its raw Markdown disclosure');
+  tab('runbook').click();
+  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked runbook', 'switching back to primary material tab did not reload runbook');
 
   const delayedOriginal = deferred();
   originalGate = delayedOriginal.promise;
@@ -329,14 +345,13 @@ async function runViewer() {
   originalAvailable = false;
   await openRelationAndBack();
   await waitForOriginals();
-  assert(card.querySelector('[aria-label="Primary document"] [role="status"]')?.textContent.includes('unavailable')
-    && appendix().querySelector('.lm-markdown-source[open]'), 'an unavailable original displaced the other material states');
-  appendix().querySelector('.lm-markdown-source summary').click();
-  appendix().querySelector('summary').click();
-  await until(() => !appendix().querySelector('article'), 'closing the supporting disclosure did not unmount its reader');
-  appendix().querySelector('summary').click();
-  await until(() => appendix().querySelector('.lm-markdown-source'), 'the supporting Markdown did not reopen');
-  assert(!appendix().querySelector('.lm-markdown-source').open, 'reopening a supporting file replayed stale raw disclosure state');
+  assert(card.querySelector('[aria-label="Primary document"] [role="status"]')?.textContent.includes('unavailable'),
+    'an unavailable original did not report its error');
+  tab('appendix').click();
+  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked appendix',
+    'switching to another material tab after an error did not load it');
+  assert(!card.querySelector('[aria-label="Primary document"] .lm-markdown-source').open,
+    'switching to another material tab replayed stale raw disclosure state');
   originalAvailable = true;
   const action = card.querySelector('.lm-details-action');
   const arrow = card.querySelector('[aria-label^="Open diagram:"]');
@@ -349,6 +364,19 @@ async function runViewer() {
   assert(drilldownBox.width >= 22 && drilldownBox.height >= 22, 'overlay drilldown hit target shrank below 22px');
   card.querySelector('[aria-label="Close details"]').click();
   assert(document.activeElement === editor(), 'closing mouse Inspector did not return to the canvas');
+  const zoomBeforeWheel = api.getAppState().zoom.value;
+  const wheelCanvas = active().querySelector('.lm-editor canvas');
+  const wheelRect = wheelCanvas.getBoundingClientRect();
+  wheelCanvas.dispatchEvent(new WheelEvent('wheel', {
+    deltaY: -100,
+    metaKey: true,
+    clientX: wheelRect.left + wheelRect.width / 2,
+    clientY: wheelRect.top + wheelRect.height / 2,
+    bubbles: true,
+    cancelable: true,
+  }));
+  await until(() => Math.abs(api.getAppState().zoom.value - zoomBeforeWheel * 1.05) < 0.01,
+    `Cmd+wheel zoom jumped unexpectedly: before=${zoomBeforeWheel}, after=${api.getAppState().zoom.value}`);
   drilldown.focus();
   await until(() => active().querySelector('.lm-drilldown-tooltips [role="tooltip"]'), 'drilldown tooltip did not render in its top layer');
   assert(Number(getComputedStyle(active().querySelector('.lm-drilldown-tooltips')).zIndex)

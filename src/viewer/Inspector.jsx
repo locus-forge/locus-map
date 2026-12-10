@@ -2,7 +2,7 @@ import { diagramLanguage } from '../adapter/cards/labels.js';
 import { citationFilePath } from '../contract/index.js';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
-import { htmlUrlFor, MaterialSource, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
+import { htmlUrlFor, MaterialSource, materialTabLabels, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
 import { PathActionButtons } from './PathActions.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
 import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
@@ -75,6 +75,23 @@ function CitedSources({ sources, binding }) {
     <ul>{sources.map(source => <CitedSourceRow key={source} source={source} binding={binding} />)}</ul>
   </div>;
 }
+const NOTES_HIDDEN_KEY = 'locus-map.inspector.notesHidden';
+
+function readNotesHidden() {
+  try {
+    return globalThis.localStorage?.getItem(NOTES_HIDDEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeNotesHidden(hidden) {
+  try {
+    if (hidden) globalThis.localStorage?.setItem(NOTES_HIDDEN_KEY, '1');
+    else globalThis.localStorage?.removeItem(NOTES_HIDDEN_KEY);
+  } catch { /* Storage is optional. */ }
+}
+
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const stableDisclosures = card => card.querySelectorAll('details:not([data-linked-markdown] details)');
 const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *)');
@@ -120,6 +137,14 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
     useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values);
   unlockResizeRef.current = unlockResize;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notesHidden, setNotesHidden] = useState(readNotesHidden);
+  const toggleNotes = () => {
+    setNotesHidden(previous => {
+      const next = !previous;
+      writeNotesHidden(next);
+      return next;
+    });
+  };
   const settingsId = useId();
   const detailPreview = useDetailPreview(focus, detailTarget, resolveDetailPreview);
   const taskPreview = originalBinding?.previews?.get(focus.id);
@@ -159,7 +184,9 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
     const card = cardRef.current;
     // Linked originals can change while away. Their controls cannot shift the
     // indices of the graph controls, and raw disclosures follow material IDs.
+    const activeTab = card.querySelector('[data-material-tab][aria-selected="true"]')?.dataset.materialTab;
     onChoose(next, { scrollTop: card.scrollTop,
+      ...(activeTab ? { activeMaterialId: activeTab } : {}),
       openMaterials: [...card.querySelectorAll('details[data-material-id][open]')].map(details => details.dataset.materialId),
       disclosures: [...stableDisclosures(card)].map(details => details.open),
       openLinkedMarkdown: [...card.querySelectorAll('[data-linked-markdown] details[open]')]
@@ -201,8 +228,8 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
     </div>
     <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings {...reading} />}</div>
     <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>
-    <InspectorContent {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
-      taskPreview, taskDocument, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent }} onChoose={navigate} />
+    <InspectorContent key={`${focus.kind}:${item.id}`} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
+      taskPreview, taskDocument, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent, notesHidden, onToggleNotes: toggleNotes }} onChoose={navigate} />
   </section></>;
 }
 
@@ -219,11 +246,10 @@ function attachedSourcesNote(count, ru) {
   return `Ещё ${count} указанных файлов открыты выше в материалах.`;
 }
 function InspectorContent({ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
-  taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
+  taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, notesHidden = false, onToggleNotes }) {
   const sourceRef = useRef(null);
-  const supportingRef = useRef(null);
+  const noteBodyId = useId();
   const ru = diagramLanguage(model) === 'ru';
-  const language = ru ? 'ru' : 'en';
   const openDetail = () => {
     if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
   };
@@ -240,9 +266,13 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
       {detailPreview && <PreviewComponent compact canvas={detailPreview} title={detailPreview.title || detailTarget.title} onOpenFull={openDetail} />}
     </section>;
   const readingIds = !taskPreview ? (ownProp(model.reading?.items, item.id) ?? []) : [];
-  const primaryReadingId = readingIds[0];
-  const primaryReadingFile = primaryReadingId ? ownProp(model.reading?.files, primaryReadingId) : undefined;
-  const supportingCount = Math.max(0, readingIds.length - 1);
+  const initialMaterialId = (restoreState?.activeMaterialId && readingIds.includes(restoreState.activeMaterialId))
+    ? restoreState.activeMaterialId
+    : (restoreState?.openMaterials?.find(id => readingIds.includes(id)) ?? readingIds[0]);
+  const [selectedMaterialId, setSelectedMaterialId] = useState(initialMaterialId);
+  const activeReadingId = (selectedMaterialId && readingIds.includes(selectedMaterialId)) ? selectedMaterialId : readingIds[0];
+  const activeReadingFile = activeReadingId ? ownProp(model.reading?.files, activeReadingId) : undefined;
+  const tabs = readingIds.length > 1 ? materialTabLabels(readingIds, model.reading?.files) : [];
   const assignedMaterialPaths = new Set(
     readingIds
       .map(id => ownProp(model.reading?.files, id)?.sourcePath)
@@ -256,26 +286,48 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
     : allCitedSources;
   const attachedCitedCount = allCitedSources.length - citedSources.length;
   const sourceCount = citedSources.length + item.evidence.length;
-  return <div key={`${focus.kind}:${item.id}`} className="lm-inspector-content">
-    {primaryReadingFile && <MaterialSource
+  return <div className="lm-inspector-content">
+    {tabs.length > 1 && <div className="lm-material-tabs" role="tablist" aria-label={ru ? 'Материалы' : 'Materials'}>
+      {tabs.map(tab => {
+        const selected = tab.id === activeReadingId;
+        return <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={selected}
+          data-material-tab={tab.id}
+          title={tab.title}
+          onClick={() => setSelectedMaterialId(tab.id)}
+        >{tab.label}</button>;
+      })}
+    </div>}
+    {activeReadingFile && <MaterialSource
       className="lm-material-source-top"
-      file={primaryReadingFile}
-      id={primaryReadingId}
+      file={activeReadingFile}
+      id={activeReadingId}
       binding={originalBinding}
-      moreMaterialsCount={supportingCount}
-      onJumpToMoreMaterials={supportingCount > 0 ? () => supportingRef.current?.scrollIntoView?.({ block: 'nearest' }) : undefined}
-      language={language}
     />}
-    {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note">
-      <strong>{ru ? 'Заметка' : 'Note'}</strong>
-      {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
+    {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note" data-collapsed={notesHidden ? 'true' : undefined}>
+      <button
+        type="button"
+        className="lm-author-note-toggle"
+        aria-expanded={!notesHidden}
+        aria-controls={noteBodyId}
+        onClick={onToggleNotes}
+      >
+        <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
+        <strong>{ru ? 'Заметка' : 'Note'}</strong>
+      </button>
+      {!notesHidden && <div id={noteBodyId} className="lm-author-note-body">
+        {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
+      </div>}
     </blockquote>}
     {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
       <TaskDocument task={taskPreview} document={taskDocument} />
-    </section> : <ReadingFiles openMaterials={restoreState?.openMaterials} openLinkedMarkdown={restoreState?.openLinkedMarkdown}
+    </section> : <ReadingFiles activeMaterialId={activeReadingId} openLinkedMarkdown={restoreState?.openLinkedMarkdown}
       originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
       canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
-      primarySourceHoisted={Boolean(primaryReadingFile)} language={language} supportingRef={supportingRef} />}
+      primarySourceHoisted={Boolean(activeReadingFile)} />}
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }

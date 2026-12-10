@@ -54,6 +54,14 @@
 .lm-minimap-raster canvas { display: block; width: 100%; height: 100%; }
 .lm-minimap-viewport { box-sizing: border-box; min-width: 3px; min-height: 3px; border: 2px solid #235bad; background: #3575c524; }
 @media (max-width: 600px) { .lm-hint { display: none; } }
+@media (max-width: 360px) {
+  .lm-minimap-surface { width: clamp(72px, 22cqw, 86px); }
+  .lm-camera button, .lm-minimap-toggle { width: 22px; }
+  .lm-camera output { min-width: 28px; }
+  .lm-map-controls:has(.lm-minimap-toggle[aria-expanded="true"]) .lm-camera {
+    grid-template-columns: 22px minmax(28px, auto) 22px;
+  }
+}
 
 /* Reserve space below the native editor controls while editing. */
 .lm-edit-navigation { position: relative; z-index: 4; flex: none; padding: 2px 3px; background: var(--lm-surface); }

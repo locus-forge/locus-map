@@ -20,6 +20,7 @@ import { ViewerSettings } from './ViewerSettings.jsx';
 import { savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { sketchView } from '../bundle/sketch.js';
 import { NETWORK_SERVER_HINT, attachFileErrorContext, isNetworkFetchError, targetFilePath } from './fileError.js';
+import { LOCUS_MAP_VERSION } from './version.js';
 
 const EXPLICIT_FILE_PATH = Symbol('explicitFilePath');
 const offersTasks = project => Boolean(project?.legacy || project?.taskSources?.length);
@@ -1087,9 +1088,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     <button type="button" aria-pressed={!tasksOpen} onClick={() => showTasks(false)}>Maps</button>
     <button type="button" aria-pressed={tasksOpen} disabled={Boolean(prompt || pending)} onClick={() => showTasks(true)}>Tasks</button>
   </nav>}</>;
-  const viewerSettings = <ViewerSettings workspace={workspace} selectedProjectId={selectedId}
+  const versionBadge = LOCUS_MAP_VERSION
+    ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
+    : null;
+  const viewerSettings = <><ViewerSettings workspace={workspace} selectedProjectId={selectedId}
     canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
-    onSelectProject={workspace ? selectProjectTab : undefined} />;
+    onSelectProject={workspace ? selectProjectTab : undefined} />{versionBadge}</>;
   const renderSlot = (slot, visible) => {
     const slotCatalog = visible ? catalog : slot.catalog;
     const slotContents = visible ? contents : slot.contents;

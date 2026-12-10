@@ -14,7 +14,8 @@ import { chainDetailTargets, destinationTitle, qualifiedDetailTargets } from './
 import * as DiagramViewerModule from './DiagramViewer.jsx';
 import { RegenerationComparison } from './RegenerationComparison.jsx';
 import { cameraFromAppState, createViewChainState } from './viewChainState.js';
-import { NETWORK_SERVER_HINT, attachFileErrorContext, isNetworkFetchError, targetFilePath } from './fileError.js';
+import { NETWORK_SERVER_HINT, STALE_LAUNCH_HINT, attachFileErrorContext, isNetworkFetchError, isStaleLaunchError, targetFilePath } from './fileError.js';
+import { LOCUS_MAP_VERSION } from './version.js';
 import './theme.css';
 import './viewChain.css';
 
@@ -51,7 +52,12 @@ export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismis
   if (!error) return null;
   const cause = error.diagnostics?.[0] ?? error;
   const message = cause.message || error.message;
-  const hint = error.hint ?? (isNetworkFetchError(error) || isNetworkFetchError(cause) ? NETWORK_SERVER_HINT : '');
+  const hint = error.hint
+    ?? (isNetworkFetchError(error) || isNetworkFetchError(cause)
+      ? NETWORK_SERVER_HINT
+      : isStaleLaunchError(error) || isStaleLaunchError(cause)
+        ? STALE_LAUNCH_HINT
+        : '');
   const copyPath = async () => {
     if (!filePath) return;
     const requestId = ++copyRequestRef.current;
@@ -620,10 +626,13 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     const timer = setTimeout(() => setLocationCopyStatus(''), 2400);
     return () => clearTimeout(timer);
   }, [locationCopyStatus]);
-  const standaloneSettings = !project && binding ? <ViewerSettings
+  const versionBadge = LOCUS_MAP_VERSION
+    ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
+    : null;
+  const standaloneSettings = !project ? <>{binding && <ViewerSettings
     canWrite={Boolean(binding.writable)}
     workspace={binding.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
-  /> : null;
+  />}{versionBadge}</> : null;
 
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
     <header className="lm-chain-header">
