@@ -12,7 +12,7 @@ Follow the source example in [PlantUML](../assets/batch/intake.puml) or [JavaScr
 
 ## Attach the document that answers the question
 
-With `build --source`, pass `--details-files FILE`. The [example index](../assets/batch/materials.json) assigns a packaged Markdown protocol to a node and an HTML report to an edge by stable ID. A string embeds a file relative to the index directory. The keys in `sourcePaths` are those packaged names and their values are original paths relative to the repository. Launch the viewer with `--source-root DIR` pointing at that repository to open a bound original.
+In native `<topic>/<topic>.mjs` modules, declare `materials` inline on nodes, relations, or the root object (paths resolve relative to `<topic>/`, and `sourcePath` is computed automatically relative to `source_root`). For `.puml` or `.map.json` sources, pass `--details-files FILE` (as in the [example index](../assets/batch/materials.json)). A string embeds a file relative to the topic or index directory; `{ original: 'materials/full.html' }` or `{ sourcePath: 'reports/full.html' }` links a repository original without embedding it. Launch the viewer with `source_root` pointing at that repository to open bound originals in Zed or via the dedicated second-port HTML server (self-contained single-file HTML only).
 
 Choose an existing document the reader can read from beginning to end. If the reader needs detail and no suitable document exists, create a Markdown file under a subject folder. Assign the primary document first and keep corroborating references in Sources. An original-only `{"sourcePath":"reports/full.html"}` records a path without embedding the document. **Open full original HTML** opens the bound original when the viewer can reach it.
 

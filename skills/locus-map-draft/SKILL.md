@@ -13,7 +13,7 @@ in parallel; otherwise author sequentially, guided by
 [divergence axes and dummy templates](references/divergence-and-formats.md).
 
 Viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse are owned by `docs/VIEWER-LAUNCH.md`.
-Nested topic folders, `drafts/`, excluded build folders, and optional `topic.json` are owned by
+Namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.toml` are owned by
 `docs/LOCAL-DOCUMENT.md`.
 
 ## 0. Decide whether drafting helps
@@ -25,7 +25,7 @@ hierarchy), competing Canvas compositions fit, or the user wants dummy templates
 
 ## 1. Formalize framing without scanning the full repo
 
-Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, `Must show`, known
+Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, `Must show`, spatial requirements from any sketch within `Must show`, known
 `provided-facts`, and template slots (`missing-or-unverified`) in
 `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/session.md` (or
 `~/.locus-map/maps/TOPIC/artifacts/drafts/SESSION_ID/session.md` when no project directory is given).
@@ -34,13 +34,13 @@ entry docs or ask only about unknowns that materially change the template layout
 
 ## 2. Design 1–3 annotated dummy templates
 
-Pick 1–3 Canvas candidates (`1` to validate one layout, `2` for a focused trade-off, `3` default)
+Pick 1–3 Canvas candidates (`1` to validate one layout, `2` for a focused trade-off, `3` for a genuinely open comparison; honor an explicit count)
 using [divergence axes and dummy templates](references/divergence-and-formats.md).
 **Dummy-template rule (wireframe + source contract):** annotate each card/section slot with
 **what goes there**, **where it comes from (`source`)**, **who/how populates it**, and **what opens
 on click** (keep at most one short format example). Do NOT dump real tables or long prose on drafts.
 Do NOT enable `readingTable` unless a table view was explicitly asked: keep Canvas as the primary
-surface. Every pair of candidates must differ in layout archetype or visual density.
+surface. Vary only choices the user left open; differences may be density or card treatment within a fixed spatial model.
 
 ## 3. Author interactive `.locus-map.json` drafts and inspect PNGs
 
@@ -49,16 +49,16 @@ Place active drafts under `TARGET_PROJECT/.locus-map/TOPIC/drafts/VARIANT_SLUG/`
 
 - **Default format (`.locus-map.json`):** author `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`)
   generating a schema-v1 map with `claims: "unverified"`, a descriptive `model.title`, `page`
-  declared on-canvas, visible `DRAFT · CONCEPT` badge, and `--details-files` dummy Markdown slot
-  contracts under `VARIANT_SLUG/materials/`. Build into `VARIANT_SLUG/builds/1/` (skipped by
-  library scans), visually inspect the PNG, and copy the bundle and PNG to
-  `VARIANT_SLUG/VARIANT_SLUG.locus-map.json` and `VARIANT_SLUG/VARIANT_SLUG.png`.
+  declared on-canvas, visible `DRAFT · CONCEPT` badge, and inline `materials` dummy Markdown slot
+  contracts under `VARIANT_SLUG/materials/`. Build via `locus-map build --source VARIANT_SLUG.mjs`
+  (or `--out-dir VARIANT_SLUG/artifacts/builds/1/`), visually inspect the PNG, and verify
+  `VARIANT_SLUG/VARIANT_SLUG.locus-map.json` is published beside `VARIANT_SLUG.mjs`.
   Keeping `VARIANT_SLUG.mjs` beside the bundle automatically enables **Source** (`Open source in Zed`).
 - **Explicit visual-only chart exception (`.excalidraw`):** use Draw → `VARIANT_SLUG.excalidraw`
   only when the user explicitly requests a non-semantic chart board (`heatmap`, `waterfall`, `radar`,
   `sankey`) with no clickable Inspector cards.
-- Add an optional `TARGET_PROJECT/.locus-map/TOPIC/topic.json` (e.g., `{ "version": 1, "title": "..." }`)
-  and optional `drafts/topic.json` (`order`) if you want a custom topic title or fixed variant order.
+- Add an optional `[topics."TOPIC"]` / `[topics."TOPIC/drafts"]` stanza in
+  `TARGET_PROJECT/.locus-map/locus-map.toml` if you want a custom topic title or fixed variant order.
 - Use `[slot ← source]` / `[TBD]` tags (never angle-bracket tags, which fail `INVALID_TEXT`).
 
 ## 4. Preview in Locus Map and gather feedback
@@ -86,7 +86,7 @@ so finished topics stay clean in **Contents**.
 
 **Evidence firewall:** dummy templates express visual structure only. Never cite any file under
 `drafts/` or `archive/` in `facts.md`, `citations.json`, `sourceBindings`, `--snapshot-documents`,
-or final `--details-files`, and never promote a draft directly as a verified map.
+or final inline `materials`, and never promote a draft directly as a verified map.
 
 Route the approved template into the matching downstream flow (full repo reading happens here):
 - **Interactive semantic map (`.locus-map.json`):** populate via `skills/locus-map/SKILL.md` (`source`).

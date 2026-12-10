@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { hasHtmlOriginal, reportTags } from '../../contract/readingMaterials.js';
+import { PathActionButtons } from '../PathActions.jsx';
 import { ReadingMarkdown } from './ReadingMarkdown.jsx';
 
 export function StaticCanvasPreview({ title, onOpenFull, compact = false }) {
@@ -39,79 +40,116 @@ function reportElement(node, key, assetUrls) {
   return React.createElement(node.tag, props, node.children.map((child, i) => reportElement(child, i, assetUrls)));
 }
 
-// A bound viewer can advertise only its separate loopback report listener.
-function reportAddress(value) {
+const RAW_HTML_URL = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})(\/[^\s?#\\]+)\?t=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43})$/u;
+
+// A bound viewer can advertise only its separate loopback original-HTML listener.
+export function htmlUrl(value) {
   if (typeof value !== 'string') return;
+  const match = RAW_HTML_URL.exec(value);
+  if (!match) return;
+  const [, rawPort, rawPath, rawToken] = match;
+  const portNumber = Number(rawPort);
+  if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return;
+  if (/%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('//')) return;
+  const segments = rawPath.slice(1).split('/');
+  if (segments.length < 2 || !/^[a-z0-9][a-z0-9_-]*$/u.test(segments[0])
+    || segments.some(segment => !segment || segment === '.' || segment === '..')) return;
   let url;
   try { url = new URL(value); } catch { return; }
-  if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port && url.origin !== globalThis.location?.origin
-    && !url.username && !url.password && !url.search && !url.hash && /^\/report\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/u.test(url.pathname)) return url.href;
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.port !== rawPort
+    || url.origin === globalThis.location?.origin
+    || url.username || url.password || url.hash
+    || url.pathname !== rawPath || url.search !== `?t=${rawToken}`
+    || url.searchParams.size !== 1 || url.searchParams.get('t') !== rawToken
+    || url.href !== value) return;
+  return url.href;
 }
 
-function MaterialSource({ file, id, binding }) {
+export function htmlUrlFor(originalHtmlUrls, kind, id) {
+  if (!originalHtmlUrls || typeof originalHtmlUrls !== 'object' || typeof id !== 'string' || !id) return;
+  const key = `${kind}:${id}`;
+  return Object.hasOwn(originalHtmlUrls, key) ? htmlUrl(originalHtmlUrls[key]) : undefined;
+}
+
+const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
+
+export function MaterialSource({ file, id, binding, className }) {
   const [message, setMessage] = useState('');
-  const [opening, setOpening] = useState(false);
-  const availability = binding?.originals?.[id];
+  const isShared = Boolean(binding?.shared);
+  const zedAvailability = ownProp(binding?.originals, id);
+  const revealAvailability = ownProp(binding?.originalReveals, id)
+    ?? (zedAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function' ? 'available' : zedAvailability);
+  const isHtml = hasHtmlOriginal(file);
+  const href = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'file', id) : undefined;
+
   useEffect(() => {
     if (message !== 'Path copied.') return;
     const timer = setTimeout(() => setMessage(''), 1600);
     return () => clearTimeout(timer);
   }, [message]);
-  const open = async () => {
-    setOpening(true);
-    setMessage('');
-    try { await binding.client.openOriginal(id, file.sourcePath); }
-    catch (error) { setMessage(error.message); }
-    finally { setOpening(false); }
-  };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(file.sourcePath); setMessage('Path copied.'); }
-    catch { setMessage('Select the source path and copy it manually.'); }
-  };
-  return <footer className="lm-material-source">
+
+  const zedAvailable = !isShared && zedAvailability === 'available' && typeof binding?.client?.openOriginal === 'function';
+  const revealAvailable = !isShared && revealAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function';
+  const zedReason = isShared || zedAvailable ? undefined : (zedAvailability || 'Open this saved document with --source-root to use Zed.');
+  const revealReason = isShared || revealAvailable ? undefined : (revealAvailability || 'Open this saved document with --source-root to open the folder.');
+  const browserReason = isHtml && !href ? 'Open the bound viewer with the original available under its source root.' : undefined;
+
+  if (!file?.sourcePath && (file?.kind === 'original' || !file?.name)) return null;
+
+  return <header className={className ? `lm-material-source ${className}` : 'lm-material-source'}>
     {file.sourcePath && <>
-      <div className="lm-source-path"><code title={file.sourcePath}>{file.sourcePath}</code>
-        <button type="button" aria-label="Copy path" onClick={copy}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V4H4v12h4"/></svg>
-          <span>Copy path</span></button>
-        <button type="button" aria-label="Open in Zed" aria-disabled={availability !== 'available' || opening}
-          onClick={() => availability === 'available' && !opening && open()}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m-1-5L10 14M10 5H4v15h15v-6"/></svg>
-          <span>Open in Zed</span></button>
+      <div className="lm-source-path">
+        <code title={file.sourcePath}>{file.sourcePath}</code>
+        <PathActionButtons
+          copyValue={file.sourcePath}
+          fileManagerName={binding?.fileManagerName}
+          onReveal={revealAvailable ? () => binding.client.revealOriginal(id, file.sourcePath) : undefined}
+          revealDisabled={!isShared && !revealAvailable}
+          revealReason={revealReason}
+          onOpenZed={zedAvailable ? () => binding.client.openOriginal(id, file.sourcePath) : undefined}
+          zedDisabled={!isShared && !zedAvailable}
+          zedReason={zedReason}
+          showBrowser={isHtml}
+          browserHref={href}
+          browserLabel="Open full original HTML in browser"
+          browserTooltip="Open in browser"
+          browserReason={browserReason}
+          onStatus={setMessage}
+        />
       </div>
-      {availability !== 'available' && <small>{availability || 'Open this saved document with --source-root to use Zed.'}</small>}
+      {!isShared && !zedAvailable && !revealAvailable && !href && <small>{zedReason}</small>}
     </>}
-    {file.kind !== 'original' && <div>Packaged file <code>{file.name}</code></div>}
+    {file.kind !== 'original' && file.name && <div className="lm-material-packaged">Packaged file <code>{file.name}</code></div>}
     {message && <span role="status">{message}</span>}
-  </footer>;
+  </header>;
 }
 
-function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
-  const source = <MaterialSource file={file} id={id} binding={binding} />;
-  const href = hasHtmlOriginal(file) && reportAddress(binding?.originalReports?.[id]);
-  const original = href && <a className="lm-open-original" href={href} target="_blank" rel="noopener noreferrer">Open full original HTML ↗</a>;
+function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, hideSource = false }) {
+  const source = !hideSource && <MaterialSource file={file} id={id} binding={binding} />;
+  const href = hasHtmlOriginal(file) && htmlUrlFor(binding?.originalHtmlUrls, 'file', id);
   const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
   if (file.kind === 'original') return <>
-    <p>This document is available as a separate original.{unavailable} {original}</p>{source}
+    {source}
+    <p className="lm-material-notice">This document is available as a separate original.{unavailable}</p>
   </>;
   if (file.kind === 'canvas') {
     const canvas = canvasAttachments?.get?.(file.canvasId) ?? null;
     const canvasTitle = file.title || file.name;
     return <article className="lm-reading-canvas" aria-label={canvasTitle}>
+      {source}
       <PreviewComponent
         canvas={canvas}
         title={canvasTitle}
         onOpenFull={onOpenCanvas ? () => onOpenCanvas(file.canvasId, file) : undefined}
       />
-      {source}
     </article>;
   }
   return <article aria-label={file.name}>
-    {file.kind === 'report' && <p className="lm-material-source">Static HTML view. Interactive content and the original layout are omitted.{unavailable} {original}</p>}
+    {source}
+    {file.kind === 'report' && <p className="lm-material-notice">Static HTML view. Interactive content and the original layout are omitted.{unavailable}</p>}
     {file.kind === 'markdown'
       ? <ReadingMarkdown file={file} assetUrls={assetUrls} />
       : <div className="lm-reading-report" tabIndex={0}>{file.content.map((node, i) => reportElement(node, i, assetUrls))}</div>}
-    {source}
     {file.kind === 'markdown' && <details className="lm-markdown-source"><summary>View original Markdown</summary><pre tabIndex={0}>{file.text}</pre></details>}
   </article>;
 }
@@ -123,14 +161,15 @@ function SupportingMaterial({ id, title, initiallyOpen, children }) {
   </details>;
 }
 
-export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview }) {
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, openMaterials = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
   const ids = reading?.items[elementId];
   if (!ids?.length) return null;
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     {ids.map((id, index) => {
       const file = reading.files[id];
       const material = <Material file={file} id={id} assetUrls={assetUrls} binding={originalBinding}
-        canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} PreviewComponent={PreviewComponent} />;
+        canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} PreviewComponent={PreviewComponent}
+        hideSource={primarySourceHoisted && index === 0} />;
       const summaryTitle = file.kind === 'canvas' ? (file.title || file.sourcePath || file.name) : (file.sourcePath || file.name);
       return index === 0 ? <section key={id} aria-label="Primary document">{material}</section>
         : <SupportingMaterial key={id} id={id} title={summaryTitle} initiallyOpen={openMaterials.includes(id)}>{material}</SupportingMaterial>;

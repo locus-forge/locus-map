@@ -4,10 +4,11 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DocumentError } from '../../src/bundle/localDocument.mjs';
 import { parse as parseToml } from 'smol-toml';
-import { openProjectLibrary } from './project-catalog.mjs';
+import { openProjectLibrary, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { bindPersonalLibrary, captureDirectory, checkLibraryDirectory } from './library-directory.mjs';
-import { bindTaskSources, parseTaskSources } from './project-tasks.mjs';
-import { bindMapInputs, parseMapSources } from './project-map-inputs.mjs';
+import { readLibraryManifest } from './library-manifest.mjs';
+import { bindTaskSources } from './project-tasks.mjs';
+import { bindMapInputs } from './project-map-inputs.mjs';
 import { originalMaterials } from './original-materials.mjs';
 
 function parse(text, file, home) {
@@ -15,12 +16,15 @@ function parse(text, file, home) {
     throw new Error('Legacy projects.json registries are no longer supported. Migrate to ~/.locus-map/projects.toml.');
   }
   const config = parseToml(text);
-  if (Object.keys(config).some(key => !['port', 'projects'].includes(key))) {
-    throw new Error('Expected port and projects settings.');
+  if (Object.keys(config).some(key => !['port', 'html_port', 'projects'].includes(key))) {
+    throw new Error('Expected port, html_port, and projects settings.');
   }
-  const { port } = config;
+  const { port, html_port: htmlPort } = config;
   if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) {
     throw new Error('Port must be an integer from 0 to 65535.');
+  }
+  if (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535)) {
+    throw new Error('html_port must be an integer from 0 to 65535.');
   }
   const entries = config.projects ?? [];
   if (!Array.isArray(entries)) throw new Error('Expected an array of project entries.');
@@ -34,18 +38,16 @@ function parse(text, file, home) {
       if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error(`Invalid ${key} for "${name}".`);
       return value.startsWith('~/') ? path.resolve(home, value.slice(2)) : path.resolve(path.dirname(file), value);
     }
-    if (Object.keys(entry).some(key => !['name', 'folder', 'source_root', 'mapSources', 'taskSources'].includes(key))) {
+    if (Object.hasOwn(entry, 'mapSources') || Object.hasOwn(entry, 'taskSources')) {
+      throw new Error(`Move mapSources and taskSources for "${name}" from projects.toml to <folder>/locus-map.toml.`);
+    }
+    if (Object.keys(entry).some(key => !['name', 'folder', 'source_root'].includes(key))) {
       throw new Error(`Unexpected setting for "${name}".`);
     }
-    const mapSources = parseMapSources(entry.mapSources);
-    const taskSources = parseTaskSources(entry.taskSources);
     const sourceRoot = Object.hasOwn(entry, 'source_root') ? directory('source_root') : undefined;
-    if ((mapSources.length || taskSources.length) && !sourceRoot) {
-      throw new Error(`Set source_root for "${name}" before registering source inputs or tasks.`);
-    }
-    return { name, folder: directory('folder'), sourceRoot, mapSources, taskSources };
+    return { name, folder: directory('folder'), sourceRoot, sourceRootAuthorized: Boolean(sourceRoot) };
   });
-  return { projects, port };
+  return { projects, port, htmlPort };
 }
 
 function directoryMatchDepth(candidate, root) {
@@ -134,12 +136,17 @@ async function loadRegistry(cwd, file, workspace) {
     const personalMaps = path.join(realHome, '.locus-map', 'maps');
     const homePersonalMaps = path.join(home, '.locus-map', 'maps');
     if (!entries.length) {
-      entries.push({ name: 'Personal', folder: personalMaps, mapSources: [], taskSources: [] });
+      entries.push({ name: 'Personal', folder: personalMaps, sourceRootAuthorized: false });
       if (current !== realHome) {
         const present = await captureDirectory(conventional, false);
         if (present.identity) {
           const name = path.basename(current) || current;
-          entries.push({ name: name === 'Personal' ? 'Personal (.locus-map)' : name, folder: currentLibrary, sourceRoot: current, mapSources: [], taskSources: [] });
+          entries.push({
+            name: name === 'Personal' ? 'Personal (.locus-map)' : name,
+            folder: currentLibrary,
+            sourceRoot: current,
+            sourceRootAuthorized: false,
+          });
         }
       }
     }
@@ -154,11 +161,36 @@ async function loadRegistry(cwd, file, workspace) {
       libraries.add(library.path);
       if (library.identity) identities.add(library.identity);
       const source = entry.sourceRoot ? await captureDirectory(entry.sourceRoot) : null;
-      const repository = source ?? library;
+      const sourceRootAuthorized = Boolean(entry.sourceRootAuthorized && source?.identity);
       const id = 'library-' + randomUUID();
-      const readTasks = await bindTaskSources(library, repository, entry.taskSources);
-      const mapInputs = await bindMapInputs(repository, library, entry.mapSources, selectedFile);
-      projects.set(id, { id, name: entry.name, library, source, taskSources: entry.taskSources, inputMaps: entry.mapSources.map(row => row.document), mapInputs, readTasks });
+      const repository = source ?? library;
+      let taskSources = [];
+      let mapSources = [];
+      let readTasks;
+      let mapInputs;
+      // Security invariant: taskSources and mapSources from git-tracked locus-map.toml
+      // activate only when the tab has a locally authorized source_root.
+      // Per-library binding errors degrade only that library's sources rather than crashing the workspace.
+      if (sourceRootAuthorized && library.identity) {
+        const manifestResult = await readLibraryManifest(library);
+        if (manifestResult.manifest) {
+          try {
+            readTasks = await bindTaskSources(library, repository, manifestResult.manifest.taskSources);
+            taskSources = manifestResult.manifest.taskSources;
+          } catch {
+            readTasks = await bindTaskSources(library, repository, []);
+          }
+          try {
+            mapInputs = await bindMapInputs(repository, library, manifestResult.manifest.mapSources, selectedFile);
+            mapSources = manifestResult.manifest.mapSources;
+          } catch {
+            mapInputs = await bindMapInputs(repository, library, [], selectedFile);
+          }
+        }
+      }
+      readTasks ??= await bindTaskSources(library, repository, []);
+      mapInputs ??= await bindMapInputs(repository, library, [], selectedFile);
+      projects.set(id, { id, name: entry.name, library, source, sourceRootAuthorized, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
     }
     const all = [...projects.values()];
     const matched = matchProject(all, current, currentLibrary);
@@ -171,6 +203,7 @@ async function loadRegistry(cwd, file, workspace) {
       configPath: selectedFile ?? defaultToml,
       configExists: Boolean(selectedFile),
       port: config.port,
+      htmlPort: config.htmlPort,
       entry: selected.id,
       matchedCurrent: Boolean(matched),
       unregisteredHint: currentHasLibrary ? {
@@ -178,13 +211,17 @@ async function loadRegistry(cwd, file, workspace) {
         folder: conventional,
         sourceRoot: current,
       } : null,
+      resolveTab(tab) {
+        if (typeof tab !== 'string' || tab.length === 0 || tab.length > 128 || /[\u0000-\u001f\u007f]/u.test(tab)) return null;
+        const normalized = tab.trim();
+        if (!normalized) return null;
+        const byName = all.find(item => item.name === normalized)
+          ?? all.find(item => item.name.toLowerCase() === normalized.toLowerCase());
+        return byName ? byName.id : null;
+      },
       async resolveEntry({ cwd: requestedCwd, tab } = {}) {
-        if (typeof tab === 'string' && tab.trim()) {
-          const normalized = tab.trim();
-          const byName = all.find(item => item.name === normalized)
-            ?? all.find(item => item.name.toLowerCase() === normalized.toLowerCase());
-          if (byName) return byName.id;
-        }
+        const matchedTab = this.resolveTab(tab);
+        if (matchedTab) return matchedTab;
         if (typeof requestedCwd === 'string' && requestedCwd.trim() && !requestedCwd.includes('\0') && path.isAbsolute(requestedCwd)) {
           const resolved = await fs.realpath(requestedCwd).catch(() => path.resolve(requestedCwd));
           const requestedConventional = path.join(resolved, '.locus-map');
@@ -220,22 +257,48 @@ async function loadRegistry(cwd, file, workspace) {
         }));
       },
       hasOriginals: all.some(item => item.source?.identity),
+      hasSourceRootMatch: all.some(item => item.sourceRootAuthorized && item.source?.path === current),
       async startMapInputRecord(document, options) {
-        const matches = all.filter(item => item.source?.path === current && item.inputMaps.includes(document));
+        const matches = all.filter(item => item.sourceRootAuthorized && item.source?.path === current && item.inputMaps.includes(document));
         if (matches.length !== 1) throw new Error('Run from the declared source_root directory with one matching mapSources entry.');
         return matches[0].mapInputs.startRecording(document, options, 'source');
       },
       async readMapInputs(id, document) {
         const item = projects.get(id);
         if (!item) throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'Unknown project for this launch.');
-        const result = await item.mapInputs.inspect(document);
-        if (result.status !== 'unchanged-since-build' || !item.opening) return result;
-        const { project } = await item.opening;
-        const observed = await project.observedVersion(document);
-        if (!observed?.stamp) return result;
-        if (result.diskVersion === observed.stamp) return { ...result, admittedRevision: observed.revision };
-        const identity = stamp => stamp.split(':', 2).join(':');
-        return { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+        let result = await item.mapInputs.inspect(document);
+        if (result.status === 'unchanged-since-build' && item.opening) {
+          try {
+            const { project } = await item.opening;
+            const observed = await project.observedVersion(document);
+            if (observed?.stamp) {
+              if (result.diskVersion === observed.stamp) {
+                result = { ...result, admittedRevision: observed.revision };
+              } else {
+                const identity = stamp => stamp.split(':', 2).join(':');
+                result = { status: identity(result.diskVersion) === identity(observed.stamp) ? 'published' : 'reconnect' };
+              }
+            }
+          } catch {
+            // Preserve the declared mapInputs observation if opening or reading the project fails.
+          }
+        }
+        if (document === RESERVED_MAIN_DOC_ID) {
+          let mainFreshness;
+          try {
+            const context = await (item.opening ?? this.get(id));
+            mainFreshness = context?.project?.inspectMainFreshness
+              ? await context.project.inspectMainFreshness()
+              : { status: 'unconfigured' };
+          } catch {
+            mainFreshness = { status: 'unknown' };
+          }
+          if (result.status === 'unconfigured') return mainFreshness;
+          if (mainFreshness.status === 'project-changed' || mainFreshness.status === 'unknown') {
+            return { ...result, mainFreshness };
+          }
+        }
+        return result;
       },
       async readTasks(id, query) {
         const item = projects.get(id);
@@ -254,13 +317,14 @@ async function loadRegistry(cwd, file, workspace) {
             binding: { root: null, library: item.library },
             name: item.name,
             sourceRoot: item.source?.path,
+            sourceRootAuthorized: item.sourceRootAuthorized,
             workspaceIdentity: item.source?.identity,
             sketches: true,
           });
           try {
             const originals = item.source && await originalMaterials(item.source.path, item.source.identity);
             await check();
-            return { project, originals };
+            return { project, originals, name: item.name };
           } catch (error) {
             await project.close();
             throw error;

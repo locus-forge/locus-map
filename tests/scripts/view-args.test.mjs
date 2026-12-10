@@ -23,44 +23,36 @@ async function workspace(t) {
   await mkdir(external, { recursive: true });
 
   const files = {
-    rootTopic: path.join(project, '.locus-map', 'topic.json'),
-    rootView: path.join(project, '.locus-map', 'overview.locus-map.json'),
-    multiTopic: path.join(project, '.locus-map', 'multi', 'topic.json'),
+    rootManifest: path.join(project, '.locus-map', 'locus-map.toml'),
     multiDoc: path.join(project, '.locus-map', 'multi', 'multi.locus-map.json'),
     singleDoc: path.join(project, '.locus-map', 'single', 'single.locus-map.json'),
-    billingTopic: path.join(project, '.locus-map', 'billing', 'topic.json'),
     billingCode: path.join(project, 'billing', 'index.js'),
     dotDotNotesDoc: path.join(project, '..notes', 'map.locus-map.json'),
     taskDoc: path.join(project, '.tasks', 'map.locus-map.json'),
     externalDoc: path.join(external, 'downloaded.locus-map.json'),
   };
-  await Promise.all(Object.values(files).map(file => writeFile(file, '{}\n')));
+  await Promise.all(Object.values(files).map(file => writeFile(file, file.endsWith('.toml') ? 'title = "Repo"\n' : '{}\n')));
   return { root, project, other, external, files };
 }
 
-test('resolves topic folders, topic.json, library dirs, and single documents from cwd', async t => {
+test('resolves topic folders, locus-map.toml, library dirs, and single documents from cwd', async t => {
   const { project, files } = await workspace(t);
   const run = args => resolveViewArgs(args, { cwd: project, usage });
 
-  // Passing .locus-map opens library mode rooted at checkout
-  const dirLibrary = await run(['.locus-map']);
-  assert.equal(dirLibrary.mode, 'library');
-  assert.equal(dirLibrary.targetPath, project);
-  assert.equal(dirLibrary.sourceRoot, project);
-
-  // Passing .locus-map/topic.json opens the .locus-map directory as a topic
-  const rootTopicRes = await run(['.locus-map/topic.json']);
-  assert.equal(rootTopicRes.mode, 'topic');
-  assert.equal(rootTopicRes.targetPath, path.join(project, '.locus-map'));
-  assert.equal(rootTopicRes.sourceRoot, project);
+  // Passing .locus-map or .locus-map/locus-map.toml opens library mode rooted at checkout
+  for (const target of ['.locus-map', '.locus-map/locus-map.toml']) {
+    const dirLibrary = await run([target]);
+    assert.equal(dirLibrary.mode, 'library', target);
+    assert.equal(dirLibrary.targetPath, project, target);
+    assert.equal(dirLibrary.sourceRoot, project, target);
+  }
 
   // Multi-canvas topic (.locus-map/multi) opens as a topic directory in any flag order
   const multiDir = path.join(project, '.locus-map', 'multi');
   for (const args of [
     ['multi'],
     ['.locus-map/multi'],
-    ['.locus-map/multi/topic.json'],
-    ['--read-only', '--port', '8181', 'multi'],
+    ['--read-only', '--port', '8181', '--html-port', '8182', 'multi'],
   ]) {
     const resolved = await run(args);
     assert.equal(resolved.mode, 'topic', JSON.stringify(args));
@@ -81,25 +73,38 @@ test('resolves topic folders, topic.json, library dirs, and single documents fro
   assert.equal(explicitSingle.targetPath, files.singleDoc);
   assert.equal(explicitSingle.sourceRoot, project);
 
-  // Root-level view (.locus-map/overview.locus-map.json)
-  const rootView = await run(['overview']);
-  assert.equal(rootView.mode, 'document');
-  assert.equal(rootView.targetPath, files.rootView);
-  assert.equal(rootView.sourceRoot, project);
-
-  // Isolated --local library opens entire .locus-map with inferred sourceRoot
-  const local = await run(['--local', '--port', '0']);
+  // Isolated --local library opens entire .locus-map with inferred (unauthorized) sourceRoot and forwards --html-port
+  const local = await run(['--local', '--port', '0', '--html-port', '8199']);
   assert.equal(local.mode, 'library');
   assert.equal(local.targetPath, project);
   assert.equal(local.sourceRoot, project);
-  assert.deepEqual(local.openArgs, ['--library', project, '--source-root', project, '--port', '0']);
+  assert.equal(local.sourceRootAuthorized, false);
+  assert.deepEqual(local.openArgs, ['--library', project, '--inferred-source-root', project, '--port', '0', '--html-port', '8199']);
+
+  // Explicit --source-root marks authorization true and forwards --source-root
+  const localAuthorized = await run(['--local', '--source-root', '.', '--port', '0']);
+  assert.equal(localAuthorized.mode, 'library');
+  assert.equal(localAuthorized.sourceRoot, project);
+  assert.equal(localAuthorized.sourceRootAuthorized, true);
+  assert.deepEqual(localAuthorized.openArgs, ['--library', project, '--source-root', project, '--port', '0']);
+
+  // Namesake .excalidraw file opens its topic directory; non-namesake .excalidraw is rejected
+  const sketchDir = path.join(project, '.locus-map', 'board');
+  await mkdir(sketchDir, { recursive: true });
+  await writeFile(path.join(sketchDir, 'board.excalidraw'), '{}\n');
+  await writeFile(path.join(sketchDir, 'other.excalidraw'), '{}\n');
+  const namesakeSketch = await run(['.locus-map/board/board.excalidraw']);
+  assert.equal(namesakeSketch.mode, 'topic');
+  assert.equal(namesakeSketch.targetPath, sketchDir);
+  assert.equal(namesakeSketch.sourceRootAuthorized, false);
+  await assert.rejects(run(['.locus-map/board/other.excalidraw']), /namesake topic folder/);
 });
 
 test('infers --source-root safely across canonical paths, symlinks, overrides and --no-source-root', async t => {
   const { root, project, other, external, files } = await workspace(t);
 
   // Target under <project>/.locus-map/ launched from another cwd still infers <project>
-  const crossCwd = await resolveViewArgs([files.multiTopic], { cwd: other, usage });
+  const crossCwd = await resolveViewArgs([path.join(project, '.locus-map', 'multi')], { cwd: other, usage });
   assert.equal(crossCwd.mode, 'topic');
   assert.equal(crossCwd.sourceRoot, project);
 
@@ -139,9 +144,11 @@ test('infers --source-root safely across canonical paths, symlinks, overrides an
   assert.equal(externalRes.sourceRoot, undefined);
   assert.deepEqual(externalRes.openArgs, ['--document', files.externalDoc]);
 
-  // Explicit --source-root overrides inferred root
+  // Explicit --source-root overrides inferred root and marks authorization true
   const overridden = await resolveViewArgs(['multi', '--source-root', other], { cwd: project, usage });
   assert.equal(overridden.sourceRoot, other);
+  assert.equal(overridden.sourceRootAuthorized, true);
+  assert.deepEqual(overridden.openArgs, ['--topic', path.join(project, '.locus-map', 'multi'), '--source-root', other]);
 
   // --no-source-root disables automatic inference
   const disabled = await resolveViewArgs(['multi', '--no-source-root'], { cwd: project, usage });
@@ -149,10 +156,10 @@ test('infers --source-root safely across canonical paths, symlinks, overrides an
   assert.deepEqual(disabled.openArgs, ['--topic', path.join(project, '.locus-map', 'multi')]);
 
   // Default workspace launch keeps --user-projects with no injected --source-root
-  const workspaceLaunch = await resolveViewArgs(['--read-only', '--port', '8181'], { cwd: project, usage });
+  const workspaceLaunch = await resolveViewArgs(['--read-only', '--port', '8181', '--html-port', '8182'], { cwd: project, usage });
   assert.equal(workspaceLaunch.mode, 'user-projects');
   assert.equal(workspaceLaunch.sourceRoot, undefined);
-  assert.deepEqual(workspaceLaunch.openArgs, ['--user-projects', project, '--read-only', '--port', '8181']);
+  assert.deepEqual(workspaceLaunch.openArgs, ['--user-projects', project, '--read-only', '--port', '8181', '--html-port', '8182']);
 });
 
 test('rejects invalid combinations, removed --project flag, missing topics, and misplaced flags cleanly', async t => {
@@ -171,5 +178,6 @@ test('rejects invalid combinations, removed --project flag, missing topics, and 
   await assert.rejects(run(['--source-root', '.', '--no-source-root']), /Usage:/);
   await assert.rejects(run(['multi', '--previous-document', '.tasks/map.locus-map.json']), /Usage:/);
   await assert.rejects(run(['single', '--port', '99999']), /Usage:/);
+  await assert.rejects(run(['single', '--html-port', '99999']), /Usage:/);
   await assert.rejects(run(['single', '--read-only', '--read-only']), /Usage:/);
 });

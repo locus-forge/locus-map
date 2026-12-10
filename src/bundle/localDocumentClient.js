@@ -33,35 +33,54 @@ export async function confirmDocumentSave({ text, send, read, validateResponse }
   }
 }
 
-export function originalMaterialOpener(documentEndpoint, fetcher) {
+export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Zed could not open the original.', headers = {} } = {}) {
   return async (id, sourcePath) => {
     const url = new URL(documentEndpoint);
     url.pathname = '/api/original';
     url.searchParams.set('file', id);
     url.searchParams.set('source', sourcePath);
-    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { 'X-Locus-Action': 'open-in-zed' } });
+    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
     const result = await response.json();
-    if (!response.ok || result.opened !== true) throw new Error(result.message || 'Zed could not open the original.');
+    if (!response.ok || result.opened !== true) throw new Error(result.message || errorMessage);
   };
 }
+
+export function originalSourceOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Could not open the source file.', headers = {} } = {}) {
+  return async sourcePath => {
+    const url = new URL(documentEndpoint);
+    url.pathname = '/api/original/source';
+    url.searchParams.set('source', sourcePath);
+    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
+    const result = await response.json();
+    if (!response.ok || result.opened !== true) throw new Error(result.message || errorMessage);
+  };
+}
+
+const isAbsoluteDocumentPath = value => typeof value === 'string' && value.length > 0 && !value.includes('\0')
+  && (value.startsWith('/') || /^[A-Za-z]:[\\/]/u.test(value) || /^\\\\[^\\/?*<>|"]+[\\/][^\\/?*<>|"]+/u.test(value));
 
 /** The binding lives only in the viewer client, not in the portable document. */
 export function createLocalDocumentClient({ url, fetcher = globalThis.fetch }) {
   const address = new URL(url);
   const documentPath = address.searchParams.get('document');
-  if (!documentPath || !documentPath.startsWith('/') || address.searchParams.getAll('document').length !== 1) {
+  if (!isAbsoluteDocumentPath(documentPath) || address.searchParams.getAll('document').length !== 1) {
     throw failure('INVALID_PATH', 'The address does not specify a single absolute document path.', 'rejected');
   }
   const [viewId, ...otherViews] = address.searchParams.getAll('view');
   if (otherViews.length || viewId === '') throw failure('INVALID_VIEW', 'The address must identify one saved view.', 'rejected');
-  const capability = new URLSearchParams(address.hash.slice(1)).get('write');
+  const hashParams = new URLSearchParams(address.hash.slice(1));
+  const [writeToken, ...otherWriteTokens] = hashParams.getAll('write');
+  const capability = otherWriteTokens.length ? null : writeToken;
+  const [workspaceToken, ...otherWorkspaceTokens] = hashParams.getAll('workspace');
+  const workspaceCapability = otherWorkspaceTokens.length ? null : workspaceToken;
+  const workspaceAuth = workspaceCapability ? { 'X-Locus-Workspace': workspaceCapability } : {};
   const endpoint = `${address.origin}/api/document?document=${encodeURIComponent(documentPath)}`;
   function comparisonMetadata(value) {
     const unavailable = () => ({ status: 'unavailable', scope: 'saved-documents',
       code: 'INVALID_COMPARISON', message: 'Comparison unavailable: the response does not confirm its format.' });
     // A corrupted comparison does not invalidate a usable write confirmation.
     if (!value || value.scope !== 'saved-documents' || !['available', 'unavailable'].includes(value.status)
-      || typeof value.previous?.path !== 'string' || !value.previous.path.startsWith('/')) return unavailable();
+      || !isAbsoluteDocumentPath(value.previous?.path)) return unavailable();
     if (value.previous.url !== null) {
       try {
         const previous = new URL(value.previous.url);
@@ -94,14 +113,29 @@ export function createLocalDocumentClient({ url, fetcher = globalThis.fetch }) {
     return value.comparison === undefined ? value : { ...value, comparison: comparisonMetadata(value.comparison) };
   }
   async function read() {
-    const response = await fetcher(endpoint, { cache: 'no-store' });
+    const response = await fetcher(endpoint, {
+      cache: 'no-store',
+      ...(workspaceCapability && { headers: workspaceAuth }),
+    });
     const body = await response.json();
     if (!response.ok) throw failure(body.code ?? 'OPEN_FAILED', body.message ?? 'Could not read the document.', 'rejected');
     return validateResponse(body);
   }
   return {
     path: documentPath,
-    openOriginal: originalMaterialOpener(endpoint, fetcher),
+    workspaceCredential: workspaceCapability,
+    openOriginal: originalMaterialOpener(endpoint, fetcher, { headers: workspaceAuth }),
+    revealOriginal: originalMaterialOpener(endpoint, fetcher, {
+      action: 'open-in-file-manager',
+      errorMessage: 'Could not open the file folder in the file manager.',
+      headers: workspaceAuth,
+    }),
+    openSourceFile: originalSourceOpener(endpoint, fetcher, { headers: workspaceAuth }),
+    revealSourceFile: originalSourceOpener(endpoint, fetcher, {
+      action: 'open-in-file-manager',
+      errorMessage: 'Could not open the source file folder in the file manager.',
+      headers: workspaceAuth,
+    }),
     viewId,
     canWrite: Boolean(capability),
     read,
@@ -110,7 +144,7 @@ export function createLocalDocumentClient({ url, fetcher = globalThis.fetch }) {
         text, read, validateResponse,
         send: () => fetcher(endpoint, {
           method: 'POST', headers: {
-            'Content-Type': 'application/json', 'X-Locus-Revision': revision, 'X-Locus-Write': capability ?? '',
+            ...workspaceAuth, 'Content-Type': 'application/json', 'X-Locus-Revision': revision, 'X-Locus-Write': capability ?? '',
           }, body: text,
         }),
       });

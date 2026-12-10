@@ -13,16 +13,16 @@
 - `audience`:
 - `outputLanguage`:
 - `Must show`:
-  - REQUIRED_ITEM -> canvas | inspector-card
+  - REQUIRED_ITEM -> canvas | inspector-card | click-target; spatial requirement -> how preserved
 
 ## 3. Selected visual reference and component feedback
 
 - Session directory: `artifacts/drafts/SESSION_ID/`
 - Selected concept: `vN-SLUG` (note any combined elements from other drafts)
 - Reference files:
-  - PNG preview: `artifacts/drafts/SESSION_ID/vN-SLUG/draft.png`
-  - Source script/input: `artifacts/drafts/SESSION_ID/vN-SLUG/draft.mjs` | `draft.puml` | `draft.map.json`
-  - Editable scene/document: `artifacts/drafts/SESSION_ID/vN-SLUG/draft.excalidraw` | `draft.locus-map.json`
+  - PNG preview: `drafts/VARIANT_SLUG/VARIANT_SLUG.png`
+  - Source script/input: `drafts/VARIANT_SLUG/VARIANT_SLUG.mjs` (or `.puml` / `.map.json`)
+  - Editable scene/document: `drafts/VARIANT_SLUG/VARIANT_SLUG.locus-map.json` (or `.excalidraw`)
 - User feedback on components:
   - Keep:
   - Remove or simplify:
@@ -35,7 +35,7 @@
 - Target skill and route: `locus-map` (Draw `.mjs`/`.puml` -> `.excalidraw`) | `locus-map` (`source` -> `.locus-map.json`) | `locus-map-research` (R0–R7)
 - Admitted Map family (when targeting `.locus-map.json`): `semantic` | `component` | `sequence` | `decision` | `n/a (Draw visual)`
 - Visual form / profile:
-- Orientation & layout notes:
+- Orientation & layout notes (canvas continuity/pages, axes, grouping, order, adjacency and shared results):
 - Disclosed capability limits:
 
 ## 5. Grounding checklist (must be replaced or verified downstream)

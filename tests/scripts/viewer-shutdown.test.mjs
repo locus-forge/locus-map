@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
-import { startOriginalReportServer } from '../../scripts/lib/original-report-server.mjs';
+import { startOriginalHtmlServer } from '../../scripts/lib/original-html-server.mjs';
 import { runOpenMap } from '../../scripts/open-map.mjs';
 import { documentText } from '../fixtures/document.mjs';
 
@@ -294,18 +294,18 @@ test('runOpenMap() detaches SIGINT and SIGTERM listeners once viewer.close() set
   assert.equal(process.listenerCount('SIGTERM'), sigtermBefore);
 });
 
-test('startOriginalReportServer.close() resolves promptly while a client holds an idle keep-alive socket', async t => {
-  const reports = await startOriginalReportServer(async () => '<!doctype html><p>Report</p>');
+test('startOriginalHtmlServer.close() resolves promptly while a client holds an idle keep-alive socket', async t => {
+  const htmlServer = await startOriginalHtmlServer(async () => '<!doctype html><p>Report</p>');
   const agent = new http.Agent({ keepAlive: true, keepAliveMsecs: 60000 });
   t.after(async () => {
     agent.destroy();
-    await reports.close();
+    await htmlServer.close();
   });
 
-  const links = reports.links('map', [['r1', 'source.html']], 'proj');
-  const res = await keepAliveGet(links.r1, agent);
+  const links = htmlServer.links('map', [['file', 'r1', 'source.html']], 'proj', 'Project');
+  const res = await keepAliveGet(links['file:r1'], agent);
   assert.equal(res.status, 200);
   assert.ok(Object.values(agent.freeSockets).some(list => list.length > 0), 'expected an open keep-alive socket');
 
-  await withTimeout(reports.close(), 1500, 'startOriginalReportServer.close() with keep-alive');
+  await withTimeout(htmlServer.close(), 1500, 'startOriginalHtmlServer.close() with keep-alive');
 });

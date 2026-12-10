@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { prepareAssets } from './scripts/prepare-assets.mjs';
 import { prepareViteCache } from './scripts/vite-cache.mjs';
@@ -16,6 +16,10 @@ export default defineConfig(({ command, isPreview }) => {
     plugins: [{
       name: 'locus-map-local-assets',
       async configResolved(value) { if (value.publicDir) await prepareAssets(value.publicDir); },
+      async generateBundle() {
+        const source = await readFile(new URL('./src/viewer/sketchLibraryDefaults.json', import.meta.url));
+        this.emitFile({ type: 'asset', fileName: 'locus-map.excalidrawlib', source });
+      },
     }],
   };
   if (command === 'serve' && !isPreview) {

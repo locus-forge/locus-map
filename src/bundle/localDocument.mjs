@@ -6,19 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { deriveSavedChain, loadChainBundle, loadChainBundleForRebuild } from './chain.js';
 import { BUNDLE_LIMITS, canonicalJson } from './safety.js';
 import { loadSketch } from './sketch.js';
+import { DocumentError, fail, identity, stamp, openStableDocumentFile } from './stableDocumentFile.mjs';
+import { beginSketchRevision } from './sketchRevisions.mjs';
 
-export class DocumentError extends Error {
-  constructor(code, message, outcome = 'rejected', options) {
-    super(message, options);
-    this.name = 'DocumentError';
-    this.code = code;
-    this.outcome = outcome;
-  }
-}
-
-const fail = (code, message) => { throw new DocumentError(code, message); };
-const identity = stat => `${stat.dev}:${stat.ino}`;
-const stamp = stat => `${identity(stat)}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+export { DocumentError, openStableDocumentFile };
 
 function authoredChain(chain) {
   const copy = structuredClone(chain);
@@ -58,91 +49,6 @@ async function requireSameDocument(original, candidate) {
   if (canonicalJson(expected) !== canonicalJson(candidate.chain)) {
     fail('DOCUMENT_SCOPE', 'The page geometry and note offsets must match the saved scenes.');
   }
-}
-
-/** Bounded read and file identity checks shared by the local file owners. */
-export async function openStableDocumentFile({ filePath, io = fs, projectRoot, maxBytes = BUNDLE_LIMITS.bundleBytes }) {
-  if (!path.isAbsolute(filePath)) fail('INVALID_PATH', 'An absolute result file path is required.');
-  const requested = path.resolve(filePath);
-  if (projectRoot) {
-    const relative = path.relative(projectRoot.path, requested);
-    if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-      fail('INVALID_PATH', 'The file must be inside the project directory.');
-    }
-  }
-  const initialLink = await io.lstat(requested);
-  if (!initialLink.isFile() || initialLink.isSymbolicLink() || (projectRoot && initialLink.nlink !== 1)) {
-    fail('INVALID_PATH', 'Select a regular file, not a link.');
-  }
-  const filename = path.join(await io.realpath(path.dirname(requested)), path.basename(requested));
-  if (projectRoot && filename !== requested) fail('INVALID_PATH', 'Project paths must not pass through symbolic links.');
-  const canonicalLink = await io.lstat(filename);
-  if (!canonicalLink.isFile() || canonicalLink.isSymbolicLink() || identity(canonicalLink) !== identity(initialLink)
-    || (projectRoot && canonicalLink.nlink !== 1)) {
-    fail('DOCUMENT_CHANGED', 'The selected file was replaced while opening.');
-  }
-  let expectedFile = identity(canonicalLink);
-  let uncertainReplacement;
-  const directory = path.dirname(filename);
-  const parents = [];
-  for (let current = directory;; current = path.dirname(current)) {
-    const stat = await io.lstat(current);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) fail('INVALID_PATH', 'The result directory must be a regular directory.');
-    if (current === projectRoot?.path && identity(stat) !== projectRoot.identity) {
-      fail('DOCUMENT_CHANGED', 'The project directory was replaced; open the project again.');
-    }
-    parents.push([current, identity(stat)]);
-    if (current === path.dirname(current)) break;
-  }
-  const checkParents = async () => {
-    for (const [parent, expected] of parents) {
-      const stat = await io.lstat(parent);
-      if (!stat.isDirectory() || stat.isSymbolicLink() || identity(stat) !== expected) {
-        fail('DOCUMENT_CHANGED', 'The result directory was replaced; open the file again.');
-      }
-    }
-  };
-  const readStable = async () => {
-    await checkParents();
-    const handle = await io.open(filename, constants.O_RDONLY | constants.O_NOFOLLOW | (projectRoot ? constants.O_NONBLOCK : 0));
-    try {
-      const before = await handle.stat();
-      if (!before.isFile() || before.size > maxBytes) fail('INVALID_DOCUMENT', 'Invalid file or document size exceeded.');
-      if (projectRoot && (before.nlink !== 1 || (identity(before) !== expectedFile && identity(before) !== uncertainReplacement))) {
-        fail('DOCUMENT_CHANGED', 'The assigned file was replaced or linked; open the project again.');
-      }
-      const bytes = Buffer.alloc(before.size);
-      let offset = 0;
-      while (offset < bytes.length) {
-        const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
-        if (!bytesRead) break;
-        offset += bytesRead;
-      }
-      let text;
-      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, offset)); }
-      catch { fail('INVALID_DOCUMENT', 'The document must be valid UTF-8 text.'); }
-      const after = await handle.stat();
-      const named = await io.lstat(filename);
-      if (offset !== before.size || stamp(before) !== stamp(after) || named.isSymbolicLink() || stamp(named) !== stamp(after)
-        || (projectRoot && (after.nlink !== 1 || named.nlink !== 1))) {
-        fail('DOCUMENT_CHANGED', 'The file changed while being read; retry opening it.');
-      }
-      if (Buffer.byteLength(text) > maxBytes) fail('INVALID_DOCUMENT', 'Document size exceeded.');
-      await checkParents();
-      if (uncertainReplacement && identity(after) === uncertainReplacement) {
-        expectedFile = uncertainReplacement;
-        uncertainReplacement = undefined;
-      }
-      return { text, identity: identity(after), stamp: stamp(after), mode: after.mode };
-    } finally { await handle.close(); }
-  };
-  return {
-    path: filename, directory, identity: expectedFile, read: readStable, checkParents,
-    acceptReplacement(next, confirmed) {
-      if (confirmed) expectedFile = next;
-      uncertainReplacement = confirmed ? undefined : next;
-    },
-  };
 }
 
 /** Immutable input of the prior version: no file writing or locking. */
@@ -278,15 +184,16 @@ export async function openLocalDocument({ filePath, readOnly = false, io = fs, p
   });
 }
 
-export function openSketchWriter(file, lock, io = fs) {
+export function openSketchWriter(file, lock, io = fs, { kind = 'saved', source } = {}) {
   return openDocumentWriter(file, {
     projectFile: file, io, readOnly: false, load: loadSketch, prepare: loadSketch, lock, role: 'viewer',
+    sketchRevision: { kind, source },
   });
 }
 
 /** One file owner. The queue and revisions protect its clients;
  * rename does not isolate from an uncoordinated external writer. */
-async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepare, lock, role }) {
+async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepare, lock, role, sketchRevision }) {
   const filename = file.path, directory = file.directory, readStable = file.read;
   let closed = false;
   let closing = false;
@@ -362,6 +269,7 @@ async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepa
       let tempCreated = false;
       let backupCreated = false;
       let replacementIdentity;
+      let archived;
       try {
         await checkWritable(before);
         const handle = await io.open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, before.mode & 0o777);
@@ -378,6 +286,12 @@ async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepa
         backupCreated = true;
         try { await previous.writeFile(before.text); await previous.sync(); }
         finally { await previous.close(); }
+        if (sketchRevision) {
+          archived = await beginSketchRevision({
+            ...sketchRevision, filePath: filename, before: before.text, text: serialized, io, checkParents: lock.check,
+          });
+          await archived.check();
+        }
         const final = await readStable();
         if (final.stamp !== before.stamp || final.text !== before.text) fail('DOCUMENT_CHANGED', 'The file was changed before writing; open it again.');
         await checkWritable(final);
@@ -395,6 +309,7 @@ async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepa
         if (projectFile) file.acceptReplacement(replacementIdentity, true);
         const saved = await readStable();
         if (saved.text !== serialized) throw new Error('The file content after writing did not match the sent snapshot.');
+        if (archived) await archived.confirm();
         currentState = { ...saved, bundle: candidate, revision: randomUUID() };
         return { ...packet(), outcome: 'confirmed', backupPath: backup };
       } catch (error) {
@@ -412,9 +327,13 @@ async function openDocumentWriter(file, { readOnly, io, projectFile, load, prepa
         throw error;
       } finally {
         try {
-          if (projectFile && (tempCreated || (backupCreated && !replaced && !uncertain))) await file.checkParents();
-          if (tempCreated) await io.unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error; });
-          if (backupCreated && !replaced && !uncertain) await io.unlink(backup);
+          try {
+            if (!replaced && !uncertain) await archived?.discard();
+          } finally {
+            if (projectFile && (tempCreated || (backupCreated && !replaced && !uncertain))) await file.checkParents();
+            if (tempCreated) await io.unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error; });
+            if (backupCreated && !replaced && !uncertain) await io.unlink(backup);
+          }
         } catch (error) {
           throw new DocumentError('CLEANUP_FAILED', `Could not remove the temporary resource: ${error.message}`,
             replaced || uncertain ? 'unknown' : 'rejected');

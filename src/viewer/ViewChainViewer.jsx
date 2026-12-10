@@ -7,6 +7,7 @@ import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { ProjectLocation } from './ProjectLocation.jsx';
+import { PathActionButtons } from './PathActions.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { chainDetailTargets, destinationTitle, qualifiedDetailTargets } from './projectNavigation.js';
 import * as DiagramViewerModule from './DiagramViewer.jsx';
@@ -135,7 +136,10 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         throw new Error('This saved document has no view with the requested ID.');
       }
       return { ...installation, binding: {
-        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath, originals: saved.originals, originalReports: saved.originalReports,
+        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
+        originals: saved.originals, originalReveals: saved.originalReveals,
+        sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
+        originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
         writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
       } };
     })() : generateInstallation(model, chain, assets);
@@ -234,11 +238,14 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const [toolbarTarget, setToolbarTarget] = useState(null);
   const viewById = useMemo(() => new Map(installation.chain.views.map(view => [view.id, view])), [installation]);
   const view = viewById.get(viewId);
+  const activeMember = project?.route && project.catalog?.documents?.find(doc => doc.id === project.route.map);
+  const sourcePath = activeMember?.sourcePath ?? installation.binding?.sourcePath;
   const editSource = useMemo(() => ({
-    elements: installation.scenes.get(viewId).elements,
-    target: { document: installation.binding?.path ?? installation.fileName, modelId: installation.model.id,
+    scene: installation.scenes.get(viewId),
+    revision: { opened: installation.binding?.revision, known: () => session.savedRevision },
+    target: { document: installation.binding?.path ?? installation.fileName, sourcePath, modelId: installation.model.id,
       projectId: project?.catalog?.project, mapId: project?.route?.map, viewId, title: view.title },
-  }), [installation, viewId, view.title, project?.catalog?.project, project?.route?.map]);
+  }), [installation, session, sourcePath, viewId, view.title, project?.catalog?.project, project?.route?.map]);
   useEffect(() => {
     if (stage || !dirty) return; // Project navigation already owns its unload guard.
     const warn = event => { event.preventDefault(); event.returnValue = true; };
@@ -443,7 +450,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const canvasEditSource = useMemo(() => {
     if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.viewId) return undefined;
     return {
-      elements: activeCanvas.scenes.get(openCanvas.viewId)?.elements ?? [],
+      scene: activeCanvas.scenes.get(openCanvas.viewId),
+      revision: { opened: installation.binding?.revision, known: () => session.savedRevision },
       target: {
         document: installation.binding?.path ?? installation.fileName,
         ...(project?.catalog?.project ? { projectId: project.catalog.project } : {}),
@@ -458,6 +466,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     };
   }, [
     activeCanvas,
+    session,
     activeCanvasView?.title,
     openCanvas?.canvasId,
     openCanvas?.file?.name,
@@ -465,6 +474,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     openCanvas?.viewId,
     openCanvas?.title,
     installation.binding?.path,
+    installation.binding?.revision,
     installation.fileName,
     project?.catalog?.project,
     project?.route?.map,
@@ -540,10 +550,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const returnTitle = returnTarget && destinationTitle(project.catalog.documents.find(doc => doc.id === returnTarget.route.map),
     returnTarget.route.view, returnTarget.title);
   const folder = project?.route && project.contents?.locations.get(project.route.map);
-  const breadcrumbText = project?.route && project.contents?.breadcrumbs?.get(project.route.map);
   const isDraft = Boolean(project?.route && project.contents?.isDraft?.has(project.route.map));
-  const activeMember = project?.route && project.catalog?.documents?.find(doc => doc.id === project.route.map);
-  const sourcePath = activeMember?.sourcePath ?? installation.binding?.sourcePath;
   const previous = controller.previousViewId ? viewById.get(controller.previousViewId) : null;
 
   const workspace = project?.route && project.catalog.workspace;
@@ -672,7 +679,16 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       }} />
   </section>;
 
-  const standaloneSettings = !project && binding ? <ViewerSettings canWrite={Boolean(binding.writable)} /> : null;
+  const [locationCopyStatus, setLocationCopyStatus] = useState('');
+  useEffect(() => {
+    if (!locationCopyStatus) return;
+    const timer = setTimeout(() => setLocationCopyStatus(''), 2400);
+    return () => clearTimeout(timer);
+  }, [locationCopyStatus]);
+  const standaloneSettings = !project && binding ? <ViewerSettings
+    canWrite={Boolean(binding.writable)}
+    workspace={binding.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
+  /> : null;
 
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
     <header className="lm-chain-header">
@@ -684,10 +700,15 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">
         {sourceBack}
-        {binding && (workspace ? <ProjectLocation workspace={workspace} folder={folder} breadcrumb={breadcrumbText} isDraft={isDraft}
-          documentPath={binding.documentPath} sourcePath={sourcePath}
-          onOpenProject={project.openProjectInZed} onOpenDocument={project.openMapInZed} onOpenSource={project.openSourceInZed} />
-          : <span title={binding.path}>{breadcrumbText || folder || binding.path}</span>)}{project?.libraryActions}
+        {binding && (workspace ? <ProjectLocation workspace={workspace} library={project.catalog.library} folder={folder} isDraft={isDraft}
+          documentPath={binding.documentPath} relativePath={binding.path} sourcePath={sourcePath}
+          onOpenProject={project.openProjectInZed} onRevealProject={project.revealProjectInFileManager}
+          onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
+          onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
+          : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
+            {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
+            {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
+          </span>)}{project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
       {showLocation && <div className="lm-document-chrome">

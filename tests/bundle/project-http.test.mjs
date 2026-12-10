@@ -3,26 +3,68 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { openProjectLibrary, parseTopicManifest } from '../../scripts/lib/project-catalog.mjs';
+import { openProjectLibrary, parseLibraryManifest } from '../../scripts/lib/project-catalog.mjs';
+import { readProjectRegistry } from '../../scripts/lib/project-registry.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { projectView } from '../../src/adapter/chain.js';
-import { saveChainBundle } from '../../src/bundle/chain.js';
+import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument, openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { documentInput, documentText, styledDocument } from '../fixtures/document.mjs';
 
-const overviewMap = 'map.locus-map.json';
-const detailMap = 'nested/map.locus-map.json';
+const overviewMap = 'overview/overview.locus-map.json';
+const detailMap = 'overview/nested/nested.locus-map.json';
 const link = (trigger, map = detailMap, view = 'overview') => ({
   from: { map: overviewMap, view: 'overview', trigger }, to: { map, view },
 });
 const lock = file => path.join(path.dirname(file), `.${path.basename(file)}.locus-map.lock`);
 
+function tomlValue(value) {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(tomlValue).join(', ')}]`;
+  return `{ ${Object.entries(value).map(([k, v]) => `${JSON.stringify(k)} = ${tomlValue(v)}`).join(', ')} }`;
+}
+
+function serializeManifest(manifest) {
+  const lines = [];
+  if (manifest.version !== undefined) lines.push(`version = ${manifest.version}`);
+  if (manifest.title !== undefined) lines.push(`title = ${JSON.stringify(manifest.title)}`);
+  if (manifest.entry !== undefined) lines.push(`entry = ${tomlValue(manifest.entry)}`);
+  if (manifest.order !== undefined) lines.push(`order = ${tomlValue(manifest.order)}`);
+  if (manifest.navigation !== undefined) lines.push(`navigation = ${tomlValue(manifest.navigation)}`);
+  if (manifest.models && Object.keys(manifest.models).length) {
+    lines.push('[models]');
+    for (const [k, v] of Object.entries(manifest.models)) lines.push(`${JSON.stringify(k)} = ${JSON.stringify(v)}`);
+  }
+  for (const item of manifest.links ?? []) {
+    lines.push('[[links]]');
+    lines.push(`from = ${tomlValue(item.from)}`);
+    lines.push(`to = ${tomlValue(item.to)}`);
+  }
+  for (const [folder, section] of Object.entries(manifest.topics ?? {})) {
+    lines.push(`[topics.${JSON.stringify(folder)}]`);
+    if (section.title !== undefined) lines.push(`title = ${JSON.stringify(section.title)}`);
+    if (section.entry !== undefined) lines.push(`entry = ${tomlValue(section.entry)}`);
+    if (section.order !== undefined) lines.push(`order = ${tomlValue(section.order)}`);
+    if (section.navigation !== undefined) lines.push(`navigation = ${tomlValue(section.navigation)}`);
+    if (section.models !== undefined) lines.push(`models = ${tomlValue(section.models)}`);
+  }
+  for (const item of manifest.taskSources ?? []) {
+    lines.push('[[taskSources]]');
+    for (const [k, v] of Object.entries(item)) lines.push(`${k} = ${tomlValue(v)}`);
+  }
+  for (const item of manifest.mapSources ?? []) {
+    lines.push('[[mapSources]]');
+    for (const [k, v] of Object.entries(item)) lines.push(`${k} = ${tomlValue(v)}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
 async function setup(t) {
   const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-project-')));
   const distDir = path.join(folder, 'dist'), root = path.join(folder, '.locus-map');
-  const topicFile = path.join(root, 'topic.json');
+  const manifestFile = path.join(root, 'locus-map.toml');
   const overview = path.join(root, overviewMap);
   const detail = path.join(root, detailMap);
   const manifest = {
@@ -40,17 +82,18 @@ async function setup(t) {
     try { for (const viewer of viewers) await viewer.close(); }
     finally { await fs.rm(folder, { recursive: true, force: true }); }
   });
+  await fs.mkdir(path.dirname(overview), { recursive: true });
   await fs.mkdir(path.dirname(detail), { recursive: true });
   await fs.mkdir(distDir);
   await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Project route test</title>');
   const initialText = await documentText();
   await Promise.all([fs.writeFile(overview, initialText), fs.writeFile(detail, initialText)]);
   return {
-    folder, root, manifest, topicFile, initialText, overview, detail,
+    folder, root, manifest, manifestFile, initialText, overview, detail,
     async start(options = {}) {
       const useLibrary = Boolean(options.libraryRoot);
       if (!useLibrary && options.writeManifest !== false) {
-        await fs.writeFile(topicFile, JSON.stringify(manifest));
+        await fs.writeFile(manifestFile, serializeManifest(manifest));
       }
       const { writeManifest: _ignore, ...viewerOpts } = options;
       const viewer = await startMapViewer({ topicPath: useLibrary ? undefined : root, distDir, ...viewerOpts });
@@ -66,25 +109,20 @@ async function setup(t) {
   };
 }
 
-test('topic manifest resolves card labels, links, and rejects repeated navigation destinations', async t => {
+test('locus-map.toml resolves card labels in links and rejects navigation key', async t => {
   const fixture = await setup(t);
   const destination = { map: detailMap, view: 'overview', node: 'gate' };
   const missing = { ...destination, node: 'absent' };
-  fixture.manifest.navigation = [{ title: 'Checks', children: [destination, missing] }];
   fixture.manifest.links[0].to = destination;
   fixture.manifest.links.push({ from: { map: overviewMap, view: 'overview', trigger: documentInput().model.edges[0].id }, to: destination });
   const viewer = await fixture.start({ readOnly: true });
   const catalog = await viewer.client.readCatalog();
-  const rootSection = catalog.sections.find(s => s.folder === '');
-  const [card, unavailable] = rootSection.navigation[0].children;
-  assert.equal(card.title, documentInput().model.nodes.find(node => node.id === 'gate').label);
-  assert.equal(card.available, true);
-  assert.equal(unavailable.available, false);
+  const gateLabel = documentInput().model.nodes.find(node => node.id === 'gate').label;
   assert.deepEqual(catalog.links[0].to, destination);
-  assert.equal(catalog.links[0].sourceNodeLabel, card.title);
-  assert.equal(catalog.links[0].targetNodeLabel, card.title);
+  assert.equal(catalog.links[0].sourceNodeLabel, gateLabel);
+  assert.equal(catalog.links[0].targetNodeLabel, gateLabel);
   assert.equal(Object.hasOwn(catalog.links[1], 'sourceNodeLabel'), false);
-  assert.equal(catalog.links[1].targetNodeLabel, card.title);
+  assert.equal(catalog.links[1].targetNodeLabel, gateLabel);
   for (const field of ['sourceNodeLabel', 'targetNodeLabel']) {
     const malformed = { ...catalog, links: [{ ...catalog.links[0], [field]: [] }] };
     const client = createProjectClient({ url: viewer.address.href, fetcher: () => Response.json(malformed) });
@@ -95,14 +133,78 @@ test('topic manifest resolves card labels, links, and rejects repeated navigatio
   const stale = await staleViewer.client.readCatalog();
   assert.match(stale.links[0].diagnostic.message, /destination card "absent"/);
 
-  fixture.manifest.navigation.push(destination);
-  assert.throws(() => parseTopicManifest(JSON.stringify(fixture.manifest)), /one location/);
+  assert.throws(
+    () => parseLibraryManifest(serializeManifest({ ...fixture.manifest, navigation: [destination] })),
+    /Unexpected setting in locus-map\.toml: navigation/,
+  );
+  assert.throws(
+    () => parseLibraryManifest(serializeManifest({
+      version: 1,
+      topics: { overview: { navigation: [{ map: 'overview.locus-map.json', view: 'overview' }] } },
+    })),
+    /Unexpected setting in topic section "overview": navigation/,
+  );
 });
 
-test('topic public catalog and reads create no file locks and expose isolated /api/runtime', async t => {
+test('locus-map.toml admits [[links]] targeting .excalidraw sketches without node anchors', async t => {
+  const fixture = await setup(t);
+  const sketchMap = 'notes/notes.excalidraw';
+  await fs.mkdir(path.join(fixture.root, 'notes'), { recursive: true });
+  await fs.writeFile(
+    path.join(fixture.root, sketchMap),
+    JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} }),
+  );
+  const sketchLink = {
+    from: { map: overviewMap, view: 'overview', trigger: 'gate' },
+    to: { map: sketchMap, view: 'sketch' },
+  };
+  const badViewLink = {
+    from: { map: overviewMap, view: 'overview', trigger: documentInput().model.edges[0].id },
+    to: { map: sketchMap, view: 'overview' },
+  };
+  fixture.manifest.links = [sketchLink, badViewLink];
+
+  const viewer = await fixture.start({ readOnly: true });
+  const catalog = await viewer.client.readCatalog();
+  const admittedSketchLink = catalog.links.find(item => item.from.trigger === 'gate');
+  assert.deepEqual(admittedSketchLink.to, { map: sketchMap, view: 'sketch' });
+  assert.equal(admittedSketchLink.status, undefined);
+  assert.equal(admittedSketchLink.diagnostic, undefined);
+
+  const rejectedViewLink = catalog.links.find(item => item.from.trigger === documentInput().model.edges[0].id);
+  assert.equal(rejectedViewLink.status, 'unavailable');
+  assert.equal(rejectedViewLink.diagnostic.code, 'PROJECT_TARGET_UNAVAILABLE');
+
+  const preview = await viewer.client.previewDocument(sketchMap);
+  assert.equal(preview.kind, 'sketch');
+  assert.equal(preview.path, sketchMap);
+
+  // Sketches have no node anchors: node on a .excalidraw target must be rejected in both manifest and client.
+  assert.throws(
+    () => parseLibraryManifest(serializeManifest({
+      version: 1,
+      links: [{
+        from: { map: overviewMap, view: 'overview', trigger: 'gate' },
+        to: { map: sketchMap, view: 'sketch', node: 'gate' },
+      }],
+    })),
+    /portable relative document path/,
+  );
+  const malformedCatalog = {
+    ...catalog,
+    links: [{ ...admittedSketchLink, to: { map: sketchMap, view: 'sketch', node: 'gate' } }],
+  };
+  const strictClient = createProjectClient({ url: viewer.address.href, fetcher: () => Response.json(malformedCatalog) });
+  await assert.rejects(strictClient.readCatalog(), error => error.code === 'INVALID_RESPONSE');
+});
+
+test('library public catalog and reads create no file locks and expose isolated /api/runtime', async t => {
   const fixture = await setup(t);
   const viewer = await fixture.start({ readOnly: true });
-  assert.equal(viewer.address.hash, '');
+  const hashParams = new URLSearchParams(viewer.address.hash.slice(1));
+  assert.equal(hashParams.has('write'), false);
+  const workspaceToken = hashParams.get('workspace');
+  assert.ok(workspaceToken, 'standalone library launch must issue an operator workspace token for host actions');
   const catalog = await viewer.client.readCatalog();
   assert.deepEqual(catalog.documents.map(({ id, status, views }) => [id, status, views.map(view => [view.id, view.depth])]),
     [[overviewMap, 'available', [['overview', 0]]], [detailMap, 'available', [['overview', 0]]]]);
@@ -113,13 +215,18 @@ test('topic public catalog and reads create no file locks and expose isolated /a
   assert.equal((await viewer.client.document(detailMap).read()).revision, first.revision);
   for (const file of [fixture.overview, fixture.detail]) await assert.rejects(fs.stat(lock(file)), { code: 'ENOENT' });
 
-  const runtime = await (await fetch(viewer.address.origin + '/api/runtime')).json();
+  const sharedRuntime = await (await fetch(viewer.address.origin + '/api/runtime')).json();
+  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.target, null);
+  const runtime = await (await fetch(viewer.address.origin + '/api/runtime', {
+    headers: { 'X-Locus-Workspace': workspaceToken },
+  })).json();
   assert.equal(runtime.launchMode, 'topic');
   assert.equal(runtime.serverReadOnly, true);
   assert.equal(runtime.target, fixture.root);
 
   for (const endpoint of [
-    viewer.endpoint('/document', 'unlisted.locus-map.json'),
+    viewer.endpoint('/document', 'unlisted/unlisted.locus-map.json'),
     `${viewer.endpoint('/document', detailMap)}&map=${overviewMap}`,
     `${viewer.endpoint('/document', detailMap)}&file=${encodeURIComponent(fixture.overview)}`,
     `${viewer.address.origin}/api/document?document=${encodeURIComponent(fixture.detail)}`,
@@ -321,7 +428,7 @@ test('unavailable destinations keep diagnostics while admitted internal links ta
   input.chain.links.push({ fromViewId: 'overview', trigger: 'gate', toViewId: 'subview' });
   input.scenes.subview = sceneFor(projectView(input.model, input.chain, 'subview'));
   await fs.writeFile(fixture.overview, await saveChainBundle(input));
-  fixture.manifest.links.push(link('gate-no', detailMap, 'missing'), link('input'), link('input', 'absent.locus-map.json'), link('not-a-trigger'));
+  fixture.manifest.links.push(link('gate-no', detailMap, 'missing'), link('input'), link('input', 'absent/absent.locus-map.json'), link('not-a-trigger'));
   const viewer = await fixture.start();
   const catalog = await viewer.client.readCatalog();
   assert.deepEqual(catalog.documents[0].views.map(({ id, depth }) => [id, depth]), [['overview', 0], ['subview', 1]]);
@@ -332,11 +439,11 @@ test('unavailable destinations keep diagnostics while admitted internal links ta
   assert.deepEqual((await viewer.client.document(overviewMap).read()).bundle.chain.links, input.chain.links);
 });
 
-test('topic manifest validation rejects traversal, duplicate order names, mixed modes and oversized links', async t => {
+test('locus-map.toml validation rejects traversal, duplicate order names, mixed modes and oversized links', async t => {
   const fixture = await setup(t);
-  assert.throws(() => parseTopicManifest(JSON.stringify({ version: 1, entry: { map: '../outside.locus-map.json', view: 'overview' } })), { code: 'INVALID_PROJECT' });
-  assert.throws(() => parseTopicManifest(JSON.stringify({ version: 1, order: ['a', 'a'] })), { code: 'INVALID_PROJECT' });
-  assert.throws(() => parseTopicManifest(JSON.stringify({ version: 1, links: Array.from({ length: 513 }, () => link('gate')) })), { code: 'INVALID_PROJECT' });
+  assert.throws(() => parseLibraryManifest('entry = { map = "../outside.locus-map.json", view = "overview" }\n'), { code: 'INVALID_PROJECT' });
+  assert.throws(() => parseLibraryManifest('order = ["a", "a"]\n'), { code: 'INVALID_PROJECT' });
+  assert.throws(() => parseLibraryManifest(serializeManifest({ links: Array.from({ length: 513 }, () => link('gate')) })), { code: 'INVALID_PROJECT' });
   await assert.rejects(fixture.start({ filePath: fixture.overview }), { code: 'INVALID_PATH' });
   await assert.rejects(fixture.start({ previousDocumentPath: fixture.overview }), { code: 'INVALID_PATH' });
 });
@@ -386,31 +493,68 @@ test('a rebuilt registered file establishes a fresh revision for reads, with old
   await assert.rejects(client.read(), { code: 'MODEL_ID_MISMATCH' });
 });
 
-test('a library discovers nested finished maps, skips materials/artifacts/builds, and gives each file a stable route', async t => {
+test('namesake scanner discovers topics, unbuilt sources without executing .mjs, drafts, competing diagnostics, and ignores reserved dirs before recursion', async t => {
   const fixture = await setup(t);
-  const validPath = 'workspace components/card.locus-map.json';
-  const brokenPath = 'a-broken.locus-map.json';
-  for (const name of [validPath, 'archive/archive.locus-map.json', 'nested/artifacts/builds/1/duplicate.locus-map.json',
-    'nested/materials/ignored.locus-map.json', 'nested/build-03/previous.locus-map.json', 'nested/preflight/check.locus-map.json',
-    'nested/viewer-check/check.locus-map.json', '.work/working.locus-map.json', 'nested/drawing.puml']) {
+  const validPath = 'workspace components/workspace components.locus-map.json';
+  const brokenPath = 'a-broken/a-broken.locus-map.json';
+  const draftPath = 'overview/drafts/v1/v1.locus-map.json';
+  const unbuiltMjs = 'pending-code/pending-code.mjs';
+  const competingDir = path.join(fixture.root, 'conflict');
+
+  // Loose files at root, non-namesake files, and files inside reserved dirs must be excluded.
+  for (const name of [
+    validPath,
+    draftPath,
+    'loose-root.locus-map.json',
+    'overview/not-namesake.locus-map.json',
+    'archive/drafts/old/old.locus-map.json',
+    'overview/artifacts/builds/1/1.locus-map.json',
+    'overview/builds/b1/b1.locus-map.json',
+    'overview/materials/embed/embed.locus-map.json',
+    'overview/source/foo/foo.mjs',
+    'overview/helpers/h/h.mjs',
+    'overview/data/d/d.locus-map.json',
+    'overview/build-03/b3/b3.locus-map.json',
+    '.work/working/working.locus-map.json',
+  ]) {
     await fs.mkdir(path.dirname(path.join(fixture.root, name)), { recursive: true });
-    await fs.writeFile(path.join(fixture.root, name), fixture.initialText);
+    await fs.writeFile(path.join(fixture.root, name), name.endsWith('.mjs') ? 'throw new Error("NEVER EXECUTE");\n' : fixture.initialText);
   }
+  await fs.mkdir(path.dirname(path.join(fixture.root, brokenPath)), { recursive: true });
   await fs.writeFile(path.join(fixture.root, brokenPath), '{}');
+
+  // Unbuilt .mjs topic MUST NOT be executed during discovery or refresh.
+  await fs.mkdir(path.dirname(path.join(fixture.root, unbuiltMjs)), { recursive: true });
+  await fs.writeFile(path.join(fixture.root, unbuiltMjs), 'import fs from "node:fs"; fs.writeFileSync("pwned.txt", "bad"); throw new Error("NEVER EXECUTE");\n');
+
+  // Competing primary files in one folder produce an explicit diagnostic.
+  await fs.mkdir(competingDir, { recursive: true });
+  await fs.writeFile(path.join(competingDir, 'conflict.locus-map.json'), fixture.initialText);
+  await fs.writeFile(path.join(competingDir, 'conflict.excalidraw'), JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} }));
+
   await fs.symlink(fixture.detail, path.join(fixture.root, 'linked.locus-map.json'));
   await fs.symlink(path.dirname(fixture.detail), path.join(fixture.root, 'linked-directory'));
+
   const viewer = await fixture.start({ libraryRoot: fixture.folder });
   assert.match(viewer.address.searchParams.get('project'), /^library-/);
   assert.equal(viewer.address.searchParams.size, 1);
   const catalog = await viewer.client.readCatalog();
   assert.equal(catalog.library.name, path.basename(fixture.folder));
-  assert.deepEqual(catalog.entry, { map: 'map.locus-map.json', view: 'overview' });
+  assert.deepEqual(catalog.entry, { map: overviewMap, view: 'overview' });
   assert.deepEqual(catalog.documents.map(({ id, relativePath, status }) => [id, relativePath, status]), [
     [brokenPath, brokenPath, 'unavailable'],
-    ['map.locus-map.json', 'map.locus-map.json', 'available'],
-    ['nested/map.locus-map.json', 'nested/map.locus-map.json', 'available'],
+    ['conflict/conflict.locus-map.json', 'conflict/conflict.locus-map.json', 'unavailable'],
+    [overviewMap, overviewMap, 'available'],
+    [draftPath, draftPath, 'available'],
+    [detailMap, detailMap, 'available'],
+    ['pending-code/pending-code.locus-map.json', 'pending-code/pending-code.locus-map.json', 'unbuilt'],
     [validPath, validPath, 'available'],
   ]);
+  const unbuiltRow = catalog.documents.find(doc => doc.id === 'pending-code/pending-code.locus-map.json');
+  assert.equal(unbuiltRow.sourcePath, unbuiltMjs);
+  assert.match(unbuiltRow.diagnostic.message, /locus-map build/);
+  assert.ok(catalog.diagnostics.some(item => item.code === 'COMPETING_PRIMARY_FILES' && item.folder === 'conflict'));
+
   const map = viewer.client.document(validPath);
   const opened = await map.read();
   assert.equal(opened.path, validPath);
@@ -419,54 +563,121 @@ test('a library discovers nested finished maps, skips materials/artifacts/builds
   assert.equal((await map.save({ revision: opened.revision, text })).outcome, 'confirmed');
   assert.equal(await fs.readFile(path.join(fixture.root, validPath), 'utf8'), text);
   assert.equal(await fs.readFile(fixture.detail, 'utf8'), fixture.initialText);
-  await assert.rejects(viewer.client.document('archive/archive.locus-map.json').read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
-  await assert.rejects(viewer.client.document('nested/materials/ignored.locus-map.json').read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+  await assert.rejects(viewer.client.document('archive/drafts/old/old.locus-map.json').read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+  await assert.rejects(viewer.client.document('overview/materials/embed/embed.locus-map.json').read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
 });
 
-test('nested topic.json binds entry, cards, links, and modelId pins to its discovered documents', async t => {
+test('locus-map.toml [topics."..."] binds entry, cards, links, and modelId pins, and gates taskSources/mapSources on source_root', async t => {
   const fixture = await setup(t);
-  const folder = path.join(fixture.root, 'section');
-  await fs.mkdir(path.join(folder, 'nested'), { recursive: true });
-  await fs.writeFile(path.join(folder, overviewMap), fixture.initialText);
-  await fs.writeFile(path.join(folder, detailMap), fixture.initialText);
-  const sectionManifest = {
-    version: 1,
-    title: 'Section Topic',
-    entry: { map: overviewMap, view: 'overview' },
-    models: {
-      [overviewMap]: documentInput().model.id,
-      [detailMap]: documentInput().model.id,
-    },
-    links: [link('gate')],
-    navigation: [{ map: detailMap, view: 'overview', node: 'gate' }],
-  };
-  await fs.writeFile(path.join(folder, 'topic.json'), JSON.stringify(sectionManifest));
-  const viewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
-  const catalog = await viewer.client.readCatalog();
-  const [section] = catalog.sections;
-  assert.equal(section.title, 'Section Topic');
-  assert.deepEqual(section.entry, { map: 'section/map.locus-map.json', view: 'overview' });
-  assert.equal(section.navigation[0].map, 'section/nested/map.locus-map.json');
-  assert.equal(section.navigation[0].available, true);
-  assert.equal(catalog.links[0].to.map, section.navigation[0].map);
-  assert.equal(catalog.documents.length, 4);
+  const sectionFolder = path.join(fixture.root, 'section');
+  await fs.mkdir(path.join(sectionFolder, 'nested'), { recursive: true });
+  const secMain = 'section/section.locus-map.json';
+  const secNested = 'section/nested/nested.locus-map.json';
+  await fs.writeFile(path.join(fixture.root, secMain), fixture.initialText);
+  await fs.writeFile(path.join(fixture.root, secNested), fixture.initialText);
+  await fs.writeFile(path.join(fixture.folder, 'input.txt'), 'v1');
 
-  await fs.rm(path.join(folder, detailMap));
-  sectionManifest.navigation.unshift({ map: overviewMap, view: 'overview', node: 'gate' });
-  await fs.writeFile(path.join(folder, 'topic.json'), JSON.stringify(sectionManifest));
-  const refreshed = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  const manifestObj = {
+    version: 1,
+    topics: {
+      section: {
+        title: 'Section Topic',
+        entry: { map: 'section.locus-map.json', view: 'overview' },
+        models: {
+          'section.locus-map.json': documentInput().model.id,
+          'nested/nested.locus-map.json': documentInput().model.id,
+        },
+      },
+    },
+    links: [{ from: { map: secMain, view: 'overview', trigger: 'gate' }, to: { map: secNested, view: 'overview' } }],
+    mapSources: [{ document: secMain, inputs: ['input.txt'] }],
+  };
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+
+  // Without sourceRoot, mapSources/taskSources are NOT activated and emit SOURCE_ROOT_REQUIRED diagnostic.
+  const withoutSource = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  const noSourceCatalog = await withoutSource.client.readCatalog();
+  assert.ok(noSourceCatalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'));
+  assert.equal(noSourceCatalog.library.inputMaps, undefined);
+
+  // Inferred (unauthorized) sourceRoot (e.g. bare `locus-map view --local`) also keeps mapSources/taskSources inactive.
+  const inferredOnly = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: false, readOnly: true });
+  const inferredCatalog = await inferredOnly.client.readCatalog();
+  assert.ok(inferredCatalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'));
+  assert.equal(inferredCatalog.library.inputMaps, undefined);
+  assert.equal(
+    (await fetch(`${inferredOnly.address.origin}/api/project/map-inputs?project=${encodeURIComponent(inferredCatalog.project)}&map=${encodeURIComponent(secMain)}`, {
+      headers: { 'X-Locus-Workspace': new URLSearchParams(inferredOnly.address.hash.slice(1)).get('workspace') },
+    })).status,
+    404,
+  );
+
+  // With locally authorized sourceRoot (e.g. `locus-map view --local --source-root .`), mapSources/taskSources activate
+  // and require the operator workspace token (even on --read-only launches), while shared URLs cannot read them.
+  const tasksDir = path.join(fixture.folder, '.tasks');
+  await fs.mkdir(tasksDir, { recursive: true });
+  await fs.writeFile(path.join(tasksDir, 'map.mjs'), 'export default {};\n');
+  manifestObj.taskSources = [{ name: 'Local tasks', path: '.tasks', map: 'map.mjs' }];
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+
+  const withSource = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, readOnly: true });
+  const operatorToken = new URLSearchParams(withSource.address.hash.slice(1)).get('workspace');
+  assert.ok(operatorToken, 'read-only single-project launch with active sources must issue an operator workspace token');
+  const catalog = await withSource.client.readCatalog();
+  assert.equal(catalog.diagnostics.some(item => item.code === 'SOURCE_ROOT_REQUIRED'), false);
+  assert.deepEqual(catalog.library.inputMaps, [secMain]);
+  assert.equal(catalog.library.taskSources.length, 1);
+
+  // Shared URL (no #workspace= token) sees the map catalog without source configuration and gets 403 on operator routes.
+  const sharedUrl = `${withSource.address.origin}/?project=${encodeURIComponent(catalog.project)}`;
+  const sharedClient = createProjectClient({ url: sharedUrl });
+  const sharedCatalog = await sharedClient.readCatalog();
+  assert.equal(sharedCatalog.library.inputMaps, undefined);
+  assert.equal(sharedCatalog.library.taskSources, undefined);
+  const mapInputsUrl = `${withSource.address.origin}/api/project/map-inputs?project=${encodeURIComponent(catalog.project)}&map=${encodeURIComponent(secMain)}`;
+  const tasksUrl = `${withSource.address.origin}/api/project/tasks?project=${encodeURIComponent(catalog.project)}&source=${encodeURIComponent(catalog.library.taskSources[0].id)}`;
+  assert.equal((await fetch(mapInputsUrl)).status, 403);
+  assert.equal((await fetch(tasksUrl)).status, 403);
+  assert.equal((await fetch(`${withSource.address.origin}/api/projects`)).status, 403);
+  assert.equal((await (await fetch(`${withSource.address.origin}/api/runtime`)).json()).launchMode, 'shared');
+
+  const operatorHeaders = { headers: { 'X-Locus-Workspace': operatorToken } };
+  const mapInputStatus = await (await fetch(mapInputsUrl, operatorHeaders)).json();
+  assert.equal(mapInputStatus.status, 'unchanged-since-open');
+  const tasksResponse = await fetch(tasksUrl, operatorHeaders);
+  assert.equal(tasksResponse.status, 200);
+  const projectsResponse = await (await fetch(`${withSource.address.origin}/api/projects`, operatorHeaders)).json();
+  assert.equal(projectsResponse.projects.length, 1);
+  assert.deepEqual(projectsResponse.projects[0].inputMaps, [secMain]);
+  assert.equal((await (await fetch(`${withSource.address.origin}/api/runtime`, operatorHeaders)).json()).launchMode, 'local-library');
+
+  const section = catalog.sections.find(s => s.folder === 'section');
+  assert.equal(section.title, 'Section Topic');
+  assert.deepEqual(section.entry, { map: secMain, view: 'overview' });
+  assert.equal(section.navigation, undefined);
+  assert.equal(catalog.links[0].to.map, secNested);
+
+  await fs.rm(path.join(fixture.root, secNested));
+  const refreshed = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, readOnly: true });
   const partial = await refreshed.client.readCatalog();
-  assert.equal(partial.sections[0].navigation.length, 1);
-  assert.equal(partial.sections[0].navigation[0].available, true);
   assert.equal(partial.links[0].status, 'unavailable');
   assert(partial.diagnostics.some(item => item.folder === 'section'));
 
-  sectionManifest.entry.view = 'retired';
-  await fs.writeFile(path.join(folder, 'topic.json'), JSON.stringify(sectionManifest));
-  const retired = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  manifestObj.topics.section.entry.view = 'retired';
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+  const retired = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, readOnly: true });
   const stale = await retired.client.readCatalog();
-  assert.equal(stale.sections[0].rootUnavailable, true);
-  assert.equal(stale.sections[0].navigation[0].available, true);
+  const staleSection = stale.sections.find(s => s.folder === 'section');
+  assert.equal(staleSection.rootUnavailable, true);
+
+  // Symlinked locus-map.toml is rejected via openStableDocumentFile.
+  const externalManifest = path.join(fixture.folder, 'external.toml');
+  await fs.writeFile(externalManifest, 'title = "Sneaky"\n');
+  await fs.rm(fixture.manifestFile);
+  await fs.symlink(externalManifest, fixture.manifestFile);
+  const symlinked = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, readOnly: true });
+  const symCatalog = await symlinked.client.readCatalog();
+  assert.ok(symCatalog.diagnostics.some(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE'));
 });
 
 test('a project with no library has an empty catalog and a linked library root is rejected', async t => {
@@ -485,13 +696,13 @@ test('a project with no library has an empty catalog and a linked library root i
 test('closing a library while its first map opens does not leave a new file owner', async t => {
   const fixture = await setup(t);
   const project = await openProjectLibrary({ directory: fixture.folder });
-  const opening = assert.rejects(project.open('map.locus-map.json'), { code: 'OWNER_CLOSED' });
+  const opening = assert.rejects(project.open(overviewMap), { code: 'OWNER_CLOSED' });
   await project.close();
   await opening;
   await assert.rejects(fs.access(lock(fixture.overview)), { code: 'ENOENT' });
 });
 
-test('Zed opens the selected source directory, saved document, and bound authored source file', {
+test('Zed opens the selected source directory, saved document, and namesake authored source file', {
   skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
 }, async t => {
   const fixture = await setup(t);
@@ -508,7 +719,7 @@ printf '%s\\n' "$@" >> '${capture}'
 `, { mode: 0o755 });
   const sourceRoot = path.join(fixture.folder, 'source project');
   await fs.mkdir(sourceRoot);
-  const siblingSource = path.join(fixture.root, 'nested', 'map.mjs');
+  const siblingSource = path.join(fixture.root, 'overview', 'nested', 'nested.mjs');
   await fs.writeFile(siblingSource, 'export default {};\n');
 
   const viewer = await fixture.start({ libraryRoot: fixture.folder, sourceRoot, readOnly: true });
@@ -517,7 +728,7 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.equal(catalog.workspace.projectAvailable, true);
   assert.equal(catalog.workspace.zedAvailable, true);
   const detailRow = catalog.documents.find(doc => doc.id === detailMap);
-  assert.equal(detailRow.sourcePath, 'nested/map.mjs');
+  assert.equal(detailRow.sourcePath, 'overview/nested/nested.mjs');
   assert.equal((await viewer.client.document(detailMap).read()).documentPath, fixture.detail);
 
   await viewer.client.openInZed();
@@ -533,7 +744,10 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.equal((await fetch(action, { method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' } })).status, 403);
   assert.equal((await viewer.fetcher(action, { method: 'POST' })).status, 403);
   assert.equal((await viewer.fetcher(`${action}&file=${encodeURIComponent(fixture.overview)}`, {
-    method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' },
+    method: 'POST', headers: {
+      'X-Locus-Action': 'open-in-zed',
+      'X-Locus-Workspace': new URLSearchParams(viewer.address.hash.slice(1)).get('workspace'),
+    },
   })).status, 404);
   await fs.rename(fixture.detail, fixture.detail + '.original');
   await fs.symlink(fixture.overview, fixture.detail);
@@ -546,8 +760,8 @@ printf '%s\\n' "$@" >> '${capture}'
     libraryRoot: differentProject.folder, port: Number(viewer.address.port), readOnly: true,
   });
   assert.equal(replacement.address.origin, viewer.address.origin);
-  await assert.rejects(viewer.client.openInZed(), { code: 'OPEN_FAILED' });
-  await assert.rejects(viewer.client.openInZed(overviewMap), { code: 'OPEN_FAILED' });
+  await assert.rejects(viewer.client.openInZed(), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(viewer.client.openInZed(overviewMap), { code: 'WORKSPACE_REFUSED' });
   assert.deepEqual(await args(), expected);
 
   assert.equal((await replacement.client.readCatalog()).workspace.projectPath, differentProject.folder);
@@ -556,20 +770,1059 @@ printf '%s\\n' "$@" >> '${capture}'
   await assert.rejects(missing.client.openInZed());
 });
 
-test('nested topic.json source binding overrides root topic.json binding', async t => {
+test('unbuilt topic instructions shell-quote names, ground in bound/scoped library path, and include PlantUML publication', async t => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'project-unbuilt-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+
+  // 1. Standard repo .locus-map with spaces and shell metacharacters in topic names (.mjs and .puml).
+  const repo = path.join(base, 'repo');
+  const mjsTopic = "Quarterly Review $(id)";
+  const pumlTopic = "Plan 'v1'; echo bad";
+  await fs.mkdir(path.join(repo, '.locus-map', mjsTopic), { recursive: true });
+  await fs.mkdir(path.join(repo, '.locus-map', pumlTopic), { recursive: true });
+  await fs.writeFile(path.join(repo, '.locus-map', mjsTopic, `${mjsTopic}.mjs`), 'export default {};\n');
+  await fs.writeFile(path.join(repo, '.locus-map', pumlTopic, `${pumlTopic}.puml`), '@startuml\n@enduml\n');
+
+  const project = await openProjectLibrary({ directory: repo });
+  t.after(() => project.close());
+  const catalog = await project.catalog();
+  const mjsRow = catalog.documents.find(doc => doc.id === `${mjsTopic}/${mjsTopic}.locus-map.json`);
+  const pumlRow = catalog.documents.find(doc => doc.id === `${pumlTopic}/${pumlTopic}.locus-map.json`);
+  assert.equal(mjsRow.status, 'unbuilt');
+  assert.equal(pumlRow.status, 'unbuilt');
+  assert.equal(
+    mjsRow.diagnostic.message,
+    `Topic source has not been built yet. Run: locus-map build --source '.locus-map/${mjsTopic}/${mjsTopic}.mjs'`,
+  );
+  const quotedPumlDir = `.locus-map/Plan '"'"'v1'"'"'; echo bad`;
+  assert.equal(
+    pumlRow.diagnostic.message,
+    `Topic source has not been built yet. Run: [ ! -L '${quotedPumlDir}' ] && [ ! -L '${quotedPumlDir}/artifacts' ] && [ ! -L '${quotedPumlDir}/artifacts/builds' ] && mkdir -p '${quotedPumlDir}/artifacts/builds' && locus-map build --source '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.puml' --out-dir '${quotedPumlDir}/artifacts/builds/1' && [ ! -e '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && [ ! -L '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json' ] && (tmp=$(mktemp '${quotedPumlDir}/artifacts/builds/.publish.XXXXXX') && trap 'rm -f "$tmp"' EXIT && cat '${quotedPumlDir}/artifacts/builds/1'/*.locus-map.json > "$tmp" && ln "$tmp" '${quotedPumlDir}/Plan '"'"'v1'"'"'; echo bad.locus-map.json')`,
+  );
+
+  // Execute the generated PlantUML command on a fresh topic, symlinked parent, and symlink/existing-file targets.
+  if (process.platform !== 'win32') {
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const runShell = promisify(execFile);
+    const binDir = path.join(base, 'stub-bin');
+    await fs.mkdir(binDir, { recursive: true });
+    await fs.writeFile(
+      path.join(binDir, 'locus-map'),
+      `#!/bin/sh
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--out-dir" ]; then out="$2"; shift 2; continue; fi
+  shift
+done
+mkdir "$out" || exit 1
+printf '{"built":true}\\n' > "$out/diagram.locus-map.json"
+printf '{"outputs":{"bundle":"diagram.locus-map.json"}}\\n' > "$out/check.json"
+`,
+      { mode: 0o700 },
+    );
+    const pumlCommand = pumlRow.diagnostic.message.replace(/^Topic source has not been built yet\. Run: /, '');
+    const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
+    const topicRoot = path.join(repo, '.locus-map', pumlTopic);
+    const destMap = path.join(topicRoot, `${pumlTopic}.locus-map.json`);
+    const artifactsDir = path.join(topicRoot, 'artifacts');
+    const buildsDir = path.join(artifactsDir, 'builds');
+    const noLeftoverTemps = async () => {
+      const entries = await fs.readdir(buildsDir).catch(() => []);
+      assert.deepEqual(entries.filter(name => name.startsWith('.publish.')), [], 'no temporary publish file may remain');
+    };
+
+    // (a) Fresh topic without artifacts/builds creates parent dir, builds, publishes atomically,
+    // preserves check.json's bundlePath, leaves nlink === 1 on both files, and cleans up temp files.
+    await runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env });
+    const check = JSON.parse(await fs.readFile(path.join(buildsDir, '1', 'check.json'), 'utf8'));
+    const bundlePath = path.join(buildsDir, '1', check.outputs.bundle);
+    assert.equal(await fs.readFile(bundlePath, 'utf8'), '{"built":true}\n');
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"built":true}\n');
+    assert.equal((await fs.lstat(bundlePath)).nlink, 1, 'build bundlePath must remain intact with nlink === 1');
+    assert.equal((await fs.lstat(destMap)).nlink, 1, 'published file must have nlink === 1 for openStableDocumentFile');
+    await noLeftoverTemps();
+
+    // (b) Symlinked parent directory (artifacts -> external dir) is refused before mkdir -p or build.
+    const externalDir = path.join(base, 'external-artifacts');
+    await fs.mkdir(externalDir, { recursive: true });
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(externalDir, artifactsDir);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.deepEqual(await fs.readdir(externalDir), [], 'symlinked artifacts target must remain untouched');
+    await fs.rm(artifactsDir);
+
+    // (c) Existing regular file is preserved, command exits non-zero, and no temp file remains.
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+    await fs.writeFile(destMap, '{"preserved":true}\n');
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
+    await noLeftoverTemps();
+
+    // Even if ln itself races against an existing destination inside the publish subshell, trap cleans up "$tmp".
+    const publishSubshell = pumlCommand.slice(pumlCommand.indexOf('(tmp='));
+    await assert.rejects(runShell('/bin/sh', ['-c', publishSubshell], { cwd: repo, env }));
+    assert.equal(await fs.readFile(destMap, 'utf8'), '{"preserved":true}\n');
+    await noLeftoverTemps();
+
+    // (d) Live symlink at destination is never followed or clobbered, and no temp file remains.
+    const victim = path.join(base, 'victim.txt');
+    await fs.writeFile(victim, 'DO-NOT-OVERWRITE\n');
+    await fs.rm(buildsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(victim, destMap);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    assert.equal(await fs.readFile(victim, 'utf8'), 'DO-NOT-OVERWRITE\n');
+    await noLeftoverTemps();
+
+    // (e) Dangling symlink at destination does not create target file, and no temp file remains.
+    const danglingTarget = path.join(base, 'dangling-target.txt');
+    await fs.rm(buildsDir, { recursive: true, force: true });
+    await fs.rm(destMap);
+    await fs.symlink(danglingTarget, destMap);
+    await assert.rejects(runShell('/bin/sh', ['-c', pumlCommand], { cwd: repo, env }));
+    await assert.rejects(fs.lstat(danglingTarget), { code: 'ENOENT' });
+    await noLeftoverTemps();
+  }
+
+  // 2. Scoped --topic launch preserves the scoped topic folder name in the command.
+  const scopedDir = path.join(repo, '.locus-map', mjsTopic);
+  const scopedProject = await openProjectLibrary({ libraryDirectory: scopedDir, sourceRoot: repo, scoped: true });
+  t.after(() => scopedProject.close());
+  const scopedCatalog = await scopedProject.catalog();
+  assert.equal(
+    scopedCatalog.documents[0].diagnostic.message,
+    `Topic source has not been built yet. Run: locus-map build --source '.locus-map/${mjsTopic}/${mjsTopic}.mjs'`,
+  );
+
+  // 3. Custom library directory outside .locus-map/ grounds the command in its real bound directory.
+  const customLib = path.join(base, 'Custom Diagrams');
+  await fs.mkdir(path.join(customLib, 'billing'), { recursive: true });
+  await fs.writeFile(path.join(customLib, 'billing', 'billing.puml'), '@startuml\n@enduml\n');
+  const customProject = await openProjectLibrary({ libraryDirectory: customLib });
+  t.after(() => customProject.close());
+  const customCatalog = await customProject.catalog();
+  const customMsg = customCatalog.documents[0].diagnostic.message;
+  assert.equal(customMsg.includes('.locus-map/'), false, 'must not hard-code .locus-map/ for custom library paths');
+  assert.ok(customMsg.includes(`[ ! -L '${path.join(customLib, 'billing', 'artifacts')}' ]`));
+  assert.ok(customMsg.includes(`mkdir -p '${path.join(customLib, 'billing', 'artifacts', 'builds')}'`));
+  assert.ok(customMsg.includes(`'${path.join(customLib, 'billing', 'billing.puml')}'`));
+  assert.ok(customMsg.includes(`(tmp=$(mktemp '${path.join(customLib, 'billing', 'artifacts', 'builds', '.publish.XXXXXX')}') && trap 'rm -f "$tmp"' EXIT && cat '${path.join(customLib, 'billing', 'artifacts', 'builds', '1')}'/*.locus-map.json > "$tmp" && ln "$tmp" '${path.join(customLib, 'billing', 'billing.locus-map.json')}')`));
+});
+
+test('conflicting model pins suppress links, omit rejected section.entry, and skip conflicted default-entry fallback', async t => {
+  const { sectionEntry } = await import('../../src/viewer/projectNavigation.js');
+  const { projectContents } = await import('../../src/viewer/projectContents.js');
   const fixture = await setup(t);
-  await fs.writeFile(path.join(fixture.root, 'root-gen.mjs'), 'export default "root";\n');
-  await fs.writeFile(path.join(fixture.root, 'nested', 'nested-gen.mjs'), 'export default "nested";\n');
-  await fs.writeFile(path.join(fixture.root, 'topic.json'), JSON.stringify({
+  await fs.rm(path.join(fixture.root, 'overview'), { recursive: true, force: true });
+  const actualModelId = documentInput().model.id;
+  // Place the conflicted map FIRST alphabetically ("aaa") along with a nested child ("aaa/sub")
+  // so both default-entry fallback and 3-arg sectionEntry(catalog, route, projectContents(catalog)) are exercised.
+  const conflictedMap = 'aaa/aaa.locus-map.json';
+  const nestedMap = 'aaa/sub/sub.locus-map.json';
+  const cleanMap = 'zzz/zzz.locus-map.json';
+  await fs.mkdir(path.join(fixture.root, 'aaa', 'sub'), { recursive: true });
+  await fs.mkdir(path.join(fixture.root, 'zzz'), { recursive: true });
+  await fs.writeFile(path.join(fixture.root, conflictedMap), fixture.initialText);
+  await fs.writeFile(path.join(fixture.root, nestedMap), fixture.initialText);
+  await fs.writeFile(path.join(fixture.root, cleanMap), fixture.initialText);
+
+  // Root [models] pins conflictedMap to a wrong ID while [topics."aaa".models] pins it to the actual ID.
+  // The conflict must reject the pin, omit section.entry, suppress cross-map links, and skip conflictedMap in defaults.
+  const manifestObj = {
     version: 1,
-    sources: { [detailMap]: 'root-gen.mjs' },
-  }));
-  await fs.writeFile(path.join(fixture.root, 'nested', 'topic.json'), JSON.stringify({
-    version: 1,
-    sources: { 'map.locus-map.json': 'nested-gen.mjs' },
-  }));
-  const viewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+    entry: { map: conflictedMap, view: 'overview' },
+    models: {
+      [conflictedMap]: 'other-model-id',
+    },
+    topics: {
+      aaa: {
+        title: 'Conflicted Topic',
+        entry: { map: 'aaa.locus-map.json', view: 'overview' },
+        models: {
+          'aaa.locus-map.json': actualModelId,
+        },
+      },
+    },
+    links: [{ from: { map: cleanMap, view: 'overview', trigger: 'gate' }, to: { map: conflictedMap, view: 'overview' } }],
+  };
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+
+  const project = await openProjectLibrary({ directory: fixture.folder });
+  t.after(() => project.close());
+  const catalog = await project.catalog();
+  assert.ok(catalog.diagnostics.some(item => item.code === 'CONFLICTING_MODEL_PINS'));
+  assert.equal(catalog.links.length, 0, 'conflicting model pins must suppress cross-map links');
+  const rootSection = catalog.sections.find(item => item.folder === '');
+  const topicSection = catalog.sections.find(item => item.folder === 'aaa');
+  assert.equal(rootSection.rootUnavailable, true);
+  assert.equal(rootSection.entry, undefined, 'rejected root section.entry must be omitted');
+  assert.equal(topicSection.rootUnavailable, true);
+  assert.equal(topicSection.entry, undefined, 'rejected topic section.entry must be omitted');
+  assert.equal(catalog.entry?.map, nestedMap, 'default-entry fallback must skip conflicted maps');
+
+  // Exercise the real 3-argument sectionEntry(catalog, route, projectContents(catalog)) call.
+  const fullCatalog = { ...catalog, library: project.library };
+  const contents = projectContents(fullCatalog);
+  assert.equal(sectionEntry(fullCatalog, { map: conflictedMap, view: 'overview' }, contents), null);
+  assert.notEqual(sectionEntry(fullCatalog, { map: nestedMap, view: 'overview' }, contents)?.map, conflictedMap);
+
+  // Even when [topics."aaa"] declares NO explicit entry (so projectContents picks defaultFolderEntry(aaa) = conflictedMap),
+  // 3-arg sectionEntry must still refuse the conflicted map as the folder entry.
+  delete manifestObj.topics.aaa.entry;
+  await fs.writeFile(fixture.manifestFile, serializeManifest(manifestObj));
+  const noEntryCatalog = { ...await project.catalog(true), library: project.library };
+  const noEntryContents = projectContents(noEntryCatalog);
+  assert.equal(sectionEntry(noEntryCatalog, { map: conflictedMap, view: 'overview' }, noEntryContents), null);
+  assert.notEqual(sectionEntry(noEntryCatalog, { map: nestedMap, view: 'overview' }, noEntryContents)?.map, conflictedMap);
+
+  // When every available map is conflicted, catalog.entry must be null.
+  await fs.rm(path.join(fixture.root, 'aaa', 'sub'), { recursive: true, force: true });
+  await fs.rm(path.join(fixture.root, 'zzz'), { recursive: true, force: true });
+  const allConflicted = await project.catalog(true);
+  assert.equal(allConflicted.entry, null);
+
+  // Topic paths deeper than MANIFEST_LIMITS.maxDepth (8) are rejected by parseLibraryManifest.
+  assert.throws(
+    () => parseLibraryManifest('[topics."a/b/c/d/e/f/g/h/i"]\ntitle = "Too Deep"\n'),
+    /at most 8 levels/,
+  );
+});
+
+test('self-referential mapSources degrades cleanly in openProjectLibrary and hardlinked source files are refused', async t => {
+  const fixture = await setup(t);
+  await fs.writeFile(fixture.manifestFile, [
+    '[[mapSources]]',
+    `document = ${JSON.stringify(overviewMap)}`,
+    `inputs = [${JSON.stringify(`.locus-map/${overviewMap}`)}]`,
+  ].join('\n') + '\n');
+
+  const project = await openProjectLibrary({ directory: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: true });
+  t.after(() => project.close());
+  assert.deepEqual(project.inputMaps, []);
+  assert.equal(project.mapInputs, null);
+  const catalog = await project.catalog();
+  assert.ok(catalog.diagnostics.some(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE' && /own inputs/.test(item.message)));
+
+  // Hardlinked namesake source file must be refused by editorPaths(..., 'source').
+  const hardlinkSource = path.join(fixture.folder, 'external-source.mjs');
+  const namesakeSource = path.join(fixture.root, 'overview', 'overview.mjs');
+  await fs.writeFile(hardlinkSource, 'export default {};\n');
+  await fs.link(hardlinkSource, namesakeSource);
+  await project.catalog(true);
+  await assert.rejects(project.editorPaths(overviewMap, 'source'), { code: 'DOCUMENT_MISSING' });
+});
+
+test('Zed opens unbuilt topic source without executing .mjs while rejecting document reads on unbuilt maps', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const fixture = await setup(t);
+  const capture = path.join(fixture.folder, 'zed-unbuilt-args.txt');
+  const executable = path.join(fixture.folder, 'zed');
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [fixture.folder, pathBefore].filter(Boolean).join(path.delimiter);
+  await fs.writeFile(executable, `#!/bin/sh
+printf '%s\\n' "$@" >> '${capture}'
+`, { mode: 0o755 });
+
+  const unbuiltMap = 'pending/pending.locus-map.json';
+  const unbuiltSource = path.join(fixture.root, 'pending', 'pending.mjs');
+  await fs.mkdir(path.dirname(unbuiltSource), { recursive: true });
+  await fs.writeFile(unbuiltSource, 'throw new Error("NEVER EXECUTE UNBUILT MJS");\n');
+
+  const viewer = await fixture.start({ libraryRoot: fixture.folder });
   const catalog = await viewer.client.readCatalog();
-  const detailRow = catalog.documents.find(doc => doc.id === detailMap);
-  assert.equal(detailRow.sourcePath, 'nested/nested-gen.mjs');
+  const unbuiltRow = catalog.documents.find(doc => doc.id === unbuiltMap);
+  assert.equal(unbuiltRow.status, 'unbuilt');
+  assert.equal(unbuiltRow.sourcePath, 'pending/pending.mjs');
+
+  await viewer.client.openInZed(unbuiltMap, 'source');
+  const args = (await fs.readFile(capture, 'utf8')).trimEnd().split('\n');
+  assert.deepEqual(args, ['--', unbuiltSource]);
+
+  // Document target, document reads, and authenticated POST /api/project/open must stay rejected for unbuilt maps.
+  await assert.rejects(viewer.client.openInZed(unbuiltMap), { code: 'OPEN_FAILED' });
+  await assert.rejects(viewer.client.document(unbuiltMap).read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+  const writeToken = new URLSearchParams(viewer.address.hash.slice(1)).get('write');
+  const openResponse = await viewer.fetcher(viewer.endpoint('/open', unbuiltMap), {
+    method: 'POST',
+    headers: { 'X-Locus-Write': writeToken },
+  });
+  assert.equal(openResponse.status, 404);
+
+  // Hardlinked unbuilt source must be refused without invoking Zed.
+  const hardlinkedAlias = path.join(fixture.folder, 'hardlinked-pending.mjs');
+  await fs.link(unbuiltSource, hardlinkedAlias);
+  await assert.rejects(viewer.client.openInZed(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
+  assert.deepEqual((await fs.readFile(capture, 'utf8')).trimEnd().split('\n'), ['--', unbuiltSource]);
+  await fs.rm(hardlinkedAlias);
+
+  // Intra-library intermediate symlink must be refused without invoking Zed.
+  const realDir = path.join(fixture.root, 'real-pending');
+  await fs.mkdir(realDir, { recursive: true });
+  await fs.writeFile(path.join(realDir, 'pending.mjs'), 'throw new Error("NEVER EXECUTE SYMLINKED MJS");\n');
+  await fs.rm(path.dirname(unbuiltSource), { recursive: true });
+  await fs.symlink(realDir, path.dirname(unbuiltSource));
+  await assert.rejects(viewer.client.openInZed(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
+  assert.deepEqual((await fs.readFile(capture, 'utf8')).trimEnd().split('\n'), ['--', unbuiltSource]);
+});
+
+test('empty library reports missing [topics."ghost"] folder diagnostic and unbuilt-only library selects unbuilt entry', async t => {
+  const fixture = await setup(t);
+  const emptyProject = path.join(fixture.folder, 'empty-with-ghost');
+  await fs.mkdir(path.join(emptyProject, '.locus-map'), { recursive: true });
+  await fs.writeFile(
+    path.join(emptyProject, '.locus-map', 'locus-map.toml'),
+    'version = 1\n\n[topics."ghost"]\ntitle = "Ghost"\norder = ["a", "b"]\n',
+  );
+  const emptyViewer = await fixture.start({ libraryRoot: emptyProject, readOnly: true });
+  const emptyCatalog = await emptyViewer.client.readCatalog();
+  assert.equal(emptyCatalog.entry, null);
+  assert.deepEqual(emptyCatalog.documents, []);
+  assert.ok(
+    emptyCatalog.diagnostics.some(item => item.code === 'FOLDER_CONTENTS_INCOMPLETE' && item.folder === 'ghost'),
+    JSON.stringify(emptyCatalog.diagnostics),
+  );
+
+  // A library with only unbuilt topics falls back to the unbuilt topic as catalog.entry
+  // and emits shell-safe catalog-owned build commands (no <out-dir> redirection).
+  const unbuiltOnly = path.join(fixture.folder, 'unbuilt-only');
+  await fs.mkdir(path.join(unbuiltOnly, '.locus-map', 'solo'), { recursive: true });
+  await fs.writeFile(path.join(unbuiltOnly, '.locus-map', 'solo', 'solo.puml'), '@startuml\n@enduml\n');
+  const unbuiltViewer = await fixture.start({ libraryRoot: unbuiltOnly, readOnly: true });
+  const unbuiltCatalog = await unbuiltViewer.client.readCatalog();
+  assert.deepEqual(unbuiltCatalog.entry, { map: 'solo/solo.locus-map.json', view: 'unbuilt' });
+  assert.doesNotMatch(unbuiltCatalog.documents[0].diagnostic.message, /<out-dir>/);
+  assert.match(unbuiltCatalog.documents[0].diagnostic.message, /locus-map build --source \.locus-map\/solo\/solo\.puml --out-dir \.locus-map\/solo\/artifacts\/builds\/1/);
+  assert.match(unbuiltCatalog.documents[0].diagnostic.message, /mktemp .* && .* && ln "\$tmp" \.locus-map\/solo\/solo\.locus-map\.json/);
+
+  // Standalone /api/entry returns only the project ID (never an operator token) and project-less ?map=...&view=unbuilt redirects cleanly.
+  const entryRes = await fetch(`${unbuiltViewer.address.origin}/api/entry`);
+  assert.equal(entryRes.status, 200);
+  const entryBody = await entryRes.json();
+  assert.deepEqual(entryBody, { project: unbuiltViewer.address.searchParams.get('project') });
+  assert.equal((await fetch(`${unbuiltViewer.address.origin}/api/entry`, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+
+  const directUnbuilt = `${unbuiltViewer.address.origin}/?map=${encodeURIComponent('solo/solo.locus-map.json')}&view=unbuilt`;
+  const beforeBuild = await fetch(directUnbuilt, { redirect: 'manual' });
+  assert.equal(beforeBuild.status, 302);
+  const beforeLoc = new URL(beforeBuild.headers.get('location'), unbuiltViewer.address.origin);
+  assert.equal(beforeLoc.hash, '', 'standalone redirect must not include any fragment');
+  assert.equal(beforeLoc.searchParams.get('project'), entryBody.project);
+  assert.equal(beforeLoc.searchParams.get('map'), 'solo/solo.locus-map.json');
+  assert.equal(beforeLoc.searchParams.get('view'), 'unbuilt');
+
+  await fs.writeFile(path.join(unbuiltOnly, '.locus-map', 'solo', 'solo.locus-map.json'), fixture.initialText);
+  const afterBuild = await fetch(directUnbuilt, { redirect: 'manual' });
+  assert.equal(afterBuild.status, 302);
+  const afterLoc = new URL(afterBuild.headers.get('location'), unbuiltViewer.address.origin);
+  assert.equal(afterLoc.hash, '', 'standalone redirect must not include any fragment after build');
+  assert.equal(afterLoc.searchParams.get('project'), entryBody.project);
+  assert.equal(afterLoc.searchParams.get('map'), 'solo/solo.locus-map.json');
+  assert.equal(afterLoc.searchParams.get('view'), 'overview');
+
+  // Standalone viewer with authorized operator sources (taskSources + source_root) must NEVER leak #workspace= in Location or /api/entry.
+  const operatorProject = path.join(fixture.folder, 'operator-standalone');
+  await fs.mkdir(path.join(operatorProject, '.locus-map', 'pending'), { recursive: true });
+  await fs.mkdir(path.join(operatorProject, '.tasks'), { recursive: true });
+  await fs.writeFile(path.join(operatorProject, '.tasks', 'map.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(operatorProject, '.locus-map', 'pending', 'pending.mjs'), 'export default {};\n');
+  await fs.writeFile(
+    path.join(operatorProject, '.locus-map', 'locus-map.toml'),
+    'version = 1\n\n[[taskSources]]\nname = "Local tasks"\npath = ".tasks"\nmap = "map.mjs"\n',
+  );
+  const operatorViewer = await fixture.start({
+    libraryRoot: operatorProject,
+    sourceRoot: operatorProject,
+    sourceRootAuthorized: true,
+    readOnly: true,
+  });
+  const opToken = new URLSearchParams(operatorViewer.address.hash.slice(1)).get('workspace');
+  assert.ok(opToken, 'operator launch URL should carry a workspace token');
+  const opEntry = await (await fetch(`${operatorViewer.address.origin}/api/entry`)).json();
+  assert.deepEqual(opEntry, { project: operatorViewer.address.searchParams.get('project') });
+  const opDirect = `${operatorViewer.address.origin}/?map=${encodeURIComponent('pending/pending.locus-map.json')}&view=unbuilt`;
+  const opBefore = await fetch(opDirect, { redirect: 'manual' });
+  assert.equal(opBefore.status, 302);
+  const opBeforeHeader = opBefore.headers.get('location');
+  assert.equal(new URL(opBeforeHeader, operatorViewer.address.origin).hash, '');
+  assert.ok(!opBeforeHeader.includes(opToken), 'redirect Location must never leak operator workspace token');
+  await fs.writeFile(path.join(operatorProject, '.locus-map', 'pending', 'pending.locus-map.json'), fixture.initialText);
+  const opAfter = await fetch(opDirect, { redirect: 'manual' });
+  assert.equal(opAfter.status, 302);
+  const opAfterHeader = opAfter.headers.get('location');
+  const opAfterLoc = new URL(opAfterHeader, operatorViewer.address.origin);
+  assert.equal(opAfterLoc.hash, '');
+  assert.equal(opAfterLoc.searchParams.get('view'), 'overview');
+  assert.ok(!opAfterHeader.includes(opToken), 'post-build redirect Location must never leak operator workspace token');
+
+  // Unbuilt fallback for catalog.entry must skip maps with CONFLICTING_MODEL_PINS and select the next eligible unbuilt map.
+  const conflictingUnbuilt = path.join(fixture.folder, 'conflicting-unbuilt');
+  await fs.mkdir(path.join(conflictingUnbuilt, '.locus-map', 'alpha'), { recursive: true });
+  await fs.mkdir(path.join(conflictingUnbuilt, '.locus-map', 'beta'), { recursive: true });
+  await fs.writeFile(path.join(conflictingUnbuilt, '.locus-map', 'alpha', 'alpha.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(conflictingUnbuilt, '.locus-map', 'beta', 'beta.mjs'), 'export default {};\n');
+  await fs.writeFile(
+    path.join(conflictingUnbuilt, '.locus-map', 'locus-map.toml'),
+    [
+      'version = 1',
+      '',
+      '[models]',
+      '"alpha/alpha.locus-map.json" = "model-a"',
+      '',
+      '[topics."alpha"]',
+      'models = { "alpha.locus-map.json" = "model-b" }',
+      '',
+    ].join('\n'),
+  );
+  const conflictViewer = await fixture.start({ libraryRoot: conflictingUnbuilt, readOnly: true });
+  const conflictCatalog = await conflictViewer.client.readCatalog();
+  assert.ok(
+    conflictCatalog.diagnostics.some(item => item.code === 'CONFLICTING_MODEL_PINS'),
+    JSON.stringify(conflictCatalog.diagnostics),
+  );
+  assert.deepEqual(conflictCatalog.entry, { map: 'beta/beta.locus-map.json', view: 'unbuilt' });
+
+  // When ALL unbuilt topics (including drafts) have conflicting model pins, catalog.entry must be null.
+  const allConflictingUnbuilt = path.join(fixture.folder, 'all-conflicting-unbuilt');
+  await fs.mkdir(path.join(allConflictingUnbuilt, '.locus-map', 'alpha', 'drafts', 'v1'), { recursive: true });
+  await fs.writeFile(path.join(allConflictingUnbuilt, '.locus-map', 'alpha', 'alpha.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(allConflictingUnbuilt, '.locus-map', 'alpha', 'drafts', 'v1', 'v1.mjs'), 'export default {};\n');
+  await fs.writeFile(
+    path.join(allConflictingUnbuilt, '.locus-map', 'locus-map.toml'),
+    [
+      'version = 1',
+      '',
+      '[models]',
+      '"alpha/alpha.locus-map.json" = "model-a"',
+      '"alpha/drafts/v1/v1.locus-map.json" = "draft-a"',
+      '',
+      '[topics."alpha"]',
+      'models = { "alpha.locus-map.json" = "model-b", "drafts/v1/v1.locus-map.json" = "draft-b" }',
+      '',
+    ].join('\n'),
+  );
+  const allConflictViewer = await fixture.start({ libraryRoot: allConflictingUnbuilt, readOnly: true });
+  const allConflictCatalog = await allConflictViewer.client.readCatalog();
+  assert.equal(
+    allConflictCatalog.diagnostics.filter(item => item.code === 'CONFLICTING_MODEL_PINS').length,
+    2,
+    JSON.stringify(allConflictCatalog.diagnostics),
+  );
+  assert.equal(allConflictCatalog.entry, null);
+});
+
+test('file manager reveals source directory, saved document, bound source, and unbuilt source while enforcing origin, action, and link safety', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const fixture = await setup(t);
+  const capture = path.join(fixture.folder, 'fm-args.txt');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const executable = path.join(fixture.folder, stubName);
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [fixture.folder, pathBefore].filter(Boolean).join(path.delimiter);
+  await fs.writeFile(executable, `#!/bin/sh
+printf '%s\\n' "$@" >> '${capture}'
+`, { mode: 0o755 });
+  const sourceRoot = path.join(fixture.folder, 'source project');
+  await fs.mkdir(sourceRoot);
+  const siblingSource = path.join(fixture.root, 'overview', 'nested', 'nested.mjs');
+  await fs.writeFile(siblingSource, 'export default {};\n');
+  const unbuiltMap = 'pending/pending.locus-map.json';
+  const unbuiltSource = path.join(fixture.root, 'pending', 'pending.mjs');
+  await fs.mkdir(path.dirname(unbuiltSource), { recursive: true });
+  await fs.writeFile(unbuiltSource, 'throw new Error("NEVER EXECUTE");\n');
+
+  const viewer = await fixture.start({ libraryRoot: fixture.folder, sourceRoot, readOnly: true });
+  const catalog = await viewer.client.readCatalog();
+  assert.equal(catalog.workspace.fileManagerAvailable, true);
+  assert.equal(catalog.workspace.fileManagerName, process.platform === 'darwin' ? 'Finder' : 'File Manager');
+
+  await viewer.client.revealInFileManager();
+  await viewer.client.revealInFileManager(detailMap);
+  await viewer.client.revealInFileManager(detailMap, 'source');
+  await viewer.client.revealInFileManager(unbuiltMap, 'source');
+  const expected = process.platform === 'darwin'
+    ? ['-a', 'Finder', sourceRoot, '-R', fixture.detail, '-R', siblingSource, '-R', unbuiltSource]
+    : [sourceRoot, path.dirname(fixture.detail), path.dirname(siblingSource), path.dirname(unbuiltSource)];
+  const args = () => fs.readFile(capture, 'utf8').then(value => value.trimEnd().split('\n'));
+  assert.deepEqual(await args(), expected);
+
+  // Unbuilt document target, wrong method/action, and extra query parameters are rejected.
+  await assert.rejects(viewer.client.revealInFileManager(unbuiltMap), { code: 'OPEN_FAILED' });
+  const action = viewer.endpoint('/reveal', detailMap);
+  assert.equal((await fetch(action)).status, 403);
+  assert.equal((await viewer.fetcher(action, { method: 'POST', headers: { 'X-Locus-Action': 'open-in-zed' } })).status, 403);
+  assert.equal((await viewer.fetcher(`${action}&extra=1`, {
+    method: 'POST', headers: {
+      'X-Locus-Action': 'open-in-file-manager',
+      'X-Locus-Workspace': new URLSearchParams(viewer.address.hash.slice(1)).get('workspace'),
+    },
+  })).status, 404);
+  assert.deepEqual(await args(), expected);
+});
+
+test('shared links cannot trigger host Finder/Zed/source actions or probe host paths, while operator sessions succeed', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'project-shared-guard-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const distDir = path.join(base, 'dist');
+  await fs.mkdir(distDir);
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+
+  const binDir = path.join(base, 'bin');
+  await fs.mkdir(binDir);
+  const logFile = path.join(base, 'actions.log');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), `#!/bin/sh\nprintf 'zed:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  await fs.writeFile(path.join(binDir, stubName), `#!/bin/sh\nprintf 'fm:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [binDir, pathBefore].filter(Boolean).join(path.delimiter);
+
+  const repo = path.join(base, 'repo');
+  await fs.mkdir(path.join(repo, '.locus-map', 'overview'), { recursive: true });
+  await fs.mkdir(path.join(repo, 'docs'), { recursive: true });
+  await fs.writeFile(path.join(repo, 'docs', 'guide.md'), '# Guide\n');
+  await fs.writeFile(path.join(repo, 'docs', 'report.html'), '<!doctype html><p>Report</p>');
+  const loaded = await loadChainBundle(await documentText());
+  const firstNodeId = loaded.model.nodes[0].id;
+  const mapJson = await saveChainBundle({
+    model: {
+      ...loaded.model,
+      nodes: loaded.model.nodes.map(node => node.id === firstNodeId
+        ? { ...node, sources: ['docs/guide.md', 'docs/report.html'] }
+        : node),
+      reading: {
+        files: {
+          guide: { kind: 'markdown', name: 'guide.md', sourcePath: 'docs/guide.md', text: '# Guide', images: {} },
+          report: { kind: 'original', sourcePath: 'docs/report.html' },
+        },
+        items: { [firstNodeId]: ['guide', 'report'] },
+      },
+    },
+    chain: loaded.chain,
+    scenes: loaded.scenes,
+    assets: loaded.assets,
+  });
+  await fs.writeFile(path.join(repo, '.locus-map', overviewMap), mapJson);
+
+  const projectsFile = path.join(base, 'projects.toml');
+  await fs.writeFile(projectsFile, [
+    '[[projects]]',
+    'name = "Repo"',
+    `folder = ${JSON.stringify(path.join(repo, '.locus-map'))}`,
+    `source_root = ${JSON.stringify(repo)}`,
+  ].join('\n') + '\n');
+
+  const registry = await readProjectRegistry(repo, projectsFile);
+  const viewer = await startMapViewer({ registry, readOnly: true, distDir });
+  t.after(() => viewer.close({ force: true }));
+
+  const launch = new URL(viewer.url);
+  const projectId = launch.searchParams.get('project');
+  const workspaceToken = new URLSearchParams(launch.hash.slice(1)).get('workspace');
+  assert.ok(workspaceToken);
+
+  const sameOriginFetch = (targetUrl, options = {}) => fetch(targetUrl, {
+    ...options,
+    headers: { Origin: launch.origin, ...options.headers },
+  });
+
+  // Shared link: no workspace token -> host paths and action capabilities hidden, all host action POSTs refused with 403 WORKSPACE_REFUSED.
+  const sharedRuntime = await (await fetch(`${launch.origin}/api/runtime`)).json();
+  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.zedAvailable, false);
+  assert.equal(sharedRuntime.fileManagerAvailable, false);
+  assert.equal(sharedRuntime.fileManagerName, null);
+  assert.equal(sharedRuntime.config, null);
+
+  const sharedClient = createProjectClient({
+    url: `${launch.origin}/?project=${encodeURIComponent(projectId)}`,
+    fetcher: sameOriginFetch,
+  });
+  const sharedCatalog = await sharedClient.readCatalog();
+  assert.equal(sharedCatalog.library.zedAvailable, false);
+  assert.equal(sharedCatalog.library.fileManagerAvailable, false);
+  assert.equal(sharedCatalog.library.fileManagerName, null);
+  assert.equal(sharedCatalog.library.path, undefined, 'shared catalog must not leak library host path');
+  assert.equal(sharedCatalog.workspace.projectPath, undefined, 'shared catalog must not leak workspace host path');
+  assert.equal(sharedCatalog.workspace.zedAvailable, false);
+  assert.equal(sharedCatalog.workspace.fileManagerAvailable, false);
+
+  const sharedDoc = await sharedClient.document(overviewMap).read();
+  assert.equal(sharedDoc.documentPath, undefined, 'shared document read must not leak host documentPath');
+  assert.equal(sharedDoc.originals, undefined, 'shared document read must not expose host originals status');
+  assert.equal(sharedDoc.originalReveals, undefined);
+  assert.equal(sharedDoc.sourceFiles, undefined, 'shared document read must not probe host sourceFiles');
+  assert.equal(sharedDoc.fileManagerName, undefined);
+  assert.equal(typeof sharedDoc.originalHtmlUrls['file:report'], 'string', 'read-only sandboxed HTML URL stays available');
+
+  const sharedPost = (pathname, search, action) => sameOriginFetch(`${launch.origin}${pathname}${search}`, {
+    method: 'POST',
+    headers: { 'X-Locus-Action': action },
+  });
+  const projQuery = `?project=${encodeURIComponent(projectId)}&map=${encodeURIComponent(overviewMap)}`;
+  for (const [pathname, search, action] of [
+    ['/api/runtime/zed', '', 'open-in-zed'],
+    ['/api/runtime/reveal', '', 'open-in-file-manager'],
+    ['/api/project/zed', projQuery, 'open-in-zed'],
+    ['/api/project/reveal', projQuery, 'open-in-file-manager'],
+    ['/api/original', `${projQuery}&file=guide&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-zed'],
+    ['/api/original', `${projQuery}&file=guide&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-file-manager'],
+    ['/api/original/source', `${projQuery}&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-zed'],
+    ['/api/original/source', `${projQuery}&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-file-manager'],
+  ]) {
+    const res = await sharedPost(pathname, search, action);
+    assert.equal(res.status, 403, `shared link must be refused for ${pathname} (${action})`);
+    const body = await res.json();
+    assert.equal(body.code, 'WORKSPACE_REFUSED');
+  }
+  await assert.rejects(fs.access(logFile), { code: 'ENOENT' }, 'shared link requests must never launch host commands');
+
+  // Operator session: full access through createProjectClient (which sends X-Locus-Workspace) and runtime endpoints.
+  const operatorRuntime = await (await fetch(`${launch.origin}/api/runtime`, {
+    headers: { 'X-Locus-Workspace': workspaceToken },
+  })).json();
+  assert.equal(operatorRuntime.launchMode, 'workspace');
+  assert.equal(operatorRuntime.zedAvailable, true);
+  assert.equal(operatorRuntime.fileManagerAvailable, true);
+
+  const operatorClient = createProjectClient({ url: launch.href, fetcher: sameOriginFetch });
+  const operatorCatalog = await operatorClient.readCatalog();
+  assert.equal(operatorCatalog.workspace.projectPath, repo);
+  assert.equal(operatorCatalog.workspace.zedAvailable, true);
+  assert.equal(operatorCatalog.workspace.fileManagerAvailable, true);
+
+  const operatorDocClient = operatorClient.document(overviewMap);
+  const operatorDoc = await operatorDocClient.read();
+  assert.equal(operatorDoc.documentPath, path.join(repo, '.locus-map', overviewMap));
+  assert.equal(operatorDoc.originals.guide, 'available');
+  assert.equal(operatorDoc.originalReveals.guide, 'available');
+  assert.equal(operatorDoc.sourceFiles['docs/guide.md'].zed, 'available');
+  assert.equal(operatorDoc.sourceFiles['docs/guide.md'].reveal, 'available');
+
+  await operatorClient.openInZed(overviewMap);
+  await operatorClient.revealInFileManager(overviewMap);
+  await operatorDocClient.openOriginal('guide', 'docs/guide.md');
+  await operatorDocClient.revealOriginal('guide', 'docs/guide.md');
+  await operatorDocClient.openSourceFile('docs/guide.md');
+  await operatorDocClient.revealSourceFile('docs/guide.md');
+  const runtimeReveal = await sameOriginFetch(`${launch.origin}/api/runtime/reveal`, {
+    method: 'POST',
+    headers: { 'X-Locus-Action': 'open-in-file-manager', 'X-Locus-Workspace': workspaceToken },
+  });
+  assert.equal(runtimeReveal.status, 200);
+  const loggedLines = (await fs.readFile(logFile, 'utf8')).trimEnd().split('\n');
+  assert.equal(loggedLines.length, 7);
+});
+
+test('standalone libraries require workspace token, sanitize external unbuilt diagnostics, omit documentPath on write-only saves/sketches, and preserve workspace on detached reload', {
+  skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
+}, async t => {
+  const { readLaunch } = await import('../../src/viewer/launch.js');
+  const fixture = await setup(t);
+  const binDir = path.join(fixture.folder, 'bin');
+  await fs.mkdir(binDir);
+  const logFile = path.join(fixture.folder, 'standalone-actions.log');
+  const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  await fs.writeFile(path.join(binDir, 'zed'), `#!/bin/sh\nprintf 'zed:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  await fs.writeFile(path.join(binDir, stubName), `#!/bin/sh\nprintf 'fm:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  const pathBefore = process.env.PATH;
+  t.after(() => {
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  });
+  process.env.PATH = [binDir, pathBefore].filter(Boolean).join(path.delimiter);
+
+  // 1. Standalone --local library (no mapSources/taskSources): shared link is refused on host actions & host paths.
+  const viewer = await fixture.start({ libraryRoot: fixture.folder });
+  const projectId = viewer.address.searchParams.get('project');
+  const writeToken = new URLSearchParams(viewer.address.hash.slice(1)).get('write');
+  const workspaceToken = new URLSearchParams(viewer.address.hash.slice(1)).get('workspace');
+  assert.ok(writeToken && workspaceToken);
+
+  const sharedUrl = `${viewer.address.origin}/?project=${encodeURIComponent(projectId)}`;
+  const sharedClient = createProjectClient({ url: sharedUrl, fetcher: viewer.fetcher });
+  const sharedCatalog = await sharedClient.readCatalog();
+  assert.equal(sharedCatalog.workspace.shared, true);
+  assert.equal(sharedCatalog.workspace.projectPath, undefined);
+  assert.equal(sharedCatalog.library.path, undefined);
+  assert.equal((await sharedClient.document(overviewMap).read()).documentPath, undefined);
+  await assert.rejects(sharedClient.openInZed(overviewMap), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(sharedClient.revealInFileManager(overviewMap), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(fs.access(logFile), { code: 'ENOENT' });
+
+  // Operator session on the same standalone library succeeds.
+  await viewer.client.openInZed(overviewMap);
+  await viewer.client.revealInFileManager(overviewMap);
+  assert.equal((await fs.readFile(logFile, 'utf8')).trimEnd().split('\n').length, 2);
+
+  // 2. Write-only session (#write= without #workspace=): sketch creation and document save omit documentPath.
+  const writeOnlyClient = createProjectClient({
+    url: `${sharedUrl}#write=${encodeURIComponent(writeToken)}`,
+    fetcher: viewer.fetcher,
+  });
+  const drawing = JSON.stringify({ type: 'excalidraw', version: 2, elements: [], appState: {}, files: {} });
+  const createdSketch = await writeOnlyClient.createSketch('Write Only Sketch', drawing);
+  assert.equal(createdSketch.documentPath, undefined, 'write-only sketch creation must not disclose host documentPath');
+  const openedMap = await writeOnlyClient.document(detailMap).read();
+  assert.equal(openedMap.documentPath, undefined);
+  const savedMap = await writeOnlyClient.document(detailMap).save({
+    revision: openedMap.revision,
+    text: await styledDocument(),
+  });
+  assert.equal(savedMap.outcome, 'confirmed');
+  assert.equal(savedMap.documentPath, undefined, 'write-only document save must not disclose host documentPath');
+
+  // 3. External library with unbuilt topic: operator sees host-grounded build command, shared catalog hides absolute host path.
+  const externalLib = path.join(fixture.folder, 'External Diagrams');
+  await fs.mkdir(path.join(externalLib, 'billing'), { recursive: true });
+  await fs.writeFile(path.join(externalLib, 'billing', 'billing.puml'), '@startuml\n@enduml\n');
+  const extViewer = await fixture.start({ topicPath: externalLib, writeManifest: false, readOnly: true });
+  const extProjectId = extViewer.address.searchParams.get('project');
+  const opExtCatalog = await extViewer.client.readCatalog();
+  assert.ok(opExtCatalog.documents[0].diagnostic.message.includes(externalLib));
+  const sharedExtClient = createProjectClient({
+    url: `${extViewer.address.origin}/?project=${encodeURIComponent(extProjectId)}`,
+    fetcher: extViewer.fetcher,
+  });
+  const sharedExtCatalog = await sharedExtClient.readCatalog();
+  assert.equal(sharedExtCatalog.documents[0].diagnostic.code, 'TOPIC_UNBUILT');
+  assert.equal(JSON.stringify(sharedExtCatalog).includes(externalLib), false, 'shared catalog must not leak external library host path');
+
+  // 4. Detached-import reload preserves X-Locus-Workspace on both projectClient and workspace.client(id).
+  const seenHeaders = [];
+  const launched = readLaunch({
+    location: new URL(`${viewer.address.origin}/`),
+    history: { state: { locusMapVisit: { project: projectId, workspace: workspaceToken } }, replaceState() {} },
+    performance: { getEntriesByType: () => [{ type: 'reload' }] },
+    fetcher: async (resource, options = {}) => {
+      seenHeaders.push({ resource, workspace: options.headers?.['X-Locus-Workspace'] });
+      return viewer.fetcher(resource, options);
+    },
+  });
+  assert.equal(launched.projectClient.workspaceCredential, workspaceToken);
+  assert.equal(launched.workspace.client(projectId), launched.projectClient);
+  await launched.workspace.client(projectId).revealInFileManager(overviewMap);
+  assert.equal(seenHeaders.at(-1).workspace, workspaceToken, 'reloaded detached-import client must send X-Locus-Workspace');
+});
+
+test('refresh revalidates atomically replaced maps, preserves write locks, and still rejects symlinks, hardlinks, and foreign model IDs', async t => {
+  const fixture = await setup(t);
+  const atomicReplace = async (targetPath, content) => {
+    const tmp = path.join(path.dirname(targetPath), `.atomic-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`);
+    await fs.writeFile(tmp, content);
+    await fs.rename(tmp, targetPath);
+  };
+  const bundleWithBody = async (body, modelIdOverride) => {
+    const next = documentInput();
+    if (modelIdOverride) next.model.id = modelIdOverride;
+    next.model.nodes[0].body = body;
+    return saveChainBundle(next);
+  };
+
+  // 1. Read-only viewer: unrefreshed read still gets 409 DOCUMENT_CHANGED; refresh=1 revalidates cleanly.
+  const roViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  const roBefore = await roViewer.client.readCatalog();
+  assert.equal(roBefore.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const roInitialDoc = await roViewer.client.document(detailMap).read();
+  const statBefore = await fs.lstat(fixture.detail);
+  const v2Text = await bundleWithBody('Rebuilt v2 body');
+  await atomicReplace(fixture.detail, v2Text);
+  const statAfter = await fs.lstat(fixture.detail);
+  assert.notEqual(`${statAfter.dev}:${statAfter.ino}`, `${statBefore.dev}:${statBefore.ino}`, 'atomic rename must change file inode');
+
+  // Direct read before refresh still enforces original file identity (409 DOCUMENT_CHANGED).
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'DOCUMENT_CHANGED' });
+
+  // Refresh library (refresh=1) revalidates the replacement and exposes the new revision and body.
+  const roRefreshed = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(roRefreshed.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const roUpdatedDoc = await roViewer.client.document(detailMap).read();
+  assert.notEqual(roUpdatedDoc.revision, roInitialDoc.revision);
+  assert.equal(roUpdatedDoc.bundle.model.nodes[0].body, 'Rebuilt v2 body');
+
+  // Security invariants on refresh: hardlink (nlink > 1), symlink, and foreign modelId must all be rejected.
+  const hardlinkAlias = path.join(fixture.folder, 'hardlink-alias.json');
+  await fs.link(fixture.detail, hardlinkAlias);
+  const hardlinkCatalog = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(hardlinkCatalog.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal(hardlinkCatalog.documents.find(doc => doc.id === detailMap)?.diagnostic?.code, 'INVALID_PATH');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'INVALID_PATH' });
+  await fs.rm(hardlinkAlias);
+  const afterUnlink = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(afterUnlink.documents.find(doc => doc.id === detailMap)?.status, 'available');
+
+  const outsideFile = path.join(fixture.folder, 'outside.locus-map.json');
+  await fs.writeFile(outsideFile, v2Text);
+  await fs.rm(fixture.detail);
+  await fs.symlink(outsideFile, fixture.detail);
+  const symlinkCatalog = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(symlinkCatalog.documents.find(doc => doc.id === detailMap), undefined, 'symlinked map must not be admitted');
+  await fs.rm(fixture.detail);
+  await atomicReplace(fixture.detail, v2Text);
+  assert.equal((await roViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+
+  await atomicReplace(fixture.detail, await bundleWithBody('Foreign model body', 'foreign-model-id'));
+  const foreignCatalog = await roViewer.client.readCatalog({ refresh: true });
+  assert.equal(foreignCatalog.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal(foreignCatalog.documents.find(doc => doc.id === detailMap)?.diagnostic?.code, 'MODEL_ID_MISMATCH');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'MODEL_ID_MISMATCH' });
+
+  await atomicReplace(fixture.detail, v2Text);
+  assert.equal((await roViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  await roViewer.close();
+
+  // 2. Writable viewer: atomic replacement + refresh preserves the held write lock, rotates revision, and rejects stale saves.
+  const rwViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: false });
+  await rwViewer.client.readCatalog();
+  const rwClient = rwViewer.client.document(detailMap);
+  const opened = await rwClient.read();
+  assert.equal(opened.readOnly, false);
+  const lockPath = lock(fixture.detail);
+  const lockBefore = await fs.lstat(lockPath);
+
+  const v3Text = await bundleWithBody('Rebuilt v3 body');
+  await atomicReplace(fixture.detail, v3Text);
+
+  const rwRefreshed = await rwViewer.client.readCatalog({ refresh: true });
+  assert.equal(rwRefreshed.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const lockAfter = await fs.lstat(lockPath);
+  assert.equal(`${lockAfter.dev}:${lockAfter.ino}`, `${lockBefore.dev}:${lockBefore.ino}`, 'refresh must preserve the held write lock');
+
+  // Stale-revision save (e.g. from a dirty editor) MUST be rejected with DOCUMENT_CHANGED without clobbering disk.
+  await assert.rejects(rwClient.save({ revision: opened.revision, text: v2Text }), { code: 'DOCUMENT_CHANGED' });
+  assert.equal(JSON.parse(await fs.readFile(fixture.detail, 'utf8')).model.nodes[0].body, 'Rebuilt v3 body');
+
+  // Reading again returns the refreshed bundle with a fresh revision and keeps write access.
+  const reread = await rwClient.read();
+  assert.equal(reread.readOnly, false);
+  assert.notEqual(reread.revision, opened.revision);
+  assert.equal(reread.bundle.model.nodes[0].body, 'Rebuilt v3 body');
+
+  // Hardlink while writer holds lock must keep lock intact, record registrationError consistently until next successful refresh, and block reads/writes.
+  await fs.link(fixture.detail, hardlinkAlias);
+  const rwHardlinkCatalog = await rwViewer.client.readCatalog({ refresh: true });
+  const rwHardlinkRow = rwHardlinkCatalog.documents.find(doc => doc.id === detailMap);
+  assert.equal(rwHardlinkRow?.status, 'unavailable');
+  assert.equal(rwHardlinkRow?.diagnostic?.code, 'INVALID_PATH');
+  assert.equal((await fs.lstat(lockPath)).isFile(), true, 'write lock must stay intact on failed revalidation');
+  await assert.rejects(rwClient.read(), { code: 'INVALID_PATH' });
+  await assert.rejects(rwClient.save({ revision: reread.revision, text: v3Text }), { code: 'INVALID_PATH' });
+  // Removing the hardlink alone must NOT clear the recorded writable registrationError before a subsequent refresh.
+  await fs.rm(hardlinkAlias);
+  await assert.rejects(rwClient.read(), { code: 'INVALID_PATH' });
+  await assert.rejects(rwClient.save({ revision: reread.revision, text: v3Text }), { code: 'INVALID_PATH' });
+  // A subsequent refresh revalidates cleanly, clears registrationError, and restores reads/writes on the same lock.
+  assert.equal((await rwViewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const lockRecovered = await fs.lstat(lockPath);
+  assert.equal(`${lockRecovered.dev}:${lockRecovered.ino}`, `${lockBefore.dev}:${lockBefore.ino}`);
+  // Unlinking the hardlink changes ctime, rotating the revision; a fresh read admits it and save succeeds.
+  const recovered = await rwClient.read();
+  assert.equal(recovered.readOnly, false);
+  const savedAfterRecovery = await rwClient.save({ revision: recovered.revision, text: v3Text });
+  assert.equal(savedAfterRecovery.outcome, 'confirmed');
+});
+
+test('refresh retains active write lock when built JSON disappears while namesake .mjs remains and releases lock on close', async t => {
+  const fixture = await setup(t);
+  const topicDir = path.dirname(fixture.detail);
+  const sourceFile = path.join(topicDir, 'nested.mjs');
+  await fs.writeFile(sourceFile, 'export const map = {};\n');
+
+  const viewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: false });
+  await viewer.client.readCatalog();
+  const rwClient = viewer.client.document(detailMap);
+  const opened = await rwClient.read();
+  assert.equal(opened.readOnly, false);
+
+  const lockPath = lock(fixture.detail);
+  const lockBefore = await fs.lstat(lockPath);
+  assert.equal(lockBefore.isFile(), true);
+
+  // Remove the built JSON while keeping its namesake .mjs -> refresh reports unbuilt, retains lock, and blocks saves.
+  await fs.rm(fixture.detail);
+  const unbuiltCatalog = await viewer.client.readCatalog({ refresh: true });
+  const unbuiltRow = unbuiltCatalog.documents.find(doc => doc.id === detailMap);
+  assert.equal(unbuiltRow?.status, 'unbuilt');
+  const lockWhileUnbuilt = await fs.lstat(lockPath);
+  assert.equal(`${lockWhileUnbuilt.dev}:${lockWhileUnbuilt.ino}`, `${lockBefore.dev}:${lockBefore.ino}`,
+    'refresh must retain the held write lock when built JSON temporarily disappears with .mjs remaining');
+  await assert.rejects(rwClient.save({ revision: opened.revision, text: fixture.initialText }), { code: 'DOCUMENT_MISSING' });
+  await assert.rejects(rwClient.read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
+
+  // Restore the built JSON and refresh -> revalidates on the same lock, rejects stale saves, and permits fresh reads/saves.
+  const tmpRestore = path.join(topicDir, '.restore-detail.tmp');
+  await fs.writeFile(tmpRestore, fixture.initialText);
+  await fs.rename(tmpRestore, fixture.detail);
+  const restoredCatalog = await viewer.client.readCatalog({ refresh: true });
+  assert.equal(restoredCatalog.documents.find(doc => doc.id === detailMap)?.status, 'available');
+  const lockAfterRestore = await fs.lstat(lockPath);
+  assert.equal(`${lockAfterRestore.dev}:${lockAfterRestore.ino}`, `${lockBefore.dev}:${lockBefore.ino}`,
+    'restoring built JSON + refresh must keep the original held write lock');
+  await assert.rejects(rwClient.save({ revision: opened.revision, text: fixture.initialText }), { code: 'DOCUMENT_CHANGED' });
+  const reread = await rwClient.read();
+  assert.equal(reread.readOnly, false);
+  const saved = await rwClient.save({ revision: reread.revision, text: fixture.initialText });
+  assert.equal(saved.outcome, 'confirmed');
+
+  // Remove built JSON again, refresh (still holding lock), then close viewer -> lock must be cleanly released without leaking.
+  await fs.rm(fixture.detail);
+  assert.equal((await viewer.client.readCatalog({ refresh: true })).documents.find(doc => doc.id === detailMap)?.status, 'unbuilt');
+  assert.equal((await fs.lstat(lockPath)).isFile(), true);
+  await viewer.close();
+  await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
+});
+
+test('close rejects instead of dropping a held write lock when the topic directory moved, and retrying close releases it cleanly', async t => {
+  const fixture = await setup(t);
+  const topicDir = path.dirname(fixture.detail);
+  const movedDir = path.join(path.dirname(topicDir), 'nested-moved-away');
+  const lockPath = lock(fixture.detail);
+  const movedLockPath = path.join(movedDir, path.basename(lockPath));
+
+  const project = await openProjectLibrary({ directory: fixture.folder });
+  let closed = false;
+  t.after(async () => { if (!closed) await project.close().catch(() => {}); });
+
+  const opened = await project.open(detailMap);
+  assert.equal(opened.readOnly, false);
+  assert.equal((await fs.lstat(lockPath)).isFile(), true);
+
+  // Remove built JSON and refresh so the active writer moves to heldWriters while retaining the lock.
+  await fs.rm(fixture.detail);
+  await project.catalog(true);
+  assert.equal((await fs.lstat(lockPath)).isFile(), true);
+
+  // Move the topic directory before close(): close() must reject (preserving parent-identity safety) and keep the held writer retryable.
+  await fs.rename(topicDir, movedDir);
+  await assert.rejects(project.close(), error => ['ENOENT', 'DOCUMENT_MISSING', 'DOCUMENT_CHANGED'].includes(error?.code));
+  assert.equal((await fs.lstat(movedLockPath)).isFile(), true, 'lock inside moved directory must not be unlinked without verified parents');
+
+  // Move the topic directory back and restore JSON, then retry close(): lock is released cleanly and next writable open succeeds.
+  await fs.rename(movedDir, topicDir);
+  await fs.writeFile(fixture.detail, fixture.initialText);
+  await project.close();
+  closed = true;
+  await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
+
+  const reopenedProject = await openProjectLibrary({ directory: fixture.folder });
+  try {
+    const reopened = await reopenedProject.open(detailMap);
+    assert.equal(reopened.readOnly, false, 'next writable open must succeed without DOCUMENT_LOCKED after retried close');
+  } finally {
+    await reopenedProject.close();
+  }
+  await assert.rejects(fs.lstat(lockPath), { code: 'ENOENT' });
+});
+
+test('replacing a topic parent directory fails refresh with DOCUMENT_CHANGED and never adopts the replacement directory', async t => {
+  const fixture = await setup(t);
+  const topicDir = path.dirname(fixture.detail);
+  const movedDir = path.join(path.dirname(topicDir), 'nested-original');
+
+  // 1. Read-only viewer: replacing the topic parent directory marks the member unavailable across repeated refreshes.
+  const roViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: true });
+  assert.equal((await roViewer.client.readCatalog()).documents.find(doc => doc.id === detailMap)?.status, 'available');
+  await fs.rename(topicDir, movedDir);
+  await fs.mkdir(topicDir);
+  await fs.writeFile(fixture.detail, fixture.initialText);
+
+  const firstRefresh = await roViewer.client.readCatalog({ refresh: true });
+  const firstRow = firstRefresh.documents.find(doc => doc.id === detailMap);
+  assert.equal(firstRow?.status, 'unavailable');
+  assert.equal(firstRow?.diagnostic?.code, 'DOCUMENT_CHANGED');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'DOCUMENT_CHANGED' });
+
+  // A second refresh MUST still reject the replaced parent directory (never adopting its new dev:ino).
+  const secondRefresh = await roViewer.client.readCatalog({ refresh: true });
+  const secondRow = secondRefresh.documents.find(doc => doc.id === detailMap);
+  assert.equal(secondRow?.status, 'unavailable');
+  assert.equal(secondRow?.diagnostic?.code, 'DOCUMENT_CHANGED');
+  await assert.rejects(roViewer.client.document(detailMap).read(), { code: 'DOCUMENT_CHANGED' });
+  await roViewer.close();
+
+  // Restore original directory before checking writable viewer.
+  await fs.rm(topicDir, { recursive: true, force: true });
+  await fs.rename(movedDir, topicDir);
+
+  // 2. Writable viewer: replacing the topic parent directory fails refresh and keeps the writer/lock state intact without adopting the new dir.
+  const rwViewer = await fixture.start({ libraryRoot: fixture.folder, readOnly: false });
+  await rwViewer.client.readCatalog();
+  const opened = await rwViewer.client.document(detailMap).read();
+  assert.equal(opened.readOnly, false);
+  await fs.rename(topicDir, movedDir);
+  await fs.mkdir(topicDir);
+  await fs.writeFile(fixture.detail, fixture.initialText);
+
+  const rwRefresh = await rwViewer.client.readCatalog({ refresh: true });
+  assert.equal(rwRefresh.documents.find(doc => doc.id === detailMap)?.status, 'unavailable');
+  assert.equal(rwRefresh.documents.find(doc => doc.id === detailMap)?.diagnostic?.code, 'DOCUMENT_CHANGED');
+  await assert.rejects(rwViewer.client.document(detailMap).save({ revision: opened.revision, text: fixture.initialText }), { code: 'DOCUMENT_CHANGED' });
+  assert.equal((await fs.lstat(path.join(movedDir, `.${path.basename(fixture.detail)}.locus-map.lock`))).isFile(), true);
+  // Restore original directory so viewer.close() can release the lock cleanly.
+  await fs.rm(topicDir, { recursive: true, force: true });
+  await fs.rename(movedDir, topicDir);
+  await rwViewer.close();
+});
+
+test('standalone deep links preserve missing map addresses without leaking operator tokens and revalidate atomically replaced targets', async t => {
+  const fixture = await setup(t);
+  const viewer = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: fixture.folder, sourceRootAuthorized: true, readOnly: true });
+  const projectId = viewer.address.searchParams.get('project');
+  const workspaceToken = new URLSearchParams(viewer.address.hash.slice(1)).get('workspace');
+  assert.ok(workspaceToken);
+
+  await viewer.client.readCatalog();
+
+  // Atomically replace detailMap -> project-less deep link revalidates and redirects to its view without leaking tokens.
+  const next = documentInput();
+  next.model.nodes[0].body = 'Deep-linked atomic rebuild';
+  const tmp = path.join(path.dirname(fixture.detail), '.replace-deep-link.tmp');
+  await fs.writeFile(tmp, await saveChainBundle(next));
+  await fs.rename(tmp, fixture.detail);
+  const replacedRes = await fetch(`${viewer.address.origin}/?map=${encodeURIComponent(detailMap)}`, { redirect: 'manual' });
+  assert.equal(replacedRes.status, 302);
+  const replacedHeader = replacedRes.headers.get('location');
+  assert.ok(!replacedHeader.includes(workspaceToken), 'redirect Location must never leak workspace token');
+  const replacedLoc = new URL(replacedHeader, viewer.address.origin);
+  assert.equal(replacedLoc.hash, '');
+  assert.equal(replacedLoc.searchParams.get('project'), projectId);
+  assert.equal(replacedLoc.searchParams.get('map'), detailMap);
+  assert.equal(replacedLoc.searchParams.get('view'), 'overview');
+
+  // Move detailMap out -> deep link keeps the requested map (and view/node) visible instead of silently dropping to entry.
+  const movedAway = path.join(fixture.folder, 'moved-detail.locus-map.json');
+  await fs.rename(fixture.detail, movedAway);
+  const missingRes = await fetch(`${viewer.address.origin}/?map=${encodeURIComponent(detailMap)}&view=overview&node=gate`, { redirect: 'manual' });
+  assert.equal(missingRes.status, 302);
+  const missingHeader = missingRes.headers.get('location');
+  assert.ok(!missingHeader.includes(workspaceToken), 'missing-map redirect must never leak workspace token');
+  const missingLoc = new URL(missingHeader, viewer.address.origin);
+  assert.equal(missingLoc.hash, '');
+  assert.equal(missingLoc.searchParams.get('project'), projectId);
+  assert.equal(missingLoc.searchParams.get('map'), detailMap);
+  assert.equal(missingLoc.searchParams.get('view'), 'overview');
+  assert.equal(missingLoc.searchParams.get('node'), 'gate');
+
+  // Traversal paths must never be reflected in missing-map redirects.
+  const traversalRes = await fetch(`${viewer.address.origin}/?map=${encodeURIComponent('../escape.locus-map.json')}`, { redirect: 'manual' });
+  assert.equal(traversalRes.status, 302);
+  const traversalLoc = new URL(traversalRes.headers.get('location'), viewer.address.origin);
+  assert.equal(traversalLoc.searchParams.get('map'), null);
+  assert.equal(traversalLoc.hash, '');
 });

@@ -117,18 +117,28 @@ async function check() {
   history.replaceState(null, '', '?project=garden&map=garden&view=' + entry.view + '&node=herbs');
   const projectClient = { id: 'garden', document: () => client, readCatalog: async () => ({
     project: 'garden', entry, links: [],
-    navigation: [{ title: 'Garden', children: [{ map: 'garden', view: entry.view, node: 'herbs', title: 'Herbs', available: true }] }],
     documents: [{ id: 'garden', modelId: model.id, title: model.title, status: 'available',
       views: chain.views.map(view => ({ id: view.id, title: view.title, family: view.family, depth: 0 })) }],
   }) };
   root.render(<ProjectViewChainViewer projectClient={projectClient} />);
-  await until(() => toggle('Diagram')?.getAttribute('aria-pressed') === 'true' && find('.lm-located-node')?.dataset.nodeId === 'herbs',
+  const activeFind = selector => document.querySelector(`.lm-project-active > .lm-project-active ${selector}`);
+  const activeToggle = label => [...document.querySelectorAll('.lm-project-active > .lm-project-active .lm-reading-mode button')].find(el => el.textContent.trim() === label);
+  await until(() => activeToggle('Diagram')?.getAttribute('aria-pressed') === 'true' && activeFind('.lm-located-node')?.dataset.nodeId === 'herbs',
     'Explicit node route failed to open canvas');
-  toggle('Table').click();
-  await until(() => toggle('Table')?.getAttribute('aria-pressed') === 'true', 'Table toggle failed in project view');
-  find('.lm-project-navigation [data-target-node-id="herbs"]')?.click();
-  await until(() => toggle('Diagram')?.getAttribute('aria-pressed') === 'true' && !find('.lm-chain-canvas').inert,
-    'Re-clicking the active node anchor in ProjectRail did not reopen the canvas');
+  activeToggle('Table').click();
+  await until(() => activeToggle('Table')?.getAttribute('aria-pressed') === 'true', 'Table toggle failed in project view');
+  if (!activeFind('.lm-project-navigation')) {
+    activeFind('.lm-rail-toggle')?.click();
+    await until(() => activeFind('.lm-project-navigation'), 'ProjectRail did not open on narrow viewport');
+  }
+  const pageRow = activeFind(`.lm-project-navigation [data-target-map-id="garden"][data-target-view-id="${entry.view}"]`);
+  assert(pageRow && pageRow.getAttribute('aria-current') === 'page', 'Active page row missing in 1-row = 1-page ProjectRail');
+  pageRow.click();
+  await until(() => !activeFind('.lm-located-node'), 'Clicking active page row did not clear located node');
+  history.back();
+  await until(() => activeToggle('Diagram')?.getAttribute('aria-pressed') === 'true' && !activeFind('.lm-chain-canvas').inert
+    && activeFind('.lm-located-node')?.dataset.nodeId === 'herbs',
+    'Returning to an explicit node route did not reopen the canvas from Table mode');
 }
 
 try {

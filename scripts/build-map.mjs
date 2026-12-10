@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
 
 const HELP = `Usage:
+  locus-map build --source .locus-map/<topic>/<topic>.mjs [--source-root DIR] [--multi-screen] [--citation-bindings FILE] [--out-dir NEW-DIRECTORY] [--chromium PATH] [--timeout-ms N]
   locus-map build --tasks-dir DIR [--root DIR] [--map map.mjs] [--include-archived] [--out-dir NEW-DIRECTORY] [--chromium PATH] [--timeout-ms N]
   node scripts/build-map.mjs --source diagram.map.json [--multi-screen] [--citation-bindings FILE] [--details-files FILE] --out-dir NEW-DIRECTORY [--chromium PATH] [--timeout-ms N]
   node scripts/build-map.mjs --source diagram.puml [--multi-screen] [--citation-bindings FILE] [--details-files FILE] --out-dir NEW-DIRECTORY [--chromium PATH] [--timeout-ms N]
   node scripts/build-map.mjs --single-diagram --author map.mjs --research accepted-packet.json --source-bindings bindings.json --out-dir NEW-DIRECTORY [--previous-document /absolute/previous.locus-map.json] [--chromium PATH] [--timeout-ms N]
 
 --record-for LIBRARY-DOCUMENT records the declared inputs of a successful ordinary build for its local project viewer.
-The packet-free --source path accepts schema-v1 JSON or the documented C4-PlantUML subset.
+The packet-free --source path accepts native namesake <topic>/<topic>.mjs modules (with inline materials), schema-v1 JSON, or the documented C4-PlantUML subset.
+Native <topic>/<topic>.mjs builds publish <topic>/<topic>.locus-map.json beside the source while protecting manual Viewer Save edits (retaining a candidate instead of overwriting); --out-dir is optional for namesake .mjs topics.
 PlantUML import never evaluates includes and writes source.map.json beside the result.
 Task-source mode builds the selected trusted project module and publishes its verified sibling .locus-map.json.
 Supply --out-dir outside the task directory to retain the generated source, PNG and checks.
@@ -23,7 +25,7 @@ Result file paths in stdout JSON (outputDir, bundlePath, pngPath, checkPath, sou
 current working directory; API paths are absolute. Pass an absolute path, e.g. "$PWD/<bundlePath>", to open-map --document
 and --previous-document. Import diagnostics may still carry the absolute source path.
 The separate research Pi workflow still requires chromiumPath.
---details-files is only for --source. Each element lists packaged Markdown, HTML or canvas (.locus-map.json, .excalidraw, .puml, .map.json, .mjs) paths, or {sourcePath} entries for originals.
+Native .mjs sources declare materials inline on nodes, relations, or top-level materials (with automatic sourcePath relative to --source-root or the enclosing repository above .locus-map/).
 Open an original in Zed by starting the viewer with --source-root DIR.
 --citation-bindings is only for --source: exact citation keys map to local source scopes.
 API/stdout and check.json include citationChecks; omitted bindings are unbound. Valid ranges never verify meaning.
@@ -46,7 +48,7 @@ function formatDiagnostic(item) {
 
 function printResult(result) {
   const output = { ...result };
-  for (const key of ['outputDir', 'bundlePath', 'publishedBundlePath', 'pngPath', 'checkPath', 'sourcePath', 'comparisonPath', 'previousSnapshotPath']) {
+  for (const key of ['outputDir', 'bundlePath', 'publishedBundlePath', 'currentBundlePath', 'candidateBundlePath', 'pngPath', 'checkPath', 'sourcePath', 'comparisonPath', 'previousSnapshotPath']) {
     if (output[key] !== undefined) output[key] = relative(process.cwd(), output[key]).split(sep).join('/') || '.';
   }
   console.log(JSON.stringify(output, null, 2));
@@ -55,6 +57,7 @@ function printResult(result) {
 async function main() {
   const { values } = parseArgs({ options: {
     'record-for': { type: 'string' }, 'tasks-dir': { type: 'string' }, root: { type: 'string' }, map: { type: 'string' }, 'include-archived': { type: 'boolean' },
+    'source-root': { type: 'string' },
     style: { type: 'string' }, 'handwritten-card-fill': { type: 'string' }, source: { type: 'string' }, 'multi-screen': { type: 'boolean' }, author: { type: 'string' }, research: { type: 'string' }, 'source-bindings': { type: 'string' }, 'citation-bindings': { type: 'string' }, 'details-files': { type: 'string' }, 'out-dir': { type: 'string' },
     'previous-document': { type: 'string' }, 'single-diagram': { type: 'boolean' }, chromium: { type: 'string' }, 'timeout-ms': { type: 'string' }, help: { type: 'boolean' },
   } });
@@ -75,7 +78,7 @@ async function main() {
   }
   const sourceMode = values.source !== undefined;
   const taskMode = values['tasks-dir'] !== undefined;
-  if (taskMode && ['record-for', 'source', 'author', 'research', 'source-bindings', 'details-files', 'citation-bindings', 'previous-document', 'single-diagram'].some(key => values[key] !== undefined)) {
+  if (taskMode && ['record-for', 'source', 'source-root', 'author', 'research', 'source-bindings', 'details-files', 'citation-bindings', 'previous-document', 'single-diagram'].some(key => values[key] !== undefined)) {
     throw Object.assign(new Error('--tasks-dir cannot be combined with source or research options.'), { code: 'INVALID_INVOCATION' });
   }
   if (!taskMode && ['root', 'map', 'include-archived'].some(key => values[key] !== undefined)) {
@@ -92,34 +95,53 @@ async function main() {
     return 0;
   }
   if (!sourceMode && values['details-files'] !== undefined) throw Object.assign(new Error('--details-files requires --source.'), { code: 'INVALID_INVOCATION' });
+  if (!sourceMode && values['source-root'] !== undefined) throw Object.assign(new Error('--source-root requires --source.'), { code: 'INVALID_INVOCATION' });
   if (!sourceMode && values['multi-screen']) throw Object.assign(new Error('--multi-screen requires --source.'), { code: 'INVALID_INVOCATION' });
   if (!sourceMode && values['citation-bindings'] !== undefined) throw Object.assign(new Error('--citation-bindings requires --source.'), { code: 'INVALID_INVOCATION' });
   if (sourceMode && [values.author, values.research, values['source-bindings'], values['previous-document']].some(value => value !== undefined)) {
     throw Object.assign(new Error('--source is exclusive with --author, --research, --source-bindings, and --previous-document.'), { code: 'INVALID_INVOCATION' });
   }
   if (sourceMode && values['single-diagram']) throw Object.assign(new Error('--single-diagram belongs to the research route and cannot be combined with --source.'), { code: 'INVALID_INVOCATION' });
-  if (!values['out-dir']) throw Object.assign(new Error('--out-dir is required.'), { code: 'INVALID_INVOCATION' });
+  const { buildTopicModule, isNamesakeMjsTopic } = await import('./lib/topic-map-build.mjs');
+  const nativeTopicMjs = sourceMode && isNamesakeMjsTopic(values.source);
+  if (!values['out-dir'] && !nativeTopicMjs) throw Object.assign(new Error('--out-dir is required.'), { code: 'INVALID_INVOCATION' });
+  if (values['record-for'] !== undefined && !values['out-dir']) {
+    throw Object.assign(new Error('--out-dir is required with --record-for.'), { code: 'INVALID_INVOCATION' });
+  }
   if (!sourceMode && (!values.author || !values.research || !values['source-bindings'])) throw Object.assign(new Error('--author, --research, --source-bindings, and --out-dir are required.'), { code: 'INVALID_INVOCATION' });
   let recordBuild;
   if (values['record-for'] !== undefined) {
-    const { readProjectRegistry } = await import('./lib/project-registry.mjs');
-    const registry = await readProjectRegistry(process.cwd());
-    if (!registry) throw new Error('--record-for requires a local project registry with a mapSources entry.');
-    try {
-      recordBuild = await registry.startMapInputRecord(values['record-for'], values);
-    } finally { await registry.close(); }
-  }
-  const result = sourceMode
-    ? await buildDiagram({
-      ...diagramOptions, sourcePath: values.source, detailsFilesPath: values['details-files'],
-      multiScreen: values['multi-screen'] === true,
-      citationBindings: values['citation-bindings'] === undefined ? undefined : await readCitationBindings(values['citation-bindings']),
-    }, diagnostics)
-    : await buildMap({
-      authorPath: values.author, style, handwrittenCardFill, researchPath: values.research, bindingsPath: values['source-bindings'],
-      outputDir: values['out-dir'], previousDocumentPath: values['previous-document'], singleDiagram: values['single-diagram'] ?? false,
-      chromiumPath: values.chromium, chromiumSource: 'flag', timeoutMs,
+    const { prepareBuildInputRecord } = await import('./lib/project-map-inputs.mjs');
+    recordBuild = await prepareBuildInputRecord({
+      cwd: process.cwd(),
+      document: values['record-for'],
+      options: values,
     });
+  }
+  const citationBindings = values['citation-bindings'] === undefined ? undefined : await readCitationBindings(values['citation-bindings']);
+  const result = nativeTopicMjs
+    ? await buildTopicModule({
+      ...diagramOptions,
+      sourcePath: values.source,
+      sourceRoot: values['source-root'],
+      detailsFilesPath: values['details-files'],
+      multiScreen: values['multi-screen'] === true,
+      citationBindings,
+    }, diagnostics)
+    : sourceMode
+      ? await buildDiagram({
+        ...diagramOptions,
+        sourcePath: values.source,
+        sourceRoot: values['source-root'],
+        detailsFilesPath: values['details-files'],
+        multiScreen: values['multi-screen'] === true,
+        citationBindings,
+      }, diagnostics)
+      : await buildMap({
+        authorPath: values.author, style, handwrittenCardFill, researchPath: values.research, bindingsPath: values['source-bindings'],
+        outputDir: values['out-dir'], previousDocumentPath: values['previous-document'], singleDiagram: values['single-diagram'] ?? false,
+        chromiumPath: values.chromium, chromiumSource: 'flag', timeoutMs,
+      });
   if (recordBuild) {
     try { await recordBuild(result.bundlePath); }
     catch (error) { throw new Error('The build produced a candidate at ' + result.bundlePath + ', but its input record was not updated: ' + error.message); }
@@ -130,7 +152,8 @@ async function main() {
 
 try { process.exitCode = await main(); }
 catch (error) {
-  console.error(`build-map: ${error.code ?? 'BUILD_FAILED'}: ${error.message}`);
+  console.error(`build-map: ${error.code ?? 'BUILD_FAILED'}${error.outcome ? ' (' + error.outcome + ')' : ''}: ${error.message}`);
+  for (const warning of error.cleanupWarnings ?? []) console.error(warning);
   for (const item of error.diagnostics ?? []) {
     if (item.path !== '/runtimeIdentity' || item.message !== error.message) console.error(formatDiagnostic(item));
   }

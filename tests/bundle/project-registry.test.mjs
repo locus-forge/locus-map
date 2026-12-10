@@ -85,10 +85,13 @@ test('TOML registry resolves ordered named folders, matches nested cwd, and reje
 
 test('one operator discovers both libraries, exposes /api/runtime safely, and supports deep-link /?cwd=&map=', async t => {
   const { base, file, entries, roots, distDir, config } = await fixture(t);
-  const map = 'overview.locus-map.json';
+  const map = 'overview/overview.locus-map.json';
   const paths = roots.map(root => path.join(root, '.locus-map', map));
   const original = await documentText();
-  for (const target of paths) await fs.writeFile(target, original);
+  for (const target of paths) {
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, original);
+  }
   await config(entries);
   const registry = await readProjectRegistry(base, file);
   const viewer = await startMapViewer({ registry, distDir });
@@ -134,8 +137,8 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     const bareRoot = await fetch(url.origin + '/', { redirect: 'manual' });
     assert.equal(bareRoot.status, 200);
     const entry = await (await fetch(url.origin + '/api/entry')).json();
-    assert.equal(entry.project, projects[0].id);
-    assert.equal(entry.workspace, workspaceToken);
+    assert.deepEqual(entry, { project: projects[0].id });
+    assert.equal(Object.hasOwn(entry, 'workspace'), false, '/api/entry must never leak operator workspace token');
     assert.equal(Object.hasOwn(entry, 'write'), false);
     assert.equal((await fetch(url.origin + '/api/entry', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
 
@@ -143,11 +146,10 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(byCwd.status, 302);
     const byCwdUrl = new URL(byCwd.headers.get('location'), url.origin);
     assert.equal(byCwdUrl.searchParams.get('project'), projects[1].id);
-    assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).get('workspace'), entry.workspace);
-    assert.equal(new URLSearchParams(byCwdUrl.hash.slice(1)).has('write'), false);
+    assert.equal(byCwdUrl.hash, '', '/?cwd= redirect must never leak operator workspace or write credentials');
 
-    // Deep-link /?cwd=...&map=... auto-discovers newly added maps and fills default view.
-    const freshMap = 'topic/fresh.locus-map.json';
+    // Deep-link /?cwd=...&map=... auto-discovers newly added maps and fills default view without leaking credentials.
+    const freshMap = 'topic/topic.locus-map.json';
     await fs.mkdir(path.join(roots[1], '.locus-map', 'topic'), { recursive: true });
     await fs.writeFile(path.join(roots[1], '.locus-map', freshMap), original);
     const deepLink = await fetch(url.origin + '/?cwd=' + encodeURIComponent(roots[1]) + '&map=' + encodeURIComponent(freshMap), { redirect: 'manual' });
@@ -156,12 +158,98 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(deepUrl.searchParams.get('project'), projects[1].id);
     assert.equal(deepUrl.searchParams.get('map'), freshMap);
     assert.equal(deepUrl.searchParams.get('view'), 'overview');
+    assert.equal(deepUrl.hash, '');
+
+    // Missing / moved map bookmark via /?tab=...&map=... preserves the requested map address without leaking tokens.
+    const movedMap = 'moved/moved.locus-map.json';
+    const missingByTab = await fetch(
+      url.origin + '/?tab=B&map=' + encodeURIComponent(movedMap) + '&node=gate',
+      { redirect: 'manual' },
+    );
+    assert.equal(missingByTab.status, 302);
+    const missingHeader = missingByTab.headers.get('location');
+    assert.ok(!missingHeader.includes(workspaceToken), 'missing deep-link redirect must never leak workspace token');
+    const missingUrl = new URL(missingHeader, url.origin);
+    assert.equal(missingUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(missingUrl.searchParams.get('map'), movedMap);
+    assert.equal(missingUrl.searchParams.get('view'), null);
+    assert.equal(missingUrl.searchParams.get('node'), 'gate');
+    assert.equal(missingUrl.hash, '');
+
+    // Atomically replaced map via /?tab=...&map=... revalidates and redirects to its view without leaking tokens.
+    const tmpFresh = path.join(roots[1], '.locus-map', 'topic', '.topic-atomic.tmp');
+    await fs.writeFile(tmpFresh, edited);
+    await fs.rename(tmpFresh, path.join(roots[1], '.locus-map', freshMap));
+    const replacedByTab = await fetch(
+      url.origin + '/?tab=B&map=' + encodeURIComponent(freshMap),
+      { redirect: 'manual' },
+    );
+    assert.equal(replacedByTab.status, 302);
+    const replacedTabUrl = new URL(replacedByTab.headers.get('location'), url.origin);
+    assert.equal(replacedTabUrl.searchParams.get('project'), projects[1].id);
+    assert.equal(replacedTabUrl.searchParams.get('map'), freshMap);
+    assert.equal(replacedTabUrl.searchParams.get('view'), 'overview');
+    assert.equal(replacedTabUrl.hash, '');
 
     const byTab = await fetch(url.origin + '/?tab=B', { redirect: 'manual' });
     assert.equal(byTab.status, 302);
     const byTabUrl = new URL(byTab.headers.get('location'), url.origin);
     assert.equal(byTabUrl.searchParams.get('project'), projects[1].id);
-    assert.equal(new URLSearchParams(byTabUrl.hash.slice(1)).has('write'), false);
+    assert.equal(byTabUrl.hash, '', '/?tab= redirect must never leak operator workspace or write credentials');
+
+    // Explicit unmatched ?tab=... with a map that exists in default project A must NOT redirect to A's map or leak tokens.
+    const unmatchedTab = await fetch(
+      url.origin + '/?tab=UnregisteredTab&map=' + encodeURIComponent(map),
+      { redirect: 'manual' },
+    );
+    assert.equal(unmatchedTab.status, 200);
+    assert.equal(unmatchedTab.headers.get('location'), null);
+    const unmatchedBody = await unmatchedTab.text();
+    assert.ok(!unmatchedBody.includes(workspaceToken), 'unmatched tab response must never leak workspace token');
+
+    // Conflicting ?tab=... + ?project=... or ?document=... must NOT redirect or leak tokens.
+    const conflictingProject = await fetch(
+      url.origin + '/?tab=Retired&project=' + encodeURIComponent(projects[0].id),
+      { redirect: 'manual' },
+    );
+    assert.equal(conflictingProject.status, 200);
+    assert.equal(conflictingProject.headers.get('location'), null);
+    const conflictingDoc = await fetch(
+      url.origin + '/?tab=Retired&document=' + encodeURIComponent('/tmp/other.locus-map.json'),
+      { redirect: 'manual' },
+    );
+    assert.equal(conflictingDoc.status, 200);
+    assert.equal(conflictingDoc.headers.get('location'), null);
+
+    // Invalid raw ?tab= values (control characters such as trailing %0A, or raw length > 128) must NOT match or redirect.
+    const controlCharTab = await fetch(url.origin + '/?tab=B%0A', { redirect: 'manual' });
+    assert.equal(controlCharTab.status, 200);
+    assert.equal(controlCharTab.headers.get('location'), null);
+    const oversizedTab = await fetch(url.origin + '/?tab=' + encodeURIComponent(' '.repeat(128) + 'B'), { redirect: 'manual' });
+    assert.equal(oversizedTab.status, 200);
+    assert.equal(oversizedTab.headers.get('location'), null);
+
+    // Unmatched ?cwd=... (without explicit tab) keeps existing fallback to the default selected project.
+    const unmatchedCwd = await fetch(
+      url.origin + '/?cwd=' + encodeURIComponent(path.join(base, 'unregistered-dir')),
+      { redirect: 'manual' },
+    );
+    assert.equal(unmatchedCwd.status, 302);
+    const unmatchedCwdUrl = new URL(unmatchedCwd.headers.get('location'), url.origin);
+    assert.equal(unmatchedCwdUrl.searchParams.get('project'), projects[0].id);
+    assert.equal(unmatchedCwdUrl.hash, '');
+
+    // A caller bootstrapped from /?cwd= cannot call operator endpoints or host actions.
+    const redirectedClient = createProjectClient({
+      url: byCwdUrl.href,
+      fetcher: (request, options) => fetch(request, { ...options, headers: { Origin: url.origin, ...options?.headers } }),
+    });
+    const redirectedCatalog = await redirectedClient.readCatalog();
+    assert.equal(redirectedCatalog.workspace.shared, true);
+    assert.equal(redirectedCatalog.workspace.projectPath, undefined);
+    await assert.rejects(redirectedClient.openInZed(map), { code: 'WORKSPACE_REFUSED' });
+    await assert.rejects(redirectedClient.revealInFileManager(map), { code: 'WORKSPACE_REFUSED' });
+
     assert.equal((await fetch(url.origin + '/?tab=A&tab=B', { redirect: 'manual' })).status, 200);
     const sharedPage = await fetch(url.origin + '/?project=' + projects[1].id, { redirect: 'manual' });
     assert.equal(sharedPage.status, 200);
@@ -193,12 +281,15 @@ test('unavailable libraries stay isolated and a changed source only disables its
 test('TOML opens folders directly, scopes source actions, and avoids home collision', async t => {
   const { base, dir, roots, distDir } = await fixture(t);
   const named = path.join(base, 'A', 'Drawings Anywhere');
-  await fs.mkdir(named);
+  await fs.mkdir(path.join(named, 'portable'), { recursive: true });
   await fs.copyFile(new URL('../fixtures/authoring/plantuml/a.puml', import.meta.url), path.join(roots[0], 'a.puml'));
-  const map = 'portable.locus-map.json';
+  const map = 'portable/portable.locus-map.json';
   await fs.writeFile(path.join(named, map), await documentText());
+  await fs.writeFile(path.join(roots[1], '.locus-map', 'locus-map.toml'),
+    `[[mapSources]]\ndocument = ${JSON.stringify(map)}\ninputs = ["a.puml"]\n`);
   const toml = path.join(dir, 'projects.toml');
   const text = `port = 8088
+html_port = 8089
 [[projects]]
 name = "A folder"
 folder = "~/A/Drawings Anywhere"
@@ -206,7 +297,6 @@ folder = "~/A/Drawings Anywhere"
 name = "From source"
 folder = "../B/.locus-map"
 source_root = "../A"
-mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
 `;
   await fs.writeFile(toml, text);
   const cliResult = await exec(process.execPath, [cli, 'view', '--help'], { cwd: base });
@@ -216,13 +306,18 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
   const report = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { readWorkspaceRegistry } from ${JSON.stringify(moduleUrl)};
     const registry = await readWorkspaceRegistry(process.cwd());
-    console.log(JSON.stringify({ file: registry.file, port: registry.port, selected: registry.list.find(row => row.id === registry.entry)?.name }));
+    console.log(JSON.stringify({ file: registry.file, port: registry.port, htmlPort: registry.htmlPort, selected: registry.list.find(row => row.id === registry.entry)?.name }));
     await registry.close();`],
   { cwd: roots[0], env: { ...process.env, HOME: base, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
   assert.equal(report.status, 0, report.stderr);
-  assert.deepEqual(JSON.parse(report.stdout), { file: toml, port: 8088, selected: 'From source' });
+  assert.deepEqual(JSON.parse(report.stdout), { file: toml, port: 8088, htmlPort: 8089, selected: 'From source' });
 
-  for (const bad of ['port = 70000', text.replace('source_root = "../A"', ''), text.replace('../B/.locus-map', named)]) {
+  for (const bad of [
+    'port = 70000',
+    'html_port = 70000',
+    text + 'mapSources = [{ document = "a/a.locus-map.json", inputs = ["a.puml"] }]\n',
+    text.replace('../B/.locus-map', named),
+  ]) {
     const invalid = path.join(dir, 'invalid.toml');
     await fs.writeFile(invalid, bad.replace('~/A/Drawings Anywhere', named));
     await assert.rejects(readProjectRegistry(base, invalid), /Invalid project registry/);
@@ -258,4 +353,81 @@ mapSources = [{ document = "${map}", inputs = ["a.puml"] }]
   { cwd: isolatedHome, env: { ...process.env, HOME: isolatedHome, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
   assert.equal(homeLaunch.status, 0, homeLaunch.stderr);
   assert.deepEqual(JSON.parse(homeLaunch.stdout), { names: ['Personal'], selected: 'Personal' });
+});
+
+test('default workspace launch without projects.toml does not authorize locus-map.toml taskSources or mapSources', async t => {
+  const { spawnSync } = await import('node:child_process');
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-default-unauth-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const fakeHome = path.join(base, 'home');
+  const repo = path.join(base, 'cloned-repo');
+  await fs.mkdir(path.join(fakeHome, '.locus-map'), { recursive: true });
+  await fs.mkdir(path.join(repo, '.locus-map', 'overview'), { recursive: true });
+  await fs.mkdir(path.join(repo, '.tasks'), { recursive: true });
+  await fs.writeFile(path.join(repo, 'input.txt'), 'secret');
+  await fs.writeFile(path.join(repo, '.tasks', 'map.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(repo, '.locus-map', 'overview', 'overview.locus-map.json'), await documentText());
+  await fs.writeFile(path.join(repo, '.locus-map', 'locus-map.toml'), [
+    '[[taskSources]]',
+    'name = "Cloned Tasks"',
+    'path = ".tasks"',
+    '[[mapSources]]',
+    'document = "overview/overview.locus-map.json"',
+    'inputs = ["input.txt"]',
+  ].join('\n') + '\n');
+
+  const moduleUrl = new URL('../../scripts/lib/project-registry.mjs', import.meta.url).href;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { readWorkspaceRegistry } from ${JSON.stringify(moduleUrl)};
+    const registry = await readWorkspaceRegistry(process.cwd());
+    const tab = registry.list.find(row => row.name === 'cloned-repo');
+    const mapInput = await registry.readMapInputs(tab.id, 'overview/overview.locus-map.json');
+    const { project } = await registry.get(tab.id);
+    const catalog = await project.catalog();
+    console.log(JSON.stringify({
+      tab,
+      mapInput,
+      diagnostics: catalog.diagnostics.map(d => d.code),
+      hasSourceRootMatch: registry.hasSourceRootMatch,
+    }));
+    await registry.close();
+  `], { cwd: repo, env: { ...process.env, HOME: fakeHome, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  const result = JSON.parse(run.stdout);
+  assert.equal(result.tab.taskSources, undefined);
+  assert.equal(result.tab.inputMaps, undefined);
+  assert.deepEqual(result.mapInput, { status: 'unconfigured' });
+  assert.ok(result.diagnostics.includes('SOURCE_ROOT_REQUIRED'));
+  assert.equal(result.hasSourceRootMatch, false);
+});
+
+test('self-referential mapSources in one repository degrades only that tab instead of crashing the workspace', async t => {
+  const { base, file, entries, roots, config } = await fixture(t);
+  const map = 'overview/overview.locus-map.json';
+  for (const root of roots) {
+    await fs.mkdir(path.join(root, '.locus-map', 'overview'), { recursive: true });
+    await fs.writeFile(path.join(root, '.locus-map', map), await documentText());
+  }
+  await fs.writeFile(path.join(roots[0], '.locus-map', 'locus-map.toml'), [
+    '[[mapSources]]',
+    `document = ${JSON.stringify(map)}`,
+    `inputs = [${JSON.stringify(`.locus-map/${map}`)}]`,
+  ].join('\n') + '\n');
+  await fs.writeFile(path.join(roots[1], 'src.txt'), 'ok');
+  await fs.writeFile(path.join(roots[1], '.locus-map', 'locus-map.toml'), [
+    '[[mapSources]]',
+    `document = ${JSON.stringify(map)}`,
+    'inputs = ["src.txt"]',
+  ].join('\n') + '\n');
+  await config(entries);
+
+  const registry = await readProjectRegistry(roots[1], file);
+  t.after(() => registry.close());
+  const [bad, good] = registry.list;
+  assert.equal(bad.inputMaps, undefined);
+  assert.deepEqual(good.inputMaps, [map]);
+  assert.deepEqual(await registry.readMapInputs(bad.id, map), { status: 'unconfigured' });
+  assert.equal((await registry.readMapInputs(good.id, map)).status, 'unchanged-since-open');
+  const badCatalog = await (await registry.get(bad.id)).project.catalog();
+  assert.ok(badCatalog.diagnostics.some(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE' && /own inputs/.test(item.message)));
 });

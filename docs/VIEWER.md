@@ -118,12 +118,21 @@ after values; moves include both coordinates and the displacement in scene units
 Copied elements have distinct native IDs even when their semantic mappings match.
 Undo removes reversed changes. Camera moves, zoom and selection are excluded.
 
+Choose **Export edits** to download a `.locus-map-edits.json` file for an authoring agent. It contains the opened and edited native scenes, target information, the element changes grouped where possible, and any admission diagnostics. Two PNG previews show the affected area with a common frame and scale. The file includes the scenes even when a preview cannot be rendered. A draft that changes a canonical label can be exported for reconciliation while its normal document Save remains blocked. Native sketches also offer **Export edits** in Edit. See [native Draw sketches](LOCAL-DOCUMENT.md#native-draw-sketches) for comparing the saved edits with regenerated output.
+
 Copying keeps the draft in the editor. Send the prompt to the authoring agent,
-who can reconcile the changes with the source and rebuild the document. After a
-bound file is rewritten in place, reload the viewer or reselect the project page
-to read the rebuilt version. If the file was replaced by a rename, restart the
-bound viewer. For a manual import, use **Open** on the rebuilt document. Reloading
-discards unsaved edits. Saving an allowed layout change is still available
+who can reconcile the changes with the source and rebuild the document. In a
+project library, select **Refresh library** to revalidate an atomically replaced
+or in-place rebuilt file and update a clean active map while preserving `map`,
+`view`, and `node` when they still exist; if the active editor has unsaved
+edits, **Refresh library** keeps the dirty editor open and preserves both the
+in-memory draft and its write lock (reporting that the saved file changed so you
+can keep editing, download a copy, or reselect the page to replace the draft).
+A browser reload also revalidates and displays the current saved file, but
+proceeding with a browser reload discards unsaved in-memory edits. For a
+single-file bound viewer, reload after an in-place rewrite or restart the viewer
+if the file was replaced by a rename. For a manual import, use **Open** on the
+rebuilt document. Saving an allowed layout change is still available
 independently; the prompt continues to compare against the version first opened.
 
 A five-CSS-pixel maximum path displacement distinguishes click from drag,
@@ -176,15 +185,25 @@ notes stay primary:
   `:focus-visible` outline. Group **Path** (**From** / **To**) inside one soft
   borderless pill (`#f1f5f9`) whose buttons lift onto a white pill on hover or
   focus.
-- **Structural `Contents` groups:** preserve heading weight on structural folder
-  or subgroup headers (`data-group-entry`, `aria-disabled="true"`), mute their
-  text (`var(--lm-muted)` with reduced opacity), and suppress clickable-link
-  hover affordances on disabled rows so only actual diagram pages read as
-  navigation targets.
-- **In-page `Contents` card anchors:** render optional card-anchor rows
-  (`data-node-anchor`, `{map, view, node}`) in a smaller, tighter muted scale
-  with a subtle dot indicator and `aria-current="location"` when selected so
-  readers distinguish in-page jumps from page/canvas destinations.
+- **Strict 1-row = 1-page `Contents` sidebar:** every row in `Contents` maps
+  directly to a real page (built `.locus-map.json` view, `.excalidraw` sketch,
+  or addressable `unbuilt` `.mjs` / `.puml` topic) with `aria-current="page"`
+  when selected, zero empty folder wrappers, and no `groupFallback` jumps.
+  Cardless grouping folders and `drafts/` wrappers are flattened while keeping
+  former siblings grouped; colliding titles show visible, keyboard-accessible
+  path disambiguators directly in the row. Active drafts appear inline with
+  individual `DRAFT` pills sorted to the end of their nearest real parent page
+  (or at top level when no final parent exists). Unbuilt topics open a dedicated
+  status screen with source path, **Open source in Zed**, and a copyable
+  `locus-map build` command without auto-executing `.mjs`. When a reserved
+  project main page (`<folder>/main/main.mjs` + `main.locus-map.json`) exists,
+  it opens by default unless `locus-map.toml` overrides `entry`, pins as the
+  first depth-0 row using its `model.title` (never wrapping unrelated topics),
+  binds unambiguous single-document `sources` cards to `↘` drilldowns and
+  Inspector previews in memory, and displays a non-blocking freshness notice
+  with a copyable rebuild command whenever project topics change. Root,
+  missing-folder, competing-file, and unavailable-document diagnostics appear
+  above the `Contents` list (including in an empty library).
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
 
@@ -254,7 +273,7 @@ addresses, the sidebar and browser history track the active canvas. A project ad
 The first visit fits the graph. Fit follows the available canvas width when the contents rail opens or closes. Subsequent visits to the same project, document and view restore
 the last camera and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
 An open contents rail reserves space beside the canvas. A successful selection on a narrow phone closes the rail.
-On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [project contents](LOCAL-DOCUMENT.md#open-a-named-card-from-the-project-contents).
+On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [link-addressed cards](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link).
 See [Open a project](LOCAL-DOCUMENT.md#open-a-project).
 
 Expand Sources to see each linked `path:start–end` and its complete note visible once.
