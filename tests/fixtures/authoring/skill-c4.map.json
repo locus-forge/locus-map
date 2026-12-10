@@ -220,6 +220,13 @@
       "title": "Legend",
       "items": [
         {
+          "id": "person",
+          "label": "Customer (Person)",
+          "sample": {
+            "node": "customer"
+          }
+        },
+        {
           "id": "component",
           "label": "Component of the backend",
           "sample": {
