@@ -9,6 +9,12 @@ import { isDrawSceneSource, prepareDrawSceneExport } from './drawSceneSource.js'
 import { sourcePrimitives } from './sourceView.js';
 
 const workerRequire = createRequire(import.meta.url);
+// Pre-resolve the main Draw entry before registerHooks so Node 24's CJS hook
+// pipeline never recurses back into our resolve hook via require.resolve().
+const resolvedDrawUrls = new Map([
+  ['@locus-forge/locus-draw', pathToFileURL(workerRequire.resolve('@locus-forge/locus-draw')).href],
+]);
+let resolvingDraw = false;
 
 // Track PlacedBlock.withSemanticId(...) calls via the public PlacedBlock prototype
 // so Draw Scene sources can bind clickable blocks without touching private Draw internals.
@@ -40,8 +46,18 @@ process.argv = [process.execPath, filePath];
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === url) return { url, shortCircuit: true };
-    if (specifier === '@locus-forge/locus-draw' || specifier.startsWith('@locus-forge/locus-draw/')) {
-      return { url: pathToFileURL(workerRequire.resolve(specifier)).href, shortCircuit: true };
+    if (!resolvingDraw && (specifier === '@locus-forge/locus-draw' || specifier.startsWith('@locus-forge/locus-draw/'))) {
+      let resolved = resolvedDrawUrls.get(specifier);
+      if (!resolved) {
+        resolvingDraw = true;
+        try {
+          resolved = pathToFileURL(workerRequire.resolve(specifier)).href;
+          resolvedDrawUrls.set(specifier, resolved);
+        } finally {
+          resolvingDraw = false;
+        }
+      }
+      return { url: resolved, shortCircuit: true };
     }
     return next(specifier, context);
   },
