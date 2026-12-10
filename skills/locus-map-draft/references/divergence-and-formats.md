@@ -47,10 +47,7 @@ user explicitly supplied real slices to preview:
    opaque internal ticket/wave codes out of titles unless defined in context.
 5. **Preserve the spatial model:** keep requested axes, continuity and grouping. Let the canvas grow
    at reading scale rather than shrinking everything into unreadable postage stamps.
-6. **Keep Canvas primary:** do NOT enable `readingTable` during drafting unless the user explicitly
-   asked for a table-first view (if requested alongside a canvas, set `defaultMode: "canvas"` when
-   Canvas should open first).
-7. **Always declare `page` on `.locus-map.json` candidates:** include `page` (`title`, `eyebrow`) so
+6. **Always declare `page` on `.locus-map.json` candidates:** include `page` (`title`, `eyebrow`) so
    interactive `.locus-map.json` drafts open flush in the unified viewer chrome.
 
 ## Visual-form divergence axes (Draw-first, not box-grid clones)
@@ -62,7 +59,7 @@ of the same `editorial-v5` card grid with different column counts:
 | --- | --- |
 | 1. Visual form (primary) | **Open-leaf tree** (`layout.horizontalTree`, `nodeStyle: "open-leaf"`, borderless leaves) vs. **WBS columns** (`layout.wbsTree`, vertical spines + status dots + bottom-corridor cross-links) vs. **Windowed registry + walkthrough rail** (`layout.windowFrame` + `layout.indentedTree` + `layout.calloutRail`) vs. **Minimalist analytical cards** (white cards, thin border, corner status chip, `insetPanel` + `keyValueRow` + `segmentBar`, 1–2 accents) vs. **Chart / matrix board** (`heatmap`, `bar`, `line`, `waterfall`, `quadrant`, table) vs. **Recommended card grids** (`editorial-v5`/`editorial-v4`, `c4-reference-v1`; `c4-modern-v2` opt-in only) |
 | 2. Visual weight & density | Borderless single-line tree leaves + subtle branch tint vs. compact dot-status WBS items vs. structured 2–3 slot analytical cards (`Title + meta`, `insetPanel` metric split, 1-line takeaway) |
-| 3. Detail & click contract | Interactive `draw-scene-v1` `.locus-map.json` (custom Draw `Scene` + bound clickable blocks, inline `materials`, `sources`, `readingTable`, `[[links]]`) vs. card-profile `.locus-map.json` (foldable `readingTree`, `[[links]]`) vs. purely visual-only Draw board (`.excalidraw`) |
+| 3. Detail & click contract | Interactive `draw-scene-v1` `.locus-map.json` (custom Draw `Scene` + bound clickable blocks, inline `materials`, `sources`, `[[links]]`) vs. card-profile `.locus-map.json` (foldable `readingTree`, `[[links]]`) vs. purely visual-only Draw board (`.excalidraw`) |
 
 Card profiles are **recommendations for common scenarios, not a ceiling**: any draft built on `locus-draw` `Scene` primitives (`draw-scene-v1`) compiles into an interactive `.locus-map.json` immediately and carries forward to Phase 2 by attaching real metadata/details to its bound elements — without rewriting into boxed cards.
 

@@ -70,7 +70,7 @@ changed research meaning requires renewed independent acceptance. Geometry alone
 Built-in card profiles are **recommendations for common, agreed scenarios — not restrictions or a ceiling**.
 When a custom visual composition answers the reader's question better than boxed cards, author a Draw `Scene`
 (`profile: "draw-scene-v1"`) in `<topic>/<topic>.mjs` and attach semantic metadata (`details`, `materials`, `sources`,
-`readingTable`, `[[links]]`) directly to its bound elements — see `docs/DIAGRAM-SOURCE.md`.
+`[[links]]`) directly to its bound elements — see `docs/DIAGRAM-SOURCE.md`.
 
 Run `locus-map doctor --json`. Resolve `references/presentation-profiles.md` relative to
 `drawSkillPath` to compare the installed Draw specimens before selecting the profile and node
@@ -79,7 +79,7 @@ overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-pr
 - **Custom Draw `Scene` compositions (`draw-scene-v1`):** use `@locus-forge/locus-draw` `Scene` primitives (`wbsTree`,
   `horizontalTree`, `windowFrame`, `indentedTree`, `calloutRail`, `segmentBar`, custom columns/strips) directly in
   `<topic>.mjs` with `withSemanticId(...)` / `block` / `elements` bindings to produce a full clickable `.locus-map.json`
-  with Inspector, materials, sources, `readingTable`, `[[links]]`, and View/Edit/Save protection.
+  with Inspector, materials, sources, `[[links]]`, and View/Edit/Save protection.
 - **Standard C4 architecture overviews (recommended default):** use canonical **`c4-reference-v1`** for Context, Container and
   Component diagrams. Keep its standard C4 roles and built-in low-chroma palette (blue family for owned
   systems/containers/components, cylinder for data stores, muted grey for external systems, dashed system boundaries)

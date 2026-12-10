@@ -175,17 +175,12 @@ export default () => {
         sources: ['docs/adr/ADR-010.md:10-25'],
       },
     ],
-    readingTable: {
-      defaultMode: 'canvas',
-      columns: [{ id: 'family', label: 'Семейство' }, { id: 'status', label: 'Статус' }],
-      rows: families.map(f => ({ nodeId: f.id, cells: { family: f.title, status: f.verdictTag } })),
-    },
   };
 };
 `;
 }
 
-test('draw-scene-v1 compiles real 7-family Draw Scene with withSemanticId, customData, block, relations, materials and readingTable', async () => {
+test('draw-scene-v1 compiles real 7-family Draw Scene with withSemanticId, customData, block, relations and materials', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'locus-draw-scene-real-'));
   try {
     const filePath = join(dir, 'ml-experiment-families.mjs');
@@ -206,7 +201,6 @@ test('draw-scene-v1 compiles real 7-family Draw Scene with withSemanticId, custo
     assert.equal(model.edges.length, 1);
     assert.equal(model.nodes[0].technical?.language, 'ru');
     assert.equal(chain.views[0].presentationProfile, DRAW_SCENE_PROFILE);
-    assert.equal(chain.views[0].readingTable.rows.length, 7);
 
     // Every arrow gets explicit elbowed: false so Excalidraw restore never introduces undefined own keys.
     const arrowEl = scene.elements.find(el => el.type === 'arrow');
@@ -512,4 +506,23 @@ test('real Chromium buildDiagram and namesake buildTopicModule publish, protect 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('draw-scene-v1 rejects removed readingTable field', () => {
+  const scene = new Scene({ style: 'default', seed: 1 });
+  const box = scene.rect(0, 0, 120, 60);
+  const label = scene.text(12, 16, 'Alpha');
+  scene.group([box, label]);
+  const prepared = prepareDrawSceneExport({
+    profile: DRAW_SCENE_PROFILE,
+    id: 'no-reading-table',
+    title: 'No Reading Table',
+    scene,
+    nodes: [{ id: 'a', label: 'Alpha', elements: [box, label] }],
+    readingTable: { columns: [{ id: 'name', label: 'Name' }], rows: [{ nodeId: 'a', cells: { name: 'Alpha' } }] },
+  });
+  assert.throws(
+    () => compileDrawSceneSource(prepared.source, prepared.drawBindings),
+    error => error.diagnostics?.some(item => item.code === 'UNKNOWN_FIELD' && item.path === '/readingTable'),
+  );
 });

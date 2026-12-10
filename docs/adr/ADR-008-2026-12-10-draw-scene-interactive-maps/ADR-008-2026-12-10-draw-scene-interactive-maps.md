@@ -12,7 +12,7 @@ accepted: "2026-12-10"
 Custom `@locus-forge/locus-draw` `Scene` modules (`profile: "draw-scene-v1"`) are
 admitted directly through `locus-map build --source <topic>/<topic>.mjs` and compile
 into standard `.locus-map.json` documents with full clickable Inspector (`details`,
-inline `materials`, `sources`, `readingTable`, and `[[links]]`), official Chromium
+inline `materials`, `sources`, and `[[links]]`), official Chromium
 restore/PNG verification, and safe View/Edit/Save persistence.
 
 Built-in boxed card profiles (`c4-reference-v1`, `editorial-v4`, `task-card-v1`,
@@ -30,7 +30,7 @@ Previously, authors faced an artificial split: boxed card profiles (`editorial-*
 custom `locus-draw` `Scene` compositions (WBS strips, open-leaf horizontal trees,
 callout rails, segment bars, and tailored analytical boards) could only be published
 as visual-only `.excalidraw` sketches without Inspector `details`, `materials`,
-`sources`, `readingTable`, or outgoing `[[links]]`.
+`sources`, or outgoing `[[links]]`.
 
 Unifying both behind one authoring cycle (`<topic>.mjs` → `locus-map build --source`
 → `<topic>.locus-map.json`) keeps `locus-map` focused on reusable interactive

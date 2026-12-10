@@ -16,7 +16,6 @@ import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, fitCamera, revealCamera, readableFrame, 
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
-export { CanvasPreview };
 export { EmbeddedExcalidrawEditor } from './EmbeddedExcalidrawEditor.jsx';
 import { DiagramGuide, diagramGuideTriggerLabel } from './DiagramGuide.jsx';
 import { extractRetainedLegend, filterCanvasLegendElements, mergeRetainedLegend } from './canvasLegend.js';
@@ -103,11 +102,11 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
  * onChange value. Keep its reference stable until deliberately installing again. */
 export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview,
-  inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError, restoreDraft = false }) {
+  inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
   const retained = useRef(null);
   const callbacks = useRef(null);
-  callbacks.current = { suspended, transitioning, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview };
+  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview };
   useEffect(() => {
     let cancelled = false;
     async function stage() {
@@ -143,7 +142,7 @@ export function DiagramViewer({ model, scene, viewOnly = false, suspended = fals
 
 function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview,
-  inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError }) {
+  inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
   const legendNodes = useMemo(() => legendReferencedNodeIds(model), [model]);
   const [drawingStyle, setDrawingStyle] = useState(() => sketchState(scene?.elements, legendNodes));
@@ -153,9 +152,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
   const focus = inspection.focus;
-  useLayoutEffect(() => {
-    if (focus?.kind === 'node') onSelectNode?.(focus.id);
-  }, [focus, onSelectNode]);
   const [locatedNode, setLocatedNode] = useState(null);
   const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
   const [areaWarnings, setAreaWarnings] = useState([]);
@@ -172,7 +168,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const transitioningRef = useRef(transitioning);
   transitioningRef.current = transitioning;
   const readyApiRef = useRef(null), driftKeyRef = useRef('');
-  const lastNativeSelection = useRef(null);
   const routeHistoryRef = useRef(new Map());
   const localInspectorPositions = useMemo(() => new Map(), [model.id]);
   const treeRef = useRef(null), [tree, setTree] = useState(null);
@@ -196,7 +191,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const prepared = prepareReadingTree(model, readingTree, elements);
     if (prepared) showTree(prepared, prepared.project());
   }, [model, readingTree, showTree]);
-  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onSelectNode, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
+  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
   const indexed = useMemo(() => {
     try { return { indexes: indexModel(model), error: null }; }
     catch (error) { return { indexes: null, error }; }
@@ -337,15 +332,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     setTheme(appState.theme === 'dark' ? 'dark' : 'light');
     setZoom(appState.zoom.value);
     const result = repaired ? latest.inspectScene(latest.model, latest.draftElements(elements)) : incoming;
-    if (latest.onSelectNode && latest.mode === 'edit' && result.valid) {
-      const ids = Object.keys(appState.selectedElementIds ?? {}).filter(id => appState.selectedElementIds[id]);
-      const key = JSON.stringify(ids);
-      if (key !== lastNativeSelection.current && ids.length) {
-        const selected = singleSelection(latest.resolveSelection(latest.model, latest.draftElements(elements), ids));
-        if (selected?.kind === 'node') latest.onSelectNode(selected.id);
-      }
-      lastNativeSelection.current = key;
-    } else lastNativeSelection.current = null;
     const warnings = inspectAreaLayout(latest.model, elements);
     setAreaWarnings(previous => JSON.stringify(previous) === JSON.stringify(warnings) ? previous : warnings);
     setInspection(result);
@@ -552,7 +538,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       if (event.type === 'keydown' && event.key === 'Escape') {
         if (event.defaultPrevented || event.target?.closest?.('.lm-canvas-preview-stage') || document.activeElement?.closest?.('.lm-canvas-preview-stage')) return;
         const inLegend = Boolean(legendAnchorRef.current?.contains(document.activeElement)
-          || legendAnchorRef.current?.contains(event.target));
+          || (event.target instanceof Node && legendAnchorRef.current?.contains(event.target)));
         if (legendOpen && (inLegend || (!focus && stageRef.current?.contains(document.activeElement)))) {
           event.preventDefault(); event.stopPropagation(); closeLegend(true); return;
         }
