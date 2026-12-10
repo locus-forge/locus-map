@@ -13,22 +13,35 @@ per-node appearance reference and icon catalog.
 | View purpose | Default profile | Opt-in / specialized alternative |
 | --- | --- | --- |
 | Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
-| Workflows, pipelines, roadmaps, grouped overviews | `editorial-v4` | `editorial-v2` for light compact cards |
+| Workflows, pipelines, roadmaps, grouped overviews | `editorial-v5` or `editorial-v4` | `editorial-v2` for light compact cards |
+| Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Neutral `editorial-v5`/`editorial-v4` `.locus-map.json` when interactive Inspector/`materials`/`[[links]]` are required |
 | Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Simplified editorial profile for multi-column grouped task boards |
 
 - Adhere strictly to canonical **`c4-reference-v1`** for standard C4 architecture overviews: use standard C4 roles and its built-in low-chroma palette (blue owned elements, cylinders for data stores, muted grey for external participants, dashed system boundaries) without ad-hoc pastel color overrides, decorative badges, or icon clutter. Use `c4-modern-v2` only when the user explicitly opts into colored modern C4 cards.
-- Keep editorial boards **neutral by default**: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for explicit semantic meanings, consistently across all matching cards, never as arbitrary decorative variety.
+- **Neutral base and anti-traffic-light color discipline:** keep the canvas and cards **neutral by default** (white/light surface, thin neutral border). Color is a scarce signal: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for **1–2 genuine semantic highlights per canvas** (such as an active pivot/decision or live operational blocker) or use a compact status dot/corner pill instead of flooding whole cards with color.
+  - **Closed / negative research outcomes stay neutral:** a completed experiment branch with no winning candidate (`no_candidate`, `closed`, `stopped`, `rejected`) is a normal completed status — keep it neutral and state the result in text or a quiet pill, **never** paint most of the board red (`tone: "negative"`) or amber (`tone: "caution"`).
+  - **Calm analytical card pattern (Draw JS):** prefer white cards with thin neutral borders (`#cbd5e1`), a compact status pill in the top-right corner, a subtle `insetPanel` with `keyValueRow` pairs separating key dimensions (e.g. Forecast vs Account), and a 1-line takeaway below — with color only on the 1–2 cards that genuinely require attention.
+- **No artificial boxes-and-arrows graphs:** never invent synthetic arrows (such as `"36 cards → Verdict"`) to tie catalog, taxonomy, or comparison-matrix cards together when there is no real execution flow, data handoff, or causal dependency. Draw arrows only for real relationships.
 - For wrapped titles, follow `skills/locus-map/references/checks.md` at the Map product root. Keep requested canvas qualifiers visible; move only supporting detail to Inspector.
-- On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v4`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
+- On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v5`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
+
+## Clear engineering naming and titles
+
+Do not compress titles into ambiguous telegraphic stubs or opaque internal tickets just to squeeze onto one line:
+
+- **Preserve concrete technical specifics:** keep timeframes, models, algorithms, and mechanisms verbatim (`M5/H1/D1`, `Ridge`, `CatBoost`, `Kronos`, `SMA`) rather than replacing them with vague filler words.
+- **State role and meaning explicitly:** if a noun is ambiguous (for example, "return / доходность" — prediction target or realized PnL?), name the role clearly in the title or subline (for example, *"Forecast horizon sweep: 1–30d & H1 (`Ridge`, return target)"* instead of *"Returns 1–30d & hourly"*), and let the subtitle/slot answer *"what this does / what was tested"*.
+- **Keep opaque internal codes out of headings:** do not put raw internal task or hypothesis IDs (`T-376`, `H2`, `W4`) into diagram titles where a reader lacks context (exception: explicit task boards using `T-xxx · Title`). Put traceability codes in secondary metadata (`technology`) or Inspector `details`/`sources`.
+- **Favor clarity over forced one-line truncation:** when a meaningful title needs more width, use `editorial-v5` `fit-title` / `extra-wide` or a balanced 2-line title rather than amputating words.
 
 ## Minimalist 3-slot card anatomy
 
 Keep cards clean and immediately scannable by matching the profile's actual slots without stacking decorative metadata:
 
 1. **Standard C4 (`c4-reference-v1`)**: renders `«role»` stereotype above **`Title` (`label`)** → optional `[Technology]` → **Essence (`body`)** (plus claim status row only when non-current).
-2. **Editorial & modern C4 (`editorial-v4`, `c4-modern-v2`) — minimalist 3-slot layout**:
-   - **Title (`label`)**: recognizable entity, action, or task name. On multi-column grouped task boards, put the task ID directly in `label` (for example, `T-264 · Markdown grounding corpus`), not buried in a footer slot.
-   - **One role/metadata line**: either `[Type: Technology]` (`c4-modern-v2`) or one concise editorial `technology` subline (module, code anchor, key type, or single status/progress value). Never stack `iconId` + `badge` + `[Type: Tech]` + uppercase `tag` + `body` + status on the same card.
+2. **Editorial & modern C4 (`editorial-v5`, `editorial-v4`, `c4-modern-v2`) — minimalist 3-slot layout**:
+   - **Title (`label`)**: recognizable entity, action, or task name following the engineering naming rules above. On multi-column grouped task boards, put the task ID directly in `label` (for example, `T-264 · Markdown grounding corpus`), not buried in a footer slot.
+   - **One role/metadata line**: either `[Type: Technology]` (`c4-modern-v2`) or one concise editorial `technology` subline (module, code anchor, key type, or single status/progress value). **Hard anti-overload rule:** never stack `label` + `technology` + long ALL-CAPS `tag` + `badge` + 3–4 dense bullet lines on the same card (triggers `CARD_SLOT_OVERLOAD_WARNING` in `check.json`).
    - **Essence (`body`)**: 1–3 short lines explaining what the element does or delivers. Move longer detail, full file paths, and edge cases to `details` (Inspector).
 3. **Canonical task list (`task-card-v1` via `--tasks-dir`)**: header metadata, complete title, description, and optional expected outcome.
 
