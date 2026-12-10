@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { CaptureUpdateAction, getCommonBounds, sceneCoordsToViewportCoords, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw';
-import { createScene, inspectSemanticDrift, inspectSavedSemanticScene, resolveSavedSemanticSelection, isGuideElement } from '../../src/adapter/index.js';
+import { createScene, inspectSemanticDrift, inspectSavedSemanticScene, resolveSavedSemanticSelection, isGuideElement, isGuideKeyElement } from '../../src/adapter/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
 import { readableZoomFloor } from '../../src/viewer/camera.js';
@@ -62,21 +62,46 @@ try {
   await until(() => Math.abs(relativeWidth() - fittedRatio) < 0.001, 'Fit did not restore the minimap scale');
   assert(minimap.querySelector('canvas') === raster && callbacks.length === originalCallbacks, 'Zoom rebuilt the raster or changed the scene');
   results.push({ minimapPan: true, minimapOutline: true, minimapBelowFit: true, minimapPreservesZoomAndScene: true });
-  const guide = document.querySelector('.lm-diagram-guide'), stage = document.querySelector('.lm-viewer-stage');
-  assert(!guide.open && stage.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING, 'Retained-profile HTML guide is not collapsed after canvas');
-  assert(stage.getBoundingClientRect().bottom <= guide.getBoundingClientRect().top + 1, 'HTML guide overlaps canvas');
-  assert(stage.getBoundingClientRect().height >= window.innerHeight * 0.6, 'Canvas is less than 60% of viewport height');
+  const legendToggle = () => document.querySelector('.lm-legend-toggle');
+  const stage = document.querySelector('.lm-viewer-stage');
+  assert(legendToggle() && legendToggle().getAttribute('aria-expanded') === 'false', 'Legend toggle is not closed by default');
+  assert(!document.querySelector('.lm-diagram-guide-popover') && !document.querySelector('details.lm-diagram-guide'), 'Standalone guide or open popover appeared by default');
+  const stageHeightBeforeLegend = stage.getBoundingClientRect().height;
+  assert(stageHeightBeforeLegend >= window.innerHeight * 0.6, 'Canvas is less than 60% of viewport height');
   const graph = () => api.getSceneElements().filter(element => !isGuideElement(model, element));
   assert(!scene.elements.some(element => isGuideElement(model, element)), 'Fresh scene duplicates the HTML guide on the canvas');
-  guide.open = true;
-  assert(guide.textContent.includes(model.title) && guide.querySelector('.lm-diagram-key'), 'Reading context is missing below the retained-profile canvas');
-  guide.open = false;
+  const cameraBeforeLegend = camera(), callbacksBeforeLegend = callbacks.length;
+  legendToggle().click();
+  await until(() => document.querySelector('.lm-diagram-guide-popover'), 'Legend popover did not open');
+  const popover = document.querySelector('.lm-diagram-guide-popover');
+  const controlsRect = document.querySelector('.lm-map-controls').getBoundingClientRect();
+  assert(popover.getBoundingClientRect().bottom <= controlsRect.top + 1, 'Legend popover did not open above camera controls');
+  assert(popover.textContent.includes(model.title) && popover.querySelector('.lm-diagram-key'), 'Reading context is missing in the legend popover');
+  const roleRows = [...popover.querySelectorAll('.lm-diagram-role')];
+  assert(roleRows.length >= 2 && roleRows[1].getBoundingClientRect().top >= roleRows[0].getBoundingClientRect().bottom - 1, 'Legend rows are not stacked vertically');
+  assert(JSON.stringify(camera()) === JSON.stringify(cameraBeforeLegend), 'Opening legend changed camera');
+  assert(stage.getBoundingClientRect().height === stageHeightBeforeLegend, 'Opening legend changed stage height');
+  assert(callbacks.length === callbacksBeforeLegend, 'Opening legend emitted scene change');
+  // Escape closes popover and returns focus to the toggle button.
+  popover.querySelector('.lm-diagram-guide-close').focus();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await until(() => !document.querySelector('.lm-diagram-guide-popover'), 'Escape did not close legend popover');
+  assert(document.activeElement === legendToggle(), 'Escape did not return focus to legend toggle');
+  // Toggle stays usable when the minimap is collapsed.
+  document.querySelector('.lm-minimap-toggle').click();
+  await until(() => document.querySelector('.lm-minimap-toggle').getAttribute('aria-expanded') === 'false', 'Minimap did not collapse');
+  legendToggle().click();
+  await until(() => document.querySelector('.lm-diagram-guide-popover'), 'Legend popover did not open with collapsed minimap');
+  legendToggle().click();
+  await until(() => !document.querySelector('.lm-diagram-guide-popover'), 'Legend toggle did not close popover');
+  document.querySelector('.lm-minimap-toggle').click();
+  await until(() => document.querySelector('.lm-minimap-toggle').getAttribute('aria-expanded') === 'true', 'Minimap did not re-expand');
   const callbackCount = callbacks.length, initialElements = JSON.stringify(api.getSceneElements());
   const firstCentre = centre(), firstZoom = camera().zoom;
   button('Zoom in').click(); await until(() => camera().zoom > firstZoom, 'Zoom in did not enlarge canvas'); await synchronized();
   assert(Math.abs(centre().x - firstCentre.x) < 1e-6 && Math.abs(centre().y - firstCentre.y) < 1e-6, 'Zoom in moved viewport centre');
   button('Zoom out').click(); await until(() => Math.abs(camera().zoom - firstZoom) < 1e-6, 'Zoom out did not recover scale'); await synchronized();
-  results.push({ bottomCollapsedGuide: true, stageHeight: stage.getBoundingClientRect().height, viewportHeight: window.innerHeight, noDuplicateCanvasGuide: true, centreAnchoredSteps: true });
+  results.push({ legendPopoverAboveControls: true, verticalLegendRows: true, escapeClosesAndRestoresFocus: true, collapsedMinimapLegendAvailable: true, stageHeight: stage.getBoundingClientRect().height, viewportHeight: window.innerHeight, noDuplicateCanvasGuide: true, centreAnchoredSteps: true });
 
   const canvas = document.querySelector('.lm-editor canvas.interactive') || [...document.querySelectorAll('.lm-editor canvas')].at(-1);
   const rect = canvas.getBoundingClientRect(), beforeWheel = camera().zoom;
@@ -121,12 +146,12 @@ try {
   document.querySelector('[aria-label="Close details"]').click();
   await until(() => !document.querySelector('.lm-inspector'), 'Card did not close');
   assert(JSON.stringify(camera()) === JSON.stringify(beforeCard), 'Closing card changed camera');
-  guide.querySelector('summary').click(); await sleep(30);
-  assert(guide.open && guide.querySelector('.lm-diagram-key'), 'About disclosure lost model-backed key');
-  assert(stage.getBoundingClientRect().bottom <= guide.getBoundingClientRect().top + 1, 'Expanded guide covers canvas');
-  guide.querySelector('summary').click();
+  legendToggle().click();
+  await until(() => document.querySelector('.lm-diagram-guide-popover .lm-diagram-key'), 'Legend popover lost model-backed key');
+  legendToggle().click();
+  await until(() => !document.querySelector('.lm-diagram-guide-popover'), 'Legend popover did not dismiss');
   const loaded = await loadBundle(await saveBundle({ model, scene }));
-  assert(inspectSemanticDrift(model, loaded.scene).valid, 'Bottom guide introduced drift');
+  assert(inspectSemanticDrift(model, loaded.scene).valid, 'Legend popover introduced drift');
   const exportedGuides = JSON.parse(await (await exportSceneBlob(loaded)).text()).elements.filter(element => isGuideElement(model, element));
   assert(exportedGuides.length === 0, 'Bundle/export reintroduced the duplicate native guide');
   results.push({ cardClosePreservesCamera: true, expandedGuideReachable: true, guideFreeBundleExport: true });
@@ -134,11 +159,14 @@ try {
     const retained=await (await fetch(`/tests/fixtures/native-v4/${name}.json`)).json();
     const reopened=await loadBundle(await saveBundle(retained));
     api=null;
-    root.render(<DiagramViewer key={name} model={reopened.model} scene={reopened.scene} onReady={value=>{api=value;}} />);
-    await until(()=>api && !button('Zoom in')?.disabled, `Retained ${name} viewer did not install`);
-    assert(inspectSemanticDrift(reopened.model,api.getSceneElements()).valid, `Retained ${name} drifted in official editor`);
+    let emitted = null;
+    root.render(<DiagramViewer key={name} model={reopened.model} scene={reopened.scene} onReady={value=>{api=value;}} onSceneChange={value=>{emitted=value;}} />);
+    await until(()=>api && emitted && !button('Zoom in')?.disabled, `Retained ${name} viewer did not install`);
+    assert(!api.getSceneElements().some(e => isGuideKeyElement(reopened.model, e)), `Retained ${name} still painted native guide key on canvas`);
+    assert(inspectSemanticDrift(reopened.model, emitted).valid, `Retained ${name} drifted in official editor`);
+    assert(emitted.elements.some(e => isGuideKeyElement(reopened.model, e)), `Retained ${name} lost hidden native guide key in emitted scene`);
     assert(api.getSceneElements().filter(e=>e.customData?.locusMap?.role==='shape').every(e=>e.customData.locusMapPresentation===(name==='e2'?'e2':undefined)), `Retained ${name} silently migrated`);
-    results.push({retainedScene:name,saveReopenOfficialInstall:true,templatePreserved:true});
+    results.push({retainedScene:name,saveReopenOfficialInstall:true,templatePreserved:true,nativeKeySuppressedOnCanvas:true});
   }
   // CQ-F-001 / PR-002: one installed consumer, no key reset between attempts.
   const contextModel = question => parseAndValidate({ schemaVersion: 2, id: 'context-view', title: 'Context view', description: question, presentationProfile: 'archimate-application-v1',
@@ -156,10 +184,13 @@ try {
   api = null;
   installContext(oldModel, oldScene, 'Old source context');
   await until(() => api && !button('Zoom in')?.disabled, 'Old context did not install');
+  legendToggle().click();
+  await until(() => document.querySelector('.lm-diagram-scope'), 'Initial HTML context did not open');
   const scopeText = () => document.querySelector('.lm-diagram-scope')?.textContent;
   const nativeScope = () => api.getSceneElements().find(e => e.id.endsWith(':scope'))?.originalText;
   assert(scopeText() === 'Old question\nOld source context', 'Initial HTML context missing');
   assert(nativeScope() === 'Old question\nOld source context', 'Initial native context missing');
+  assert(!api.getSceneElements().some(e => isGuideKeyElement(oldModel, e)), 'ArchiMate native key still painted on interactive canvas');
   const oldElements = JSON.stringify(api.getSceneElements());
   const invalidScene = structuredClone(nextScene);
   const invalidScope = invalidScene.elements.find(e => e.id.endsWith(':scope'));
@@ -171,7 +202,10 @@ try {
   assert(JSON.stringify(api.getSceneElements()) === oldElements, 'Refused replacement changed old scene');
   assert(!document.querySelector('.lm-diagram-guide').textContent.includes('New source context'), 'Refused context became visible');
   installContext(nextModel, nextScene, 'New source context');
-  await until(() => scopeText() === 'New question\nNew source context' && nativeScope() === 'New question\nNew source context' && !button('Zoom in')?.disabled, 'Successful replacement did not install scene and both context texts together');
+  await until(() => nativeScope() === 'New question\nNew source context' && !button('Zoom in')?.disabled, 'Successful replacement did not install scene and context together');
+  assert(!document.querySelector('.lm-diagram-guide-popover'), 'Switching diagram did not close open legend popover');
+  legendToggle().click();
+  await until(() => scopeText() === 'New question\nNew source context', 'New HTML context did not appear after reopening legend');
   assert(!document.querySelector('.lm-diagram-guide').textContent.includes('Old source context'), 'Old context survived successful installation');
   results.push({ installedContextLifecycle: true, refusedReplacementRetainsSceneAndBothTexts: true, successfulReplacementChangesBothTexts: true });
   output.textContent = JSON.stringify({ ok: true, results }, null, 2);

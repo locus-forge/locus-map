@@ -13,8 +13,11 @@ import {
   canonicalGuidePolicy,
   inspectPortableUnmappedElement,
 } from './annotationPolicy.js';
-import { protectedSceneParts, sceneCardHatches } from './page.js';
+import { isPageLegendElement, modelWithoutPageLegend, protectedSceneParts, sceneCardHatches } from './page.js';
 import { nodeGroupId } from './presentation.js';
+
+const hasPageLegend = (model, previous, elements) => previous.some(element => isPageLegendElement(model, element))
+  || elements.some(element => isPageLegendElement(model, element));
 
 // Route provenance and label placement can be restored by native Undo. Text,
 // semantic identity and all other custom data remain strict gesture boundaries.
@@ -28,7 +31,9 @@ function identityCustomData(element) {
 /** Map admits identity/content before allowing Draw to repair a geometric gesture. */
 export function admitDiagramRepairGeometry(model, previous, elements, options = {}) {
   if (!Array.isArray(previous) || !Array.isArray(elements)) return false;
-  const protectedParts = protectedSceneParts(model, sceneCardHatches(previous, model.presentationProfile)),
+  const includePageLegend = hasPageLegend(model, previous, elements);
+  const pageModel = includePageLegend ? model : modelWithoutPageLegend(model);
+  const protectedParts = protectedSceneParts(pageModel, sceneCardHatches(previous, model.presentationProfile)),
     areaParts = areaSceneParts(model),
     guidePolicy = canonicalGuidePolicy(model, elements),
     currentById = new Map(elements.map((element) => [element.id, element]));
@@ -94,7 +99,7 @@ export function admitDiagramRepairGeometry(model, previous, elements, options = 
     current = decodeDrawSnapshot(model, elements, protectedParts);
   if (prior.diagnostics.length || current.diagnostics.length) return false;
   return inspectRepairDirection(
-    toDrawInput(model),
+    toDrawInput(model, { includePageLegend }),
     prior.snapshot,
     current.snapshot,
     options,
@@ -103,11 +108,13 @@ export function admitDiagramRepairGeometry(model, previous, elements, options = 
 
 export function reconcileMapPresentation(model, previous, elements, update, options = {}) {
   if (!admitDiagramRepairGeometry(model, previous, elements, options)) return elements;
-  const parts = protectedSceneParts(model, sceneCardHatches(previous, model.presentationProfile)),
+  const includePageLegend = hasPageLegend(model, previous, elements);
+  const pageModel = includePageLegend ? model : modelWithoutPageLegend(model);
+  const parts = protectedSceneParts(pageModel, sceneCardHatches(previous, model.presentationProfile)),
     prior = decodeDrawSnapshot(model, previous, parts),
     current = decodeDrawSnapshot(model, elements, parts);
   const result = reconcilePresentation(
-    toDrawInput(model),
+    toDrawInput(model, { includePageLegend }),
     prior.snapshot,
     current.snapshot,
     options,

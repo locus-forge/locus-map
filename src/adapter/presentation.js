@@ -7,6 +7,11 @@ import { nativeLegend,nativeRoleConflict } from './nativePresentation.js';
 import { diagramLanguage,presentationLabels,PRESENTATION_LANGUAGES } from './cards/labels.js';
 import { presentationInput } from './drawProjection.js';
 export const {normalizedText,nodeGroupId,nodeTextTiers,nodeShape,presentationStyle,presentationEdgeLabel,guideElementId,isGuideElement,legacyCe6cadaOriginalText,wrapGuideText,glyphParts}=presentation;
+export function isGuideKeyElement(model, element) {
+  if (!model?.id || typeof element?.id !== 'string') return false;
+  const keyId = guideElementId(model, 'key');
+  return element.id === keyId || element.id.startsWith(`${keyId}:`);
+}
 export function presentationDiagnostics(model) {
   const diagnostics = [...structureRoleDiagnostics(model), ...scenarioRoleDiagnostics(model)];
   const scenario = model.presentationProfile === SCENARIO_PROFILE;
