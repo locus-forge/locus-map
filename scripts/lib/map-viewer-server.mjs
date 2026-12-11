@@ -657,6 +657,11 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
       }
       const asset = assets.get(url.pathname);
+      if (!asset && url.pathname === '/favicon.ico') {
+        response.writeHead(204);
+        response.end();
+        return;
+      }
       if (!asset) return json(404, { code: 'NOT_FOUND', message: 'The asset is not assigned to the viewer.' });
       response.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.bytes.length });
       response.end(request.method === 'HEAD' ? undefined : asset.bytes);

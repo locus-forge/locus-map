@@ -432,3 +432,12 @@ test('single-document launches with --source-root require the operator workspace
   await opClient.revealSourceFile('docs/guide.md');
   assert.equal((await fs.readFile(logFile, 'utf8')).trimEnd().split('\n').length, 4);
 });
+
+test('returns 204 for missing /favicon.ico on GET/HEAD and keeps 405 for mutating methods', async t => {
+  const server = await setup(t);
+  const getResponse = await fetch(`${server.address.origin}/favicon.ico`);
+  assert.equal(getResponse.status, 204);
+  assert.equal(await getResponse.text(), '');
+  assert.equal(await rawRequest(server.address, '/favicon.ico', {}, 'HEAD'), 204);
+  assert.equal(await rawRequest(server.address, '/favicon.ico', {}, 'POST'), 405);
+});
