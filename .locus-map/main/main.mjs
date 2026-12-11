@@ -3,7 +3,7 @@
 // Receives a deeply frozen `{ project }` catalog snapshot from `discoverLibrary` so topic
 // cards stay synchronized with `.locus-map/` and automatically gain zero-boilerplate ↘
 // drilldowns + Inspector mini-previews from their portable `sources` paths (#36).
-// Citations verified against origin/dev commit 3dc7ff6.
+import manifest from '../../package.json' with { type: 'json' };
 
 const TOPIC_META = {
   'architecture/system-architecture': {
@@ -58,11 +58,12 @@ export default function mainPage({ project }) {
       label: 'Compile & Layout',
       tag: 'STEP 2 · DRAW',
       kind: 'component',
-      technology: 'Chrome · Draw 0.4.0',
+      technology: `Chrome · Draw ${manifest.dependencies['@locus-forge/locus-draw']}`,
       body: 'Validate model/chain, lay out cards with Locus Draw, and verify official restore.',
       details: '`locus-map build --source` validates the semantic contract, injects `{ project }` for library modules, builds the scene in headless Chrome through Locus Draw + official Excalidraw, checks layout/text overflow, and verifies a cold official restore before publishing.',
       detailsFormat: 'commonmark-v1',
       sources: [
+        'package.json:30',
         'scripts/lib/topic-map-build.mjs:90-235',
         'src/authoring/buildDiagram.mjs:115-320',
       ],

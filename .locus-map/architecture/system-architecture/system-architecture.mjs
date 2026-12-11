@@ -1,6 +1,6 @@
 // Locus Map — System Architecture & Ownership Boundaries
 // Build with: node scripts/locus-map.mjs build --source .locus-map/architecture/system-architecture/system-architecture.mjs
-// Citations verified against origin/dev commit 3dc7ff6.
+import manifest from '../../../package.json' with { type: 'json' };
 
 export default {
   schemaVersion: 1,
@@ -40,7 +40,7 @@ export default {
       sources: [
         'src/authoring/buildDiagram.mjs:115-220',
         'src/authoring/buildMap.mjs:59-165',
-        'src/authoring/diagramSource.js:52-151',
+        'src/authoring/diagramSource.js:35-79',
         'scripts/lib/topic-map-build.mjs:90-264',
       ],
       materials: [
@@ -137,7 +137,7 @@ export default {
       id: 'locus-draw',
       label: 'Locus Draw Library',
       kind: 'library',
-      technology: '@locus-forge/locus-draw 0.4.0',
+      technology: `@locus-forge/locus-draw ${manifest.dependencies['@locus-forge/locus-draw']}`,
       body: 'Owns source schema, card measurement, visual profiles, and connector routing.',
       details: 'Pinned shared drawing library responsible for Draw source validation (`toDrawing`), card sizing, typography profiles (`c4-reference-v1`, `editorial-v4`, `task-card-v1`), and Graphviz/libavoid layout geometry. Map retains semantic truth, evidence, admission, and persistence.',
       detailsFormat: 'commonmark-v1',
@@ -180,7 +180,7 @@ export default {
       to: 'contract-chain',
       label: 'validates model',
       details: 'Compiles authored sources into validated canonical models (`parseAndValidate`) and view chains (`parseAndValidateChain`).',
-      sources: ['src/authoring/diagramSource.js:105-150'],
+      sources: ['src/authoring/diagramSource.js:84-128'],
     },
     {
       id: 'cli-to-viewer',
