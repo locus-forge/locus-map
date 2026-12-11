@@ -1,11 +1,14 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createProjectClient } from './bundle/projectClient.js';
+import { installUnloadToPagehideCompat } from './viewer/compatUnload.js';
 import { MissingProjectScreen } from './viewer/MissingMapScreen.jsx';
 import { ViewChainViewer } from './viewer/ViewChainViewer.jsx';
 import { ProjectViewChainViewer } from './viewer/ProjectViewChainViewer.jsx';
 import { readLaunch } from './viewer/launch.js';
 import './app.css';
+
+installUnloadToPagehideCompat();
 
 function App({ launch: { documentClient, projectClient, workspace, missingProject, initialUrl, initialError }, defaultProject, onOpenProject }) {
   return <div className="lm-app">
