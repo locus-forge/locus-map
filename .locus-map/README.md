@@ -1,99 +1,99 @@
-# How Locus Map Works — Architecture Map Library
+# Locus Map example gallery
 
-This committed `.locus-map/` library documents the current architecture of Locus Map on the `#34`–`#36` library contract (`locus-map.toml`, namesake `<topic>/<topic>.mjs` modules with inline `materials`, 1-row-per-page `Contents` sidebar, and the reserved `.locus-map/main/main.mjs` overview page with automatic `↘` drilldowns).
+Browse all six diagrams here on GitHub. The PNGs open without installing Locus Map or starting a server. Each example also includes a portable map for the interactive viewer and the JavaScript source that builds it.
 
-Every card and relation cites source files and line ranges verified against `origin/dev` (`3dc7ff6`), and attaches links to the authoritative specifications in [`docs/`](../docs/index.md).
+Start with the [overview](#overview), or jump to [system architecture](#system-architecture), [build and edit sequence](#build-and-edit-sequence), [saving a map](#saving-a-map), [the workspace](#the-workspace) or [workflow ownership](#workflow-ownership).
 
-## Open interactively in Locus Map
+## Overview
 
-From a source checkout (after `npm ci` and `npm run build`), open the full library in read-only mode or in the local workspace viewer:
+Follow a repository question through authoring, layout, editing and saving. In the interactive map, select the ↘ arrow on a topic card to open one of the five detailed views.
 
-```sh
-# Open this architecture library directly (read-only)
-node scripts/locus-map.mjs view .locus-map/locus-map.toml --read-only
+![Four steps from a repository question to a saved map, with five linked architecture topics below.](renders/01-overview.png)
 
-# Or open in the local workspace viewer (:8181)
-node scripts/locus-map.mjs view --local
-```
+[Full-size PNG](renders/01-overview.png) · [Interactive map](main/main.locus-map.json) · [Source](main/main.mjs)
 
-With an installed `locus-map` CLI:
+## System architecture
+
+See which modules own the model, scene, viewer and saved document, and where Locus Draw and Excalidraw fit.
+
+![Map modules and their connections to Draw, Excalidraw and local files.](renders/02-system-architecture.png)
+
+[Full-size PNG](renders/02-system-architecture.png) · [Interactive map](architecture/system-architecture/system-architecture.locus-map.json) · [Source](architecture/system-architecture/system-architecture.mjs)
+
+## Build and edit sequence
+
+Trace the calls from the first build through a manual layout edit and the final write to disk.
+
+![Five participants exchange ten messages to build, restore, edit and save a diagram.](renders/03-build-and-edit-sequence.png)
+
+[Full-size PNG](renders/03-build-and-edit-sequence.png) · [Interactive map](architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json) · [Source](architecture/build-and-edit-sequence/build-and-edit-sequence.mjs)
+
+## Saving a map
+
+See why moving a card can pass validation while reversing a mapped arrow can prevent a save.
+
+![Checks between the editor and the file store protect the model and preserve earlier revisions.](renders/04-save-and-admission.png)
+
+[Full-size PNG](renders/04-save-and-admission.png) · [Interactive map](architecture/save-and-admission/save-and-admission.locus-map.json) · [Source](architecture/save-and-admission/save-and-admission.mjs)
+
+## The workspace
+
+Follow a project from its local registry through library discovery to the page list, canvas and Inspector.
+
+![Project configuration feeds the library scanner, page list, task views and source navigation.](renders/05-workspace-and-surfaces.png)
+
+[Full-size PNG](renders/05-workspace-and-surfaces.png) · [Interactive map](architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json) · [Source](architecture/workspace-and-surfaces/workspace-and-surfaces.mjs)
+
+## Workflow ownership
+
+Locus Map defines the research workflow and checks its results. Locus Pi runs the agents. Locus Skills maintains task records, and Locus Draw lays out the scene.
+
+The dashed arrows show a **proposed** stage summary. For example, a card could explain why two of three required replies leave a stage incomplete. The current viewer does not display this summary.
+
+![Solid arrows connect the workflow, Pi, Map verification, task records and drawing library. Dashed arrows show a proposed path from verification to the Inspector.](renders/06-workflow-ownership.png)
+
+[Full-size PNG](renders/06-workflow-ownership.png) · [Interactive map](architecture/workflow-ownership/workflow-ownership.locus-map.json) · [Source](architecture/workflow-ownership/workflow-ownership.mjs)
+
+## Open the interactive library
+
+From the repository root with the [CLI installed](../README.md#install-from-npm), run the following command and open the local address it prints.
 
 ```sh
 locus-map view .locus-map/locus-map.toml --read-only
 ```
 
-- **Default entry:** `.locus-map/main/main.locus-map.json` opens automatically without requiring an `entry` override in [`locus-map.toml`](locus-map.toml).
-- **Zero-boilerplate `↘` drilldowns:** Each deep-dive card in `main` declares its portable `.locus-map/architecture/<topic>/<topic>.locus-map.json` path in `sources`, automatically enabling `↘` canvas navigation and Inspector mini-previews.
-- **Inspector & source links:** Click any node or relation to read CommonMark explanations, `path:line` citations, and attached `docs/` references (with **Open in Zed** when launched with a source root).
-
----
-
-## 1. Overview (`main`)
-
-**Reader question:** *How does a repository question become an evidence-backed, editable architecture map?*
-
-![Overview of how Locus Map works: a four-step Core Value Loop (Ask & Author, Compile & Layout, View & Edit, Check & Save) above four Architecture Deep Dive cards dynamically generated from the project catalog.](renders/01-overview.png)
-
-[Full-size PNG](renders/01-overview.png) · [Editable Map document](main/main.locus-map.json) · [Author source (`main.mjs`)](main/main.mjs)
-
----
-
-## 2. System Architecture
-
-**Reader question:** *Which internal modules own authoring, semantic contracts, scene rendering, interactive viewing, and local storage?*
-
-![System Architecture C4 diagram showing Locus Map Core modules (CLI & Workspace Server, Authoring & Build Pipeline, Model Contract & Chain, Interactive React Viewer, Scene Adapter, Bundle & FS Store) and their dashed boundaries to Official React Excalidraw, Locus Draw Library, and the Local Workspace & Git filesystem.](renders/02-system-architecture.png)
-
-[Full-size PNG](renders/02-system-architecture.png) · [Editable Map document](architecture/system-architecture/system-architecture.locus-map.json) · [Author source (`system-architecture.mjs`)](architecture/system-architecture/system-architecture.mjs)
-
----
-
-## 3. Build & Edit Sequence (`family: "sequence"`)
-
-**Reader question:** *What exact call sequence turns a topic source into an inspected, edited, and revision-checked saved map?*
-
-![Sequence diagram with five lifelines (User / Agent, CLI & Builder, Locus Draw + Chrome, React Viewer :8181, Admission & FS Store) tracing ten ordered steps from locus-map build and headless Chrome rendering to opening on :8181, moving cards in Edit mode, semantic admission, and atomic Save confirmation.](renders/03-build-and-edit-sequence.png)
-
-[Full-size PNG](renders/03-build-and-edit-sequence.png) · [Editable Map document](architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json) · [Author source (`build-and-edit-sequence.mjs`)](architecture/build-and-edit-sequence/build-and-edit-sequence.mjs)
-
----
-
-## 4. Save & Semantic Admission
-
-**Reader question:** *How does Locus Map allow free layout edits while blocking semantic drift, race conditions, and unsafe originals?*
-
-![Diagram of the Save admission pipeline (Editor Session, Semantic Admission, Bundle & Asset Gate, Atomic File Save) and four companion safety boundaries: Sketch Revisions, Semantic Drift Refused, Rebuild Candidate Guard, and the 2nd-Port HTML Sandbox on :8182.](renders/04-save-and-admission.png)
-
-[Full-size PNG](renders/04-save-and-admission.png) · [Editable Map document](architecture/save-and-admission/save-and-admission.locus-map.json) · [Author source (`save-and-admission.mjs`)](architecture/save-and-admission/save-and-admission.mjs)
-
----
-
-## 5. Workspace & Surfaces
-
-**Reader question:** *How do `projects.toml`, `locus-map.toml`, reserved `main.mjs`, the 1-row sidebar, Inspector, and skills fit together?*
-
-![Diagram tracing Workspace Registry (~/.locus-map/projects.toml) through Library Scanner & TOML, 1-Row Contents Rail, and Maps/Sketches/Tasks surfaces, alongside Four Agent Skills & Pi, Reserved Main Overview, Unbuilt Source Screen, and Inspector, Zed & :8182.](renders/05-workspace-and-surfaces.png)
-
-[Full-size PNG](renders/05-workspace-and-surfaces.png) · [Editable Map document](architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json) · [Author source (`workspace-and-surfaces.mjs`)](architecture/workspace-and-surfaces/workspace-and-surfaces.mjs)
-
----
-
-## Rebuild maps and static PNG renders
-
-Build the four `architecture/` topics first, then rebuild `main/main.mjs` last so its `{ project }` catalog snapshot reflects the latest topic titles and questions:
+For a [built source checkout](../CONTRIBUTING.md#checks), use the repository CLI instead.
 
 ```sh
-# 1. Build the three schema-v1 Draw-source architecture topics (publishes .locus-map.json in place)
-node scripts/locus-map.mjs build --source .locus-map/architecture/system-architecture/system-architecture.mjs
-node scripts/locus-map.mjs build --source .locus-map/architecture/save-and-admission/save-and-admission.mjs
-node scripts/locus-map.mjs build --source .locus-map/architecture/workspace-and-surfaces/workspace-and-surfaces.mjs
-
-# 2. Build the canonical family: "sequence" topic (and optionally export its static PNG)
-node .locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.mjs \
-  --export-png .locus-map/renders/03-build-and-edit-sequence.png
-
-# 3. Rebuild the reserved main overview page from the updated { project } catalog
-node scripts/locus-map.mjs build --source .locus-map/main/main.mjs
+node scripts/locus-map.mjs view .locus-map/locus-map.toml --read-only
 ```
 
-To regenerate the remaining four static PNG renders in `.locus-map/renders/`, pass `--out-dir <fresh-temp-dir>` to each `locus-map build --source` command and copy the verified `<id>.png` output into `.locus-map/renders/`. Machine-local build sidecars (`.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) stay untracked via [`.gitignore`](../.gitignore).
+Select a card or arrow for its explanation and source references. A citation points to material you can check. The diagrams are authored examples, and a successful build alone cannot verify their claims.
+
+## Refresh an example
+
+Run builds from the root of a prepared checkout. Use a fresh output directory to keep the PNG and check report together. For example, to rebuild the workflow diagram, run the following commands.
+
+```sh
+out=$(mktemp -d)
+node scripts/locus-map.mjs build \
+  --source .locus-map/architecture/workflow-ownership/workflow-ownership.mjs \
+  --style default --out-dir "$out/workflow-ownership"
+```
+
+Inspect the PNG and check report. If the build returns `candidate`, [review the candidate](../docs/VIEWER-LAUNCH.md) before replacing a map that may contain manual edits. Keep the selected document and its matching PNG together in the gallery. For the example above, the preview is `renders/06-workflow-ownership.png` relative to this README.
+
+The system architecture, save and workspace topics use the same build command with their own source paths. The sequence example has its own builder. It rewrites the saved sequence map and PNG, so preserve any manual edits first.
+
+```sh
+node .locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.mjs \
+  --export-png .locus-map/renders/03-build-and-edit-sequence.png
+```
+
+After adding a topic or changing its title or question, update the [catalog](locus-map.toml) as needed and rebuild the overview last. Use the same preview and candidate checks for the overview.
+
+```sh
+out=$(mktemp -d)
+node scripts/locus-map.mjs build --source .locus-map/main/main.mjs \
+  --style default --out-dir "$out/main"
+```

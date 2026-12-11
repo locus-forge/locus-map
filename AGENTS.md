@@ -6,7 +6,9 @@ Build a reusable product for diagrams with verifiable evidence on the official R
 
 ## Language
 
-Write instructions in English: skills, workflow prompts, agent- and operator-facing messages, code comments, AGENTS.md, README and docs. Author map content — node and relation labels, cards, the on-canvas title and question — in the language the user requested. Product service text, such as the ArchiMate legend, stays in English. Chat replies and reports follow the user's language.
+Write all material committed to this repository in English, including instructions, code comments, documentation, diagram titles, questions, labels, Inspector content and PNG previews. Keep each example in `.locus-map/` with its author source, portable `.locus-map.json` document and a PNG embedded in the [example gallery](.locus-map/README.md). Refresh the document and preview together when the source changes.
+
+For maps outside this repository's committed examples, use the language requested by the user. Product service text, such as the ArchiMate legend, stays in English. Chat replies and reports follow the user's language.
 
 ## Ownership
 
