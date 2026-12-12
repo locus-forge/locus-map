@@ -3,6 +3,7 @@ import { link, lstat, mkdir, mkdtemp, open, readFile, realpath, rename, rm } fro
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
+import { runTopicGenerator } from '../../src/authoring/canvasSource.mjs';
 import { containsPath, publishOutput } from '../../src/authoring/buildDelivery.mjs';
 import { acquireDocumentLock, DocumentError } from '../../src/bundle/localDocument.mjs';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
@@ -158,6 +159,27 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
   try {
     const current = await mapSnapshot(dest);
     if (unbuilt && current.version !== null) throw new DocumentError('DOCUMENT_CHANGED', 'A map already exists.');
+    if (unbuilt?.generator) {
+      await lock.check();
+      await checkInputs();
+      try {
+        await runTopicGenerator(authorPath, moduleBytes, sourceRoot ?? topicDir);
+      } catch (cause) {
+        throw new DocumentError('TOPIC_SCRIPT_FAILED', cause.timedOut
+          ? 'The script timed out. Check its output files before retrying.'
+          : 'The script failed. Check its imports, dependencies and output files before retrying.', 'unknown', { cause });
+      }
+      try {
+        await lock.check();
+        await checkInputs();
+      } catch (cause) {
+        throw new DocumentError('BUILD_UNCONFIRMED',
+          'The script finished, but the topic changed. Refresh the library and check its files before retrying.',
+          'unknown', { cause });
+      }
+      delivery = { publication: 'script' };
+      return delivery;
+    }
     const generated = await mapSnapshot(generatedPath, BUNDLE_LIMITS.bundleBytes + generatedHeaderLimit);
     const { preserved, document } = readGeneratedCopy(generated.bytes);
     // An identical candidate cannot grant replacement permission for a file preserved after manual edits.

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { createSceneSkeleton, projectView } from '../../src/adapter/index.js';
+import { reconcileMapPresentation } from '../../src/adapter/editGeometry.js';
+import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
+import { createSceneSkeleton, inspectSavedSemanticScene, projectView } from '../../src/adapter/index.js';
 import { validateModel } from '../../src/contract/index.js';
 import { nativeTextWidth } from '../../src/adapter/cards/text.js';
 import { syntheticChain, syntheticModel } from '../chain/fixtures.js';
@@ -92,4 +94,48 @@ test('ArchiMate projection preserves two independently valid description ranges'
     assert.equal(validateModel(projected).valid, true);
     assert.deepEqual({ model, chain }, before);
   }
+});
+
+test('sequence cards keep icons and notes separate from ordered messages and their lifelines', async () => {
+  const id = 'build-and-edit-sequence';
+  const url = new URL(`../../.locus-map/architecture/${id}/${id}.locus-map.json`, import.meta.url);
+  const { model, chain, scenes, assets } = await loadChainBundle(await readFile(url, 'utf8'));
+  const view = projectView(model, chain, id);
+  const scene = scenes[id];
+  assert.equal(view.layout.family, 'sequence');
+  assert.equal(view.nodes.length, 5);
+  assert.equal(view.edges.length, 10);
+  const skeleton = createSceneSkeleton(view);
+  for (const node of view.nodes) {
+    const parts = skeleton.filter(e => e.customData?.locusMap?.semanticId === node.id);
+    assert.ok(node.body && parts.some(e => e.type === 'image'));
+    assert.deepEqual(parts.filter(e => e.type === 'text').map(e => e.text), [node.label]);
+  }
+  for (const edge of view.edges) {
+    const label = skeleton.find(e => e.id === `lm:edge:${edge.id}:label`);
+    assert.ok(label.text.startsWith(edge.order + '. ' + edge.label));
+  }
+  for (const restoreBoundEndpoints of [false, true]) {
+    const moved = scene.elements.map(e => ({ ...e, x: e.x + 15, y: e.y + 24 }));
+    const elements = reconcileMapPresentation(view, scene.elements, moved, undefined, { restoreBoundEndpoints });
+    assert.deepEqual(elements, moved);
+    const saved = await saveChainBundle({ model, chain, scenes: { [id]: { ...scene, elements } }, assets, baselineScenes: scenes });
+    const reopened = await loadChainBundle(saved);
+    assert.equal(reopened.chain.rootViewId, id);
+    const firstMessage = list => list.find(e => e.id === 'lm:edge:m1-build-cmd:arrow');
+    assert.equal(firstMessage(reopened.scenes[id].elements).y, firstMessage(scene.elements).y + 24);
+  }
+  function rejectChange(change, code) {
+    const changed = structuredClone(scene);
+    const get = key => changed.elements.find(e => e.id === key);
+    change(get('lm:edge:m1-build-cmd:arrow'), get);
+    const result = inspectSavedSemanticScene(view, changed);
+    assert.equal(result.valid, false);
+    assert.ok(result.diagnostics.some(row => row.code === code), JSON.stringify(result.diagnostics));
+  }
+  rejectChange(arrow => { arrow.points[1][0] -= 40; }, 'EDGE_DIRECTION_CHANGED');
+  rejectChange(arrow => { arrow.points.reverse(); }, 'EDGE_DIRECTION_CHANGED');
+  rejectChange((arrow, get) => { get('lm:node:user:lifeline').x += 32; }, 'EDGE_DIRECTION_CHANGED');
+  rejectChange((arrow, get) => { arrow.y = get('lm:edge:m2-compile-render:arrow').y; }, 'SEQUENCE_ORDER_CHANGED');
+  rejectChange((arrow, get) => { get('lm:edge:m1-build-cmd:label').text = '2. Save'; }, 'EDGE_LABEL_CHANGED');
 });

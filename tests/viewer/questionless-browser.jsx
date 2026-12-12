@@ -23,10 +23,9 @@ try {
   let api;
   createRoot(document.querySelector('#root')).render(<ViewChainViewer model={model} chain={chain} onReady={value=>{api=value;}} />);
   await until(()=>api && document.querySelector('.lm-mode button:not(:disabled)'), 'view did not install');
-  const heading=document.querySelector('.lm-chain-heading'), title=heading.querySelector('h1'), style=getComputedStyle(heading);
-  assert(!heading.querySelector('p'), 'absent question created an empty heading paragraph');
-  const expected=title.getBoundingClientRect().height+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
-  assert(Math.abs(heading.getBoundingClientRect().height-expected)<1.5, 'absent question retained heading spacing');
+  const canvas=document.querySelector('.lm-chain-canvas');
+  assert(!document.querySelector('.lm-chain-heading'), 'the canvas has a separate heading');
+  assert(canvas.getBoundingClientRect().top===canvas.parentElement.getBoundingClientRect().top, 'heading gap before canvas');
   await until(()=>document.querySelector('.lm-drilldown button'), 'linked view drilldown missing');
   document.querySelector('.lm-drilldown button').focus();
   await until(()=>document.querySelector('[role="tooltip"]'), 'linked view tooltip missing');
@@ -34,5 +33,5 @@ try {
   assert(tooltip.querySelector('strong').textContent==='Detailed dispatch','tooltip lost the target title');
   assert(!tooltip.querySelector('span'), 'absent target question created an empty tooltip span');
   assert(tooltip.children.length===2,'tooltip retained an extra spacing track');
-  output.textContent=JSON.stringify({ok:true,pageLessHeading:true,noQuestionGap:true,linkedTooltip:true,noEmptyTooltipTrack:true});
+  output.textContent=JSON.stringify({ok:true,fullCanvas:true,linkedTooltip:true,noEmptyTooltipTrack:true});
 } catch(error) { output.textContent=JSON.stringify({ok:false,error:error.stack}); }

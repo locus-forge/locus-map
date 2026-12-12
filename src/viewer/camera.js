@@ -75,7 +75,7 @@ const READABLE_BODY_ROLES = new Set(['responsibility', 'outcome', 'body', 'descr
 export function readableZoomFloor(elements) {
   let floor = 0.6;
   let hasCardRoleText = false;
-  let minDrawSceneBodySize = Infinity;
+  const drawCardSizes = [];
   let hasDrawSceneMapping = false;
   for (const element of elements ?? []) {
     if (!element || element.isDeleted) continue;
@@ -90,12 +90,16 @@ export function readableZoomFloor(elements) {
     } else if (mapping?.kind === 'node' && READABLE_BODY_ROLES.has(mapping.role)) {
       hasCardRoleText = true;
       floor = Math.max(floor, READABLE_BODY_PX / element.fontSize);
-    } else if (element.fontSize >= 10.5) {
-      minDrawSceneBodySize = Math.min(minDrawSceneBodySize, element.fontSize);
+    } else if (mapping?.kind === 'node' && element.fontSize >= 10.5) {
+      drawCardSizes.push(element.fontSize);
     }
   }
-  if (!hasCardRoleText && hasDrawSceneMapping && Number.isFinite(minDrawSceneBodySize)) {
-    floor = Math.max(floor, Math.min(1.25, READABLE_BODY_PX / minDrawSceneBodySize));
+  if (!hasCardRoleText && hasDrawSceneMapping && drawCardSizes.length) {
+    // Custom scenes lack tier roles. A small badge or caption should not
+    // determine the zoom of every card. Use the upper median of card text.
+    drawCardSizes.sort((a, b) => a - b);
+    const typical = drawCardSizes[Math.floor(drawCardSizes.length / 2)];
+    floor = Math.max(floor, Math.min(1.25, READABLE_NAME_PX / typical));
   }
   return Math.min(MAX_ZOOM, floor);
 }

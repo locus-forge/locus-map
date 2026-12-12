@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T05:34:39Z"
+---
+
 # PlantUML input in Locus Map
 
 Locus Forge Locus Draw (`@locus-forge/locus-draw`) owns the language, source schema,
@@ -37,7 +41,7 @@ Bare C4 with a title and graph needs neither the extension include nor a questio
 A missing question remains absent; it is never copied from the title. A successful real-PlantUML preview checks graph syntax, not the
 Map rendering or claim validity. Map's importer does not read includes.
 
-The Draw skill's `references/presentation-profiles.md` compares the profiles and links its specimens.
+The Draw skill's `references/presentation-profiles.md` compares profiles and links their guides. The installed Draw skill keeps editable examples in `assets/examples/presentation-profiles/`.
 Use `LM_Profile("c4-reference-v1")` as the default for standard C4 architecture overviews,
 `LM_Profile("editorial-v4")` for verb-led editorial workflows, or `LM_Profile("c4-modern-v2")`
 when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v4` or their predecessors (`c4-modern-v1`, `editorial-v3`), `LM_Decision(alias)` marks a declared component. On a supported

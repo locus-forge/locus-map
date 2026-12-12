@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T01:24:22Z"
+updated: "2026-12-12T14:22:33Z"
 ---
 
 # Start the local viewer
@@ -8,15 +8,21 @@ Run `locus-map view --help` for the installed command's options and the path to 
 
 ## Open a viewer
 
+For all projects and **Open in Zed**, run this command from the project directory. Open the private address it prints.
+
 ```sh
 locus-map view
 ```
 
-Open the private loopback URL printed by the command. Keep the process running. The `#workspace=` fragment unlocks the top tabs, settings and local file actions. A writable launch also includes `#write=`. The viewer removes both from the address bar. Reloading the operator tab retains workspace access and drops write access. Open the original writable launch address again to save.
+The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The top row shows the projects from `~/.locus-map/projects.toml`. The row below it has Zed actions for the selected project, saved map and available source.
+
+Run the same command again from another registered project to select it on the same port. With the same registry and a private local socket, the second command prints a new private address and exits. This restores project tabs and file actions. To save changes, use the address from the original writable launch.
+
+The viewer clears `#workspace=` and `#write=` from the address bar. Reloading the tab retains workspace access and drops write access. Keep launch addresses private. To send someone a map, [copy a read-only link](#copy-a-read-only-link).
 
 ### Recover a running workspace
 
-If you see **Shared view** instead of project tabs, open it and choose **Copy command**. Run the command in a terminal under the account that started the viewer. Open the private address it prints to return to the selected page with project tabs and local actions. Keep that address private. If the workspace restarted while the tab was open, the recovery command opens the current entry page. Choose a project or reopen the saved bookmark. The command cannot restore write access.
+If you see **All projects** in place of the tabs, you opened a link to one project. Select **All projects** → **Copy command**. Run the command in a terminal under the account that started the viewer. Open the private address it prints to return to the selected page with tabs and Zed. If the workspace restarted while the tab was open, recovery opens the current entry page. Choose a project or reopen the saved bookmark. Recovery keeps saving disabled.
 
 If the default port is already in use by your workspace, recover its entry page directly.
 
@@ -37,7 +43,7 @@ These links work again on this computer after restart on the same port while the
 
 The ordinary workspace listens on `127.0.0.1:8181` unless `~/.locus-map/projects.toml` sets `port`. The bare address, `/?cwd=DIR` and `/?tab=NAME` open in shared mode. Existing tab selectors without `exact=1` still allow a case-insensitive match. Shared pages omit the registry, other project tabs and host actions. They can read assigned sandboxed HTML originals and linked Markdown materials when the library has a configured `source_root`.
 
-Use `--port N` to override the configured port and `--html-port N` to override the dedicated second-port HTML listener (priority: `--html-port` → `html_port` in `projects.toml` → `boundPort + 1`, falling back to `0` on `EADDRINUSE` or when `--port 0` is used). A busy viewer port stops a second launch with a diagnostic pointing at the running viewer. Use `--read-only` to disable file saves and write locks process-wide (both `.locus-map.json` maps and `.excalidraw` drawings already open in **View** mode by default on a writable server, so `--read-only` is not required for clickable Inspector cards). Stop the foreground process with Ctrl+C or send SIGTERM to the process you started. Stopping releases document locks and ends the current launch links.
+Use `--port N` to override the configured port and `--html-port N` to override the dedicated second-port HTML listener (priority: `--html-port` → `html_port` in `projects.toml` → `boundPort + 1`, falling back to `0` on `EADDRINUSE` or when `--port 0` is used). Explicit launch options, different project bindings or an unrelated listener prevent automatic reuse of a busy port. Use `--read-only` to disable file saves and write locks process-wide (both `.locus-map.json` maps and `.excalidraw` drawings already open in **View** mode by default on a writable server, so `--read-only` is not required for clickable Inspector cards). Stop the foreground process with Ctrl+C or send SIGTERM to the process you started. Stopping releases document locks and ends the current launch links.
 
 ## Register project tabs
 
@@ -45,7 +51,7 @@ Without `~/.locus-map/projects.toml`, **Personal** opens `~/.locus-map/maps` and
 
 Create `~/.locus-map/projects.toml` to choose the machine-local ports and project tabs. Keep `~/.locus-map/projects.toml` outside Git. Project metadata (`title`, `entry`, `order`, `[topics."..."]`, `[[links]]`, `[[taskSources]]`, `[[mapSources]]`) belongs in the optional Git-tracked `<folder>/locus-map.toml`.
 
-The tabs stay in the top row alongside **Viewer settings**. Use the next row to see the selected document's location, open the source or saved file in Zed, and open or close **Contents**. The toggle and location stay in place while the sidebar changes. On a narrow window, document tools sit below this row.
+The tabs stay in the top row alongside **Viewer settings**. Use the next row to see the selected document's location, open the source or saved file in Zed, and open or close **Contents** with the sidebar icon on the left. The toggle and location stay in place while the sidebar changes. On a narrow window, document tools sit below this row.
 
 ```toml
 port = 8181
@@ -69,6 +75,20 @@ The viewer matches the launch directory (or any subdirectory inside a registered
 
 In a native sketch, switch to **Edit** and open **Library** to insert an editable experiment card or C4 container. Insert a template twice for two independent groups. Add your own selections through Excalidraw's **Add to library**. The viewer remembers the palette, including removals, in the current browser for this viewer origin when browser storage is available. Use the library's export and import controls to move a palette between browsers or origins. The package also ships the defaults as `dist/locus-map.excalidrawlib` under the product root reported by `locus-map doctor --json`.
 
+To reuse a generated card, select it in **View** and choose **Save card layout to Library**
+at the bottom of the Inspector. Open **New drawing** and insert the template from **Library**.
+The template is one movable group. Double-click a text field to edit it.
+The command copies supported shapes, lines and typography with blank prompts.
+It omits original text, semantic metadata, links and connections. Cards with
+unsupported parts such as images are refused. Opening a map alone adds nothing.
+
+**Add to library** in a native drawing keeps the selected content, including
+text. To replace a personal item, insert it into a drawing, edit it, add the
+updated selection, then remove the old item. Reload the drawing if another
+tab added an item. The palette belongs to this browser profile, scheme, host
+and port. Use export and import to move it. Inserting a group in a drawing
+creates no semantic node in a map.
+
 Open **New drawing** in the desired library. An empty workspace library already opens an editable canvas in **Edit** mode. Saved `.excalidraw` drawings open in **View** mode by default (fitted to the viewport) with a **View / Edit** switch in the header; choose **Edit** to unlock drawing tools. Draw with Excalidraw, then choose **Save drawing** and enter a name (or `group/name`). The name prompt shows the destination folder. Saving creates a namesake topic file `<name>/<name>.excalidraw` (or `<group>/<name>/<name>.excalidraw`) and selects it in the same library. Choose a different name if a drawing or topic already exists there. If the first save cannot be confirmed, use **Check saved drawing** to bind to a writable file that matches the sent drawing. Edits made after the attempted save stay in the editor. Canceling or leaving an untouched draft creates no file. On later saves, if the file has changed, download a copy to keep your edits or reopen the drawing to see its disk version.
 
 Finish a text or image edit before saving, downloading or navigating. Open saved drawings from **Contents**. Sketches retain their native shapes, text bindings, arrows, and embedded images. Use **Download a copy** in a read-only session. Use **Stay**, **Save and open** or **Discard and open** when navigating away from an edited drawing.
@@ -77,7 +97,7 @@ Use **Export edits** to hand a drawing change to an agent. For version history, 
 
 ## Deliver an agent-authored map
 
-When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Reuse the running `8181` viewer (`http://127.0.0.1:8181/?cwd=<project-dir>&map=<relative-map-path>`) or use **Refresh library**.
+When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. For a specific shared map, [resume its page](#recover-a-running-workspace) to show the local controls.
 
 ## Observe inputs for an ordinary map
 

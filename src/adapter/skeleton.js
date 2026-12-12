@@ -5,12 +5,44 @@ import { hasEdgeCues, requireCueAdmission } from './edgeCues.js';
 import { legendStyleDiagnostics } from './page.js';
 import { presentationDiagnostics } from './presentation.js';
 import { toDrawInput, attachDrawMetadata } from './drawProjection.js';
+import { semanticElementId, stableSeed } from './identity.js';
+import { usesSequenceCards } from '../contract/diagramPresentation.js';
+import { relationLabelGeometry } from './relationLabels.js';
 import { mapDiagnostic } from './autoLayout/shared.js';
 export class SceneAdapterError extends Error {
   constructor(message, diagnostics) {
     super(message);
     this.name = 'SceneAdapterError';
     this.diagnostics = diagnostics;
+  }
+}
+
+// Draw supplies sequence messages as fixed lifeline geometry, without the routed
+// edge records its diagram-card label pass consumes. Use Draw's label placement
+// on those same points before official conversion. Never replace an existing label.
+function addSequenceLabels(model, build) {
+  const byId = new Map(build.elements.map(element => [element.id, element]));
+  for (const edge of build.layout.orderedEdges) {
+    const arrow = byId.get(semanticElementId('edge', edge.id));
+    if (!arrow || byId.has(semanticElementId('edge', edge.id, 'label'))) continue;
+    const points = arrow.points.map(([x, y]) => [x + arrow.x, y + arrow.y]);
+    const label = relationLabelGeometry(model, edge, points, build.layout.boxes);
+    if (!label) continue;
+    if (label.noSlot) throw new SceneAdapterError('No room for the message label.', [
+      { code: 'LABEL_NO_SLOT', edgeId: edge.id, path: '/edges', message: 'Shorten the message or its condition.' },
+    ]);
+    const { box, text, fontSize, fontFamily, anchor } = label;
+    build.geometry.labelAnchors[arrow.id] = anchor;
+    const add = (role, shape) => {
+      const id = semanticElementId('edge', edge.id, role);
+      build.geometry.parts.push({ elementId: id, kind: 'edge', subjectId: edge.id, role, groupId: arrow.groupIds[0] });
+      build.elements.push({ id, seed: stableSeed(id), groupIds: arrow.groupIds, fillStyle: 'solid',
+        strokeStyle: 'solid', roughness: 0, opacity: 100, ...shape });
+    };
+    add('label-mask', { type: 'rectangle', x: box.x - 4, y: box.y - 4, width: box.width + 8, height: box.height + 8,
+      strokeColor: 'transparent', backgroundColor: '#ffffff', strokeWidth: 0, roundness: null });
+    add('label', { type: 'text', ...box, text, originalText: text, fontSize, fontFamily, lineHeight: 1.25,
+      textAlign: 'center', verticalAlign: 'top', strokeColor: arrow.strokeColor, backgroundColor: 'transparent', strokeWidth: 1 });
   }
 }
 
@@ -31,6 +63,7 @@ export function buildDrawScene(input, engines, options = {}) {
     );
   try {
     const build = buildScene(toDrawInput(model, options), { runtime: engines, style: options.style, handwrittenCardFill: options.handwrittenCardFill });
+    if (usesSequenceCards(model)) addSequenceLabels(model, build);
     // Keep coverage and collision checks when the interactive scene omits the painted page legend.
     const legendDiagnostics = options.includePageLegend === false
       ? legendStyleDiagnostics(model).map(mapDiagnostic)

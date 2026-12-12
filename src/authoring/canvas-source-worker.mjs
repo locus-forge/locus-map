@@ -39,7 +39,7 @@ PlacedBlock.prototype.withSemanticId = function withSemanticIdTracked(meta) {
 
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
-const { source, project } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+const { source, project, generator } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 const filePath = process.argv[2];
 const url = pathToFileURL(filePath).href;
 process.argv = [process.execPath, filePath];
@@ -94,7 +94,7 @@ process.stdout.write = (chunk, encoding, cb) => {
   const bytes = typeof chunk === 'string' ? Buffer.from(chunk, charset) : Buffer.from(chunk);
   stdoutBytes += bytes.byteLength;
   if (stdoutBytes > BUNDLE_LIMITS.bundleBytes) throw limitError();
-  if (bytes.byteLength) output.push(bytes);
+  if (bytes.byteLength && !generator) output.push(bytes);
   callback?.();
   return true;
 };
@@ -106,6 +106,7 @@ function finalize(code) {
     process.exitCode = 1;
     return;
   }
+  if (generator) return;
   try {
     if (hasExport) {
       emitted = true;
@@ -135,7 +136,7 @@ process.emit = (event, ...args) => {
 const mod = await import(url);
 const plain = value => value && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const author = typeof mod.default === 'function' || plain(mod.default) ? mod.default : mod.diagram ?? mod.source;
-if (author !== undefined) {
+if (!generator && author !== undefined) {
   const authorContext = project !== undefined
     ? Object.freeze({ ...sourcePrimitives, project: deepFreeze(project) })
     : sourcePrimitives;

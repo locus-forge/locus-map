@@ -1,4 +1,5 @@
-import { C4_REFERENCE_PROFILE,isDiagramPresentationProfile,relationPresentation } from '../contract/diagramPresentation.js';
+import { edgeLabel } from './identity.js';
+import { C4_REFERENCE_PROFILE,isDiagramPresentationProfile,relationPresentation,usesSequenceCards } from '../contract/diagramPresentation.js';
 import { reconcileLabelGeometry,diagramRoute as route,relationLabelGeometry as labelGeometry,selectRelationPair as select } from '@locus-forge/locus-draw/geometry';
 import { toDrawInput,presentationInput,decodeDrawSnapshot,applyDrawGeometry } from './drawProjection.js';
 export { anchoredLabelBox,distanceBoxToPolyline,edgeGroupId } from '@locus-forge/locus-draw/geometry';
@@ -7,6 +8,7 @@ export function relationLabelText(model, edge) {
   if (!isDiagramPresentationProfile(model.presentationProfile)) return null;
   const choice = relationPresentation(model, edge.id);
   if (!choice.display) return '';
+  if (usesSequenceCards(model)) return edgeLabel(edge, 'sequence');
   const technology = edge.technology
     ? model.presentationProfile === C4_REFERENCE_PROFILE ? `[${edge.technology}]` : edge.technology
     : '';

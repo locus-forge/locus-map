@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readWorkspaceRegistry } from './lib/project-registry.mjs';
 import { startMapViewer } from './lib/map-viewer-server.mjs';
+import { resumeWorkspace } from './lib/workspace-resume.mjs';
 
 export const DEFAULT_SHUTDOWN_GRACE_MS = 1500;
 
@@ -50,26 +51,37 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     || (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535))) {
     throw new Error(usage);
   }
-  let viewer;
+  let viewer, registry, resumed;
   try {
-    const registry = registryRoot && await readWorkspaceRegistry(registryRoot);
+    registry = registryRoot && await readWorkspaceRegistry(registryRoot);
     port ??= registry ? registry.port ?? 8181 : 0;
     const effectiveSourceRoot = sourceRoot ?? inferredSourceRoot;
     const sourceRootAuthorized = sourceRoot !== undefined;
     viewer = await startMapViewer({ filePath, topicPath, libraryRoot, registry, previousDocumentPath, sourceRoot: effectiveSourceRoot, sourceRootAuthorized, readOnly, port, htmlPort, ...(distDir ? { distDir } : {}) });
-    if (registry?.file) console.error(`Using project registry ${registry.file}`);
-    if (registry?.unregisteredHint) {
-      const { name, folder, sourceRoot: src } = registry.unregisteredHint;
-      console.error(
-        `Current checkout is not registered in ${registry.configPath}. Add this stanza and restart the viewer, or run "locus-map view --local":\n`
-        + `[[projects]]\nname = ${JSON.stringify(name)}\nfolder = ${JSON.stringify(folder)}\nsource_root = ${JSON.stringify(src)}`,
-      );
-    }
   } catch (error) {
-    console.error(error.code === 'EADDRINUSE'
-      ? `Port ${port} is in use. ${registryRoot ? `For your running workspace, use "locus-map view --resume http://127.0.0.1:${port}/" or open the original launch address. ` : ''}Otherwise choose another --port.`
-      : error.message);
-    process.exit(1);
+    // Only a plain workspace launch can reuse the running server. Explicit options must be honored.
+    if (error.code === 'EADDRINUSE' && registry && args.length === 2 && typeof process.getuid === 'function') {
+      resumed = await resumeWorkspace(`http://127.0.0.1:${port}/`, registry).catch(() => null);
+    }
+    if (!resumed) {
+      console.error(error.code === 'EADDRINUSE'
+        ? `Port ${port} is in use. ${registryRoot ? `For your running workspace, use "locus-map view --resume http://127.0.0.1:${port}/" or open the original launch address. ` : ''}Otherwise choose another --port.`
+        : error.message);
+      process.exit(1);
+    }
+  }
+  if (registry?.file) console.error(`Using project registry ${registry.file}`);
+  if (registry?.unregisteredHint) {
+    const { name, folder, sourceRoot: src } = registry.unregisteredHint;
+    console.error(
+      `Current checkout is not registered in ${registry.configPath}. Opening the first project. Add this stanza and restart the viewer, or run "locus-map view --local":\n`
+      + `[[projects]]\nname = ${JSON.stringify(name)}\nfolder = ${JSON.stringify(folder)}\nsource_root = ${JSON.stringify(src)}`,
+    );
+  }
+  if (resumed) {
+    console.error(`Reusing workspace on port ${port}. Open the private address below for project tabs and Zed. Use the original launch address to save.`);
+    process.stdout.write(`${resumed}\n`);
+    return;
   }
   process.stdout.write(`${viewer.url}\n`);
   const rawClose = viewer.close.bind(viewer);

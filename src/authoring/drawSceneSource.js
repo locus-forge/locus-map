@@ -1,3 +1,5 @@
+import { boundTextBox } from '@locus-forge/locus-draw/geometry';
+import { reversedDrawArrow } from '../adapter/drawArrow.js';
 import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
 import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
@@ -425,6 +427,50 @@ function chooseEdgeLabelId(elementIds, anchorId, elementsById) {
   return texts.length === 1 ? texts[0] : null;
 }
 
+// Materialize native Excalidraw links only on the new scene. The author owns
+// the route, text and semantic direction, including any existing port choices.
+function bindDrawArrows(edges, bindings, elementsById) {
+  const nodes = new Map(), relations = new Map();
+  for (const binding of bindings) {
+    (binding.kind === 'node' ? nodes : relations).set(binding.id, binding);
+  }
+  for (const [index, edge] of edges.entries()) {
+    const binding = relations.get(edge.id);
+    const arrow = elementsById.get(binding.anchorId);
+    if (arrow.type !== 'arrow') continue;
+    const reject = message => fail('DRAW_SCENE_INVALID_BINDING', `/relations/${index}`, message);
+    const start = elementsById.get(nodes.get(edge.from).anchorId);
+    const end = elementsById.get(nodes.get(edge.to).anchorId);
+    if (CONTAINER_SHAPES.has(start.type) && CONTAINER_SHAPES.has(end.type)
+      && reversedDrawArrow(arrow, start, end)) reject('The drawn arrow points against the declared relation.');
+    for (const [field, id] of [['startBinding', edge.from], ['endBinding', edge.to]]) {
+      const card = elementsById.get(nodes.get(id).anchorId);
+      if (!CONTAINER_SHAPES.has(card.type)) continue;
+      if (arrow[field] && arrow[field].elementId !== card.id) reject(`${field} must point to the card for "${id}".`);
+      arrow[field] ??= { elementId: card.id, focus: 0, gap: 3 };
+      card.boundElements ??= [];
+      if (!Array.isArray(card.boundElements)) reject('Invalid card bindings.');
+      if (!card.boundElements.some(item => item?.type === 'arrow' && item.id === arrow.id)) {
+        card.boundElements.push({ type: 'arrow', id: arrow.id });
+      }
+    }
+    const label = elementsById.get(binding.labelId);
+    if (!label) continue;
+    if (label.containerId != null && label.containerId !== arrow.id) reject('The caption already belongs to another element.');
+    arrow.boundElements ??= [];
+    if (!Array.isArray(arrow.boundElements) || arrow.boundElements.some(item => item?.type !== 'text' || item.id !== label.id)) {
+      reject('The arrow already has a different binding.');
+    }
+    arrow.boundElements = [{ type: 'text', id: label.id }];
+    label.containerId = arrow.id;
+    label.autoResize = true;
+    label.textAlign = 'center';
+    label.verticalAlign = 'middle';
+    const box = boundTextBox(label, arrow);
+    if (box) Object.assign(label, box);
+  }
+}
+
 function parseElementSemanticTag(rawTag, elementPath, report) {
   if (typeof rawTag === 'string') {
     if (!validId(rawTag)) {
@@ -825,6 +871,7 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     throw error;
   }
 
+  bindDrawArrows(model.edges, resolvedBindings, elementsById);
   const scene = {
     type: 'excalidraw',
     version: 2,

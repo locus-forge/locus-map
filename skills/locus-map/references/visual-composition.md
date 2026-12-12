@@ -116,7 +116,7 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
    a new library drawing and `locus-map sketch candidate` on later runs to reconcile manual edits.
    The Native Draw sketches section of `docs/LOCAL-DOCUMENT.md` lists the commands and recovery steps.
 5. View the delivered board in **Contents** using `docs/VIEWER-LAUNCH.md`
-   (`http://127.0.0.1:8181/?cwd=<target-project>` + **Refresh library**, or `locus-map view --local`).
+   (`locus-map view` from the target project and **Refresh library**, or `locus-map view --local` for an isolated library).
 
 ## Current viewer boundaries
 

@@ -3,6 +3,9 @@
 The coordinator follows this workflow for an existing map, whether the remark arrives in chat, by dictation,
 or as a note edited directly by the user. The project can contain several maps.
 
+Keep the existing topic, map ID, title and links for corrections. Test a copy under
+`archive/` when needed. Expose a second page in `drafts/` only for requested alternatives.
+
 1. **Read before editing.** Find the delivered `<name>.locus-map.json` and read its sibling
    `<name>.feedback.md` if present. For example, `orders.v2.locus-map.json` pairs with `orders.v2.feedback.md`.
    If only an authored source exists, use the intended delivered name in its diagram folder. A task-only

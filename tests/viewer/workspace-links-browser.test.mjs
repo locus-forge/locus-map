@@ -107,7 +107,7 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   const shared = await context.newPage();
   const publicStage = shared.locator('.lm-project-active > .lm-project-active');
   async function checkShared() {
-    await button(publicStage, 'Shared view').waitFor();
+    await button(publicStage, 'All projects').waitFor();
     assert.equal(await publicStage.locator('.lm-project-strip, [data-path-action="zed"], [data-path-action="reveal"]').count(), 0);
     assert.equal(await button(publicStage, 'Viewer settings').count(), 0);
     assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
@@ -144,7 +144,7 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   }
   // Leave the recovery dialog open across a restart. Copy must recheck the running process.
   await publicStage.locator('summary[aria-label="Share saved diagram"]').click();
-  await button(publicStage, 'Shared view').click();
+  await button(publicStage, 'All projects').click();
   await button(shared, 'Copy command').waitFor();
   await viewer.close();
   viewer = await launchWorkspace({ cwd, home, args: ['--port', port] });
@@ -159,7 +159,7 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   await page.getByText('Command copied.').waitFor();
   assert.equal(await clipboard(page), `locus-map view --resume '${origin}/'`);
   await page.reload();
-  await button(page, 'Shared view').click();
+  await button(page, 'All projects').click();
   await page.getByText('Workspace session expired').waitFor();
   for (const [scope, url] of Object.entries(bookmarks)) {
     await shared.goto(url);
@@ -167,9 +167,10 @@ test('workspace bookmarks survive restart, recover the selected page privately a
     await checkShared();
   }
   await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
-  await button(publicStage, 'Shared view').click();
-  const access = publicStage.getByRole('dialog', { name: 'Shared view' });
+  await button(publicStage, 'All projects').click();
+  const access = publicStage.getByRole('dialog', { name: 'All projects' });
   assert.ok(!(await access.innerText()).includes('Personal'));
+  assert.match(await access.innerText(), /one project.*project tabs and use Zed/);
   await button(access, 'Copy command').click();
   await access.getByText('Command copied.').waitFor();
   const command = await clipboard(shared);
@@ -177,7 +178,7 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   const result = await promisify(execFile)(process.execPath, [cli, 'view', '--resume', shared.url()], { cwd, env: { ...process.env, HOME: home } });
   // Pasting the private URL into the same public page must trigger a new launch.
   await page.goto(bookmarks.card);
-  await button(active, 'Shared view').waitFor();
+  await button(active, 'All projects').waitFor();
   assert.equal(page.url(), shared.url());
   await page.goto(result.stdout.trim());
   await active.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
@@ -185,10 +186,22 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   assert.equal(new URL(page.url()).hash, '');
   assert.equal(page.url(), shared.url());
   assert.equal(await button(active, 'Save chain file').isDisabled(), true);
-  await button(active, 'Previous page').click();
-  await current(active, 'main');
-  for (const id of architecture) {
-    await button(active, 'Next page').click();
+  assert.deepEqual(await active.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
+  await active.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
+  assert.equal(await button(active, 'Toggle diagram navigation').innerText(), '');
+  assert.equal(await active.locator('.lm-page-steps, [aria-label="Previous page"], [aria-label="Next page"]').count(), 0);
+  await button(active, 'Inspect card').click();
+  const saveLayout = button(active, 'Save card layout to Library');
+  await saveLayout.waitFor();
+  assert.equal(await active.locator('.lm-inspector-top .lm-save-template, .lm-inspector-top .lm-card-library').count(), 0);
+  assert.match(await active.locator('.lm-card-library').innerText(), /without the original text or links/);
+  await saveLayout.click();
+  await active.getByText(/Card layout saved/).waitFor();
+  await button(active, 'Edit').click();
+  assert.equal(await saveLayout.count(), 0);
+  await button(active, 'View').click();
+  for (const id of ['main', ...architecture]) {
+    await active.locator(`[data-target-map-id="${pagePath(id)}"]`).click();
     await current(active, id);
     assert.equal(new URL(page.url()).searchParams.get('view'), id);
   }
