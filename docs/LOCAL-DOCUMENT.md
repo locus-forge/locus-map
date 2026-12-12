@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T01:42:04Z"
+updated: "2026-12-12T05:14:01Z"
 ---
 
 # Viewing and saving the result file
@@ -112,7 +112,11 @@ matching, and held write locks) and update a clean active map while preserving
 admitted model, view set and assets. A dirty editor keeps its unsaved draft and
 write lock intact; any save against an earlier revision is rejected with
 `DOCUMENT_CHANGED` so the tab must reopen the document or download its edits
-before reconciling the change.
+before reconciling the change. Choose **Open latest version** in the warning
+to recheck the library and open the affected page. If a draft is open,
+**Stay** keeps it in the editor. **Download a copy** protects a valid draft
+before **Discard and open** loads the replacement. For edits that change
+semantics, use **Prompt** and **Export edits** before leaving.
 **Save** writes the active file with its admitted scenes. Changing views in
 one file preserves edits to its other views. Leaving an edited file offers a
 choice to save, discard the edits or stay. An unavailable target leaves the

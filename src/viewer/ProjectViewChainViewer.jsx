@@ -220,6 +220,15 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const toggleRail = () => setRailOpen(value => !value);
   const dismissError = () => setError(null);
   const message = error ?? workspaceError;
+  const replacement = message?.retryEntry;
+  const reportDocumentError = failure => {
+    if (failure?.code === 'DOCUMENT_CHANGED' && !failure.nestedCanvas) {
+      setError(Object.assign(new Error(failure.message), failure, { retryEntry: activeRef.current?.entry }));
+    } else setError(failure);
+  };
+  const openLatest = replacement?.route?.map && !pending && !refreshing
+    ? () => transition(replacement, undefined, { refreshCatalog: true, forceReopen: true })
+    : undefined;
   const dismissMessage = () => error ? dismissError() : setWorkspaceError(null);
 
   useEffect(() => {
@@ -325,7 +334,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (position === undefined) await runAttributed(() => wait(history.restore()), null);
       if (!entry) throw tagFailure(new Error('This history entry is no longer available.'), null);
       let unavailable;
-      if (switching || (!index && entry.project)) {
+      if (switching || refreshCatalog || (!index && entry.project)) {
         const shouldRefreshInitial = Boolean(refreshCatalog || route?.view === unbuiltView);
         try {
           index = await wait(targetClient.readCatalog(shouldRefreshInitial ? { refresh: true, signal } : { signal }));
@@ -578,7 +587,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             prompted = true;
             const { action, version } = await wait(new Promise((resolve, reject) => {
               setPrompt({
-                label, canSave: source.session.canSave,
+                label, canSave: source.session.canSave && !(forceReopen && refreshCatalog && sameRoute),
                 choose: action => {
                   if (action !== 'stay') {
                     try { source.editor.capture(); }
@@ -635,7 +644,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (source && !inFile && (source.session.version !== departureVersion || source.session.pendingSave
           || source.session.latestWrite !== observedWrite)) continue;
 
-        const currentIndex = !switching && catalogRef.current?.project === index?.project ? catalogRef.current : index;
+        const currentIndex = !refreshCatalog && !switching && catalogRef.current?.project === index?.project ? catalogRef.current : index;
         const nextCatalog = route && !inFile && !sketch && !unbuilt && !missing ? catalogWithAdmittedMember(currentIndex, route, slot.installation) : currentIndex;
         const replaceCurrentEntry = Boolean(replaceCurrent) || (reopen && sameVisit) || replaceUnbuilt || replaceMissing;
         commitHistory(entry, replaceCurrentEntry ? (position ?? history.currentIndex) : position,
@@ -686,6 +695,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           : failure, filePath, { explicitPath });
         if (!explicitPath && entry?.file && !entry.rebuild && failure.code === 'UNSUPPORTED_MAPPING_VERSION' && failure.rebuildAvailable) {
           nextError.rebuildFile = entry.file;
+        }
+        if (nextError.code === 'DOCUMENT_CHANGED' && !failure?.nestedCanvas) {
+          if (!explicitPath && route?.map) nextError.retryEntry = { project: projectId, route, returnTo: entry.returnTo };
+          else if (filePath && filePath === sourceFilePath()) nextError.retryEntry = source.entry;
         }
         setError(nextError);
       }
@@ -961,7 +974,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         setError(attachFileErrorContext(
           Object.assign(
             new Error(`${member.diagnostic?.message || 'This map became unavailable on disk.'} Your unsaved edits remain open.`),
-            { code: member.diagnostic?.code ?? 'DOCUMENT_CHANGED' },
+            { code: member.diagnostic?.code ?? 'DOCUMENT_CHANGED', retryEntry: current.entry },
           ),
           slotFilePath(current, refreshed),
         ));
@@ -985,7 +998,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             setError(attachFileErrorContext(
               Object.assign(
                 new Error('The saved file changed on disk while you have unsaved edits. Keep editing, download a copy, or reselect this page to load the replacement.'),
-                { code: 'DOCUMENT_CHANGED' },
+                { code: 'DOCUMENT_CHANGED', retryEntry: current.entry },
               ),
               slotFilePath(current, refreshed),
             ));
@@ -1154,7 +1167,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         diagnostic={liveMissingState?.diagnostic ?? null}
         catalog={slotCatalog} contents={slotContents} active={visible}
         onInstalled={editor => slot.onInstalled(editor)} controls={projectTabs} openFile={openFile}
-        fileMessage={visible ? <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
+        fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
@@ -1170,7 +1183,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         </>} />
       : slot.unbuilt ? <UnbuiltTopicScreen doc={unbuiltDoc} catalog={slotCatalog} active={visible}
         onInstalled={editor => slot.onInstalled(editor)} controls={projectTabs} openFile={openFile}
-        fileMessage={visible ? <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
+        fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
@@ -1191,8 +1204,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           {libraryActions}
         </>} />
       : slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
-        onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={setError}
-        fileMessage={visible ? <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
+        onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={reportDocumentError}
+        fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back} savedAddress={sketchSavedAddress}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
@@ -1209,8 +1222,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session}
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
-        project={{ projectTabs, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
-          libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
+        project={{ projectTabs, openLatest: visible ? openLatest : undefined, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
+          libraryRail: visible ? { ...libraryRail, origin: slot.entry.returnTo } : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
           openProjectInZed: () => openInZed(), revealProjectInFileManager: () => revealInFileManager(),
           openMapInZed: () => openInZed(slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
           openSourceInZed: () => openInZed(slot.entry.route?.map, 'source'), revealSourceInFileManager: () => revealInFileManager(slot.entry.route?.map, 'source'),
@@ -1219,11 +1232,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           retryWrite: () => transition(slot.entry, undefined, { retryWrite: true }) }}
         fileError={visible ? message : null} rebuildAvailable={Boolean(rebuildInput)}
         onOpen={openFile} onRebuild={rebuild} onDismissError={dismissMessage}
-        onFileError={failure => { if (slot.session === activeRef.current?.session) setError(failure); }} />}
+        onFileError={failure => { if (slot.session === activeRef.current?.session) reportDocumentError(failure); }} />}
     </div>;
   };
 
-  const startupFileMessage = <FileMessage error={message} rebuildAvailable={Boolean(rebuildInput)}
+  const startupFileMessage = <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)}
     onRebuild={rebuild} onDismiss={dismissMessage} />;
   const monitoredMap = !tasksOpen && !active?.unbuilt && !active?.missing && active?.entry.route?.map;
   const activeDoc = monitoredMap && catalog?.documents?.find(doc => doc.id === monitoredMap);
@@ -1271,7 +1284,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     </div>
     {tasksOpen && <article className="lm-view-chain">
       <header className="lm-chain-header">{projectTabs}{viewerSettings}</header>
-      <FileMessage error={message} onDismiss={dismissMessage} />
+      <FileMessage error={message} onOpenLatest={openLatest} onDismiss={dismissMessage} />
       {(projects || currentProject) ? <ProjectTasks key={selectedId} project={currentProject} workspace={effectiveWorkspace} />
         : !error && <p className="lm-task-message" role="status">Loading projects…</p>}
     </article>}

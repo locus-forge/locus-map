@@ -32,7 +32,8 @@
 .lm-inspector .lm-inspector-top button:disabled { opacity: .3; }
 .lm-inspector .lm-inspector-top button:focus-visible { outline: 2px solid #2865c7; outline-offset: 1px; }
 .lm-inspector-top svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
+.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-save-template, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
+.lm-template-result { position: absolute; top: 100%; right: 12px; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 8px; background: #172336; color: white; font-size: 13px; line-height: 18px; pointer-events: none; }
 .lm-inspector-navigation { grid-area: back; display: flex; gap: 2px; }
 .lm-inspector .lm-outline-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); }
 .lm-inspector-controls { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }

@@ -35,7 +35,7 @@ function writeLockMessage({ readOnlyReason, readOnlyLock }) {
     : `${typeof readOnlyReason === 'string' ? readOnlyReason : 'The document is open for writing in another viewer.'}${details ? ` Owner${owner}.` : ''}`;
 }
 
-export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismiss }) {
+export function FileMessage({ error, onOpenLatest, rebuildAvailable, busy, onRebuild, onDismiss }) {
   const [copyState, setCopyState] = useState('');
   const copyRequestRef = useRef(0);
   const filePath = error?.filePath;
@@ -82,6 +82,7 @@ export function FileMessage({ error, rebuildAvailable, busy, onRebuild, onDismis
       </div>}
     </div>
     <div className="lm-chain-file-message-actions">
+      {onOpenLatest && <button type="button" disabled={busy} onClick={onOpenLatest}>Open latest version</button>}
       {rebuildAvailable && <button type="button" disabled={busy} onClick={onRebuild}>Rebuild from model</button>}
       <button type="button" onClick={onDismiss}>Dismiss</button>
     </div>
@@ -234,6 +235,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const [initialCamera, setInitialCamera] = useState(stage?.camera ?? null);
   const [statusTarget, setStatusTarget] = useState(null);
   const [inspectActionTarget, setInspectActionTarget] = useState(null);
+  const [promptTarget, setPromptTarget] = useState(null);
   const [inspectedNode, setInspectedNode] = useState();
   const [localRailOpen, setLocalRailOpen] = useState(() => installation.chain.views.length > 1 && window.innerWidth > 1024);
   const railOpen = project?.route ? project.railOpen : localRailOpen;
@@ -606,7 +608,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   </div>}
   <div className="lm-scene-warning-target" ref={setStatusTarget} />
   <RegenerationComparison comparison={comparison} dirty={dirty} candidatePath={installation.binding?.path} />
-  <FileMessage error={fileError} rebuildAvailable={rebuildAvailable} busy={busy} onRebuild={onRebuild} onDismiss={onDismissError} />
+  <FileMessage error={fileError} onOpenLatest={project?.openLatest} rebuildAvailable={rebuildAvailable} busy={busy} onRebuild={onRebuild} onDismiss={onDismissError} />
   {layoutDiagnostics.length > 0 && <details className="lm-layout-warnings" role="status">
     <summary>Layout warnings ({layoutDiagnostics.length})</summary>
     <ul>{layoutDiagnostics.map((item, index) => <li key={`${item.code}:${item.path}:${index}`}>
@@ -649,7 +651,9 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
           : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
             {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
             {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
-          </span>)}{project?.libraryActions}
+          </span>)}
+        <div className="lm-prompt-target" ref={setPromptTarget} />
+        {project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
       {showLocation && <div className="lm-document-chrome">
@@ -679,7 +683,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
             <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
               <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
                 suspended={canvasOpen} onInspectedNode={project?.route ? setInspectedNode : undefined}
-                toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
+                toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} promptTarget={promptTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
                 canvasAttachments={canvasAttachments} onOpenCanvas={openCanvasAttachment} resolveDetailPreview={resolveDetailPreview}
                 inspectScene={inspectInstalledScene} resolveSelection={resolveInstalledSelection} restoreDraft={stage?.restoreDraft ?? scene !== installation.scenes.get(viewId)}
                 onReady={value => {

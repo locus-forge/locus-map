@@ -173,6 +173,7 @@
 .lm-reveal-current { cursor: pointer; border: 0; background: transparent; color: #245a84; font: inherit; font-size: 11px; }
 .lm-tree-hint, .lm-editor-hint { z-index: 12; max-width: min(480px, calc(100vw - 12px)); padding: 5px 8px; white-space: pre-line; overflow-wrap: anywhere; border-radius: 4px; background: #273441; color: white; pointer-events: none; font: 12px/1.4 sans-serif; }
 .lm-tree-hint { position: fixed; }
+.lm-document-location:has(.lm-prompt-target:not(:empty)) { position: relative; z-index: 3; }
 .lm-document-location:has(.lm-library-actions) { container: location / inline-size; }
 @container location (max-width: 540px) {
   .lm-library-actions button span { display: none; }
@@ -341,3 +342,12 @@
 .lm-vs-project-path { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .lm-vs-project-path code { flex: 1; min-width: 60px; }
 .lm-vs-project-paths { display: flex; flex-direction: column; gap: 2px; color: var(--lm-muted); font-size: 11.5px; overflow-wrap: anywhere; }
+
+.lm-map-links { margin: 4px 8px 8px 24px; border-left: 2px solid var(--lm-border); padding-left: 8px; }
+.lm-map-links strong { font-size: 11px; font-weight: 600; color: var(--lm-muted); }
+.lm-project-navigation nav .lm-map-links button {
+  display: block; margin-top: 3px; padding: 4px 6px; width: 100%; text-align: left; font-size: 12px;
+  line-height: 1.35; color: var(--lm-text); background: transparent; border-radius: 5px;
+}
+.lm-map-links button span:first-child { display: block; font-size: 11px; font-weight: 600; color: var(--lm-accent); }
+.lm-project-navigation nav .lm-map-links button:hover { background: var(--lm-accent-soft); }

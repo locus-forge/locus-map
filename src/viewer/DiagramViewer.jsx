@@ -15,6 +15,7 @@ import { currentScene, documentDraftElements, sameInstallation } from './sceneSt
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, attachWheelZoom, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
+import { addCardTemplate } from './sketchLibrary.js';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
 export { EmbeddedExcalidrawEditor } from './EmbeddedExcalidrawEditor.jsx';
 import { DiagramGuide, diagramGuideTriggerLabel } from './DiagramGuide.jsx';
@@ -101,13 +102,13 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
 
 /** Generic official editor host. Scene is an installation input, NOT a controlled
  * onChange value. Keep its reference stable until deliberately installing again. */
-export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
+export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
   const retained = useRef(null);
   const callbacks = useRef(null);
-  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode };
+  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode };
   useEffect(() => {
     let cancelled = false;
     async function stage() {
@@ -141,7 +142,7 @@ export function DiagramViewer({ model, scene, viewOnly = false, suspended = fals
   </div>;
 }
 
-function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
+function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
@@ -805,11 +806,13 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
-      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
+      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector
+        onSaveTemplate={id => addCardTemplate(api.getSceneElements(), id)}
+        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
-      <SceneEditPrompt api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}
+      <SceneEditPrompt key={editTarget.viewId} promptTarget={promptTarget} api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}
         drift={drift} readDraftElements={readDraftElements} inspectScene={inspectScene} flush={installedRef.current.flush} bound={Boolean(originalBinding)} />}
   </div>;
 }
