@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T01:15:51Z"
+updated: "2026-12-12T04:49:13Z"
 ---
 
 # Locus Map model contract, versions 1 and 2
@@ -21,13 +21,20 @@ The cross-format version, refusal, migration and digest rules are collected in
 
 ## Diagram card appearance
 
-Model schema v2 admits `editorial-v3`, `editorial-v4`, `c4-modern-v1` and `c4-modern-v2` with `technical.presentation: "diagram-card-v1"`.
+Model schema v2 admits `editorial-v3`, `editorial-v4`, `editorial-v5`, `c4-modern-v1` and `c4-modern-v2` with `technical.presentation: "diagram-card-v1"`.
 A decision in any of these profiles has `kind: "decision"` and omits `technical.type`.
 Those profiles and `editorial-v2` accept sparse entries at `layout.presentation.nodeAppearance[nodeId]`.
 Each entry refers to a member of the model or projected view and supplies one or more of `iconId`,
 `shape`, and `badge`. Icons use canonical Draw IDs. A badge contains 1–24 trimmed single-line
 characters. Use `card` for any role, `cylinder` for a Data Store, `document` for an Artifact, and
 `hexagon` for a component or decision. Each view owns its catalog.
+
+On `editorial-v4`, `editorial-v5`, `c4-modern-v2` and `task-card-v1`, the optional
+`layout.presentation.nodeWidths` maps IDs in the current view to finite widths
+from 240 to 640 scene units. Each entry overrides `layout.presentation.cardWidthPolicy`.
+The policy accepts `mode` set to `tier` or `fit-title`. Only `fit-title` accepts
+the optional `maxWidth` and `hexagonMaxWidth` limits, each from 320 to 640.
+The source compiler sets these values. Saving a drawing preserves them.
 
 
 ## API

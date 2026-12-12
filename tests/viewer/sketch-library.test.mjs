@@ -9,6 +9,7 @@ import {
   DEFAULT_SKETCH_LIBRARY_ITEMS,
   SKETCH_LIBRARY_STORAGE_KEY,
   SKETCH_LIBRARY_STORAGE_VERSION,
+  addCardTemplate,
   loadSketchLibrary,
   saveSketchLibrary,
   sketchLibraryBinding,
@@ -471,4 +472,52 @@ test('browser: official Excalidraw Library inserts two independent groups, binds
   assert(retained.some(item => item.id === healthy.id));
 
   assert.deepEqual(pageErrors, [], 'Browser session must run without page errors.');
+});
+
+
+test('only a detached, blank card enters the shared personal palette', async () => {
+  const storage = memoryStorage();
+  const [first, second] = DEFAULT_SKETCH_LIBRARY_ITEMS;
+  const personal = personalItem();
+  saveSketchLibrary([personal, second], { storage });
+  const prior = sketchLibraryBinding(null, { storage });
+  await prior.onLibraryChange(prior.initialData.libraryItems);
+  const frame = { ...personal.elements[0], id: 'private-frame', groupIds: ['private-group'],
+    customData: { locusMap: { kind: 'node', role: 'shape', semanticId: 'private-id' }, source: 'private-file' },
+    boundElements: [{ type: 'arrow', id: 'private-arrow' }] };
+  const text = { ...frame, type: 'text', x: 22, y: 65, id: 'private-label', text: 'private content', originalText: 'private content',
+    customData: { locusMap: { ...frame.customData.locusMap, role: 'part' } },
+    fontSize: 18, lineHeight: 1.25, fontFamily: 2, containerId: frame.id };
+  const card = [frame, text, { type: 'arrow', id: 'private-arrow' }];
+  const before = structuredClone(card);
+  const interrupted = memoryStorage(storage.dump());
+  const get = interrupted.getItem;
+  let reads = 0;
+  interrupted.getItem = key => {
+    if (++reads > 1) throw new Error('Storage disappeared');
+    return get(key);
+  };
+  assert.equal(await addCardTemplate(card, 'private-id', { storage: interrupted }), 'added');
+  assert.equal(reads, 1);
+  assert.deepEqual(JSON.parse(get(SKETCH_LIBRARY_STORAGE_KEY)).libraryItems[1], personal);
+  assert.equal(await addCardTemplate(card, 'private-id', { storage }), 'added');
+  assert.equal(await addCardTemplate(card, 'private-id', { storage }), 'duplicate');
+  const moved = card.map(part => ({ ...part, x: part.x + 7.2, y: part.y + 7.2 }));
+  assert.equal(await addCardTemplate(moved, 'private-id', { storage }), 'duplicate');
+  const [template, retained] = loadSketchLibrary({ storage });
+  assert.deepEqual(retained, personal);
+  assert.deepEqual(card, before);
+  assert.doesNotMatch(JSON.stringify(template), /private|locusMap|customData/);
+  assert.equal(template.elements.length, 2);
+  assert.equal(template.elements[0].groupIds[0], template.elements[1].groupIds[0]);
+  assert.equal(template.elements[1].text, 'Title');
+  await prior.onLibraryChange([personalItem('new-item'), ...prior.initialData.libraryItems]);
+  const current = loadSketchLibrary({ storage });
+  assert.ok(current.some(item => item.id === template.id));
+  assert.ok(!current.some(item => item.id === first.id));
+  assert.equal(await addCardTemplate([], 'private-id', { storage }), 'unsupported');
+  assert.equal(await addCardTemplate(card, 'private-id', { storage: null }), 'failed');
+  const broken = memoryStorage({ [SKETCH_LIBRARY_STORAGE_KEY]: 'unreadable' });
+  assert.equal(await addCardTemplate(card, 'private-id', { storage: broken }), 'failed');
+  assert.equal(broken.getItem(SKETCH_LIBRARY_STORAGE_KEY), 'unreadable');
 });

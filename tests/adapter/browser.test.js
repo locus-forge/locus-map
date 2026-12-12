@@ -78,7 +78,7 @@ test('official Excalidraw 0.18.1 converts, restores, exports and preserves seman
     assert.ok(warnings.visibleFit && warnings.warningPaths && warnings.viewIsolation && warnings.sceneClean && warnings.bundleClean);
     const questionless = await runPage(server, receivers, '/tests/viewer/questionless-browser.html');
     assert.equal(questionless.ok, true, JSON.stringify(questionless, null, 2));
-    assert.ok(questionless.pageLessHeading && questionless.noQuestionGap && questionless.linkedTooltip && questionless.noEmptyTooltipTrack);
+    assert.ok(questionless.fullCanvas && questionless.linkedTooltip && questionless.noEmptyTooltipTrack);
     const history = await runPage(server, receivers, '/tests/viewer/route-history-browser.html');
     assert.equal(history.ok, true, JSON.stringify(history, null, 2));
     assert.ok(history.officialUndo && history.officialRedo && history.saveReopen);

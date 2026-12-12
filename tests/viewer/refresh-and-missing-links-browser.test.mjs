@@ -135,6 +135,18 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await activeStage.locator('.lm-located-node[data-node-id="core"]').waitFor();
   assert.match(await inspectNodeBody('core'), /Initial target body v1/);
 
+  // Replacing an inactive file can fail navigation without ever entering Edit.
+  await rail.locator(`[data-target-map-id="${homeMapId}"]`).click();
+  await rail.locator(`[data-target-map-id="${homeMapId}"][aria-current="page"]`).waitFor();
+  await atomicWrite(targetFile, targetV1.text);
+  await rail.locator(`[data-target-map-id="${targetMapId}"]`).click();
+  await activeStage.locator('.lm-chain-file-message', { hasText: 'DOCUMENT_CHANGED' }).waitFor();
+  await activeStage.getByRole('button', { name: 'Open latest version' }).click();
+  await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
+  assert.match(await inspectNodeBody('core'), /Initial target body v1/);
+  await page.goto(deepLinkUrl);
+  await activeStage.locator('.lm-located-node[data-node-id="core"]').waitFor();
+
   // Control: add a new sibling map and atomically replace target (same model ID & path, new inode).
   const addedMapId = 'added/added.locus-map.json';
   await fs.mkdir(path.join(lib, 'added'), { recursive: true });
@@ -373,6 +385,7 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
 
   const lockFile = path.join(lib, 'target', '.target.locus-map.json.locus-map.lock');
+  const beforeEdit = JSON.parse(await fs.readFile(targetFile, 'utf8'));
   const lockBefore = await fs.lstat(lockFile);
   assert.equal(lockBefore.isFile(), true, 'opening writable map must acquire write lock');
 
@@ -419,6 +432,17 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await activeStage.locator('.lm-save-status', { hasText: 'Есть несохранённые правки' }).waitFor();
   const warningText = await activeStage.locator('.lm-chain-file-message').textContent();
   assert.match(warningText, /DOCUMENT_CHANGED/);
+
+  await activeStage.getByRole('button', { name: 'Open latest version' }).click();
+  const recovery = page.getByRole('dialog').filter({ hasText: 'Unsaved changes' });
+  const download = page.waitForEvent('download');
+  await recovery.getByRole('button', { name: 'Download a copy' }).click();
+  const copy = JSON.parse(await fs.readFile(await (await download).path(), 'utf8'));
+  assert.deepEqual(copy.model, beforeEdit.model);
+  assert.notEqual(copy.scenes[targetViewId].appState.viewBackgroundColor, beforeEdit.scenes[targetViewId].appState.viewBackgroundColor);
+  await recovery.getByRole('button', { name: 'Stay' }).click();
+  await recovery.waitFor({ state: 'detached' });
+  assert.equal(await canvasHandleBefore.evaluate(el => el.isConnected), true);
 
   // Attempting Save from the stale dirty editor MUST be rejected without clobbering the v4 external build on disk!
   const saveResponsePromise = page.waitForResponse(

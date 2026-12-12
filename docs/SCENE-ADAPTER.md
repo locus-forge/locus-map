@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T04:49:13Z"
+---
+
 # Official scene adapter
 
 `src/adapter/index.js` turns one validated canonical model into an official
@@ -16,7 +20,7 @@ Model admission selects the marker by profile; every node must carry the selecte
   opt-in fail before rendering with distinct contract diagnostics.
 - `compact-b-scenario-candidate-v1` uses `scenario-candidate-v1`, explicit scenario
   roles and semantic/decision geometry. C4 `type` and `external` are refused.
-- `c4-reference-v1`, `editorial-v1`, `editorial-v2`, `editorial-v3`, `editorial-v4`, `c4-modern-v1`, `c4-modern-v2` and `task-card-v1` use `diagram-card-v1`. These source profiles
+- `c4-reference-v1`, `editorial-v1`, `editorial-v2`, `editorial-v3`, `editorial-v4`, `editorial-v5`, `c4-modern-v1`, `c4-modern-v2` and `task-card-v1` use `diagram-card-v1`. These source profiles
   keep their own closed C4 metadata and `layout.presentation` rules; they do not
   inherit E2's required responsibility text. The source compiler emits semantic views.
 
@@ -77,6 +81,11 @@ The four layout families share the same semantic contract:
   width follows the authored participant name within bounded 260–340 unit cards;
   48-unit participant gaps, 87-unit message rows and 42-character display wraps
   keep the header row compact without changing message text or semantic order.
+  The Build & Edit Sequence example uses diagram cards with catalog icons and
+  short names. Notes hold the participant descriptions. Each horizontal message
+  runs between the centers of the two declared lifelines below their headers.
+  Its label includes the message number and any condition. The viewer checks
+  both the bindings and the actual ends of each arrow.
 - Decision guards and all relation labels remain canonical edge text; they are
   never inferred from layout.
 
@@ -209,7 +218,7 @@ The checks for this document and their limits are listed in `tests/README.md`
 
 ## Composite cards and catalog images
 
-Both `c4-modern-v2` and `editorial-v4` put the name first and omit the `icon-badge` backing.
+`c4-modern-v2`, `editorial-v4` and `editorial-v5` put the name first and omit the `icon-badge` backing.
 For a C4 component using Node.js, the `type` tier stores `Component: Node.js` and displays
 `[Component: Node.js]`. Without technology it displays `[Component]`. An ordinary editorial action
 keeps its semantic `Component` type, shows authored technology on a separate row, and omits the

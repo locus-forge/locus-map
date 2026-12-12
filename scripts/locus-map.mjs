@@ -19,7 +19,9 @@ const usage = `Usage:
 
 const viewHelp = `${usage.slice(usage.indexOf('  locus-map view [--local]'))}
 
-Start one local viewer and open the URL it prints. Keep its process running.
+Run locus-map view and open the private URL it prints for project tabs and Zed.
+Keep the first process running. Repeat the same command from another registered
+project to reuse this workspace without gaining write access.
 Register named folders in ~/.locus-map/projects.toml.
 Without a registry, view opens Personal and any library in the launch directory.
 --local skips the home registry. Explicit targets and --source-root launches also skip it.
@@ -28,11 +30,11 @@ TARGET may be a .locus-map.json file, locus-map.toml, topic directory, or bare t
 and original HTML files when the target lives under .locus-map/ or the launch directory; pass an
 explicit --source-root DIR to authorize taskSources/mapSources, or --no-source-root to disable
 inferred original-file links.
-Workspace launches default to 127.0.0.1:8181 or the configured port. Visiting http://127.0.0.1:8181/
-redirects to the default tab; /?cwd=DIR or /?tab=NAME (with optional &map=…&view=…&node=…) selects
-a matching tab on a running viewer in shared mode.
+Workspace launches default to 127.0.0.1:8181 or the configured port. The bare address
+and /?cwd=DIR or /?tab=NAME links (with optional &map=…&view=…&node=…) open one project
+without local file actions. Choose All projects for the command to reopen that page locally.
 --resume URL prints a private workspace address for the same OS user on a running local viewer.
-Use the command in Shared view. Only the original writable launch can save.
+Only the original writable launch can save.
 --port N overrides the configured port. Isolated launches choose a free port automatically.
 --html-port N overrides the separate original-HTML listener port (default: viewer port + 1, falling back to a free port).
 --read-only disables file saves and write locks process-wide.

@@ -43,9 +43,9 @@ function render(model, kind = 'node', id = 'api', props = {}) {
 const visibleText = html => html.replace(/<[^>]*>/gu, ' ').replace(/&(?:amp|quot|#x27);/gu, ' ').replace(/\s+/gu, ' ').trim();
 const sectionPosition = (html, name) => html.indexOf(`data-card-section="${name}"`);
 
-test('native-page and draw-scene-v1 views omit the duplicate HTML heading while older views retain it', () => {
+test('every view uses the full canvas and keeps its accessible diagram name', () => {
   const source = readFileSync(new URL('../../src/viewer/ViewChainViewer.jsx', import.meta.url), 'utf8');
-  assert.match(source, /\{!view\.page && !isDrawSceneProfile\(view\.presentationProfile\) && <div className="lm-chain-heading">/);
+  assert.doesNotMatch(source, /lm-chain-heading/);
   assert.match(source, /<section\s+className="lm-chain-canvas"[^<>]*?aria-label=\{`\$\{view\.title\} diagram`\}>/);
 });
 

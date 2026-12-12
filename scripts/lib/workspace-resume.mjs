@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { readProjectRoute } from '../../src/viewer/projectNavigation.js';
 
 const unavailable = 'Cannot resume this workspace. Open the original private launch address or restart your own viewer.';
@@ -32,7 +33,10 @@ export async function serveWorkspaceResume(port, registry, workspace) {
   const server = net.createServer(socket => {
     socket.on('error', () => socket.destroy());
     privateSocket(directory, binding.stat).then(() => {
-      socket.end(JSON.stringify({ port, pid: process.pid, workspace, entry: registry.entry, projects: registry.list.map(item => item.id) }));
+      socket.end(JSON.stringify({
+        port, pid: process.pid, workspace, entry: registry.entry, projects: registry.list.map(item => item.id),
+        configPath: registry.configPath, bindings: registry.resumeBindings,
+      }));
       socket.destroySoon();
     }).catch(() => socket.destroy());
   });
@@ -84,13 +88,13 @@ async function readReply(stream) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export async function resumeWorkspace(address) {
+export async function resumeWorkspace(address, registry) {
   const url = URL.parse(address);
   const port = Number(url?.port || 80);
   if (!url || url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)
       || !port || url.username || url.password || url.pathname !== '/' || url.hash
       || [...url.searchParams.keys()].some(key => !['project', 'map', 'view', 'node'].includes(key))) {
-    throw new Error('Use the public loopback URL from Shared view, without any launch credentials.');
+    throw new Error('Use the local URL from All projects, without any launch credentials.');
   }
   const selected = url.searchParams.get('project');
   const route = url.search ? readProjectRoute(url.href, selected, null, { allowMissingView: true }) : null;
@@ -108,7 +112,16 @@ export async function resumeWorkspace(address) {
     if (session.pid !== runtime.pid || session.port !== port || typeof session.workspace !== 'string'
         || !/^[a-f0-9]{64}$/u.test(session.workspace) || typeof session.entry !== 'string'
         || !Array.isArray(session.projects) || !session.projects.includes(selected ?? session.entry)) throw new Error(unavailable);
-    target.search = new URLSearchParams({ project: selected ?? session.entry, ...route });
+    let project = selected ?? session.entry;
+    if (registry) {
+      // A plain second launch may select another project, but must never silently switch registries.
+      if (session.configPath !== registry.configPath || !isDeepStrictEqual(session.bindings, registry.resumeBindings)) {
+        throw new Error(unavailable);
+      }
+      project = session.projects[registry.list.findIndex(item => item.id === registry.entry)];
+      if (typeof project !== 'string' || !project) throw new Error(unavailable);
+    }
+    target.search = new URLSearchParams({ project, ...route });
     // A fragment alone would leave the shared document running in the same tab.
     // Force a fresh launch. Only the fragment carries the workspace credential.
     target.searchParams.set('resume', '1');

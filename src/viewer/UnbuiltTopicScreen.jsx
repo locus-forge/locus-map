@@ -36,7 +36,7 @@ export function UnbuiltTopicScreen({
   const [building, setBuilding] = useState(false);
   const [buildError, setBuildError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
-  const [pathCopyStatus, setPathCopyStatus] = useState('');
+  const [buildStatus, setBuildStatus] = useState('');
 
   useBrowserLayoutEffect(() => {
     if (installedRef.current) return;
@@ -54,7 +54,7 @@ export function UnbuiltTopicScreen({
   useEffect(() => {
     setBuildError('');
     setCopyStatus('');
-    setPathCopyStatus('');
+    setBuildStatus('');
   }, [doc?.id, doc?.sourcePath, doc?.buildVersion]);
 
   const title = doc?.title?.trim() || doc?.id || 'Unbuilt topic';
@@ -67,6 +67,7 @@ export function UnbuiltTopicScreen({
   const zedAvailable = Boolean(catalog?.workspace?.zedAvailable);
   const canOpenSource = Boolean(!isShared && doc?.sourcePath && onOpenSource && zedAvailable);
   const unsupported = doc?.diagnostic?.code === 'TOPIC_UNSUPPORTED';
+  const generator = doc?.diagnostic?.code === 'TOPIC_GENERATOR';
   const canBuild = !isShared && !unsupported && doc?.status === 'unbuilt' && Boolean(onBuild);
   const builtAvailable = doc?.status === 'available' && Boolean(doc?.views?.length);
   const showLocation = Boolean(location || compactHeader);
@@ -77,12 +78,16 @@ export function UnbuiltTopicScreen({
   </button>;
 
   async function build() {
-    if (inFlight.current || busy) return;
+    if (!canBuild || inFlight.current || busy) return;
     inFlight.current = true;
     setBuilding(true);
     setBuildError('');
+    setBuildStatus('');
     try {
-      await onBuild();
+      const result = await onBuild();
+      if (result?.kind === 'script') setBuildStatus(result.warning
+        ? 'Script finished. Check the output files and build lock before running it again.'
+        : 'Script finished. Check the output files in the topic folder.');
     } catch (error) {
       setBuildError(error?.code && error.code !== 'INVALID_RESPONSE'
         ? error.message : 'Could not confirm the build. Refresh the library before trying again.');
@@ -149,29 +154,28 @@ export function UnbuiltTopicScreen({
                 onClick={() => onOpenBuilt?.(doc.views[0].id)}>Open built map</button>
             </div> : <>
               <p className="lm-unbuilt-summary">
-                {unsupported ? doc.diagnostic.message : 'This topic has no saved map yet.'}
-                {!unsupported && !canBuild && ' Local builds require a writable operator session in a registered library.'}
+                {unsupported || generator ? doc.diagnostic.message : 'This topic has no saved map yet.'}
+                {!unsupported && !canBuild && ' To build, open the original writable workspace for a registered project.'}
               </p>
               {displaySourcePath && <div className="lm-unbuilt-section">
                 <h2>Source file</h2>
                 <div className="lm-unbuilt-code-row">
                   <code title={fullSourcePath || displaySourcePath}>{displaySourcePath}</code>
-                  {!isShared && <button type="button" className="lm-unbuilt-action"
+                  {isShared && <PathActionButtons copyValue={displaySourcePath} />}
+                </div>
+                {canBuild && doc.sourcePath.endsWith('.mjs') && <p className="lm-unbuilt-hint">
+                  Build only trusted scripts. They run with your permissions and can replace existing files.
+                </p>}
+                {!isShared && <div className="lm-unbuilt-code-row">
+                  <button type="button" className="lm-unbuilt-primary" disabled={!canBuild || building || busy}
+                    onClick={build}>Build</button>
+                  <button type="button" className="lm-unbuilt-action"
                     disabled={!canOpenSource}
                     title={canOpenSource ? `Open ${fullSourcePath || displaySourcePath} in Zed` : 'Zed is unavailable on the viewer host.'}
-                    onClick={() => onOpenSource?.()}>Open source in Zed</button>}
-                  <button type="button" className="lm-unbuilt-action"
-                    onClick={() => copyText(fullSourcePath || displaySourcePath, setPathCopyStatus)}>Copy path</button>
-                  {pathCopyStatus && <span className="lm-unbuilt-copy-status" role="status">{pathCopyStatus}</span>}
-                </div>
-              </div>}
-              {canBuild && <div className="lm-unbuilt-ready">
-                <p>{doc.sourcePath.endsWith('.mjs')
-                  ? 'Build only if you trust this module and its imports. They run with your local permissions.'
-                  : 'Build this PlantUML source and open the saved map.'}</p>
-                <button type="button" className="lm-unbuilt-primary" disabled={building || busy}
-                  onClick={build}>Build locally</button>
-                {building && <p role="status">Building and checking the map…</p>}
+                    onClick={() => onOpenSource?.()}>Open source in Zed</button>
+                </div>}
+                {building && <p role="status">{generator ? 'Running script…' : 'Building and checking the map…'}</p>}
+                {buildStatus && <p role="status">{buildStatus}</p>}
                 {buildError && <p className="lm-unbuilt-error" role="alert">{buildError}</p>}
               </div>}
               {!isShared && doc?.existingOutputs?.length > 0 && <div className="lm-unbuilt-section">

@@ -205,6 +205,11 @@ async function loadRegistry(cwd, file, workspace) {
       port: config.port,
       htmlPort: config.htmlPort,
       entry: selected.id,
+      // Only the same-user resume socket compares these bindings. IDs change with every process.
+      resumeBindings: all.map(item => ({
+        name: item.name, folder: item.library.path, sourceRoot: item.source?.path ?? null,
+        authorized: item.sourceRootAuthorized,
+      })),
       matchedCurrent: Boolean(matched),
       unregisteredHint: currentHasLibrary ? {
         name: path.basename(current) || current,

@@ -75,9 +75,10 @@ and never using generic `draft.*` filenames):
 Show every `VARIANT_SLUG.png` inline beside a compact comparison table (visual form, footprint, what
 it reveals best, slot/detail contract, and target Phase 2 route).
 Preview through the standard workspace viewer on `8181` (see `docs/VIEWER-LAUNCH.md`):
-- Registered project with `8181` running: open
+- Registered project with `8181` running: run `locus-map view` from `TARGET_PROJECT` and open its private address for project tabs and Zed.
+  Use **Refresh library** and select the draft in **Contents**. For a read-only link to that draft use
   `http://127.0.0.1:8181/?cwd=TARGET_PROJECT&map=TOPIC/drafts/VARIANT_SLUG/VARIANT_SLUG.locus-map.json`
-  (or `.excalidraw`) and click **Refresh library**.
+  (or `.excalidraw`).
 - Unregistered project: suggest `[[projects]]` in `~/.locus-map/projects.toml` or run `locus-map view --local`.
 
 Ask which template (or combination of components) to lock before starting Phase 2 data grounding.

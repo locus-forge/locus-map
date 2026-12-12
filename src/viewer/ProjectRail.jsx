@@ -20,8 +20,6 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   const [hint, setHint] = useState(null);
   const [offscreen, setOffscreen] = useState(false);
   const current = route && contents.destination(route);
-  const pages = useMemo(() => [...contents.rowByKey.values()], [contents]);
-  const position = pages.indexOf(current?.item);
   const ancestorKeys = current?.ancestors ?? [];
   const hiddenBy = ancestorKeys.find(key => collapsedGroups.has(key));
   const reveal = () => {
@@ -116,18 +114,6 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     style={{ '--rail-width': Math.min(width, maximum) + 'px' }}>
     <div className="lm-rail-heading">
       <h2>Contents</h2>
-      {position >= 0 && pages.length > 1 && <div className="lm-page-steps">
-        {[-1, 1].map(step => {
-          const item = pages[position + step];
-          const direction = step < 0 ? 'Previous page' : 'Next page';
-          return <React.Fragment key={step}>
-            {step > 0 && <span>{position + 1} / {pages.length}</span>}
-            <button type="button" disabled={!item} aria-label={direction}
-              title={item ? direction + ' · ' + item.title : direction}
-              onClick={() => onNavigate({ map: item.map, view: item.view })}>{step < 0 ? '←' : '→'}</button>
-          </React.Fragment>;
-        })}
-      </div>}
       {collapsedGroups.size > 0 && onExpandAll && <button type="button" className="lm-reveal-current"
         onClick={onExpandAll}>Expand all</button>}
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
