@@ -200,9 +200,13 @@ test('workflow card slot guidance matches Draw plain-text MARKUP validation and 
   const checkpoint = await read(path.join(skillRoot, 'references/component-checkpoint.md'));
   const selection = await read(path.join(skillRoot, 'references/selection.md'));
 
+  const authoring = await read(path.join(skillRoot, 'SKILL.md'));
+  const drawRoute = await read(path.join(skillRoot, 'references/draw-skill.md'));
+  for (const doc of [authoring, cardPresentation, checkpoint, selection, drawRoute]) {
+    assert.match(doc, /Ordinary workflow cards/);
+    assert.doesNotMatch(doc, /Code: :module → File :: fn|3-slot workflow card pattern/);
+  }
   for (const doc of [cardPresentation, checkpoint]) {
-    assert.match(doc, /Step N · <action>/);
-    assert.match(doc, /Code: :module → File :: fn\(\)/);
     assert.match(doc, /• /);
     assert.match(doc, /\\u2022 /);
     assert.match(doc, /TEXT_ESCAPE_UNSUPPORTED/);
@@ -223,8 +227,6 @@ test('workflow card slot guidance matches Draw plain-text MARKUP validation and 
     assert.match(doc, /c4-reference-v1/);
     assert.match(doc, /pastel color overrides/i);
   }
-  assert.match(selection, /code-backed workflow/i);
-  assert.match(checkpoint, /code-backed workflow/i);
 
   const baseWorkflow = {
     schemaVersion: 1,

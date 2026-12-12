@@ -38,10 +38,16 @@ A PlantUML preview is not a Map document. After authoring, return to the
 Standalone Draw produces an Excalidraw scene and PNG; Map builds its own semantic
 document and reader-check report using the same Draw-owned source and scene path.
 
-For visual choices, read `new URL('references/presentation-profiles.md', doctor.drawSkillPath)`,
-where `doctor` is the parsed output of `locus-map doctor --json`. Follow its catalog and
-specimen links within that installed skill.
+Draw owns the visible facts and wording. Start with its reader question and level of detail.
+For ordinary processes use **Ordinary workflow cards** in the installed Draw skill.
+Preserve the user's requested notation. Map adds project placement, semantic links,
+Inspector materials, and the build, save and reopen checks.
 
-The chooser compares the installed profiles and links PlantUML, editable scenes and PNG specimens for the editorial and modern C4 profiles (`assets/examples/c4.puml` / `c4.png` illustrates `c4-reference-v1`; `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`).
+For visual choices, read `new URL('references/presentation-profiles.md', doctor.drawSkillPath)`,
+where `doctor` is the parsed output of `locus-map doctor --json`. Follow the links to individual profile guides.
+For example, `references/profiles/editorial-v4.md` describes the profile.
+Look up its PlantUML, editable scene and PNG under
+`assets/examples/presentation-profiles/editorial-v4.*` relative to the installed Draw skill.
+The Map product's `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`.
 Default to `c4-reference-v1` for standard C4 architecture overviews and `editorial-v4` for workflows; use `c4-modern-v2` only when modern colored C4 cards are explicitly selected.
 For icon selection and appearance boundaries, follow `skills/locus-map-primitives/references/card-presentation.md` at the Map product root.

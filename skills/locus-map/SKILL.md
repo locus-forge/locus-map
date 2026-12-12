@@ -10,14 +10,14 @@ Draft options: `skills/locus-map-draft/SKILL.md`. Primitives: `skills/locus-map-
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `scripts/locus-map.mjs`. Resolve paths via `productRoot` in `"$MAP_BIN" doctor --json`.
 Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
-## Recommended profiles (guidance, not restrictions)
+## Recommended profiles
 
-Built-in profiles guide common scenarios; they are **recommendations, not ceilings**. Any custom `@locus-forge/locus-draw` `Scene` with semantic metadata (`draw-scene-v1`) builds from `<topic>.mjs`
-into a clickable `.locus-map.json` (Inspector `details`, `materials`, `sources`, `[[links]]`, View/Edit/Save):
+Custom Draw `Scene` modules with semantic metadata also support Inspector, `materials`, `sources`, `[[links]]` and View/Edit/Save.
+
 - **C4 architecture:** `c4-reference-v1` (opt-in colored: `c4-modern-v2`).
 - **Workflows, pipelines, grouped overviews:** `editorial-v5` or `editorial-v4` (neutral base).
 - **Local project tasks:** `task-card-v1` (`--tasks-dir`).
-- **Custom compositions (WBS, trees, rails, boards):** `draw-scene-v1` (`Scene` + metadata in `.mjs`) → `.locus-map.json` with clickable Inspector.
+- **Custom boards and trees:** `draw-scene-v1` in `<topic>.mjs` → `.locus-map.json`.
 
 ## Create or revise
 
@@ -30,9 +30,13 @@ Follow `skills/locus-map-primitives/references/card-presentation.md` for neutral
 
 ## 1. Frame one diagram
 
-Save verbatim request, `reader-question`, `audience` and `outputLanguage` in [handoff.md](assets/artifact-handoff.md). Preserve them on revision. Use the requested language, keeping code
-identifiers. Read `docs/DIAGRAM-COMMUNICATION.md` for the shared reader contract. Ask only about unknowns that change the result (e.g. which workflow to show). Without a narrow question, show
-initiator, main path, result, guards and state.
+Save the verbatim request, `reader-question`, `audience` and `outputLanguage` in [handoff.md](assets/artifact-handoff.md).
+Preserve them on revision. Keep code identifiers literal. Follow `docs/DIAGRAM-COMMUNICATION.md`. Ask only about gaps that change the result.
+For a broad overview, include the initiator, path, result, guards and state.
+
+Let [the installed Draw skill](references/draw-skill.md) choose the visible facts, card detail and arrow wording.
+For ordinary processes follow Draw's **Ordinary workflow cards**. Map adds the document location, semantic bindings, Inspector and links.
+Use a standard Map route when requested. Keep the requested notation and the reader's question intact.
 
 Record `Must show` from the request/sketch: stages, actors, order or parallel work, hand-offs, decisions, stores, canvas continuity, reading direction, grouping, chronology, adjacency, visible
 conclusions and click destinations. Repeated sketch units are a pattern, not a cap. Keep every item and requested diagram type; narrowing returns options to the user. A delegated brief passes
@@ -40,8 +44,8 @@ this frame unchanged. For a source draft, follow [connected-diagram and ↘ rule
 
 ## 2. Choose the family and route from the registry
 
-For local Tasks, [author the project's editable .mjs](references/task-maps.md) and preserve existing edits. By default, use one vertical canvas with soft curves; preserve any explicit order or
-composition. Check bends, arrowheads and branch clearance per `docs/DIAGRAM-COMMUNICATION.md`.
+For [local tasks](references/task-maps.md), retain edits and requested composition. Default to one vertical canvas with soft curves.
+Check bends, arrowheads and branch clearance per `docs/DIAGRAM-COMMUNICATION.md`.
 
 First read [direction-first rules](references/checks.md#main-reading-path-warnings), before layout or build. Read `docs/capabilities.json` from the selected Map product root and follow
 [selection](references/selection.md): pick a family, an admitted route/entry and a profile (or `draw-scene-v1`); read their owner docs and record `View choice`.

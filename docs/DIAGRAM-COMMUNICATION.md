@@ -1,5 +1,5 @@
 ---
-updated: "2026-11-11T01:47:59Z"
+updated: "2026-12-12T05:42:11Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -116,6 +116,11 @@ its actual language and disclose an unsupported UI translation rather than inven
 
 ## 4. Explain the nodes and relations
 
+For ordinary workflows, use **Ordinary workflow cards** in the installed Draw skill
+to choose visible content and wording. The technical field guidance below applies
+to architecture and evidence-backed component descriptions. An available field
+does not require another visible row in a process diagram.
+
 Use existing fields deliberately:
 - `node.label`: a recognizable name, not merely a source filename or an opaque ID.
 - `node.kind`: semantic role; `category`: reader grouping only. Keep tokens stable and explain them with display text.
@@ -124,12 +129,12 @@ Use existing fields deliberately:
 - `node.body`: substantive component documentation in one to three useful sentences: what behavior the role
   owns, what it delegates, an important constraint or failure case, and why the boundary matters to this view.
   Add only supported detail beyond the short canvas responsibility. Do not pad a simple role with empty headings.
-- `edge.label`: action plus object/data/interface, such as “validates model.json” or “saves the bundle”.
+- `edge.label` in a component view: action plus object/data/interface, such as “validates model.json” or “saves the bundle”.
   `from` → `to` must match that sentence. Name protocol/format only where actual evidence supports it.
 - `edge.condition`: every behavior-changing gate belongs on the affected arrow as well as in explanation.
   `edge.order` is the explicit total message order in sequence views. Never infer either from layout hints.
 
-Canvas nodes should expose a short recognizable name, readable type/actual technology and a 6–12-word responsibility.
+Architecture nodes should expose a short recognizable name, readable type/actual technology and a 6–12-word responsibility.
 A real decision diamond instead shows a concise question/name and responsibility; it has no C4 type or icon.
 Cards start with the responsibility, then add useful behavior/limit sentences, actual directional relations and
 guards, an optional genuine public interface contract, and secondary evidence. Omit generic Inputs/Outputs/Result
