@@ -7,14 +7,14 @@ component or connection to see its role and its source references.
 
 ## How Locus Map works
 
-![A vertical flow starts with a repository question and ends by reopening the saved map. The repository, optional research and drawing libraries appear beside the steps that use them.](docs/assets/locus-map-repository.png)
+![Seven numbered steps connect the initial question to the reopened document. Side branches identify the tools and evidence used.](docs/assets/locus-map-repository.png)
 
 [Full-size diagram](docs/assets/locus-map-repository.png) ·
 [Editable Map document](docs/assets/locus-map-repository.locus-map.json) ·
 [JavaScript source](docs/assets/locus-map-repository.mjs) ·
 [Browse all examples as PNGs, interactive maps and source files](.locus-map/README.md)
 
-Start at the highlighted question and follow the central arrows down to the
+Follow the numbered steps down the left side to the
 saved map. The agent reads the target repository and cites the code and docs that support
 its answer. Map keeps those claims in a model and uses Locus Draw to build the
 scene. The local viewer uses official React Excalidraw to show the scene and

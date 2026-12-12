@@ -15,7 +15,7 @@ const mapping = element => element.customData?.locusMap;
 const labels = scene => scene.elements.filter(element => !element.isDeleted && element.type === 'text'
   && mapping(element)?.kind === 'edge' && mapping(element).role === 'label');
 
-for (const name of ['minimal', 'c4', 'editorial', 'curved']) test(`shipped ${name} skill example builds through the source CLI and fresh official restore`, {
+for (const name of ['minimal', 'c4', 'library-flow', 'curved']) test(`shipped ${name} skill example builds through the source CLI and fresh official restore`, {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1 in a Chromium-capable environment.' : false,
   timeout: 240_000,
 }, async t => {
@@ -23,8 +23,11 @@ for (const name of ['minimal', 'c4', 'editorial', 'curved']) test(`shipped ${nam
   const directory = await mkdtemp(join(tmpdir(), `map-skill-${name}-`));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const output = join(directory, 'output');
+  const source = name === 'library-flow'
+    ? join(root, 'skills/locus-map/assets/examples/library-flow.puml')
+    : join(drawRoot, 'skills/locus-draw/assets/examples', `${name}.puml`);
   await promisify(execFile)(process.execPath, ['scripts/build-map.mjs',
-    '--source', join(drawRoot, 'skills/locus-draw/assets/examples', `${name}.puml`),
+    '--source', source,
     '--out-dir', output], { cwd: root, timeout: 210_000, maxBuffer: 8 * 1024 * 1024 });
   const check = JSON.parse(await readFile(join(output, 'check.json'), 'utf8'));
   assert.equal(check.status, 'draft', JSON.stringify(check));
@@ -37,13 +40,14 @@ for (const name of ['minimal', 'c4', 'editorial', 'curved']) test(`shipped ${nam
     scenes: loaded.scenes, baselineScenes: loaded.scenes });
   const reopened = await loadChainBundle(saved);
   assert.deepEqual(reopened.scenes, loaded.scenes);
-  if (name === 'editorial') {
+  if (name === 'library-flow') {
+    assert.equal(loaded.model.presentationProfile, 'editorial-v5');
     const sceneLabels = labels(loaded.scenes[loaded.chain.rootViewId]);
-    for (const value of ['OUTCOME', 'RESULT', 'EVENTS']) {
+    for (const value of ['book\nrequest', 'recorded\nloan']) {
       const label = sceneLabels.find(element => element.originalText === value);
       assert(label, `Missing shipped ${value} label.`);
       assert.equal(label.text, value);
-      assert.equal(label.fontFamily, 3);
+      assert.equal(label.fontFamily, 2);
       assert.equal(label.autoResize, false);
     }
   }

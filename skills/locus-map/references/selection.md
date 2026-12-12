@@ -11,6 +11,8 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    Preserve requested stages, roles, branches, human participation, stores and distinctions on their agreed surface,
    including spatial requirements recorded in `Must show`; defaults below apply only to open choices.
    On research, retain the same content in the existing R0 frame and reader tasks; do not add another requirements schema.
+   At the first choice, use [the Draw type comparison](visual-composition.md#match-the-layout-to-the-question).
+   Record what position, grouping, length and links mean. A fixed notation still needs a readable layout.
 2. Read the registry's `families`, `routes` (including `entry`), `sharedLimits`, `unsupported` alternatives and
    `evidenceMeaning`. It describes existing capabilities; runtime admission remains with the linked owners.
    Read the selected family/route docs, plus shared-limit docs relevant to the requested meaning.
@@ -19,7 +21,7 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    choices, guards and outcomes. `semantic` explains structure, step-by-step workflows, branching pipelines,
    qualitative data flow and independent parallel steps. Keep **Sequence vs Workflow** explicit: a step-by-step
    processing pipeline with branching decisions and stage areas is a workflow graph (`semantic` on `--source`
-   with an editorial profile), not a UML sequence diagram. "Boundaries" need not mean physical containment;
+   with the agreed composition), not a UML sequence diagram. "Boundaries" need not mean physical containment;
    "step by step" need not mean a total message order. Do not invent order between independent branches. A
    barrier can be explained in text and conditions, but this gives no typed concurrency or checked full-barrier
    guarantee, in any family.
@@ -41,6 +43,12 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    `skills/locus-map-research/references/explanation-design.md`. Consider only useful real alternatives:
    what the reader sees, what moves to an available card, and what is hidden or lost. No quota or render is required.
    An obvious choice needs one sentence. Fit, card budgets or the response method cannot remove required meaning.
+   Compare candidates on the same facts, viewport and allowed actions. Reject lost requirements first.
+   For simultaneous task lookup, maximize readable items with the right parent and status. For an overview, rank by recovery of the intended answer.
+   Report visible leaves in both cases. Break ties by fewer errors, then fewer actions.
+   Reuse the layout for a minor correction if its source is still admitted. Fix mapped text in the source.
+   For a retired source, keep the saved document and agree on a new layout before rebuilding a copy.
+   Revisit the choice when the question, data shape, output or reading result changes.
 6. Record family, route/entry, source/profile when applicable, rationale and any rejected real candidate in the
    existing `View choice`. On research, retain the decision in the existing Narrative Decision and R6 view fields
    (`family`, profile and `placementIntent`), not a parallel packet. Research confirms availability before R0 and R6.
@@ -65,37 +73,30 @@ Use the registry's `evidenceMeaning`; available tests or empty evidence lists ar
 Selection neither launches Pi/models nor grants permission to do so. A changed claim returns to its source owner;
 changed research meaning requires renewed independent acceptance. Geometry alone cannot accept it.
 
-## Choose a card presentation
+## Preserve the chosen composition
 
-Built-in card profiles are **recommendations for common, agreed scenarios — not restrictions or a ceiling**.
-When a custom visual composition answers the reader's question better than boxed cards, author a Draw `Scene`
+For a requested notation or style consult [named styles](named-styles.md). For a custom visual composition, author a Draw `Scene`
 (`profile: "draw-scene-v1"`) in `<topic>/<topic>.mjs` and attach semantic metadata (`details`, `materials`, `sources`,
 `[[links]]`) directly to its bound elements — see `docs/DIAGRAM-SOURCE.md`.
 
-Run `locus-map doctor --json`. Resolve `references/presentation-profiles.md` relative to
-`drawSkillPath` to compare the installed Draw specimens before selecting the profile and node
-overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-primitives/references/card-presentation.md`.
+For selected cards only, check the specific Draw guide via [the installed skill](draw-skill.md)
+and `skills/locus-map-primitives/references/card-presentation.md`. Draw examples alone do not establish Map support.
 
 - **Custom Draw `Scene` compositions (`draw-scene-v1`):** use `@locus-forge/locus-draw` `Scene` primitives (`wbsTree`,
   `horizontalTree`, `windowFrame`, `indentedTree`, `calloutRail`, `segmentBar`, custom columns/strips) directly in
   `<topic>.mjs` with `withSemanticId(...)` / `block` / `elements` bindings to produce a full clickable `.locus-map.json`
   with Inspector, materials, sources, `[[links]]`, and View/Edit/Save protection.
-- **Standard C4 architecture overviews (recommended default):** use canonical **`c4-reference-v1`** for Context, Container and
-  Component diagrams. Keep its standard C4 roles and built-in low-chroma palette (blue family for owned
-  systems/containers/components, cylinder for data stores, muted grey for external systems, dashed system boundaries)
-  with no ad-hoc pastel color overrides, decorative badges or extra icons.
+- **Requested C4:** keep standard roles and palette, store cylinders, muted external systems and dashed boundaries. Avoid ad-hoc pastel color overrides.
 - **Workflows and grouped overviews:** follow [the layout choice](visual-composition.md#match-the-layout-to-the-question) first.
-  If a workflow needs title-first cards, explicitly choose `editorial-v5`. Keep the canvas and cards **neutral by default**.
-  reserve `accent` or `tone` for **1–2 genuine highlights** (active pivot, open blocker) rather than coloring most of the board red/amber.
+  Keep the canvas neutral. Reserve `accent` or `tone` for one or two genuine highlights.
   Closed research branches (`no_candidate`, `closed`) stay neutral; never invent synthetic arrows for catalogs or matrices without a real flow.
-  For ordinary processes use the installed Draw skill's **Ordinary workflow cards**. Carry the agreed composition into the interactive document.
+  Carry the agreed layout into the document. Apply Draw's **Ordinary workflow cards** only to steps already drawn as cards.
   For card-based task boards, keep `T-xxx · Title` and a single status slot in `technology`.
-- **Colored modern C4 cards (opt-in only):** use **`c4-modern-v2`** only when the user explicitly selects modern
-  colored presentation cards over canonical `c4-reference-v1`.
 - **Canonical local task lists:** use **`task-card-v1`** on `locus-map build --tasks-dir` (see [task maps](task-maps.md)).
 
-On profiles that admit node appearance overrides (`editorial-v2`, `editorial-v3`, `editorial-v5`, `c4-modern-v1`–`c4-modern-v2`;
+Check the selected profile guide before using node overrides.
+
 `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone` and root `source.accent` with `PROFILE_KIND` and
-ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates
+ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`. Set `iconId` only when it literally disambiguates
 sibling nodes of the same role, using only as many icons as clarify the requested distinctions. Leave `iconId` unset to use the profile's default
 glyph otherwise. Follow `skills/locus-map-primitives/references/card-presentation.md` for profile constraints, text validation, task cards and optional reading guides.

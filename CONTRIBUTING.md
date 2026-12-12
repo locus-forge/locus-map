@@ -124,31 +124,23 @@ git worktree remove ../locus-map-push
 
 ### Rebuild the README diagram
 
-Run this from the Map repository root. Use the pinned Draw revision to
-build an updated map. Reproducing the published appearance requires a Draw
-build with 320-unit `editorial-v2` cards and solid handwritten fills. Use the
-[joint-development install](#joint-development-with-draw) for that build and
-prefix the `locus-map.mjs build` command below with `LOCUS_MAP_LOCAL_DRAW=1`.
-The JavaScript source records the Git revision used for its citations.
+Run these commands from the Map repository root. The example uses a custom Draw
+scene so the supporting tools sit beside the seven steps that use them. The
+citation file names the reference snapshot and includes a local root. Keep it
+outside Git.
 
 ```sh
 mkdir -p .local
 DIAGRAM_WORK_DIR="$(mktemp -d .local/readme-diagram.XXXXXX)"
-node docs/assets/locus-map-repository.mjs "$DIAGRAM_WORK_DIR"
+node docs/assets/locus-map-repository.mjs --citations "$DIAGRAM_WORK_DIR/citations.json"
 node scripts/locus-map.mjs build \
-  --source "$DIAGRAM_WORK_DIR/repository.map.json" \
+  --source docs/assets/locus-map-repository.mjs \
   --citation-bindings "$DIAGRAM_WORK_DIR/citations.json" \
-  --style handwritten --multi-screen \
   --out-dir "$DIAGRAM_WORK_DIR/build"
-node docs/assets/locus-map-repository.mjs --export-png \
-  "$DIAGRAM_WORK_DIR/build/locus-map-repository.locus-map.json" \
-  "$DIAGRAM_WORK_DIR/locus-map-repository.png"
 ```
 
-The build PNG is a whole-map overview. The export command creates the
-full-height README image and checks that its scene matches the saved map.
-Inspect that PNG and the citation results in `build/check.json`. Copy the
-exported PNG to `docs/assets/` alongside the Map document from `build/`.
+Inspect the PNG and the citation results in `build/check.json`. Copy the PNG
+and portable document together from the build directory into `docs/assets/`.
 
 ## Install from a source checkout
 

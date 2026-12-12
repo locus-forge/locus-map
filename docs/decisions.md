@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-12T17:25:37Z"
+updated: "2026-12-12T20:02:06Z"
 ---
 
 # Accepted viewer design decisions
@@ -31,4 +31,4 @@ The [local topic build decision](VIEWER.md#local-topic-builds) covers explicit m
 
 [Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, visible Prompt action and template boundary.
 
-[Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) retires `editorial-v4` for new Map builds. Saved documents keep their profile. Authors choose a composition before selecting a card style.
+[Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) limits new Editorial builds to the current version. Saved documents keep their profile. [Composition and named styles](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#composition-and-named-styles) puts the reader’s question first.

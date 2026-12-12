@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { compileDiagramSource, parseDiagramSourceText, REGISTERED_SOURCE_PRESENTATION_PROFILES, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { compileCanvasSourceFile } from '../../src/authoring/canvasSource.mjs';
 import { parsePlantumlSource } from '../../src/authoring/plantumlSource.js';
 import { printPlantumlSource } from '../../src/authoring/printPlantumlSource.js';
 import { validateModel } from '../../src/contract/index.js';
@@ -29,9 +30,6 @@ test('public slice-b wiring compiles one packet-free semantic view through its r
 test('versioned source profiles are registered in the public compiler', () => {
   assert.deepEqual(REGISTERED_SOURCE_PRESENTATION_PROFILES, {
     'c4-reference-v1': 'c4-reference-v1',
-    'editorial-v1': 'editorial-v1',
-    'editorial-v2': 'editorial-v2',
-    'editorial-v3': 'editorial-v3',
     'editorial-v5': 'editorial-v5',
     'c4-modern-v2': 'c4-modern-v2',
     'c4-modern-v1': 'c4-modern-v1',
@@ -171,7 +169,7 @@ test('Map adds only document fields around the Draw page and restores semantic h
   }
 });
 
-for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v5', 'c4-modern-v2']) {
+for (const profile of ['c4-modern-v1', 'editorial-v5', 'c4-modern-v2']) {
   test(`role-card decisions and per-view appearance use the selected node IDs in ${profile}`, () => {
     const source = structuredClone(fixture);
     source.profile = profile;
@@ -198,14 +196,27 @@ for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v5', 'c4-moder
 }
 
 test('retired editorial sources fail before conversion or compilation without silently changing layout', async () => {
-  const source = { ...fixture, profile: 'editorial-v4' };
   const puml = await readFile(new URL('../../skills/locus-map/assets/examples/library-flow.puml', import.meta.url), 'utf8');
-  const retired = has('PROFILE_RETIRED');
-  assert.throws(() => parseDiagramSourceText(JSON.stringify(source)), retired);
-  assert.throws(() => validateDiagramSource(source), retired);
-  assert.throws(() => compileDiagramSource(source), retired);
-  assert.throws(() => compileDiagramSource(fixture, { profileResolver: () => source.profile }), retired);
-  assert.throws(() => printPlantumlSource(source), retired);
-  assert.throws(() => parsePlantumlSource(puml.replace('editorial-v2', source.profile)), retired);
-  assert.equal(compileDiagramSource({ ...source, profile: 'editorial-v5' }).model.presentationProfile, 'editorial-v5');
+  const active = parsePlantumlSource(puml).source;
+  assert.equal(compileDiagramSource(active).model.presentationProfile, 'editorial-v5');
+  for (const profile of ['editorial-v1', 'editorial-v2', 'editorial-v3', 'editorial-v4']) {
+    const source = { ...fixture, profile, accent: 'entry' };
+    const retired = error => error.diagnostics?.some(row => row.code === 'PROFILE_RETIRED'
+      && row.path === '/profile' && row.message.includes(profile) && row.message.includes('editorial-v5'));
+    assert.throws(() => parseDiagramSourceText(JSON.stringify(source)), retired);
+    assert.throws(() => validateDiagramSource(source), retired);
+    assert.throws(() => compileDiagramSource(source), retired);
+    assert.throws(() => compileDiagramSource(fixture, { profileResolver: () => profile }), retired);
+    assert.throws(() => printPlantumlSource(source), retired);
+    assert.throws(() => parsePlantumlSource(puml.replace('editorial-v5', profile)), retired);
+  }
+});
+
+test('the trusted module and JSON canvas entries reject retired profiles before preview', async () => {
+  const source = JSON.stringify({ ...fixture, profile: 'editorial-v2', accent: 'entry' });
+  for (const [sourceFormat, text] of [['mjs', 'export default ' + source], ['map-json', source]]) {
+    await assert.rejects(compileCanvasSourceFile({
+      sourceFormat, bytes: Buffer.from(text), filePath: new URL('retired.' + sourceFormat, import.meta.url).pathname,
+    }), has('PROFILE_RETIRED'));
+  }
 });

@@ -20,6 +20,9 @@ Check `publication` in the build result. When it reports `candidate`, inspect `c
 For a task hierarchy, roadmap or schedule use [the layout comparison](visual-composition.md#match-the-layout-to-the-question).
 Read the task facts first. Use a native `draw-scene-v1` topic for a custom composition with semantic targets,
 preserving original task links. Only the dedicated task-list route below prescribes a card profile.
+For a custom scene verify every required task ID, parent, status and locator against current task facts.
+The dedicated `--tasks-dir` checks do not transfer automatically. If those guarantees are required, retain that route or resolve the conflict first.
+Use Draw's `references/js/type-file-tree.md` for the indentation pattern and `references/tree-authoring.md` for task layouts.
 
 ## Task card discipline (single-column vs grouped overview)
 
