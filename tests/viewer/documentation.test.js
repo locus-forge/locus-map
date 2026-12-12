@@ -800,7 +800,8 @@ test('Markdown reading hides only the initial YAML mapping and retains tables, c
   model.reading = { files: { file }, items: { [node.id]: ['file'] } };
   const reading = () => render(model, 'node', node.id).split('class="lm-markdown-source"')[0];
   const html = reading();
-  for (const text of ['<h1>Protocol</h1>', '<li>Check rows</li>', '<th>Field</th>', '<strong>required</strong>', '<hr', '<code>status: visible', 'Final paragraph.']) assert(html.includes(text), text);
+  assert.match(html, /<h1 data-heading-id="protocol" data-heading-line="5"[^>]*>Protocol<\/h1>/);
+  for (const text of ['<li>Check rows</li>', '<th>Field</th>', '<strong>required</strong>', '<hr', '<code>status: visible', 'Final paragraph.']) assert(html.includes(text), text);
   assert(!html.includes('Hidden title') && !html.includes('lm-author-note'));
   assert(render(model, 'node', node.id).includes('title: Hidden title'));
   for (const prefix of ['---\nOrdinary prose.\n---\n', '---\nstatus: unterminated\n', '---\nstatus: [bad YAML\n---\n']) {
@@ -814,7 +815,7 @@ test('the reading grammar preserves saved image catalogs and supplies plain alt 
   const file = { kind: 'markdown', name: 'image.md', images: { 'chart.png': asset }, text: '\uFEFF# Chart\n\n![**Measured** `rows`](chart.png)' };
   model.reading = { files: { f: file }, items: { [node.id]: ['f'] } };
   const show = () => render(model, 'node', node.id, { assetUrls: new Map([[asset, 'blob:chart']]) });
-  assert.match(show(), /<h1>Chart<\/h1>.*alt="Measured rows"/s);
+  assert.match(show(), /<h1 data-heading-id="chart" data-heading-line="1"[^>]*>Chart<\/h1>.*alt="Measured rows"/s);
   file.text = '---\n[chart]: chart.png\n---\n\n![Referenced plot][chart]';
   assert.match(show(), /<img src="blob:chart" alt="Referenced plot"/);
   file.text = '| Column |\n| --- |\n| One | ![Saved image](chart.png) |';

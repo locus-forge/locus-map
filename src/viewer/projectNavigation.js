@@ -1,4 +1,4 @@
-import { validProjectDocumentId } from '../bundle/projectClient.js';
+import { validProjectRouteMap } from '../bundle/projectClient.js';
 import { cameraFromAppState, createViewChainState } from './viewChainState.js';
 import { MIN_ZOOM, MAX_ZOOM } from './fit.js';
 import { isReservedKey } from '../contract/safety.js';
@@ -44,15 +44,13 @@ export function unbuiltSourceDisplayPath(doc, catalog) {
 }
 
 export function unbuiltBuildCommand(doc, catalog) {
+  if (doc?.diagnostic?.code === 'TOPIC_UNSUPPORTED' || catalog?.workspace?.shared) return null;
   const message = doc?.diagnostic?.message ?? '';
   const match = /\bRun:\s*(.+)$/u.exec(message);
   if (match) return match[1].trim();
   const displayPath = unbuiltSourceDisplayPath(doc, catalog);
-  if (!displayPath) return null;
+  if (!displayPath?.endsWith('.puml')) return null;
   const target = shellQuote(displayPath);
-  if (displayPath.endsWith('.mjs')) {
-    return `locus-map build --source ${target}`;
-  }
   const slash = displayPath.lastIndexOf('/');
   const outDir = slash === -1 ? 'artifacts/builds/1' : `${displayPath.slice(0, slash)}/artifacts/builds/1`;
   return `locus-map build --source ${target} --out-dir ${shellQuote(outDir)}`;
@@ -60,6 +58,7 @@ export function unbuiltBuildCommand(doc, catalog) {
 
 export function readProjectRoute(url, project, entry, { allowMissingView = false } = {}) {
   const { searchParams } = new URL(url);
+  if (searchParams.has('invalidRoute')) throw new Error('This map address is invalid. Open a page in Contents.');
   const projects = searchParams.getAll('project');
   const maps = searchParams.getAll('map');
   const views = searchParams.getAll('view');
@@ -70,7 +69,7 @@ export function readProjectRoute(url, project, entry, { allowMissingView = false
     const missingViewAllowed = allowMissingView && views.length === 0;
     if (
       maps.length === 1
-      && validProjectDocumentId(maps[0])
+      && validProjectRouteMap(maps[0])
       && (hasValidView || missingViewAllowed)
       && (nodes.length === 0 || (nodes.length === 1 && validId(nodes[0])))
     ) {

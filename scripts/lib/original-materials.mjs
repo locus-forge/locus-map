@@ -180,7 +180,30 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
     return locatePath(file.sourcePath);
   }
 
-  async function launchTarget(target, mode) {
+  async function readMarkdownText(candidate) {
+    try {
+      const original = await openStableDocumentFile({
+        filePath: candidate, projectRoot, maxBytes: readingLimits.text * 4,
+      });
+      const { text } = await original.read();
+      return text.length <= readingLimits.text
+        ? { text }
+        : { code: 'INVALID_DOCUMENT', reason: 'This Markdown exceeds the reader size limit.' };
+    } catch (error) {
+      if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
+      if (error?.code === 'INVALID_DOCUMENT') return { code: 'INVALID_DOCUMENT', reason: error.message };
+      if (error?.code === 'DOCUMENT_CHANGED') return { code: 'DOCUMENT_CHANGED', reason: error.message };
+      if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
+        return { code: 'FILE_NOT_FOUND', reason: notFound };
+      }
+      if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(projectRoot, candidate)) {
+        return { code: 'FILE_UNREADABLE', reason: unreadable };
+      }
+      return { reason: unavailable };
+    }
+  }
+
+  async function launchTarget(target, mode, line) {
     if (mode === 'reveal') {
       if (!fileManager) return { reason: noFileManager };
       if (target.reason) return target;
@@ -192,7 +215,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
     if (!editor) return { reason: noEditor };
     if (target.reason) return target;
     try {
-      await openInZed(editor, [target.path]);
+      await openInZed(editor, [target.path], { line });
       return { opened: true };
     } catch { return { reason: 'Zed could not open the original file.' }; }
   }
@@ -254,35 +277,25 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
     async readMarkdown(snapshot, id, expectedPath) {
       if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
       if (!isLinkedMarkdown(assigned(snapshot, id, expectedPath))) return { reason: unavailable };
-      const candidate = path.join(root, expectedPath);
-      try {
-        const original = await openStableDocumentFile({
-          filePath: candidate, projectRoot, maxBytes: readingLimits.text * 4,
-        });
-        const { text } = await original.read();
-        return text.length <= readingLimits.text
-          ? { text }
-          : { code: 'INVALID_DOCUMENT', reason: 'This Markdown exceeds the reader size limit.' };
-      } catch (error) {
-        if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
-        if (error?.code === 'INVALID_DOCUMENT') return { code: 'INVALID_DOCUMENT', reason: error.message };
-        if (error?.code === 'DOCUMENT_CHANGED') return { code: 'DOCUMENT_CHANGED', reason: error.message };
-        if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
-          return { code: 'FILE_NOT_FOUND', reason: notFound };
-        }
-        if ((error?.code === 'EACCES' || error?.code === 'EPERM') && await isInsideRegularParents(projectRoot, candidate)) {
-          return { code: 'FILE_UNREADABLE', reason: unreadable };
-        }
-        return { reason: unavailable };
-      }
+      return readMarkdownText(path.join(root, expectedPath));
     },
-    async open(snapshot, id, expectedPath, { mode = 'zed' } = {}) {
+    async open(snapshot, id, expectedPath, { mode = 'zed', line } = {}) {
       const file = assigned(snapshot, id, expectedPath);
       if (!file) return { reason: unavailable };
       if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
       if (mode !== 'reveal' && !editor) return { reason: noEditor };
       const target = await locate(file);
-      return launchTarget(target, mode);
+      if (target.reason) return target;
+      if (line !== undefined) {
+        if (mode !== 'zed' || (file.kind !== 'markdown' && !isLinkedMarkdown(file))
+          || !Number.isSafeInteger(line) || line < 1) return { reason: 'Invalid Markdown line.' };
+        const original = await readMarkdownText(target.path);
+        if (original.reason) return original;
+        if (line > original.text.split(/\r\n?|\n/u).length) {
+          return { reason: 'The selected line is outside the original Markdown file. Reload the document.' };
+        }
+      }
+      return launchTarget(target, mode, line);
     },
     async openSource(snapshot, expectedPath, { mode = 'zed' } = {}) {
       const resolvedPath = citationFilePath(expectedPath);

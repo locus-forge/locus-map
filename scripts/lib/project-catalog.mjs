@@ -12,6 +12,8 @@ import { captureDirectory, directoryIdentity, checkLibraryDirectory } from './li
 import { readLibraryManifest } from './library-manifest.mjs';
 import { bindMapInputs, inspectMainCatalogFreshness } from './project-map-inputs.mjs';
 import { bindTaskSources } from './project-tasks.mjs';
+import { localFileVersion } from '../../src/freshness/local.js';
+import { existingTopicOutputs, inspectUnbuiltSource, primaryNames, unconfirmedBuild } from './unbuilt-topic.mjs';
 import { publishSketch } from './sketch-publication.mjs';
 
 export { parseLibraryManifest } from './library-manifest.mjs';
@@ -49,11 +51,22 @@ const writeLimit = error => {
 // Messages from filesystem and bundle validation can include unassigned paths.
 export function projectDiagnostic(error) {
   switch (error.code) {
+    case 'BUILD_IN_PROGRESS': case 'TOPIC_NOT_BUILDABLE': case 'BUILD_UNCONFIRMED':
+      return diagnostic(error.code, error.message);
+    case 'MAP_AUTHORING_FAILED': {
+      const code = error.diagnostics?.[0]?.code;
+      const message = code === 'SOURCE_EXECUTION_FAILED'
+        ? 'The source module failed. Check its code and imports, then refresh the library.'
+        : code?.startsWith('BROWSER_')
+          ? 'The browser check failed. Check the installed browser and retry.'
+          : 'The source did not produce a valid map. Check the diagram and its materials, then refresh the library.';
+      return diagnostic('BUILD_FAILED', message);
+    }
     case 'PROJECT_UNAVAILABLE': case 'PROJECT_ADDRESS_NOT_FOUND': return diagnostic(error.code, error.message);
     case 'SKETCH_CREATE_UNCONFIRMED': case 'NAME_CONFLICT': case 'DOCUMENT_MISSING': return diagnostic(error.code, error.message);
     case 'ENOENT': return diagnostic('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
     case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The assigned document changed. Select Refresh library to load the replacement, or reopen it.');
-    case 'INVALID_PATH': case 'ELOOP': case 'ENOTDIR':
+    case 'UNSAFE_LOCAL_PATH': case 'INVALID_PATH': case 'ELOOP': case 'ENOTDIR':
       return diagnostic('INVALID_PATH', 'The assigned path must be a regular project file with no symbolic or hard links.');
     case 'EACCES': case 'EPERM': return diagnostic('DOCUMENT_INACCESSIBLE', 'The assigned document cannot be accessed.');
     case 'DOCUMENT_SCOPE': case 'MODEL_ID_MISMATCH': case 'BODY_LIMIT': case 'CONTENT_TYPE':
@@ -229,9 +242,16 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
       sketches,
       scoped: isScoped,
       hasAuthorizedSourceRoot: authorizedSourceRoot,
-      displayBase,
       sourceBindingErrors,
     });
+    for (const doc of result.documents) {
+      if (!doc.unbuilt) continue;
+      const { version, message } = await inspectUnbuiltSource(library.path, doc.sourcePath);
+      doc.buildVersion = version;
+      doc.diagnostic = version
+        ? diagnostic('TOPIC_UNBUILT', unbuiltInstructions(library.path, doc.sourcePath, doc.path, displayBase))
+        : diagnostic('TOPIC_UNSUPPORTED', message);
+    }
     await check();
     return result;
   };
@@ -327,7 +347,7 @@ function unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) {
   return `Topic source has not been built yet. Run: [ ! -L ${shellArg(topicDirArg)} ] && [ ! -L ${shellArg(artifactsArg)} ] && [ ! -L ${shellArg(buildsArg)} ] && mkdir -p ${shellArg(buildsArg)} && locus-map build --source ${shellArg(sourceArg)} --out-dir ${shellArg(outArg)} && [ ! -e ${shellArg(mapArg)} ] && [ ! -L ${shellArg(mapArg)} ] && (tmp=$(mktemp ${shellArg(tmpTemplateArg)}) && trap 'rm -f "$tmp"' EXIT && cat ${shellArg(outArg)}/*.locus-map.json > "$tmp" && ln "$tmp" ${shellArg(mapArg)})`;
 }
 
-export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, displayBase, sourceBindingErrors = [] }) {
+export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthorizedSourceRoot, sourceBindingErrors = [] }) {
   const { path: libraryPath, identity } = projectRoot;
   const documents = [];
   const diagnostics = [];
@@ -359,10 +379,7 @@ export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthor
           .filter(item => !item.name.startsWith('.') && !item.isSymbolicLink() && item.isFile())
           .map(item => item.name),
       );
-      const mapName = `${folderName}.locus-map.json`;
-      const mjsName = `${folderName}.mjs`;
-      const pumlName = `${folderName}.puml`;
-      const sketchName = `${folderName}.excalidraw`;
+      const { mapName, mjsName, pumlName, sketchName } = primaryNames(folderName);
 
       const hasMap = regularFiles.has(mapName) && isPortablePath(docRel(folderRel, mapName));
       const hasMjs = regularFiles.has(mjsName) && isPortablePath(docRel(folderRel, mjsName));
@@ -417,7 +434,6 @@ export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthor
           title: folderName,
           unbuilt: true,
           sourcePath: sourceRel,
-          diagnostic: { code: 'TOPIC_UNBUILT', message: unbuiltInstructions(libraryPath, sourceRel, mapRel, displayBase) },
         });
       }
     }
@@ -954,6 +970,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
   let members = new Map();
   const heldWriters = new Map();
   let unbuiltSources = new Map();
+  const building = new Set();
   let initialMainTopics = null;
   const freshnessCache = new Map();
   let pendingFreshness = null;
@@ -969,7 +986,15 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     queue = next.catch(() => {});
     return next;
   }
-  const closeWriter = member => member.writer?.close();
+  async function closeWriter(member) {
+    // close() disables reads even when unlink fails. Only retry the original owner's release.
+    const writer = member.writer ?? member.pendingRelease;
+    if (!writer) return;
+    member.writer = undefined;
+    member.pendingRelease = writer;
+    await writer.close();
+    member.pendingRelease = undefined;
+  }
   async function register({ id, modelId, path: relativePath, sketch, sourcePath }, { revalidate = false } = {}) {
     const retained = members.get(id) ?? heldWriters.get(id);
     if (retained?.file && retained.document.relativePath === relativePath) {
@@ -1008,7 +1033,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     const nextUnbuiltSources = new Map();
     for (const document of next.documents) {
       if (document.unbuilt) {
-        if (document.sourcePath) nextUnbuiltSources.set(document.id, document.sourcePath);
+        if (document.sourcePath) nextUnbuiltSources.set(document.id, document);
         continue;
       }
       if (document.competing) continue;
@@ -1017,8 +1042,8 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     const retired = [];
     for (const [map, member] of members) {
       if (registered.get(map) === member) continue;
-      if (member.writer && member.document.kind !== 'sketch' && !registered.has(map)) {
-        // Retain active built-map writers and locks across refreshes when a map temporarily disappears or turns unbuilt.
+      if ((member.writer || member.pendingRelease) && member.document.kind !== 'sketch' && !registered.has(map)) {
+        // Keep the original lock owner for active writes or a pending release until the topic returns.
         member.registrationError = new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
         heldWriters.set(map, member);
       } else {
@@ -1081,7 +1106,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     return scoped(map, member, { bundle, revision: member.revision, readOnly: true });
   }
 
-  async function index(refresh) {
+  async function index(refresh, { buildAvailable, includeOutputs } = {}) {
     if (refresh && scan) await admit(await scan(), { revalidate: true });
     const { sections, diagnostics } = discovered;
     const summaries = new Map();
@@ -1094,7 +1119,9 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
             title: doc.title,
             status: 'unbuilt',
             views: [],
-            ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
+            sourcePath: doc.sourcePath,
+            ...(buildAvailable && doc.buildVersion && !heldWriters.has(doc.id) && { buildVersion: doc.buildVersion }),
+            ...(includeOutputs && !doc.buildVersion && { existingOutputs: await existingTopicOutputs(projectRoot.path, doc.sourcePath) }),
             diagnostic: doc.diagnostic,
           },
           triggers: new Map(), internal: new Set(),
@@ -1318,7 +1345,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
   const hasMainSource = () => Boolean(
     library && !library.scoped && (
       members.get(RESERVED_MAIN_DOC_ID)?.document?.sourcePath === RESERVED_MAIN_SOURCE_PATH
-      || unbuiltSources.get(RESERVED_MAIN_DOC_ID) === RESERVED_MAIN_SOURCE_PATH
+      || unbuiltSources.get(RESERVED_MAIN_DOC_ID)?.sourcePath === RESERVED_MAIN_SOURCE_PATH
     ),
   );
 
@@ -1363,7 +1390,43 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
       }
       return pendingFreshness;
     },
-    catalog: (refresh = false) => serial(() => index(refresh)),
+    catalog: (refresh = false, options) => serial(() => index(refresh, options)),
+    async buildTopic(map, version) {
+      if (building.has(map)) throw new DocumentError('BUILD_IN_PROGRESS', 'This map is already building. Refresh the library when it finishes.');
+      building.add(map);
+      try {
+        return await serial(async () => {
+          const assigned = unbuiltSources.get(map);
+          if (!assigned?.buildVersion || assigned.buildVersion !== version || heldWriters.has(map)) {
+            throw new DocumentError('TOPIC_NOT_BUILDABLE', 'Select a supported unbuilt topic after refreshing the library.');
+          }
+          const fresh = await scan();
+          const target = fresh.documents.find(doc => doc.id === map);
+          if (target?.sourcePath !== assigned.sourcePath || target.buildVersion !== version) {
+            throw new DocumentError('DOCUMENT_CHANGED', 'The topic changed before the build.');
+          }
+          const sourceWorkspace = await workspace();
+          const sourceRoot = sourceWorkspace.info.sourceDeclared ? await sourceWorkspace.openProjectPath() : undefined;
+          const { buildTopicModule } = await import('./topic-map-build.mjs');
+          const result = await buildTopicModule({
+            sourcePath: path.join(projectRoot.path, assigned.sourcePath),
+            sourceRoot,
+            unbuilt: { version, library, check },
+          });
+          let row, latestSource;
+          try {
+            const catalog = await index(true);
+            row = catalog.documents.find(doc => doc.id === map);
+            latestSource = await localFileVersion(projectRoot.path, assigned.sourcePath);
+          } catch (cause) { throw unconfirmedBuild(cause); }
+          if (result.publication !== 'published' || !result.installedVersion || members.get(map)?.stamp !== result.installedVersion
+            || latestSource !== version || row?.status !== 'available' || row.pinUnavailable
+            || row.sourcePath !== assigned.sourcePath || !row.views.length) throw unconfirmedBuild();
+          const warning = Boolean(result.publicationWarning || result.cleanupWarnings?.length);
+          return { project, map, view: row.views[0].id, version: result.installedVersion, warning };
+        });
+      } finally { building.delete(map); }
+    },
     library,
     ...(publish && {
       create: (name, text) => serial(async () => {
@@ -1386,7 +1449,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
         if (target === 'source') {
           if (check) await check();
           const hasMember = members.has(map);
-          const sourcePath = hasMember ? members.get(map).document.sourcePath : unbuiltSources.get(map);
+          const sourcePath = hasMember ? members.get(map).document.sourcePath : unbuiltSources.get(map)?.sourcePath;
           if (!hasMember && !unbuiltSources.has(map)) {
             throw new DocumentError('PROJECT_ADDRESS_NOT_FOUND', 'This document is no longer assigned to the viewer.');
           }
@@ -1400,23 +1463,39 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
         return [member.file.path];
       }),
     }),
-    open: map => serial(async () => {
+    open: (map, builtVersion) => serial(async () => {
       const member = memberFor(map);
+      const previousWriter = member.writer;
       const sketch = member.document.kind === 'sketch';
       if (!sketch && !member.document.modelId) await read(map);
       if (closing) throw new DocumentError('OWNER_CLOSED', 'The project viewer is closing.');
+      if (builtVersion !== undefined && member.stamp !== builtVersion) throw unconfirmedBuild();
       try {
-        member.writer ??= await (sketch ? openSketchWriter(member.file)
-          : openLocalDocument({ projectFile: member.file, modelId: member.document.modelId, role: 'viewer' }));
-        return scoped(map, member, await member.writer.read({ requireWrite: true }));
-      } catch (error) {
-        const readOnlyReason = writeLimit(error);
-        if (!readOnlyReason) throw error;
-        if (error.code === 'DOCUMENT_LOCKED' && member.writer) {
-          await closeWriter(member);
-          member.writer = undefined;
+        let snapshot;
+        try {
+          if (member.pendingRelease) await closeWriter(member);
+          member.writer ??= await (sketch ? openSketchWriter(member.file)
+            : openLocalDocument({ projectFile: member.file, modelId: member.document.modelId, role: 'viewer' }));
+          snapshot = scoped(map, member, await member.writer.read({ requireWrite: true }));
+        } catch (error) {
+          const readOnlyReason = writeLimit(error);
+          if (!readOnlyReason) throw error;
+          if (error.code === 'DOCUMENT_LOCKED' && member.writer) {
+            await closeWriter(member);
+          }
+          snapshot = { ...await read(map), readOnlyReason };
         }
-        return { ...await read(map), readOnlyReason };
+        if (builtVersion !== undefined && (member.writer?.observedVersion().stamp ?? member.stamp) !== builtVersion) {
+          throw unconfirmedBuild();
+        }
+        return snapshot;
+      } catch (error) {
+        if (builtVersion === undefined) throw error;
+        if (!previousWriter && member.writer) {
+          try { await closeWriter(member); }
+          catch (cause) { throw unconfirmedBuild(cause); }
+        }
+        throw unconfirmedBuild(error);
       }
     }),
     save: (map, input) => serial(async () => {
@@ -1430,14 +1509,9 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     async close() {
       closing = true;
       await queue;
-      const activeResults = await Promise.allSettled([...members.values()].map(async member => {
-        if (!member.writer) return;
-        await closeWriter(member);
-        member.writer = undefined;
-      }));
+      const activeResults = await Promise.allSettled([...members.values()].map(closeWriter));
       const heldResults = await Promise.allSettled([...heldWriters.entries()].map(async ([map, member]) => {
         await closeWriter(member);
-        member.writer = undefined;
         heldWriters.delete(map);
       }));
       const failure = [...activeResults, ...heldResults].find(result => result.status === 'rejected');

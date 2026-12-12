@@ -45,7 +45,7 @@ function parse(text, file, home) {
       throw new Error(`Unexpected setting for "${name}".`);
     }
     const sourceRoot = Object.hasOwn(entry, 'source_root') ? directory('source_root') : undefined;
-    return { name, folder: directory('folder'), sourceRoot, sourceRootAuthorized: Boolean(sourceRoot) };
+    return { name, registered: true, folder: directory('folder'), sourceRoot, sourceRootAuthorized: Boolean(sourceRoot) };
   });
   return { projects, port, htmlPort };
 }
@@ -190,7 +190,7 @@ async function loadRegistry(cwd, file, workspace) {
       }
       readTasks ??= await bindTaskSources(library, repository, []);
       mapInputs ??= await bindMapInputs(repository, library, [], selectedFile);
-      projects.set(id, { id, name: entry.name, library, source, sourceRootAuthorized, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
+      projects.set(id, { id, name: entry.name, registered: entry.registered === true, library, source, sourceRootAuthorized, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
     }
     const all = [...projects.values()];
     const matched = matchProject(all, current, currentLibrary);
@@ -211,8 +211,9 @@ async function loadRegistry(cwd, file, workspace) {
         folder: conventional,
         sourceRoot: current,
       } : null,
-      resolveTab(tab) {
+      resolveTab(tab, { exact = false } = {}) {
         if (typeof tab !== 'string' || tab.length === 0 || tab.length > 128 || /[\u0000-\u001f\u007f]/u.test(tab)) return null;
+        if (exact) return all.find(item => item.name === tab)?.id ?? null;
         const normalized = tab.trim();
         if (!normalized) return null;
         const byName = all.find(item => item.name === normalized)
@@ -239,6 +240,11 @@ async function loadRegistry(cwd, file, workspace) {
           available: Boolean(library.identity || (library.missing && library.admitMissing)),
         }));
       },
+      async runtimeDirectory(id, target) {
+        const item = projects.get(id);
+        const directory = target === 'folder' ? item?.library : target === 'source' ? item?.source : null;
+        return await inspectDirectoryStatus(directory) === 'available' ? directory.path : null;
+      },
       async runtimeProjects() {
         return Promise.all(all.map(async item => {
           const folderStatus = await inspectDirectoryStatus(item.library);
@@ -246,6 +252,7 @@ async function loadRegistry(cwd, file, workspace) {
           return {
             id: item.id,
             name: item.name,
+            tab: this.resolveTab(item.name, { exact: true }) === item.id ? item.name : null,
             folder: item.library.path,
             folderStatus,
             sourceRoot: item.source?.path ?? null,
@@ -324,7 +331,7 @@ async function loadRegistry(cwd, file, workspace) {
           try {
             const originals = item.source && await originalMaterials(item.source.path, item.source.identity);
             await check();
-            return { project, originals, name: item.name };
+            return { project, originals, name: item.name, registered: item.registered };
           } catch (error) {
             await project.close();
             throw error;

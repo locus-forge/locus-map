@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, releasedInspectorPosition, resolveInspectorOpenPosition } from './inspectorPosition.js';
+import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, releasedInspectorPosition, resizeInspector, resolveInspectorOpenPosition } from './inspectorPosition.js';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -9,7 +9,11 @@ function measure(card) {
   return { box, stage, clipped, x: box.left - stage.left, y: box.top - stage.top };
 }
 
-export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey, positions, preferredSize) {
+function resizeAt(drag, event) {
+  return resizeInspector(drag, drag.edge, event.clientX - drag.clientX, event.clientY - drag.clientY, drag.stage);
+}
+
+export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey, positions, preferredSize, commitSize) {
   const headerRef = useRef(null), returnRef = useRef(null), dragRef = useRef(null);
   const manuallyMoved = useRef(false), focusAfterReturn = useRef(false);
   const autoAnchorKeyRef = useRef(null), lastStageSizeRef = useRef(null);
@@ -20,6 +24,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   placementRef.current = getPlacement;
   preferredSizeRef.current = preferredSize;
   const [position, setPosition] = useState(null), [dragging, setDragging] = useState(false);
+  const [resize, setResize] = useState(null);
   const [exposure, setExposure] = useState('inside');
   const exposureRef = useRef('inside');
   exposureRef.current = exposure;
@@ -59,19 +64,6 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     setPosition({ x: next.x, y: next.y, key: diagramKey });
   }, [cardRef, diagramKey, positions, targetSize]);
 
-  const unlockResize = useCallback(() => {
-    const card = cardRef.current;
-    manuallyMoved.current = true;
-    autoAnchorKeyRef.current = null;
-    setPosition(previous => {
-      const current = previous ?? (card ? (() => { const { x, y } = measure(card); return { x, y }; })() : null);
-      if (!current) return previous;
-      const locked = { x: current.x, y: current.y, manual: true };
-      positions?.set(diagramKey, locked);
-      return { x: current.x, y: current.y, key: diagramKey };
-    });
-  }, [cardRef, positions, diagramKey]);
-
   useBrowserLayoutEffect(() => {
     prevFocusKeyRef.current = focusKeyRef.current;
     unparkingRef.current = false;
@@ -103,6 +95,13 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     setExposure(visible);
   }, [cardRef]);
 
+  const stopDrag = useCallback(() => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setDragging(false);
+    setResize(null);
+    if (drag?.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+  }, []);
   useBrowserLayoutEffect(() => { syncBounds(); }, [position, syncBounds]);
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
@@ -118,6 +117,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
           || Math.abs(stage.height - prev.height) >= 0.5;
         lastStageSizeRef.current = { width: stage.width, height: stage.height };
         if (stageResized) {
+          if (dragRef.current?.edge) stopDrag();
           if (!manuallyMoved.current && autoAnchorKeyRef.current === focusKeyRef.current) {
             placeBeside(true);
           } else if (!parkedRef.current && exposureRef.current === 'inside') {
@@ -137,7 +137,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     });
     observer.observe(card.parentElement); observer.observe(card);
     return () => observer.disconnect();
-  }, [cardRef, diagramKey, placeBeside, positions, syncBounds, targetSize]);
+  }, [cardRef, diagramKey, placeBeside, positions, stopDrag, syncBounds, targetSize]);
 
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
@@ -167,32 +167,43 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     placeBeside(false);
   }
 
-  const stopDrag = useCallback(() => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    setDragging(false);
-    if (drag?.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
-  }, []);
   const moveTo = useCallback((x, y, nextParked) => {
     autoAnchorKeyRef.current = null;
     if (!nextParked) positions?.set(diagramKey, { x, y, manual: true });
     setPosition({ x, y, key: diagramKey, parkedFor: nextParked ? focusKey : undefined });
   }, [positions, diagramKey, focusKey]);
+  const applyResize = useCallback(({ x, y, size }) => {
+    if (size.width === undefined && size.height === undefined) return;
+    manuallyMoved.current = true;
+    moveTo(x, y, false);
+    commitSize(size);
+  }, [commitSize, moveTo]);
+  function changeSettings(changes) {
+    if (changes.zoom !== undefined) { commitSize(changes); return; }
+    const { x, y } = measure(cardRef.current);
+    applyResize({ x, y, size: changes });
+  }
   const finishDrag = useCallback(event => {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
-    if (event.type === 'pointerup' && (event.clientX !== drag.clientX || event.clientY !== drag.clientY)) {
+    if (drag.edge) {
+      if (event.type === 'pointerup') applyResize(resizeAt(drag, event));
+    } else if (event.type === 'pointerup' && (event.clientX !== drag.clientX || event.clientY !== drag.clientY)) {
       const { box, stage } = measure(cardRef.current);
       manuallyMoved.current = true;
       const { x, y, parked: nextParked } = releasedInspectorPosition(drag, event, box, stage);
       moveTo(x, y, nextParked);
     }
     stopDrag();
-  }, [cardRef, moveTo, stopDrag]);
+  }, [applyResize, cardRef, moveTo, stopDrag]);
   useEffect(() => {
     const move = event => {
       const drag = dragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
+      if (drag.edge) {
+        setResize(resizeAt(drag, event));
+        return;
+      }
       manuallyMoved.current = true;
       autoAnchorKeyRef.current = null;
       setPosition({ ...drag.position, x: drag.x + event.clientX - drag.clientX, y: drag.y + event.clientY - drag.clientY });
@@ -211,10 +222,12 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   function startDrag(event) {
     if (event.target.closest('button, a, summary')) return;
     if (event.button !== 0 || event.isPrimary === false || event.ctrlKey || event.metaKey || event.altKey || dragRef.current) return;
-    const { x, y } = measure(cardRef.current), handle = event.currentTarget;
+    const { x, y, box, stage } = measure(cardRef.current), handle = event.currentTarget;
+    const edge = handle.dataset.resizeEdge;
     event.preventDefault();
-    handle.focus({ preventScroll: true });
-    dragRef.current = { x, y, clientX: event.clientX, clientY: event.clientY, pointerId: event.pointerId, handle, position };
+    if (!edge) handle.focus({ preventScroll: true });
+    dragRef.current = { x, y, width: box.width, height: box.height, stage, edge,
+      clientX: event.clientX, clientY: event.clientY, pointerId: event.pointerId, handle, position };
     try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners remain available without capture. */ }
     setDragging(true);
   }
@@ -231,6 +244,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     const outside = next.x >= stage.width || next.x + box.width <= 0 || next.y >= stage.height || next.y + box.height <= 0;
     moveTo(next.x, next.y, outside);
   }
-  return { headerRef, returnRef, position, dragging, parked, showReturn: parked || exposure !== 'inside',
-    startDrag, finishDrag, moveByKeyboard, recover, unlockResize };
+  return { headerRef, returnRef, position: resize ?? position, size: { ...preferredSize, ...resize?.size },
+    dragging, parked, showReturn: parked || exposure !== 'inside',
+    startDrag, finishDrag, moveByKeyboard, recover, changeSettings };
 }

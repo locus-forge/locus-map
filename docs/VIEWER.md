@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T02:06:07Z"
+---
+
 # Generic official Excalidraw viewer
 
 `src/viewer/DiagramViewer.jsx` exports `DiagramViewer` (named and default). It uses
@@ -195,8 +199,7 @@ notes stay primary:
   path disambiguators directly in the row. Active drafts appear inline with
   individual `DRAFT` pills sorted to the end of their nearest real parent page
   (or at top level when no final parent exists). Unbuilt topics open a dedicated
-  status screen with source path, **Open source in Zed**, and a copyable
-  `locus-map build` command without auto-executing `.mjs`. When a reserved
+  [source and build screen](#local-topic-builds). When a reserved
   project main page (`<folder>/main/main.mjs` + `main.locus-map.json`) exists,
   it opens by default unless `locus-map.toml` overrides `entry`, pins as the
   first depth-0 row using its `model.title` (never wrapping unrelated topics),
@@ -207,6 +210,12 @@ notes stay primary:
   above the `Contents` list (including in an empty library).
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
+
+### Local topic builds
+
+The owner chose an explicit **Build locally** action on **UNBUILT** so an operator can open a new map without leaving the viewer. Browsing and **Refresh library** stay free of script execution. Only a writable operator in a registered library can start a [supported topic build](LOCAL-DOCUMENT.md#build-an-unbuilt-topic). The server checks both launch credentials and resolves the topic from the catalog. The command shown for copying is never an execution input.
+
+For example, select a trusted billing module and build it. The button stays disabled during the check. On success the saved diagram replaces the unbuilt history entry and selecting a card opens its regular Inspector. A failed build leaves the source visible with a recovery message. A script without a map export shows source details and any detected output paths instead of a build command.
 
 ### Inspector reading order
 
@@ -257,9 +266,17 @@ disclosure so readers do not see the same file twice; when no distinct cited
 sources or verified `evidence` records remain, **Sources** is omitted, and when
 other sources remain, a brief note accounts for the omitted files already
 attached above. Line-range citations and all verified `evidence` records always
-remain in **Sources**. The source-path control copies the repository path and,
-in operator sessions, can reveal or open an available original in Zed. Each
-relationship row gives its direction, source, action and destination; selecting
+remain in **Sources**.
+
+In an operator session, the Zed icon beside **Copy path** opens the active
+material's original under the configured source root. Hover over the icon or
+focus it to see **Open in Zed**. For a selected Markdown heading, Zed receives
+the one-based source line, including any hidden front matter. Without a selected
+heading the action opens just the file. The path bar also offers **Reveal**
+when supported. If Zed or the original is unavailable, the bar explains why.
+Shared links keep **Copy path** and omit host actions.
+
+Each relationship row gives its direction, source, action and destination; selecting
 it opens its condition, endpoint controls and evidence.
 
 In **View**, selecting a mapped node or relation opens its floating Inspector.
@@ -324,7 +341,10 @@ canvas.
 
 The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. Connections in this diagram and Sources start collapsed. Expand Connections to read compact directional rows or follow a relationship. Back restores the previous disclosure, focus and scroll position. The gear opens **Reading settings** to adjust its width, height
 and text zoom. The default size is 760 × 720 pixels, constrained to the canvas.
-The canvas keeps its own zoom. Desktop readers can also drag the resize corner.
+The canvas keeps its own zoom. Drag any edge or corner to resize the Inspector.
+The opposite edge or corner stays fixed. Dragging the top left corner inward,
+for example, leaves the bottom right corner in place. Release to remember the
+size. A narrow canvas temporarily limits the visible size.
 Once customized, the browser remembers these three settings for the viewer hostname in the current
 browser profile, including when the next launch selects a different port. They
 apply across documents on that host. With cookies disabled, the fallback uses
@@ -350,6 +370,27 @@ The selected outline or arrow is drawn with a heavier stroke in its existing
 color. Directly related shapes, lifelines and arrows get a lighter emphasis.
 The viewer draws these strokes on its transient highlight layer using the
 native element geometry. Native edits remain intact across view/edit/view transitions.
+
+### Markdown outline
+
+With a Markdown document open, choose **Show document outline** beside
+**Back to previous details**. The left column follows the active document.
+Choose **Document start** to skip a long note, or a heading to move focus to
+that section. **Note** and **Connections** appear when the card has those
+sections. Jumping to a collapsed note leaves it collapsed.
+
+Use Tab to reach the outline, Up and Down to move between entries, Home or
+End to reach the first or last entry, and Enter or Space to follow one.
+Scrolling highlights the current section without moving keyboard focus.
+**Hide document outline** restores the reading width. The selection stays
+in the Inspector and is never saved to the map.
+
+A card can open a material at a specific section. For example, if the
+document has two headings named **Обзор**, the target `обзор-1` selects
+the second one. The Inspector waits for the linked file to load. If the
+section is missing, it reports that and keeps the document readable.
+Switching tabs uses the new material's target. **Back to previous details**
+restores the previous tab and reading position instead of repeating the jump.
 
 ## Directed path
 

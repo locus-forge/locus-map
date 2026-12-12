@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { projectBookmark } from './SavedDiagramLink.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
 import { PathActionButtons } from './PathActions.jsx';
 import { LOCUS_MAP_VERSION } from './version.js';
@@ -36,8 +37,7 @@ function accessExplanation(info, canWrite) {
   if (!info) return '';
   if (info.serverReadOnly) return 'Server started with --read-only — disk writes are disabled for all tabs.';
   if (info.sessionWritable || canWrite) return 'Operator launch session (#write active) — saves write directly to disk.';
-  if (info.launchMode === 'shared') return 'Shared read-only diagram link — disk writes and workspace controls are disabled.';
-  return 'Read-only tab (opened via /?cwd=, shared link, or page reload). Server allows writes on the original launch URL.';
+  return 'Read-only tab. Open the original writable launch address to save changes.';
 }
 
 const runtimeCache = new Map();
@@ -45,14 +45,54 @@ function runtimeCacheKey(credential) {
   return `${globalThis.location?.origin ?? ''}\0${credential ?? ''}`;
 }
 
-export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject }) {
+function SharedAccess({ recovery, project, route, expired, pid, refresh }) {
+  const [copied, setCopied] = useState('');
+  const target = new URL('/', window.location.origin);
+  if (project && !expired) {
+    target.searchParams.set('project', project);
+    for (const key of ['map', 'view', 'node']) {
+      if (route?.[key]) target.searchParams.set(key, route[key]);
+    }
+  }
+  // URLSearchParams percent-encodes even single quotes. Never use the raw address or fragment.
+  const command = url => `locus-map view --resume '${url.href}'`;
+  async function copyCommand() {
+    const current = await refresh();
+    if (current?.workspaceRecovery !== 'available') {
+      setCopied('Cannot reach the running workspace. Check the original terminal.');
+      return;
+    }
+    try {
+      const liveTarget = current.pid === pid ? target : new URL('/', target.origin);
+      await navigator.clipboard.writeText(command(liveTarget));
+      setCopied('Command copied.');
+    } catch { setCopied('Select the command and copy it manually.'); }
+  }
+  return <>
+    <h3>{expired ? 'Workspace session expired' : 'Shared view'}</h3>
+    <p>This tab is read-only. To switch projects or open local files, use a private workspace address.</p>
+    {expired && <p>The previous workspace has stopped. Resume at the current workspace entry and choose your project.</p>}
+    {recovery !== 'available' && <p>Recovery is unavailable on this host. Open the original private launch address from the terminal.</p>}
+    {recovery === 'available' && <>
+      <p>Run this in a terminal as the user who started the viewer. Open the address it prints and keep it private.</p>
+      <div className="lm-vs-path-row">
+        <code>{command(target)}</code>
+        <button type="button" onClick={copyCommand}>Copy command</button>
+      </div>
+      {copied && <p role="status">{copied}</p>}
+    </>}
+    <p className="lm-vs-note">To save changes, open the original writable launch address from the terminal.</p>
+  </>;
+}
+
+export function ViewerSettings({ workspace, selectedProjectId, resumeProject, route, canWrite, onSelectProject }) {
   const cacheKey = runtimeCacheKey(workspace?.credential);
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState(() => runtimeCache.get(cacheKey) ?? null);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState('');
-  const [zedMessage, setZedMessage] = useState('');
   const container = useRef(null);
+  const initialPid = useRef(info?.pid);
 
   useEffect(() => {
     setInfo(runtimeCache.get(cacheKey) ?? null);
@@ -66,9 +106,11 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
       if (!response.ok) return;
       const data = await response.json();
       if (data?.version === 1) {
+        initialPid.current ??= data.pid;
         runtimeCache.set(cacheKey, data);
         setInfo(data);
         setError(null);
+        return data;
       }
     } catch (failure) {
       if (failure?.name !== 'AbortError') setError('Runtime details are unavailable.');
@@ -99,57 +141,56 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
   }, [open, loadRuntime]);
 
   // Wait for runtime metadata before rendering so shared single-diagram links never flash operator controls.
-  if ((!info && !error) || info?.launchMode === 'shared') return null;
+  const shared = info?.launchMode === 'shared';
+  if ((!info && !error) || (shared && !info.workspaceRecovery)) return null;
+  const label = shared ? 'Shared view' : 'Viewer settings';
 
   const isNonDefaultPort = Boolean(info && (info.launchMode !== 'workspace' || info.port !== 8181));
   const isEnvOverride = info?.config?.source === 'env-override';
   const hasUnavailableProject = Boolean(info?.projects?.some(item => !item.available));
   const showWarningDot = isEnvOverride || hasUnavailableProject;
-  const triggerLabel = isNonDefaultPort ? `:${info.port}` : '';
+  const triggerLabel = shared ? label : isNonDefaultPort ? `:${info.port}` : '';
 
-  async function openConfigInZed() {
-    setZedMessage('');
-    try {
-      const headers = { 'X-Locus-Action': 'open-in-zed' };
+  function pathActions(value, unavailable, project, target) {
+    const query = project ? '?' + new URLSearchParams({ project, target }) : '';
+    async function open(action) {
+      const headers = { 'X-Locus-Action': action === 'reveal' ? 'open-in-file-manager' : 'open-in-zed' };
       if (workspace?.credential) headers['X-Locus-Workspace'] = workspace.credential;
-      const response = await fetch('/api/runtime/zed', { method: 'POST', headers, cache: 'no-store', redirect: 'error' });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) setZedMessage(body.message || 'Could not open configuration in Zed.');
-    } catch {
-      setZedMessage('Could not open configuration in Zed.');
+      const response = await fetch('/api/runtime/' + action + query, { method: 'POST', headers, cache: 'no-store', redirect: 'error' });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.message || 'Could not open the requested location.');
+      }
     }
+    return <PathActionButtons
+      copyValue={value} kind={project ? 'directory' : 'file'} fileManagerName={info.fileManagerName}
+      onReveal={!unavailable && info.fileManagerAvailable ? () => open('reveal') : undefined}
+      revealReason={unavailable || (!info.fileManagerAvailable ? 'File manager unavailable.' : undefined)}
+      onOpenZed={!unavailable && info.zedAvailable ? () => open('zed') : undefined}
+      zedReason={unavailable || (!info.zedAvailable ? 'Zed unavailable.' : undefined)}
+      onStatus={setCopied}
+    />;
   }
 
-  async function revealConfigInFileManager() {
-    setZedMessage('');
-    try {
-      const headers = { 'X-Locus-Action': 'open-in-file-manager' };
-      if (workspace?.credential) headers['X-Locus-Workspace'] = workspace.credential;
-      const response = await fetch('/api/runtime/reveal', { method: 'POST', headers, cache: 'no-store', redirect: 'error' });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) setZedMessage(body.message || 'Could not open configuration folder.');
-    } catch {
-      setZedMessage('Could not open configuration folder.');
-    }
-  }
-
-  const isWritable = Boolean(info?.sessionWritable || (canWrite && !info?.serverReadOnly));
+  const isWritable = !shared && Boolean(info?.sessionWritable || (canWrite && !info?.serverReadOnly));
 
   return <div ref={container} className="lm-viewer-settings">
     <button
       type="button"
       className={triggerLabel ? 'lm-viewer-settings-trigger lm-viewer-settings-pill' : 'lm-icon-button lm-viewer-settings-trigger'}
-      aria-label="Viewer settings"
-      title={info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
+      aria-label={label}
+      title={shared ? 'Shared view · Recover workspace access' : info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
       aria-expanded={open}
       aria-haspopup="dialog"
-      onClick={() => { setOpen(value => !value); setCopied(''); setZedMessage(''); }}
+      onClick={() => { setOpen(value => !value); setCopied(''); }}
     >
       {triggerLabel && <span className="lm-viewer-settings-port">{triggerLabel}</span>}
-      <ControlIcon name="settings" />
+      {!shared && <ControlIcon name="settings" />}
       {showWarningDot && <span className="lm-viewer-settings-dot" aria-hidden="true" />}
     </button>
-    {open && <div className="lm-viewer-settings-panel" role="dialog" aria-label="Viewer settings">
+    {open && <div className="lm-viewer-settings-panel" role="dialog" aria-label={label}>
+      {shared ? <SharedAccess recovery={info.workspaceRecovery} project={resumeProject} route={route}
+        pid={info.pid} refresh={loadRuntime} expired={Boolean(workspace) || initialPid.current !== info.pid} /> : <>
       <div className="lm-vs-head">
         <h3>Viewer settings</h3>
         {info && <span className={isWritable ? 'lm-vs-badge lm-vs-badge-write' : 'lm-vs-badge lm-vs-badge-ro'}>
@@ -184,29 +225,18 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
           </div>
           {info.config?.path && <div className="lm-vs-path-row">
             <code title={info.config.path}>{shortenHome(info.config.path)}{!info.config.exists ? ' (not created)' : ''}</code>
-            <PathActionButtons
-              copyValue={info.config.path}
-              fileManagerName={info.fileManagerName}
-              onReveal={info.config.exists && info.fileManagerAvailable ? revealConfigInFileManager : undefined}
-              revealDisabled={!info.config.exists || !info.fileManagerAvailable}
-              revealReason={!info.config.exists ? 'Configuration file not created yet.' : (!info.fileManagerAvailable ? 'File manager unavailable.' : undefined)}
-              onOpenZed={info.config.exists && info.zedAvailable ? openConfigInZed : undefined}
-              zedDisabled={!info.config.exists || !info.zedAvailable}
-              zedReason={!info.config.exists ? 'Configuration file not created yet.' : (!info.zedAvailable ? 'Zed unavailable.' : undefined)}
-              onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)}
-            />
+            {pathActions(info.config.path, !info.config.exists && 'Configuration file not created yet.')}
           </div>}
           {info.target && <div className="lm-vs-path-row">
             <code title={info.target}>{shortenHome(info.target)}</code>
-            <PathActionButtons copyValue={info.target} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} />
+            <PathActionButtons copyValue={info.target} onStatus={setCopied} />
           </div>}
           {info.sourceRoot && <div className="lm-vs-path-row">
             <span className="lm-vs-note">Source root:</span>
             <code title={info.sourceRoot}>{shortenHome(info.sourceRoot)}</code>
-            <PathActionButtons copyValue={info.sourceRoot} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} />
+            <PathActionButtons copyValue={info.sourceRoot} onStatus={setCopied} />
           </div>}
-          {copied && copied !== 'Copied' && <p className="lm-vs-note" role="status">{copied}</p>}
-          {zedMessage && <p className="lm-vs-error" role="status">{zedMessage}</p>}
+          {copied && <p className="lm-vs-note" role="status">{copied}</p>}
           {info.launchMode === 'workspace' && <p className="lm-vs-note">Restart the viewer after editing <code>projects.toml</code>. Use Refresh library for new maps or drafts.</p>}
         </section>
 
@@ -222,16 +252,26 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
                     ? <button type="button" className="lm-vs-project-switch" onClick={() => { onSelectProject(item.id); setOpen(false); }}>{item.name}</button>
                     : <strong>{item.name}</strong>}
                   {current && <span className="lm-vs-current-tag">Current</span>}
+                  {item.tab && <PathActionButtons copyValue={projectBookmark(window.location.origin, item.tab).href}
+                    copyLabel={`Copy project link for ${item.name}`}
+                    onStatus={msg => setCopied(msg === 'Path copied.' ? 'Project link copied.' : msg)} />}
                   <span className={`lm-vs-status lm-vs-status-${item.available ? 'ok' : 'bad'}`}>{statusText}</span>
                 </div>
                 <div className="lm-vs-project-paths">
-                  <span className="lm-vs-project-path" title={item.folder}>folder: <code>{shortenHome(item.folder)}</code> <PathActionButtons copyValue={item.folder} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} /></span>
-                  {item.sourceRoot && <span className="lm-vs-project-path" title={item.sourceRoot}>source: <code>{shortenHome(item.sourceRoot)}</code> <PathActionButtons copyValue={item.sourceRoot} onStatus={msg => setCopied(msg === 'Path copied.' ? 'Copied' : msg)} /></span>}
+                  <span className="lm-vs-project-path" title={item.folder}>
+                    folder: <code>{shortenHome(item.folder)}</code>
+                    {pathActions(item.folder, item.folderStatus !== 'available' && statusText, item.id, 'folder')}
+                  </span>
+                  {item.sourceRoot && <span className="lm-vs-project-path" title={item.sourceRoot}>
+                    source_root: <code>{shortenHome(item.sourceRoot)}</code>
+                    {pathActions(item.sourceRoot, item.sourceStatus !== 'available' && (statusLabels[item.sourceStatus] || 'Unavailable'), item.id, 'source')}
+                  </span>}
                 </div>
               </li>;
             })}
           </ul>
         </section>}
+      </>}
       </>}
     </div>}
   </div>;

@@ -1,8 +1,9 @@
 import React from 'react';
 import katex from 'katex';
 import { isSafeUrl } from '../../contract/safety.js';
-import { parseNoteMarkdown, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
+import { markdownLineOffset, parseNoteMarkdown, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
 import { CommonMarkBody, LocalMarkdownBody as CommonMarkOriginal } from './CommonMarkBody.jsx';
+import { createHeadingIndex, MarkdownDocument } from './MarkdownDocument.jsx';
 import { SourceLink } from './SourceEvidence.jsx';
 
 function MathFormula({ source, displayMode }) {
@@ -16,6 +17,15 @@ function MathFormula({ source, displayMode }) {
   }
 }
 
+function inlineText(inline) {
+  return inline.children.map(token => {
+    if (token.type === 'image') return token.meta.alt;
+    if (token.type === 'softbreak' || token.type === 'hardbreak') return ' ';
+    if (token.type === 'math_inline') return token.markup === '$' ? '$' + token.content + '$' : '(' + token.content + ')';
+    return token.content;
+  }).join('');
+}
+
 function tableCellAlign(token) {
   const match = /^text-align:(left|center|right)$/u.exec(token.attrGet('style') ?? '');
   return match ? match[1] : undefined;
@@ -23,15 +33,18 @@ function tableCellAlign(token) {
 
 // Build React children only from the Markdown grammar. HTML tokens are text;
 // selected token attributes go through the image or link policy.
-function renderTokens(tokens, file, assetUrls) {
+function renderTokens(tokens, file, assetUrls, index, lineOffset) {
   const output = [], stack = [{ children: output }];
-  for (const token of tokens) {
+  for (const [position, token] of tokens.entries()) {
     if (token.nesting === 1) {
-      stack.push({ token, children: [] });
+      const target = index && token.type === 'heading_open'
+        ? index.target(inlineText(tokens[position + 1]), Number(token.tag[1]), lineOffset + token.map[0] + 1)
+        : undefined;
+      stack.push({ token, children: [], target });
       continue;
     }
     if (token.nesting === -1) {
-      const { token: open, children } = stack.pop();
+      const { token: open, children, target } = stack.pop();
       const parent = stack.at(-1).children, key = parent.length;
       if (open.hidden) parent.push(<React.Fragment key={key}>{children}</React.Fragment>);
       else if (open.tag === 'a') {
@@ -42,7 +55,7 @@ function renderTokens(tokens, file, assetUrls) {
         parent.push(<div key={key} className="lm-table-scroll" tabIndex={0}><table>{children}</table></div>);
       }
       else {
-        const props = { key };
+        const props = { key, ...target };
         if (open.tag === 'ol') props.start = open.attrGet('start');
         if (open.tag === 'th' || open.tag === 'td') {
           const textAlign = tableCellAlign(open);
@@ -85,29 +98,37 @@ export function NoteMarkdownBody({ body }) {
   return <div className="lm-commonmark-body">{renderTokens(parsed.tokens)}</div>;
 }
 
+function renderDocument(tokens, lineOffset, file, assetUrls) {
+  const index = createHeadingIndex();
+  const children = renderTokens(tokens, file, assetUrls, index, lineOffset);
+  return <MarkdownDocument headings={index.headings}>{children}</MarkdownDocument>;
+}
+
 export function ReadingMarkdown({ file, assetUrls }) {
-  const parsed = React.useMemo(() => file.kind === 'original'
-    ? parseReadingMarkdown(file.text, { math: true }) : parseStoredMarkdown(file, { math: true }), [file]);
-  if (!parsed) return <p role="alert">Unable to render this Markdown. Open its original below.</p>;
-  if ('legacyBody' in parsed) return <CommonMarkBody body={parsed.legacyBody} images={file.images} assetUrls={assetUrls} />;
-  return <div className="lm-commonmark-body">{renderTokens(parsed.tokens, file, assetUrls)}</div>;
+  // LinkedMarkdown constructs a file object for every render. The displayed
+  // document must keep its identity when only the current section changes.
+  const { kind, text, images } = file;
+  return React.useMemo(() => {
+    const parsed = kind === 'original' ? parseReadingMarkdown(text, { math: true })
+      : parseStoredMarkdown({ text, images }, { math: true });
+    if (!parsed) return <p role="alert">Unable to render this Markdown. Open its original below.</p>;
+    if ('legacyBody' in parsed) return <CommonMarkOriginal body={parsed.legacyBody} lineOffset={parsed.lineOffset} images={images} assetUrls={assetUrls} />;
+    return renderDocument(parsed.tokens, parsed.lineOffset, { images }, assetUrls);
+  }, [kind, text, images, assetUrls]);
 }
 
 // Task metadata has already been separated. Use the same document presentation
 // as the Inspector, retaining the original reader for files outside its budget.
-export function LocalMarkdownBody({ body, title, id }) {
-  const parsed = React.useMemo(() => parseReadingMarkdown(body, { frontMatter: false, math: true }), [body]);
-  if (!parsed) return <CommonMarkOriginal body={body} title={title} id={id} />;
-  let tokens = parsed.tokens;
-  if (tokens[0]?.type === 'heading_open' && tokens[0].tag === 'h1') {
-    const inline = tokens[1];
-    const visible = inline.children.map(token => {
-      if (token.type === 'image') return token.meta.alt;
-      if (token.type === 'softbreak' || token.type === 'hardbreak') return ' ';
-      if (token.type === 'math_inline') return token.markup === '$' ? '$' + token.content + '$' : '(' + token.content + ')';
-      return token.content;
-    }).join('');
-    if ([title, `${id}: ${title}`].some(value => value === inline.content || value === visible)) tokens = tokens.slice(3);
-  }
-  return <div className="lm-commonmark-body">{renderTokens(tokens, { images: {} })}</div>;
+export function LocalMarkdownBody({ body, title, id, original = body }) {
+  return React.useMemo(() => {
+    const lineOffset = markdownLineOffset(original, body);
+    const parsed = parseReadingMarkdown(body, { frontMatter: false, math: true });
+    if (!parsed) return <CommonMarkOriginal body={body} title={title} id={id} lineOffset={lineOffset} />;
+    let tokens = parsed.tokens;
+    if (tokens[0]?.type === 'heading_open' && tokens[0].tag === 'h1') {
+      const inline = tokens[1], visible = inlineText(inline);
+      if ([title, `${id}: ${title}`].some(value => value === inline.content || value === visible)) tokens = tokens.slice(3);
+    }
+    return renderDocument(tokens, lineOffset, { images: {} });
+  }, [body, title, id, original]);
 }

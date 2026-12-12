@@ -142,6 +142,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
 export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+  admittedSource,
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
   browserResolver = browserBuilder.resolveExecutable,
@@ -164,7 +165,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   let inlineMaterials = null;
   let drawBindings = null;
   if (isMjsSource) {
-    const sourceBytes = await readFile(sourceFile).catch(error => {
+    const sourceBytes = admittedSource ?? await readFile(sourceFile).catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
     });
     let effectiveProject = project;
@@ -188,7 +189,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     inlineMaterials = executed.materials;
     drawBindings = executed.drawBindings ?? null;
   } else {
-    const sourceText = emittedSource ?? await readFile(sourceFile, 'utf8').catch(error => {
+    const sourceText = emittedSource ?? admittedSource?.toString('utf8') ?? await readFile(sourceFile, 'utf8').catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
     });
     imported = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.puml'

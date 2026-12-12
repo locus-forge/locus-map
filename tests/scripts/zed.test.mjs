@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openInFileManager, openInZed } from '../../scripts/lib/zed.mjs';
 
+test('openInZed attaches a positive line to one absolute path as a single argument', async () => {
+  const calls = [];
+  const runner = async (command, args) => { calls.push([command, ...args]); };
+  const options = { runner, platform: 'win32', line: 8 };
+  const file = 'C:\\work\\field notes.md';
+  await openInZed('zed', [file], options);
+  await openInZed('zed', [file], { runner, platform: 'win32' });
+  for (const line of [0, -1, 1.5, '8', '8:2', null, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => openInZed('zed', [file], { ...options, line }), /Invalid/);
+  }
+  assert.throws(() => openInZed('zed', [file, file], options), /Invalid/);
+  assert.throws(() => openInZed('zed', ['relative.md'], options), /Invalid/);
+  assert.deepEqual(calls, [['zed', '--', file + ':8'], ['zed', '--', file]]);
+});
+
 test('openInFileManager formats platform arguments safely and avoids launching macOS package bundles', async () => {
   const calls = [];
   const runner = async (command, args, options) => {

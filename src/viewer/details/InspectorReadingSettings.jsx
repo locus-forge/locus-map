@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { inspectorSizeLimits } from '../inspectorPosition.js';
 
 const key = 'locus-map.inspector.reading.v2';
 const legacyKey = 'locus-map.inspector.reading.v1';
 const legacyDefaults = { width: 640, height: 500, zoom: 100 };
 const settings = {
-  width: { label: 'Width', unit: 'px', initial: 760, min: 280, max: 1280, step: 10 },
-  height: { label: 'Height', unit: 'px', initial: 720, min: 180, max: 1200, step: 10 },
+  width: { label: 'Width', unit: 'px', initial: 760, ...inspectorSizeLimits.width, step: 10 },
+  height: { label: 'Height', unit: 'px', initial: 720, ...inspectorSizeLimits.height, step: 10 },
   zoom: { label: 'Text zoom', unit: '%', initial: 100, min: 75, max: 200, step: 5 },
 };
 
@@ -45,11 +46,9 @@ function readPreferences() {
   return resolveInspectorReadingPreferences(readStored(key), readStored(legacyKey));
 }
 
-export function useInspectorReadingSettings(cardRef, onResize) {
+export function useInspectorReadingSettings() {
   const [values, setValues] = useState(readPreferences);
   const dirtyRef = useRef(false);
-  const onResizeRef = useRef(onResize);
-  onResizeRef.current = onResize;
   useEffect(() => {
     if (!dirtyRef.current) return;
     const data = JSON.stringify(values);
@@ -59,35 +58,11 @@ export function useInspectorReadingSettings(cardRef, onResize) {
     catch { /* A per-origin fallback remains available. */ }
     try { window.localStorage.setItem(key, data); } catch { /* Keep the session controls usable. */ }
   }, [values]);
-  useEffect(() => {
-    const card = cardRef.current;
-    if (!card) return;
-    // A native resize writes inline pixel dimensions. Viewport clamping only changes the computed size.
-    const observer = new MutationObserver(() => {
-      const size = {};
-      for (const name of ['width', 'height']) {
-        if (!/^\d+(?:\.\d+)?px$/.test(card.style[name])) continue;
-        size[name] = bounded(name, Number.parseFloat(card.style[name]));
-        card.style.removeProperty(name);
-      }
-      if (Object.keys(size).length) {
-        dirtyRef.current = true;
-        onResizeRef.current?.(size);
-        setValues(previous => ({ ...previous, ...size }));
-      }
-    });
-    observer.observe(card, { attributes: true, attributeFilter: ['style'] });
-    return () => observer.disconnect();
-  }, [cardRef]);
-  return {
-    values,
-    change: (name, value) => {
-      const next = bounded(name, value);
-      dirtyRef.current = true;
-      if (name === 'width' || name === 'height') onResizeRef.current?.({ [name]: next });
-      setValues(previous => ({ ...previous, [name]: next }));
-    },
-  };
+  const change = useCallback(changes => {
+    dirtyRef.current = true;
+    setValues(previous => ({ ...previous, ...changes }));
+  }, []);
+  return { values, change };
 }
 
 export function InspectorReadingSettings({ values, change }) {
@@ -97,7 +72,7 @@ export function InspectorReadingSettings({ values, change }) {
       <label key={name}>{label}
         <input type="range" min={min} max={max} step={step} value={values[name]}
           aria-label={`Inspector ${label.toLowerCase()}`} aria-valuetext={`${values[name]} ${unit}`}
-          onChange={event => change(name, Number(event.target.value))} />
+          onChange={event => change({ [name]: bounded(name, Number(event.target.value)) })} />
         <output>{values[name]}{unit}</output>
       </label>)}
   </fieldset>;

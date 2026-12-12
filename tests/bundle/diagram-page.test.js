@@ -31,6 +31,22 @@ function preparedSource(source) {
 
 const has = code => error => error?.code === 'SEMANTIC_DRIFT' && error.diagnostics?.some(item => item.code === code);
 
+test('a relation mask may occupy blank margins but cannot cover a centered area heading', async () => {
+  const { projection, scene } = await prepared('skill-c4.map.json');
+  const mask = scene.elements.find(element => element.id === 'lm:edge:customer-api:label-mask');
+  const title = scene.elements.find(element => element.customData?.locusMap?.role === 'area-title');
+  assert(mask.x >= title.x && mask.x + mask.width < title.x + title.width / 2);
+  assert(mask.y < title.y + title.height && mask.y + mask.height > title.y);
+  assert.equal(inspectSavedSemanticScene(projection, scene).valid, true);
+
+  mask.x = title.x + (title.width - mask.width) / 2;
+  const { diagnostics } = inspectSavedSemanticScene(projection, scene);
+  for (const role of ['area-title', 'area-subtitle']) {
+    assert(diagnostics.some(issue => issue.code === 'PAGE_PART_HIDDEN'
+      && issue.message.includes(role) && issue.message.includes(mask.id)));
+  }
+});
+
 test('ordinary JSON and PUML without questions compile, render and survive portable save and reopen', async () => {
   const json = { schemaVersion: 1, id: 'plain', title: 'Plain diagram', profile: 'c4-reference-v1',
     nodes: [{ id: 'api', label: 'API' }, { id: 'store', label: 'Store' }],

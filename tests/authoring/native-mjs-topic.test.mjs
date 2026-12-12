@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import fs, { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +14,7 @@ import { projectView } from '../../src/adapter/chain.js';
 import { createChainBundle, loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
+import { localFileVersion } from '../../src/freshness/local.js';
 import { sceneFor } from '../adapter/helpers.js';
 
 /** Deterministic browser-free build stand-in that runs real .mjs execution, inline materials packing, and bundle serialization. */
@@ -65,6 +67,82 @@ async function deterministicTopicBuild({ sourcePath, sourceRoot, outputDir, deta
     citationChecks: [],
   };
 }
+
+test('viewer builds keep the inspected bytes and refuse late edits or a changed source', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'viewer-create-only-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const topic = join(root, 'billing');
+  await mkdir(topic);
+  const sourcePath = join(topic, 'billing.mjs');
+  const output = join(topic, 'billing.locus-map.json');
+  const source = 'export default { title: "Initial" };';
+  await writeFile(sourcePath, source);
+  const unbuilt = {
+    version: await localFileVersion(root, 'billing/billing.mjs'),
+    library: { path: root, name: 'Demo', folder: 'maps' },
+    check: async () => {},
+  };
+  for (const changed of [output, sourcePath]) {
+    await assert.rejects(buildTopicModule({ sourcePath, unbuilt }, {
+      async build({ outputDir }, { publishVerified, admittedSource }) {
+        assert.equal(admittedSource.toString(), source);
+        const stage = await mkdtemp(join(root, 'stage-'));
+        await writeFile(join(stage, 'verified'), 'builder output');
+        await writeFile(changed, 'new edits');
+        await publishVerified(stage, outputDir, { bundleName: 'verified' });
+      },
+    }), { code: 'DOCUMENT_CHANGED' });
+    assert.equal(await readFile(changed, 'utf8'), 'new edits');
+    await assert.rejects(readFile(join(topic, '.billing.locus-map.json.generated')), { code: 'ENOENT' });
+    if (changed === output) await rm(output);
+  }
+  await assert.rejects(readFile(output), { code: 'ENOENT' });
+});
+
+test('source edits at the install boundary preserve the installed file and report an uncertain build', async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'viewer-build-confirm-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const topic = join(root, 'ledger');
+  await mkdir(topic);
+  const sourcePath = join(topic, 'ledger.mjs');
+  const output = join(topic, 'ledger.locus-map.json');
+  await writeFile(sourcePath, 'export default {};');
+  const unbuilt = {
+    version: await localFileVersion(root, 'ledger/ledger.mjs'),
+    library: { path: root, name: 'Demo', folder: 'maps' },
+    check: async () => {},
+  };
+  const link = fs.link;
+  const remove = fs.rm;
+  let scratchOutput, cleanupDenied = false;
+  t.mock.method(fs, 'link', async (from, to) => {
+    await link(from, to);
+    if (to === output) await writeFile(sourcePath, 'new edits');
+  });
+  t.mock.method(fs, 'rm', async (target, options) => {
+    if (target !== scratchOutput) return remove(target, options);
+    cleanupDenied = true;
+    throw Object.assign(new Error('cleanup denied'), { code: 'EACCES' });
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(buildTopicModule({ sourcePath, unbuilt }, {
+      async build({ outputDir }, { publishVerified }) {
+        scratchOutput = outputDir;
+        const stage = await mkdtemp(join(root, 'stage-'));
+        await writeFile(join(stage, 'verified'), 'builder output');
+        await publishVerified(stage, outputDir, { bundleName: 'verified' });
+      },
+    }), { code: 'BUILD_UNCONFIRMED', outcome: 'unknown', message: /Refresh the library/ });
+    assert.ok(cleanupDenied);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(await readFile(sourcePath, 'utf8'), 'new edits');
+  assert.equal(await readFile(output, 'utf8'), 'builder output');
+  await assert.rejects(readFile(join(topic, '.ledger.locus-map.json.locus-map.lock')), { code: 'ENOENT' });
+});
 
 test('native <topic>/<topic>.mjs builds inline materials with auto sourcePath, serves 2nd-port HTML, and protects Viewer Save edits', async t => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'locus-native-mjs-')));
