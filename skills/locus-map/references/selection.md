@@ -84,17 +84,17 @@ overrides. See [locating the Draw skill](draw-skill.md) and `skills/locus-map-pr
   Component diagrams. Keep its standard C4 roles and built-in low-chroma palette (blue family for owned
   systems/containers/components, cylinder for data stores, muted grey for external systems, dashed system boundaries)
   with no ad-hoc pastel color overrides, decorative badges or extra icons.
-- **Workflows, pipelines and grouped overviews (recommended default):** choose **`editorial-v5`** or **`editorial-v4`** (or another Map-admitted editorial
-  profile listed in `docs/capabilities.json` and Draw's `references/presentation-profiles.md`). Keep the canvas and cards **neutral by default**:
+- **Workflows and grouped overviews:** follow [the layout choice](visual-composition.md#match-the-layout-to-the-question) first.
+  If a workflow needs title-first cards, explicitly choose `editorial-v5`. Keep the canvas and cards **neutral by default**.
   reserve `accent` or `tone` for **1–2 genuine highlights** (active pivot, open blocker) rather than coloring most of the board red/amber.
   Closed research branches (`no_candidate`, `closed`) stay neutral; never invent synthetic arrows for catalogs or matrices without a real flow.
   For ordinary processes use the installed Draw skill's **Ordinary workflow cards**. Carry the agreed composition into the interactive document.
-  For grouped task boards, keep `T-xxx · Title` and a single status slot in `technology`.
+  For card-based task boards, keep `T-xxx · Title` and a single status slot in `technology`.
 - **Colored modern C4 cards (opt-in only):** use **`c4-modern-v2`** only when the user explicitly selects modern
   colored presentation cards over canonical `c4-reference-v1`.
 - **Canonical local task lists:** use **`task-card-v1`** on `locus-map build --tasks-dir` (see [task maps](task-maps.md)).
 
-On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v5`, `c4-modern-v1`–`c4-modern-v2`;
+On profiles that admit node appearance overrides (`editorial-v2`, `editorial-v3`, `editorial-v5`, `c4-modern-v1`–`c4-modern-v2`;
 `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone` and root `source.accent` with `PROFILE_KIND` and
 ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates
 sibling nodes of the same role, using only as many icons as clarify the requested distinctions. Leave `iconId` unset to use the profile's default

@@ -3,6 +3,7 @@ title: "Admit custom Draw Scene sources as first-class interactive maps"
 type: adr
 status: active
 accepted: "2026-12-10"
+updated: "2026-12-12T17:25:37Z"
 ---
 
 # Admit custom Draw Scene sources as first-class interactive maps
@@ -15,7 +16,10 @@ into standard `.locus-map.json` documents with full clickable Inspector (`detail
 inline `materials`, `sources`, and `[[links]]`), official Chromium
 restore/PNG verification, and safe View/Edit/Save persistence.
 
-Built-in boxed card profiles (`c4-reference-v1`, `editorial-v4`, `task-card-v1`,
+The [source profile policy](../../DIAGRAM-SOURCE.md#retired-source-profiles) now limits
+`editorial-v4` to stored document compatibility. The scene contract remains unchanged.
+
+Built-in boxed card profiles (`c4-reference-v1`, `editorial-v5`, `task-card-v1`,
 etc.) remain **recommendations** for common, agreed diagram patterns — never a
 ceiling or restriction on what can become an interactive `.locus-map.json`.
 `locus-map-draft` explores competing layouts using `locus-draw` primitives and

@@ -5,24 +5,25 @@ description: "Creates or revises Draw visual boards, connected semantic maps, or
 
 # locus-map
 
-Answer the reader's question with the fitting visual structure in Locus Map. Draw owns genres and geometry.
+Draw owns visual genres and geometry.
 Draft options: `skills/locus-map-draft/SKILL.md`. Primitives: `skills/locus-map-primitives/SKILL.md`. Pi: assigned methods only.
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `scripts/locus-map.mjs`. Resolve paths via `productRoot` in `"$MAP_BIN" doctor --json`.
 Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
-## Recommended profiles
+## Choose the composition before the profile
 
-Custom Draw `Scene` modules with semantic metadata also support Inspector, `materials`, `sources`, `[[links]]` and View/Edit/Save.
+Read the installed Draw `references/diagram-types.md` descriptions first, even for task maps.
+Use [visual composition](references/visual-composition.md) to compare layouts at delivery size.
 
 - **C4 architecture:** `c4-reference-v1` (opt-in colored: `c4-modern-v2`).
-- **Workflows, pipelines, grouped overviews:** `editorial-v5` or `editorial-v4` (neutral base).
-- **Local project tasks:** `task-card-v1` (`--tasks-dir`).
+- **Workflows:** use `editorial-v5` only for title-first action cards.
+- **Canonical task list:** `task-card-v1` (`--tasks-dir`).
 - **Custom boards and trees:** `draw-scene-v1` in `<topic>.mjs` → `.locus-map.json`.
 
 ## Create or revise
 
-Outside Pi, route by task shape via [visual composition](references/visual-composition.md):
-- **Default tracks** (C4 `c4-reference-v1`, workflows, tasks): go direct via sections 1–6 or [task maps](references/task-maps.md).
+Outside Pi:
+- **Default tracks** (C4 `c4-reference-v1`, agreed workflows, canonical task lists): go direct via sections 1–6 or [task maps](references/task-maps.md).
 - **Custom / analytical tracks** (summaries, catalogs, matrices): Phase 1 Draw templates (`locus-map-draft`, no deep scan) → Phase 2 full grounding directly into `draw-scene-v1` `.locus-map.json`
   (or `.excalidraw` if visual-only) without data loss or rewriting into card boxes.
 Read `.locus-map/preferences.md`; revise via `<name>.feedback.md` and [Revise](references/revise.md). In Pi, Build reads preferences only if assigned; current request wins.
@@ -39,12 +40,12 @@ For ordinary processes follow Draw's **Ordinary workflow cards**. Map adds the d
 Use a standard Map route when requested. Keep the requested notation and the reader's question intact.
 
 Record `Must show` from the request/sketch: stages, actors, order or parallel work, hand-offs, decisions, stores, canvas continuity, reading direction, grouping, chronology, adjacency, visible
-conclusions and click destinations. Repeated sketch units are a pattern, not a cap. Keep every item and requested diagram type; narrowing returns options to the user. A delegated brief passes
-this frame unchanged. For a source draft, follow [connected-diagram and ↘ rules](references/connected-diagram.md) and [diagram folder](references/folder.md).
+conclusions and click destinations. Repeated sketch units are a pattern, not a cap. Keep every item and requested diagram type; narrowing returns options to the user. Delegate this frame unchanged.
+For a source draft, follow [connected-diagram and ↘ rules](references/connected-diagram.md) and [diagram folder](references/folder.md).
 
 ## 2. Choose the family and route from the registry
 
-For [local tasks](references/task-maps.md), retain edits and requested composition. Default to one vertical canvas with soft curves.
+For [local tasks](references/task-maps.md), preserve edits and the requested composition.
 Check bends, arrowheads and branch clearance per `docs/DIAGRAM-COMMUNICATION.md`.
 
 First read [direction-first rules](references/checks.md#main-reading-path-warnings), before layout or build. Read `docs/capabilities.json` from the selected Map product root and follow

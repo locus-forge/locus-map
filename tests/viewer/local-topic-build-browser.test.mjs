@@ -34,7 +34,7 @@ test('Build runs a draft generator on demand and opens only a verified map on it
   const marker = "import { appendFileSync } from 'node:fs'; appendFileSync(new URL('./runs', import.meta.url), 'run');";
   await fs.writeFile(join(lib, billing, billing + '.mjs'), `${marker}
     export default {
-      schemaVersion: 1, id: 'billing', title: 'Billing overview', profile: 'editorial-v4',
+      schemaVersion: 1, id: 'billing', title: 'Billing overview', profile: 'editorial-v5',
       nodes: [{ id: 'ledger', label: 'Ledger', kind: 'component', body: 'Records the settled amount' }],
       relations: [], layout: { mode: 'auto' },
     };`);

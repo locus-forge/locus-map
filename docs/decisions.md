@@ -2,8 +2,8 @@
 title: "Accepted viewer design decisions"
 type: index
 status: active
-updated: "2026-12-12T15:30:33Z"
 description: "Decision records and reading contracts for Locus Map viewer design"
+updated: "2026-12-12T17:25:37Z"
 ---
 
 # Accepted viewer design decisions
@@ -30,3 +30,5 @@ The [local topic build decision](VIEWER.md#local-topic-builds) covers explicit m
 [Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout.
 
 [Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, visible Prompt action and template boundary.
+
+[Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) retires `editorial-v4` for new Map builds. Saved documents keep their profile. Authors choose a composition before selecting a card style.

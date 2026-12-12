@@ -7,7 +7,7 @@ export default {
   id: 'save-and-admission',
   title: 'Save & Semantic Admission',
   question: 'How does Locus Map allow free layout edits while blocking semantic drift, race conditions, and unsafe originals?',
-  profile: 'editorial-v4',
+  profile: 'editorial-v5',
   language: 'en',
   nodes: [
     {
@@ -211,14 +211,14 @@ export default {
   areas: [
     {
       id: 'save-pipeline',
-      title: 'Primary Save Admission Pipeline (Left → Right)',
+      title: 'Save checks',
       nodes: ['edit-session', 'admission-gate', 'bundle-check', 'atomic-save'],
     },
   ],
   mainPath: ['edit-session', 'admission-gate', 'bundle-check', 'atomic-save'],
   layout: {
     mode: 'grid',
-    gap: [68, 84],
+    gap: [186, 100],
     cells: {
       'edit-session': [0, 0],
       'admission-gate': [0, 1],

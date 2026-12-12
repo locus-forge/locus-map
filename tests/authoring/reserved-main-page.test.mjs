@@ -15,6 +15,7 @@ import { readProjectRegistry } from '../../scripts/lib/project-registry.mjs';
 import { buildTopicModule } from '../../scripts/lib/topic-map-build.mjs';
 import { projectView } from '../../src/adapter/chain.js';
 import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
+import { compileDrawSceneSource, isDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { extractInlineMaterials, inferSourceRootForFile, readInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
@@ -41,13 +42,15 @@ async function isolateStateDir(t) {
 /** Deterministic browser-free build stand-in exercising real .mjs execution and { project } injection. */
 async function deterministicBuild({ sourcePath, sourceRoot, outputDir, project }, { publishVerified }) {
   const bytes = await readFile(sourcePath);
-  const { source, materials: inlineMaterials } = await runMjsDiagramSource({
+  const { source, materials: inlineMaterials, drawBindings } = await runMjsDiagramSource({
     filePath: sourcePath,
     bytes,
     extractMaterials: extractInlineMaterials,
     ...(project !== undefined && { project }),
   });
-  let { model, chain } = compileDiagramSource(source);
+  let { model, chain, scene: authoredScene } = isDrawSceneSource(source)
+    ? compileDrawSceneSource(source, drawBindings)
+    : compileDiagramSource(source);
   const effectiveSourceRoot = sourceRoot ?? await inferSourceRootForFile(sourcePath);
   let packed;
   if (inlineMaterials) {
@@ -59,7 +62,7 @@ async function deterministicBuild({ sourcePath, sourceRoot, outputDir, project }
     model = { ...model, assets: { ...model.assets, ...packed.metadata }, reading: packed.reading };
   }
   const viewId = chain.rootViewId;
-  const scene = sceneFor(projectView(model, chain, viewId));
+  const scene = authoredScene ?? sceneFor(projectView(model, chain, viewId));
   const bundleText = await saveChainBundle({
     model,
     chain,
@@ -93,7 +96,7 @@ async function makeMapText({ id, title, question, nodes = [{ id: 'n1', label: ti
     id,
     title,
     ...(question && { question }),
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     nodes,
     relations: [],
     layout: { mode: 'auto' },
@@ -205,7 +208,9 @@ test('locus-map init main scaffolds default template safely and template compile
       extractMaterials: extractInlineMaterials,
       project: { name: 'Demo', title: 'Demo Architecture', folder: '.locus-map', topics },
     });
-    const compiled = compileDiagramSource(executed.source);
+    const compiled = compileDrawSceneSource(executed.source, executed.drawBindings);
+    assert.equal(compiled.model.presentationProfile, 'draw-scene-v1');
+    assert.deepEqual(compiled.model.nodes.flatMap(node => node.sources ?? []), topics.map(topic => topic.mapPath));
     assert.equal(compiled.model.id, 'main');
     assert.equal(compiled.model.title, 'Demo Architecture');
     assert.equal(compiled.model.nodes.length, Math.max(1, topics.length));
@@ -260,7 +265,7 @@ export default ({ project }) => {
     schemaVersion: 1,
     id: 'main',
     title: project.title || project.name,
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     nodes: project.topics.map(t => ({
       id: t.slug.replace(/[^a-z0-9-]+/gi, '-'),
       label: t.title,
@@ -826,7 +831,7 @@ export default ({ project }) => ({
   schemaVersion: 1,
   id: 'main',
   title: project.name,
-  profile: 'editorial-v4',
+  profile: 'editorial-v5',
   nodes: project.topics.map(t => ({ id: t.slug.replace(/[^a-z0-9-]+/gi, '-'), label: t.title, kind: 'component' })),
   relations: [],
   layout: { mode: 'auto' },
@@ -837,7 +842,7 @@ export default ({ project }) => ({
   schemaVersion: 1,
   id: 'alpha',
   title: 'Alpha in ' + project.name,
-  profile: 'editorial-v4',
+  profile: 'editorial-v5',
   nodes: [{ id: 'n1', label: 'Topics: ' + project.topics.length, kind: 'component' }],
   relations: [],
   layout: { mode: 'auto' },

@@ -700,7 +700,7 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
       id: 'wrap-draw-check',
       title: 'Title wrap real Draw check',
       question: 'Do title wrap diagnostics match real Draw 0.4.0 output?',
-      profile,
+      profile: profile === 'editorial-v4' ? 'editorial-v5' : profile,
       nodes,
       relations: [],
       layout: {
@@ -709,8 +709,10 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
       },
       page: { legend: false },
     });
-    const elements = createSceneSkeleton(compiled.model, {}, style ? { style } : undefined);
-    return { model: compiled.model, scene: { elements } };
+    // Exercise the original title metrics of saved v4 documents independently of source admission.
+    const model = { ...compiled.model, presentationProfile: profile };
+    const elements = createSceneSkeleton(model, {}, style ? { style } : undefined);
+    return { model, scene: { elements } };
   };
 
   // 1. Canonical C4 data store (cylinder composite card): never classified as standard rectangle -> no wider-size-fits or suggestedSize.
