@@ -249,7 +249,7 @@ async function main() {
     await exec(process.execPath, [join(mapRoot, 'skills/locus-map/assets/examples/prepare.mjs'), 'library-flow', join(cwd, 'input')], options);
     const chooser = new URL('references/presentation-profiles.md', doctor.drawSkillPath);
     const chooserText = await readFile(chooser, 'utf8');
-    for (const profile of ['c4-modern-v2', 'editorial-v4']) {
+    for (const profile of ['c4-modern-v2', 'c4-reference-v1']) {
       const guide = `profiles/${profile}.md`;
       assert(chooserText.includes(`](${guide})`), `Missing profile guide link: ${guide}`);
       const specimen = `../assets/examples/presentation-profiles/${profile}.puml`;

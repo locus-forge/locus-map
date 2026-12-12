@@ -13,9 +13,10 @@ per-node appearance reference and icon catalog.
 | View purpose | Default profile | Opt-in / specialized alternative |
 | --- | --- | --- |
 | Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
-| Workflows, pipelines, roadmaps, grouped overviews | `editorial-v5` or `editorial-v4` | `editorial-v2` for light compact cards |
-| Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Neutral `editorial-v5`/`editorial-v4` `.locus-map.json` when interactive Inspector/`materials`/`[[links]]` are required |
-| Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Simplified editorial profile for multi-column grouped task boards |
+| Workflows and pipelines | Use actual handoffs to choose layout | Explicit `editorial-v5` for title-first actions |
+| Roadmaps, task groups and schedules | Horizon columns, compact leaves or aligned lanes, as described in `skills/locus-map/references/visual-composition.md` | Bind Draw scene elements to Inspector details |
+| Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Keep semantic bindings on the chosen Draw scene for Inspector, `materials` and `[[links]]` |
+| Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Choose a separate layout for grouped overviews |
 
 - Adhere strictly to canonical **`c4-reference-v1`** for standard C4 architecture overviews: use standard C4 roles and its built-in low-chroma palette (blue owned elements, cylinders for data stores, muted grey for external participants, dashed system boundaries) without ad-hoc pastel color overrides, decorative badges, or icon clutter. Use `c4-modern-v2` only when the user explicitly opts into colored modern C4 cards.
 - **Neutral base and anti-traffic-light color discipline:** keep the canvas and cards **neutral by default** (white/light surface, thin neutral border). Color is a scarce signal: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for **1–2 genuine semantic highlights per canvas** (such as an active pivot/decision or live operational blocker) or use a compact status dot/corner pill instead of flooding whole cards with color.
@@ -25,7 +26,7 @@ per-node appearance reference and icon catalog.
 - For custom scenes the module supplies `cardText` sizes. Bind the frame, arrow and one caption as described in "Editable connections and type" in `docs/DIAGRAM-SOURCE.md` at the Map product root.
 - When a line wraps despite unused space, check the font metrics first. Use `metrics: "helvetica"` with Draw `textBox` for Helvetica (`family: 2`) in a default-style scene. Keep intentional breaks. For profile cards, see "Fit a card to its text" in the same guide.
 - For wrapped titles, follow `skills/locus-map/references/checks.md` at the Map product root. Keep requested canvas qualifiers visible; move only supporting detail to Inspector.
-- On profiles that admit node appearance overrides (`editorial-v2`–`editorial-v5`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
+- On profiles that admit node appearance overrides (`editorial-v2`, `editorial-v3`, `editorial-v5`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
 
 ## Clear engineering naming and titles
 
@@ -55,7 +56,7 @@ The task-list compiler supplies its own header, title, description and optional 
 
 - **Tags (`tag`)**: leave `tag` unset unless it carries a self-evident, uniform axis across cards (such as `STEP 1`, `STEP 2`). Avoid cryptic ALL-CAPS shorthand like `INPUT · TODAY` whose meaning cannot be inferred from the card.
 - **Folded-corner document shape (`shape: "document"` / default `kind: "artifact"` styling)**: preserve source-backed semantics (`kind: "artifact"` stays `"artifact"` — never relabel an artifact as `kind: "component"` just to hide the corner). Instead, set `shape: "card"` on a profile that admits node appearance overrides, or choose a presentation that keeps a plain rectangular silhouette unless distinguishing physical documents/files from runtime components is load-bearing and explained in the legend and anatomy note.
-- **Single status slot & badge discipline**: state status/priority/progress **once** — never duplicate the same state across `badge`, `technology`, and `tag` (for example, `planned · p1` + `Plan reviewed` + `PLAN READY`). In equal-width grids using `editorial-v4` or `c4-modern-v2`, avoid combining `badge` pills with varying title lengths: a badge stays inline next to short titles but drops onto a second line under slightly longer titles, breaking list rhythm.
+- **Single status slot & badge discipline**: state status/priority/progress **once** — never duplicate the same state across `badge`, `technology`, and `tag` (for example, `planned · p1` + `Plan reviewed` + `PLAN READY`). In equal-width grids using `editorial-v5` or `c4-modern-v2`, avoid combining `badge` pills with varying title lengths: a badge stays inline next to short titles but drops onto a second line under slightly longer titles, breaking list rhythm.
 
 ## Declare custom notation once
 

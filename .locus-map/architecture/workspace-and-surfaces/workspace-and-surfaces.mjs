@@ -7,7 +7,7 @@ export default {
   id: 'workspace-and-surfaces',
   title: 'Workspace & Surfaces',
   question: 'How do projects.toml, locus-map.toml, reserved main.mjs, the 1-row sidebar, Inspector, and skills fit together?',
-  profile: 'editorial-v4',
+  profile: 'editorial-v5',
   language: 'en',
   nodes: [
     {

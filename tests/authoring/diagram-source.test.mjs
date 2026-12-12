@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { compileDiagramSource, parseDiagramSourceText, REGISTERED_SOURCE_PRESENTATION_PROFILES, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { parsePlantumlSource } from '../../src/authoring/plantumlSource.js';
+import { printPlantumlSource } from '../../src/authoring/printPlantumlSource.js';
 import { validateModel } from '../../src/contract/index.js';
 import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
 import { layoutEngines } from '../setup.mjs';
@@ -30,7 +32,6 @@ test('versioned source profiles are registered in the public compiler', () => {
     'editorial-v1': 'editorial-v1',
     'editorial-v2': 'editorial-v2',
     'editorial-v3': 'editorial-v3',
-    'editorial-v4': 'editorial-v4',
     'editorial-v5': 'editorial-v5',
     'c4-modern-v2': 'c4-modern-v2',
     'c4-modern-v1': 'c4-modern-v1',
@@ -170,7 +171,7 @@ test('Map adds only document fields around the Draw page and restores semantic h
   }
 });
 
-for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v4', 'editorial-v5', 'c4-modern-v2']) {
+for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v5', 'c4-modern-v2']) {
   test(`role-card decisions and per-view appearance use the selected node IDs in ${profile}`, () => {
     const source = structuredClone(fixture);
     source.profile = profile;
@@ -195,3 +196,16 @@ for (const profile of ['editorial-v3', 'c4-modern-v1', 'editorial-v4', 'editoria
     }
   });
 }
+
+test('retired editorial sources fail before conversion or compilation without silently changing layout', async () => {
+  const source = { ...fixture, profile: 'editorial-v4' };
+  const puml = await readFile(new URL('../../skills/locus-map/assets/examples/library-flow.puml', import.meta.url), 'utf8');
+  const retired = has('PROFILE_RETIRED');
+  assert.throws(() => parseDiagramSourceText(JSON.stringify(source)), retired);
+  assert.throws(() => validateDiagramSource(source), retired);
+  assert.throws(() => compileDiagramSource(source), retired);
+  assert.throws(() => compileDiagramSource(fixture, { profileResolver: () => source.profile }), retired);
+  assert.throws(() => printPlantumlSource(source), retired);
+  assert.throws(() => parsePlantumlSource(puml.replace('editorial-v2', source.profile)), retired);
+  assert.equal(compileDiagramSource({ ...source, profile: 'editorial-v5' }).model.presentationProfile, 'editorial-v5');
+});
