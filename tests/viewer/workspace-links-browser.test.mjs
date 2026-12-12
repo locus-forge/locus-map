@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { projectView } from '../../src/adapter/chain.js';
+import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+import { saveChainBundle } from '../../src/bundle/chain.js';
+import { sceneFor } from '../adapter/helpers.js';
+import { documentText } from '../fixtures/document.mjs';
+import { launchWorkspace } from '../helpers/workspace-cli.mjs';
+
+const require = createRequire(import.meta.url);
+const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
+const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
+const architecture = ['system-architecture', 'build-and-edit-sequence', 'save-and-admission', 'workspace-and-surfaces', 'workflow-ownership'];
+const pagePath = id => id === 'main' ? 'main/main.locus-map.json' : `architecture/${id}/${id}.locus-map.json`;
+
+async function libraries(base) {
+  const home = join(base, 'home');
+  const config = join(home, '.locus-map', 'projects.toml');
+  const cwd = join(base, 'source');
+  const library = join(cwd, '.locus-map');
+  const examples = new URL('../../.locus-map/', import.meta.url);
+  for (const id of ['main', ...architecture]) {
+    const file = pagePath(id);
+    await fs.mkdir(join(library, file, '..'), { recursive: true });
+    await fs.copyFile(new URL(file, examples), join(library, file));
+  }
+  await fs.copyFile(new URL('locus-map.toml', examples), join(library, 'locus-map.toml'));
+  await fs.mkdir(join(cwd, 'docs'));
+  await fs.copyFile(new URL('../docs/SCENE-ADAPTER.md', examples), join(cwd, 'docs/SCENE-ADAPTER.md'));
+  await fs.mkdir(join(home, '.locus-map'), { recursive: true });
+  await fs.writeFile(config, `[[projects]]
+name = "Personal"
+folder = "../../personal"
+[[projects]]
+name = "Locus Map"
+folder = "../../source/.locus-map"
+source_root = "../../source"
+`);
+  const topic = join(base, 'personal', 'parent');
+  const draft = join(topic, 'drafts', 'alternate');
+  await fs.mkdir(draft, { recursive: true });
+  await fs.writeFile(join(topic, 'parent.locus-map.json'), await documentText());
+  const fixture = async name => JSON.parse(await fs.readFile(new URL('../fixtures/chain/' + name + '.json', import.meta.url)));
+  const model = await fixture('model'), chain = await fixture('chain');
+  const scenes = Object.fromEntries(chain.views.map(({ id }) => [id, sceneFor(projectView(model, chain, id))]));
+  await fs.writeFile(join(draft, 'alternate.locus-map.json'), await saveChainBundle({ model, chain, scenes, assets: {} }));
+  return { cwd, home, config };
+}
+
+test('workspace bookmarks survive restart, recover the selected page privately and navigate the full library', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' || typeof process.getuid !== 'function',
+  timeout: 150_000,
+}, async t => {
+  const base = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'map-bookmarks-')));
+  let browser, viewer, context;
+  t.after(async () => {
+    await viewer?.close();
+    await context?.close();
+    await browser?.close();
+    await fs.rm(base, { recursive: true, force: true });
+  });
+  const { cwd, home, config } = await libraries(base);
+  viewer = await launchWorkspace({ cwd, home });
+  const { origin, port } = viewer.url;
+  browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain'],
+  });
+  context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  // Keep the OS clipboard untouched while exercising the real Copy actions.
+  await context.addInitScript(() => {
+    let value;
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async text => { value = text; }, readText: async () => value,
+    } });
+  });
+  context.setDefaultTimeout(12000);
+  const page = await context.newPage();
+  const active = page.locator('.lm-project-active > .lm-project-active');
+  const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+  const current = (scope, id) => scope.locator(`[data-target-map-id="${pagePath(id)}"][aria-current="page"]`).waitFor();
+  const clipboard = scope => scope.evaluate(() => navigator.clipboard.readText());
+  await page.goto(viewer.url.href);
+  await current(active, 'main');
+  assert.deepEqual(await active.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
+  assert.equal(new URL(page.url()).hash, '');
+  await button(active, 'Viewer settings').click();
+  const settings = active.getByRole('dialog', { name: 'Viewer settings' });
+  assert.equal(await settings.locator('.lm-vs-project').count(), 2);
+  await settings.locator('.lm-vs-path-row [data-path-action="copy"]').click();
+  await settings.getByRole('status').waitFor();
+  assert.equal(await clipboard(page), config);
+  assert.equal(await settings.locator('.lm-vs-project-current [data-path-action="zed"]').count(), 2);
+  assert.equal(await settings.locator('.lm-vs-project-current [data-path-action="reveal"]').count(), 2);
+  await button(settings, 'Copy project link for Personal').click();
+  await settings.getByText('Project link copied.').waitFor();
+  assert.equal(await clipboard(page), origin + '/?tab=Personal&exact=1');
+  await page.keyboard.press('Escape');
+
+  const shared = await context.newPage();
+  const publicStage = shared.locator('.lm-project-active > .lm-project-active');
+  async function checkShared() {
+    await button(publicStage, 'Shared view').waitFor();
+    assert.equal(await publicStage.locator('.lm-project-strip, [data-path-action="zed"], [data-path-action="reveal"]').count(), 0);
+    assert.equal(await button(publicStage, 'Viewer settings').count(), 0);
+    assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
+    assert.ok(!(await shared.locator('body').innerText()).includes(base));
+  }
+  for (const query of ['', '?cwd=' + encodeURIComponent(cwd), '?tab=Locus+Map']) {
+    await shared.goto(origin + '/' + query);
+    await current(publicStage, 'main');
+    await checkShared();
+  }
+  const original = new URL('/', origin);
+  original.search = new URLSearchParams({ tab: 'Locus Map', map: pagePath(architecture[0]), view: architecture[0], node: 'viewer' });
+  await shared.goto(original.href);
+  await publicStage.locator('.lm-located-node[data-node-id="viewer"]').waitFor();
+  await checkShared();
+  await publicStage.locator('summary[aria-label="Options"]').click();
+  await publicStage.getByLabel('Inspect a diagram item').selectOption('node:adapter');
+  await publicStage.locator('summary[aria-label="Options"]').click();
+  await publicStage.locator('.lm-inspector').waitFor();
+  await publicStage.locator('summary[aria-label="Share saved diagram"]').click();
+  await publicStage.getByText('Card · Scene Adapter').waitFor();
+  const bookmarks = {};
+  for (const scope of ['project', 'map', 'view', 'card']) {
+    await button(publicStage, 'Copy ' + scope + ' link').click();
+    await publicStage.getByText(new RegExp('^' + scope + ' link copied', 'i')).waitFor();
+    const link = new URL(await clipboard(shared));
+    assert.equal(link.origin, origin);
+    assert.equal(link.hash, '');
+    assert.deepEqual(Object.fromEntries(link.searchParams), {
+      tab: 'Locus Map', exact: '1', ...(scope !== 'project' && { map: pagePath(architecture[0]) }),
+      ...(['view', 'card'].includes(scope) && { view: architecture[0] }), ...(scope === 'card' && { node: 'adapter' }),
+    });
+    bookmarks[scope] = link.href;
+  }
+  // Leave the recovery dialog open across a restart. Copy must recheck the running process.
+  await publicStage.locator('summary[aria-label="Share saved diagram"]').click();
+  await button(publicStage, 'Shared view').click();
+  await button(shared, 'Copy command').waitFor();
+  await viewer.close();
+  viewer = await launchWorkspace({ cwd, home, args: ['--port', port] });
+  // Both the shared and operator tabs still hold the old process's project ID.
+  await button(shared, 'Copy command').click();
+  await shared.getByText('Workspace session expired').waitFor();
+  await shared.getByText('Command copied.').waitFor();
+  assert.equal(await clipboard(shared), `locus-map view --resume '${origin}/'`);
+  await button(active, 'Viewer settings').click();
+  await page.getByText('Workspace session expired').waitFor();
+  await button(page, 'Copy command').click();
+  await page.getByText('Command copied.').waitFor();
+  assert.equal(await clipboard(page), `locus-map view --resume '${origin}/'`);
+  await page.reload();
+  await button(page, 'Shared view').click();
+  await page.getByText('Workspace session expired').waitFor();
+  for (const [scope, url] of Object.entries(bookmarks)) {
+    await shared.goto(url);
+    await current(publicStage, scope === 'project' ? 'main' : architecture[0]);
+    await checkShared();
+  }
+  await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await button(publicStage, 'Shared view').click();
+  const access = publicStage.getByRole('dialog', { name: 'Shared view' });
+  assert.ok(!(await access.innerText()).includes('Personal'));
+  await button(access, 'Copy command').click();
+  await access.getByText('Command copied.').waitFor();
+  const command = await clipboard(shared);
+  assert.equal(command, `locus-map view --resume '${shared.url()}'`);
+  const result = await promisify(execFile)(process.execPath, [cli, 'view', '--resume', shared.url()], { cwd, env: { ...process.env, HOME: home } });
+  // Pasting the private URL into the same public page must trigger a new launch.
+  await page.goto(bookmarks.card);
+  await button(active, 'Shared view').waitFor();
+  assert.equal(page.url(), shared.url());
+  await page.goto(result.stdout.trim());
+  await active.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await button(active, 'Viewer settings').waitFor();
+  assert.equal(new URL(page.url()).hash, '');
+  assert.equal(page.url(), shared.url());
+  assert.equal(await button(active, 'Save chain file').isDisabled(), true);
+  await button(active, 'Previous page').click();
+  await current(active, 'main');
+  for (const id of architecture) {
+    await button(active, 'Next page').click();
+    await current(active, id);
+    assert.equal(new URL(page.url()).searchParams.get('view'), id);
+  }
+  await page.goBack();
+  await current(active, architecture.at(-2));
+  await button(active, 'Personal').click();
+  await active.locator('[data-map-id="parent/parent.locus-map.json"]').waitFor();
+  await button(active, 'Expand all').click();
+  await active.locator('[data-target-view-id="support-components"]').click();
+  await active.locator('[data-view-id="support-components"]').waitFor();
+  assert.ok(await active.locator('[data-draft="true"] [aria-current="page"]').count());
+  await button(active, 'Locus Map').click();
+  await current(active, architecture.at(-2));
+  await page.setViewportSize({ width: 390, height: 820 });
+  const toggle = button(active, 'Toggle diagram navigation');
+  const before = await toggle.boundingBox();
+  await toggle.click();
+  await active.getByRole('navigation', { name: 'Contents' }).waitFor({ state: 'hidden' });
+  assert.deepEqual(await toggle.boundingBox(), before);
+  await toggle.click();
+  await current(active, architecture.at(-2));
+  await checkShared();
+  await shared.goto(origin + '/?tab=Locus+Map&exact=1&map=../outside');
+  await shared.getByText(/This map address is invalid/).waitFor();
+  assert.equal(await publicStage.locator('[data-map-id]').count(), 0);
+  await shared.goto(origin + '/?tab=Locus+Map&map=architecture');
+  await publicStage.getByText('Choose a map in this folder').waitFor();
+  assert.equal(await publicStage.locator('[data-choice-map-id]').count(), 5);
+  await shared.goto(bookmarks.card.replace('node=adapter', 'node=gone'));
+  await publicStage.getByText(/Card "gone" is missing/).waitFor();
+  await current(publicStage, architecture[0]);
+});

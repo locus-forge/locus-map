@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T01:24:22Z"
+---
+
 # Start the local viewer
 
 Run `locus-map view --help` for the installed command's options and the path to this guide. Use `locus-map` when installed globally (`npm install -g @locus-forge/locus-map` or `./install.sh`), `./node_modules/.bin/locus-map` inside an npm project, or `npx @locus-forge/locus-map` without installing it. Use `node scripts/locus-map.mjs` only from an unpublished Map source checkout. The package includes the built viewer.
@@ -8,11 +12,30 @@ Run `locus-map view --help` for the installed command's options and the path to 
 locus-map view
 ```
 
-Open the loopback URL printed on standard output. An agent should keep the command running in a retained process session and give the operator that launch address. Reuse it to switch projects. The URL fragment grants access to the project list and, for a writable launch, permission to save. Use **Share saved diagram** for a read-only address to the selected project and view. Reloading the operator's tab retains the project choices and drops write access. Reopen the original launch URL to save again.
+Open the private loopback URL printed by the command. Keep the process running. The `#workspace=` fragment unlocks the top tabs, settings and local file actions. A writable launch also includes `#write=`. The viewer removes both from the address bar. Reloading the operator tab retains workspace access and drops write access. Open the original writable launch address again to save.
 
-The ordinary workspace listens on `127.0.0.1:8181` unless `~/.locus-map/projects.toml` sets `port`. Opening `http://127.0.0.1:8181/` (or `http://localhost:8181/`) opens the shared entry map in read-only mode instead of an empty file opener, without workspace tabs or host editor actions. When a workspace viewer is already running on `8181`, open `http://127.0.0.1:8181/?cwd=/abs/path/to/project` or `http://127.0.0.1:8181/?tab=ProjectName` (optionally with `&map=<relative-path>&view=<view-id>&node=<node-id>`) to jump straight to that project's map in shared read-only mode. Read-only loopback links continue to serve assigned sandboxed HTML originals and read-only linked Markdown materials when the tab has a configured `source_root`. Open the operator launch URL printed by `locus-map view` (carrying `#workspace=`, and `#write=` on writable launches) whenever you need workspace tab switching, host Finder/Zed actions, or save access.
+### Recover a running workspace
 
-Use **Viewer settings** (the gear button at the right end of the top header bar) to inspect the active host/port, PID, launch mode, and server vs. tab access mode (`Writable` or `Read-only` with reason). From the operator launch URL (`#workspace=` / `#write=`), **Viewer settings** also displays the loaded configuration path (with **Copy**, **Reveal**, and **Open in Zed**) and all registered projects with their `folder`, `source_root`, and availability status; bare and shared read-only links omit host configuration paths and registered project lists.
+If you see **Shared view** instead of project tabs, open it and choose **Copy command**. Run the command in a terminal under the account that started the viewer. Open the private address it prints to return to the selected page with project tabs and local actions. Keep that address private. If the workspace restarted while the tab was open, the recovery command opens the current entry page. Choose a project or reopen the saved bookmark. The command cannot restore write access.
+
+If the default port is already in use by your workspace, recover its entry page directly.
+
+```sh
+# Use the running viewer's port if it differs from 8181.
+locus-map view --resume http://127.0.0.1:8181/
+```
+
+Recovery requires a current workspace viewer and access to its private Unix socket in the same temporary directory. It starts no second viewer. If recovery is unavailable, use the original launch address or restart your own workspace. A different service on that port cannot supply the workspace.
+
+In **Viewer settings**, check the host, port, PID and access mode. The configuration section identifies the loaded registry or the built-in defaults. Switch projects by name. Use the copy, file manager and Zed controls beside the configuration file, library folder or source root. Unavailable tools and missing or replaced folders disable opening. Restart after changing the registry or replacing a registered directory.
+
+### Copy a read-only link
+
+In a named library, choose **Share saved diagram** and copy the **Project**, **Map**, **View** or **Card** link. Inspect a card to copy its link. An open card takes precedence over the one from the incoming address. **Viewer settings** also offers a project link beside each addressable tab name, including empty libraries.
+
+These links work again on this computer after restart on the same port while the exact tab name and selected target still exist. They use `?tab=NAME&exact=1` with the applicable `map`, `view` and `node` fields. Changing the library registered under that name changes what the bookmark points to. The address bar uses a temporary `?project=` ID for the current process. For tab names outside the selector limits (128 characters, no control characters), only the temporary address is available.
+
+The ordinary workspace listens on `127.0.0.1:8181` unless `~/.locus-map/projects.toml` sets `port`. The bare address, `/?cwd=DIR` and `/?tab=NAME` open in shared mode. Existing tab selectors without `exact=1` still allow a case-insensitive match. Shared pages omit the registry, other project tabs and host actions. They can read assigned sandboxed HTML originals and linked Markdown materials when the library has a configured `source_root`.
 
 Use `--port N` to override the configured port and `--html-port N` to override the dedicated second-port HTML listener (priority: `--html-port` → `html_port` in `projects.toml` → `boundPort + 1`, falling back to `0` on `EADDRINUSE` or when `--port 0` is used). A busy viewer port stops a second launch with a diagnostic pointing at the running viewer. Use `--read-only` to disable file saves and write locks process-wide (both `.locus-map.json` maps and `.excalidraw` drawings already open in **View** mode by default on a writable server, so `--read-only` is not required for clickable Inspector cards). Stop the foreground process with Ctrl+C or send SIGTERM to the process you started. Stopping releases document locks and ends the current launch links.
 

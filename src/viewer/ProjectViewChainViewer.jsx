@@ -256,7 +256,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     return () => { installation?.dispose(); };
   }, [active?.installation]);
 
-  async function transition(entry, position, { refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false } = {}) {
+  async function transition(entry, position, { builtVersion, refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false } = {}) {
     refreshRef.current?.abort();
     refreshRef.current = null;
     setRefreshing(false);
@@ -366,6 +366,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         }
       }
       let canonicalizedRoute = false;
+      let missingNode;
       if (!missing && route && member?.status === 'available' && member.views?.length) {
         if (!route.view) {
           route = { map: route.map, view: member.views[0].id, ...(route.node && { node: route.node }) };
@@ -539,6 +540,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const viewId = route?.view ?? installation.chain.rootViewId;
         if (!installation.scenes.has(viewId)) throw new Error('The document has no such diagram.');
         if (route?.node && !installation.projected.get(viewId)?.nodes?.some(node => node.id === route.node)) {
+          missingNode = route.node;
           const { node: _droppedNode, ...withoutNode } = route;
           route = withoutNode;
           entry = { ...entry, route: withoutNode };
@@ -553,7 +555,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         });
       };
 
-      saved = refreshed ?? (client ? await wait(client.read()) : null);
+      saved = refreshed ?? (client ? await wait(client.read({ builtVersion })) : null);
       if (!entry.empty) await prepare(saved);
       while (true) {
         let departureVersion;
@@ -620,7 +622,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         let restaged = false;
         while (client) {
           // Every staged editor must match a read made after its installation.
-          const latest = await wait(client.read());
+          const latest = await wait(client.read({ builtVersion }));
           if (latest.revision === saved.revision && latest.readOnly === saved.readOnly && latest.path === saved.path
             && JSON.stringify(latest.readOnlyReason) === JSON.stringify(saved.readOnlyReason)) break;
           if (restaged) throw new Error('The document keeps changing. Try opening it again.');
@@ -660,7 +662,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           catalogRef.current = nextCatalog;
           setActive(slot);
           setProjectProblem(unavailable ?? null);
-          dismissError();
+          if (missingNode) setError(new Error(`Card "${missingNode}" is missing from this view. Choose another card or page in Contents.`));
+          else dismissError();
           setStaged(null);
           setPending(null);
           setCatalog(nextCatalog);
@@ -678,7 +681,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
               saved: saved ?? ((sameRoute || inFile) ? (source?.sketch ? source.session?.binding : source?.installation?.binding) : undefined),
               file: entry?.file,
             });
-        const nextError = describeFailure(label, failure, filePath, { explicitPath });
+        const nextError = describeFailure(label, builtVersion
+          ? new Error('The built map could not be confirmed. Refresh the library and check the saved file.')
+          : failure, filePath, { explicitPath });
         if (!explicitPath && entry?.file && !entry.rebuild && failure.code === 'UNSUPPORTED_MAPPING_VERSION' && failure.rebuildAvailable) {
           nextError.rebuildFile = entry.file;
         }
@@ -870,7 +875,14 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     else next.add(folder);
     return next;
   });
-  async function refreshLibrary() {
+  async function buildTopic(slot, doc) {
+    const attempt = attemptRef.current;
+    const client = workspace?.client(selected.current) ?? projectClient;
+    const result = await client.buildTopic(doc.id, doc.buildVersion);
+    if (!mounted.current || activeRef.current !== slot || attemptRef.current !== attempt || priorSection.current) return;
+    await refreshLibrary({ built: result });
+  }
+  async function refreshLibrary({ built } = {}) {
     refreshRef.current?.abort();
     const request = new AbortController();
     refreshRef.current = request;
@@ -888,6 +900,18 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       setCatalog(refreshed);
       if (!isSameVisit()) return;
       const current = startingSlot;
+      if (built && current?.unbuilt && !priorSection.current) {
+        const row = refreshed.documents.find(doc => doc.id === built.map);
+        if (row?.status !== 'available' || row.pinUnavailable || row.views[0]?.id !== built.view) {
+          throw new Error('The built map changed or is unavailable. Check the library and refresh.');
+        }
+        const opened = await transition({ ...current.entry, route: { map: built.map, view: built.view } }, undefined,
+          { replaceCurrent: true, builtVersion: built.version });
+        if (opened && built.warning) {
+          setError(new Error('The map opened, but build records or cleanup may be incomplete. Check the topic before rebuilding.'));
+        }
+        return;
+      }
       if (current?.missing && current.entry?.route?.map) {
         if (!resolveMissingRouteState(refreshed, current.entry.route)) {
           await transition({ project: id, route: current.entry.route }, undefined, { replaceCurrent: true });
@@ -975,7 +999,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (!isSameVisit()) return;
       dismissError();
     } catch (failure) {
-      if (isSameVisit()) setError(attachFileErrorContext(failure, catalogRef.current?.library?.path));
+      if (isSameVisit()) setError(attachFileErrorContext(built
+        ? new Error('The map was created, but the library could not confirm it. Refresh the library and check the file.')
+        : failure, catalogRef.current?.library?.path));
     } finally {
       if (refreshRef.current === request && mounted.current) {
         refreshRef.current = null;
@@ -983,14 +1009,15 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
     }
   }
-  const compactHeader = Boolean(workspace && projects?.length && narrow);
+  const compactHeader = Boolean(narrow && (projects?.length || catalog?.library?.tab));
   const libraryActions = catalog?.library && <div className="lm-library-actions">
     {catalog.library.sketches && <button type="button" aria-label="New drawing" title="New drawing"
-      onClick={() => transition({ project: selected.current, sketchDraft: true })}>{compactHeader ? 'New' : 'New drawing'}</button>}
+      onClick={() => transition({ project: selected.current, sketchDraft: true })}>New<span> drawing</span></button>}
     <button type="button" aria-label="Refresh library" title="Refresh library" disabled={refreshing || Boolean(pending)}
-      onClick={refreshLibrary}>{compactHeader ? 'Refresh' : 'Refresh library'}</button>
+      onClick={refreshLibrary}>Refresh<span> library</span></button>
   </div>;
-  const libraryRail = { contents, width, onResize, railScroll, collapsedGroups, onToggleGroup: toggleGroup };
+  const libraryRail = { contents, width, onResize, railScroll, collapsedGroups, onToggleGroup: toggleGroup,
+    onExpandAll: () => setCollapsedGroups(new Set()) };
   function libraryRailToggle(id, index) {
     return index ? <RailToggle open={railOpen} controls={id} onClick={toggleRail} /> : null;
   }
@@ -1092,6 +1119,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
     : null;
   const viewerSettings = <><ViewerSettings workspace={workspace} selectedProjectId={selectedId}
+    resumeProject={catalog?.project} route={active?.entry.route}
     canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
     onSelectProject={workspace ? selectProjectTab : undefined} />{versionBadge}</>;
   const renderSlot = (slot, visible) => {
@@ -1150,6 +1178,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         side={libraryRailPanel('lm-unbuilt-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
         isDraft={unbuiltIsDraft}
         onOpenSource={() => openInZed(unbuiltMapId, 'source')}
+        onBuild={visible && !tasksOpen && unbuiltDoc?.buildVersion && slotCatalog?.workspace?.buildAvailable
+          ? () => buildTopic(slot, unbuiltDoc) : undefined}
+        busy={refreshing || Boolean(pending)}
         onOpenBuilt={viewId => navigate({ map: unbuiltMapId, view: viewId })}
         location={visible && <>
           {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}

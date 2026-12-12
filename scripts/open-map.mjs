@@ -67,7 +67,7 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     }
   } catch (error) {
     console.error(error.code === 'EADDRINUSE'
-      ? `Port ${port} is in use. Reuse your running viewer${registryRoot ? ` at http://127.0.0.1:${port}/?cwd=${encodeURIComponent(registryRoot)}` : ''} or choose another --port.`
+      ? `Port ${port} is in use. ${registryRoot ? `For your running workspace, use "locus-map view --resume http://127.0.0.1:${port}/" or open the original launch address. ` : ''}Otherwise choose another --port.`
       : error.message);
     process.exit(1);
   }

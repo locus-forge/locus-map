@@ -36,11 +36,15 @@ export async function findZed() {
   return findExecutable(process.platform === 'win32' ? 'zed.exe' : 'zed');
 }
 
-export function openInZed(editor, paths, { platform = process.platform, runner = run } = {}) {
+export function openInZed(editor, paths, { line, platform = process.platform, runner = run } = {}) {
   if (!Array.isArray(paths) || paths.length === 0) {
     throw new Error('No file paths provided.');
   }
   const safePaths = paths.map(item => assertSafeAbsolutePath(item, platform));
+  if (line !== undefined) {
+    if (safePaths.length !== 1 || !Number.isSafeInteger(line) || line < 1) throw new Error('Invalid Zed line target.');
+    safePaths[0] += ':' + line;
+  }
   return runner(editor, ['--', ...safePaths], { timeout: 10000 });
 }
 

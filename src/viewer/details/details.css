@@ -1,14 +1,29 @@
 @import 'katex/dist/katex.min.css';
 
+/* Mirror the dialog bounds outside its scrollport so the grips never scroll away. */
+.lm-inspector-resize, .lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-width, 100%), var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 720px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-height, 100%), var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); }
 /* Deliberately keep the evidence card opaque/light in both native themes. */
-.lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-width, 100%), var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 720px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-height, 100%), var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); resize: both; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
+.lm-inspector { overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
+.lm-inspector-resize { pointer-events: none; }
+.lm-inspector-resize > span { position: absolute; width: 18px; height: 18px; pointer-events: auto; touch-action: none; user-select: none; border-radius: 5px; }
+.lm-inspector-resize > span:is(:hover, :active) { background: rgb(40 101 199 / 20%); }
+.lm-inspector-resize :is([data-resize-edge="n"], [data-resize-edge="s"]) { left: 10px; right: 10px; width: auto; height: 10px; }
+.lm-inspector-resize :is([data-resize-edge="w"], [data-resize-edge="e"]) { top: 10px; bottom: 10px; width: 10px; height: auto; }
+.lm-inspector-resize [data-resize-edge="n"] { top: -6px; }
+.lm-inspector-resize [data-resize-edge="s"] { bottom: -6px; }
+.lm-inspector-resize [data-resize-edge="w"] { left: -6px; }
+.lm-inspector-resize [data-resize-edge="e"] { right: -6px; }
+.lm-inspector-resize [data-resize-edge="nw"] { top: -8px; left: -8px; }
+.lm-inspector-resize [data-resize-edge="ne"] { top: -8px; right: -8px; }
+.lm-inspector-resize [data-resize-edge="sw"] { bottom: -8px; left: -8px; }
+.lm-inspector-resize [data-resize-edge="se"] { bottom: -8px; right: -8px; }
 .lm-inspector[data-parked] { visibility: hidden; }
 .lm-inspector-return { position: absolute; z-index: 5; top: 8px; right: 8px; max-width: calc(100% - 16px); min-height: 32px; padding: 4px 10px; border: 1px solid var(--lm-border); border-radius: 6px; background: white; color: var(--lm-text); cursor: pointer; }
 /* Keep the focused control mounted until focus returns to the visible header. */
 .lm-inspector-return:not([data-needed]):not(:focus) { display: none; }
 .lm-inspector-return:focus-visible { outline: 3px solid #2865c7; }
 /* Minimalist quiet chrome: borderless circular icon buttons and a soft Path pill. */
-.lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 1; top: -16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title actions close"; align-items: center; gap: 6px; margin: -16px -18px 8px; padding: 8px 10px 6px; background: #fff; font-size: 11px; line-height: 12px; color: var(--lm-muted); }
+.lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 2; top: -16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title actions close"; align-items: center; gap: 6px; margin: -16px -18px 8px; padding: 8px 10px 6px; background: #fff; font-size: 11px; line-height: 12px; color: var(--lm-muted); }
 .lm-inspector-top:focus-visible { outline: 3px solid #2865c7; outline-offset: -3px; }
 .lm-inspector[data-dragging] .lm-inspector-top { cursor: grabbing; }
 .lm-inspector-top .lm-inspector-title { grid-area: title; margin: 0; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--lm-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -17,13 +32,24 @@
 .lm-inspector .lm-inspector-top button:disabled { opacity: .3; }
 .lm-inspector .lm-inspector-top button:focus-visible { outline: 2px solid #2865c7; outline-offset: 1px; }
 .lm-inspector-top svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-.lm-inspector .lm-inspector-top :is(.lm-back, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
-.lm-inspector-top .lm-back { grid-area: back; }
+.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
+.lm-inspector-navigation { grid-area: back; display: flex; gap: 2px; }
+.lm-inspector .lm-outline-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); }
 .lm-inspector-controls { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .lm-inspector .lm-inspector-top .lm-settings-toggle[aria-expanded="true"] { background: rgb(15 23 42 / 9%); color: #0f172a; }
 .lm-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lm-inspector .lm-close { grid-area: close; }
-.lm-inspector-content { font-size: 14px; line-height: 21px; }
+.lm-inspector-reader[data-outlined] { display: grid; grid-template-columns: clamp(94px, 30%, 230px) minmax(0, 1fr); gap: 12px; }
+.lm-inspector-reader:has([data-heading-id]) { overflow-anchor: none; }
+.lm-inspector-reader .lm-material-source-top { position: sticky; z-index: 1; }
+.lm-outline { position: sticky; top: var(--lm-outline-top); align-self: start; max-height: var(--lm-outline-height); overflow: auto; overscroll-behavior: contain; border-right: 1px solid var(--lm-border); padding-right: 6px; scrollbar-width: thin; }
+.lm-outline ol { margin: 0; padding: 0; list-style: none; }
+.lm-inspector .lm-outline button { display: block; width: 100%; margin: 0; min-height: 27px; padding: 5px 6px 5px calc(6px + var(--level) * min(1.2cqi, 9px)); border: 0; border-radius: 5px; font-size: 12px; line-height: 1.35; text-align: left; overflow-wrap: anywhere; background: transparent; color: var(--lm-text); }
+.lm-inspector .lm-outline button:not([data-level]) { color: var(--lm-muted); font-weight: 600; }
+.lm-inspector .lm-outline button:hover { background: #f1f5f9; }
+.lm-inspector .lm-outline button[aria-current] { background: #e7efff; color: #154dac; box-shadow: inset 3px 0 #2865c7; }
+.lm-inspector :is(.lm-outline button, [data-heading-id], .lm-commonmark-body):focus-visible { outline: 2px solid #2865c7; outline-offset: -2px; }
+.lm-inspector-content { min-width: 0; font-size: 14px; line-height: 21px; }
 .lm-inspector h2 { margin: 0 0 3px; font-size: 20px; line-height: 26px; font-weight: 600; white-space: pre-line; overflow-wrap: break-word; }
 .lm-inspector h3 { margin: 0 0 6px; font-size: 12px; line-height: 17px; text-transform: none; letter-spacing: 0; }
 .lm-card-section { margin-top: 14px; }
@@ -92,7 +118,6 @@
 .lm-body li + li { margin-top: 7px; }
 .lm-proposal-note { padding: 9px 11px; background: #fff9e8; color: #664d14; border-radius: 6px; font-size: 12px; line-height: 18px; }
 @container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 6px; padding: 7px 10px 5px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
-@container (max-width: 380px) { .lm-inspector { resize: none; } }
 
 .lm-inspector .lm-proposal-source { padding: 0; border: 0; background: transparent; color: var(--lm-accent); font: inherit; text-decoration: underline; }
 .lm-inspector .lm-details-action { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
@@ -214,6 +239,8 @@
 .lm-inspector .lm-file-action:hover:not([aria-disabled="true"]),
 .lm-inspector .lm-file-action:focus-visible:not([aria-disabled="true"]) { background: rgb(15 23 42 / 7%); color: #0f172a; }
 .lm-inspector .lm-file-action[aria-disabled="true"] { opacity: .4; cursor: default; }
+.lm-material-source .lm-source-path { flex-wrap: wrap; }
+.lm-material-source .lm-source-path > code { max-width: 100%; }
 .lm-inspector .lm-file-action-copied { color: #24663c; }
 .lm-inspector .lm-file-action-icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .lm-inspector .lm-file-action-tip { display: none; position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; width: max-content; max-width: min(240px, 70vw); padding: 2px 6px; white-space: normal; text-align: left; background: var(--lm-text); color: var(--lm-surface); border-radius: 4px; font: 11px/1.35 sans-serif; pointer-events: none; }

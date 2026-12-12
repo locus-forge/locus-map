@@ -16,6 +16,7 @@ import {
   RESERVED_MAIN_DOC_ID,
   RESERVED_MAIN_SOURCE_PATH,
 } from './project-catalog.mjs';
+import { primaryNames, unconfirmedBuild } from './unbuilt-topic.mjs';
 import { recordMainCatalogSnapshot } from './project-map-inputs.mjs';
 
 const generatedHeader = 'locus-map.topic-generated.v1';
@@ -84,15 +85,19 @@ async function linkNewFile(from, to) {
 }
 
 /**
- * Build a namesake `<topic>/<topic>.mjs` module and safely publish `<topic>/<topic>.locus-map.json`
+ * Build a namesake module (also PlantUML for viewer creation) and publish `<topic>/<topic>.locus-map.json`
  * beside it without silently overwriting manual Viewer Save edits.
  */
-export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...options },
+export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbuilt, ...options },
   { build = buildDiagram, ...dependencies } = {}) {
   const authorPath = await realpath(resolve(sourcePath)).catch(error => {
     throw new DocumentError('SOURCE_UNREADABLE', error.message);
   });
-  if (!isNamesakeMjsTopic(authorPath)) {
+  if (unbuilt && authorPath !== sourcePath) {
+    throw new DocumentError('INVALID_PATH', 'The source must not pass through links.');
+  }
+  const viewerPlantUml = unbuilt && basename(authorPath) === basename(dirname(authorPath)) + '.puml';
+  if (!viewerPlantUml && !isNamesakeMjsTopic(authorPath)) {
     throw new DocumentError('INVALID_INVOCATION', 'Expected a namesake <topic>/<topic>.mjs source path.');
   }
   const topicDir = dirname(authorPath);
@@ -109,27 +114,50 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
     }
   }
 
-  const readAuthor = () => readLocalBytes(topicDir, basename(authorPath), BUNDLE_LIMITS.bundleBytes, { singleLink: true });
+  const readAuthor = async () => {
+    let observed;
+    const bytes = await readLocalBytes(topicDir, basename(authorPath), BUNDLE_LIMITS.bundleBytes, {
+      singleLink: true, onStat: stat => { observed = stamp(stat); },
+    });
+    if (unbuilt && observed !== unbuilt.version) {
+      throw new DocumentError('DOCUMENT_CHANGED', 'The source changed. Refresh the library.');
+    }
+    return bytes;
+  };
   const moduleBytes = await readAuthor();
-  if (!moduleBytes) throw new DocumentError('SOURCE_UNREADABLE', 'The topic .mjs source is missing or not a single-link regular file.');
+  if (!moduleBytes) throw new DocumentError('SOURCE_UNREADABLE', 'The topic source is missing or not a single-link regular file.');
 
   const parentId = await directoryIdentity(topicDir);
   async function checkParent() {
+    if (unbuilt) await unbuilt.check();
     if (await realpath(topicDir) !== topicDir || await directoryIdentity(topicDir) !== parentId) {
       throw new DocumentError('DOCUMENT_CHANGED', 'The topic directory changed during the build.');
     }
   }
-  async function checkInputs() {
+  async function checkInputs(installed = false) {
+    if (unbuilt) {
+      const names = primaryNames(stem);
+      for (const name of Object.values(names)) {
+        if (name === basename(authorPath) || (installed && name === names.mapName)) continue;
+        const present = await lstat(join(topicDir, name)).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+        if (present) throw new DocumentError('DOCUMENT_CHANGED', 'A competing topic file appeared.');
+      }
+    }
     const latest = await readAuthor();
     if (!latest?.equals(moduleBytes)) {
-      throw new DocumentError('DOCUMENT_CHANGED', 'The topic .mjs source changed during the build. Rebuild the map.');
+      throw new DocumentError('DOCUMENT_CHANGED', 'The topic source changed during the build. Rebuild the map.');
     }
   }
 
   const lock = await acquireDocumentLock(dest, { checkParents: checkParent, role: 'build' });
-  let scratch, result, delivery, failure;
+  let scratch, result, delivery, failure, installedVersion;
+  // Cleanup may throw after linking the file but before we can confirm its version.
+  let mayHavePublished = false;
   try {
     const current = await mapSnapshot(dest);
+    if (unbuilt && current.version !== null) throw new DocumentError('DOCUMENT_CHANGED', 'A map already exists.');
     const generated = await mapSnapshot(generatedPath, BUNDLE_LIMITS.bundleBytes + generatedHeaderLimit);
     const { preserved, document } = readGeneratedCopy(generated.bytes);
     // An identical candidate cannot grant replacement permission for a file preserved after manual edits.
@@ -156,9 +184,28 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
           await lock.check();
           return async () => {
             let published = false;
+            const preparedId = unbuilt && identity(await lstat(prepared));
+            if (unbuilt) {
+              await lock.check();
+              await checkInputs();
+            }
             if (unchanged && (await inspectFile(dest)).version === current.version) {
-              published = await installPreparedFile(prepared, dest, bytes, current.version);
+              try {
+                published = await installPreparedFile(prepared, dest, bytes, current.version);
+                mayHavePublished = published;
+              } catch (error) {
+                mayHavePublished = error.outcome === 'unknown';
+                throw error;
+              }
               if (published && current.version === null) await rm(prepared, { force: true }).catch(() => {});
+            }
+            if (unbuilt) {
+              if (!published) throw new DocumentError('DOCUMENT_CHANGED', 'Another map appeared during the build.');
+              await lock.check();
+              await checkInputs(true);
+              const installed = await mapSnapshot(dest);
+              if (installed.identity !== preparedId || !installed.bytes?.equals(bytes)) throw unconfirmedBuild();
+              installedVersion = installed.version;
             }
             let bundlePath = outputDir ? join(out, bundleName) : dest;
             if (!published && !outputDir) {
@@ -214,7 +261,10 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
       }
     }
 
-    const libraryContext = await inferLibraryContext(authorPath);
+    const libraryContext = unbuilt ? {
+      libraryRoot: unbuilt.library.path, name: unbuilt.library.name, folder: unbuilt.library.folder,
+      repositoryRoot: sourceRoot, isReservedMain: authorPath === join(unbuilt.library.path, RESERVED_MAIN_SOURCE_PATH),
+    } : await inferLibraryContext(authorPath);
     const projectSnapshot = libraryContext
       ? await buildProjectCatalogSnapshot(libraryContext.libraryRoot, {
         name: libraryContext.name,
@@ -223,6 +273,10 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
       : undefined;
 
     if (outputDir === undefined) scratch = await mkdtemp(join(tmpdir(), 'locus-topic-build-'));
+    if (unbuilt) {
+      await lock.check();
+      await checkInputs();
+    }
     result = await build({
       ...options,
       sourcePath: authorPath,
@@ -231,6 +285,7 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
       outputDir: outputDir ?? join(scratch, 'build'),
     }, {
       ...dependencies,
+      ...(unbuilt && { admittedSource: moduleBytes }),
       publishVerified: publishTopicDocument,
     });
     if (libraryContext?.isReservedMain && delivery?.publication === 'published' && projectSnapshot) {
@@ -251,8 +306,10 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
         ].filter(Boolean).join(' ');
       }
     }
-  } catch (error) { failure = error; throw error; }
-  finally {
+  } catch (error) {
+    failure = unbuilt && mayHavePublished ? unconfirmedBuild(error) : error;
+    throw failure;
+  } finally {
     if (scratch) await cleanupPublication(delivery ?? failure, 'Could not remove the temporary topic build',
       () => rm(scratch, { recursive: true, force: true }));
     await cleanupPublication(delivery ?? failure, 'Could not release the topic build lock', () => lock.release());
@@ -260,5 +317,5 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, ...o
 
   if (outputDir !== undefined) return { ...result, ...delivery };
   const { status, claims, render, browser, diagnostics, citationChecks } = result;
-  return { ...delivery, status, claims, render, browser, diagnostics, citationChecks };
+  return { ...delivery, ...(unbuilt && { installedVersion }), status, claims, render, browser, diagnostics, citationChecks };
 }

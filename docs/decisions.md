@@ -2,7 +2,7 @@
 title: "Accepted viewer design decisions"
 type: index
 status: active
-updated: "2026-12-10T19:30:00Z"
+updated: "2026-12-12T01:21:48Z"
 description: "Decision records and reading contracts for Locus Map viewer design"
 ---
 
@@ -19,6 +19,10 @@ description: "Decision records and reading contracts for Locus Map viewer design
 | ADR-007 | 2026-12-05 | — | active | Keep canvas selection native in Edit | [Decision and rationale](adr/ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) |
 | ADR-008 | 2026-12-10 | — | active | Admit custom Draw Scene sources as first-class interactive maps | [Decision and rationale](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md) |
 
+The [2026-12-12 clarification](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#card-specific-sections-2026-12-12) explains how two cards can open different sections of one primary document.
+
 When the owner accepts a lasting change to a viewer interaction, record the decision, reason and reader example in a dated ADR under `docs/adr/` (or in `VIEWER.md` while new `docs/adr/` entries stay local). Add it to this ledger and update the affected viewer or authoring contract. Link any superseded decision to its replacement.
 
 For the interactive notation key, [single vertical legend](VIEWER.md#single-vertical-legend) replaces the standalone top/bottom guide rows and suppresses generated canvas legends behind the circled `ⓘ` control beside the minimap. For the task canvas, [project Tasks](VIEWER-LAUNCH.md#open-a-projects-local-tasks) defines the vertical reading order, navigation index and relationship key in the legend popover. The [default connector shape](DIAGRAM-SOURCE.md#default-connector-shape) applies to generated diagrams.
+
+The [local topic build decision](VIEWER.md#local-topic-builds) allows an explicit first build from an unbuilt page in a registered, writable operator session. Browsing remains passive.

@@ -1,4 +1,4 @@
-import { createProjectClient, validProjectDocumentId } from '../bundle/projectClient.js';
+import { createProjectClient, validProjectRouteMap } from '../bundle/projectClient.js';
 import { createLocalDocumentClient } from '../bundle/localDocumentClient.js';
 import { isReservedKey } from '../contract/safety.js';
 
@@ -48,7 +48,7 @@ export function readLaunch({
       const tabs = parameters.getAll('tab');
       const tab = tabs.length === 1 && validTabName(tabs[0]) ? tabs[0].trim() : null;
       const maps = parameters.getAll('map');
-      const map = maps.length === 1 && validProjectDocumentId(maps[0]) ? maps[0] : null;
+      const map = maps.length === 1 && validProjectRouteMap(maps[0]) ? maps[0] : null;
       const views = parameters.getAll('view');
       const view = map && views.length === 1 && validRouteId(views[0]) ? views[0] : null;
       const nodes = parameters.getAll('node');
@@ -114,7 +114,9 @@ export function readLaunch({
       };
     }
   } catch (error) { initialError = error; }
-  if ((parameters.has('project') || parameters.has('tab')) && address.hash) {
+  const resume = parameters.has('project') && parameters.has('resume');
+  if (resume || ((parameters.has('project') || parameters.has('tab')) && address.hash)) {
+    if (resume) parameters.delete('resume');
     address.hash = '';
     history.replaceState(history.state, '', address);
   }

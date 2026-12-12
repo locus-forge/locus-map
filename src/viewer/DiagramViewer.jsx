@@ -36,6 +36,7 @@ import { prepareReadingTree } from './readingTree.js';
 import './diagramControls.css';
 
 const EMPTY_URLS = new Map();
+const preventLinkOpen = (_element, event) => event.preventDefault();
 const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: true }, tools: { image: false } };
 
 function frameReadableGraph(api, graph, firstNodeId) {
@@ -101,12 +102,12 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
 /** Generic official editor host. Scene is an installation input, NOT a controlled
  * onChange value. Keep its reference stable until deliberately installing again. */
 export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
-  canvasAttachments, onOpenCanvas, resolveDetailPreview,
+  canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
   const retained = useRef(null);
   const callbacks = useRef(null);
-  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview };
+  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode };
   useEffect(() => {
     let cancelled = false;
     async function stage() {
@@ -141,13 +142,16 @@ export function DiagramViewer({ model, scene, viewOnly = false, suspended = fals
 }
 
 function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
-  canvasAttachments, onOpenCanvas, resolveDetailPreview,
+  canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
   const legendNodes = useMemo(() => legendReferencedNodeIds(model), [model]);
   const [drawingStyle, setDrawingStyle] = useState(() => sketchState(scene?.elements, legendNodes));
   const [theme, setTheme] = useState('light');
   const [zoom, setZoom] = useState(1);
+  // Keep the memoized editor independent of Inspector renders. A fresh callback
+  // can trigger another native onChange while React is replaying a selection.
+  const onScrollChange = useCallback((_x, _y, value) => setZoom(value.value), []);
   const [api, setApi] = useState(null), [mode, setMode] = useState('view');
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
@@ -659,6 +663,10 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const controlsDisabled = loading || transitioning;
   const inspectionEnabled = !controlsDisabled && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
   const validFocus = inspectionEnabled ? focus : null;
+  useLayoutEffect(() => {
+    // With no inspector, the route's highlighted card remains the share target.
+    onInspectedNode?.(validFocus ? (validFocus.kind === 'node' ? validFocus.id : null) : undefined);
+  }, [validFocus, onInspectedNode]);
   const toggleBranch = id => {
     const current = treeRef.current;
     if (!current || !inspectionEnabled) return;
@@ -784,7 +792,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
       {mode === 'view' && navigationControls}
 
-      <div className="lm-editor"><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={(_x, _y, value) => setZoom(value.value)} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={(_element, event) => event.preventDefault()} /></div>
+      <div className="lm-editor"><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={onScrollChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={preventLinkOpen} /></div>
       {replacementError && <div className="lm-drift" role="alert"><strong>Replacement could not be opened.</strong><p>The current diagram is unchanged. Details are paused until the refused input is dismissed or replaced.</p><details><summary>{replacementError.diagnostics?.length || 1} issue{replacementError.diagnostics?.length === 1 ? '' : 's'}</summary><ul>{(replacementError.diagnostics || [{ code: replacementError.code || 'OPEN_FAILED', message: replacementError.message }]).map((item, index) => <li key={`${item.code}:${item.path || ''}:${index}`}>{item.code}: {item.message}</li>)}</ul></details><button type="button" onClick={onDismissReplacementError}>Dismiss</button></div>}
       {drift && !installedRef.current && <div className="lm-drift" role="alert"><strong>Scene could not be installed.</strong><details><summary>Show diagnostics ({drift.diagnostics.length})</summary>
         <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}

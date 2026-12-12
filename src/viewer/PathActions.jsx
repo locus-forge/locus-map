@@ -102,6 +102,7 @@ export function PathActionButtons({
   zedDisabled = false,
   zedReason,
   zedLabel = 'Open in Zed',
+  zedAfterCopy = false,
   browserHref,
   showBrowser = false,
   browserLabel = 'Open in browser',
@@ -179,6 +180,22 @@ export function PathActionButtons({
   const hasZed = Boolean(onOpenZed || zedReason);
   const hasBrowser = Boolean(browserHref || showBrowser);
 
+  const zedButton = hasZed && <button
+    type="button"
+    className="lm-file-action"
+    data-path-action="zed"
+    aria-label={zedLabel}
+    aria-description={zedReason || undefined}
+    aria-disabled={zedUnavailable || undefined}
+    title={!showTooltips ? [zedLabel, zedReason].filter(Boolean).join(' — ') : undefined}
+    onMouseEnter={() => onActionHover?.('zed', zedLabel, zedReason)}
+    onFocus={() => onActionHover?.('zed', zedLabel, zedReason)}
+    onClick={() => { if (!zedUnavailable) runAction('zed', onOpenZed); }}
+  >
+    <ActionIcon name="zed" />
+    {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{zedReason ? `${zedLabel} (${zedReason})` : zedLabel}</span>}
+  </button>;
+
   return <span className={className ? `lm-file-actions ${className}` : 'lm-file-actions'}>
     {copyValue && <button
       type="button"
@@ -193,6 +210,7 @@ export function PathActionButtons({
       <ActionIcon name={copyState === 'copied' ? 'copied' : 'copy'} />
       {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{copyTooltip}</span>}
     </button>}
+    {zedAfterCopy && zedButton}
     {hasReveal && <button
       type="button"
       className="lm-file-action"
@@ -208,21 +226,7 @@ export function PathActionButtons({
       <ActionIcon name="finder" />
       {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{revealReason ? `${effectiveRevealLabel} (${revealReason})` : effectiveRevealLabel}</span>}
     </button>}
-    {hasZed && <button
-      type="button"
-      className="lm-file-action"
-      data-path-action="zed"
-      aria-label={zedLabel}
-      aria-description={zedReason || undefined}
-      aria-disabled={zedUnavailable || undefined}
-      title={!showTooltips ? [zedLabel, zedReason].filter(Boolean).join(' — ') : undefined}
-      onMouseEnter={() => onActionHover?.('zed', zedLabel, zedReason)}
-      onFocus={() => onActionHover?.('zed', zedLabel, zedReason)}
-      onClick={() => { if (!zedUnavailable) runAction('zed', onOpenZed); }}
-    >
-      <ActionIcon name="zed" />
-      {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{zedReason ? `${zedLabel} (${zedReason})` : zedLabel}</span>}
-    </button>}
+    {!zedAfterCopy && zedButton}
     {hasBrowser && (browserHref
       ? <a
         className="lm-file-action"

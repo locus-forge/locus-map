@@ -431,3 +431,87 @@ test('self-referential mapSources in one repository degrades only that tab inste
   const badCatalog = await (await registry.get(bad.id)).project.catalog();
   assert.ok(badCatalog.diagnostics.some(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE' && /own inputs/.test(item.message)));
 });
+
+test('exact bookmarks refuse a removed tab even when a legacy selector can still match by case', async t => {
+  const { base, file, entries, roots, distDir, config } = await fixture(t);
+  const map = 'one/one.locus-map.json';
+  for (const root of roots) {
+    await fs.mkdir(path.join(root, '.locus-map', 'one'));
+    await fs.writeFile(path.join(root, '.locus-map', map), await documentText());
+  }
+  const alpha = { ...entries[1], name: 'alpha' };
+  await config([{ ...entries[0], name: 'Alpha' }, alpha]);
+  const start = async port => startMapViewer({ registry: await readProjectRegistry(base, file), distDir, port });
+  const first = await start(0);
+  const launch = new URL(first.url);
+  const bookmark = new URL('/?tab=Alpha&exact=1&map=' + encodeURIComponent(map), launch);
+  const resolve = async url => (await fetch(url, { redirect: 'manual' })).headers.get('location');
+  try {
+    const publicTarget = new URL(await resolve(bookmark), launch);
+    assert.equal(publicTarget.searchParams.get('project'), launch.searchParams.get('project'));
+    assert.equal(publicTarget.hash, '');
+    assert.equal((await createProjectClient({ url: publicTarget.href }).readCatalog()).library.tab, 'Alpha');
+    for (const query of ['map=../outside', 'map=one/one.locus-map.json&view=%2F', 'node=abc', 'map=']) {
+      const refused = new URL(await resolve(launch.origin + '/?tab=Alpha&exact=1&' + query), launch);
+      assert.deepEqual(Object.fromEntries(refused.searchParams), { project: launch.searchParams.get('project'), invalidRoute: '1' });
+      assert.equal(refused.hash, '');
+    }
+    assert.equal(await resolve(bookmark.href + '&exact=1'), null);
+    assert.equal(await resolve(bookmark.href + '&cwd=other'), null);
+  } finally { await first.close(); }
+  await config([alpha]);
+  const next = await start(Number(launch.port));
+  try {
+    assert.equal(await resolve(bookmark), null);
+    bookmark.searchParams.delete('exact');
+    assert.equal(new URL(await resolve(bookmark), launch).searchParams.get('map'), map);
+  } finally { await next.close(); }
+});
+
+test('settings actions require an authorized request and the original registered directory', {
+  skip: process.platform === 'win32',
+}, async t => {
+  const { base, file, entries, roots, distDir, config } = await fixture(t);
+  const log = path.join(base, 'calls');
+  const previous = process.env.PATH;
+  for (const name of ['zed', 'open', 'xdg-open']) {
+    await fs.writeFile(path.join(base, name), '#!/bin/sh\nprintf "%s\\n" "$@" >> "${0%/*}/calls"\n', { mode: 0o700 });
+  }
+  await config(entries);
+  process.env.PATH = base;
+  let viewer;
+  try { viewer = await startMapViewer({ registry: await readProjectRegistry(base, file), distDir }); }
+  finally { process.env.PATH = previous; }
+  try {
+    const launch = new URL(viewer.url);
+    const project = launch.searchParams.get('project');
+    const workspace = new URLSearchParams(launch.hash.slice(1)).get('workspace');
+    const action = (kind, query, headers) => fetch(new URL('/api/runtime/' + kind + query, launch), {
+      method: 'POST', headers: { Origin: launch.origin, 'X-Locus-Workspace': workspace,
+        'X-Locus-Action': kind === 'zed' ? 'open-in-zed' : 'open-in-file-manager', ...headers },
+    });
+    const folder = `?project=${project}&target=folder`;
+    const source = `?project=${project}&target=source`;
+    for (const kind of ['zed', 'reveal']) {
+      for (const headers of [{ 'X-Locus-Workspace': '' }, { 'X-Locus-Action': 'wrong' }, { Origin: 'https://example.org' }]) {
+        assert.equal((await action(kind, folder, headers)).status, 403);
+      }
+      for (const query of [folder + '&path=/tmp', folder + '&target=source', '?project=bad&target=folder', `?project=${project}&target=/tmp`]) {
+        assert.equal((await action(kind, query)).status, 404);
+      }
+      await assert.rejects(fs.stat(log), { code: 'ENOENT' });
+      for (const [query, expected] of [['', file], [folder, path.join(roots[0], '.locus-map')], [source, roots[0]]]) {
+        assert.equal((await action(kind, query)).status, 200);
+        const args = (await fs.readFile(log, 'utf8')).trim().split('\n');
+        const revealParent = !query && kind === 'reveal' && process.platform !== 'darwin';
+        assert.equal(args.at(-1), revealParent ? path.dirname(expected) : expected);
+        await fs.unlink(log);
+      }
+    }
+    await fs.rename(roots[0], roots[0] + '-old');
+    await fs.mkdir(path.join(roots[0], '.locus-map'), { recursive: true });
+    assert.equal((await action('zed', source)).status, 404);
+    assert.equal((await action('reveal', folder)).status, 404);
+    await assert.rejects(fs.stat(log), { code: 'ENOENT' });
+  } finally { await viewer.close(); }
+});

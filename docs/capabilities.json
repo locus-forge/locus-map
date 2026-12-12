@@ -28,6 +28,7 @@
         "Custom @locus-forge/locus-draw Scene modules (profile draw-scene-v1) compile directly from <topic>/<topic>.mjs into standard .locus-map.json bundles with full clickable Inspector (details, inline materials, sources, and [[links]]), official Chromium restore/PNG checks, and semantic Edit/Save protection (cosmetic moves/resizes/restyles and decorative elements save cleanly; deleting or duplicating mapped parts, editing mapped text, reversing mapped arrowheads, or adding frames/images/links are rejected; rebuildAvailable is false).",
         "Draw bounds actual label placement work. A label-search refusal identifies the exhausted resource, the relationship being processed and diagram-wide label counts; see the source guide linked below.",
         "Native <topic>/<topic>.mjs modules declare inline materials (and .puml/.map.json sources accept --details-files) assigning local Markdown, static HTML, and depth-1 canvas files (.locus-map.json, .excalidraw, .puml, .map.json, .mjs; up to 16 distinct canvases) to nodes or relations. The document packages reading text, tables, raster figures, and admitted canvas payloads with the associated view. A {original} or {sourcePath} item links a repository original without packaging its content. Native .mjs builds auto-compute portable sourcePath relative to source_root and inject a deeply frozen read-only { project } library snapshot for overview authoring (including the reserved <folder>/main/main.mjs page scaffolded by locus-map init main). With --source-root, the bound local workspace viewer reads assigned path-only Markdown in the Inspector. The bound viewer opens an available original in Zed and assigned self-contained HTML on a dedicated read-only HTML origin (/<project-slug>/<sourcePath>?t=...). Build-time .mjs sources execute once from admitted bytes as trusted authoring code. The optional authored note precedes the first assigned document. Markdown renders pipe tables and LaTeX formulas and hides leading YAML metadata in the reader.",
+        "The first material is primary. Assign file.md#heading-id per node or relation for packaged or linked Markdown. The optional reading.fragments map preserves each target through view projection and portable save while file paths stay plain.",
         "Handwritten text and optional hatched card fill are independent of the semantics and relationship strokes.",
         "Draw owns the source language, source profiles and examples. Resolve @locus-forge/locus-draw/skill using the linked PlantUML guide rather than copying its catalog.",
         "Title-first editorial-v4 and c4-modern-v2 cards admit decision nodes, as do editorial-v3 and c4-modern-v1. These profiles and editorial-v2 support per-node catalog icons, shapes and badges. The viewer hydrates installed Draw artwork by full file ID, including the role ink of architecture icons, after v4 admission and exports standalone images.",
@@ -102,13 +103,23 @@
   ],
   "sharedLimits": [
     {
+      "text": "The Inspector offers a collapsible left outline for the active Markdown document. It tracks scrolling and supports pointer and keyboard jumps to headings, the document start, Note and Connections. Card-specific section targets use the same heading index. Back restores the previous tab and reading position.",
+      "implementation": [{ "path": "src/viewer/Inspector.jsx" }, { "path": "src/viewer/details/ReadingMarkdown.jsx" }],
+      "docs": [{ "path": "docs/VIEWER.md" }]
+    },
+    {
       "text": "The floating Inspector can move partially or fully beyond any canvas edge. Return Inspector brings back the same open card and its reading state.",
       "implementation": [{ "path": "src/viewer/useInspectorPosition.js" }],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "The Inspector opens beside the selected item when space allows. A completed move is remembered per item within the current diagram session.",
+      "text": "The Inspector opens beside the selected item when space allows. Drag any edge or corner to resize it while the opposite side stays fixed. Size preferences persist per viewer host and position is remembered per diagram in the current session.",
       "implementation": [{ "path": "src/viewer/inspectorPosition.js" }, { "path": "src/viewer/useInspectorPosition.js" }],
+      "docs": [{ "path": "docs/VIEWER.md" }]
+    },
+    {
+      "text": "In operator sessions, the Zed icon beside Copy path opens the authorized original of the active material. A selected Markdown heading supplies a one-based source line including front matter. Without a selection the action opens the file without a line. Shared links omit host actions.",
+      "implementation": [{ "path": "src/viewer/details/ReadingFiles.jsx" }, { "path": "src/bundle/localDocumentClient.js" }, { "path": "scripts/lib/map-viewer-server.mjs" }, { "path": "scripts/lib/original-materials.mjs" }, { "path": "scripts/lib/zed.mjs" }],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
@@ -122,9 +133,13 @@
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "The workspace listens on port 8181 by default and opens named library folders from the user's TOML registry, with JSON v1 compatibility. Without configuration it shows Personal and any library in the launch directory. Libraries discover portable maps and native Excalidraw drawings. A reserved <folder>/main/main.mjs page (+ main.locus-map.json) defaults as library entry when no explicit entry overrides it, pins as the first depth-0 Contents row using model.title, binds unambiguous single-document sources cards to in-memory ↘ drilldowns and Inspector previews without mutating locus-map.toml, and surfaces a non-blocking freshness notice from machine-local build-inputs state when project topics change without auto-executing main.mjs. Refresh discovers arrivals while keeping the editor mounted. The first drawing save creates an exclusive file and later saves check its revision. Native drawings have numbered recoverable snapshots, an agent-facing candidate comparison and explicit promotion. The sketch Library offers editable Draw templates and stores personal items in the browser. An isolated launch opens the current project's .locus-map library. Library tabs stay above the location bar. The Contents toggle keeps its position at the start of the bar while opening or closing the sidebar. The location bar opens the declared source folder or registered map in Zed. A deep route reveals its row in Contents.",
+      "text": "The workspace listens on port 8181 by default and opens named library folders from the user's TOML registry. A same-user CLI command can restore workspace controls through a private Unix socket without restoring write access. Exact tab bookmarks reopen a project, map, view or card after restart on the same port. Shared links carry no workspace or write credentials. Without configuration it shows Personal and any library in the launch directory. Libraries discover portable maps and native Excalidraw drawings. A reserved <folder>/main/main.mjs page (+ main.locus-map.json) defaults as library entry when no explicit entry overrides it, pins as the first depth-0 Contents row using model.title, binds unambiguous single-document sources cards to in-memory ↘ drilldowns and Inspector previews without mutating locus-map.toml, and surfaces a non-blocking freshness notice from machine-local build-inputs state when project topics change without auto-executing main.mjs. Refresh discovers arrivals while keeping the editor mounted. The first drawing save creates an exclusive file and later saves check its revision. Native drawings have numbered recoverable snapshots, an agent-facing candidate comparison and explicit promotion. The sketch Library offers editable Draw templates and stores personal items in the browser. An isolated launch opens the current project's .locus-map library. Library tabs stay above the location bar. The Contents toggle keeps its position at the start of the bar while opening or closing the sidebar. The location bar opens the declared source folder or registered map in Zed. A deep route reveals its row in Contents.",
       "implementation": [
         { "path": "scripts/lib/project-catalog.mjs" },
+        { "path": "scripts/lib/project-registry.mjs" },
+        { "path": "scripts/locus-map.mjs" },
+        { "path": "src/viewer/ViewerSettings.jsx" },
+        { "path": "src/viewer/SavedDiagramLink.jsx" },
         { "path": "scripts/lib/project-map-inputs.mjs" },
         { "path": "scripts/lib/init-main.mjs" },
         { "path": "scripts/lib/map-viewer-server.mjs" },
@@ -136,6 +151,18 @@
         { "path": "src/viewer/UnbuiltTopicScreen.jsx" }
       ],
       "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }, { "path": "docs/LOCAL-DOCUMENT.md" }]
+    },
+    {
+      "text": "Build locally creates and opens an unbuilt namesake map in a registered library with workspace and write access. PlantUML and trusted JavaScript modules with explicit map exports use the existing checked build. Browsing never executes modules. Unsupported generators can show local output paths without granting HTML access.",
+      "implementation": [
+        { "path": "scripts/lib/project-catalog.mjs" },
+        { "path": "scripts/lib/topic-map-build.mjs" },
+        { "path": "scripts/lib/map-viewer-server.mjs" },
+        { "path": "src/bundle/projectClient.js" },
+        { "path": "src/viewer/UnbuiltTopicScreen.jsx" },
+        { "path": "src/viewer/ProjectViewChainViewer.jsx" }
+      ],
+      "docs": [{ "path": "docs/LOCAL-DOCUMENT.md" }, { "path": "docs/VIEWER.md" }]
     },
     {
       "text": "The operator can switch between Maps and Tasks when a library has configured task sources. JSON v1 tabs retain the Tasks switch. locus-map build --tasks-dir evaluates the project-owned .mjs, publishes a sibling portable document for a known generated version and retains a separate candidate when the working copy differs or its origin is unknown. Tasks and locus-map view restore the same saved scene. The task index binds its native cards to current local originals. The skill example arranges working and selected archived tasks on a single vertical canvas.",

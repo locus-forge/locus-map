@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T01:15:51Z"
+---
+
 # Locus Map model contract, versions 1 and 2
 
 The executable boundary is `src/contract/index.js`. It is dependency-free ESM,
@@ -112,6 +116,30 @@ ASCII letters/digits or `. _ : -`. `constructor`, `prototype` and `__proto__` ar
 reserved. Diagram, node and edge IDs share one unique namespace. Asset and
 evidence IDs are separate keyed catalogs. IDs must survive model regeneration;
 this validator checks identity integrity but cannot infer a caller's ID policy.
+
+### Reading targets
+
+Optional `reading.fragments[elementId][fileId]` gives the initial heading ID for
+that assignment. For example, two cards can share the same linked file.
+
+```json
+{
+  "files": { "guide": { "kind": "original", "sourcePath": "docs/guide.md" } },
+  "items": { "review": ["guide"], "decision": ["guide"] },
+  "fragments": { "review": { "guide": "release-checks" }, "decision": { "guide": "approval" } }
+}
+```
+
+Both maps under `fragments` must be nonempty when present. Each pair must occur
+in `items` and refer to embedded Markdown or a linked `.md` or `.markdown` file.
+Store the decoded ID without `#`. It contains 1–512 UTF-16 code units of Unicode
+letters, marks, numbers, connector punctuation or ASCII hyphens. Match the ID
+exactly when the document renders. A view retains only its elements' targets.
+The active tab and scroll position stay in the viewer.
+
+Omit `fragments` when no assignments target headings. Existing maps open as before.
+Viewers with the earlier closed reading schema need an update to open maps that
+include this field.
 
 ### Nodes
 

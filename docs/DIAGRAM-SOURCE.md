@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T01:15:51Z"
+---
+
 # Draw sources as Locus Map documents
 
 Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` with the installed Locus Forge Locus Draw skill, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
@@ -98,6 +102,11 @@ Wrap multi-element visual units (rectangles, overlaid text, badges, icons) in `s
 
 ## Package reading files with the diagram
 
+Put the file that best answers the question on **this card** first. Inspector opens
+that material on selection and offers the others as tabs in the order supplied.
+For example, a review card can lead with the checks and keep a general overview
+on its second tab. A decision card can start at a different heading in the same file.
+
 In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (typically `materials/...`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so second-port HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` using safe layout-edit protection: manual Viewer Save edits are never silently overwritten; a rebuild preserves them and writes a candidate under `artifacts/` instead.
 
 When a `.mjs` source lives inside a library and exports a default function, `locus-map build` passes a deeply frozen read-only `project` catalog snapshot alongside `sourcePrimitives` (`export default ({ project, measureCards, checkGeometry }) => ...`). The snapshot is produced by the same `discoverLibrary` scanner as `Contents` (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`) and exposes portable topic records (`slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, `children`) without host absolute paths. Run `locus-map init main` to scaffold the default editable `<folder>/main/main.mjs` overview template (`skills/locus-map/assets/main-page.mjs`); cards on `main` whose `sources` point unambiguously to one library `.locus-map.json` or `.excalidraw` document automatically gain `↘` drilldowns and Inspector previews in the viewer without mutating `locus-map.toml`.
@@ -105,18 +114,37 @@ When a `.mjs` source lives inside a library and exports a default function, `loc
 ```js
 export default {
   schemaVersion: 1,
-  id: 'prediction-strategy',
-  title: 'Prediction Strategy',
+  id: 'release-review',
+  title: 'Release review',
   profile: 'editorial-v4',
   layout: { mode: 'auto' },
   nodes: [
-    { id: 'review', label: 'Review', kind: 'component', materials: ['materials/review.md', 'materials/results.html', { original: 'materials/full-report.html' }] },
+    { id: 'review', label: 'Review', kind: 'component',
+      materials: [{ sourcePath: 'docs/guide.md#release-checks' }, 'materials/overview.md#scope'] },
+    { id: 'decision', label: 'Decision', kind: 'component',
+      materials: [{ sourcePath: 'docs/guide.md#approval' }] },
   ],
   relations: [],
 };
 ```
 
-For `.puml` or `.map.json` sources, `--details-files` remains available to attach Markdown, static HTML, or canvas diagrams (`.locus-map.json`, `.excalidraw`, `.puml`, `.map.json`, or `.mjs`) to nodes or relationships. Native `.mjs` sources reject `--details-files` in favor of inline `materials`. Keep the title and visible relationship label in the diagram source. The first file in an element’s list is its primary document. Inspector shows the optional authored note, then that document. Subsequent files have separate disclosures.
+For `.puml` or `.map.json` sources, `--details-files` remains available to attach Markdown, static HTML, or canvas diagrams (`.locus-map.json`, `.excalidraw`, `.puml`, `.map.json`, or `.mjs`) to nodes or relationships. Native `.mjs` sources reject `--details-files` in favor of inline `materials`. Keep the title and visible relationship label in the diagram source.
+
+Append `#heading-id` to the assigned Markdown reference. Use `'guide.md#release-checks'`
+or `{ file: 'guide.md#release-checks', sourcePath: 'docs/guide.md' }` to embed the
+file. To link an original, use `{ sourcePath: 'docs/guide.md#release-checks' }`
+or, in a native topic, `{ original: 'materials/guide.md#release-checks' }`.
+Keep provenance overrides and both sides of `sourcePaths` free of fragments.
+Assign each file only once per element.
+
+For `## Release checks`, use `#release-checks`. Use the visible heading text in
+lowercase, remove punctuation except hyphens and connector punctuation such as
+underscores, and replace whitespace runs with a hyphen. Use `section` for an empty
+result. Repeated IDs take the first unused suffix starting at `-1`. Unicode and
+UTF-8 percent escapes are accepted. The [model contract](MODEL-CONTRACT.md#reading-targets)
+defines the limits. A malformed fragment fails the build. If a heading changes,
+the Inspector reports the missing section and keeps the document available.
+Check each card and tab after editing headings.
 
 A string embeds that file in the portable document (and auto-computes `sourcePath` for native `.mjs` topics). `{ original: 'materials/full-report.html' }` (native `.mjs`) or `{ sourcePath: 'research/full-report.html' }` stores a path-only reference to the repository original without packaging its content. A bound local viewer on `127.0.0.1` with `source_root` (including read-only `/?tab=...` and `/?cwd=...` workspace links) reads assigned path-only Markdown in the [Inspector](VIEWER.md#inspector-reading-order). For other originals, choose **Open in Zed** (in operator sessions) or **Open full original HTML** (served HTML originals must be self-contained single-file HTML with inline CSS and `data:` images, without external relative assets or JavaScript). Without the original, the reader can still copy its path and read any packaged explanation. Each reference counts toward the same per-element and document material limits.
 
@@ -148,7 +176,7 @@ Node subprocess with the builder's permissions. Record the original source file 
 `sourcePaths` when readers should see **Copy path** and **Open in Zed**.
 
 Open the card to read Markdown and its charts. The primary HTML report opens inline with its static text, headings, tables and figures.
-For a large report, assign its original path first and use **Open full original HTML** in a bound viewer. Report styles,
+If a large report answers the card’s question, assign its original path first and use **Open full original HTML** in a bound viewer. Report styles,
 scripts and interactive widgets are omitted. Export a static figure for a chart
 that otherwise depends on JavaScript. Build again after editing an input file.
 A successful bundle carries its own reading content and image bytes. Recipients

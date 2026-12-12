@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { ViewerSettings } from './ViewerSettings.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
 import { unbuiltView } from './projectNavigation.js';
 
@@ -100,24 +101,26 @@ export function MissingMapScreen({
   }, [onInstalled]);
 
   const choices = useMemo(() => collectAvailableChoices(catalog, contents), [catalog, contents]);
+  const folder = reason === 'not-found' && route?.map?.replace(/\/$/u, '');
+  const inFolder = folder ? choices.filter(item => item.map.startsWith(folder + '/')) : [];
   const entryRoute = catalog?.entry && (catalog.entry.map !== route?.map || catalog.entry.view !== route?.view)
     ? catalog.entry
     : null;
   const entryDoc = entryRoute && catalog?.documents?.find(doc => doc.id === entryRoute.map);
   const entryLabel = entryDoc?.title?.trim() || entryRoute?.map;
 
-  const heading = reason === 'view-not-found'
+  const heading = inFolder.length ? 'Choose a map in this folder' : reason === 'view-not-found'
     ? 'Requested diagram view not found'
     : reason === 'unbuilt-mismatch'
       ? 'Requested map has not been built yet'
       : reason === 'unavailable'
         ? 'Requested map is unavailable'
         : 'Requested map not found';
-  const pill = reason === 'unbuilt-mismatch' ? 'UNBUILT' : reason === 'unavailable' ? 'UNAVAILABLE' : 'MISSING';
-  const summary = reason === 'view-not-found'
+  const pill = inFolder.length ? 'FOLDER' : reason === 'unbuilt-mismatch' ? 'UNBUILT' : reason === 'unavailable' ? 'UNAVAILABLE' : 'MISSING';
+  const summary = inFolder.length ? 'This address names a folder. Open a page below or browse the full library in Contents.' : reason === 'view-not-found'
     ? 'The requested map exists in this library, but the bookmarked diagram view is no longer present.'
     : reason === 'unbuilt-mismatch'
-      ? 'This topic source has not been built into a diagram yet. Open its unbuilt page for the build command or refresh after building.'
+      ? 'This topic source has not been built into a diagram yet. Open its unbuilt page for source details and available actions, or refresh the library.'
       : reason === 'unavailable'
         ? (diagnostic?.message || 'The requested map could not be admitted from this library.')
         : 'The requested map is not present in this library. It may have been moved, renamed, or deleted.';
@@ -204,7 +207,7 @@ export function MissingMapScreen({
             <div className="lm-unbuilt-section">
               <h2>Available maps</h2>
               {choices.length > 0 ? <ul className="lm-missing-list" aria-label="Available maps">
-                {choices.map(item => (
+                {(inFolder.length ? inFolder : choices).map(item => (
                   <li key={`${item.map}\0${item.view}`}>
                     <button type="button" className="lm-missing-choice" disabled={busy}
                       data-choice-map-id={item.map} data-choice-view-id={item.view}
@@ -263,6 +266,7 @@ export function MissingProjectScreen({
           {tab ? `Project "${tab}"` : 'Unavailable project'}
         </span>
       </nav>
+      <ViewerSettings />
     </header>
     <div className="lm-chain-current">
       <div className="lm-chain-layout">
