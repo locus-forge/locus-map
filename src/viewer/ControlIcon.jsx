@@ -26,7 +26,7 @@ export function ControlIcon({ name }) {
 
 export function RailToggle({ open, controls, onClick }) {
   return <button className="lm-rail-toggle" type="button" aria-label="Toggle diagram navigation"
-    title={open ? 'Hide diagram navigation' : 'Show diagram navigation'} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onClick}>
-    <ControlIcon name="contents" />
+    title={open ? 'Hide Contents' : 'Show Contents'} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onClick}>
+    <ControlIcon name="contents" /><span>Contents</span>
   </button>;
 }

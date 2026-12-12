@@ -234,6 +234,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const [initialCamera, setInitialCamera] = useState(stage?.camera ?? null);
   const [statusTarget, setStatusTarget] = useState(null);
   const [inspectActionTarget, setInspectActionTarget] = useState(null);
+  const [inspectedNode, setInspectedNode] = useState();
   const [localRailOpen, setLocalRailOpen] = useState(() => installation.chain.views.length > 1 && window.innerWidth > 1024);
   const railOpen = project?.route ? project.railOpen : localRailOpen;
   const navigationId = useId(), toolbarId = useId();
@@ -548,6 +549,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   </React.Fragment>);
   const showViewTrail = savedDocument && (breadcrumb.length > 1 || view.title !== documentTitle);
   const locatedNode = project?.route?.node && installation.model.nodes.find(node => node.id === project.route.node);
+  const sharedCard = inspectedNode === undefined ? locatedNode : installation.model.nodes.find(node => node.id === inspectedNode);
   const returnTarget = project?.returnTo;
   const returnTitle = returnTarget && destinationTitle(project.catalog.documents.find(doc => doc.id === returnTarget.route.map),
     returnTarget.route.view, returnTarget.title);
@@ -591,7 +593,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       <button className="lm-icon-button" type="button" disabled={saving || canvasLocked || (!stage && busy) || writeBlocked || (binding && !binding.writable)} aria-label={binding ? 'Save chain file' : downloadLabel}
         title={binding ? (binding.writable ? 'Save chain file' : binding.readOnlyReason || 'Read-only file') : downloadLabel} onClick={save}><ControlIcon name={binding ? 'save' : 'download'} /></button>
       {binding && <button className="lm-icon-button" type="button" disabled={saving || canvasLocked || (!stage && busy)} title={downloadLabel} aria-label={downloadLabel} onClick={() => save({ copy: true })}><ControlIcon name="download" /></button>}
-      <SavedDiagramLink key={viewId} group={toolbarId} address={typeof window !== 'undefined' && savedDiagramAddress(window.location, binding, project, viewId)} dirty={dirty}
+      <SavedDiagramLink key={viewId} group={toolbarId} cardLabel={sharedCard?.label} address={typeof window !== 'undefined' && savedDiagramAddress(window.location, binding, project, viewId, inspectedNode)} dirty={dirty}
         status={binding && fileStatus} readOnlyReason={!binding?.writable && binding?.readOnlyReason} />
     </div>
   </>;
@@ -667,7 +669,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       <div className="lm-chain-layout">
         {!canvasOpen && (locatedNode || (showViewTrail && !effectiveReturnTarget)) && <div className="lm-route-context">
           {showViewTrail && !effectiveReturnTarget && <nav className="lm-view-trail" aria-label="View breadcrumb">View: {viewTrail}</nav>}
-          {locatedNode && <span role="status" className="lm-located-node" data-node-id={locatedNode.id}>Selected card: <strong>{locatedNode.label}</strong></span>}
+          {locatedNode && <span role="status" className="lm-located-node" data-node-id={locatedNode.id}>{inspectedNode && inspectedNode !== locatedNode.id ? 'Linked card' : 'Selected card'}: <strong>{locatedNode.label}</strong></span>}
           {locatedNode && <span ref={setInspectActionTarget} />}
         </div>}
         <div className="lm-canvas-stack">
@@ -676,7 +678,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
             {!view.page && !isDrawSceneProfile(view.presentationProfile) && <div className="lm-chain-heading"><h1>{view.title}</h1>{view.question && <p>{view.question}</p>}</div>}
             <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
               <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
-                suspended={canvasOpen}
+                suspended={canvasOpen} onInspectedNode={project?.route ? setInspectedNode : undefined}
                 toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
                 canvasAttachments={canvasAttachments} onOpenCanvas={openCanvasAttachment} resolveDetailPreview={resolveDetailPreview}
                 inspectScene={inspectInstalledScene} resolveSelection={resolveInstalledSelection} restoreDraft={stage?.restoreDraft ?? scene !== installation.scenes.get(viewId)}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseAndValidate } from '../../src/contract/index.js';
-import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, rectOverlapArea, resolveInspectorOpenPosition } from '../../src/viewer/inspectorPosition.js';
+import { clampInspectorPosition, inspectorKeyOffset, placeInspectorBeside, rectOverlapArea, resizeInspector, resolveInspectorOpenPosition } from '../../src/viewer/inspectorPosition.js';
 import { createInspectorNavigationInput, prepareInspectorHarnessInput } from './inspectorFixture.js';
 
 test('inspector browser fixture variants preserve uniform explained-v4 admission', () => {
@@ -27,6 +27,32 @@ test('resizing or expanding content keeps the card in narrow and constrained con
   const position = { x: 448, y: 348 };
   assert.deepEqual(clampInspectorPosition(position, { width: 336, height: 696 }, { width: 360, height: 720 }), { x: 12, y: 12 });
   assert.deepEqual(clampInspectorPosition(position, { width: 340, height: 400 }, { width: 350, height: 400 }), { x: 5, y: 0 });
+});
+
+test('resizing clamps moving edges at the stage and reading limits without displacing opposite edges', () => {
+  const start = Object.freeze({ x: 120, y: 50, width: 600, height: 450 });
+  const stage = { width: 900, height: 640 };
+  assert.deepEqual(resizeInspector(start, 'nw', -500, -500, stage),
+    { x: 0, y: 0, size: { width: 720, height: 500 } });
+  assert.deepEqual(resizeInspector(start, 'nw', 900, 900, stage),
+    { x: 440, y: 320, size: { width: 280, height: 180 } });
+  assert.deepEqual(resizeInspector(start, 'se', 900, 900, stage),
+    { x: 120, y: 50, size: { width: 780, height: 590 } });
+  assert.deepEqual(resizeInspector(start, 'se', 1900, 1900, { width: 2000, height: 2000 }),
+    { x: 120, y: 50, size: { width: 1280, height: 1200 } });
+  assert.deepEqual(resizeInspector(start, 'sw', 30, 0, stage), { x: 150, y: 50, size: { width: 570 } });
+  const narrow = { x: 12, y: 12, width: 236, height: 340 };
+  assert.deepEqual(resizeInspector(narrow, 'ne', 20, 60, { width: 260, height: 400 }),
+    { x: 12, y: 72, size: { height: 280 } });
+  assert.deepEqual(resizeInspector(narrow, 's', 99, 1000, { width: 260, height: 400 }),
+    { x: 12, y: 12, size: { height: 376 } });
+});
+
+test('a fractional viewport cap never rounds a blocked outward resize into a smaller preference', () => {
+  const stage = { width: 640.5, height: 500.75 };
+  const start = { x: 12, y: 12, width: 616.5, height: 476.75 };
+  assert.deepEqual(resizeInspector(start, 'nw', -80, -40, stage), { x: 12, y: 12, size: {} });
+  assert.deepEqual(resizeInspector(start, 'ne', 40, 10, stage), { x: 12, y: 21.75, size: { height: 467 } });
 });
 
 test('keyboard movement has small and large steps and leaves other keys to the host', () => {

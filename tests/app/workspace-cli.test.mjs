@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import * as fs from 'node:fs/promises';
+import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { availablePort } from '../../src/authoring/browserSession.mjs';
@@ -132,4 +136,95 @@ test('a personal library adopts an agent-created directory once and enforces ske
   await assert.rejects(owner.readCatalog({ refresh: true }), { code: 'PROJECT_UNAVAILABLE' });
   await assert.rejects(owner.createSketch('Replaced folder', drawing), { code: 'PROJECT_UNAVAILABLE' });
   assert.deepEqual(await fs.readdir(library), []);
+});
+
+test('the local CLI resumes a live workspace without writing or trusting a shared URL', {
+  ...built, skip: built.skip || typeof process.getuid !== 'function',
+}, async t => {
+  const { root, home, launch } = await fixture(t);
+  const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
+  const resume = url => promisify(execFile)(process.execPath, [cli, 'view', '--resume', url],
+    { cwd: root, env: { ...process.env, HOME: home } });
+  await fs.mkdir(join(root, '.locus-map'));
+  const viewer = await launch();
+  const { origin, port } = viewer.url;
+  const { projects: tabs } = await (await projects(viewer.url)).json();
+  const target = new URL('/', origin);
+  target.search = new URLSearchParams({ project: tabs[0].id, map: 'one/one.locus-map.json', view: 'diagram', node: 'card' });
+  const runtime = await (await fetch(origin + '/api/runtime')).json();
+  assert.equal(runtime.workspaceRecovery, 'available');
+  assert.deepEqual(runtime.projects, []);
+  const directory = join(tmpdir(), `lm-${process.getuid()}-${runtime.pid}-${port}`);
+  assert.equal((await fs.lstat(directory)).mode & 0o777, 0o700);
+  await assert.rejects(launch(['--port', port]), error =>
+    error.message.includes('locus-map view --resume ' + origin + '/') && !error.message.includes('workspace='));
+  const result = await resume(target.href);
+  const recovered = new URL(result.stdout.trim());
+  assert.equal(recovered.origin, origin);
+  assert.equal(recovered.search, target.search + '&resume=1');
+  assert.equal((await projects(recovered)).status, 200);
+  assert.equal(client(recovered).canWrite, false);
+  assert.equal(result.stderr, '');
+  assert.equal((await fetch(origin + '/api/projects')).status, 403);
+  assert.equal(new URL((await resume(origin + '/')).stdout.trim()).search, viewer.url.search + '&resume=1');
+  for (const bad of [target.href + '#write=fake', target.href + '&node=duplicate', target.href + '&path=other',
+    origin + '/?cwd=here', origin + '/api/runtime', origin.replace('127.0.0.1', 'example.com')]) {
+    await assert.rejects(resume(bad), error => !error.stdout && !error.stderr.includes('workspace='));
+  }
+  async function assertNoPrivateReply(dir) {
+    const socket = createConnection(join(dir, 'resume'));
+    for await (const chunk of socket) assert.equal(chunk.length, 0, 'the server must refuse an unsafe recovery directory');
+  }
+  assert.equal((await fs.lstat(join(directory, 'resume'))).mode & 0o777, 0o600);
+  await fs.chmod(directory, 0o755);
+  try {
+    await assert.rejects(resume(target.href), /Cannot resume/);
+    await assertNoPrivateReply(directory);
+  } finally { await fs.chmod(directory, 0o700); }
+  const moved = join(root, 'moved-recovery');
+  await fs.rename(directory, moved);
+  try {
+    await fs.mkdir(directory, { mode: 0o700 });
+    await assertNoPrivateReply(moved);
+  } finally {
+    await fs.rmdir(directory);
+    await fs.rename(moved, directory);
+  }
+  await viewer.close();
+  await assert.rejects(fs.lstat(directory), { code: 'ENOENT' });
+  await assert.rejects(resume(target.href), /Cannot resume/);
+  const restarted = await launch(['--port', port, '--read-only']);
+  assert.equal((await projects(recovered)).status, 403);
+  await assert.rejects(resume(target.href), /Cannot resume/);
+  const readOnly = new URL((await resume(origin + '/')).stdout.trim());
+  assert.equal((await projects(readOnly)).status, 200);
+  assert.equal(client(readOnly).canWrite, false);
+  await restarted.close();
+  await launch(['--port', port, '--local']);
+  await assert.rejects(resume(origin + '/'), /Cannot resume/);
+});
+
+test('workspace shutdown preserves replacements of the socket or its directory', {
+  skip: typeof process.getuid !== 'function',
+}, async t => {
+  const { serveWorkspaceResume } = await import('../../scripts/lib/workspace-resume.mjs');
+  for (const replaceDirectory of [true, false]) {
+    const port = await availablePort();
+    const directory = join(tmpdir(), `lm-${process.getuid()}-${process.pid}-${port}`);
+    const close = await serveWorkspaceResume(port, { entry: 'one', list: [{ id: 'one' }] }, 'fixture');
+    const socket = join(directory, 'resume');
+    const original = replaceDirectory ? directory : socket;
+    const scratch = await fs.mkdtemp(join(tmpdir(), 'map-socket-test-'));
+    const moved = join(scratch, 'original');
+    t.after(async () => {
+      await fs.rm(directory, { recursive: true, force: true });
+      await fs.rm(scratch, { recursive: true, force: true });
+    });
+    try {
+      await fs.rename(original, moved);
+      if (replaceDirectory) await fs.mkdir(directory, { mode: 0o700 });
+      await fs.writeFile(socket, 'replacement', { flag: 'wx' });
+    } finally { await close(); }
+    assert.equal(await fs.readFile(socket, 'utf8'), 'replacement');
+  }
 });

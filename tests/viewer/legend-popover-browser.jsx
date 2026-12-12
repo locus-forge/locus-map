@@ -145,7 +145,7 @@ window.legendFixture = {
     const displayed = api?.getSceneElements() ?? [];
     const appState = api?.getAppState();
     return {
-      ready: Boolean(api && !document.querySelector('.lm-camera button')?.disabled),
+      ready: Boolean(api && latestScene && !document.querySelector('.lm-camera button')?.disabled),
       displayedLegendCount: displayed.filter(el => isPageLegendElement(entry.model, el)).length,
       displayedHasTitle: displayed.some(el => el.customData?.locusMap?.role === 'title'),
       displayedHasQuestion: displayed.some(el => el.customData?.locusMap?.role === 'question'),

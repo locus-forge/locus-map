@@ -3,9 +3,11 @@ import test from 'node:test';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readDetailsFiles } from '../../src/authoring/readDetailsFiles.mjs';
+import { readDetailsFiles, readInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
+import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { parseAndValidate, validateModel } from '../../src/contract/index.js';
 import { projectedModel } from '../../src/chain/projection.js';
+import { documentInput } from '../fixtures/document.mjs';
 
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), 'map-reading-'));
@@ -103,6 +105,92 @@ test('an original-only reference carries only its path and shares the normal ass
     Array.from({ length: 13 }, (_, i) => ({ sourcePath: 'report-' + i }))]) {
     await assign({ [node]: entries });
     await assert.rejects(readDetailsFiles(index, model), error => error.diagnostics?.[0].code === 'INVALID_DETAILS_FILE');
+  }
+});
+
+test('cards share Markdown files but retain their own ordered targets after save, reopen and projection', async t => {
+  const { root } = await setup(t);
+  const input = documentInput();
+  const text = '## Review\n\nFirst pass.\n\n## Review\n\nSecond pass.';
+  await writeFile(join(root, 'notes/guide.md'), text);
+  const items = {
+    input: [{ original: 'notes/runbook.md#обзор' }, 'notes/guide.md#review'],
+    gate: [{ file: 'notes/guide.md#review-1', sourcePath: 'notes/guide.md' },
+      { sourcePath: 'notes/runbook.md#' + encodeURIComponent('обзор-1') }],
+    'input-gate': ['notes/guide.md'],
+  };
+  const packed = await readInlineMaterials({ items }, { baseDir: root, sourceRoot: root, model: input.model });
+  const saved = await saveChainBundle({ ...input, model: { ...input.model, reading: packed.reading } });
+  const { model } = await loadChainBundle(saved);
+  const { reading } = model;
+  const [linked, embedded] = reading.items.input;
+  assert.deepEqual(reading.files, {
+    [linked]: { kind: 'original', sourcePath: 'notes/runbook.md' },
+    [embedded]: { kind: 'markdown', name: 'notes/guide.md', sourcePath: 'notes/guide.md', text, images: {} },
+  });
+  assert.deepEqual(reading.items.gate, [embedded, linked]);
+  assert.deepEqual(reading.fragments, {
+    input: { [linked]: 'обзор', [embedded]: 'review' },
+    gate: { [embedded]: 'review-1', [linked]: 'обзор-1' },
+  });
+  const selected = projectedModel(model, { nodeIds: ['gate'], edgeIds: [] });
+  assert.deepEqual(selected.reading.fragments, { gate: reading.fragments.gate });
+  assert.deepEqual(selected.reading.items, { gate: [embedded, linked] });
+  const relation = projectedModel(model, { nodeIds: [], edgeIds: ['input-gate'] });
+  assert.deepEqual(relation.reading, { items: { 'input-gate': [embedded] }, files: { [embedded]: reading.files[embedded] } });
+});
+
+test('index targets are separate from source overrides and support linked .markdown originals', async t => {
+  const { root, model, index } = await setup(t);
+  const node = model.nodes[0].id, edge = model.edges[0].id;
+  await writeFile(join(root, 'notes/guide.md'), '# Overview');
+  const items = { [node]: ['notes/guide.md#overview'], [edge]: [{ sourcePath: 'docs/guide.markdown#missing' }] };
+  const sourcePaths = { 'notes/guide.md': 'docs/original.md' };
+  await writeFile(index, JSON.stringify({ version: 1, items, sourcePaths }));
+  const { reading } = await readDetailsFiles(index, model);
+  const [embedded] = reading.items[node], [linked] = reading.items[edge];
+  assert.equal(reading.files[embedded].sourcePath, 'docs/original.md');
+  assert.equal(reading.files[linked].sourcePath, 'docs/guide.markdown');
+  assert.deepEqual(reading.fragments, { [node]: { [embedded]: 'overview' }, [edge]: { [linked]: 'missing' } });
+  for (const invalid of [{ 'notes/guide.md#overview': 'docs/original.md' }, { 'notes/guide.md': 'docs/original.md#overview' }]) {
+    await writeFile(index, JSON.stringify({ version: 1, items, sourcePaths: invalid }));
+    await assert.rejects(readDetailsFiles(index, model), /portable material/);
+  }
+});
+
+test('fragments cannot bypass path checks, duplicate detection or the Markdown boundary', async t => {
+  const { root, model, index, assign } = await setup(t);
+  await writeFile(join(root, 'notes/guide.md'), '# Overview');
+  await writeFile(join(root, 'report.html'), '<h1>Report</h1>');
+  for (const entries of [
+    ...['', '#second', 'a#b', '%', '%C3', 'a b', '%00', '%2F', '%5c', '%23', '%252f', 'a?b', 'x'.repeat(513)]
+      .map(suffix => ['notes/guide.md#' + suffix]),
+    ['report.html#report'], [{ sourcePath: 'report.html#report' }], ['notes/guide.md#one', './notes/guide.md#two'],
+    [{ sourcePath: 'guide.md#one' }, { sourcePath: 'guide.md' }],
+    [{ sourcePath: '../guide.md#overview' }], [{ sourcePath: '%2e%2e/guide.md#overview' }],
+    [{ sourcePath: '/docs/guide.md#overview' }], ['../guide.md#overview'],
+    [{ file: 'notes/guide.md#overview', sourcePath: 'notes/guide.md#overview' }],
+  ]) {
+    await assign({ [model.nodes[0].id]: entries });
+    await assert.rejects(readDetailsFiles(index, model), error => error.diagnostics?.[0].code === 'INVALID_DETAILS_FILE',
+      JSON.stringify(entries));
+  }
+});
+
+test('a portable target must belong to an assigned Markdown file and be decoded already', async t => {
+  const { model } = await setup(t);
+  const node = model.nodes[0].id, other = model.nodes[1].id;
+  const files = { guide: { kind: 'original', sourcePath: 'guide.md' }, report: { kind: 'original', sourcePath: 'report.html' } };
+  const reading = { files, items: { [node]: ['guide'], [other]: ['report'] } };
+  assert.deepEqual(parseAndValidate({ ...model, reading }).reading, reading);
+  for (const fragments of [
+    null, [], {}, { [node]: null }, { [node]: {} }, { [node]: ['guide'] }, { absent: { guide: 'intro' } },
+    { [other]: { guide: 'intro' } }, { [other]: { report: 'intro' } }, { [node]: { absent: 'intro' } },
+    ...[null, 1, [], '', '#intro', 'path/intro', '%61', 'a\nb', 'x'.repeat(513)].map(guide => ({ [node]: { guide } })),
+  ]) {
+    const result = validateModel({ ...model, reading: { ...reading, fragments } });
+    assert.ok(result.diagnostics.some(d => d.code === 'INVALID_READING_MATERIAL' && d.path.startsWith('/reading/fragments')),
+      JSON.stringify(fragments));
   }
 });
 

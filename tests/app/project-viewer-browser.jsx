@@ -403,7 +403,11 @@ async function runViewer() {
   assert(!active().querySelector('.lm-drilldown-tooltips [role="tooltip"]'),
     'panning a previously active drilldown back into view resurrected a stuck tooltip');
   editor().focus();
+  let editorChanges = 0;
+  const stopObserving = api.onChange(() => { editorChanges++; });
   const plain = await choose('store');
+  stopObserving();
+  assert(editorChanges === 0, `Opening Inspector triggered ${editorChanges} unrelated native editor updates`);
   assert(!plain.querySelector('.lm-details-action'), 'an ordinary card invented a project link');
 
   row('overview', home).click();

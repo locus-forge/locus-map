@@ -625,6 +625,24 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   const paintOrder = new Map(elements.map((element, index) => [element.id, index]));
   const boxesOverlap = (left, right, minimum = 1) => Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x) > minimum
     && Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y) > minimum;
+  // Draw routes relation labels around the painted text, while centered area
+  // headings use a full-width alignment box. Keep other covers conservative.
+  const headingBounds = new Map();
+  function coversPageText(cover, text, minimum) {
+    if (!boxesOverlap(cover, text, minimum)) return false;
+    const part = cover.customData?.locusMap;
+    const role = protectedParts.get(text.id)?.role;
+    if (part?.kind !== 'edge' || part.role !== 'label-mask' || text.textAlign !== 'center'
+      || (role !== 'area-title' && role !== 'area-subtitle') || text.fontFamily !== 2
+      || !Number.isFinite(text.fontSize) || text.fontSize <= 0 || typeof text.text !== 'string') return true;
+    if (!headingBounds.has(text.id)) {
+      const widest = text.text.split('\n').reduce((width, line) =>
+        Math.max(width, drawPresentation.renderedTextWidth(line, text.fontSize, text.fontFamily)), 0);
+      const width = Math.min(text.width, widest);
+      headingBounds.set(text.id, { x: text.x + (text.width - width) / 2, y: text.y, width, height: text.height });
+    }
+    return boxesOverlap(cover, headingBounds.get(text.id), minimum);
+  }
   const nodeTextBackground = text => elements.filter(element => {
     return active(element) && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type)
       && paintOrder.get(element.id) < paintOrder.get(text.id) && paintedOpaqueFill(element) && containsBox(element, text);
@@ -745,7 +763,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
           && candidate.customData.locusMap.semanticId === owner.semanticId)
         && paintOrder.get(candidate.id) > paintOrder.get(element.id)
         && (owner.kind === 'page' && element.type === 'text'
-          ? boxesOverlap(candidate, { ...element, width: Math.max(1, element.width), height: Math.max(1, element.height) }, 0)
+          ? coversPageText(candidate, { ...element, width: Math.max(1, element.width), height: Math.max(1, element.height) }, 0)
           : containsBox(candidate, element)));
       if (!cover) continue;
       const hint = owner.kind === 'page' ? gridAreaCollisionHint(element, owner.role, cover) : '';
@@ -762,7 +780,7 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
       if (element.type === 'text' && !textContrasts(element, nodeTextBackground(element))) report('PAGE_PART_HIDDEN', element, `Protected page role ${part.role} must visibly contrast with its painted background.`);
       const cover = elements.find(candidate => active(candidate) && candidate.id !== element.id
         && paintOrder.get(candidate.id) > paintOrder.get(element.id)
-        && ((paintedObscuringFill(candidate) && (element.type === 'text' ? boxesOverlap(candidate, element) : containsBox(candidate, element)))
+        && ((paintedObscuringFill(candidate) && (element.type === 'text' ? coversPageText(candidate, element) : containsBox(candidate, element)))
           || (element.type === 'text' ? strokeObscuresText(candidate, element) : strokeCoversBox(candidate, element))));
       if (cover) {
         const hint = !hintedPageElements.has(element.id) && paintedObscuringFill(cover)

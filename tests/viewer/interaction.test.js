@@ -239,8 +239,9 @@ test('viewer structure keeps one official editor and isolates opaque card above 
   assert.doesNotMatch(source, /models\[|caseId|from ['"]\.\.\/data/);
   assert.match(css, /\.lm-editor\s*\{[^}]*z-index: 0;[^}]*isolation: isolate/s);
   assert.match(css, /\.lm-highlights\s*\{[^}]*z-index: 1;[^}]*pointer-events: none/s);
-  assert.match(css, /\.lm-inspector\s*\{[^}]*z-index: 4;[^}]*background: #fff; opacity: 1/s);
-  assert.match(css, /\.lm-inspector\s*\{[^}]*max-height: min\(var\(--lm-inspector-max-height, 100%\), calc\(100% - 24px\)\);[^}]*overflow: auto/s);
+  assert.match(css, /\.lm-inspector\s*\{[^}]*z-index: 4;/s);
+  assert.match(css, /\.lm-inspector\s*\{[^}]*max-height: min\(var\(--lm-inspector-max-height, 100%\), calc\(100% - 24px\)\);/s);
+  assert.match(css, /\.lm-inspector\s*\{[^}]*overflow: auto;[^}]*background: #fff; opacity: 1/s);
   assert.match(css, /\.lm-hint\s*\{[^}]*display: grid;[^}]*flex: none/s);
   assert.ok(source.includes('className="lm-hint-measure" aria-hidden="true"'));
 });
@@ -376,10 +377,9 @@ test('drilldownSizing scales visual badge down at overview zoom while keeping >=
   assert.ok(fallback.visual <= 14 && fallback.hit >= 22, JSON.stringify(fallback));
 });
 
-test('minimalist Inspector chrome, free resize, 1-row = 1-page Contents rail, and Edit-only area warnings', () => {
+test('minimalist Inspector chrome, 1-row = 1-page Contents rail, and Edit-only area warnings', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
   const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
-  const positionHook = readFileSync(new URL('../../src/viewer/useInspectorPosition.js', import.meta.url), 'utf8');
   const rail = readFileSync(new URL('../../src/viewer/ProjectRail.jsx', import.meta.url), 'utf8');
   const detailsCss = readFileSync(new URL('../../src/viewer/details/details.css', import.meta.url), 'utf8');
   const chainCss = readFileSync(new URL('../../src/viewer/viewChain.css', import.meta.url), 'utf8');
@@ -387,8 +387,6 @@ test('minimalist Inspector chrome, free resize, 1-row = 1-page Contents rail, an
   assert.match(viewer, /mode === 'edit' && areaWarnings\.length > 0 && <details className="lm-area-warning">/);
   assert.match(inspector, /<h2 id=\{titleId\} className="lm-inspector-title" data-card-section="header">\{title\}<\/h2>/);
   assert.doesNotMatch(inspector, /'--lm-inspector-max-(?:width|height)'/);
-  assert.match(positionHook, /preferredSizeRef\.current = preferredSize;/);
-  assert.match(positionHook, /const unlockResize = useCallback\(/);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top button\s*\{[^}]*border: 0; background: transparent/s);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);
   assert.match(rail, /aria-current=\{selected \? 'page' : undefined\}/);

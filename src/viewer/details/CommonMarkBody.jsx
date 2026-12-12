@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Parser } from 'commonmark';
 import { parseCommonMarkBody, commonMarkVisibleText } from '@locus-forge/locus-draw/markdown';
 import { isSafeUrl } from '../../contract/index.js';
+import { createHeadingIndex, MarkdownDocument } from './MarkdownDocument.jsx';
 import { SourceLink } from './SourceEvidence.jsx';
 
 function nodeElement(node, children, key, tight, images, assetUrls) {
@@ -10,7 +11,7 @@ function nodeElement(node, children, key, tight, images, assetUrls) {
     case 'softbreak': return ' ';
     case 'linebreak': return <br key={key} />;
     case 'paragraph': return tight ? <React.Fragment key={key}>{children}</React.Fragment> : <p key={key}>{children}</p>;
-    case 'heading': return React.createElement('h' + node.level, { key }, children);
+    case 'heading': return React.createElement('h' + node.level, { key, ...node.target }, children);
     case 'emph': return <em key={key}>{children}</em>;
     case 'strong': return <strong key={key}>{children}</strong>;
     case 'block_quote': return <blockquote key={key}>{children}</blockquote>;
@@ -35,11 +36,14 @@ function nodeElement(node, children, key, tight, images, assetUrls) {
   }
 }
 
-function bodyElements(nodes, images, assetUrls) {
+function bodyElements(nodes, images, assetUrls, headings) {
   const rendered = new Map(), pending = nodes.map((node, key) => ({ node, key, tight: false, exit: false })).reverse();
   while (pending.length) {
     const frame = pending.pop(), { node, key, tight } = frame;
     if (frame.exit) {
+      if (headings && node.type === 'heading') {
+        node.target = headings.target(commonMarkVisibleText(node.children), node.level, node.line);
+      }
       rendered.set(node, nodeElement(node, node.children.map(child => rendered.get(child)), key, tight, images, assetUrls));
     } else {
       pending.push({ ...frame, exit: true });
@@ -59,7 +63,7 @@ export function CommonMarkBody({ body, images, assetUrls }) {
 
 // Local originals can exceed the 16 KiB model-body limit. Parse the complete
 // document once so reference definitions, fences and lists span the whole file.
-function documentNodes(text) {
+function documentNodes(text, lineOffset) {
   const walker = new Parser().parse(text).walker();
   const nodes = [], parents = [nodes];
   let step;
@@ -69,6 +73,7 @@ function documentNodes(text) {
     if (!entering) { parents.pop(); continue; }
     const { type, literal, level, destination, title, listType, listStart, listTight } = node;
     const child = { type, literal: literal ?? undefined, level, destination, title, listType, listStart, listTight, children: [] };
+    if (type === 'heading') child.line = node.sourcepos[0][0] + lineOffset;
     if (!nodes.length && type === 'heading' && level === 1) {
       const [start, end] = node.sourcepos;
       const lines = text.split(/\r\n?|\n/u, end[0]).slice(start[0] - 1);
@@ -81,12 +86,16 @@ function documentNodes(text) {
   return nodes;
 }
 
-// The surrounding card already displays the source title. Unbound images in a
-// local document use the shared renderer's alt-text path, like packaged materials.
-export function LocalMarkdownBody({ body, title, id }) {
-  const nodes = useMemo(() => documentNodes(body), [body]);
-  const first = nodes[0];
-  const repeatsTitle = first?.sourceHeading !== undefined &&
-    [first.sourceHeading, commonMarkVisibleText(first.children)].some(heading => heading === title || heading === `${id}: ${title}`);
-  return <div className="lm-commonmark-body">{bodyElements(repeatsTitle ? nodes.slice(1) : nodes, {}, undefined)}</div>;
+// The Draw admission check for old bundles drops source positions. Use the
+// existing CommonMark document walker for display so positions survive.
+export function LocalMarkdownBody({ body, title, id, lineOffset = 0, images, assetUrls }) {
+  return useMemo(() => {
+    const nodes = documentNodes(body, lineOffset);
+    const first = nodes[0];
+    if (title && first?.sourceHeading !== undefined &&
+      [first.sourceHeading, commonMarkVisibleText(first.children)].some(heading => heading === title || heading === `${id}: ${title}`)) nodes.shift();
+    const index = createHeadingIndex();
+    const children = bodyElements(nodes, images ?? {}, assetUrls, index);
+    return <MarkdownDocument headings={index.headings}>{children}</MarkdownDocument>;
+  }, [body, title, id, lineOffset, images, assetUrls]);
 }
