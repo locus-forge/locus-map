@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
+import { validateDiagramSource } from '../../src/authoring/diagramSource.js';
 import { inspectSavedSemanticScene } from '../../src/adapter/semanticAdmission.js';
 import { admitDiagramRepairGeometry, reanchorDiagramLabels, reconcileDiagramBindings, reconcileDiagramEndpoints, reconcileDiagramLabels } from '../../src/adapter/relationLabels.js';
 import { validateModel } from '../../src/contract/index.js';
@@ -11,7 +12,7 @@ import { sceneFor } from '../adapter/helpers.js';
 import { projectedModel } from '../../src/chain/projection.js';
 
 const source = validateDiagramSource(JSON.parse(await readFile(new URL('../fixtures/authoring/diagram-source-editorial.map.json', import.meta.url), 'utf8')));
-const { model: canonicalModel, chain } = compileDiagramSource(source);
+const { model: canonicalModel, chain } = storedDiagram(source, 'editorial-v1');
 const model = projectedModel(canonicalModel, chain.views[0]);
 const viewId = chain.views[0].id;
 const mapping = element => element.customData?.locusMap;
@@ -91,7 +92,7 @@ test('new-profile card movement restores declared ports before saved admission',
 
 test('label reanchoring keeps a moved-card relation farther from foreign routes', async () => {
   const gridSource = validateDiagramSource(JSON.parse(await readFile(new URL('../fixtures/authoring/diagram-source-editorial-grid.map.json', import.meta.url), 'utf8')));
-  const { model: gridRoot, chain: gridChain } = compileDiagramSource(gridSource);
+  const { model: gridRoot, chain: gridChain } = storedDiagram(gridSource, 'editorial-v1');
   const gridModel = projectedModel(gridRoot, gridChain.views[0]), before = sceneFor(gridModel), moved = structuredClone(before);
   for (const element of moved.elements.filter(item => mapping(item)?.kind === 'node' && mapping(item).semanticId === 'budget')) {
     element.x += 55; element.y += 35;

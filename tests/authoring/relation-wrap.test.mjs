@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import assert from 'node:assert/strict';
 import {compileDiagramSource} from '../../src/authoring/diagramSource.js';
 import {projectedModel} from '../../src/chain/projection.js';
@@ -49,7 +50,7 @@ for(const profile of ['editorial-v1','editorial-v2'])test(`${profile} preserves 
  input.nodes=input.nodes.map(node=>({...node,tag:'STAGE',technology:'parcel.api',body:'Process the accepted parcel'}));
  input.relations[0].label='Сформулированный запрос';
  input.layout.gap=[144,100];
- const {model,chain}=compileDiagramSource(input),projection=projectedModel(model,chain.views[0]);
+ const {model,chain}=storedDiagram(input),projection=projectedModel(model,chain.views[0]);
  const scene=sceneFor(projection),viewId=chain.rootViewId;
  const parts=role=>scene.elements.filter(e=>e.customData?.locusMap?.role===role);
  const arrow=parts('arrow')[0],caption=label(scene);
@@ -82,7 +83,7 @@ for(const profile of ['editorial-v1','editorial-v2'])test(`${profile} preserves 
 test('extra-wide editorial cards retain their Draw size through portable Map Save and Open', async () => {
   const input = { ...source(), profile: 'editorial-v2', accent: 'receiver' };
   input.nodes[0].size = 'extra-wide';
-  const { model, chain } = compileDiagramSource(input);
+  const { model, chain } = storedDiagram(input);
   const view = chain.views[0];
   const scene = sceneFor(projectedModel(model, view));
   const saved = await loadChainBundle(await saveChainBundle({ model, chain, scenes: { [view.id]: scene } }));

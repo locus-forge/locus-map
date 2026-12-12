@@ -8,9 +8,8 @@ with `open-leaf`, `windowFrame`, `indentedTree`, `calloutRail`, `divider`, `inse
 `<topic>.locus-map.json` with Inspector `details`, inline `materials`, `sources`, `[[links]]`,
 and View/Edit/Save protection.
 
-Built-in boxed card profiles (`c4-reference-v1`, `editorial-v5`, `task-card-v1`) are
-**recommendations for common, agreed scenarios — not restrictions or a ceiling**. Standalone `.excalidraw`
-boards remain available when the user specifically wants a purely visual-only drawing without Inspector cards.
+For a requested notation or style use [named styles](named-styles.md).
+Use a standalone `.excalidraw` board only for an agreed visual-only drawing without semantic Inspector content.
 
 For viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse, see `docs/VIEWER-LAUNCH.md`.
 For namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.toml`, see
@@ -28,13 +27,15 @@ Read the installed Draw `references/diagram-types.md` and the applicable type pa
 A task data source does not prescribe a shape. For each output record the question, the visible unit and the meaning of position.
 
 - **What belongs to each group?** Read Draw's `references/tree-authoring.md`. Compare `indentedTaskTree` for dense lists, `wbsTree` for short parallel groups and `horizontalTree` with `open-leaf` for branching. Start with one readable line per leaf and details on selection. Count readable leaves against the total in the delivery viewport. Preserve required titles and distinguish similar names.
-- **What changes next?** Group roadmap outcomes by horizon with an observable result per stage. Keep independent lines of work parallel. An artificial root adds no ordering information.
-- **When and in what order?** Use a shared time axis and duration bars for a calendar Gantt. With dependency stages only, use priority lanes and compact bars on a labelled stage axis as in the Locus Owner board. Label progress separately. Do not invent dates or infer duration from priority.
+- **What changes next?** Pair each outcome with a test. Use horizons only when supported. Independent directions imply no sequence.
+- **What blocks this?** Show actual prerequisites. Neither shared stages nor adjacent rows establish dependencies.
+- **What can progress together?** With supported dependency stages and priorities, label the axis “Dependency stages, no elapsed time”. Use priority lanes, compact equal-width bars and decision markers as in the Locus Product Owner board. Distinguish unknown priority and progress from real values. Show known progress as a separate fill.
+- **Only priority is known?** Rank items or group rows by priority. Do not infer stages, blockers, progress or immediate starts.
+- **When and for how long?** Use supported intervals on a common time scale. Keep undated work unscheduled. Check two different lengths, overlap and a milestone when present. Map has no validated calendar or quantitative scale. Disclose this limit. Use a manually checked visual only by agreement. Keep dates, priority, stage and progress grounded in bound text and sources independently of position or length.
 - **What moves between steps?** Follow actual handoffs. Use cards when a distinct action or responsibility needs the space. An Inspector or a source link also works on an unboxed Draw scene.
 
-For a standalone screenshot, check the fitted image at its delivery size. If the question cannot be answered or
-`RENDERED_TEXT_MIN` fails there, recompose or provide a separate readable overview. A passing 100% check on
-a pannable canvas covers only that interactive use. Keep all requested detail reachable.
+Test the densest group and longest distinguishing label at the target size. Use representative lengths in a preliminary sketch and retest real data.
+Apply [the output checks](checks.md#verify-each-requested-output). Obtain agreement before changing scope or replacing a full image with an overview.
 
 ## Step 0: separate default tracks from custom / analytical tracks
 
@@ -53,7 +54,7 @@ options with their losses before changing the agreed surface.
 
 ### Track 1: Default tracks (go direct when visual form is already standard)
 
-Go straight to the canonical route without an exploratory template pass when the request fits a proven form:
+Skip exploratory templates only after the layout fits the question, evidence and target. Keep required approvals and research checks.
 
 | Default track | Where to start | Delivered format in Locus Map |
 | --- | --- | --- |
@@ -99,7 +100,7 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
 | What do we know so far and which hypotheses compete? | **Exploration board**: freeform text, excerpts, framed columns ("Observations", "Hypotheses", "Next check") | Draw JS `Scene` (`draw-scene-v1`) → `.locus-map.json` (`.excalidraw` only if visual-only) |
 | How large is the difference and where does it occur? | **Measurement canvas**: shared-axis charts (`bar`, `line`, `scatter`, `heatmap`, `waterfall`, `radar`) + exact summary table | Draw JS `Scene` (`draw-scene-v1`) → `.locus-map.json` when clickable conclusions/Inspector are wanted, or `.excalidraw` when visual-only |
 | What is the conclusion and what supports it? | **Conclusion & evidence breakdown**: thesis, main finding, and caveat on canvas; protocols, LaTeX, PNG figures, and HTML reports on click | Draw JS `Scene` (`draw-scene-v1`) `<topic>.mjs` + inline `materials` → `.locus-map.json` |
-| How does the system, workflow, or decision work? | **Mechanism & architecture**: components, responsibilities, guards, stores, boundaries | Recommended `c4-reference-v1` / `editorial-v5`, custom `draw-scene-v1`, or `locus-map-research` R0–R7 → `.locus-map.json` |
+| How does the system, workflow, or decision work? | **Mechanism & architecture**: components, responsibilities, guards, stores, boundaries | Requested notation, custom `draw-scene-v1`, or `locus-map-research` R0–R7 → `.locus-map.json` |
 | Where should each audience start and drill down? | **Topic navigator**: nested namesake topic folders, foldable `readingTree`, or optional `locus-map.toml` | `.locus-map.json` (`readingTree` / `locus-map.toml`) + optional sibling topic `.excalidraw` |
 
 ## Deliver a custom Draw `Scene` into `.locus-map.json` (`draw-scene-v1`)

@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T17:25:37Z"
+updated: "2026-12-12T20:02:06Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -8,15 +8,23 @@ Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forg
 
 ## Retired source profiles
 
-Map reads, edits and saves existing `editorial-v4` documents with their original geometry.
-New builds and conversions from that source profile stop with `PROFILE_RETIRED`. Open the saved document directly
-or revise a copy of the source. For a title-first workflow, explicitly select `editorial-v5` and check the layout
-again. For a hierarchy, roadmap or schedule, [choose a composition](../skills/locus-map/references/visual-composition.md#match-the-layout-to-the-question)
-before rebuilding. No automatic conversion runs on open.
+For new Map sources the only Editorial version is `editorial-v5`. Use it when the request names Editorial.
+Map rejects `editorial-v1` through `editorial-v4` in new builds and conversions with `PROFILE_RETIRED`.
+Draw retains its own examples. Its catalog includes styles outside Map's authoring contract.
+
+Open an existing portable document directly. View, presentation edits, Save and reopen preserve its original
+profile. A correction to bound text needs the source. If that source uses a retired profile, keep the saved
+document, choose a new composition on a copy and verify the result before replacing anything. Opening a file
+never converts its profile.
 
 ## Choosing a source layout
 
-Built-in boxed card profiles (`c4-reference-v1`, `editorial-v5`, `task-card-v1`, etc.) are **recommendations for common scenarios**, not restrictions. Whenever a custom visual layout (WBS strips, open-leaf horizontal trees, callout rails, segment bars, or tailored analytical boards) serves the reader better, author a `draw-scene-v1` `Scene` module and compile it straight into a full clickable `.locus-map.json` (see [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md)).
+Start with the reader's question and the target size. Check the installed Draw type descriptions, examples
+and limits. [Compare layouts](../skills/locus-map/references/visual-composition.md#match-the-layout-to-the-question)
+on the same facts. Keep the chosen Draw scene, bind its selectable elements and build it as
+`draw-scene-v1`. A request for steps or a task hierarchy does not prescribe a card style.
+For an explicit notation or style, see the [named styles](../skills/locus-map/references/named-styles.md)
+and [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md).
 
 Source C4 Component notation selects card vocabulary and appearance, not Map's
 `component` layout family. `src/authoring/diagramSource.js` compiles source input
@@ -44,19 +52,14 @@ fallback. No browser is downloaded. See [discovery order and diagnostics](../REA
 The separate research Pi workflow still requires `chromiumPath`.
 
 Choose `c4-reference-v1` as the default for standard C4 architecture overviews (low-chroma C4 palette, cylinder stores, dashed boundaries, no decorative badges or extra icons).
-For a workflow that calls for title-first cards, select `editorial-v5`. An ordinary component action shows its name and
+For an explicit Editorial request, select `editorial-v5`. An ordinary component action shows its name and
 any authored technology, with an optional responsibility below, while keeping neutral base cards unless explicit emphasis is warranted.
 Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. The title-first editorial and modern C4 profiles accept decision nodes,
-as do `c4-modern-v1` and `editorial-v3`. All four and `editorial-v2` accept per-node
+as does `c4-modern-v1`. These profiles accept per-node
 `iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
 and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
 
-In `editorial-v2`, `editorial-v3` and `editorial-v5`, omit `accent` for a neutral page. Keep cards neutral by default and reserve `tone` (`negative`, `caution`, `positive`) or `accent` for 1–2 genuine highlights (such as an active pivot or open blocker) rather than coloring most of the canvas; completed negative outcomes (`no_candidate`, `closed`) stay neutral and explain their result in text. One card can carry either a tone or the existing author accent. Declare each map-specific notation meaning once in `page.legend.items` (or PlantUML `LM_LegendItem`) referencing a real node, relation, or area in the current view; the interactive viewer renders authored entries vertically in order from the `ⓘ` control beside the minimap (without painting a duplicate legend on the canvas) and falls back to profile or bound task conventions when no authored list is supplied. Coverage (`LEGEND_STYLE_MISSING`), collision (`LEGEND_SAMPLE_COLLISION`), tone saturation (`TONE_SATURATION_WARNING`), and stacked card slot (`CARD_SLOT_OVERLOAD_WARNING`) diagnostics remain active.
-
-For short titles that wrap on the standard editorial card, select
-`$tags="extra-wide"` on an `editorial-v2` or `editorial-v3` node (JSON source field
-`"size": "extra-wide"`). Draw gives that card a width of 420 scene units and
-fits its height to the content. Existing sizes retain their geometry.
+In `editorial-v5`, omit `accent` for a neutral page. Keep cards neutral by default and reserve `tone` (`negative`, `caution`, `positive`) or `accent` for 1–2 genuine highlights (such as an active pivot or open blocker) rather than coloring most of the canvas; completed negative outcomes (`no_candidate`, `closed`) stay neutral and explain their result in text. One card can carry either a tone or the existing author accent. Declare each map-specific notation meaning once in `page.legend.items` (or PlantUML `LM_LegendItem`) referencing a real node, relation, or area in the current view; the interactive viewer renders authored entries vertically in order from the `ⓘ` control beside the minimap (without painting a duplicate legend on the canvas) and falls back to profile or bound task conventions when no authored list is supplied. Coverage (`LEGEND_STYLE_MISSING`), collision (`LEGEND_SAMPLE_COLLISION`), tone saturation (`TONE_SATURATION_WARNING`), and stacked card slot (`CARD_SLOT_OVERLOAD_WARNING`) diagnostics remain active.
 
 ### Fit a card to its text
 
@@ -135,6 +138,14 @@ Attach clickable scene elements to semantic `nodes` and `relations` using any co
 4. **Element metadata**: `customData: { locusSemanticId: id }` for a node or `customData: { locusSemanticId: { kind: "edge", id, anchor: true } }` for the arrow.
 
 Wrap multi-element visual units (rectangles, overlaid text, badges, icons) in `scene.group([...])` or include all their element IDs in the binding so clicking any child or overlaid text opens that node's Inspector. Unbound decorative elements remain freely editable on the canvas without hijacking clicks.
+
+### Check the meaning of position and length
+
+The editor allows moving and resizing elements. A valid save can still leave a progress bar out of sync with
+its label. Keep the underlying facts in bound text and sources. Recheck marks against those facts after edits.
+Map does not validate calendar intervals, scheduling or quantitative scales. For a visual approximation,
+explain the limit before agreeing on the output. Where only priority is known, use ranked rows without an
+implied time axis.
 
 ### Build, Inspector, and Edit/Save behavior
 

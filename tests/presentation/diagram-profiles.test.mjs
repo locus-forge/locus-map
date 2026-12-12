@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import { semanticElementId } from '../../src/adapter/identity.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
@@ -33,7 +34,7 @@ test('C4 profile owns compact tiers, external-store cylinder and filled relation
 });
 
 test('editorial profile owns accent, tag outlines, empty tiers and hidden labels', async () => {
-  const { model } = compileDiagramSource(await read('editorial')), scene = sceneFor(model);
+  const { model } = storedDiagram(await read('editorial'), 'editorial-v1'), scene = sceneFor(model);
   assert.equal(model.presentationProfile, 'editorial-v1');
   assert.equal(role(scene, 'tag-shape').length, model.nodes.length);
   assert.equal(role(scene, 'shape', 'budget')[0].backgroundColor, '#F8ECE8');
@@ -52,7 +53,7 @@ test('editorial profile owns accent, tag outlines, empty tiers and hidden labels
 test('editorial person glyph shares the tag row without covering painted copy', async () => {
   const source = structuredClone(await read('editorial'));
   source.nodes.find(node => node.id === 'budget').kind = 'person';
-  const { model } = compileDiagramSource(validateDiagramSource(source)), scene = sceneFor(model);
+  const { model } = storedDiagram(source, 'editorial-v1'), scene = sceneFor(model);
   assert.equal(inspectLayout(scene.elements).counts.glyphTextOverlaps, 0);
   const glyph = role(scene, 'icon-body', 'budget')[0];
   const tag = role(scene, 'tag', 'budget')[0];
@@ -99,7 +100,7 @@ test('ported relations prefer a clear straight segment and a compact same-side U
   editorial.profile = 'editorial-v1'; editorial.accent = 'processor';
   editorial.layout.positions = { gateway: { x: 80, y: 100 }, processor: { x: 460, y: 100 } };
   editorial.relations[0].ports = { from: { side: 'bottom', at: 0.33 }, to: { side: 'bottom', at: 0.67 } };
-  const uModel = compileDiagramSource(validateDiagramSource(editorial)).model;
+  const uModel = storedDiagram(editorial).model;
   const u = role(sceneFor(uModel), 'arrow', 'submit')[0];
   const points = u.points.map(([x, y]) => [u.x + x, u.y + y]);
   assert(points.length >= 4 && points.length <= 6);
@@ -153,7 +154,7 @@ test('moving the details gateway keeps waypoint approaches outside its new bound
 test('editorial keeps budget-kernel on the right side with an admitted label slot', async () => {
   const source = await read('editorial'), relation = source.relations.find(item => item.id === 'budget-kernel');
   assert.equal(relation.labelPosition.side, 'right');
-  const { model } = compileDiagramSource(source), scene = sceneFor(model);
+  const { model } = storedDiagram(source, 'editorial-v1'), scene = sceneFor(model);
   assert.equal(inspectSavedSemanticScene(model, scene).valid, true);
   assert.equal(role(scene, 'arrow', 'budget-kernel')[0].customData.locusMapLabelAnchor.side, 'right');
 });

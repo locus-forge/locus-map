@@ -1,5 +1,7 @@
 import {
   DrawSourceError,
+  EDITORIAL_V5_PROFILE,
+  isEditorialPresentationProfile,
   toDrawing,
   parseDiagramSourceText as parseSourceText,
   validateDiagramSource as validateSource,
@@ -12,17 +14,17 @@ import { DIAGRAM_CARD_PRESENTATION } from '../contract/diagramPresentation.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 
 // Draw retains its specimen and Map can reopen saved documents with their original profile.
-const retiredProfile = 'editorial-v4';
+const retiredEditorial = profile => isEditorialPresentationProfile(profile) && profile !== EDITORIAL_V5_PROFILE;
 export const REGISTERED_SOURCE_PRESENTATION_PROFILES = Object.freeze(
-  Object.fromEntries(Object.entries(drawProfiles).filter(([id]) => id !== retiredProfile)),
+  Object.fromEntries(Object.entries(drawProfiles).filter(([id]) => !retiredEditorial(id))),
 );
 
 export function requireAuthoringProfile(profile) {
-  if (profile === retiredProfile) {
+  if (retiredEditorial(profile)) {
     throw new MapAuthoringError([{
       code: 'PROFILE_RETIRED',
       path: '/profile',
-      message: 'editorial-v4 is retired for new Map builds. Open the saved .locus-map.json directly or choose a layout for this source. For title-first workflow cards, explicitly select editorial-v5.',
+      message: `${profile} is retired for new Map builds. Open the saved .locus-map.json directly or choose a layout for a copy of the source. For an explicit Editorial request, use ${EDITORIAL_V5_PROFILE}.`,
     }]);
   }
 }

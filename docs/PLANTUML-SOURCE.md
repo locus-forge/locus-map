@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T17:25:37Z"
+updated: "2026-12-12T20:02:06Z"
 ---
 
 # PlantUML input in Locus Map
@@ -21,7 +21,8 @@ Read the returned file URL, not a JavaScript import of the Markdown file.
 Relative to that `SKILL.md`, `references/plantuml.md` is the complete language
 contract and `references/source-schema.md` defines schema-v1 data and limits.
 `assets/locus-map.puml` is the preview stub and `assets/examples/` contains the
-invented C4, editorial and minimal sources. Follow the skill's conditional
+invented C4, editorial and minimal sources. Some Draw examples use [retired Map profiles](DIAGRAM-SOURCE.md#retired-source-profiles).
+Use [the Map examples](../skills/locus-map/assets/examples/README.md) for current builds. Follow the skill's conditional
 references for source reading, meaning, layout and inspection.
 
 Node ESM consumers can resolve resources independently of installation layout:
@@ -43,8 +44,8 @@ Map rendering or claim validity. Map's importer does not read includes.
 
 The Draw skill's `references/presentation-profiles.md` compares profiles and links their guides. The installed Draw skill keeps editable examples in `assets/examples/presentation-profiles/`.
 Use `LM_Profile("c4-reference-v1")` as the default for standard C4 architecture overviews,
-`LM_Profile("editorial-v5")` when selecting title-first workflow cards, or `LM_Profile("c4-modern-v2")`
-when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v5` or supported earlier profiles (`c4-modern-v1`, `editorial-v3`), `LM_Decision(alias)` marks a declared component. On a supported
+`LM_Profile("editorial-v5")` for an explicit Editorial request, or `LM_Profile("c4-modern-v2")`
+when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v5` or `c4-modern-v1`, `LM_Decision(alias)` marks a declared component. On a supported
 profile, `LM_Icon`, `LM_NodeShape` and `LM_Badge` specify per-node appearance.
 
 ## Compile the Map document

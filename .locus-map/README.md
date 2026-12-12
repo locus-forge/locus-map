@@ -26,7 +26,7 @@ Follow the numbered arrows from build to save. Select a participant icon or name
 
 ![Five participants exchange ten messages to build, restore, edit and save a diagram.](renders/03-build-and-edit-sequence.png)
 
-[Full-size PNG](renders/03-build-and-edit-sequence.png) · [Interactive map](architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json) · [Source](architecture/build-and-edit-sequence/build-and-edit-sequence.mjs)
+[Full-size PNG](renders/03-build-and-edit-sequence.png) · [Interactive map](architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json) · [Original source](architecture/build-and-edit-sequence/build-and-edit-sequence.mjs.txt)
 
 ## Saving a map
 
@@ -83,12 +83,14 @@ node scripts/locus-map.mjs build \
 
 Inspect the PNG and check report. If the build returns `candidate`, [review the candidate](../docs/VIEWER-LAUNCH.md) before replacing a map that may contain manual edits. Keep the selected document and its matching PNG together in the gallery. For the example above, the preview is `renders/06-workflow-ownership.png` relative to this README.
 
-The system architecture, save and workspace topics use the same build command with their own source paths. The sequence example has its own builder. It rewrites the saved sequence map and PNG, so preserve any manual edits first.
+The system architecture, save and workspace topics use the same build command with their own source paths.
 
-```sh
-node .locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.mjs \
-  --export-png .locus-map/renders/03-build-and-edit-sequence.png
-```
+The sequence is a saved compatibility example. Open its portable document directly.
+Its original source is archived as text so it cannot overwrite the document or
+start a new build with a retired profile. The stored view preserves five compact
+icon-and-name headers and the ten ordered messages. To author a new example,
+[choose a supported composition](../docs/DIAGRAM-SOURCE.md#choosing-a-source-layout)
+and work on a copy.
 
 After adding a topic or changing its title or question, update the [catalog](locus-map.toml) as needed and rebuild the overview last. Use the same preview and candidate checks for the overview.
 

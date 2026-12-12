@@ -1,6 +1,6 @@
 import { reconcileMapPresentation } from '../../src/adapter/editGeometry.js';
 import { createScene, projectView } from '../../src/adapter/index.js';
-import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { exportImageBlob, exportSceneBlob } from '../../src/bundle/browser.js';
 import { jsonHash } from '../../src/bundle/safety.js';
@@ -22,14 +22,14 @@ async function rejects(work, code) {
 }
 
 function source(profile, appearance = {}) {
-  return compileDiagramSource(validateDiagramSource({
+  return storedDiagram({
     schemaVersion: 1, id: 'pipeline', title: 'Release checks', profile,
     nodes: [{ id: 'check', label: 'Check totals', kind: 'component', ...appearance },
       { id: 'store', label: 'Archive', kind: 'store', ...(appearance.iconId && { iconId: appearance.iconId }) }],
     relations: [{ id: 'record', from: 'check', to: 'store', label: 'Record', line: 'dashed', colour: 'muted' }],
     layout: { mode: 'grid', cells: { check: [0, 0], store: [0, 1] } },
     page: { legend: false },
-  }));
+  });
 }
 
 async function saved(model, chain) {

@@ -42,10 +42,10 @@ docs or ask only about unknowns that materially change the visual form.
 Pick 1–4 genuinely contrasting visual forms (`1` to validate one concept, `2` for a focused trade-off,
 `3–4` for an open analytical/catalog comparison; honor an explicit count) using
 [divergence axes and dummy templates](references/divergence-and-formats.md).
-- **Real visual divergence, not box rearrangements:** card profiles (`c4-reference-v1`, `editorial-v5`) are **recommendations, not restrictions**. Vary visual form via **Locus Draw JS API**
+- **Vary the composition.** Preserve explicit notation and style requests. Explore alternatives with the **Locus Draw JS API**
   (`open-leaf` horizontal tree, `wbsTree` columns with status dots, `windowFrame` + `indentedTree` +
   `calloutRail`, minimalist analytical cards using `insetPanel` + `keyValueRow` + `segmentBar`,
-  matrices/tables, or charts) instead of 3 grid permutations of identical `editorial-v5` cards.
+  matrices/tables, or charts). Different column counts alone do not demonstrate distinct forms.
 - **Descriptive slot contract:** show *what sits where* — `[Title]`, `[Slot ← source]`, clean status
   marker (dot or subtle corner pill on a neutral base — no red/amber traffic-light fills), and
   connections **only where a real dependency exists**.
