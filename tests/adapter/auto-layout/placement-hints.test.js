@@ -242,10 +242,10 @@ test('explicit pins diagnose unmet rows, relative constraints and extreme bands 
 test('Map model and chain admission agree with final diagram screen orders', async () => {
   const { compileDiagramSource } = await import('../../../src/authoring/diagramSource.js');
   const { projectedModel } = await import('../../../src/chain/projection.js');
-  for (const profile of ['c4-reference-v1', 'editorial-v1']) for (const direction of ['TB', 'LR']) {
+  for (const profile of ['c4-reference-v1', 'editorial-v5']) for (const direction of ['TB', 'LR']) {
     const source = read('../../fixtures/authoring/diagram-source-auto-lr.map.json');
     source.profile = profile;
-    if (profile === 'editorial-v1') source.accent = 'api';
+    if (profile === 'editorial-v5') source.accent = 'api';
     source.layout = { mode: 'auto', direction, hints: [{ node: 'api', rightOf: 'entry' },
       { node: 'worker', rightOf: 'api' }, { node: 'store', rightOf: 'api' }, { node: 'store', below: 'worker' }] };
     const { model, chain } = compileDiagramSource(source);

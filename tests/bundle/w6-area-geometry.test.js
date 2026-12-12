@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import { projectedModel } from '../../src/chain/projection.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { inspectSavedSemanticScene } from '../../src/adapter/semanticAdmission.js';
@@ -18,7 +18,7 @@ function fixture(profile, direction, nested = false) {
       ...(nested ? [{ id: 'inner', title: 'Inner', nodes: ['c'], parent: 'outer' }] : [])],
     layout: { mode: 'auto', routing: 'orthogonal', direction, hints: [{ column: ['a', 'b', ...(nested ? ['c'] : [])] }] },
     page: { legend: false, notes: [{ id: 'below-a', text: 'A note below A', below: 'a', area: 'outer' }] } };
-  const { model, chain } = compileDiagramSource(source), viewId = chain.rootViewId;
+  const { model, chain } = storedDiagram(source), viewId = chain.rootViewId;
   const projection = projectedModel(model, chain.views[0]);
   return { model, chain, viewId, projection, scene: sceneFor(projection) };
 }

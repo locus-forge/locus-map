@@ -57,6 +57,12 @@ for (const name of fixtures) test('round trip preserves all source data and comp
 for (const name of ['c4', 'editorial']) test('installed Draw example equals the retained JSON example: ' + name, async () => {
   const source = JSON.parse(await readFile(new URL('../fixtures/authoring/skill-' + name + '.map.json', import.meta.url), 'utf8'));
   const text = await readFile(new URL('assets/examples/' + name + '.puml', drawSkill), 'utf8');
+  if (name === 'editorial') {
+    const draw = await import('@locus-forge/locus-draw/source');
+    assert.deepEqual(defaults(draw.parsePlantumlSource(text).source), defaults(source));
+    assert.throws(() => parsePlantumlSource(text), e => e.diagnostics?.some(row => row.code === 'PROFILE_RETIRED'));
+    return;
+  }
   const result = parsePlantumlSource(text);
   assert.deepEqual(result.diagnostics, []);
   assert.deepEqual(defaults(result.source), defaults(source));

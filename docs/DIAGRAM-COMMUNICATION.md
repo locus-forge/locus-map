@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T05:42:11Z"
+updated: "2026-12-12T20:02:05Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -18,15 +18,16 @@ deletion) and its form comparison, without its acceptance steps or its `.mjs` au
 
 ## Two authoring routes
 
-The skill's default **source route** draws one diagram from a Draw-authored `*.puml` source (`docs/DIAGRAM-SOURCE.md`; a JSON source is also accepted) and
+The skill's default **source route** draws one diagram from a Draw scene or card source
+(`.mjs`, `.puml` or `.map.json`, see [source layouts](DIAGRAM-SOURCE.md#choosing-a-source-layout)) and
 always produces a draft with `claims: "unverified"`. The reader rules of sections 1, 3, 4 and 5 apply to it, but
 their field names describe the semantic model, which the source route never writes by hand: the compiler fills it.
-Source `title` and `question` become `model.title` and `model.description`; node `kind` selects `node.kind` and
+For card sources, `title` and `question` become `model.title` and `model.description`; node `kind` selects `node.kind` and
 `technical.type`; `body` becomes `technical.responsibility`; `technology`, `tag` and `external` become the matching
 `technical` fields; node and relation `details` become `node.body` and `edge.body`; relation `condition` becomes
 `edge.condition`; root `language` becomes `technical.language` on every node; the profile sets the presentation
 marker. The closed palette of section 5 and its "Existing-field presentation convention" apply only to documents
-written directly as a semantic model; in the source route the profile (`c4-reference-v1`, `editorial-v1` or `editorial-v2`) owns
+written directly as a semantic model; in the card source route the selected profile owns
 colours and shapes, and `page.legend` is the visible key. The independent acceptance
 gate of section 2, the reader check of section 6 and the R0–R7/S4–S9 order apply to the **research route**, which is
 required when the user asks for a verified diagram or for a decision, sequence or ArchiMate view. In the source

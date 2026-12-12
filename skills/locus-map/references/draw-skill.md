@@ -39,16 +39,16 @@ Standalone Draw produces an Excalidraw scene and PNG; Map builds its own semanti
 document and reader-check report using the same Draw-owned source and scene path.
 
 Draw owns the visible facts and wording. Start with its reader question and level of detail.
-For ordinary processes use **Ordinary workflow cards** in the installed Draw skill.
+Use **Ordinary workflow cards** only for steps already chosen as cards.
 Preserve the user's requested notation. Map adds project placement, semantic links,
 Inspector materials, and the build, save and reopen checks.
 
-For visual choices, read `new URL('references/presentation-profiles.md', doctor.drawSkillPath)`,
-where `doctor` is the parsed output of `locus-map doctor --json`. Follow the links to individual profile guides.
-Draw's catalog also contains standalone specimens. Check Map source admission in `docs/DIAGRAM-SOURCE.md`. For example, see `references/profiles/c4-reference-v1.md`.
-For an editable Map source, start with `assets/examples/c4.puml` in the installed Draw skill.
+For composition, read `new URL('references/diagram-types.md', doctor.drawSkillPath)` and relevant descriptions, examples and limits.
+For a requested style use [named styles](named-styles.md). Check source admission in `docs/DIAGRAM-SOURCE.md`.
+For a C4 request, see `references/profiles/c4-reference-v1.md`.
+For an editable C4 source, start with `assets/examples/c4.puml` in the installed Draw skill.
 Use `assets/examples/presentation-profiles/c4-reference-v1.png` for visual comparison only.
 The standalone specimen's `$cardAnatomy` legend option is outside Map's source contract.
 The Map product's `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`.
-Default to `c4-reference-v1` for standard C4 architecture overviews. Select workflows by the actual handoffs. Use `c4-modern-v2` only when modern colored C4 cards are explicitly selected.
+Select workflow geometry by the actual handoffs.
 For icon selection and appearance boundaries, follow `skills/locus-map-primitives/references/card-presentation.md` at the Map product root.

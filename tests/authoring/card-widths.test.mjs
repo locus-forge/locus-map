@@ -6,6 +6,7 @@ import test from 'node:test';
 import { Scene, textBox } from '@locus-forge/locus-draw';
 import { projectView, semanticElementId } from '../../src/adapter/index.js';
 import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import { compileDrawSceneSource, prepareDrawSceneExport } from '../../src/authoring/drawSceneSource.js';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
@@ -79,10 +80,11 @@ test('model and view reject unknown nodes, malformed policies and out-of-range w
     assert.equal(validateModel(badModel).valid, false, field);
     assert.equal(validateChain(badChain, model).valid, false, field);
   }
-  const old = cards('editorial-v3');
+  const old = cards();
   delete old.nodes[0].width;
   delete old.layout.cardWidthPolicy;
-  const previous = compileDiagramSource(old).model;
+  const previous = storedDiagram(old, 'editorial-v3').model;
+  assert.equal(validateModel(previous).valid, true);
   for (const field of ['nodeWidths', 'cardWidthPolicy']) {
     const bad = structuredClone(previous);
     bad.layout.presentation[field] = model.layout.presentation[field];

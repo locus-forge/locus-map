@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "greenhouse-keeper-editorial",
-  "profile": "editorial-v1",
+  "profile": "editorial-v5",
   "language": "ru",
   "title": "Greenhouse Keeper",
   "question": "Погода превращается в потребность и команду; события клапанов обновляют учёт запаса воды.",

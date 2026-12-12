@@ -12,22 +12,18 @@ Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Choose the composition before the profile
 
-Read the installed Draw `references/diagram-types.md` descriptions first, even for task maps.
-Use [visual composition](references/visual-composition.md) to compare layouts at delivery size.
-
-- **C4 architecture:** `c4-reference-v1` (opt-in colored: `c4-modern-v2`).
-- **Workflows:** use `editorial-v5` only for title-first action cards.
-- **Canonical task list:** `task-card-v1` (`--tasks-dir`).
-- **Custom boards and trees:** `draw-scene-v1` in `<topic>.mjs` → `.locus-map.json`.
+Start with the question, the facts and the delivery size. Read the installed Draw `references/diagram-types.md` and relevant examples and limits, even for familiar work.
+Compare [compositions](references/visual-composition.md) on the same facts and target. Use Draw primitives and bind the chosen scene to Map.
+Only for a requested notation or named style, consult [named styles](references/named-styles.md). Check the actual Map route before promising a result.
 
 ## Create or revise
 
 Outside Pi:
-- **Default tracks** (C4 `c4-reference-v1`, agreed workflows, canonical task lists): go direct via sections 1–6 or [task maps](references/task-maps.md).
+- **Established form** — After selection, skip exploratory sketches for a proven choice. Use sections 1–6 or [task maps](references/task-maps.md).
 - **Custom / analytical tracks** (summaries, catalogs, matrices): Phase 1 Draw templates (`locus-map-draft`, no deep scan) → Phase 2 full grounding directly into `draw-scene-v1` `.locus-map.json`
   (or `.excalidraw` if visual-only) without data loss or rewriting into card boxes.
 Read `.locus-map/preferences.md`; revise via `<name>.feedback.md` and [Revise](references/revise.md). In Pi, Build reads preferences only if assigned; current request wins.
-Follow `skills/locus-map-primitives/references/card-presentation.md` for neutral color, slot limits and naming.
+For a selected card layout see `skills/locus-map-primitives/references/card-presentation.md` for neutral color, slot limits and naming.
 
 ## 1. Frame one diagram
 
@@ -36,7 +32,7 @@ Preserve them on revision. Keep code identifiers literal. Follow `docs/DIAGRAM-C
 For a broad overview, include the initiator, path, result, guards and state.
 
 Let [the installed Draw skill](references/draw-skill.md) choose the visible facts, card detail and arrow wording.
-For ordinary processes follow Draw's **Ordinary workflow cards**. Map adds the document location, semantic bindings, Inspector and links.
+Show real handoffs. Follow Draw's **Ordinary workflow cards** only for steps already drawn as cards. Map adds semantic bindings, Inspector and links.
 Use a standard Map route when requested. Keep the requested notation and the reader's question intact.
 
 Record `Must show` from the request/sketch: stages, actors, order or parallel work, hand-offs, decisions, stores, canvas continuity, reading direction, grouping, chronology, adjacency, visible
@@ -65,7 +61,7 @@ Outside Pi duties, check [component checkpoint](references/component-checkpoint.
 
 Read [installed Draw authoring](references/draw-skill.md) to resolve `@locus-forge/locus-draw/skill` as a file URL; read its `SKILL.md` and required references before authoring.
 Keep the family, route and every `Must show` item. Choose direction before placement per `docs/DIAGRAM-SOURCE.md`.
-Put the most relevant material first on each card. Target the answer with `file.md#section`.
+Put the first answer on the canvas. Target supporting material with `file.md#section`.
 Keep `.mjs` (`draw-scene-v1` `Scene` or schema-v1), `.puml` and preview stub, or `.map.json` for JSON-only features (such as a foldable tree).
 Reconcile every shown responsibility, relation, guard and boundary with actual sources before building. Semantic corrections return to sources; geometry repairs stay in the build loop.
 
@@ -76,7 +72,7 @@ Reconcile every shown responsibility, relation, guard and boundary with actual s
 ```
 
 Run [build preflight](references/build-environment.md) before building; include it in briefs. Inspect PNG and `check.json` against the request, real handoffs and `Must show`.
-Keep inputs near consumers; use `--multi-screen` for a continuous panning canvas. Inspect Fit for orientation and each region at 100%.
+Keep inputs near consumers. Use `--multi-screen` for a panning canvas. Check Fit and each region at 100%. Record separate verdicts for rendering, the requested image and interaction.
 See [checks](references/checks.md) for scope and limits. Repair source into the next build dir via [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
 
 ## 5. Open, edit and reopen
@@ -89,7 +85,7 @@ Checkout: `npm run build` once; npm includes the viewer. Standard launch (port `
 
 Repeat in the project directory to reuse `8181`. Open the private URL for tabs and Zed. Never post or store it.
 For one topic use `"$MAP_BIN" view <diagram>`. See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
-On a copy outside folder root, check open, whole-card move, Save and reopen. Presentation edits may be retained; semantic edits are refused.
+On a copy outside the folder root, check open, move a bound unit, Save and reopen. Preserve presentation edits and check semantic protection.
 
 ## 6. Check understanding and hand off
 

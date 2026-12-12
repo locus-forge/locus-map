@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import { projectedModel } from '../../src/chain/projection.js';
 import { inspectSavedSemanticScene } from '../../src/adapter/semanticAdmission.js';
 import { admitDiagramRepairGeometry } from '../../src/adapter/editGeometry.js';
@@ -20,11 +21,14 @@ import { syntheticModel } from '../chain/fixtures.js';
 
 async function prepared(name) {
   const source = JSON.parse(await readFile(new URL(`../fixtures/authoring/${name}`, import.meta.url), 'utf8'));
-  return preparedSource(source);
+  // These page snapshots exercise v1 placement, including its legacy legend.
+  return preparedSource(source, name === 'diagram-source-editorial-grid.map.json' ? 'editorial-v1' : source.profile);
 }
 
-function preparedSource(source) {
-  const { model, chain } = compileDiagramSource(validateDiagramSource({...source, layout: {...source.layout, routing: source.layout.routing ?? 'orthogonal'}}));
+function preparedSource(source, profile = source.profile) {
+  const { model, chain } = storedDiagram({
+    ...source, layout: { ...source.layout, routing: source.layout.routing ?? 'orthogonal' },
+  }, profile);
   const projection = projectedModel(model, chain.views[0]);
   return { model, chain, projection, viewId: chain.rootViewId, scene: sceneFor(projection) };
 }
