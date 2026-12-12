@@ -160,6 +160,9 @@ test('buildDiagram resolves once, shares the descriptor and returns portable bro
   assert(!stdout.includes(`"${directory}`)); assert(!stdout.includes(descriptor.path));
 });
 
+// Both stubs exit before requesting a page. Start Vite in the fixture directory
+// so repository asset preparation cannot consume the launch diagnostic budget.
+// browser-transport.test.mjs exercises the real project configuration and assets.
 test('a discovered executable that exits immediately names the selection and never falls back', async t => {
   const { writeFile } = await import('node:fs/promises');
   const { runBrowserBuild } = await import('../../src/authoring/browserBuild.mjs');
@@ -169,8 +172,7 @@ test('a discovered executable that exits immediately names the selection and nev
   await writeFile(executable, `#!${process.execPath}\nprocess.exit(0);\n`, { mode: 0o700 });
   const f = fixture({ available: [executable, '/never-launched'] });
   const browser = await resolveBrowserExecutable(f.options);
-  await assert.rejects(runBrowserBuild({ projectRoot: new URL('../../', import.meta.url).pathname,
-    model: {}, browser, timeoutMs: 5000 }), error => {
+  await assert.rejects(runBrowserBuild({ projectRoot: directory, model: {}, browser, timeoutMs: 5000 }), error => {
     assert(has('BROWSER_EARLY_EXIT')(error));
     assert.match(error.message, /Selected browser Google Chrome 157\.0\.8103\.39/);
     assert.match(error.message, /source=discovered, location=test installation/); assert(!error.message.includes(executable));
@@ -190,8 +192,7 @@ test('a browser launch denied by the environment is reported as a denial, not as
   await writeFile(executable, `#!${process.execPath}\nprocess.stderr.write('MachPortRendezvousServer: bootstrap_check_in: Permission denied (1100)\\n');\nprocess.exit(1);\n`, { mode: 0o700 });
   const f = fixture({ available: [executable] });
   const browser = await resolveBrowserExecutable(f.options);
-  await assert.rejects(runBrowserBuild({ projectRoot: new URL('../../', import.meta.url).pathname,
-    model: {}, browser, timeoutMs: 5000 }), error => {
+  await assert.rejects(runBrowserBuild({ projectRoot: directory, model: {}, browser, timeoutMs: 5000 }), error => {
     assert.match(error.message, /Selected browser Google Chrome 157\.0\.8103\.39/);
     assert.match(error.message, /The environment denied the browser launch; another browser does not help/);
     assert.match(error.message, /MachPortRendezvousServer/);
