@@ -46,8 +46,9 @@ Inspector materials, and the build, save and reopen checks.
 For visual choices, read `new URL('references/presentation-profiles.md', doctor.drawSkillPath)`,
 where `doctor` is the parsed output of `locus-map doctor --json`. Follow the links to individual profile guides.
 Draw's catalog also contains standalone specimens. Check Map source admission in `docs/DIAGRAM-SOURCE.md`. For example, see `references/profiles/c4-reference-v1.md`.
-Look up its PlantUML, editable scene and PNG under
-`assets/examples/presentation-profiles/c4-reference-v1.*` relative to the installed Draw skill.
+For an editable Map source, start with `assets/examples/c4.puml` in the installed Draw skill.
+Use `assets/examples/presentation-profiles/c4-reference-v1.png` for visual comparison only.
+The standalone specimen's `$cardAnatomy` legend option is outside Map's source contract.
 The Map product's `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`.
 Default to `c4-reference-v1` for standard C4 architecture overviews. Select workflows by the actual handoffs. Use `c4-modern-v2` only when modern colored C4 cards are explicitly selected.
 For icon selection and appearance boundaries, follow `skills/locus-map-primitives/references/card-presentation.md` at the Map product root.
