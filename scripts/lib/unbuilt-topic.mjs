@@ -37,7 +37,7 @@ function exportsDiagram(statement) {
 }
 
 // Match canvas-source-worker's entry points without importing the module or its dependencies.
-// An export is only a reason to offer the build. The builder validates its actual result.
+// Only the explicit Build action runs either kind of trusted source.
 export async function inspectUnbuiltSource(root, source) {
   try {
     if (source.endsWith('.puml')) {
@@ -52,7 +52,7 @@ export async function inspectUnbuiltSource(root, source) {
         const { parseAstAsync } = await import('vite');
         const module = await parseAstAsync(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         if (module.body.some(exportsDiagram)) return { version };
-        return { message: 'No map export found. This script may create other files. Check its instructions before running it.' };
+        return { version, generator: true };
       }
     }
   } catch (error) {

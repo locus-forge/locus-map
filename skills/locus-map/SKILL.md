@@ -86,8 +86,8 @@ Checkout: `npm run build` once; npm includes the viewer. Standard launch (port `
 "$MAP_BIN" view
 ```
 
-Running `8181`: open `http://127.0.0.1:8181/?cwd=<dir>` or **Refresh library**.
-Isolated topic: `"$MAP_BIN" view <diagram>`. Never save `#write=`. See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
+Repeat in the project directory to reuse `8181`. Open the private URL for tabs and Zed. Never post or store it.
+For one topic use `"$MAP_BIN" view <diagram>`. See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
 On a copy outside folder root, check open, whole-card move, Save and reopen. Presentation edits may be retained; semantic edits are refused.
 
 ## 6. Check understanding and hand off

@@ -32,8 +32,9 @@
 .lm-inspector .lm-inspector-top button:disabled { opacity: .3; }
 .lm-inspector .lm-inspector-top button:focus-visible { outline: 2px solid #2865c7; outline-offset: 1px; }
 .lm-inspector-top svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-save-template, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
-.lm-template-result { position: absolute; top: 100%; right: 12px; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 8px; background: #172336; color: white; font-size: 13px; line-height: 18px; pointer-events: none; }
+.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
+.lm-card-library { border-top: 1px solid var(--lm-border); padding-top: 6px; }
+.lm-card-library p { margin: 0; color: var(--lm-muted); font-size: 12px; line-height: 1.45; }
 .lm-inspector-navigation { grid-area: back; display: flex; gap: 2px; }
 .lm-inspector .lm-outline-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); }
 .lm-inspector-controls { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
@@ -121,7 +122,7 @@
 @container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 6px; padding: 7px 10px 5px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
 
 .lm-inspector .lm-proposal-source { padding: 0; border: 0; background: transparent; color: var(--lm-accent); font: inherit; text-decoration: underline; }
-.lm-inspector .lm-details-action { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
+.lm-inspector :is(.lm-details-action, .lm-save-template) { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
 .lm-condition { padding: 10px 12px; border: 1px solid var(--lm-border); border-radius: 10px; background: #f5f5f8; }
 .lm-condition h3 { color: var(--lm-muted); font-weight: 400; }
 .lm-condition p { margin: 0; font-size: 14px; line-height: 1.45; font-style: italic; }

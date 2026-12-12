@@ -138,7 +138,8 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
         const bound = bindings.get(item.id);
         if (bound && ((!library && bound.modelId && bound.modelId !== item.modelId)
           || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
-        documents.set(item.id, { modelId: item.modelId, buildVersion: item.buildVersion, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
+        documents.set(item.id, { modelId: item.modelId, buildVersion: item.buildVersion, generator: item.diagnostic?.code === 'TOPIC_GENERATOR',
+          path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
       }
       const validLinkTarget = to => validAddress(
         to,
@@ -178,13 +179,16 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       if (!version || version !== bindings.get(map)?.buildVersion) {
         throw failure('TOPIC_NOT_BUILDABLE', 'Refresh the library and select a supported unbuilt topic.', 'rejected');
       }
+      const generator = bindings.get(map).generator;
       const response = await request(endpoint('/build', map), {
         method: 'POST',
         headers: { ...workspaceAuth, ...auth, 'X-Locus-Action': 'build-topic', 'X-Locus-Source-Version': version },
       });
       const result = await readResponse(response);
-      if (response.status !== 201 || result?.project !== id || result.map !== map || !validId(result.view)
-        || !validBuildVersion(result.version) || typeof result.warning !== 'boolean') throw invalid();
+      if (response.status !== 201 || result?.project !== id || result.map !== map || typeof result.warning !== 'boolean') throw invalid();
+      if (generator) {
+        if (result.kind !== 'script' || result.version !== version || result.view !== undefined) throw invalid();
+      } else if (result.kind !== undefined || !validId(result.view) || !validBuildVersion(result.version)) throw invalid();
       return result;
     },
     async openInZed(map, target) {

@@ -355,6 +355,8 @@ async function runViewer() {
   assert(!card.querySelector('[aria-label="Primary document"] .lm-markdown-source').open,
     'switching to another material tab replayed stale raw disclosure state');
   originalAvailable = true;
+  assert(!active().querySelector('.lm-project-navigation [aria-label="Map links"]'), 'Contents duplicated cross-map links');
+  assert(!active().querySelector('.lm-chain-heading'), 'a page header displaced the canvas');
   const action = card.querySelector('.lm-details-action');
   const arrow = card.querySelector('[aria-label^="Open diagram:"]');
   assert(action?.textContent === 'Details file › Support map' && arrow?.textContent === '↘', 'Inspector must expose both target controls');

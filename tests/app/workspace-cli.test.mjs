@@ -67,7 +67,7 @@ test('workspace ports honor configuration and explicit overrides, and old launch
   const first = await launch([]);
   assert.equal(first.url.port, String(port));
   assert.match(first.stderr, /Using project registry .*projects\.toml/);
-  await assert.rejects(launch([]), new RegExp(`Port ${port} is in use.*--port`));
+  await assert.rejects(launch(['--read-only']), new RegExp(`Port ${port} is in use.*--port`));
   const isolated = await launch(['--local', '--port', '0']);
   assert.notEqual(isolated.url.port, String(port));
   assert.equal((await client(isolated.url).readCatalog()).library.sketches, true);
@@ -90,6 +90,57 @@ test('workspace ports honor configuration and explicit overrides, and old launch
   await fs.writeFile(join(root, explicit), `[[projects]]\nname = "Explicit file"\nfolder = ".locus-map"\n`);
   const overridden = await launch(['--port', '0'], { override: explicit });
   assert.equal((await (await projects(overridden.url)).json()).projects[0].name, 'Explicit file');
+});
+
+test('a second plain launch selects the current project on the same server and refuses a different registry', {
+  ...built, skip: built.skip || typeof process.getuid !== 'function',
+}, async t => {
+  const { root, home, launch } = await fixture(t);
+  const port = await availablePort();
+  const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
+  const config = join(home, '.locus-map', 'projects.toml');
+  const first = join(root, 'first'), second = join(root, 'second');
+  await fs.mkdir(join(home, '.locus-map'));
+  for (const dir of [first, second]) await fs.mkdir(join(dir, '.locus-map'), { recursive: true });
+  const settings = `port = ${port}
+[[projects]]
+name = "First"
+folder = "../../first/.locus-map"
+source_root = "../../first"
+[[projects]]
+name = "Second"
+folder = "../../second/.locus-map"
+source_root = "../../second"
+`;
+  await fs.writeFile(config, settings);
+  const viewer = await launch([], { cwd: first });
+  const { projects: tabs } = await (await projects(viewer.url)).json();
+  const repeat = ({ cwd = second, override = '' } = {}) => promisify(execFile)(process.execPath, [cli, 'view'], {
+    cwd, env: { ...process.env, HOME: home, LOCUS_MAP_PROJECTS_FILE: override }, timeout: 15000,
+  });
+  const { stdout, stderr } = await repeat();
+  const reopened = new URL(stdout.trim());
+  assert.match(stderr, /Reusing workspace/);
+  assert.equal(reopened.origin, viewer.url.origin);
+  assert.equal(reopened.searchParams.get('project'), tabs[1].id);
+  assert.equal(client(reopened).canWrite, false);
+  assert.deepEqual((await (await projects(reopened)).json()).projects, tabs);
+  assert.equal((await fetch(new URL('/api/projects', reopened))).status, 403);
+
+  const third = join(root, 'third');
+  await fs.mkdir(join(third, '.locus-map'), { recursive: true });
+  const fallback = await repeat({ cwd: third });
+  assert.match(fallback.stderr, /not registered.*Opening the first project/);
+  assert.match(fallback.stderr, /\[\[projects\]\]\nname = "third"/);
+  assert.equal(new URL(fallback.stdout.trim()).searchParams.get('project'), tabs[0].id);
+
+  const other = join(home, '.locus-map', 'other.toml');
+  await fs.writeFile(other, settings);
+  const refused = error => !error.stdout && !error.stderr.includes('workspace=') && /Port .* in use/.test(error.stderr);
+  await assert.rejects(repeat({ override: other }), refused);
+  await fs.writeFile(config, settings.replace('name = "Second"', 'name = "Changed"'));
+  await assert.rejects(repeat(), refused);
+  assert.equal((await projects(viewer.url)).status, 200);
 });
 
 test('a personal library adopts an agent-created directory once and enforces sketch write ownership', built, async t => {

@@ -132,23 +132,22 @@ function useDetailPreview(focus, detailTarget, resolveDetailPreview) {
 function SaveCardTemplate({ onSave }) {
   const [result, setResult] = useState(null);
   const messages = {
-    added: 'Template saved. Open Library in a new drawing.',
-    duplicate: 'This template is already in your library.',
-    unsupported: 'Only cards made of shapes, lines and text can be saved as templates.',
-    failed: 'Could not save the template. Check browser storage.',
+    added: 'Card layout saved. Open Library in a new drawing to use it.',
+    duplicate: 'This card layout is already in your Library.',
+    unsupported: 'Only cards made of shapes, lines and text can be saved.',
+    failed: 'Could not save the card layout. Check browser storage.',
   };
   useEffect(() => {
     if (!result) return;
     const timer = setTimeout(() => setResult(null), 5000);
     return () => clearTimeout(timer);
   }, [result]);
-  return <>
-    <button type="button" className="lm-save-template" title="Save a blank card template to Personal Library" aria-label="Save card template"
-      onClick={async () => setResult(await onSave())}>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v12M5 2v12M8 3l2 7M12 9v6M9 12h6" /></svg>
+  return <div className="lm-card-section lm-card-library">
+    <button type="button" className="lm-save-template" onClick={async () => setResult(await onSave())}>
+      Save card layout to Library
     </button>
-    {result && <span className="lm-template-result" role="status">{messages[result]}</span>}
-  </>;
+    <p role="status">{messages[result] ?? 'Reuse the shapes and styling in a new drawing without the original text or links.'}</p>
+  </div>;
 }
 
 /** This is a nonmodal floating inspector. It never edits native selection or
@@ -235,10 +234,10 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     }}>
     <div ref={headerRef} className="lm-inspector-top" tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · release at an edge to hide · Home to return" onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={moveByKeyboard}>
       <div className="lm-inspector-navigation">
+        {outline.toggle}
         <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
         </button>
-        {outline.toggle}
       </div>
       <h2 id={titleId} className="lm-inspector-title" data-card-section="header">{title}</h2>
       <div className="lm-inspector-controls">
@@ -248,7 +247,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
           <button type="button" aria-label="Path to here" title="Path to here" onClick={() => onSetPathEndpoint('endId', item.id)}>To</button>
         </div>}
         {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded} onClick={() => onToggleBranch(item.id)}>{branchExpanded ? 'Collapse branch' : 'Expand branch'}</button>}
-        {focus.kind === 'node' && onSaveTemplate && <SaveCardTemplate key={item.id} onSave={() => onSaveTemplate(item.id)} />}
         <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" /></svg>
         </button>
@@ -261,7 +259,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
-      <InspectorContent outline={outline} cardRef={cardRef} key={`${focus.kind}:${item.id}`} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
+      <InspectorContent outline={outline} cardRef={cardRef} key={`${focus.kind}:${item.id}`} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState, onSaveTemplate,
         taskPreview, taskDocument, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent, notesHidden, onToggleNotes: toggleNotes }} onChoose={navigate} />
     </div>
     </section>
@@ -285,7 +283,7 @@ function attachedSourcesNote(count, ru) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `Ещё ${count} указанных файла открыты выше в материалах.`;
   return `Ещё ${count} указанных файлов открыты выше в материалах.`;
 }
-function InspectorContent({ outline, cardRef, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
+function InspectorContent({ outline, cardRef, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState, onSaveTemplate,
   taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, notesHidden = false, onToggleNotes }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
@@ -405,5 +403,6 @@ function InspectorContent({ outline, cardRef, model, originalBinding, indexes, f
       <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalBinding={originalBinding} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
       {attachedCitedCount > 0 && <p className="lm-cited-attached-note">{attachedSourcesNote(attachedCitedCount, ru)}</p>}
     </details>}
+    {focus.kind === 'node' && onSaveTemplate && <SaveCardTemplate onSave={() => onSaveTemplate(item.id)} />}
     </div>;
 }

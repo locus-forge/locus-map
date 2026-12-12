@@ -11,7 +11,7 @@ import { readWorkspaceRegistry } from '../../scripts/lib/project-registry.mjs';
 const require = createRequire(import.meta.url);
 const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
 
-test('Build locally opens the verified saved map, never a generator or a departed topic', {
+test('Build runs a draft generator on demand and opens only a verified map on its current page', {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Run after npm run build with LOCUS_MAP_BROWSER_TESTS=1.',
   timeout: 180_000,
 }, async t => {
@@ -29,7 +29,8 @@ test('Build locally opens the verified saved map, never a generator or a departe
     `[[projects]]\nname = "Demo"\nfolder = ${JSON.stringify(lib)}\nsource_root = ${JSON.stringify(cwd)}\n`);
   const billing = 'billing-and-reconciliation';
   const generator = 'experiment-reader';
-  for (const name of [billing, generator, 'failed', 'sample', 'swap']) await fs.mkdir(join(lib, name), { recursive: true });
+  const folder = name => name === generator ? `${billing}/drafts/${name}` : name;
+  for (const name of [billing, generator, 'failed', 'sample', 'swap']) await fs.mkdir(join(lib, folder(name)), { recursive: true });
   const marker = "import { appendFileSync } from 'node:fs'; appendFileSync(new URL('./runs', import.meta.url), 'run');";
   await fs.writeFile(join(lib, billing, billing + '.mjs'), `${marker}
     export default {
@@ -39,10 +40,15 @@ test('Build locally opens the verified saved map, never a generator or a departe
     };`);
   const original = await fs.readFile(join(lib, billing, billing + '.mjs'), 'utf8');
   await fs.writeFile(join(lib, 'swap', 'swap.mjs'), original.replace('Billing overview', 'Initial billing'));
-  await fs.mkdir(join(lib, generator, 'materials'));
-  await fs.writeFile(join(lib, generator, generator + '.mjs'), marker + 'console.log({ count: 2 });');
-  await fs.writeFile(join(lib, generator, 'materials', 'experiments.html'), '<h1>Existing report</h1>');
-  await fs.writeFile(join(lib, generator, 'materials', generator + '.excalidraw'), '{}');
+  await fs.mkdir(join(lib, folder(generator), 'materials'));
+  await fs.writeFile(join(lib, folder(generator), generator + '.mjs'), `${marker}
+    import { createRequire } from 'node:module';
+    import { writeFileSync } from 'node:fs';
+    const { Scene } = createRequire(import.meta.url)('@locus-forge/locus-draw');
+    if (!Scene || process.cwd() !== ${JSON.stringify(cwd)}) throw new Error('Missing project context');
+    writeFileSync(new URL('materials/new.html', import.meta.url), '<p>Generated</p>');`);
+  await fs.writeFile(join(lib, folder(generator), 'materials', 'experiments.html'), '<h1>Existing report</h1>');
+  await fs.writeFile(join(lib, folder(generator), 'materials', generator + '.excalidraw'), '{}');
   await fs.writeFile(join(lib, 'failed', 'failed.mjs'), 'export default () => { throw new Error("internal details"); };');
   await fs.writeFile(join(lib, 'sample', 'sample.puml'), `@startuml sample
 !include <C4/C4_Component>
@@ -69,8 +75,8 @@ Component(one, "Viewer", "Local", "Opens a saved map")
   page.on('pageerror', error => t.diagnostic(error.stack));
   const active = page.locator('.lm-project-active > .lm-project-active');
   const panel = active.locator('.lm-unbuilt-panel');
-  const build = panel.getByRole('button', { name: 'Build locally' });
-  const id = name => `${name}/${name}.locus-map.json`;
+  const build = panel.getByRole('button', { name: 'Build', exact: true });
+  const id = name => `${folder(name)}/${name}.locus-map.json`;
   const row = name => active.locator(`nav[aria-label="Contents"] [data-target-map-id="${id(name)}"]`).first();
   const select = async name => {
     await row(name).click();
@@ -81,14 +87,37 @@ Component(one, "Viewer", "Local", "Opens a saved map")
     if (new URL(request.url()).pathname === '/api/project/build') posts.push(request);
   });
   await page.goto(viewer.url);
+  await active.locator('.lm-tree-destination').first().waitFor();
+  if (!await row(generator).isVisible()) await active.getByRole('button', { name: 'Expand all' }).click();
   await select(generator);
-  assert.match(await panel.textContent(), /No map export/);
-  assert.equal(await panel.getByRole('button', { name: /Copy command|Build locally/ }).count(), 0);
+  assert.match(await panel.textContent(), /no map export/i);
+  assert.match(await panel.textContent(), /DRAFT/);
+  assert.equal(await panel.getByRole('button', { name: 'Copy path', exact: true }).count(), 0);
+  assert.ok(await build.isEnabled());
+  assert.equal(await panel.getByRole('button', { name: 'Copy command' }).count(), 0);
   assert.equal(await panel.locator('a,iframe').count(), 0);
   assert.equal(await panel.getByRole('button', { name: /^Copy path to / }).count(), 2);
   await panel.getByRole('button', { name: /Copy path to .*experiments.html/ }).click();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), join(lib, generator, 'materials', 'experiments.html'));
-  await assert.rejects(fs.stat(join(lib, generator, 'runs')), { code: 'ENOENT' });
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), join(lib, folder(generator), 'materials', 'experiments.html'));
+  await assert.rejects(fs.stat(join(lib, folder(generator), 'runs')), { code: 'ENOENT' });
+
+  const readonly = await browser.newPage();
+  const readonlyUrl = new URL(viewer.url);
+  readonlyUrl.search = new URL(page.url()).search;
+  const credentials = new URLSearchParams(readonlyUrl.hash.slice(1));
+  credentials.delete('write');
+  readonlyUrl.hash = credentials.toString();
+  await readonly.goto(readonlyUrl.href);
+  const disabledBuild = readonly.getByRole('button', { name: 'Build', exact: true });
+  await disabledBuild.waitFor();
+  assert.ok(await disabledBuild.isDisabled());
+  await readonly.close();
+  await build.evaluate(button => { button.click(); button.click(); });
+  await panel.getByText(/Script finished/).waitFor();
+  await panel.getByRole('button', { name: /Copy path to .*new.html/ }).waitFor();
+  assert.equal(await fs.readFile(join(lib, folder(generator), 'runs'), 'utf8'), 'run');
+  assert.equal(new URL(page.url()).searchParams.get('map'), id(generator));
+  assert.equal(posts.length, 1);
 
   await select('failed');
   await build.click();
@@ -102,7 +131,7 @@ Component(one, "Viewer", "Local", "Opens a saved map")
   const shared = await browser.newPage();
   await shared.goto(page.url());
   await shared.locator('.lm-project-active .lm-unbuilt-panel').waitFor();
-  assert.equal(await shared.getByRole('button', { name: 'Build locally' }).count(), 0);
+  assert.equal(await shared.getByRole('button', { name: 'Build', exact: true }).count(), 0);
   await shared.close();
   await page.setViewportSize({ width: 680, height: 900 });
   const command = panel.locator('pre');
@@ -121,7 +150,7 @@ Component(one, "Viewer", "Local", "Opens a saved map")
   const saved = JSON.parse(await fs.readFile(join(lib, id(billing)), 'utf8'));
   assert.equal(address.searchParams.get('view'), saved.chain.rootViewId);
   assert.equal(await fs.readFile(join(lib, billing, 'runs'), 'utf8'), 'run');
-  assert.equal(posts.length, 2);
+  assert.equal(posts.length, 3);
   await active.locator('summary[aria-label="Options"]').click();
   await active.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:ledger');
   await active.locator('summary[aria-label="Options"]').click();
@@ -169,11 +198,12 @@ Component(one, "Viewer", "Local", "Opens a saved map")
   await active.getByRole('button', { name: 'Refresh library' }).click();
   await active.locator('button[aria-label="Refresh library"]:not([disabled])').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('map'), id(generator));
-  assert.equal(await panel.getByRole('button', { name: 'Build locally' }).count(), 0);
+  assert.ok(await build.isEnabled());
+  assert.equal(await panel.getByText(/Script finished/).count(), 0);
   await row('sample').click();
   await active.locator('summary[aria-label="Options"]').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('map'), id('sample'));
   assert.notEqual(new URL(page.url()).searchParams.get('view'), 'unbuilt');
-  assert.equal(posts.length, 4);
+  assert.equal(posts.length, 5);
   await page.close();
 });

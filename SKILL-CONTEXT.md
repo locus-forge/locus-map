@@ -7,6 +7,10 @@ When planning viewer or Inspector changes, read [accepted viewer design decision
 <!-- locus:locus-plan:end -->
 
 <!-- locus:locus-dev:begin -->
+Keep Contents a simple page tree. Cross-map links belong on the canvas and in
+the selected card. Keep extra titles and questions out of the space above
+the canvas. Put the Inspector outline before Back.
+
 When changing viewer interactions, open the applicable record in [accepted viewer design decisions](docs/decisions.md) and verify the reader action it describes. For card selection, check [Inspector reading order](docs/VIEWER.md#inspector-reading-order).
 <!-- locus:locus-dev:end -->
 
@@ -32,10 +36,21 @@ again:
    `@latest`), and merge the automated back-merge PR (`chore/sync-dev-vX.Y.Z`)
    into `dev`, following [CONTRIBUTING.md](CONTRIBUTING.md#branches-and-pull-requests)
    and local operator rules in `AGENTS.local.md` when present.
-4. Keep the local installed `locus-map` on the owner's machine up to date so
-   new fixes are immediately usable (install the built local package first when
-   immediate testing is helpful, then install the published npm version once
-   release publication completes).
+4. For viewer changes, deliver a working local installation. When the owner
+   needs to try the change before release, install the tested local package
+   before asking for visual approval. After release, update to the published
+   version. Follow the local operator procedure and installation authority.
+
+After installation, verify which executable and package are active. Preserve
+the selected project and page, protect unsaved work, and restart the verified
+Locus Map viewer on the same configured port (default `8181`). Reopen the
+private workspace in the built-in browser with the access needed for the
+requested action. Confirm the running version and the changed behavior on the
+actual page. Leave it open for the owner. Keep launch credentials private.
+
+A build, screenshot or preview alone cannot confirm local delivery. Report
+any remaining blocker to installation, restart or live verification separately
+from Git and release status.
 
 Give the owner the PR URL, released version, and local install verification in
 the delivery report.

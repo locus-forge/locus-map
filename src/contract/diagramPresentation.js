@@ -13,6 +13,9 @@ export const DIAGRAM_CARD_PRESENTATION = 'diagram-card-v1';
 
 export const isDiagramPresentationProfile = value => DIAGRAM_PRESENTATION_PROFILES.includes(value);
 
+export const usesSequenceCards = model => model?.layout?.family === 'sequence' && !model.page
+  && isDiagramPresentationProfile(model.presentationProfile);
+
 export function relationPresentation(model, edgeId) {
   return model.layout?.presentation?.relations?.[edgeId] ?? Object.freeze({
     display: true,

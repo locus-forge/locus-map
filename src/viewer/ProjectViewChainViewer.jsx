@@ -893,6 +893,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const client = workspace?.client(selected.current) ?? projectClient;
     const result = await client.buildTopic(doc.id, doc.buildVersion);
     if (!mounted.current || activeRef.current !== slot || attemptRef.current !== attempt || priorSection.current) return;
+    if (result.kind === 'script') {
+      await refreshLibrary();
+      return result;
+    }
     await refreshLibrary({ built: result });
   }
   async function refreshLibrary({ built } = {}) {
@@ -1223,7 +1227,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
         project={{ projectTabs, openLatest: visible ? openLatest : undefined, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
-          libraryRail: visible ? { ...libraryRail, origin: slot.entry.returnTo } : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
+          libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
           openProjectInZed: () => openInZed(), revealProjectInFileManager: () => revealInFileManager(),
           openMapInZed: () => openInZed(slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
           openSourceInZed: () => openInZed(slot.entry.route?.map, 'source'), revealSourceInFileManager: () => revealInFileManager(slot.entry.route?.map, 'source'),

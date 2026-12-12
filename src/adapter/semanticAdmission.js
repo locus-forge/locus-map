@@ -6,7 +6,7 @@ import { inspectPresentation } from '@locus-forge/locus-draw/geometry';
 import { toDrawInput, decodeDrawSnapshot } from './drawProjection.js';
 import { ARCHIMATE_PROFILE, archimateModelDiagnostics } from '../contract/archimateNotation.js';
 import { STRUCTURE_PROFILE, SCENARIO_PROFILE, isDrawSceneProfile, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
-import { isDiagramPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
+import { isDiagramPresentationProfile, relationPresentation, usesSequenceCards } from '../contract/diagramPresentation.js';
 import { sceneCardTemplate, contextualCardTemplate } from './cards/template.js';
 import { edgeLabel, semanticElementId } from './identity.js';
 import { hasEdgeCues, matchesCueReflow, requireCueAdmission, resolveEdgeAuthoredText, resolveEdgeDisplay } from './edgeCues.js';
@@ -547,7 +547,17 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     ...(baseline ? {baseline:baseline.snapshot} : {}),
     ...(model.page?.geometry?.version === 1 ? {persistedGroups:model.page.geometry.parts} : {}),
   });
-  diagnostics.push(...decoded.diagnostics,...geometryInspection.diagnostics);
+  const sequenceCards = usesSequenceCards(model);
+  // Draw's diagram-card direction test targets the header rectangles. Sequence
+  // messages have different endpoints. Validate every painted end on its actual
+  // lifeline below, independently of bindings and independently of Draw's result.
+  const messagePaths = sequenceCards && new Set(model.edges.map(edge =>
+    `$.elements[${JSON.stringify(semanticElementId('edge', edge.id))}]`));
+  diagnostics.push(...decoded.diagnostics);
+  for (const issue of geometryInspection.diagnostics) {
+    if (messagePaths && issue.code === 'EDGE_DIRECTION_CHANGED' && messagePaths.has(issue.path)) continue;
+    diagnostics.push(issue);
+  }
   if (baselineScene) {
     const baselineById = new Map((elementsOf(baselineScene) ?? []).map(element => [element.id, element]));
     for (const [id, part] of protectedParts) if (part.mapped) {
@@ -1040,7 +1050,21 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
       }
       if (arrow.opacity !== 100 || !visibleStroke(arrow)) report('EDGE_HIDDEN', arrow, 'A diagram relation arrow must remain effectively visible.');
       if (arrow.angle !== 0) report('EDGE_DIRECTION_CHANGED', arrow, 'Diagram relation arrows must remain unrotated so painted direction matches semantic direction.');
-      // Draw admission owns the declared shape and all painted-path measurements.
+      if (sequenceCards && hasFiniteRoute(arrow)) {
+        const onLifeline = (id, [x, y]) => {
+          const line = mapped('node', id, 'lifeline');
+          const header = mapped('node', id, 'shape');
+          return active(header) && active(line) && validGeometry(line) && !line.angle && line.width > 0 && line.width <= 4
+            && Math.abs(header.x + header.width / 2 - (line.x + line.width / 2)) <= 1
+            && Math.abs(header.y + header.height - line.y) <= 1
+            && Math.abs(arrow.x + x - (line.x + line.width / 2)) <= 1
+            && arrow.y + y >= line.y && arrow.y + y <= line.y + line.height;
+        };
+        if (arrow.points.length !== 2 || arrow.points[0][1] !== arrow.points[1][1]
+          || !onLifeline(edge.from, arrow.points[0]) || !onLifeline(edge.to, arrow.points.at(-1))) {
+          report('EDGE_DIRECTION_CHANGED', arrow, 'The message must start and end on its declared participant lifelines.');
+        }
+      }
       const groupId = edgeGroupId(edge), expected = relationLabelText(model, edge), visible = Boolean(expected);
       if (!Array.isArray(arrow.groupIds) || arrow.groupIds.length !== 1 || arrow.groupIds[0] !== groupId) report('EDGE_GROUP_CHANGED', arrow, 'The relation arrow must retain its canonical relation group.');
       if (hasFiniteRoute(arrow) && arrow.points.length <= 256 && arrow.angle === 0) {

@@ -22,7 +22,7 @@ See which modules own the model, scene, viewer and saved document, and where Loc
 
 ## Build and edit sequence
 
-Trace the calls from the first build through a manual layout edit and the final write to disk.
+Follow the numbered arrows from build to save. Select a participant icon or name to read its responsibilities and sources.
 
 ![Five participants exchange ten messages to build, restore, edit and save a diagram.](renders/03-build-and-edit-sequence.png)
 

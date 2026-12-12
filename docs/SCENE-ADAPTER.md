@@ -81,6 +81,11 @@ The four layout families share the same semantic contract:
   width follows the authored participant name within bounded 260–340 unit cards;
   48-unit participant gaps, 87-unit message rows and 42-character display wraps
   keep the header row compact without changing message text or semantic order.
+  The Build & Edit Sequence example uses diagram cards with catalog icons and
+  short names. Notes hold the participant descriptions. Each horizontal message
+  runs between the centers of the two declared lifelines below their headers.
+  Its label includes the message number and any condition. The viewer checks
+  both the bindings and the actual ends of each arrow.
 - Decision guards and all relation labels remain canonical edge text; they are
   never inferred from layout.
 

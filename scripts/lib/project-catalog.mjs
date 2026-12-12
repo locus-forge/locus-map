@@ -53,6 +53,8 @@ export function projectDiagnostic(error) {
   switch (error.code) {
     case 'BUILD_IN_PROGRESS': case 'TOPIC_NOT_BUILDABLE': case 'BUILD_UNCONFIRMED':
       return diagnostic(error.code, error.message);
+    case 'TOPIC_SCRIPT_FAILED':
+      return diagnostic('BUILD_FAILED', error.message);
     case 'MAP_AUTHORING_FAILED': {
       const code = error.diagnostics?.[0]?.code;
       const message = code === 'SOURCE_EXECUTION_FAILED'
@@ -246,11 +248,11 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
     });
     for (const doc of result.documents) {
       if (!doc.unbuilt) continue;
-      const { version, message } = await inspectUnbuiltSource(library.path, doc.sourcePath);
+      const { version, message, generator } = await inspectUnbuiltSource(library.path, doc.sourcePath);
       doc.buildVersion = version;
-      doc.diagnostic = version
-        ? diagnostic('TOPIC_UNBUILT', unbuiltInstructions(library.path, doc.sourcePath, doc.path, displayBase))
-        : diagnostic('TOPIC_UNSUPPORTED', message);
+      if (generator) doc.diagnostic = diagnostic('TOPIC_GENERATOR', 'This script has no map export. Build runs it to generate files in this project.');
+      else if (version) doc.diagnostic = diagnostic('TOPIC_UNBUILT', unbuiltInstructions(library.path, doc.sourcePath, doc.path, displayBase));
+      else doc.diagnostic = diagnostic('TOPIC_UNSUPPORTED', message);
     }
     await check();
     return result;
@@ -1121,7 +1123,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
             views: [],
             sourcePath: doc.sourcePath,
             ...(buildAvailable && doc.buildVersion && !heldWriters.has(doc.id) && { buildVersion: doc.buildVersion }),
-            ...(includeOutputs && !doc.buildVersion && { existingOutputs: await existingTopicOutputs(projectRoot.path, doc.sourcePath) }),
+            ...(includeOutputs && doc.diagnostic.code !== 'TOPIC_UNBUILT' && { existingOutputs: await existingTopicOutputs(projectRoot.path, doc.sourcePath) }),
             diagnostic: doc.diagnostic,
           },
           triggers: new Map(), internal: new Set(),
@@ -1402,7 +1404,8 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
           }
           const fresh = await scan();
           const target = fresh.documents.find(doc => doc.id === map);
-          if (target?.sourcePath !== assigned.sourcePath || target.buildVersion !== version) {
+          if (target?.sourcePath !== assigned.sourcePath || target.buildVersion !== version
+            || target.diagnostic.code !== assigned.diagnostic.code) {
             throw new DocumentError('DOCUMENT_CHANGED', 'The topic changed before the build.');
           }
           const sourceWorkspace = await workspace();
@@ -1411,8 +1414,11 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
           const result = await buildTopicModule({
             sourcePath: path.join(projectRoot.path, assigned.sourcePath),
             sourceRoot,
-            unbuilt: { version, library, check },
+            unbuilt: { version, library, check, generator: target.diagnostic.code === 'TOPIC_GENERATOR' },
           });
+          if (result.publication === 'script') {
+            return { project, map, kind: 'script', version, warning: Boolean(result.cleanupWarnings?.length) };
+          }
           let row, latestSource;
           try {
             const catalog = await index(true);

@@ -69,12 +69,15 @@ function SharedAccess({ recovery, project, route, expired, pid, refresh }) {
     } catch { setCopied('Select the command and copy it manually.'); }
   }
   return <>
-    <h3>{expired ? 'Workspace session expired' : 'Shared view'}</h3>
-    <p>This tab is read-only. To switch projects or open local files, use a private workspace address.</p>
+    <div className="lm-vs-head">
+      <h3>{expired ? 'Workspace session expired' : 'Open all projects'}</h3>
+      <span className="lm-vs-badge lm-vs-badge-ro">Read-only</span>
+    </div>
+    <p>This link opens one project. Open the local workspace to see your project tabs and use Zed.</p>
     {expired && <p>The previous workspace has stopped. Resume at the current workspace entry and choose your project.</p>}
     {recovery !== 'available' && <p>Recovery is unavailable on this host. Open the original private launch address from the terminal.</p>}
     {recovery === 'available' && <>
-      <p>Run this in a terminal as the user who started the viewer. Open the address it prints and keep it private.</p>
+      <p>Run this command in the terminal on the computer that started Locus Map. Open the private address it prints.</p>
       <div className="lm-vs-path-row">
         <code>{command(target)}</code>
         <button type="button" onClick={copyCommand}>Copy command</button>
@@ -143,7 +146,7 @@ export function ViewerSettings({ workspace, selectedProjectId, resumeProject, ro
   // Wait for runtime metadata before rendering so shared single-diagram links never flash operator controls.
   const shared = info?.launchMode === 'shared';
   if ((!info && !error) || (shared && !info.workspaceRecovery)) return null;
-  const label = shared ? 'Shared view' : 'Viewer settings';
+  const label = shared ? 'All projects' : 'Viewer settings';
 
   const isNonDefaultPort = Boolean(info && (info.launchMode !== 'workspace' || info.port !== 8181));
   const isEnvOverride = info?.config?.source === 'env-override';
@@ -179,12 +182,12 @@ export function ViewerSettings({ workspace, selectedProjectId, resumeProject, ro
       type="button"
       className={triggerLabel ? 'lm-viewer-settings-trigger lm-viewer-settings-pill' : 'lm-icon-button lm-viewer-settings-trigger'}
       aria-label={label}
-      title={shared ? 'Shared view · Recover workspace access' : info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
+      title={shared ? 'Open the local workspace for project tabs and Zed' : info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
       aria-expanded={open}
       aria-haspopup="dialog"
       onClick={() => { setOpen(value => !value); setCopied(''); }}
     >
-      {triggerLabel && <span className="lm-viewer-settings-port">{triggerLabel}</span>}
+      {triggerLabel && <span className={shared ? 'lm-workspace-link' : 'lm-viewer-settings-port'}>{triggerLabel}</span>}
       {!shared && <ControlIcon name="settings" />}
       {showWarningDot && <span className="lm-viewer-settings-dot" aria-hidden="true" />}
     </button>

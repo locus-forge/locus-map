@@ -807,7 +807,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
       {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector
-        onSaveTemplate={id => addCardTemplate(api.getSceneElements(), id)}
+        onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
         originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}

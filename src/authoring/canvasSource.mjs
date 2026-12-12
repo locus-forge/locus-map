@@ -11,6 +11,15 @@ import { BUNDLE_LIMITS } from '../bundle/safety.js';
 const worker = fileURLToPath(new URL('./canvas-source-worker.mjs', import.meta.url));
 const bounds = { timeoutMs: 20_000, maxBuffer: 16 * 1024 * 1024 };
 
+// Use the same admitted bytes, module resolution and process limits as a map build.
+// The script owns its files. Its stdout is not a diagram or a viewer response.
+export async function runTopicGenerator(filePath, bytes, cwd) {
+  const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  await execFileBounded(process.execPath, [worker, filePath], {
+    ...bounds, cwd, input: JSON.stringify({ source, generator: true }),
+  });
+}
+
 function parseJsonDiagramOrDrawScene(text, filePath, extractMaterials) {
   if (duplicateJsonKeys(text).length) {
     throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: filePath, message: 'Diagram source JSON contains duplicate keys.' }]);

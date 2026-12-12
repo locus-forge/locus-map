@@ -553,7 +553,8 @@ test('namesake scanner discovers topics, unbuilt sources without executing .mjs,
   ]);
   const unbuiltRow = catalog.documents.find(doc => doc.id === 'pending-code/pending-code.locus-map.json');
   assert.equal(unbuiltRow.sourcePath, unbuiltMjs);
-  assert.equal(unbuiltRow.diagnostic.code, 'TOPIC_UNSUPPORTED');
+  assert.equal(unbuiltRow.diagnostic.code, 'TOPIC_GENERATOR');
+  assert.equal(unbuiltRow.buildVersion, undefined);
   assert.doesNotMatch(unbuiltRow.diagnostic.message, /locus-map build/);
   assert.ok(catalog.diagnostics.some(item => item.code === 'COMPETING_PRIMARY_FILES' && item.folder === 'conflict'));
 
@@ -880,7 +881,7 @@ test('local build needs a registered writable operator and an unchanged unbuilt 
   await assert.rejects(fs.stat(destination), { code: 'ENOENT' });
 });
 
-test('unexported generators only expose safe existing file paths to a local operator', async t => {
+test('unexported generators run only on an explicit authorized build and expose safe local paths', async t => {
   const fixture = await setup(t);
   const dir = path.join(fixture.root, 'experiment-reader');
   const materials = path.join(dir, 'materials');
@@ -890,7 +891,7 @@ test('unexported generators only expose safe existing file paths to a local oper
   await fs.writeFile(source, `
     // export const diagram = {};
     import { writeFileSync } from 'node:fs';
-    writeFileSync(new URL('./ran', import.meta.url), 'unexpected');
+    writeFileSync(new URL('./ran', import.meta.url), 'ran');
     console.log({ stats: 1, message: 'export default {}' });
   `);
   await fs.writeFile(path.join(materials, 'experiments.html'), '<h1>Private output</h1>');
@@ -904,8 +905,8 @@ test('unexported generators only expose safe existing file paths to a local oper
   });
   const topic = async client => (await client.readCatalog({ refresh: true })).documents.find(row => row.id === map);
   const row = await topic(viewer.client);
-  assert.equal(row.diagnostic.code, 'TOPIC_UNSUPPORTED');
-  assert.equal(row.buildVersion, undefined);
+  assert.equal(row.diagnostic.code, 'TOPIC_GENERATOR');
+  assert.ok(row.buildVersion);
   assert.deepEqual(row.existingOutputs, ['experiment-reader/materials/experiment-reader.excalidraw', 'experiment-reader/materials/experiments.html']);
   const shared = createProjectClient({ url: viewer.address.href.split('#')[0] });
   assert.equal((await topic(shared)).existingOutputs, undefined);
@@ -916,6 +917,27 @@ test('unexported generators only expose safe existing file paths to a local oper
   assert.equal(response.status, 409);
   assert.equal((await fetch(new URL(row.existingOutputs[1], viewer.url))).status, 404);
   await assert.rejects(fs.stat(path.join(dir, 'ran')), { code: 'ENOENT' });
+  await assert.rejects(shared.buildTopic(map, row.buildVersion), { code: 'TOPIC_NOT_BUILDABLE' });
+  const result = await viewer.client.buildTopic(map, row.buildVersion);
+  assert.equal(result.kind, 'script');
+  assert.equal(result.view, undefined);
+  assert.equal(await fs.readFile(path.join(dir, 'ran'), 'utf8'), 'ran');
+  await assert.rejects(fs.stat(path.join(fixture.root, map)), { code: 'ENOENT' });
+  await fs.writeFile(source, 'throw new Error("private script failure");');
+  await assert.rejects(viewer.client.buildTopic(map, row.buildVersion), { code: 'DOCUMENT_CHANGED' });
+  const broken = await topic(viewer.client);
+  await assert.rejects(viewer.client.buildTopic(map, broken.buildVersion), error =>
+    error.code === 'BUILD_FAILED' && /script failed/i.test(error.message) && !error.message.includes('private script'));
+  await fs.writeFile(source, `
+    import { writeFileSync } from 'node:fs';
+    writeFileSync(new URL('./materials/extra.html', import.meta.url), 'finished');
+    writeFileSync(new URL('./experiment-reader.excalidraw', import.meta.url), '{}');
+  `);
+  const competing = await topic(viewer.client);
+  await assert.rejects(viewer.client.buildTopic(map, competing.buildVersion), error =>
+    error.code === 'BUILD_UNCONFIRMED' && error.outcome === 'unknown' && /script finished/i.test(error.message));
+  assert.equal(await fs.readFile(path.join(materials, 'extra.html'), 'utf8'), 'finished');
+  await fs.unlink(path.join(dir, 'experiment-reader.excalidraw'));
   await fs.writeFile(source, 'export default {');
   assert.equal((await topic(viewer.client)).diagnostic.code, 'TOPIC_UNSUPPORTED');
   for (const script of ['const map = {}; export { map as source };', 'export const {diagram} = {diagram: {}};',
@@ -924,7 +946,7 @@ test('unexported generators only expose safe existing file paths to a local oper
     assert.ok((await topic(viewer.client)).buildVersion);
   }
   await fs.writeFile(source, 'export const {diagram: other} = {diagram: {}};');
-  assert.equal((await topic(viewer.client)).buildVersion, undefined);
+  assert.equal((await topic(viewer.client)).diagnostic.code, 'TOPIC_GENERATOR');
   const puml = path.join(dir, 'experiment-reader.puml');
   await fs.rename(source, puml);
   await fs.utimes(puml, new Date(0), new Date('1969-01-01T00:00:00Z'));

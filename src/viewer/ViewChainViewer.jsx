@@ -3,7 +3,6 @@ import { SavedDiagramLink, savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react';
 import { inspectSavedSemanticScene, resolveSavedSemanticSelection } from '../adapter/index.js';
-import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
 import { createChainEditorSession } from './chainEditorSession.js';
@@ -679,7 +678,6 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         <div className="lm-canvas-stack">
           <div className={canvasOpen ? 'lm-canvas-layer lm-canvas-suspended' : 'lm-canvas-layer'}
             aria-hidden={canvasOpen || undefined} inert={canvasOpen ? '' : undefined}>
-            {!view.page && !isDrawSceneProfile(view.presentationProfile) && <div className="lm-chain-heading"><h1>{view.title}</h1>{view.question && <p>{view.question}</p>}</div>}
             <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
               <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
                 suspended={canvasOpen} onInspectedNode={project?.route ? setInspectedNode : undefined}

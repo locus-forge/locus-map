@@ -1,7 +1,7 @@
-import { destinationTitle, mapNavigationLinks, pageKey } from './projectNavigation.js';
+import { destinationTitle, pageKey } from './projectNavigation.js';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-export function ProjectRail({ id, catalog, contents, route, origin, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
+export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
   const members = useMemo(() => new Map(catalog?.documents.map(doc => [doc.id, doc])), [catalog]);
   const rail = useRef(null);
   const drag = useRef(null);
@@ -20,9 +20,6 @@ export function ProjectRail({ id, catalog, contents, route, origin, active = tru
   const [hint, setHint] = useState(null);
   const [offscreen, setOffscreen] = useState(false);
   const current = route && contents.destination(route);
-  const pages = useMemo(() => [...contents.rowByKey.values()], [contents]);
-  const position = pages.indexOf(current?.item);
-  const links = mapNavigationLinks(catalog, route, origin);
   const ancestorKeys = current?.ancestors ?? [];
   const hiddenBy = ancestorKeys.find(key => collapsedGroups.has(key));
   const reveal = () => {
@@ -109,17 +106,6 @@ export function ProjectRail({ id, catalog, contents, route, origin, active = tru
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
-      {selected && links.length > 0 && <div role="group" aria-label="Map links" className="lm-map-links">
-        <strong>Map links</strong>
-        {links.map(link => {
-          const { target, kind, card } = link;
-          const page = destinationTitle(members.get(target.map), target.view) || target.view;
-          return <button key={JSON.stringify([kind, target, card])} type="button" onClick={() => onNavigate(target, link.origin)}>
-            <span>{kind}</span>
-            <span>{kind === 'Opens' ? [card, page].filter(Boolean).join(' → ') : [page, card].filter(Boolean).join(' › ')}</span>
-          </button>;
-        })}
-      </div>}
       {expanded && item.children?.map(child => render(child, depth + 1))}
     </div>;
   }
@@ -128,18 +114,6 @@ export function ProjectRail({ id, catalog, contents, route, origin, active = tru
     style={{ '--rail-width': Math.min(width, maximum) + 'px' }}>
     <div className="lm-rail-heading">
       <h2>Contents</h2>
-      {position >= 0 && pages.length > 1 && <div className="lm-page-steps">
-        {[-1, 1].map(step => {
-          const item = pages[position + step];
-          const direction = step < 0 ? 'Previous page' : 'Next page';
-          return <React.Fragment key={step}>
-            {step > 0 && <span>{position + 1} / {pages.length}</span>}
-            <button type="button" disabled={!item} aria-label={direction}
-              title={item ? direction + ' · ' + item.title : direction}
-              onClick={() => onNavigate({ map: item.map, view: item.view })}>{step < 0 ? '←' : '→'}</button>
-          </React.Fragment>;
-        })}
-      </div>}
       {collapsedGroups.size > 0 && onExpandAll && <button type="button" className="lm-reveal-current"
         onClick={onExpandAll}>Expand all</button>}
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}

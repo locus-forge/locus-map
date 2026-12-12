@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T05:13:59Z"
+updated: "2026-12-12T15:30:33Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -215,9 +215,9 @@ notes stay primary:
 
 ### Local topic builds
 
-The owner chose an explicit **Build locally** action on **UNBUILT** so an operator can open a new map without leaving the viewer. Browsing and **Refresh library** stay free of script execution. Only a writable operator in a registered library can start a [supported topic build](LOCAL-DOCUMENT.md#build-an-unbuilt-topic). The server checks both launch credentials and resolves the topic from the catalog. The command shown for copying is never an execution input.
+The owner chose an explicit **Build** action on **UNBUILT** so an operator can open a new map without leaving the viewer. Browsing and **Refresh library** stay free of script execution. Only a writable operator in a registered library can start a [supported topic build](LOCAL-DOCUMENT.md#build-an-unbuilt-topic). The server checks both launch credentials and resolves the topic from the catalog. The command shown for copying is never an execution input.
 
-For example, select a trusted billing module and build it. The button stays disabled during the check. On success the saved diagram replaces the unbuilt history entry and selecting a card opens its regular Inspector. A failed build leaves the source visible with a recovery message. A script without a map export shows source details and any detected output paths instead of a build command.
+For example, select a trusted billing module and build it. The button stays disabled during the check. On success the saved diagram replaces the unbuilt history entry and selecting a card opens its regular Inspector. A failed build leaves the source visible with a recovery message. For a trusted draft script without a map export, **Build** runs the script and refreshes the list of existing files. The page reports script completion separately from opening a verified map.
 
 ### Inspector reading order
 
@@ -539,15 +539,20 @@ The checks for this document and their limits are listed in `tests/README.md`
 
 For editorial and C4 source diagrams, open the `ⓘ` legend button beside the minimap to see the vertical key of current card fills, area boundaries, and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments; diagonal card hatching is noted separately from the relationship line.
 
+## Local workspace navigation (2026-12-12)
+
+The owner needs to switch projects and open sources from a single viewer. Keep project tabs at the top and the sidebar icon beside the file path. The **Contents** heading identifies the tree. The canvas starts directly below its controls in every view. Keep the title in navigation and the accessible canvas name. Omit the extra heading and question above the drawing. The document outline comes before Back in the Inspector. Select a row directly and use browser history to revisit pages. Repeating the heading on the toggle and adding previous and next buttons crowded the navigation.
+
+For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. A link to one project offers **All projects** for local recovery. To reuse a card, choose **Save card layout to Library** below its details in **View**. Keeping this action out of the header and **Edit** separates saving a layout for another drawing from saving changes to this map.
+
 ## Editing a linked map (2026-12-12)
 
 Keep one current page per revised diagram. The reader can bookmark it and
 follow the same incoming links after a rebuild. Reserve visible drafts for
-intentional alternatives. Under the selected page, **Map links** shows the
-origin card and declared destinations. **From** records the actual visit.
-**Linked from** identifies a configured entry point on a direct visit.
-**Opens** follows a card to another map. These links describe navigation,
-independently of the process arrows on the canvas.
+intentional alternatives. Keep **Contents** a simple page tree. Follow
+a card’s ↘ action on the canvas or open the destination from its Inspector.
+Use the return action to revisit the originating card. Keep those links out
+of the sidebar so the page names stay together.
 
 For example, follow a review card to a delivery map, move the package card
 and inspect **Prompt** at the top right. The connected arrows and captions
