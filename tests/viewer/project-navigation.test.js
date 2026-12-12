@@ -4,6 +4,7 @@ import { readLaunch } from '../../src/viewer/launch.js';
 import { pageKey, projectContents, unbuiltView } from '../../src/viewer/projectContents.js';
 import {
   createProjectHistory,
+  mapNavigationLinks,
   qualifiedDetailTargets,
   projectReturnTarget,
   readProjectRoute,
@@ -1228,4 +1229,26 @@ test('readLaunch captures validated unmatched tab bookmarks safely and strips un
   assert.deepEqual(conflictingDocument.missingProject, { tab: 'Retired', conflicting: true });
   assert.equal(replacedConflictingDoc.length, 1);
   assert.equal(new URL(replacedConflictingDoc[0]).hash, '');
+});
+
+test('map links distinguish the actual origin from configured navigation and process edges', () => {
+  const origin = { route: { ...overview, node: 'delivery' }, title: 'Delivery' };
+  const further = { map: 'handoff', view: 'release' };
+  const catalog = { links: [
+    { from: { ...overview, trigger: 'delivery' }, to: details, sourceNodeLabel: 'Delivery' },
+    { from: { ...details, trigger: 'back' }, to: origin.route },
+    { from: { ...details, trigger: 'publish' }, to: further, sourceNodeLabel: 'Publish' },
+    { from: details, to: { ...details, view: 'other' } },
+    { from: details, to: overview, inferred: true },
+    { from: details, to: overview, diagnostic: { code: 'UNAVAILABLE' } },
+  ] };
+  assert.deepEqual(mapNavigationLinks(catalog, details, origin).map(link => [link.kind, link.card, link.target]), [
+    ['From', 'Delivery', origin.route], ['Opens', 'Publish', further],
+  ]);
+  assert.deepEqual(mapNavigationLinks(catalog, details).map(link => link.kind), ['Linked from', 'Opens']);
+  assert.deepEqual(mapNavigationLinks(catalog, details)[1].origin.route, { ...details, node: 'publish' });
+  assert.deepEqual(mapNavigationLinks({ links: [...catalog.links].reverse() }, details), mapNavigationLinks(catalog, details));
+  const edge = { links: [{ from: { ...overview, trigger: 'edge' }, to: details }] };
+  assert.deepEqual(mapNavigationLinks(edge, details)[0].target, overview);
+  assert.deepEqual(mapNavigationLinks(edge, overview)[0].origin.route, overview);
 });

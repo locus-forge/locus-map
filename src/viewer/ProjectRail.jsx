@@ -1,7 +1,7 @@
-import { destinationTitle, pageKey } from './projectNavigation.js';
+import { destinationTitle, mapNavigationLinks, pageKey } from './projectNavigation.js';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
+export function ProjectRail({ id, catalog, contents, route, origin, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
   const members = useMemo(() => new Map(catalog?.documents.map(doc => [doc.id, doc])), [catalog]);
   const rail = useRef(null);
   const drag = useRef(null);
@@ -22,6 +22,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   const current = route && contents.destination(route);
   const pages = useMemo(() => [...contents.rowByKey.values()], [contents]);
   const position = pages.indexOf(current?.item);
+  const links = mapNavigationLinks(catalog, route, origin);
   const ancestorKeys = current?.ancestors ?? [];
   const hiddenBy = ancestorKeys.find(key => collapsedGroups.has(key));
   const reveal = () => {
@@ -108,6 +109,17 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
+      {selected && links.length > 0 && <div role="group" aria-label="Map links" className="lm-map-links">
+        <strong>Map links</strong>
+        {links.map(link => {
+          const { target, kind, card } = link;
+          const page = destinationTitle(members.get(target.map), target.view) || target.view;
+          return <button key={JSON.stringify([kind, target, card])} type="button" onClick={() => onNavigate(target, link.origin)}>
+            <span>{kind}</span>
+            <span>{kind === 'Opens' ? [card, page].filter(Boolean).join(' → ') : [page, card].filter(Boolean).join(' › ')}</span>
+          </button>;
+        })}
+      </div>}
       {expanded && item.children?.map(child => render(child, depth + 1))}
     </div>;
   }

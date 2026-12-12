@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T01:15:51Z"
+updated: "2026-12-12T05:14:02Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -34,10 +34,10 @@ fallback. No browser is downloaded. See [discovery order and diagnostics](../REA
 The separate research Pi workflow still requires `chromiumPath`.
 
 Choose `c4-reference-v1` as the default for standard C4 architecture overviews (low-chroma C4 palette, cylinder stores, dashed boundaries, no decorative badges or extra icons).
-Choose `editorial-v4` for a sequence of actions or workflow pipeline: an ordinary component action shows its name and
+Choose `editorial-v5` or `editorial-v4` for a sequence of actions or workflow pipeline: an ordinary component action shows its name and
 any authored technology, with an optional responsibility below, while keeping neutral base cards unless explicit emphasis is warranted.
-Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. Both `editorial-v4` and modern C4 accept decision nodes,
-as do `c4-modern-v1` and `editorial-v3`. All four and `editorial-v2` accept per-node
+Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. The two editorial profiles and modern C4 accept decision nodes,
+as do `c4-modern-v1` and `editorial-v3`. All five and `editorial-v2` accept per-node
 `iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
 and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
 
@@ -48,16 +48,32 @@ For short titles that wrap on the standard editorial card, select
 `"size": "extra-wide"`). Draw gives that card a width of 420 scene units and
 fits its height to the content. Existing sizes retain their geometry.
 
+### Fit a card to its text
+
+For `editorial-v4`, `editorial-v5`, `c4-modern-v2` and `task-card-v1`, set
+`layout.cardWidthPolicy` to `{ "mode": "fit-title", "maxWidth": 512 }` to let
+Draw size cards from their titles. A node's `width` overrides this choice.
+Use `"mode": "tier"` or omit the policy to keep the profile's size tiers.
+These settings belong to schema-v1 JSON or the equivalent object returned by
+a module. PlantUML cannot represent the overrides. See the
+[model limits](MODEL-CONTRACT.md#diagram-card-appearance).
+
+In a custom Draw scene, match the measurement to the displayed font.
+For example, use `textBox(scene, x, y, bullets.join("\n"), { width: 466, size: 10.5, family: 2, metrics: "helvetica" })`
+for a Helvetica list. The default character-count estimate can wrap a line
+that fits. Keep breaks between items and let Draw wrap longer lines within
+the available width. Map preserves the line breaks supplied by the scene.
+
 ## Custom Draw scenes (`draw-scene-v1`)
 
 A `<topic>/<topic>.mjs` module may build any visual composition with `@locus-forge/locus-draw` (`Scene`, `layout.wbsTree`, `layout.horizontalTree`, `layout.windowFrame`, `layout.indentedTree`, `layout.calloutRail`, `divider`, `insetPanel`, `keyValueRow`, `segmentBar`, custom columns, etc.) and export a Draw Scene document (`profile: 'draw-scene-v1'`, or inferred automatically when `scene` is supplied):
 
 ```js
-import { Scene, layout } from '@locus-forge/locus-draw';
+import { Scene } from '@locus-forge/locus-draw';
 
 const scene = new Scene({ style: 'default', seed: 7 });
 const card = scene.rect(40, 40, 260, 120, { strokeColor: '#2563eb' });
-const title = scene.text('Family 1 · Baseline', 60, 62, { width: 220, fontSize: 16 });
+const title = scene.text(60, 62, 'Family 1 · Baseline', { width: 220, size: 16, family: 2 });
 scene.group([card, title]);
 
 export default {
@@ -83,14 +99,30 @@ export default {
 
 Both ESM (`import ... from '@locus-forge/locus-draw'`) and CommonJS (`createRequire(import.meta.url)('@locus-forge/locus-draw')`) resolve automatically to the builder's pinned `@locus-forge/locus-draw` package even when `<topic>.mjs` lives outside the Map checkout.
 
+### Editable connections and type
+
+For a custom card, group its frame and text. Use the frame as the node's
+`anchorId`. Supply the arrow and its single caption as the relation's
+`elements`. Map binds the arrow to the two declared shape anchors and the
+existing caption to the arrow. Leave room for the caption at the midpoint.
+A caption may abbreviate the semantic label. Avoid a separate mask or copy of
+the text. A line, a decoration outside the relation, or multiple text parts
+do not identify a unique native arrow caption.
+
+A module function receives `{ cardText }` with sizes for `title` (21), `body`
+(18), `metadata` (14) and `caption` (16) in scene units. Pass the corresponding
+value as Draw's `size`. Measure before placing the next row. For a wide process,
+check that about five neighboring cards remain legible together at desktop
+reading zoom. Explicit sizes in existing scenes are preserved.
+
 ### Semantic binding options
 
 Attach clickable scene elements to semantic `nodes` and `relations` using any combination of:
 
-1. **Inline on `nodes` / `relations`** (highest precedence per target): `block` (a `PlacedBlock` or array of `PlacedBlock`s), `elements` (element object/ID or array), `elementIds`, and optional `anchorId` / `labelId`.
-2. **Top-level `bindings`**: `{ nodes: { [id]: elementIds | { anchorId, elementIds } }, relations: { [id]: ... } }`.
+1. **Inline on `nodes` / `relations`** (highest precedence per target): `block` (a `PlacedBlock` or array of `PlacedBlock`s), `elements` (element object/ID or array), `elementIds`, and optional `anchorId`.
+2. **Top-level `bindings`**: an array of `{ target: { kind, id }, elementIds, anchorId? }` records.
 3. **Draw `PlacedBlock.withSemanticId(id)` / `scene.getBindings()`**: bindings emitted by `PlacedBlock.withSemanticId(...)` or Draw layout helpers are captured automatically.
-4. **Element metadata**: `customData: { locusSemanticId: id }` (with optional `locusSemanticKind: 'node' | 'edge'` and `locusSemanticRole: 'anchor' | 'label' | 'part'`).
+4. **Element metadata**: `customData: { locusSemanticId: id }` for a node or `customData: { locusSemanticId: { kind: "edge", id, anchor: true } }` for the arrow.
 
 Wrap multi-element visual units (rectangles, overlaid text, badges, icons) in `scene.group([...])` or include all their element IDs in the binding so clicking any child or overlaid text opens that node's Inspector. Unbound decorative elements remain freely editable on the canvas without hijacking clicks.
 

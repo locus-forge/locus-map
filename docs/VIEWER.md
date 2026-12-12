@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T02:06:07Z"
+updated: "2026-12-12T05:13:59Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -115,7 +115,9 @@ Edit changes the native representation, not the canonical facts. Presentation
 movement/style may persist; semantic label, identity or relation-direction edits
 produce drift rather than silently rewriting the model. Changing facts requires
 source/review reconciliation and a semantic rebuild, not an inspector or canvas edit.
-In **Edit**, expand **Prompt** beside the lower navigation and choose **Copy prompt**.
+In a workspace, enter **Edit**, open **Prompt** beside **New drawing** and
+**Refresh library**, and choose **Copy prompt**. Embedded editors without a
+location bar keep their own disclosure beside the canvas.
 The text identifies the saved document when known, its model and active view.
 It compares the current elements with that view as originally opened. Additions
 and deletions include the object ID, text and geometry. Edits include before and
@@ -148,7 +150,7 @@ Hit routing tests rotated bounds and polylines; labels and images are only
 geometric candidates. Every semantic identity, including bound text and sequence
 lifelines, is resolved through the adapter. Small child shapes precede surrounding
 component boundaries. Ambiguous native multiselection does not invent one card.
-Semantic drift pauses cards and highlights. Open **Prompt** below the canvas to inspect the changes and admission diagnostics.
+Semantic drift pauses cards and highlights. Open **Prompt** to inspect the changes and admission diagnostics.
 
 The official editor's main menu offers **Dark mode / Light mode**; its native
 Alt+Shift+D shortcut also remains enabled. Theme is uncontrolled official editor
@@ -519,7 +521,10 @@ Every model receives the same public camera controls:
   pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
   scale is shown whole, no larger than 100% unless the floor is higher;
   otherwise the graph is framed from its top-left corner at the floor and may
-  require panning.
+  require panning. In custom Draw scenes the reader uses the upper median
+  font size of mapped card text at least 10.5 units tall, targeting 14 CSS
+  pixels with a 125% zoom cap. Arrow captions and unrelated notes cannot
+  force the entire diagram to zoom in.
 - `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
   pinch zoom stay native editor gestures; the percentage follows them.
 - Both framings exclude the native guide. Camera choices are temporary and emit
@@ -533,3 +538,20 @@ The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
 For editorial and C4 source diagrams, open the `ⓘ` legend button beside the minimap to see the vertical key of current card fills, area boundaries, and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments; diagonal card hatching is noted separately from the relationship line.
+
+## Editing a linked map (2026-12-12)
+
+Keep one current page per revised diagram. The reader can bookmark it and
+follow the same incoming links after a rebuild. Reserve visible drafts for
+intentional alternatives. Under the selected page, **Map links** shows the
+origin card and declared destinations. **From** records the actual visit.
+**Linked from** identifies a configured entry point on a direct visit.
+**Opens** follows a card to another map. These links describe navigation,
+independently of the process arrows on the canvas.
+
+For example, follow a review card to a delivery map, move the package card
+and inspect **Prompt** at the top right. The connected arrows and captions
+move with the card. To reuse its appearance in another drawing, return to
+**View** and [save a blank template](VIEWER-LAUNCH.md#save-a-drawing).
+If another build replaces the file, [open the current version](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link)
+from the warning after keeping a copy of any edits you want.

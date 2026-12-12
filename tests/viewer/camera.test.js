@@ -216,3 +216,17 @@ test('attachWheelZoom filters non-canvas targets and excluded containers while p
     else globalThis.HTMLCanvasElement = prevCanvas;
   }
 });
+
+test('Readable ignores peripheral captions and preserves a five-card reading row', () => {
+  const cards = Array.from({ length: 5 }, (_, i) => ({
+    type: 'rectangle', x: i * 348, y: 100, width: 260, height: 246,
+    customData: { locusMap: { kind: 'node', role: 'shape' } },
+  }));
+  const parts = cards.flatMap(card => [14, 21, 14, 18].map(fontSize => ({
+    ...card, type: 'text', fontSize, customData: { locusMap: { kind: 'node', role: 'part' } },
+  })));
+  const elements = [...cards, ...parts, { type: 'text', fontSize: 11, x: 3040, y: 0, width: 40, height: 14 }];
+  const { camera } = readableFrame(elements, { width: 1356, height: 912 }, cards[0]);
+  assert.equal(camera.zoom.value * 18, 14);
+  assert.ok((cards[4].x + cards[4].width + camera.scrollX) * camera.zoom.value <= 1356);
+});

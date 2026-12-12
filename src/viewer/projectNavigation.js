@@ -101,6 +101,29 @@ export function destinationTitle(member, view, cardTitle) {
   return [...new Set([member?.title, viewTitle, cardTitle].filter(Boolean))].join(' › ');
 }
 
+/** Only declared cross-document navigation belongs here, never process
+ * edges, hierarchy or an inferred parent from the library folder. */
+export function mapNavigationLinks(catalog, route, origin) {
+  if (!route) return [];
+  const items = [];
+  const direct = origin?.route?.map && origin.route.map !== route.map;
+  const links = (catalog?.links ?? []).filter(link => !link.diagnostic && !link.inferred && link.from.map !== link.to.map);
+  const source = link => ({ map: link.from.map, view: link.from.view, ...(link.sourceNodeLabel && { node: link.from.trigger }) });
+  if (direct) items.push({ kind: 'From', target: origin.route, card: origin.title });
+  else for (const link of links) {
+    if (sameProjectRoute(link.to, route) && (!link.to.node || link.to.node === route.node)) {
+      items.push({ kind: 'Linked from', target: source(link), card: link.sourceNodeLabel });
+    }
+  }
+  for (const link of links) {
+    if (!sameProjectRoute(link.from, route)) continue;
+    if (items.some(item => item.kind !== 'Opens' && sameProjectRoute(item.target, link.to) && item.target.node === link.to.node)) continue;
+    const card = link.sourceNodeLabel || link.from.trigger;
+    items.push({ kind: 'Opens', target: link.to, card, origin: { route: source(link), title: card } });
+  }
+  return items;
+}
+
 export function qualifiedDetailTargets(catalog, route, installation) {
   const projection = installation.projected.get(route.view);
   const triggers = new Set([...projection.nodes, ...projection.edges].map(item => item.id));

@@ -129,9 +129,31 @@ function useDetailPreview(focus, detailTarget, resolveDetailPreview) {
   }, [detailPreviewKey]);
   return detailPreview;
 }
+function SaveCardTemplate({ onSave }) {
+  const [result, setResult] = useState(null);
+  const messages = {
+    added: 'Template saved. Open Library in a new drawing.',
+    duplicate: 'This template is already in your library.',
+    unsupported: 'Only cards made of shapes, lines and text can be saved as templates.',
+    failed: 'Could not save the template. Check browser storage.',
+  };
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), 5000);
+    return () => clearTimeout(timer);
+  }, [result]);
+  return <>
+    <button type="button" className="lm-save-template" title="Save a blank card template to Personal Library" aria-label="Save card template"
+      onClick={async () => setResult(await onSave())}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v12M5 2v12M8 3l2 7M12 9v6M9 12h6" /></svg>
+    </button>
+    {result && <span className="lm-template-result" role="status">{messages[result]}</span>}
+  </>;
+}
+
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
+export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
@@ -226,6 +248,7 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
           <button type="button" aria-label="Path to here" title="Path to here" onClick={() => onSetPathEndpoint('endId', item.id)}>To</button>
         </div>}
         {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded} onClick={() => onToggleBranch(item.id)}>{branchExpanded ? 'Collapse branch' : 'Expand branch'}</button>}
+        {focus.kind === 'node' && onSaveTemplate && <SaveCardTemplate key={item.id} onSave={() => onSaveTemplate(item.id)} />}
         <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" /></svg>
         </button>

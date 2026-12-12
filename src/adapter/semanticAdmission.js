@@ -1,3 +1,4 @@
+import { reversedDrawArrow } from './drawArrow.js';
 import { isModernProfile, isTitleFirstProfile } from '@locus-forge/locus-draw/source';
 import { mappingVersionForView } from '../contract/documentVersions.js';
 import { handwrittenElement, hasHandwrittenText, presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
@@ -319,8 +320,61 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
     }
   }
   for (const edge of model.edges) {
-    if (!anchors.has(`edge\u0000${edge.id}`)) {
+    const arrow = anchors.get(`edge\u0000${edge.id}`);
+    if (!arrow) {
       report('MISSING_EDGE_OCCURRENCE', null, `Edge ${edge.id} needs one active canonical anchor mapping.`);
+      continue;
+    }
+    if (arrow.type !== 'arrow') continue;
+    // Older Draw scenes can be entirely unbound. A native link, when
+    // present, must agree with the model and point back from the card.
+    for (const [binding, id] of [[arrow.startBinding, edge.from], [arrow.endBinding, edge.to]]) {
+      if (!binding) continue;
+      const card = anchors.get(`node\u0000${id}`);
+      if (!card || binding.elementId !== card.id || !Array.isArray(card.boundElements)
+        || card.boundElements.filter(ref => ref?.type === 'arrow' && ref.id === arrow.id).length !== 1) {
+        report('EDGE_BINDING_CHANGED', arrow, 'The arrow must stay attached to its declared cards in model order.');
+      }
+    }
+    if (arrow.startBinding && arrow.endBinding && reversedDrawArrow(arrow,
+      byId.get(arrow.startBinding.elementId), byId.get(arrow.endBinding.elementId))) {
+      report('EDGE_DIRECTION_CHANGED', arrow, 'The drawn arrow points against the declared relation.');
+    }
+    const label = edgeLabels.get(edge.id);
+    if (label?.containerId != null && (label.containerId !== arrow.id
+      || !hasExactBindings(arrow, [{ type: 'text', id: label.id }]))) {
+      report('EDGE_LABEL_BINDING_CHANGED', label, 'The bound caption must belong to its declared arrow.');
+    }
+  }
+
+  // Check the inverse references too. A third card or a second caption
+  // must not acquire an existing arrow during a native edit or cold load.
+  for (const element of byId.values()) {
+    if (!active(element)) continue;
+    if (element.type === 'text' && element.containerId) {
+      const owner = byId.get(element.containerId);
+      const mapping = owner?.customData?.locusMap;
+      if (mapping?.kind === 'edge' && mapping.role === 'arrow') {
+        const label = edgeLabels.get(mapping.semanticId);
+        if (label && label !== element) report('EDGE_LABEL_BINDING_CHANGED', element, 'A mapped arrow has an extra caption.');
+      }
+    }
+    if (!Array.isArray(element.boundElements)) continue;
+    for (const ref of element.boundElements) {
+      if (ref?.type === 'text') {
+        const label = byId.get(ref.id);
+        const mapping = label?.customData?.locusMap;
+        if (mapping?.kind === 'edge' && mapping.role === 'label' && label.containerId !== element.id) {
+          report('EDGE_LABEL_BINDING_CHANGED', element, 'The caption belongs to a different element.');
+        }
+      }
+      if (ref?.type !== 'arrow') continue;
+      const arrow = byId.get(ref.id);
+      const mapping = arrow?.customData?.locusMap;
+      if (mapping?.kind === 'edge' && mapping.role === 'arrow'
+        && arrow.startBinding?.elementId !== element.id && arrow.endBinding?.elementId !== element.id) {
+        report('EDGE_BINDING_CHANGED', element, 'A card refers to an arrow that does not connect to it.');
+      }
     }
   }
 
@@ -363,6 +417,13 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       if (prevMapping.kind === 'edge' && prevMapping.role === 'arrow'
         && (actual.startArrowhead !== previous.startArrowhead || actual.endArrowhead !== previous.endArrowhead)) {
         report('EDGE_DIRECTION_CHANGED', actual, 'Live edits cannot reverse or change arrowheads on a mapped semantic relation.');
+      }
+      if (prevMapping.kind === 'edge' && prevMapping.role === 'arrow'
+        && ((previous.startBinding && !actual.startBinding) || (previous.endBinding && !actual.endBinding))) {
+        report('EDGE_BINDING_CHANGED', actual, 'Live edits cannot disconnect a mapped arrow.');
+      }
+      if (prevMapping.kind === 'edge' && prevMapping.role === 'label' && previous.containerId && !actual.containerId) {
+        report('EDGE_LABEL_BINDING_CHANGED', actual, 'Live edits cannot detach the caption from its arrow.');
       }
     }
     for (const element of elements) {

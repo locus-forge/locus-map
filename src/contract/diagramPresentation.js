@@ -1,5 +1,12 @@
 import { isIconId } from '@locus-forge/locus-draw/assets/browser';
-import { supportsNodeAppearance, isPlainText, hasEditorialCardOptions, EDITORIAL_V3_PROFILE, EDITORIAL_V4_PROFILE, EDITORIAL_V5_PROFILE, C4_MODERN_PROFILE, C4_MODERN_V2_PROFILE, EDITORIAL_TONES, cardSizesForProfile, RELATION_SHAPES, effectiveRelationShape, C4_REFERENCE_PROFILE, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, TASK_CARD_PROFILE, isEditorialPresentationProfile } from '@locus-forge/locus-draw/source';
+import {
+  supportsNodeAppearance, isPlainText, hasEditorialCardOptions, EDITORIAL_V3_PROFILE,
+  EDITORIAL_V4_PROFILE, EDITORIAL_V5_PROFILE, C4_MODERN_PROFILE, C4_MODERN_V2_PROFILE,
+  EDITORIAL_TONES, cardSizesForProfile, RELATION_SHAPES, effectiveRelationShape,
+  C4_REFERENCE_PROFILE, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, TASK_CARD_PROFILE,
+  isEditorialPresentationProfile, supportsCardWidthControl, NODE_WIDTH_MIN, NODE_WIDTH_MAX,
+  FIT_TITLE_MIN_CAP, FIT_TITLE_MAX_CAP,
+} from '@locus-forge/locus-draw/source';
 export { C4_REFERENCE_PROFILE, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, TASK_CARD_PROFILE, isEditorialPresentationProfile };
 export const DIAGRAM_PRESENTATION_PROFILES = Object.freeze([C4_REFERENCE_PROFILE, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, EDITORIAL_V3_PROFILE, EDITORIAL_V4_PROFILE, EDITORIAL_V5_PROFILE, C4_MODERN_PROFILE, C4_MODERN_V2_PROFILE, TASK_CARD_PROFILE]);
 export const DIAGRAM_CARD_PRESENTATION = 'diagram-card-v1';
@@ -23,15 +30,20 @@ const own = (value, key) => record(value) && Object.hasOwn(value, key);
 
 /** Closed model-side presentation contract for packet-free diagram profiles. */
 export function validateDiagramPresentation(model, report) {
+  const presentation = model?.layout?.presentation;
+  const supportsWidths = supportsCardWidthControl(model?.presentationProfile);
+  if (!supportsWidths) {
+    for (const field of ['nodeWidths', 'cardWidthPolicy']) {
+      if (own(presentation, field)) report('PROFILE_KIND', `/layout/presentation/${field}`, 'This profile does not support card width controls.');
+    }
+  }
   if (!isDiagramPresentationProfile(model?.presentationProfile)) {
-    const presentation = model?.layout?.presentation;
     if (own(presentation, 'nodeAppearance')) report('INVALID_NODE_APPEARANCE', '/layout/presentation/nodeAppearance', 'Node appearance requires a supported diagram profile.');
     if (['straight', 'curved'].includes(presentation?.routing)
       || record(presentation?.relations) && Object.values(presentation.relations).some(choice => ['straight', 'curved'].includes(choice?.shape)))
       report('UNSUPPORTED_ROUTE_STYLE', '/layout/presentation', 'Straight and curved shapes require a C4 or editorial profile.');
     return;
   }
-  const presentation = model.layout?.presentation;
   const fail = (code, path, message) => report(code, path, message);
   const exact = (value, path, required, optional = []) => {
     if (!record(value)) { fail('INVALID_TYPE', path, 'Expected a JSON object.'); return false; }
@@ -42,7 +54,7 @@ export function validateDiagramPresentation(model, report) {
   const oneOf = (value, path, values) => {
     if (!values.includes(value)) fail('INVALID_VALUE', path, `Expected one of: ${values.join(', ')}.`);
   };
-  if (!exact(presentation, '/layout/presentation', ['version', 'nodeSizes', 'relations', 'routing'], ['accent', 'nodeTones', 'nodeAppearance'])) return;
+  if (!exact(presentation, '/layout/presentation', ['version', 'nodeSizes', 'relations', 'routing'], ['accent', 'nodeTones', 'nodeAppearance', 'cardWidthPolicy', 'nodeWidths'])) return;
   if (presentation.version !== 1) fail('UNSUPPORTED_VERSION', '/layout/presentation/version', 'Only diagram presentation version 1 is supported.');
   oneOf(presentation.routing, '/layout/presentation/routing', RELATION_SHAPES);
   if (['straight', 'curved'].includes(presentation.routing) && model.layout.family !== 'semantic') fail('UNSUPPORTED_ROUTE_STYLE', '/layout/presentation/routing', 'New shapes require the semantic family.');
@@ -56,6 +68,28 @@ export function validateDiagramPresentation(model, report) {
       oneOf(size, `/layout/presentation/nodeSizes/${id}`, cardSizesForProfile(model.presentationProfile));
     }
     for (const id of nodeIds) if (!own(presentation.nodeSizes, id)) fail('LAYOUT_COVERAGE', '/layout/presentation/nodeSizes', `Node size is missing for ${String(id)}.`);
+  }
+
+  if (supportsWidths && own(presentation, 'cardWidthPolicy')) {
+    const policy = presentation.cardWidthPolicy, path = '/layout/presentation/cardWidthPolicy';
+    if (exact(policy, path, ['mode'], ['maxWidth', 'hexagonMaxWidth'])) {
+      oneOf(policy.mode, path + '/mode', ['tier', 'fit-title']);
+      for (const key of ['maxWidth', 'hexagonMaxWidth']) {
+        if (!own(policy, key)) continue;
+        if (policy.mode !== 'fit-title') fail('INVALID_VALUE', path + '/' + key, 'Only fit-title accepts width limits.');
+        else if (!Number.isFinite(policy[key]) || policy[key] < FIT_TITLE_MIN_CAP || policy[key] > FIT_TITLE_MAX_CAP)
+          fail('OUT_OF_RANGE', path + '/' + key, `Expected a width limit from ${FIT_TITLE_MIN_CAP} to ${FIT_TITLE_MAX_CAP}.`);
+      }
+    }
+  }
+  if (supportsWidths && own(presentation, 'nodeWidths')) {
+    const path = '/layout/presentation/nodeWidths';
+    if (!record(presentation.nodeWidths)) fail('INVALID_TYPE', path, 'Expected an ID-keyed card width catalog.');
+    else for (const [id, width] of Object.entries(presentation.nodeWidths)) {
+      if (!nodeIds.has(id)) fail('BROKEN_REFERENCE', path + '/' + id, 'Card width references a node outside this view.');
+      if (!Number.isFinite(width) || width < NODE_WIDTH_MIN || width > NODE_WIDTH_MAX)
+        fail('OUT_OF_RANGE', path + '/' + id, `Expected a card width from ${NODE_WIDTH_MIN} to ${NODE_WIDTH_MAX}.`);
+    }
   }
 
   if (own(presentation, 'nodeAppearance')) {

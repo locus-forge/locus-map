@@ -2,7 +2,7 @@
 title: "Accepted viewer design decisions"
 type: index
 status: active
-updated: "2026-12-12T01:21:48Z"
+updated: "2026-12-12T05:14:01Z"
 description: "Decision records and reading contracts for Locus Map viewer design"
 ---
 
@@ -26,3 +26,5 @@ When the owner accepts a lasting change to a viewer interaction, record the deci
 For the interactive notation key, [single vertical legend](VIEWER.md#single-vertical-legend) replaces the standalone top/bottom guide rows and suppresses generated canvas legends behind the circled `ⓘ` control beside the minimap. For the task canvas, [project Tasks](VIEWER-LAUNCH.md#open-a-projects-local-tasks) defines the vertical reading order, navigation index and relationship key in the legend popover. The [default connector shape](DIAGRAM-SOURCE.md#default-connector-shape) applies to generated diagrams.
 
 The [local topic build decision](VIEWER.md#local-topic-builds) allows an explicit first build from an unbuilt page in a registered, writable operator session. Browsing remains passive.
+
+[Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, visible Prompt action and template boundary.

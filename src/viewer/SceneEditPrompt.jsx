@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import { formatSceneEditPrompt, sceneEditChanges } from './sceneEditPrompt.js';
 import { createEditHandoff, downloadEditHandoff, snapshotEditScene } from './editHandoff.js';
@@ -33,7 +34,7 @@ export function EditHandoffButton({ readHandoff, disabled }) {
     {message && <span role="status">{message}</span>}</>;
 }
 
-export function SceneEditPrompt({ api, baseline, target, model, drift, readDraftElements, inspectScene, flush, bound, revision }) {
+export function SceneEditPrompt({ promptTarget, api, baseline, target, model, drift, readDraftElements, inspectScene, flush, bound, revision }) {
   const [expanded, setExpanded] = useState(false), [preview, setPreview] = useState('');
   const [feedback, setFeedback] = useState(null);
   const text = useRef(null);
@@ -85,7 +86,7 @@ export function SceneEditPrompt({ api, baseline, target, model, drift, readDraft
     };
   };
 
-  return <details className={'lm-edit-prompt' + (drift ? ' lm-drift' : '')}
+  const prompt = <details className={'lm-edit-prompt' + (drift ? ' lm-drift' : '')}
     onToggle={event => { setExpanded(event.currentTarget.open); setFeedback(null); }}>
     <summary>Prompt{drift && <span> · Reconciliation needed</span>}</summary>
     {expanded && <div className="lm-edit-prompt-body">
@@ -95,7 +96,8 @@ export function SceneEditPrompt({ api, baseline, target, model, drift, readDraft
       <span role="status">{(feedback?.prompt === undefined || feedback.prompt === preview) && feedback?.message}</span>
       <EditHandoffButton readHandoff={readHandoff} />
       {preview ? <textarea ref={text} aria-label="Prompt for the authoring agent" readOnly value={preview} /> : <p>No element changes in this view.</p>}
-      <p>{bound ? 'After the agent rebuilds the file in place, reload to open the disk version. If the file was replaced, relaunch the viewer.' : 'After the agent rebuilds the document, open the new file in the viewer.'} Reloading discards unsaved edits.</p>
+      <p>{bound ? 'Keep a copy of unsaved edits before using Refresh library to open the rebuilt file.' : 'After the agent rebuilds the document, open the new file in the viewer.'} Reloading discards unsaved edits.</p>
     </div>}
   </details>;
+  return promptTarget ? createPortal(prompt, promptTarget) : prompt;
 }

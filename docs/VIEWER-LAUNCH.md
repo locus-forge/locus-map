@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T01:24:22Z"
+updated: "2026-12-12T05:14:00Z"
 ---
 
 # Start the local viewer
@@ -68,6 +68,20 @@ The viewer matches the launch directory (or any subdirectory inside a registered
 ## Save a drawing
 
 In a native sketch, switch to **Edit** and open **Library** to insert an editable experiment card or C4 container. Insert a template twice for two independent groups. Add your own selections through Excalidraw's **Add to library**. The viewer remembers the palette, including removals, in the current browser for this viewer origin when browser storage is available. Use the library's export and import controls to move a palette between browsers or origins. The package also ships the defaults as `dist/locus-map.excalidrawlib` under the product root reported by `locus-map doctor --json`.
+
+To reuse a generated card, select it in **View** and choose **Save card template**
+in the Inspector. Open **New drawing** and insert the template from **Library**.
+The template is one movable group. Double-click a text field to edit it.
+The command copies supported shapes, lines and typography with blank prompts.
+It omits original text, semantic metadata, links and connections. Cards with
+unsupported parts such as images are refused. Opening a map alone adds nothing.
+
+**Add to library** in a native drawing keeps the selected content, including
+text. To replace a personal item, insert it into a drawing, edit it, add the
+updated selection, then remove the old item. Reload the drawing if another
+tab added an item. The palette belongs to this browser profile, scheme, host
+and port. Use export and import to move it. Inserting a group in a drawing
+creates no semantic node in a map.
 
 Open **New drawing** in the desired library. An empty workspace library already opens an editable canvas in **Edit** mode. Saved `.excalidraw` drawings open in **View** mode by default (fitted to the viewport) with a **View / Edit** switch in the header; choose **Edit** to unlock drawing tools. Draw with Excalidraw, then choose **Save drawing** and enter a name (or `group/name`). The name prompt shows the destination folder. Saving creates a namesake topic file `<name>/<name>.excalidraw` (or `<group>/<name>/<name>.excalidraw`) and selects it in the same library. Choose a different name if a drawing or topic already exists there. If the first save cannot be confirmed, use **Check saved drawing** to bind to a writable file that matches the sent drawing. Edits made after the attempted save stay in the editor. Canceling or leaving an untouched draft creates no file. On later saves, if the file has changed, download a copy to keep your edits or reopen the drawing to see its disk version.
 
