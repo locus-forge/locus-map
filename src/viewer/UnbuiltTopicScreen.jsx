@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { PathActionButtons } from './PathActions.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
 import { unbuiltBuildCommand, unbuiltSourceDisplayPath } from './projectNavigation.js';
 
@@ -25,10 +26,15 @@ export function UnbuiltTopicScreen({
   isDraft = false,
   onOpenSource,
   onOpenBuilt,
+  onBuild,
+  busy,
 }) {
   const headingId = useId();
   const panelRef = useRef(null);
   const installedRef = useRef(false);
+  const inFlight = useRef(false);
+  const [building, setBuilding] = useState(false);
+  const [buildError, setBuildError] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [pathCopyStatus, setPathCopyStatus] = useState('');
 
@@ -46,9 +52,10 @@ export function UnbuiltTopicScreen({
   }, [onInstalled]);
 
   useEffect(() => {
+    setBuildError('');
     setCopyStatus('');
     setPathCopyStatus('');
-  }, [doc?.id, doc?.sourcePath]);
+  }, [doc?.id, doc?.sourcePath, doc?.buildVersion]);
 
   const title = doc?.title?.trim() || doc?.id || 'Unbuilt topic';
   const displaySourcePath = unbuiltSourceDisplayPath(doc, catalog);
@@ -59,6 +66,8 @@ export function UnbuiltTopicScreen({
   const isShared = Boolean(catalog?.workspace?.shared);
   const zedAvailable = Boolean(catalog?.workspace?.zedAvailable);
   const canOpenSource = Boolean(!isShared && doc?.sourcePath && onOpenSource && zedAvailable);
+  const unsupported = doc?.diagnostic?.code === 'TOPIC_UNSUPPORTED';
+  const canBuild = !isShared && !unsupported && doc?.status === 'unbuilt' && Boolean(onBuild);
   const builtAvailable = doc?.status === 'available' && Boolean(doc?.views?.length);
   const showLocation = Boolean(location || compactHeader);
   const returnLabel = returnTo && `Return to ${returnTo.title}`;
@@ -66,6 +75,22 @@ export function UnbuiltTopicScreen({
     title={returnLabel} aria-label={returnLabel} onClick={returnTo.onReturn}>
     <ControlIcon name="back" /><span className="lm-return-label">{returnTo.title}</span>
   </button>;
+
+  async function build() {
+    if (inFlight.current || busy) return;
+    inFlight.current = true;
+    setBuilding(true);
+    setBuildError('');
+    try {
+      await onBuild();
+    } catch (error) {
+      setBuildError(error?.code && error.code !== 'INVALID_RESPONSE'
+        ? error.message : 'Could not confirm the build. Refresh the library before trying again.');
+    } finally {
+      inFlight.current = false;
+      setBuilding(false);
+    }
+  }
 
   async function copyText(text, setStatus) {
     if (!text) return;
@@ -115,7 +140,7 @@ export function UnbuiltTopicScreen({
           <div className="lm-unbuilt-card">
             <div className="lm-unbuilt-heading">
               <h1 id={headingId}>{title}</h1>
-              <span className="lm-draft-pill lm-unbuilt-pill">UNBUILT</span>
+              {!builtAvailable && <span className="lm-draft-pill lm-unbuilt-pill">UNBUILT</span>}
               {isDraft && <span className="lm-draft-pill">DRAFT</span>}
             </div>
             {builtAvailable ? <div className="lm-unbuilt-ready">
@@ -124,8 +149,8 @@ export function UnbuiltTopicScreen({
                 onClick={() => onOpenBuilt?.(doc.views[0].id)}>Open built map</button>
             </div> : <>
               <p className="lm-unbuilt-summary">
-                This topic source has not been built into a <code>.locus-map.json</code> map yet.
-                The viewer never executes <code>.mjs</code> sources automatically.
+                {unsupported ? doc.diagnostic.message : 'This topic has no saved map yet.'}
+                {!unsupported && !canBuild && ' Local builds require a writable operator session in a registered library.'}
               </p>
               {displaySourcePath && <div className="lm-unbuilt-section">
                 <h2>Source file</h2>
@@ -140,15 +165,32 @@ export function UnbuiltTopicScreen({
                   {pathCopyStatus && <span className="lm-unbuilt-copy-status" role="status">{pathCopyStatus}</span>}
                 </div>
               </div>}
+              {canBuild && <div className="lm-unbuilt-ready">
+                <p>{doc.sourcePath.endsWith('.mjs')
+                  ? 'Build only if you trust this module and its imports. They run with your local permissions.'
+                  : 'Build this PlantUML source and open the saved map.'}</p>
+                <button type="button" className="lm-unbuilt-primary" disabled={building || busy}
+                  onClick={build}>Build locally</button>
+                {building && <p role="status">Building and checking the map…</p>}
+                {buildError && <p className="lm-unbuilt-error" role="alert">{buildError}</p>}
+              </div>}
+              {!isShared && doc?.existingOutputs?.length > 0 && <div className="lm-unbuilt-section">
+                <h2>Existing files</h2>
+                {doc.existingOutputs.map(file => <div className="lm-unbuilt-code-row" key={file}>
+                  <code>{file}</code>
+                  <PathActionButtons copyLabel={`Copy path to ${file}`} copyValue={`${catalog.library.path}/${file}`} />
+                </div>)}
+                <p className="lm-unbuilt-hint">Copy a path to open the file outside this viewer.</p>
+              </div>}
               {buildCommand && <div className="lm-unbuilt-section">
-                <h2>Build command</h2>
+                <h2>{canBuild ? 'Terminal alternative' : 'Build command'}</h2>
                 <div className="lm-unbuilt-code-row">
                   <pre><code>{buildCommand}</code></pre>
                   <button type="button" className="lm-unbuilt-action"
                     onClick={() => copyText(buildCommand, setCopyStatus)}>Copy command</button>
                   {copyStatus && <span className="lm-unbuilt-copy-status" role="status">{copyStatus}</span>}
                 </div>
-                <p className="lm-unbuilt-hint">Run the build command in your terminal, then select <strong>Refresh library</strong> to open the built map.</p>
+                <p className="lm-unbuilt-hint">After a terminal build, select <strong>Refresh library</strong>, then <strong>Open built map</strong>.</p>
               </div>}
             </>}
           </div>

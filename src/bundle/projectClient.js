@@ -5,9 +5,14 @@ import { confirmDocumentSave, failure, originalMarkdownReader, originalMaterialO
 
 const validId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
+// File observations are opaque HTTP header values. A timestamp can predate the Unix epoch.
+const validBuildVersion = value => typeof value === 'string' && /^[!-~]{1,128}$/u.test(value);
 const validPath = path => isPortablePath(path) && path.endsWith('.locus-map.json');
 export const validProjectMapId = value => validId(value) || validPath(value);
 export const validProjectDocumentId = value => validProjectMapId(value) || isSketchPath(value);
+// A URL can name a folder for the missing-page chooser. It is never a document binding.
+export const validProjectRouteMap = value => validProjectDocumentId(value)
+  || (typeof value === 'string' && !isReservedKey(value) && isPortablePath(value.replace(/\/$/u, '')));
 const validAddress = (address, mapId = validProjectMapId) => mapId(address?.map) && validId(address?.view) && (address.node === undefined || validId(address.node));
 const invalid = () => failure('INVALID_RESPONSE', 'Could not confirm the project viewer response.');
 
@@ -103,7 +108,7 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
     async readCatalog({ refresh = false, signal } = {}) {
       const current = ++catalogRequest;
       const catalog = await readResponse(await request(endpoint() + (refresh ? '&refresh=1' : ''), {
-        ...(workspaceCapability && { headers: workspaceAuth }),
+        ...(workspaceCapability && { headers: { ...workspaceAuth, ...auth } }),
         signal,
       }));
       signal?.throwIfAborted();
@@ -126,10 +131,14 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
           || typeof item.title !== 'string' || !['available', 'unavailable', 'unbuilt'].includes(item.status)
           || !Array.isArray(item.views) || item.views.some(view => !validId(view?.id) || typeof view.title !== 'string'
             || typeof view.family !== 'string' || !Number.isInteger(view.depth) || view.depth < 0)) throw invalid();
+        if (item.buildVersion !== undefined && (!capability || !workspaceCapability || catalog.workspace?.buildAvailable !== true
+          || !item.sourcePath || item.status !== 'unbuilt' || !validBuildVersion(item.buildVersion))) throw invalid();
+        if (item.existingOutputs !== undefined && (!workspaceCapability || !Array.isArray(item.existingOutputs)
+          || item.existingOutputs.some(file => !isPortablePath(file)))) throw invalid();
         const bound = bindings.get(item.id);
         if (bound && ((!library && bound.modelId && bound.modelId !== item.modelId)
           || (bound.path && item.relativePath && bound.path !== item.relativePath))) throw invalid();
-        documents.set(item.id, { modelId: item.modelId, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
+        documents.set(item.id, { modelId: item.modelId, buildVersion: item.buildVersion, path: item.relativePath ?? bound?.path, kind: sketch ? 'sketch' : 'map' });
       }
       const validLinkTarget = to => validAddress(
         to,
@@ -164,6 +173,19 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       const sketch = bound?.kind ? bound.kind === 'sketch' : value?.kind === 'sketch';
       return sketch ? validateSketch(value, map, { requireReadOnly: true })
         : validateResponse(value, map, bound, { requireReadOnly: true });
+    },
+    async buildTopic(map, version = bindings.get(map)?.buildVersion) {
+      if (!version || version !== bindings.get(map)?.buildVersion) {
+        throw failure('TOPIC_NOT_BUILDABLE', 'Refresh the library and select a supported unbuilt topic.', 'rejected');
+      }
+      const response = await request(endpoint('/build', map), {
+        method: 'POST',
+        headers: { ...workspaceAuth, ...auth, 'X-Locus-Action': 'build-topic', 'X-Locus-Source-Version': version },
+      });
+      const result = await readResponse(response);
+      if (response.status !== 201 || result?.project !== id || result.map !== map || !validId(result.view)
+        || !validBuildVersion(result.version) || typeof result.warning !== 'boolean') throw invalid();
+      return result;
     },
     async openInZed(map, target) {
       const response = await readResponse(await request(endpoint('/zed', map, target && target !== 'document' ? { target } : undefined), {
@@ -245,8 +267,10 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
           errorMessage: 'Could not open the source file folder in the file manager.',
           headers: workspaceAuth,
         }),
-        read: () => capability
-          ? readWith({ method: 'POST', headers: { ...auth, ...workspaceAuth } }, endpoint('/open', map))
+        read: options => capability
+          ? readWith({ method: 'POST', headers: {
+            ...auth, ...workspaceAuth, ...(options?.builtVersion && { 'X-Locus-Build-Version': options.builtVersion }),
+          } }, endpoint('/open', map))
           : readWith(workspaceCapability ? { headers: workspaceAuth } : undefined),
         save({ revision, text }) {
           return confirmDocumentSave({

@@ -3,7 +3,7 @@
 // Receives a deeply frozen `{ project }` catalog snapshot from `discoverLibrary` so topic
 // cards stay synchronized with `.locus-map/` and automatically gain zero-boilerplate ↘
 // drilldowns + Inspector mini-previews from their portable `sources` paths (#36).
-// Citations verified against origin/dev commit 3dc7ff6.
+import manifest from '../../package.json' with { type: 'json' };
 
 const TOPIC_META = {
   'architecture/system-architecture': {
@@ -27,6 +27,11 @@ const TOPIC_META = {
     technology: ':8181 · TOML · Skills',
     summary: 'projects.toml tabs, locus-map.toml, reserved main.mjs, 1-row Contents rail, Inspector, and skills.',
     tone: 'positive',
+  },
+  'architecture/workflow-ownership': {
+    tag: 'WORKFLOWS',
+    technology: 'Map · Pi · Skills · Draw',
+    summary: 'Who runs agents, checks results and supplies the scene. Dashed arrows show a proposed stage summary.',
   },
 };
 
@@ -58,11 +63,12 @@ export default function mainPage({ project }) {
       label: 'Compile & Layout',
       tag: 'STEP 2 · DRAW',
       kind: 'component',
-      technology: 'Chrome · Draw 0.4.0',
+      technology: `Chrome · Draw ${manifest.dependencies['@locus-forge/locus-draw']}`,
       body: 'Validate model/chain, lay out cards with Locus Draw, and verify official restore.',
       details: '`locus-map build --source` validates the semantic contract, injects `{ project }` for library modules, builds the scene in headless Chrome through Locus Draw + official Excalidraw, checks layout/text overflow, and verifies a cold official restore before publishing.',
       detailsFormat: 'commonmark-v1',
       sources: [
+        'package.json:30',
         'scripts/lib/topic-map-build.mjs:90-235',
         'src/authoring/buildDiagram.mjs:115-320',
       ],
@@ -175,14 +181,15 @@ export default function mainPage({ project }) {
     };
   });
 
+  const topicCols = Math.min(5, Math.max(1, topicNodes.length));
+  const lastCol = Math.max(3, topicCols - 1);
   const cells = {
     'stage-author': [0, 0],
     'stage-build': [0, 1],
-    'stage-view': [0, 2],
-    'stage-save': [0, 3],
+    'stage-view': [0, lastCol - 1],
+    'stage-save': [0, lastCol],
   };
 
-  const topicCols = Math.min(4, Math.max(1, topicNodes.length));
   topicNodes.forEach((node, index) => {
     cells[node.id] = [1 + Math.floor(index / topicCols), index % topicCols];
   });
@@ -220,7 +227,7 @@ export default function mainPage({ project }) {
     },
     page: {
       eyebrow: 'LOCUS MAP ARCHITECTURE LIBRARY · OVERVIEW',
-      footer: 'Model owns semantic truth; Excalidraw owns interactive layout. Topic cards below are generated from { project } and auto-wired for ↘ drilldowns.',
+      footer: 'Select a topic above to explore its map. Select a card or arrow to inspect the supporting sources.',
       legend: false,
     },
   };

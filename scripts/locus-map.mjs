@@ -14,6 +14,7 @@ const usage = `Usage:
   locus-map tasks export [--root DIR] [--dir .tasks] [--include-archived]
   locus-map view --help
   locus-map view [--local] [--source-root DIR | --no-source-root] [--read-only] [--port N] [--html-port N]
+  locus-map view --resume URL
   locus-map view TARGET [--source-root DIR | --no-source-root] [--read-only] [--port N] [--html-port N] [--previous-document FILE]`;
 
 const viewHelp = `${usage.slice(usage.indexOf('  locus-map view [--local]'))}
@@ -29,7 +30,9 @@ explicit --source-root DIR to authorize taskSources/mapSources, or --no-source-r
 inferred original-file links.
 Workspace launches default to 127.0.0.1:8181 or the configured port. Visiting http://127.0.0.1:8181/
 redirects to the default tab; /?cwd=DIR or /?tab=NAME (with optional &map=…&view=…&node=…) selects
-a matching tab on a running viewer.
+a matching tab on a running viewer in shared mode.
+--resume URL prints a private workspace address for the same OS user on a running local viewer.
+Use the command in Shared view. Only the original writable launch can save.
 --port N overrides the configured port. Isolated launches choose a free port automatically.
 --html-port N overrides the separate original-HTML listener port (default: viewer port + 1, falling back to a free port).
 --read-only disables file saves and write locks process-wide.
@@ -146,6 +149,12 @@ async function main([command, ...args]) {
     const { sketchCommand } = await import('./lib/sketch-command.mjs');
     const result = await sketchCommand(args);
     console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    return 0;
+  }
+  if (command === 'view' && args[0] === '--resume') {
+    if (args.length !== 2) throw new Error(usage);
+    const { resumeWorkspace } = await import('./lib/workspace-resume.mjs');
+    console.log(await resumeWorkspace(args[1]));
     return 0;
   }
   if (command === 'view') {

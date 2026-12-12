@@ -1,5 +1,35 @@
 const INSET = 12;
 const OVERLAP_RELOCATE_RATIO = 0.35;
+export const inspectorSizeLimits = {
+  width: { min: 280, max: 1280 },
+  height: { min: 180, max: 1200 },
+};
+
+// Work from the pointer-down rectangle. A viewport-clamped axis that did
+// not move must not replace the reader's larger saved preference.
+export function resizeInspector(start, edge, dx, dy, stage) {
+  const size = {};
+  function resizeAxis(name, origin, delta, available, leading, trailing) {
+    if (!delta || (!edge.includes(leading) && !edge.includes(trailing))) return origin;
+    const fromStart = edge.includes(leading);
+    const anchor = origin + start[name];
+    const { min, max } = inspectorSizeLimits[name];
+    const limit = Math.floor(Math.min(max, available - 2 * INSET, fromStart ? anchor : available - origin));
+    if (limit < min) return origin;
+    const growth = fromStart ? -delta : delta;
+    const requested = Math.round(start[name] + growth);
+    const next = Math.min(limit, Math.max(min, requested));
+    // A fractional viewport cap may be larger than the last whole pixel.
+    if (growth > 0 ? next <= start[name] : next >= start[name]) return origin;
+    size[name] = next;
+    return fromStart ? anchor - next : origin;
+  }
+  return {
+    x: resizeAxis('width', start.x, dx, stage.width, 'w', 'e'),
+    y: resizeAxis('height', start.y, dy, stage.height, 'n', 's'),
+    size,
+  };
+}
 
 /** Coordinates are local to the viewer stage, never part of a saved scene. */
 export function clampInspectorPosition(position, card, stage, padding = INSET) {

@@ -1,9 +1,12 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { CaptureUpdateAction, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import { createScene, projectView, semanticElementId } from '../../src/adapter/index.js';
 import { parseAndValidateChain } from '../../src/chain/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
+import { originalMaterialOpener } from '../../src/bundle/localDocumentClient.js';
+import { MaterialSource } from '../../src/viewer/details/ReadingFiles.jsx';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
 import { createInspectorNavigationInput, prepareInspectorHarnessInput } from './inspectorFixture.js';
 import { relationshipBody } from '../fixtures/relationship-body.mjs';
@@ -47,6 +50,30 @@ async function until(predicate, message, timeout = 8000) {
 function pointer(target, type, x = 0, y = 0, pointerId = 31) {
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'mouse', isPrimary: true, button: 0, clientX: x, clientY: y }));
 }
+function gripAt(edge) {
+  const rect = card().getBoundingClientRect();
+  const x = edge.includes('w') ? rect.left + 2 : edge.includes('e') ? rect.right - 2 : rect.left + rect.width / 2;
+  const y = edge.includes('n') ? rect.top + 2 : edge.includes('s') ? rect.bottom - 2 : rect.top + rect.height / 2;
+  const grip = document.elementFromPoint(x, y);
+  assert(grip?.dataset.resizeEdge === edge, `Cannot reach ${edge} grip at ${x},${y}: ${grip?.outerHTML.slice(0, 130)}`);
+  assert(getComputedStyle(grip).cursor === edge + '-resize', `Wrong cursor for ${edge}`);
+  return { grip, x, y };
+}
+async function resizeFrom(edge, dx, dy) {
+  const before = card().getBoundingClientRect();
+  const { grip, x, y } = gripAt(edge);
+  pointer(grip, 'pointerdown', x, y);
+  pointer(window, 'pointermove', x + dx / 2, y + dy / 2);
+  pointer(window, 'pointerup', x + dx, y + dy);
+  const expected = {
+    left: before.left + (edge.includes('w') ? dx : 0), right: before.right + (edge.includes('e') ? dx : 0),
+    top: before.top + (edge.includes('n') ? dy : 0), bottom: before.bottom + (edge.includes('s') ? dy : 0),
+  };
+  await until(() => {
+    const after = card().getBoundingClientRect();
+    return Object.entries(expected).every(([side, value]) => Math.abs(after[side] - value) <= 1);
+  }, `Incorrect resize from ${edge}, expected ${JSON.stringify(expected)}`, 1500);
+}
 const key = (value, shiftKey = false) => handle().dispatchEvent(new KeyboardEvent('keydown', { key: value, shiftKey, bubbles: true, cancelable: true }));
 async function choose(value = 'node:api') {
   const select = document.querySelector('[aria-label="Inspect a diagram item"]');
@@ -65,6 +92,74 @@ function assertSectionOrder(expected, label) {
   assert(positions.every(position => position >= 0), `${label}: missing section in ${sections.join(', ')}`);
   assert(positions.every((position, index) => index === 0 || positions[index - 1] < position), `${label}: wrong section order ${sections.join(', ')}`);
 }
+async function checkMaterialActions(input, scene) {
+  const calls = [];
+  const files = {
+    guide: { kind: 'original', sourcePath: 'docs/guide.md' },
+    notes: { kind: 'original', sourcePath: 'docs/field notes.md' },
+  };
+  const notes = '---\ntitle: Draft\n---\n# Guide\n## Notes\nFirst\n\n## Notes\nLast';
+  const client = {
+    readOriginalMarkdown: async id => id === 'notes' ? notes : '# Guide',
+    openOriginal: originalMaterialOpener(location.origin + '/api/document?document=sample', async url => {
+      const params = new URL(url).searchParams;
+      calls.push(['file', 'source', 'line'].map(name => params.get(name)));
+      return Response.json({ opened: true });
+    }),
+  };
+  const binding = { client, originals: { guide: 'available', notes: 'available' } };
+  const model = parseAndValidate({ ...input, reading: { files, items: { api: ['guide', 'notes'] } } });
+  let ready = false;
+  root.render(<DiagramViewer key="material-actions" model={model} scene={scene} originalBinding={binding}
+    onReady={() => { ready = true; }} />);
+  await until(() => ready && !document.querySelector('.lm-mode button').disabled, 'Material fixture did not install');
+  await choose();
+  const zed = () => card().querySelector('.lm-material-source [data-path-action="zed"]');
+  const tab = id => card().querySelector(`[data-material-tab="${id}"]`);
+  tab('notes').click();
+  await until(() => card().querySelector('[data-linked-markdown="notes"] pre')?.textContent === notes, 'Wrong original');
+  const zedIcon = zed().querySelector('svg');
+  const zedTip = zed().querySelector('.lm-file-action-tip');
+  assert(zedIcon?.getBoundingClientRect().width > 0 && zed().innerText.trim() === ''
+    && zed().previousElementSibling?.dataset.pathAction === 'copy', 'Expected a Zed icon beside Copy path');
+  assert(zed().getAttribute('aria-label') === 'Open in Zed' && zedTip?.textContent === 'Open in Zed',
+    'Zed icon lost its accessible name or tooltip');
+  zed().focus();
+  await until(() => zedTip.getBoundingClientRect().width > 0, 'Focus did not reveal the Zed tooltip');
+  zed().blur();
+  zed().click();
+  await until(() => calls.length === 1, 'Active material did not open');
+  tab('guide').click();
+  await until(() => tab('guide').ariaSelected === 'true', 'Guide tab did not activate');
+  zed().click();
+  await until(() => calls.length === 2, 'Second material did not open');
+
+  // Supply the outline owner's raw source lines directly at the receiving boundary.
+  const renderBar = (id, selectedLine, access = binding) => flushSync(() => root.render(
+    <div className="lm-inspector"><MaterialSource key={id} file={files[id]} id={id} binding={access} selectedLine={selectedLine} /></div>));
+  for (const line of [5, 8]) {
+    assert(notes.split('\n')[line - 1] === '## Notes', 'Invalid repeated-heading fixture');
+    renderBar('notes', line);
+    flushSync(() => zed().click());
+    assert(calls.at(-1)[2] === String(line), 'Wrong active heading: ' + JSON.stringify(calls));
+    await until(() => !zed().hasAttribute('aria-disabled'), 'Editor action did not settle');
+  }
+  renderBar('guide');
+  zed().click();
+  await until(() => calls.length === 5, 'Unselected material did not open');
+  const expected = [['notes', files.notes.sourcePath, null], ['guide', files.guide.sourcePath, null],
+    ['notes', files.notes.sourcePath, '5'], ['notes', files.notes.sourcePath, '8'], ['guide', files.guide.sourcePath, null]];
+  assert(JSON.stringify(calls) === JSON.stringify(expected), 'Incorrect editor requests: ' + JSON.stringify(calls));
+  renderBar('notes', 8, { ...binding, shared: true });
+  assert(!zed() && card().querySelector('[data-path-action="copy"]') && card().innerText.includes('Shared link'),
+    'Shared link must explain its restriction and preserve Copy path');
+  renderBar('notes', 8, { ...binding, originals: { notes: 'Zed unavailable.' } });
+  assert(zed().ariaDisabled === 'true' && card().innerText.includes('Zed unavailable.'), 'Missing reason for unavailable Zed');
+  zed().click();
+  assert(calls.length === 5, 'Unavailable Zed launched');
+  results.push({ zedIconWithTooltip: true, activeMaterialRequests: calls, restrictedAndUnavailable: true });
+}
+
 let api;
 try {
   // Isolate reading preferences so repeat runs in the same browser profile stay deterministic.
@@ -393,6 +488,15 @@ try {
   await until(() => card().querySelectorAll('.lm-source-reference').length === 5, 'Navigation source expansion did not reveal all rows');
   relationButton().focus({ preventScroll: true }); card().scrollTop = 100;
   const nodeScroll = card().scrollTop;
+  const west = gripAt('w');
+  const scrolledBounds = card().getBoundingClientRect();
+  pointer(west.grip, 'pointerdown', west.x, west.y);
+  pointer(window, 'pointermove', west.x + 45, west.y);
+  await until(() => Math.abs(card().getBoundingClientRect().left - scrolledBounds.left - 45) < 1, 'West drag did not preview');
+  pointer(window, 'pointercancel', west.x + 45, west.y);
+  pointer(window, 'pointermove', west.x + 90, west.y);
+  await until(() => samePoint(point(), scrolledBounds) && !card().dataset.dragging, 'Cancelled resize remained active');
+  assert(card().scrollTop === nodeScroll, 'Cancelled resize lost the reader position');
   const top = card().querySelector('.lm-inspector-top').getBoundingClientRect(), cardBounds = card().getBoundingClientRect();
   assert(top.top >= cardBounds.top && top.bottom <= cardBounds.bottom, 'Back/Close header is not sticky while content scrolls');
   activate(relationButton()); await waitForItem('queues-work');
@@ -650,13 +754,24 @@ try {
   assert(getComputedStyle(card().querySelector('.lm-close')).borderTopWidth === '0px'
     && getComputedStyle(card().querySelector('.lm-path-actions')).backgroundColor === 'rgb(241, 245, 249)',
     'Minimalist Variant B borderless icon buttons or soft Path pill missing');
-  // Resizing immediately after opening—without dragging the header first—keeps the card in place and adopts the new size.
-  const beforeResize = point();
-  card().style.width = '700px';
-  card().style.height = '420px';
-  await until(() => Math.abs(card().getBoundingClientRect().width - 700) <= 2 && Math.abs(card().getBoundingClientRect().height - 420) <= 2,
-    'Inspector did not accept immediate resize without prior drag');
-  assert(samePoint(point(), beforeResize), 'Immediate resize jumped the Inspector away from its opened position');
+  // Use the actual hit targets before any header drag. Orthogonal motion must not affect an edge.
+  const startBox = card().getBoundingClientRect();
+  await resizeFrom('se', 700 - startBox.width, 420 - startBox.height);
+  const directions = ['n', 's', 'e', 'w', 'ne', 'nw', 'sw', 'se'];
+  for (const edge of directions) {
+    await resizeFrom(edge, edge.includes('w') ? 10 : -10, edge.includes('n') ? 8 : -8);
+    assertInsideStage(edge);
+  }
+  const resized = card().getBoundingClientRect();
+  card().querySelector('.lm-close').click();
+  await until(() => !card(), 'Resized card did not close');
+  await choose('node:store');
+  await until(() => {
+    const box = card().getBoundingClientRect();
+    return samePoint(box, resized) && Math.abs(box.width - resized.width) <= 1 && Math.abs(box.height - resized.height) <= 1;
+  }, 'Reopen lost the resized dimensions or manual position');
+  await resizeFrom('se', 700 - resized.width, 420 - resized.height);
+  results.push({ resizedFrom: directions, sizeAndPositionRestored: true, resizeCancelledAfterScroll: true });
   key('Home');
   await until(() => Math.abs(card().getBoundingClientRect().height - 420) <= 2, 'Home broke after resize');
   assert(card().querySelector('[data-card-section="connections"] > summary').textContent === 'Connections in this diagram · 2', 'Overview connection heading lost view scope or count');
@@ -712,6 +827,7 @@ try {
     'Embedded canvas attachment overwrote or cleared the parent diagram inspector position');
   results.push({ nonManualReopenStable: true, attachmentPositionIsolated: true });
 
+  await checkMaterialActions(input, scene);
   await showSources(0);
   output.textContent = JSON.stringify({ ok: true, results }, null, 2);
 } catch (error) {

@@ -34,11 +34,15 @@ export async function confirmDocumentSave({ text, send, read, validateResponse }
 }
 
 export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Zed could not open the original.', headers = {} } = {}) {
-  return async (id, sourcePath) => {
+  return async (id, sourcePath, line) => {
     const url = new URL(documentEndpoint);
     url.pathname = '/api/original';
     url.searchParams.set('file', id);
     url.searchParams.set('source', sourcePath);
+    if (line !== undefined && action === 'open-in-zed') {
+      if (!Number.isSafeInteger(line) || line < 1) throw new Error('Invalid Markdown line.');
+      url.searchParams.set('line', String(line));
+    }
     const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.opened !== true) {

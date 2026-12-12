@@ -5,12 +5,15 @@ import { isPlainText, isPortablePath, isReservedKey } from './safety.js';
 export const hasHtmlOriginal = file => (file?.kind === 'report' || file?.kind === 'original')
   && typeof file.sourcePath === 'string' && /\.html?$/iu.test(file.sourcePath);
 
+export const isMarkdownPath = path => /\.(?:md|markdown)$/iu.test(path);
 export const isLinkedMarkdown = file => file?.kind === 'original'
-  && isPortablePath(file.sourcePath) && /\.(?:md|markdown)$/iu.test(file.sourcePath);
+  && isPortablePath(file.sourcePath) && isMarkdownPath(file.sourcePath);
 
 // Saved reports contain text, these inert elements, and references to bundle images.
 export const reportTags = new Set('div p h1 h2 h3 h4 h5 h6 blockquote pre code strong em b i sub sup del ul ol li dl dt dd table caption thead tbody tfoot tr th td figure figcaption br hr'.split(' '));
-export const readingLimits = Object.freeze({ files: 128, canvases: 16, perItem: 12, nodes: 12000, depth: 20, text: readingTextLimit });
+export const readingLimits = Object.freeze({ files: 128, canvases: 16, perItem: 12, nodes: 12000, depth: 20, text: readingTextLimit, fragment: 512 });
+export const isReadingFragment = value => typeof value === 'string' && value.length <= readingLimits.fragment
+  && /^[\p{L}\p{M}\p{N}\p{Pc}-]+$/u.test(value);
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (value, allowed) => object(value) && Object.keys(value).every(k => allowed.includes(k));
 const id = s => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(s) && !isReservedKey(s);
@@ -19,7 +22,7 @@ const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 
 export function validateReadingMaterials(reading, model, report) {
   const error = (path, message) => report('INVALID_READING_MATERIAL', '/reading' + path, message);
-  if (!fields(reading, ['files','items']) || !object(reading.files) || !object(reading.items)) {
+  if (!fields(reading, ['files','items','fragments']) || !object(reading.files) || !object(reading.items)) {
     error('', 'Expected reading files and element assignments.'); return;
   }
   const files = Object.entries(reading.files), assets = model.assets ?? {};
@@ -32,6 +35,24 @@ export function validateReadingMaterials(reading, model, report) {
       error('/items/' + element, 'Expected an existing element and distinct assigned file IDs.'); continue;
     }
     for (const ref of refs) used.add(ref);
+  }
+  const fragments = object(reading.fragments) ? Object.entries(reading.fragments) : [];
+  if (own(reading, 'fragments') && !fragments.length) {
+    error('/fragments', 'Expected a nonempty map of element IDs to Markdown targets.');
+  }
+  for (const [element, targets] of fragments) {
+    const refs = own(reading.items, element) && reading.items[element];
+    const entries = object(targets) ? Object.entries(targets) : [];
+    if (!Array.isArray(refs) || refs.length > readingLimits.perItem || !entries.length || entries.length > refs.length) {
+      error('/fragments/' + element, 'Expected Markdown targets for an assigned element.');
+      continue;
+    }
+    for (const [key, fragment] of entries) {
+      const file = own(reading.files, key) && reading.files[key];
+      if (!refs.includes(key) || (file?.kind !== 'markdown' && !isLinkedMarkdown(file)) || !isReadingFragment(fragment)) {
+        error('/fragments/' + element + '/' + key, 'Expected a heading ID for an assigned Markdown file.');
+      }
+    }
   }
   let nodes = 0, characters = 0, extendedMarkdownTokens = 0;
   const hasAsset = key => id(key) && own(assets, key);
@@ -100,9 +121,13 @@ export function readingCanvasEntries(model) {
 export function projectReadingMaterials(reading, elements, assetIds) {
   if (!reading) return;
   const items = {}, files = {};
+  const projected = { items, files };
   for (const element of elements) {
     if (!Object.hasOwn(reading.items, element.id)) continue;
     items[element.id] = reading.items[element.id];
+    if (reading.fragments && own(reading.fragments, element.id)) {
+      (projected.fragments ??= {})[element.id] = reading.fragments[element.id];
+    }
     for (const id of items[element.id]) {
       if (Object.hasOwn(files,id)) continue;
       const file = reading.files[id]; files[id] = file;
@@ -117,5 +142,5 @@ export function projectReadingMaterials(reading, elements, assetIds) {
       }
     }
   }
-  return Object.keys(items).length ? { items, files } : undefined;
+  return Object.keys(items).length ? projected : undefined;
 }

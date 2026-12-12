@@ -78,9 +78,10 @@ export async function hashLocalFile(root, portablePath, algorithm, gitBlob = fal
 }
 
 /** Observe a declared regular file without reading or executing its contents. */
-export async function localFileVersion(root, portablePath) {
+export async function localFileVersion(root, portablePath, maxBytes = Infinity) {
   return withLocalFile(root, portablePath, async (handle, stat) => {
     if (stat.nlink !== 1) throw failure('UNSAFE_LOCAL_PATH', 'Use a single-link build input.');
+    if (stat.size > maxBytes) throw failure('SOURCE_SIZE_LIMIT', 'Build input exceeds the size limit.');
     return [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
   });
 }

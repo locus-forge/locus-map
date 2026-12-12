@@ -1,6 +1,6 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
 import { citationFilePath } from '../contract/index.js';
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
 import { htmlUrlFor, MaterialSource, materialTabLabels, ReadingFiles, StaticCanvasPreview } from './details/ReadingFiles.jsx';
 import { PathActionButtons } from './PathActions.jsx';
@@ -9,6 +9,8 @@ import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
 import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
 import { InspectorReadingSettings, useInspectorReadingSettings } from './details/InspectorReadingSettings.jsx';
 import { RelationshipBody } from './details/RelationshipBody.jsx';
+import { MarkdownReader } from './details/MarkdownDocument.jsx';
+import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
 import { useInspectorPosition } from './useInspectorPosition.js';
 
@@ -94,7 +96,7 @@ function writeNotesHidden(hidden) {
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const stableDisclosures = card => card.querySelectorAll('details:not([data-linked-markdown] details)');
-const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *)');
+const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *, .lm-outline *, .lm-outline-toggle, [data-heading-id], .lm-commonmark-body)');
 
 function useDetailPreview(focus, detailTarget, resolveDetailPreview) {
   const [detailPreview, setDetailPreview] = useState(null);
@@ -131,11 +133,10 @@ function useDetailPreview(focus, detailTarget, resolveDetailPreview) {
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
 export function Inspector({ model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, canvasAttachments, onOpenCanvas, resolveDetailPreview, PreviewComponent = StaticCanvasPreview }) {
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
-  const cardRef = useRef(null), unlockResizeRef = useRef(null);
-  const reading = useInspectorReadingSettings(cardRef, () => unlockResizeRef.current?.());
-  const { headerRef, returnRef, position, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, unlockResize } =
-    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values);
-  unlockResizeRef.current = unlockResize;
+  const cardRef = useRef(null);
+  const reading = useInspectorReadingSettings();
+  const { headerRef, returnRef, position, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
+    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(readNotesHidden);
   const toggleNotes = () => {
@@ -180,12 +181,14 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
     }
     return stop;
   }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore]);
+  const outline = useMarkdownOutline(cardRef, headerRef, restoreState);
   const navigate = (next, control) => {
     const card = cardRef.current;
     // Linked originals can change while away. Their controls cannot shift the
     // indices of the graph controls, and raw disclosures follow material IDs.
     const activeTab = card.querySelector('[data-material-tab][aria-selected="true"]')?.dataset.materialTab;
     onChoose(next, { scrollTop: card.scrollTop,
+      outlineOpen: outline.open, outlineTarget: outline.active?.key,
       ...(activeTab ? { activeMaterialId: activeTab } : {}),
       disclosures: [...stableDisclosures(card)].map(details => details.open),
       openLinkedMarkdown: [...card.querySelectorAll('[data-linked-markdown] details[open]')]
@@ -197,18 +200,24 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
   const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
+  const geometry = {
+    '--lm-inspector-width': size.width + 'px',
+    '--lm-inspector-height': size.height + 'px',
+    ...(position && { left: position.x, top: position.y, transform: 'none' }),
+  };
   return <>
     <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
     <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{
-      '--lm-inspector-width': reading.values.width + 'px',
-      '--lm-inspector-height': reading.values.height + 'px',
+      ...geometry,
       '--lm-inspector-zoom': reading.values.zoom / 100,
-      ...(position && { left: position.x, top: position.y, transform: 'none' }),
     }}>
     <div ref={headerRef} className="lm-inspector-top" tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · release at an edge to hide · Home to return" onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={moveByKeyboard}>
-      <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
-      </button>
+      <div className="lm-inspector-navigation">
+        <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
+        </button>
+        {outline.toggle}
+      </div>
       <h2 id={titleId} className="lm-inspector-title" data-card-section="header">{title}</h2>
       <div className="lm-inspector-controls">
         {focus.kind === 'node' && onSetPathEndpoint && <div className="lm-path-actions" role="group" aria-label="Path endpoints">
@@ -225,11 +234,20 @@ export function Inspector({ model, diagramKey = model.id, originalBinding, index
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
       </button>
     </div>
-    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings {...reading} />}</div>
+    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} change={changeSettings} />}</div>
     <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>
-    <InspectorContent key={`${focus.kind}:${item.id}`} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
-      taskPreview, taskDocument, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent, notesHidden, onToggleNotes: toggleNotes }} onChoose={navigate} />
-  </section></>;
+    <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
+      {outline.panel}
+      <InspectorContent outline={outline} cardRef={cardRef} key={`${focus.kind}:${item.id}`} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
+        taskPreview, taskDocument, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent, notesHidden, onToggleNotes: toggleNotes }} onChoose={navigate} />
+    </div>
+    </section>
+    {!parked && <div className="lm-inspector-resize" style={geometry} aria-hidden="true">
+      {['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'].map(edge =>
+        <span key={edge} data-resize-edge={edge} style={{ cursor: edge + '-resize' }}
+          onPointerDown={startDrag} onLostPointerCapture={finishDrag} />)}
+    </div>}
+  </>;
 }
 
 function attachedSourcesNote(count, ru) {
@@ -244,7 +262,7 @@ function attachedSourcesNote(count, ru) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `Ещё ${count} указанных файла открыты выше в материалах.`;
   return `Ещё ${count} указанных файлов открыты выше в материалах.`;
 }
-function InspectorContent({ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
+function InspectorContent({ outline, cardRef, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, detailPreview, restoreState,
   taskPreview, taskDocument, onChoose, onOpenDetails, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, notesHidden = false, onToggleNotes }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
@@ -269,9 +287,18 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
   const initialMaterialId = (restoreState?.activeMaterialId && readingIds.includes(restoreState.activeMaterialId))
     ? restoreState.activeMaterialId
     : (restoreState?.openMaterials?.find(id => readingIds.includes(id)) ?? readingIds[0]);
-  const [selectedMaterialId, setSelectedMaterialId] = useState(initialMaterialId);
+  const [selectedTab, setSelectedTab] = useState(null);
+  const selectedMaterialId = selectedTab ?? initialMaterialId;
   const activeReadingId = (selectedMaterialId && readingIds.includes(selectedMaterialId)) ? selectedMaterialId : readingIds[0];
   const activeReadingFile = activeReadingId ? ownProp(model.reading?.files, activeReadingId) : undefined;
+  const initialFragment = ownProp(ownProp(model.reading?.fragments, item.id), activeReadingId);
+  const restore = selectedTab === null ? restoreState : null;
+  const { register, reader, active } = outline;
+  const registerDocument = useCallback(document => register(document && {
+    ...document, materialPanelId, materialId: activeReadingId, fragment: initialFragment, restore,
+  }), [register, materialPanelId, activeReadingId, initialFragment, restore]);
+  const current = reader?.materialPanelId === materialPanelId && reader.materialId === activeReadingId;
+  const missing = current && initialFragment && !reader.target;
   const tabs = readingIds.length > 1 ? materialTabLabels(readingIds, model.reading?.files) : [];
   const assignedMaterialPaths = new Set(
     readingIds
@@ -299,7 +326,11 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
           aria-controls={materialPanelId}
           data-material-tab={tab.id}
           title={tab.title}
-          onClick={() => setSelectedMaterialId(tab.id)}
+          onClick={() => {
+            if (selected) return;
+            cardRef.current.scrollTop = 0;
+            setSelectedTab(tab.id);
+          }}
         >{tab.label}</button>;
       })}
     </div>}
@@ -309,7 +340,9 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
       file={activeReadingFile}
       id={activeReadingId}
       binding={originalBinding}
+      selectedLine={current ? active?.line : undefined}
     />}
+    {missing && <p className="lm-material-notice" role="status">Section “{initialFragment}” was not found in this document.</p>}
     {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note" data-collapsed={notesHidden ? 'true' : undefined}>
       <button
         type="button"
@@ -325,13 +358,15 @@ function InspectorContent({ model, originalBinding, indexes, focus, item, assetU
         {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
       </div>}
     </blockquote>}
-    {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
-      <TaskDocument task={taskPreview} document={taskDocument} />
-    </section> : <ReadingFiles activeMaterialId={activeReadingId} panelId={tabs.length > 1 ? materialPanelId : undefined}
-      openLinkedMarkdown={restoreState?.openLinkedMarkdown}
-      originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
-      canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
-      primarySourceHoisted={Boolean(activeReadingFile)} />}
+    <MarkdownReader.Provider value={registerDocument}>
+      {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
+        <TaskDocument task={taskPreview} document={taskDocument} />
+      </section> : <ReadingFiles activeMaterialId={activeReadingId} panelId={tabs.length > 1 ? materialPanelId : undefined}
+        openLinkedMarkdown={restoreState?.openLinkedMarkdown}
+        originalBinding={originalBinding} reading={model.reading} elementId={item.id} assetUrls={assetUrls}
+        canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} PreviewComponent={PreviewComponent}
+        primarySourceHoisted={Boolean(activeReadingFile)} />}
+    </MarkdownReader.Provider>
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }

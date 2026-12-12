@@ -59,7 +59,8 @@ Outside Pi duties, check [component checkpoint](references/component-checkpoint.
 ## 3. Author the selected source view through Draw
 
 Read [installed Draw authoring](references/draw-skill.md) to resolve `@locus-forge/locus-draw/skill` as a file URL; read its `SKILL.md` and required references before authoring.
-Keep the selected family, route and `Must show` on the agreed surface; budgets cannot drop required content. Choose source direction before placement per `docs/DIAGRAM-SOURCE.md`.
+Keep the family, route and every `Must show` item. Choose direction before placement per `docs/DIAGRAM-SOURCE.md`.
+Put the most relevant material first on each card. Target the answer with `file.md#section`.
 Keep `.mjs` (`draw-scene-v1` `Scene` or schema-v1), `.puml` and preview stub, or `.map.json` for JSON-only features (such as a foldable tree).
 Reconcile every shown responsibility, relation, guard and boundary with actual sources before building. Semantic corrections return to sources; geometry repairs stay in the build loop.
 

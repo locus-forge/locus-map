@@ -39,10 +39,10 @@ export function TaskDocument({ task, document }) {
         </div>
         {status && <span className="lm-source-action-status" role="status">{status}</span>}
       </header>}
-      {record.description && <blockquote className="lm-author-note" data-card-section="note">
+      {record.description && <blockquote className="lm-author-note" data-card-section="note" tabIndex={-1}>
         <strong>Note</strong><p className="lm-task-description">{record.description}</p>
       </blockquote>}
-      <LocalMarkdownBody body={record.body} title={record.title} id={record.id} />
+      <LocalMarkdownBody body={record.body} original={record.text} title={record.title} id={record.id} />
       <details className="lm-markdown-source"><summary>View original Markdown</summary><pre tabIndex={0}>{record.text}</pre></details>
     </article> : <p role="status">{error ?? 'Loading original task document…'}</p>}
     {(task.references.length > 0 || task.remaining > 0) && <details className="lm-card-section">

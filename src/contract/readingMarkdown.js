@@ -35,6 +35,11 @@ function withoutFrontMatter(raw) {
   return source;
 }
 
+// The reader strips metadata, but editor coordinates refer to the whole file.
+export function markdownLineOffset(source, body) {
+  return source.slice(0, source.length - body.length).split(/\r\n?|\n/u).length - 1;
+}
+
 function parseMarkdown(source, parser, { frontMatter = true, maxLength = readingTextLimit } = {}) {
   if (typeof source !== 'string' || source.length > maxLength || !isMarkdownText(source)) return null;
   try {
@@ -66,7 +71,7 @@ function parseMarkdown(source, parser, { frontMatter = true, maxLength = reading
       }
       if (token.children) for (const child of token.children) pending.push(child);
     }
-    return { tokens, images, count, hasMath, hasTable, literalTokens };
+    return { tokens, images, count, hasMath, hasTable, literalTokens, lineOffset: markdownLineOffset(source, body) };
   } catch { return null; }
 }
 
@@ -124,5 +129,5 @@ export function parseStoredMarkdown(file, { math = false } = {}) {
     const plain = parseMarkdown(file.text, legacyParser);
     if (plain) return plain;
   }
-  return { legacyBody: body };
+  return { legacyBody: body, lineOffset: markdownLineOffset(file.text, body) };
 }

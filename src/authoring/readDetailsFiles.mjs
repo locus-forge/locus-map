@@ -4,7 +4,7 @@ import { parse } from 'parse5';
 import { parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { isPortablePath } from '../contract/index.js';
-import { readingLimits, reportTags, validateReadingMaterials } from '../contract/readingMaterials.js';
+import { isMarkdownPath, isReadingFragment, readingLimits, reportTags, validateReadingMaterials } from '../contract/readingMaterials.js';
 import { inspectImage } from '../bundle/assets.js';
 import { compileCanvasSourceFile } from './canvasSource.mjs';
 import { createChainBundle, loadChainBundle } from '../bundle/chain.js';
@@ -25,6 +25,19 @@ function relativeMaterialPath(base, input) {
   const name = posix.normalize(posix.join(base, input));
   if (!isPortablePath(name)) fail(input, 'File must stay under the topic or details directory.');
   return name;
+}
+// Only the assigned reference can name a section. Provenance and image paths stay literal.
+function materialTarget(input, element) {
+  if (typeof input !== 'string') fail(element, 'Expected a material path.');
+  const separator = input.indexOf('#');
+  if (separator < 0) return { path: input };
+  const path = input.slice(0, separator);
+  if (!isMarkdownPath(path)) fail(element, 'Only Markdown materials can name a section.');
+  let fragment;
+  try { fragment = decodeURIComponent(input.slice(separator + 1)); }
+  catch { fail(element, 'Invalid Markdown section encoding.'); }
+  if (!isReadingFragment(fragment)) fail(element, 'Expected a Markdown heading ID after #.');
+  return { path, fragment };
 }
 function decodeText(bytes, name) {
   try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: extname(name).toLowerCase() === '.md' }).decode(bytes); }
@@ -250,21 +263,7 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
     if (count >= readingLimits.files) fail(name, 'Too many reading files.');
     return 'reading-' + (count + 1);
   }
-  function addOriginal(ref, element) {
-    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) {
-      fail(element, 'Expected a packaged path or {sourcePath} / {original} reference.');
-    }
-    const keys = Object.keys(ref);
-    let sourcePath;
-    if (keys.length === 1 && Object.hasOwn(ref, 'sourcePath') && isPortablePath(ref.sourcePath)) {
-      sourcePath = ref.sourcePath;
-    } else if (keys.length === 1 && Object.hasOwn(ref, 'original') && typeof ref.original === 'string') {
-      const name = relativeMaterialPath('.', ref.original);
-      sourcePath = autoSourcePath(name);
-      if (!sourcePath) fail(element, `Cannot compute sourcePath for original "${ref.original}" without a source root containing the topic folder.`);
-    } else {
-      fail(element, 'Expected a packaged path or {sourcePath} with a repository-relative original path.');
-    }
+  function addOriginal(sourcePath) {
     if (originals.has(sourcePath)) return originals.get(sourcePath);
     const id = nextFileId(sourcePath);
     files[id] = { kind: 'original', sourcePath };
@@ -347,35 +346,50 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
     documents.set(name, id);
     return id;
   }
+  async function assignMaterial(entry, element) {
+    if (typeof entry === 'string') entry = { file: entry };
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      fail(element, 'Expected a packaged path or {sourcePath} / {original} reference.');
+    }
+    const keys = Object.keys(entry);
+    if (Object.hasOwn(entry, 'file')) {
+      if (keys.some(k => !['file', 'sourcePath'].includes(k))
+        || (entry.sourcePath !== undefined && !isPortablePath(entry.sourcePath))) {
+        fail(element, 'Expected { file, sourcePath? } with portable relative paths.');
+      }
+      const { path, fragment } = materialTarget(entry.file, element);
+      return { id: await addFile(path, entry.sourcePath), fragment };
+    }
+    const [key] = keys;
+    if (keys.length !== 1 || !['sourcePath', 'original'].includes(key)) {
+      fail(element, 'Expected a packaged path or {sourcePath} with a repository-relative original path.');
+    }
+    const { path, fragment } = materialTarget(entry[key], element);
+    const sourcePath = key === 'original' ? autoSourcePath(relativeMaterialPath('.', path)) : path;
+    if (!sourcePath && key === 'original') {
+      fail(element, `Cannot compute sourcePath for original "${path}" without a source root containing the topic folder.`);
+    }
+    if (!isPortablePath(sourcePath)) fail(element, 'Expected a repository-relative original path.');
+    return { id: addOriginal(sourcePath), fragment };
+  }
+  const reading = { items, files };
   for (const [element, paths] of Object.entries(itemsSpec)) {
     if (!members.has(element) || !Array.isArray(paths) || !paths.length || paths.length > readingLimits.perItem) {
       fail(element, 'Expected an existing node or relationship and one or more files.');
     }
-    const assigned = [];
+    const assigned = [], targets = {};
     for (const entry of paths) {
-      let id;
-      if (typeof entry === 'string') {
-        id = await addFile(entry);
-      } else if (entry && typeof entry === 'object' && !Array.isArray(entry) && Object.hasOwn(entry, 'file')) {
-        const keys = Object.keys(entry);
-        if (keys.some(k => !['file', 'sourcePath'].includes(k))
-          || typeof entry.file !== 'string'
-          || (entry.sourcePath !== undefined && !isPortablePath(entry.sourcePath))) {
-          fail(element, 'Expected { file, sourcePath? } with portable relative paths.');
-        }
-        id = await addFile(entry.file, entry.sourcePath);
-      } else {
-        id = addOriginal(entry, element);
-      }
+      const { id, fragment } = await assignMaterial(entry, element);
       if (assigned.includes(id)) fail(element, 'Duplicate reading file for this element.');
       assigned.push(id);
+      if (fragment !== undefined) targets[id] = fragment;
     }
     items[element] = assigned;
+    if (Object.keys(targets).length) (reading.fragments ??= {})[element] = targets;
   }
   for (const name of Object.keys(sourcePaths)) {
     if (!documents.has(name)) fail(name, 'Source path refers to an unassigned material.');
   }
-  const reading = { items, files };
   validateReadingMaterials(reading, { ...model, assets: { ...model.assets, ...metadata } },
     (_code, path, message) => fail(path, message));
   async function buildAll(builder) {
