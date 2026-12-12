@@ -21,7 +21,7 @@ function deploymentSource() {
     id: 'deployment-legend',
     title: 'Deployment map',
     question: 'How does a verified build cross the delivery boundary?',
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     accent: 'release',
     nodes: [
       { id: 'build', label: 'Build service', kind: 'component' },

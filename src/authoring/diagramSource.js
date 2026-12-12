@@ -3,7 +3,7 @@ import {
   toDrawing,
   parseDiagramSourceText as parseSourceText,
   validateDiagramSource as validateSource,
-  REGISTERED_SOURCE_PRESENTATION_PROFILES,
+  REGISTERED_SOURCE_PRESENTATION_PROFILES as drawProfiles,
 } from '@locus-forge/locus-draw/source';
 import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
@@ -11,7 +11,21 @@ import { DIAGRAM_CARD_PRESENTATION } from '../contract/diagramPresentation.js';
 
 import { MapAuthoringError } from './mapAuthoring.js';
 
-export { REGISTERED_SOURCE_PRESENTATION_PROFILES };
+// Draw retains its specimen and Map can reopen saved documents with their original profile.
+const retiredProfile = 'editorial-v4';
+export const REGISTERED_SOURCE_PRESENTATION_PROFILES = Object.freeze(
+  Object.fromEntries(Object.entries(drawProfiles).filter(([id]) => id !== retiredProfile)),
+);
+
+export function requireAuthoringProfile(profile) {
+  if (profile === retiredProfile) {
+    throw new MapAuthoringError([{
+      code: 'PROFILE_RETIRED',
+      path: '/profile',
+      message: 'editorial-v4 is retired for new Map builds. Open the saved .locus-map.json directly or choose a layout for this source. For title-first workflow cards, explicitly select editorial-v5.',
+    }]);
+  }
+}
 
 // Preserve Map's caller-visible error contract at the installed source boundary.
 export function withMapSourceErrors(operation) {
@@ -25,11 +39,15 @@ export function withMapSourceErrors(operation) {
 }
 
 export function parseDiagramSourceText(text) {
-  return withMapSourceErrors(() => parseSourceText(text));
+  const source = withMapSourceErrors(() => parseSourceText(text));
+  requireAuthoringProfile(source.profile);
+  return source;
 }
 
 export function validateDiagramSource(input) {
-  return withMapSourceErrors(() => validateSource(input));
+  const source = withMapSourceErrors(() => validateSource(input));
+  requireAuthoringProfile(source.profile);
+  return source;
 }
 
 export function compileDiagramSource(
@@ -39,7 +57,9 @@ export function compileDiagramSource(
       REGISTERED_SOURCE_PRESENTATION_PROFILES[profile],
   } = {},
 ) {
+  requireAuthoringProfile(source.profile);
   const presentationProfile = profileResolver(source.profile);
+  requireAuthoringProfile(presentationProfile);
   if (typeof presentationProfile !== 'string')
     throw new MapAuthoringError([
       {

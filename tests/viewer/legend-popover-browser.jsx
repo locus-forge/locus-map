@@ -22,7 +22,7 @@ function makeDeploymentSource({ extraLegendRows = 0 } = {}) {
     title: 'Схема доставки',
     question: 'Как релиз пересекает границу доставки?',
     language: 'ru',
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     accent: 'release',
     nodes: [
       { id: 'build', label: 'Сборка', kind: 'component' },

@@ -24,7 +24,7 @@ Check every reading region, including the last column and the end of long series
 
 Read the longest short titles at 100% before settling on a profile. A wide
 `c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360). For
-`editorial-v2` through `editorial-v4`, use `size: "extra-wide"` (420 units,
+`editorial-v2` and `editorial-v3`, use `size: "extra-wide"` (420 units,
 PlantUML `$tags="extra-wide"`) whenever titles wrap unnecessarily—especially on
 Russian or descriptive research maps where words are longer (at `extra-wide`, a
 single title line fits roughly 31–34 Cyrillic characters). Keep the intended
@@ -85,7 +85,7 @@ supporting cards beside the steps that use them.
 | `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width and engineering naming guidance above; preserve technical specifics and clarity rather than compressing titles into cryptic stubs |
 | `TONE_SATURATION_WARNING` | Editorial canvas is flooded with colored tones (`negative`/`caution` on `>= 50%` of cards or `>= 60%` colored cards across `>= 4` cards) | Return cards to neutral by default, reserve color for 1–2 genuine highlights (active pivot or live blocker), and keep closed/negative research outcomes neutral with text or a compact status pill |
 | `CARD_SLOT_OVERLOAD_WARNING` | One or more cards stack `tag`/`badge` + `technology` + dense `body` together or use an overlong ALL-CAPS `tag` | Revisit the visible fields with the installed Draw skill. Keep requested content and put supporting evidence in Inspector `details` |
-| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Retain the overview as an orientation aid and verify each continuation at 100% |
+| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Verify the pannable view at 100%. For a requested screenshot, recompose until the visible labels are readable at Fit |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check each flagged element against its source. Add a note for a real condition, payload or consequence. A clear label can stand alone; record the warning instead of adding filler. See [connected diagrams](connected-diagram.md) and the [installed Draw skill](draw-skill.md). |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
 | `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |

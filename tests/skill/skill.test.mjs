@@ -232,7 +232,7 @@ test('workflow card slot guidance matches Draw plain-text MARKUP validation and 
     schemaVersion: 1,
     id: 'workflow-slots-check',
     title: 'Workflow slots check',
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     nodes: [
       {
         id: 'step_1',

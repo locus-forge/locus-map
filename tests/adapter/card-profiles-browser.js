@@ -11,7 +11,7 @@ import { exportToBlob, loadFromBlob, restore } from '@excalidraw/excalidraw';
 
 const iconId = 'data_data_quality_check_02-11';
 const architectureIcon = 'arch_build_package_03-05';
-const successors = ['c4-modern-v2', 'editorial-v4'];
+const successors = ['c4-modern-v2', 'editorial-v5'];
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 async function rejects(work, code) {
   try { await work(); } catch (error) {

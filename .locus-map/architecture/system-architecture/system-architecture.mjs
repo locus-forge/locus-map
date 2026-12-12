@@ -139,7 +139,7 @@ export default {
       kind: 'library',
       technology: `@locus-forge/locus-draw ${manifest.dependencies['@locus-forge/locus-draw']}`,
       body: 'Owns source schema, card measurement, visual profiles, and connector routing.',
-      details: 'Pinned shared drawing library responsible for Draw source validation (`toDrawing`), card sizing, typography profiles (`c4-reference-v1`, `editorial-v4`, `task-card-v1`), and Graphviz/libavoid layout geometry. Map retains semantic truth, evidence, admission, and persistence.',
+      details: 'Pinned shared drawing library responsible for Draw source validation (`toDrawing`), card sizing, typography profiles (`c4-reference-v1`, `editorial-v5`, `task-card-v1`), and Graphviz/libavoid layout geometry. Map retains semantic truth, evidence, admission, and persistence.',
       detailsFormat: 'commonmark-v1',
       sources: [
         'package.json:29-31',
