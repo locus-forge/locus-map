@@ -40,6 +40,8 @@ document and reader-check report using the same Draw-owned source and scene path
 
 Draw owns the visible facts and wording. Start with its reader question and level of detail.
 Use **Ordinary workflow cards** only for steps already chosen as cards.
+Draw's standalone style defaults do not select a named style in Map. A workflow request
+still starts with the composition unless the user explicitly names a style.
 Preserve the user's requested notation. Map adds project placement, semantic links,
 Inspector materials, and the build, save and reopen checks.
 

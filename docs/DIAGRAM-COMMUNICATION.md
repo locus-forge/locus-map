@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T20:02:05Z"
+updated: "2026-12-12T20:09:26Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -117,8 +117,9 @@ its actual language and disclose an unsupported UI translation rather than inven
 
 ## 4. Explain the nodes and relations
 
-For ordinary workflows, use **Ordinary workflow cards** in the installed Draw skill
-to choose visible content and wording. The technical field guidance below applies
+Choose the workflow layout from the actual handoffs. When the chosen form uses cards,
+follow **Ordinary workflow cards** in the installed Draw skill for visible content and wording.
+The technical field guidance below applies
 to architecture and evidence-backed component descriptions. An available field
 does not require another visible row in a process diagram.
 
