@@ -1,3 +1,4 @@
+import { cardTemplate, sameCardTemplate } from './cardTemplate.js';
 import defaultLibrary from './sketchLibraryDefaults.json' with { type: 'json' };
 
 export const SKETCH_LIBRARY_STORAGE_KEY = 'locus-map:sketch-library:v1';
@@ -80,6 +81,7 @@ function readStoredRecord(storage) {
   } catch {
     return null;
   }
+
   if (typeof raw !== 'string' || raw.length === 0) return null;
   let parsed;
   try {
@@ -87,6 +89,10 @@ function readStoredRecord(storage) {
   } catch {
     return null;
   }
+  return parseRecord(parsed);
+}
+
+function parseRecord(parsed) {
   if (!isPlainObject(parsed) || parsed.version !== SKETCH_LIBRARY_STORAGE_VERSION) return null;
   if (!Array.isArray(parsed.libraryItems) || !Array.isArray(parsed.seededIds)) return null;
   const seededIds = [...new Set(parsed.seededIds.filter(id => typeof id === 'string' && id.length > 0))];
@@ -140,6 +146,40 @@ export function saveSketchLibrary(libraryItems, { storage = defaultStorage(), de
   }
 }
 
+async function withLibraryLock(operation) {
+  const locks = globalThis.window?.navigator?.locks;
+  return locks ? locks.request(SKETCH_LIBRARY_STORAGE_KEY, operation) : operation();
+}
+
+export async function addCardTemplate(elements, nodeId, { storage = defaultStorage() } = {}) {
+  const template = cardTemplate(elements, nodeId);
+  if (!template) return 'unsupported';
+  try {
+    return await withLibraryLock(() => {
+      // Do not repair, drop or overwrite an unreadable personal palette.
+      const raw = storage.getItem(SKETCH_LIBRARY_STORAGE_KEY);
+      if (raw !== null) {
+        const existing = JSON.parse(raw);
+        const record = parseRecord(existing);
+        if (!record || record.libraryItems.length !== existing.libraryItems.length) return 'failed';
+        if (record.libraryItems.some(item => sameCardTemplate(item, template))) return 'duplicate';
+        // Preserve the user's original items and deleted defaults verbatim.
+        existing.libraryItems.unshift(template);
+        storage.setItem(SKETCH_LIBRARY_STORAGE_KEY, JSON.stringify(existing));
+      } else {
+        storage.setItem(SKETCH_LIBRARY_STORAGE_KEY, JSON.stringify({
+          version: SKETCH_LIBRARY_STORAGE_VERSION,
+          seededIds: DEFAULT_SKETCH_LIBRARY_ITEMS.map(item => item.id),
+          libraryItems: [template, ...DEFAULT_SKETCH_LIBRARY_ITEMS],
+        }));
+      }
+      return 'added';
+    });
+  } catch {
+    return 'failed';
+  }
+}
+
 /** A workspace can keep multiple native editors mounted with different library snapshots. */
 export function sketchLibraryBinding(initialData, options) {
   const initial = loadSketchLibrary(options).flatMap(item => {
@@ -174,9 +214,7 @@ export function sketchLibraryBinding(initialData, options) {
         return saved;
       };
       try {
-        const saved = globalThis.navigator?.locks
-          ? await globalThis.navigator.locks.request(SKETCH_LIBRARY_STORAGE_KEY, persist)
-          : persist();
+        const saved = await withLibraryLock(persist);
         if (!saved) options?.onWriteError?.();
       } catch { options?.onWriteError?.(); }
     },

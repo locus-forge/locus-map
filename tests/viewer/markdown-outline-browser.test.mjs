@@ -53,6 +53,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   const jump = name => nav.getByRole('button', { name, exact: true }).click();
 
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.ok((await toggle.boundingBox()).x < (await card.locator('.lm-back').boundingBox()).x);
   assert.equal(await line(), undefined);
   await toggle.click();
   assert.deepEqual(await nav.getByRole('button').allTextContents(),

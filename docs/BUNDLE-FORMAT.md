@@ -1,3 +1,7 @@
+---
+updated: "2026-12-12T04:49:13Z"
+---
+
 # Chain bundle formats 3 and 4
 
 The application reads and writes one portable UTF-8 JSON chain file. Both versions keep one canonical model, its admitted view chain (v1/v2/v3), one official
@@ -14,7 +18,7 @@ the application.
 ## Feature-based version selection
 
 A document writes v4 with manifest `semanticMappingVersion: 2` when the model or any view uses
-`editorial-v3`, `editorial-v4`, `c4-modern-v1`, `c4-modern-v2` or a nonempty `layout.presentation.nodeAppearance`. This includes
+`editorial-v3`, `editorial-v4`, `editorial-v5`, `c4-modern-v1`, `c4-modern-v2`, `draw-scene-v1` or a nonempty `layout.presentation.nodeAppearance`. This includes
 a single badge or shape. Other documents write v3 with mapping v1. In a mixed v4 chain, each view
 retains its own mapping and manual geometry. Every mapped part in an extended view uses v2.
 A legacy view uses v1. Downgrading the envelope or mixing part versions within one view fails admission.

@@ -13,6 +13,7 @@ import {
   canonicalGuidePolicy,
   inspectPortableUnmappedElement,
 } from './annotationPolicy.js';
+import { usesSequenceCards } from '../contract/diagramPresentation.js';
 import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import { isPageLegendElement, modelWithoutPageLegend, protectedSceneParts, sceneCardHatches } from './page.js';
 import { nodeGroupId } from './presentation.js';
@@ -31,7 +32,9 @@ function identityCustomData(element) {
 
 /** Map admits identity/content before allowing Draw to repair a geometric gesture. */
 export function admitDiagramRepairGeometry(model, previous, elements, options = {}) {
-  if (isDrawSceneProfile(model?.presentationProfile)) return false;
+  // Card routing would snap sequence messages to the headers instead of their
+  // lifelines. Preserve the native edit and let semantic admission check it.
+  if (isDrawSceneProfile(model?.presentationProfile) || usesSequenceCards(model)) return false;
   if (!Array.isArray(previous) || !Array.isArray(elements)) return false;
   const includePageLegend = hasPageLegend(model, previous, elements);
   const pageModel = includePageLegend ? model : modelWithoutPageLegend(model);

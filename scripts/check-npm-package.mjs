@@ -250,9 +250,13 @@ async function main() {
     const chooser = new URL('references/presentation-profiles.md', doctor.drawSkillPath);
     const chooserText = await readFile(chooser, 'utf8');
     for (const profile of ['c4-modern-v2', 'editorial-v4']) {
-      const specimen = '../assets/examples/presentation-profiles/' + profile + '.puml';
-      assert(chooserText.includes(specimen));
-      assert((await readFile(new URL(specimen, chooser), 'utf8')).includes(`LM_Profile("${profile}")`));
+      const guide = `profiles/${profile}.md`;
+      assert(chooserText.includes(`](${guide})`), `Missing profile guide link: ${guide}`);
+      const specimen = `../assets/examples/presentation-profiles/${profile}.puml`;
+      for (const path of [guide, specimen]) {
+        const text = await readFile(new URL(path, chooser), 'utf8');
+        assert(text.includes(`LM_Profile("${profile}")`), `Wrong or missing profile in ${path}`);
+      }
     }
     const inputPath = join(cwd, 'input/library-flow.puml');
     const source = await readFile(inputPath, 'utf8');

@@ -526,3 +526,72 @@ test('draw-scene-v1 rejects removed readingTable field', () => {
     error => error.diagnostics?.some(item => item.code === 'UNKNOWN_FIELD' && item.path === '/readingTable'),
   );
 });
+
+test('native Draw arrows bind both ways, preserve author choices and keep one editable caption', async () => {
+  const scene = new Scene({ style: 'default', seed: 31, now: SCENE_EPOCH });
+  const a = scene.rect(20, 20, 180, 80);
+  const b = scene.rect(320, 20, 180, 80);
+  const c = scene.ellipse(320, 220, 180, 80);
+  const forward = scene.arrow([[203, 60], [317, 60]]);
+  const label = scene.text(240, 30, 'Copy', { size: 16 });
+  const down = scene.arrow([[410, 103], [410, 217]]);
+  const note = scene.text(422, 148, 'Policy', { size: 16 });
+  forward.startBinding = { elementId: a.id, focus: 0.2, gap: 3 };
+  a.boundElements = [{ type: 'arrow', id: forward.id }];
+  const input = {
+    id: 'connected', title: 'Connected', scene,
+    nodes: [a, b, c].map((element, i) => ({ id: 'card' + i, label: 'Card ' + i, elements: [element] })),
+    relations: [
+      { id: 'copy', from: 'card0', to: 'card1', label: 'Copy', elements: [forward, label] },
+      { id: 'verify', from: 'card1', to: 'card2', label: 'Verify policy', elements: [down, note] },
+    ],
+  };
+  const compile = () => {
+    const prepared = prepareDrawSceneExport(input);
+    return compileDrawSceneSource(prepared.source, prepared.drawBindings);
+  };
+  const { model, chain, scene: baseline } = compile();
+  const packet = await createChainBundle({ model, chain, scenes: { connected: baseline } });
+  const reopened = (await loadChainBundle(JSON.stringify(packet))).scenes.connected;
+  const find = (el, source = reopened) => source.elements.find(part => part.id === el.id);
+  assert.equal(find(forward).startBinding.focus, 0.2);
+  assert.equal(find(b).boundElements.length, 2);
+  for (const [arrow, start, end, caption] of [[forward, a, b, label], [down, b, c, note]]) {
+    assert.equal(find(arrow).startBinding.elementId, start.id);
+    assert.equal(find(arrow).endBinding.elementId, end.id);
+    for (const card of [start, end]) assert.equal(find(card).boundElements.filter(ref => ref.id === arrow.id).length, 1);
+    assert.deepEqual(find(arrow).boundElements, [{ id: caption.id, type: 'text' }]);
+    assert.equal(find(caption).containerId, arrow.id);
+    assert.equal(find(caption).originalText, caption.originalText);
+    assert.equal(reopened.elements.filter(e => e.containerId === arrow.id).length, 1);
+  }
+  for (const change of [
+    lookup => { lookup(forward).endBinding = null; },
+    lookup => { lookup(forward).angle = Math.PI; },
+    lookup => { lookup(c).boundElements.push({ type: 'text', id: label.id }); },
+    lookup => { lookup(down).startBinding.elementId = a.id; },
+    lookup => { lookup(b).boundElements = []; },
+    lookup => { lookup(note).containerId = forward.id; },
+    lookup => { lookup(label).containerId = null; },
+  ]) {
+    const modified = structuredClone(reopened);
+    change(element => find(element, modified));
+    assert.equal(inspectSavedSemanticScene(model, modified, { baselineScene: reopened }).valid, false);
+  }
+  for (const extra of [
+    { ...find(label), id: 'extra', customData: {} },
+    { ...find(a), id: 'third', customData: {} },
+  ]) {
+    const modified = { ...reopened, elements: [...reopened.elements, extra] };
+    assert.equal(inspectSavedSemanticScene(model, modified).valid, false);
+  }
+  assert.equal(forward.endBinding ?? null, null, 'the source remains unchanged');
+  const previous = { points: forward.points, x: forward.x, startArrowhead: forward.startArrowhead, endArrowhead: forward.endArrowhead };
+  Object.assign(forward, { x: 317, points: [[0, 0], [-114, 0]] });
+  assert.throws(compile, /points against/);
+  Object.assign(forward, previous, { startArrowhead: 'arrow', endArrowhead: null });
+  assert.throws(compile, /points against/);
+  Object.assign(forward, previous);
+  forward.startBinding.elementId = c.id;
+  assert.throws(compile, error => error.diagnostics?.some(d => d.code === 'DRAW_SCENE_INVALID_BINDING'));
+});

@@ -202,7 +202,13 @@ try {
         if (!Array.isArray(diagnostics)) throw Object.assign(new Error(`No layout diagnostics for ${view.id}.`), { code: 'BUILD_DIAGNOSTIC_SET' });
         if (frameToViewport && !Array.isArray(textSlots)) throw Object.assign(new Error(`No card text slots for ${view.id}.`), { code: 'BUILD_TEXT_SLOT_SET' });
       }
-      const scene = normalizeSavedAuthoredText(projection, await restoredScene(projection, created, view.id, sourceDescription), { sourceDescription });
+      let restored = await restoredScene(projection, created, view.id, sourceDescription);
+      // Native caption placement depends on the font measurements from the
+      // first restore. Resolve it at the final width before export and readback.
+      if (suppliedScenes?.[view.id] && restored.elements.some(e => e.containerId && e.customData?.locusMap?.role === 'label')) {
+        restored = await restoredScene(projection, restored, view.id, sourceDescription);
+      }
+      const scene = normalizeSavedAuthoredText(projection, restored, { sourceDescription });
       const staticScene = staticDelivery
         ? await createStaticDeliveryScene(projection, scene, { sourceDescription, guideLanguage: STATIC_EXPORT.guideLanguage })
         : null;

@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T02:06:07Z"
+updated: "2026-12-12T15:30:33Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -115,7 +115,9 @@ Edit changes the native representation, not the canonical facts. Presentation
 movement/style may persist; semantic label, identity or relation-direction edits
 produce drift rather than silently rewriting the model. Changing facts requires
 source/review reconciliation and a semantic rebuild, not an inspector or canvas edit.
-In **Edit**, expand **Prompt** beside the lower navigation and choose **Copy prompt**.
+In a workspace, enter **Edit**, open **Prompt** beside **New drawing** and
+**Refresh library**, and choose **Copy prompt**. Embedded editors without a
+location bar keep their own disclosure beside the canvas.
 The text identifies the saved document when known, its model and active view.
 It compares the current elements with that view as originally opened. Additions
 and deletions include the object ID, text and geometry. Edits include before and
@@ -148,7 +150,7 @@ Hit routing tests rotated bounds and polylines; labels and images are only
 geometric candidates. Every semantic identity, including bound text and sequence
 lifelines, is resolved through the adapter. Small child shapes precede surrounding
 component boundaries. Ambiguous native multiselection does not invent one card.
-Semantic drift pauses cards and highlights. Open **Prompt** below the canvas to inspect the changes and admission diagnostics.
+Semantic drift pauses cards and highlights. Open **Prompt** to inspect the changes and admission diagnostics.
 
 The official editor's main menu offers **Dark mode / Light mode**; its native
 Alt+Shift+D shortcut also remains enabled. Theme is uncontrolled official editor
@@ -213,9 +215,9 @@ notes stay primary:
 
 ### Local topic builds
 
-The owner chose an explicit **Build locally** action on **UNBUILT** so an operator can open a new map without leaving the viewer. Browsing and **Refresh library** stay free of script execution. Only a writable operator in a registered library can start a [supported topic build](LOCAL-DOCUMENT.md#build-an-unbuilt-topic). The server checks both launch credentials and resolves the topic from the catalog. The command shown for copying is never an execution input.
+The owner chose an explicit **Build** action on **UNBUILT** so an operator can open a new map without leaving the viewer. Browsing and **Refresh library** stay free of script execution. Only a writable operator in a registered library can start a [supported topic build](LOCAL-DOCUMENT.md#build-an-unbuilt-topic). The server checks both launch credentials and resolves the topic from the catalog. The command shown for copying is never an execution input.
 
-For example, select a trusted billing module and build it. The button stays disabled during the check. On success the saved diagram replaces the unbuilt history entry and selecting a card opens its regular Inspector. A failed build leaves the source visible with a recovery message. A script without a map export shows source details and any detected output paths instead of a build command.
+For example, select a trusted billing module and build it. The button stays disabled during the check. On success the saved diagram replaces the unbuilt history entry and selecting a card opens its regular Inspector. A failed build leaves the source visible with a recovery message. For a trusted draft script without a map export, **Build** runs the script and refreshes the list of existing files. The page reports script completion separately from opening a verified map.
 
 ### Inspector reading order
 
@@ -519,7 +521,10 @@ Every model receives the same public camera controls:
   pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
   scale is shown whole, no larger than 100% unless the floor is higher;
   otherwise the graph is framed from its top-left corner at the floor and may
-  require panning.
+  require panning. In custom Draw scenes the reader uses the upper median
+  font size of mapped card text at least 10.5 units tall, targeting 14 CSS
+  pixels with a 125% zoom cap. Arrow captions and unrelated notes cannot
+  force the entire diagram to zoom in.
 - `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
   pinch zoom stay native editor gestures; the percentage follows them.
 - Both framings exclude the native guide. Camera choices are temporary and emit
@@ -533,3 +538,25 @@ The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
 For editorial and C4 source diagrams, open the `ⓘ` legend button beside the minimap to see the vertical key of current card fills, area boundaries, and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments; diagonal card hatching is noted separately from the relationship line.
+
+## Local workspace navigation (2026-12-12)
+
+The owner needs to switch projects and open sources from a single viewer. Keep project tabs at the top and the sidebar icon beside the file path. The **Contents** heading identifies the tree. The canvas starts directly below its controls in every view. Keep the title in navigation and the accessible canvas name. Omit the extra heading and question above the drawing. The document outline comes before Back in the Inspector. Select a row directly and use browser history to revisit pages. Repeating the heading on the toggle and adding previous and next buttons crowded the navigation.
+
+For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. A link to one project offers **All projects** for local recovery. To reuse a card, choose **Save card layout to Library** below its details in **View**. Keeping this action out of the header and **Edit** separates saving a layout for another drawing from saving changes to this map.
+
+## Editing a linked map (2026-12-12)
+
+Keep one current page per revised diagram. The reader can bookmark it and
+follow the same incoming links after a rebuild. Reserve visible drafts for
+intentional alternatives. Keep **Contents** a simple page tree. Follow
+a card’s ↘ action on the canvas or open the destination from its Inspector.
+Use the return action to revisit the originating card. Keep those links out
+of the sidebar so the page names stay together.
+
+For example, follow a review card to a delivery map, move the package card
+and inspect **Prompt** at the top right. The connected arrows and captions
+move with the card. To reuse its appearance in another drawing, return to
+**View** and [save a blank template](VIEWER-LAUNCH.md#save-a-drawing).
+If another build replaces the file, [open the current version](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link)
+from the warning after keeping a copy of any edits you want.

@@ -12,6 +12,7 @@ export function compileSourceView(source) {
 
 // Available to a project author that wants to place native cards explicitly.
 export const sourcePrimitives = {
+  cardText: Object.freeze({ title: 21, body: 18, metadata: 14, caption: 16 }),
   taskCardStatus,
   measureCards(source) {
     const model = compileSourceView(source);
