@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { createScene } from '../../src/adapter/index.js';
-import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { storedDiagram } from '../fixtures/storedDiagram.js';
 import { projectedModel } from '../../src/chain/projection.js';
 import { createChainBundle, loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
@@ -16,7 +16,7 @@ try {
   const stored = sessionStorage.getItem(key);
   if (!stored) {
     const source = await (await fetch('/tests/fixtures/authoring/skill-editorial.map.json')).json();
-    const { model, chain } = compileDiagramSource(source), view = chain.views[0];
+    const { model, chain } = storedDiagram(source), view = chain.views[0];
     const scene = await createScene(projectedModel(model, view));
     const bundle = await createChainBundle({ model, chain, scenes: { [view.id]: scene } });
     sessionStorage.setItem(key, JSON.stringify({ bundle: JSON.stringify(bundle), expected: labels(scene), opens: 0 }));

@@ -17,19 +17,29 @@ Use the build PNG at Fit for orientation. Font size at 100%, overflow, routing,
 collisions and semantic checks still gate the build. Check the delivered image at
 its intended size when it is itself a reading surface.
 
+## Verify each requested output
+
+Record technical checks, standalone image and interactive use separately. Use untested for missing evidence and N/A for an unrequested surface.
+Technical failures remain failures. A passing render or a warning-free custom scene does not establish readability.
+
+- Inspect the actual image once at delivery size. A failed `RENDERED_TEXT_MIN` there disqualifies that image. Where the route omits role measurements, inspect all required labels manually.
+- Before layout, freeze the unique in-scope leaf IDs. Count each once if the required label, parent and requested status are clear without zoom or scrolling. Keep hidden, merged and clipped items in the denominator. For an all-leaves request require N/N. For an agreed overview check its landmarks and still report visible leaves over all items.
+- Keep the expected first answer and a critical relation or distinction private. For an authorized independent trial, show only the image. Record the first interpretation before asking about labels or axes. Compare with the key. A false critical inference or lost requirement fails that use. Mark absent trials untested. Keep research reader checks intact.
+- For interaction, orient at Fit, inspect each dense region at 100%, follow a real relation when one exists, open the item's details and source, then return. Test editing, Save and reopen on a disposable copy.
+- If position or length conveys facts, move or resize a mark on that copy. Verify the visual against the bound facts after reopening. A conflicting lane or duration fails visual acceptance even if saving succeeds. Restore and recheck the intended geometry.
+- If no layout fits, explain the loss before changing the requested surface.
+
+## Check geometry and titles
+
 Before accepting geometry, compare the actual composition with the verbatim request and sketch.
 Verify continuity or requested page boundaries, axes, grouping, chronology, adjacency, shared conclusions
 and click destinations. A green report with a missing spatial requirement is not ready.
 Check every reading region, including the last column and the end of long series.
 
 Read the longest short titles at 100% before settling on a profile. A wide
-`c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360). For
-`editorial-v2` and `editorial-v3`, use `size: "extra-wide"` (420 units,
-PlantUML `$tags="extra-wide"`) whenever titles wrap unnecessarily—especially on
-Russian or descriptive research maps where words are longer (at `extra-wide`, a
-single title line fits roughly 31–34 Cyrillic characters). Keep the intended
-font size; if a title still wraps onto an awkward trailing word at `extra-wide`,
-keep requested canvas qualifiers visible; move only supporting parenthetical detail or series/model qualifiers into `technology` (or
+`c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360).
+Use supported width settings from the selected guide. Keep the intended font size and all required qualifiers visible.
+Move only supporting detail to `technology` (or
 `badge` on profiles that admit node appearance overrides; on canonical
 `c4-reference-v1`, shorten the title, use `technology` for a technology
 qualifier, or move detail to Inspector `details`), and inspect

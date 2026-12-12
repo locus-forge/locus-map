@@ -4,16 +4,15 @@ The installed Draw skill owns card composition. Keep requested canvas text visib
 move only supporting detail to Inspector. If a profile cannot express the agreed card, choose an
 admitted alternative or report its exact limit before changing the content or surface.
 
-Run `locus-map doctor --json` and read `references/presentation-profiles.md` relative to the
-returned `drawSkillPath` URL. Compare the Draw specimens, then follow the chooser to its
-per-node appearance reference and icon catalog.
+Use this guidance after choosing a card composition. For named requests see `skills/locus-map/references/named-styles.md`.
+Consult only the applicable Draw specimen via `drawSkillPath`, then check per-node appearance and icons as needed.
 
 ## Select the profile by diagram role
 
 | View purpose | Default profile | Opt-in / specialized alternative |
 | --- | --- | --- |
 | Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
-| Workflows and pipelines | Use actual handoffs to choose layout | Explicit `editorial-v5` for title-first actions |
+| Workflows and pipelines | Choose by handoffs and reading direction | Preserve an explicitly named style when supported |
 | Roadmaps, task groups and schedules | Horizon columns, compact leaves or aligned lanes, as described in `skills/locus-map/references/visual-composition.md` | Bind Draw scene elements to Inspector details |
 | Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Keep semantic bindings on the chosen Draw scene for Inspector, `materials` and `[[links]]` |
 | Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Choose a separate layout for grouped overviews |
@@ -26,7 +25,7 @@ per-node appearance reference and icon catalog.
 - For custom scenes the module supplies `cardText` sizes. Bind the frame, arrow and one caption as described in "Editable connections and type" in `docs/DIAGRAM-SOURCE.md` at the Map product root.
 - When a line wraps despite unused space, check the font metrics first. Use `metrics: "helvetica"` with Draw `textBox` for Helvetica (`family: 2`) in a default-style scene. Keep intentional breaks. For profile cards, see "Fit a card to its text" in the same guide.
 - For wrapped titles, follow `skills/locus-map/references/checks.md` at the Map product root. Keep requested canvas qualifiers visible; move only supporting detail to Inspector.
-- On profiles that admit node appearance overrides (`editorial-v2`, `editorial-v3`, `editorial-v5`, `c4-modern-v1`–`c4-modern-v2`; `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`), set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
+- Check the profile guide before using node appearance overrides. Standard `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`. On supported profiles set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
 
 ## Clear engineering naming and titles
 
@@ -35,11 +34,11 @@ Do not compress titles into ambiguous telegraphic stubs or opaque internal ticke
 - **For requested technical comparisons, preserve specifics:** keep timeframes, models, algorithms, and mechanisms verbatim (`M5/H1/D1`, `Ridge`, `CatBoost`, `Kronos`, `SMA`) rather than replacing them with vague filler words.
 - **State role and meaning explicitly:** if a noun is ambiguous (for example, "return / доходность" — prediction target or realized PnL?), name the role clearly in the title or subline (for example, *"Forecast horizon sweep: 1–30d & H1 (`Ridge`, return target)"* instead of *"Returns 1–30d & hourly"*), and let the subtitle/slot answer *"what this does / what was tested"*.
 - **Keep opaque internal codes out of headings:** do not put raw internal task or hypothesis IDs (`T-376`, `H2`, `W4`) into diagram titles where a reader lacks context (exception: explicit task boards using `T-xxx · Title`). Put traceability codes in secondary metadata (`technology`) or Inspector `details`/`sources`.
-- **Favor clarity over forced one-line truncation:** when a meaningful title needs more width, use `editorial-v5` `fit-title` / `extra-wide` or a balanced 2-line title rather than amputating words.
+- Preserve meaningful titles. Use supported width settings or a balanced wrap.
 
 ## Map fields and Draw profiles
 
-Follow **Ordinary workflow cards** in the installed Draw skill for process steps.
+Use Draw's **Ordinary workflow cards** guidance for steps already selected as cards.
 Draw chooses the visible fields. Preserve required C4 roles and task-board conventions.
 Map binds the chosen `label` and optional `body` to the card. Additional evidence and
 click destinations belong in Inspector `details`, `materials`, `sources` and project links.

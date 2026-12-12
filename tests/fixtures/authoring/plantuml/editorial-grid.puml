@@ -2,7 +2,7 @@
 !include <C4/C4_Component>
 !include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
 LM_Question("Погода превращается в потребность и команду; события клапанов обновляют учёт запаса воды.")
-LM_Profile("editorial-v1")
+LM_Profile("editorial-v5")
 LM_Language("ru")
 title Greenhouse Keeper
 skinparam linetype ortho

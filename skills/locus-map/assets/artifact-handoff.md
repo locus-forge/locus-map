@@ -11,17 +11,19 @@ audience:
 outputLanguage:
 Must show:                named content and spatial requirements (including sketch) -> where/how preserved;
                           or deviation, and who agreed to it
-View choice:              type/profile and composition, and why; each rejected real alternative and what it hides
+View choice:              target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
 Component checkpoint:     approved (<specimen>) | skipped — <reason> | n/a (Pi)
 Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
                           or none — <reason>; reading order: <IDs/groups> for independent series or intentional non-straight order
 Source repository and revision:
 Current route:            Draw source draft | accepted Map research route
-Draw skill:               resolved file URL and installed package version
+Draw skill:               resolved file URL and installed package version, for local use only
 Current source:           <diagram>.puml (stub in artifacts/), or the research .mjs
 Current document:         artifacts/builds/<n> — the build the root document was copied from
-Latest build:             artifacts/builds/<n>/ (check.json status, Fit, inspected PNG); copied to root: yes | no
+Latest build:             artifacts/builds/<n>/ and root copy status. Record actual Map, resolved Draw, Node, loaded skill and view profiles for this build or unknown.
+                          Keep provenance for the delivered build when a later candidate exists. Keep file format and viewer versions distinct.
+                          Record check.json result, Fit, image and interaction verdicts separately. Include readable leaves / all requested leaves when relevant.
 Evidence/review:           artifacts/facts.md; accepted research packet/review when applicable
 Open problems:             observed issue and affected IDs
 Unknowns kept visible:

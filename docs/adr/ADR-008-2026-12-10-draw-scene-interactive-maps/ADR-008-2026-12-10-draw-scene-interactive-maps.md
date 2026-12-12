@@ -3,7 +3,7 @@ title: "Admit custom Draw Scene sources as first-class interactive maps"
 type: adr
 status: active
 accepted: "2026-12-10"
-updated: "2026-12-12T17:25:37Z"
+updated: "2026-12-12T20:02:06Z"
 ---
 
 # Admit custom Draw Scene sources as first-class interactive maps
@@ -16,12 +16,17 @@ into standard `.locus-map.json` documents with full clickable Inspector (`detail
 inline `materials`, `sources`, and `[[links]]`), official Chromium
 restore/PNG verification, and safe View/Edit/Save persistence.
 
-The [source profile policy](../../DIAGRAM-SOURCE.md#retired-source-profiles) now limits
-`editorial-v4` to stored document compatibility. The scene contract remains unchanged.
+## Composition and named styles
 
-Built-in boxed card profiles (`c4-reference-v1`, `editorial-v5`, `task-card-v1`,
-etc.) remain **recommendations** for common, agreed diagram patterns — never a
-ceiling or restriction on what can become an interactive `.locus-map.json`.
+On 2026-12-12 the owner replaced the general card recommendations and the earlier v4-only retirement.
+Start from the reader's question, the installed Draw examples and the available space. Use standard C4
+for a C4 request. For an explicit Editorial request, use the single active version in the
+[source profile policy](../../DIAGRAM-SOURCE.md#retired-source-profiles). Preserve old portable documents.
+
+This keeps a task inventory from turning into a wide grid just because each task has a title.
+A reader looking up status should be able to scan individual rows and open a task's evidence.
+A reader looking for blockers needs actual dependency links. Both views can use the same facts.
+
 `locus-map-draft` explores competing layouts using `locus-draw` primitives and
 promotes the approved variant straight into a clickable `.locus-map.json` by
 attaching semantic metadata to the scene's elements, without rewriting it into rigid

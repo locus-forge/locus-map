@@ -1,28 +1,19 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { validateDiagramSource } from '@locus-forge/locus-draw/source';
+import { Scene, SCENE_EPOCH } from '@locus-forge/locus-draw';
 
-const outputDir = process.argv[2];
-if (!outputDir) throw new Error('Specify OUTPUT_DIR or --export-png MAP_DOCUMENT PNG_FILE.');
-
-// The citations describe the source tree at this Git revision.
-const revision = '9b143136dd700251b4729a981f91004c19202eb0';
+// Source references describe the repository snapshot used for this example.
+const revision = 'e199d8086cbc52d487af8e4153576a7206f740ee';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 const diagram = {
-  "schemaVersion": 1,
   "id": "locus-map-repository",
   "title": "Inside Locus Map",
   "question": "How does a question about a repository become an editable map?",
-  "profile": "editorial-v2",
-  "language": "en",
-  "accent": "question",
   "nodes": [
     {
       "id": "question",
       "label": "Start with a question",
-      "tag": "READER REQUEST",
       "body": "Name the repository and what you want to understand.",
       "details": "A person asks one bounded question about a repository. The author records that question before investigating code or selecting the diagram.",
       "detailsFormat": "commonmark-v1",
@@ -33,14 +24,13 @@ const diagram = {
     },
     {
       "id": "author",
-      "label": "Read code and author",
-      "tag": "AUTHOR / AGENT",
+      "label": "Read the code and cite it",
       "body": "Trace the behavior and cite the files and lines that explain it.",
-      "details": "A person or agent writes the authored source. The source route accepts legacy Draw .puml or schema-v1 .map.json and remains a draft. The separate research route accepts a trusted .mjs module plus independently accepted research and source bindings. This overview uses a JavaScript generator and the draft source route; its citations do not assert independent verification.",
+      "details": "An author follows calls through the code and records their sources. A Draw scene module, PlantUML or schema-v1 JSON can produce a draft. This overview uses a Draw scene. Its citations identify source locations and its claims remain unverified.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         "skills/locus-map/SKILL.md:29-48",
-        "src/authoring/buildDiagram.mjs:60-82",
+        "src/authoring/buildDiagram.mjs:144-222",
         "src/authoring/buildMap.mjs:59-83"
       ],
       "kind": "artifact"
@@ -48,7 +38,6 @@ const diagram = {
     {
       "id": "repository",
       "label": "Target repository",
-      "tag": "SOURCE WORKSPACE",
       "kind": "artifact",
       "body": "Code and docs support the answer.",
       "details": "The author follows relevant calls and records exact file paths or line ranges. A build can check that cited ranges exist at a specified local Git revision when citation bindings are supplied. Research adds a separate review of what the cited code actually supports.",
@@ -61,9 +50,8 @@ const diagram = {
     {
       "id": "pi",
       "label": "Optional research",
-      "tag": "AGENTS / PI",
-      "body": "Review source claims and assess reader understanding.",
-      "details": "Pi orchestrates bounded agent duties and return paths; it is not the browser renderer or the ordinary source build. Source review accepts or returns the researched mechanism before author/build. A fresh reader receives public questions and the real map; the assessor evaluates those answers. This diagram depicts that route without executing it.",
+      "body": "Review the evidence and test understanding.",
+      "details": "For the research route, Pi assigns separate duties for source review, authoring and a reader trial. A reviewer checks the sources. A reader receives only public questions and the map. The assessor compares the answers to the evidence. This example illustrates the route without running it.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         ".locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs:245-260",
@@ -73,10 +61,9 @@ const diagram = {
     },
     {
       "id": "build",
-      "label": "Compile model and view",
-      "tag": "MAP / AUTHORING",
+      "label": "Compile the model and view",
       "body": "Map validates the model and selects what the view shows.",
-      "details": "The canonical model carries node and relation identities, labels, bodies, sources and evidence. The chain selects the view family and member IDs and holds presentation choices. Source drafts compile to one semantic view and empty verified evidence. The model is the authority used to detect semantic drift from the painted scene; citations alone cannot verify the facts. The ordinary source build compiles the authored draft. The research build reads an accepted packet and invokes a trusted author module.",
+      "details": "The model holds the entities, relations and evidence. A view selects members and presentation choices. Map checks the selected source and compiles a draft. A research build also requires an accepted packet and a trusted author module.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         "src/authoring/diagramSource.js:47-124",
@@ -88,12 +75,11 @@ const diagram = {
     {
       "id": "scene",
       "label": "Build the scene",
-      "tag": "MAP / AUTHORING",
       "body": "Draw lays out the scene. Map checks it and writes the file.",
-      "details": "buildDiagram parses the Draw source and compiles a canonical model plus one semantic view. The research buildMap route instead checks the accepted packet and runs the author module. Both reach the browser build and Map adapter. createScene delegates layout and drawing to Locus Draw, attaches semantic identities, and admits the resulting scene. The build renders a PNG, reads back the written bundle and independently restores it before publishing outputs.",
+      "details": "For a custom scene, Map binds the authored geometry to the model. For a card source it asks Draw to compute the layout. The browser renders a PNG. Map reads the saved bundle and checks that official Excalidraw can restore the scene before publishing.",
       "detailsFormat": "commonmark-v1",
       "sources": [
-        "src/authoring/diagramSource.js:30-124",
+        "src/authoring/drawSceneSource.js:746-830",
         "src/adapter/index.js:20-30",
         "src/authoring/buildDiagram.mjs:114-200"
       ],
@@ -102,70 +88,66 @@ const diagram = {
     {
       "id": "draw",
       "label": "Locus Draw",
-      "tag": "SHARED DRAWING LIBRARY",
-      "body": "Own source syntax, card geometry, layout and drawing styles.",
-      "details": "Map imports Draw source validation and toDrawing at the authoring boundary. Its scene adapter calls Draw buildScene with projected model data, layout engines and the selected style. Draw owns measured cards and routed geometry. Map retains responsibility for model meaning, source evidence, scene admission and portable documents.",
+      "body": "Lay out shapes, labels and connections.",
+      "details": "The author uses Draw primitives to place the numbered steps and the supporting calls in this example. For card profiles the adapter delegates measurement, layout and routing to Draw. Map checks the semantic bindings in both cases.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         "src/authoring/diagramSource.js:1-10",
-        "src/adapter/skeleton.js:1-42"
+        "src/adapter/skeleton.js:48-82"
       ],
       "kind": "library"
     },
     {
       "id": "viewer",
       "label": "View and edit",
-      "tag": "MAP / REACT VIEWER",
       "body": "Inspect source references and move cards in Excalidraw.",
-      "details": "DiagramViewer hosts official React Excalidraw and adds semantic selection, Inspector cards, relation exploration and framing controls. It checks the incoming scene against the model before installation. Scene changes reach the owning editor session, including drifted edits, so the export gate can refuse them. Selection and highlighting are transient UI state, not semantic claims.",
+      "details": "DiagramViewer hosts React Excalidraw. Select a step or a connection to open its evidence in the Inspector. Moving an element edits the scene. Selection and highlights stay in the viewer.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         "src/viewer/DiagramViewer.jsx:91-116",
         "src/viewer/DiagramViewer.jsx:236-259",
-        "src/viewer/DiagramViewer.jsx:488-524"
+        "src/viewer/DiagramViewer.jsx:790-815"
       ],
       "kind": "component"
     },
     {
       "id": "excalidraw",
       "label": "Official Excalidraw",
-      "tag": "BROWSER LIBRARY",
-      "body": "Convert, restore, paint, interact and export PNGs.",
-      "details": "Official Excalidraw is an in-process browser dependency, not a remote service. The browser build restores the scene with the official API and exports it to a canvas/blob. The viewer mounts the official editor. Map adds semantic interpretation and admission; it does not replace the canvas with another renderer.",
+      "body": "Restore, render and edit the scene.",
+      "details": "Official Excalidraw runs in the browser. It restores scene elements for the preview and provides the canvas used to inspect and edit the saved map.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         "src/authoring/browserBuildClient.js:8-36",
         "src/authoring/browserBuildClient.js:145-205",
-        "src/viewer/DiagramViewer.jsx:488-524"
+        "src/viewer/DiagramViewer.jsx:790-815"
       ],
       "kind": "library"
     },
     {
       "id": "save",
       "label": "Check edits and save",
-      "tag": "MAP / EDITOR SESSION",
       "body": "Write to a writable file when the scene matches the model.",
-      "details": "createChainEditorSession owns draft scenes and an acknowledged file revision. Save exports the canonical model, view chain, current scenes and assets through the admission gate. Save writes through a writable local binding with its revision. Download a copy is a separate action when a local file is open, and the available export action when no file is bound. Local file ownership rejects stale revisions and performs replacement plus disk readback. Unsaved newer edits remain in the window. The adapter checks painted elements against canonical model identities and presentation contracts. Bundle creation checks every view with its baseline scene; cold load checks every saved scene again without a live editing baseline. Moving a complete admitted card is presentation. Changing text or relation direction is not an authorized model edit. Invalid input returns no installable document.",
+      "details": "Save checks the document revision and the semantic bindings. It rejects stale writes and changes to mapped text or arrow direction. Moving or resizing a shape can still change the apparent meaning of a lane or bar. Compare the geometry against the underlying facts. Download a copy when a writable file is unavailable.",
       "detailsFormat": "commonmark-v1",
       "sources": [
         "src/viewer/chainEditorSession.js:17-102",
         "src/bundle/localDocument.mjs:239-290",
-        "src/adapter/semanticAdmission.js:1-70",
+        "src/adapter/semanticAdmission.js:381-462",
         "src/bundle/chain.js:70-98",
-        "src/bundle/chain.js:232-277"
+        "src/bundle/chain.js:313-391"
       ],
       "kind": "component"
     },
     {
       "id": "file",
       "label": "Reopen the saved map",
-      "tag": "PORTABLE .LOCUS-MAP.JSON",
       "body": "Restore the saved layout with its model and sources.",
-      "details": "The version-3 bundle contains semantic model, chain, scenes and portable assets. Opening validates the envelope, identities, asset safety and every scene before installing the document. It restores saved geometry rather than rerunning layout. A build also checks an official restore of its written output. Rebuilding from source creates a new candidate with a newly generated layout. It leaves the saved file in place and does not transfer its manual edits.",
+      "details": "The portable document contains the semantic model, views, scenes and assets. Opening checks their identities and restores the saved geometry. Building this example into a fresh output directory leaves the original intact. A library topic build can update an unedited document in place. When it detects manual edits, it writes a separate candidate. Compare the two before replacing the original.",
       "detailsFormat": "commonmark-v1",
       "sources": [
-        "src/bundle/chain.js:232-277",
+        "src/bundle/chain.js:313-391",
         "src/authoring/browserBuildClient.js:145-151",
+        "scripts/lib/topic-map-build.mjs:214-258",
         "docs/LOCAL-DOCUMENT.md"
       ],
       "kind": "artifact"
@@ -210,7 +192,7 @@ const diagram = {
       "label": "authored input",
       "details": "The source route compiles a diagram draft. The research route builds a trusted JavaScript author module with an accepted research packet and its source bindings.",
       "sources": [
-        "src/authoring/buildDiagram.mjs:60-82",
+        "src/authoring/buildDiagram.mjs:144-222",
         "src/authoring/buildMap.mjs:59-83"
       ]
     },
@@ -230,9 +212,9 @@ const diagram = {
       "from": "scene",
       "to": "draw",
       "label": "layout and routing",
-      "details": "The adapter calls Draw buildScene with the projected semantic model and selected style.",
+      "details": "The author uses Draw primitives for a custom scene. For a card source, the adapter calls Draw with the projected model and selected style.",
       "sources": [
-        "src/adapter/skeleton.js:15-32"
+        "src/adapter/skeleton.js:48-82"
       ]
     },
     {
@@ -240,9 +222,9 @@ const diagram = {
       "from": "scene",
       "to": "viewer",
       "label": "open .locus-map.json",
-      "details": "A successful build publishes a bundle which the viewer can open; launch is a separate command.",
+      "details": "A successful build publishes a portable document. Launch the viewer to inspect it.",
       "sources": [
-        "src/authoring/buildDiagram.mjs:172-200",
+        "src/authoring/buildDiagram.mjs:340-375",
         "docs/LOCAL-DOCUMENT.md"
       ]
     },
@@ -253,7 +235,7 @@ const diagram = {
       "label": "host editor",
       "details": "DiagramViewer mounts official Excalidraw and overlays semantic navigation.",
       "sources": [
-        "src/viewer/DiagramViewer.jsx:488-524"
+        "src/viewer/DiagramViewer.jsx:790-815"
       ]
     },
     {
@@ -286,42 +268,67 @@ const diagram = {
     "viewer",
     "save",
     "file"
-  ],
-  "layout": {
-    "mode": "auto",
-    "direction": "TB",
-    "routing": "orthogonal"
-  },
-  "page": {
-    "eyebrow": "FROM REPOSITORY QUESTION TO SAVED MAP",
-    "footer": "The vertical flow follows the map from request to reopening. Side arrows name source reads, review and library calls.",
-    "legend": false
-  }
+  ]
 };
 
-if (outputDir === '--export-png') {
-  const [, , , documentPath, pngPath] = process.argv;
-  if (!documentPath || !pngPath) throw new Error('Specify --export-png MAP_DOCUMENT PNG_FILE.');
-  const { loadChainBundle } = await import('../../src/bundle/chain.js');
-  const { runBrowserBuild } = await import('../../src/authoring/browserBuild.mjs');
-  const { compareBuiltScenes } = await import('../../scripts/traceability/built-scene.mjs');
-  const { model, chain, scenes } = await loadChainBundle(await readFile(documentPath, 'utf8'));
-  const rendered = await runBrowserBuild({ projectRoot: root, model, chain, style: 'handwritten' });
-  const comparison = compareBuiltScenes(model, chain, scenes, rendered.scenes);
-  if (!comparison.matches) throw new Error('The preview scene differs from the saved map.');
-  await writeFile(pngPath, Buffer.from(rendered.images[chain.rootViewId], 'base64'), { flag: 'wx' });
-} else {
-  validateDiagramSource(diagram);
-  const citations = new Set([...diagram.nodes, ...diagram.relations].flatMap(item => item.sources));
-  const binding = {
-    type: 'repository',
-    identity: 'https://github.com/locus-forge/locus-map',
-    revision,
-    root,
-    path: '',
+// Use the same seven stops for the drawing and the inspector links. The
+// supporting calls branch off the spine without adding steps to the path.
+export default function repositoryMap() {
+  const scene = new Scene({ seed: 7, now: SCENE_EPOCH, style: 'default' });
+  const ink = '#162d44', muted = '#435c70', blue = '#185990', teal = '#146d63';
+  const label = (x, y, text, size, color) => scene.text(x, y, text, { size, color, family: 2 });
+  const stepY = index => 112 + index * 120;
+  const support = {
+    repository: stepY(1) - 55,
+    pi: stepY(1) + 55,
+    draw: stepY(3),
+    excalidraw: stepY(4),
   };
-  const bindings = Object.fromEntries([...citations].map(citation => [citation, binding]));
+  const anchors = new Map();
+  label(14, 6, 'From a question to a saved map', 34, ink);
+  label(830, 16, 'TOOLS & EVIDENCE', 16, teal);
+  scene.line([[14, 60], [1248, 60]], { color: '#cbd9e0', strokeWidth: 1, roughness: 0 });
 
-  await writeFile(resolve(outputDir, 'repository.map.json'), JSON.stringify(diagram, null, 2) + '\n', { flag: 'wx' });
-  await writeFile(resolve(outputDir, 'citations.json'), JSON.stringify(bindings, null, 2) + '\n', { flag: 'wx' });
+  const nodes = diagram.nodes.map(({ id, label: name, kind, body, details, detailsFormat, sources }) => {
+    const index = diagram.mainPath.indexOf(id);
+    const side = index < 0;
+    const y = side ? support[id] : stepY(index);
+    const elements = [];
+    let anchor;
+    if (side) {
+      anchor = scene.rect(830, y - 40, 423, 80, {
+        color: '#d3e6e2', backgroundColor: '#eff7f5', roughness: 0, cornerRadius: 10,
+      });
+      elements.push(anchor, label(848, y - 28, name, 21, teal), label(848, y + 6, body, 16, muted));
+    } else {
+      const color = index === diagram.mainPath.length - 1 ? teal : blue;
+      // Use the entire row as the attachment area, including its right edge for side calls.
+      anchor = scene.rect(10, y - 36, 595, 72, { color: 'transparent', roughness: 0 });
+      const number = scene.ellipse(14, y - 24, 48, 48, { color, backgroundColor: color, roughness: 0 });
+      elements.push(anchor, number, label(32, y - 13, String(index + 1), 21, '#ffffff'),
+        label(87, y - 32, name, 25, ink), label(87, y + 6, body, 17, muted));
+    }
+    scene.group(elements);
+    anchors.set(id, { y, side });
+    return { id, label: name, kind, details, detailsFormat, sources, elements, anchorId: anchor.id };
+  });
+
+  const relations = diagram.relations.map(({ line, ...edge }) => {
+    const from = anchors.get(edge.from), to = anchors.get(edge.to);
+    const points = to.side
+      ? [[608, from.y], [827, to.y]]
+      : [[38, from.y + 39], [38, to.y - 39]];
+    const arrow = scene.arrow(points, { color: to.side ? teal : blue, dashed: line === 'dashed', strokeWidth: 2, roughness: 0 });
+    const elements = [arrow];
+    if (to.side) elements.push(label(620, from.y, edge.label, 16, teal));
+    return { ...edge, elements };
+  });
+  return { profile: 'draw-scene-v1', id: diagram.id, title: diagram.title, question: diagram.question, scene, nodes, relations };
+}
+
+if (process.argv[2] === '--citations') {
+  const citations = new Set([...diagram.nodes, ...diagram.relations].flatMap(item => item.sources));
+  const binding = { type: 'repository', identity: 'https://github.com/locus-forge/locus-map', revision, root, path: '' };
+  const bindings = Object.fromEntries([...citations].map(citation => [citation, binding]));
+  await writeFile(process.argv[3], JSON.stringify(bindings, null, 2) + '\n', { flag: 'wx' });
 }

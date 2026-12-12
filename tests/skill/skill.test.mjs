@@ -151,7 +151,7 @@ test('documented commands are the public source build and viewer, and refuse inv
   }
 });
 
-test('Map authors through the installed Draw skill and preserves legacy example compilation', async () => {
+test('Map authors through the installed Draw skill and checks which Draw examples are admitted', async () => {
   const guide = await read(path.join(skillRoot, 'references/draw-skill.md'));
   assert.match(guide, /import\.meta\.resolve\("@locus-forge\/locus-draw\/skill"\)/);
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
@@ -164,6 +164,10 @@ test('Map authors through the installed Draw skill and preserves legacy example 
     const text = await read(new URL(`assets/examples/${name}.puml`, drawSkill));
     const imported = parsePlantumlSource(text);
     assert.deepEqual(imported.diagnostics, [], name);
+    if (name === 'editorial') {
+      assert.throws(() => validateDiagramSource(imported.source), e => e.diagnostics?.some(row => row.code === 'PROFILE_RETIRED'));
+      continue;
+    }
     const source = validateDiagramSource(imported.source);
     assert.deepEqual(parsePlantumlSource(printPlantumlSource(source)).source, source, name);
     const compiled = compileDiagramSource(source);
@@ -369,4 +373,26 @@ test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeho
   assert.match(cardPresentation, /no_candidate/);
   assert.match(cardPresentation, /CARD_SLOT_OVERLOAD_WARNING/);
   assert.match(cardPresentation, /Clear engineering naming/i);
+});
+
+test('Map starts from Draw composition and reserves the active style table for explicit requests', async () => {
+  const main = await read(mainPath);
+  const named = await read(path.join(skillRoot, 'references/named-styles.md'));
+  const composition = await read(path.join(skillRoot, 'references/visual-composition.md'));
+  const checks = await read(path.join(skillRoot, 'references/checks.md'));
+  assert.match(main, /references\/diagram-types\.md/);
+  assert.match(main, /references\/named-styles\.md/);
+  assert.doesNotMatch(main, /editorial-v\d|c4-reference-v\d|c4-modern-v\d/i);
+  assert.match(named, /c4-reference-v1/);
+  assert.match(named, /editorial-v5/);
+  assert.doesNotMatch(named, /editorial-v[1-4]/);
+  const guides = [...named.matchAll(/`(references\/profiles\/[\w-]+\.md)`/g)];
+  assert.equal(guides.length, 2);
+  for (const [, guide] of guides) {
+    assert.ok((await stat(new URL(guide, drawSkill))).isFile(), guide);
+  }
+  for (const tree of ['indentedTaskTree', 'wbsTree', 'horizontalTree']) assert.ok(composition.includes(tree));
+  assert.match(composition, /priority is known/i);
+  assert.match(checks, /without zoom or scrolling/);
+  assert.match(checks, /after reopening/);
 });
