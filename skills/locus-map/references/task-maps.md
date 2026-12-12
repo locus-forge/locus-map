@@ -15,7 +15,13 @@ locus-map view .tasks/map.locus-map.json
 
 Check `publication` in the build result. When it reports `candidate`, inspect `candidateBundlePath` alongside the current edited map and get the owner's choice before replacing it. Inspect the rendered canvas, a directed relationship and its original. When changing an existing view, verify that the authored edit appears after the build. The registry, viewer launch and candidate adoption instructions live in `docs/VIEWER-LAUNCH.md` under the product root reported by `locus-map doctor --json`.
 
+## Select the task view
+
+For a task hierarchy, roadmap or schedule use [the layout comparison](visual-composition.md#match-the-layout-to-the-question).
+Read the task facts first. Use a native `draw-scene-v1` topic for a custom composition with semantic targets,
+preserving original task links. Only the dedicated task-list route below prescribes a card profile.
+
 ## Task card discipline (single-column vs grouped overview)
 
 - **Canonical single-column task map (`locus-map build --tasks-dir`, `task-card-v1`)**: use one vertical column; place the task ID in `tag`, normalized status via `primitives.taskCardStatus(task.status, task.archived)` in `technology`, the full canonical title in `label`, a concise summary in `body`, and an optional expected result in `outcome`. Never repeat status in `tag` or `body`.
-- **Grouped multi-column task overview board (simplified `editorial-v4` or newer editorial profile)**: put the task ID directly in `label` (for example, `T-264 · Markdown grounding corpus` or `T-257/258 · Markdown-first import`), state status/priority/progress in **one** metadata slot only (`technology`), and keep `tag` empty unless needed for a single orthogonal axis. Never duplicate status across `badge`, `technology`, and `tag`, and avoid `badge` pills on mixed-length grid titles where row-1 vs row-2 wrapping breaks visual alignment.
+- **Grouped task overview where cards were explicitly chosen**: put the task ID directly in `label` (for example, `T-264 · Markdown grounding corpus` or `T-257/258 · Markdown-first import`), state status/priority/progress in **one** metadata slot only (`technology`), and keep `tag` empty unless needed for a single orthogonal axis. Never duplicate status across `badge`, `technology`, and `tag`, and avoid `badge` pills on mixed-length grid titles where row-1 vs row-2 wrapping breaks visual alignment.

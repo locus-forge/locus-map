@@ -1001,7 +1001,7 @@ test('build HTTP reconciles a late replacement, failed readmission and generated
     registry: await readProjectRegistry(fixture.folder, config), topicPath: undefined, writeManifest: false,
   });
   const script = `export default {
-    schemaVersion: 1, id: 'overview', title: 'Built overview', profile: 'editorial-v4',
+    schemaVersion: 1, id: 'overview', title: 'Built overview', profile: 'editorial-v5',
     nodes: [{ id: 'ledger', label: 'Ledger', kind: 'component', body: 'Records settlements' }],
     relations: [], layout: { mode: 'auto' },
   };`;

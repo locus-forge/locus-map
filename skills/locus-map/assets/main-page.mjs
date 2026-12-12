@@ -1,8 +1,10 @@
 // Editable project main page.
 // Build with: locus-map build --source .locus-map/main/main.mjs
-// Any card whose `sources` points unambiguously to one library map (.locus-map.json)
+// Any row whose `sources` points unambiguously to one library map (.locus-map.json)
 // or sketch (.excalidraw) gets automatic ↘ canvas drilldowns and Inspector previews
 // without modifying locus-map.toml.
+import { Scene, textBox } from '@locus-forge/locus-draw';
+
 export default function mainPage({ project }) {
   const topics = project?.topics ?? [];
   const title = cleanText(
@@ -10,28 +12,6 @@ export default function mainPage({ project }) {
     140,
   ) || 'Project Maps';
   const question = 'Which maps and drawings belong to this project library?';
-
-  if (!topics.length) {
-    return {
-      schemaVersion: 1,
-      id: 'main',
-      title,
-      question,
-      profile: 'editorial-v4',
-      nodes: [
-        {
-          id: 'empty-library',
-          label: 'No project topics yet',
-          kind: 'component',
-          technology: 'Library overview',
-          body: 'Add a topic folder under .locus-map and rebuild main/main.mjs to populate this overview.',
-        },
-      ],
-      relations: [],
-      layout: { mode: 'auto', direction: 'TB' },
-      page: { legend: false },
-    };
-  }
 
   const usedIds = new Set(['main', '__proto__', 'prototype', 'constructor']);
   const nodeIdFor = (slug, index) => {
@@ -47,42 +27,34 @@ export default function mainPage({ project }) {
     return candidate;
   };
 
-  const nodes = topics.map((topic, index) => {
+  // Keep navigation scan-friendly. Questions and child lists belong in the Inspector.
+  const scene = new Scene({ style: 'default', seed: 1 });
+  const type = { family: 2, metrics: 'helvetica' };
+  const heading = textBox(scene, 0, 0, title, { ...type, size: 26, width: 750 });
+  let y = heading.element.height + 24;
+  const rows = topics.length ? topics : [{
+    slug: 'empty-library',
+    title: 'No project topics yet',
+    question: 'Add a topic folder under .locus-map and rebuild main/main.mjs to populate this overview.',
+  }];
+  const nodes = rows.map((topic, index) => {
     const id = nodeIdFor(topic.slug, index);
     const label = cleanText(topic.title || topic.slug, 120) || `Topic ${index + 1}`;
-    const body = describeTopic(topic);
+    const status = topics.length ? kindLabel(topic) : 'Getting started';
+    const marker = scene.rect(0, y + 4, 4, 15, { color: '#24688b', backgroundColor: '#24688b', fillStyle: 'solid' });
+    const name = textBox(scene, 20, y, label, { ...type, size: 19, width: 560 });
+    const kind = scene.text(604, y + 2, status, { size: 15, family: 2, color: '#475569' });
+    y += name.element.height + 18;
     return {
       id,
       label,
-      kind: 'component',
-      technology: kindLabel(topic),
-      ...(body && { body }),
+      block: scene.group([marker, name.element, kind]),
+      details: describeTopic(topic) || status,
       ...(topic.mapPath && { sources: [topic.mapPath] }),
     };
   });
 
-  // Arrange cards in a balanced grid (up to 3 columns) for crisp overview readability.
-  const columns = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(nodes.length))));
-  const cells = {};
-  nodes.forEach((node, index) => {
-    cells[node.id] = [Math.floor(index / columns), index % columns];
-  });
-
-  return {
-    schemaVersion: 1,
-    id: 'main',
-    title,
-    question,
-    profile: 'editorial-v4',
-    nodes,
-    relations: [],
-    layout: {
-      mode: 'grid',
-      gap: [48, 56],
-      cells,
-    },
-    page: { legend: false },
-  };
+  return { id: 'main', title, question, profile: 'draw-scene-v1', scene, nodes, relations: [] };
 }
 
 function kindLabel(topic) {

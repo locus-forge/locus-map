@@ -46,7 +46,7 @@ function cards(profile = 'editorial-v5') {
   };
 }
 
-for (const profile of ['editorial-v5', 'editorial-v4', 'c4-modern-v2', 'task-card-v1']) {
+for (const profile of ['editorial-v5', 'c4-modern-v2', 'task-card-v1']) {
   test(profile + ' preserves author widths through projection, rendering and portable save', async () => {
     const source = validateDiagramSource(cards(profile));
     const { model, chain } = compileDiagramSource(source);
@@ -111,4 +111,18 @@ test('local save preserves width settings but cannot replace them with a differe
   const saved = await owner.save({ revision, text });
   assert.equal(saved.outcome, 'confirmed');
   assert.equal(saved.bundle.model.layout.presentation.nodeWidths.sender, 420);
+});
+
+test('stored editorial-v4 widths remain readable and editable after source retirement', async () => {
+  // The old document has the same width policy fields, with its own saved appearance.
+  const { model, chain } = structuredClone(compileDiagramSource(cards()));
+  model.presentationProfile = 'editorial-v4';
+  chain.views[0].presentationProfile = 'editorial-v4';
+  const id = chain.rootViewId;
+  const scenes = { [id]: sceneFor(projectView(model, chain, id)) };
+  const saved = await saveChainBundle({ model, chain, scenes });
+  const reopened = await loadChainBundle(saved);
+  assert.equal(reopened.model.presentationProfile, 'editorial-v4');
+  assert.equal(reopened.chain.views[0].presentationProfile, 'editorial-v4');
+  assert.equal(reopened.model.layout.presentation.nodeWidths.sender, 420);
 });

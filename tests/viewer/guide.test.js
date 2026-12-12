@@ -79,7 +79,7 @@ test('bound task relationship key renders once without claim-status prose', () =
 
 test('authored page.legend.items preserves custom area, relation and node labels in authored order across profiles', async () => {
   const { savedCardTemplate } = await import('../../src/adapter/cards/template.js');
-  for (const profile of ['editorial-v4', 'c4-reference-v1']) {
+  for (const profile of ['editorial-v5', 'c4-reference-v1']) {
     const source = validateDiagramSource({
       schemaVersion: 1,
       id: `deploy-${profile}`,

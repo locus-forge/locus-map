@@ -26,7 +26,7 @@ async function makeMapText({ id, title, question }) {
     id,
     title,
     ...(question && { question }),
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     nodes: [{ id: 'core', label: title, kind: 'component' }],
     relations: [],
     layout: { mode: 'auto' },

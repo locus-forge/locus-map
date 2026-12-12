@@ -38,7 +38,7 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await writeFile(join(root, 'plain.md'), 'No heading selected.');
   const sourcePath = join(root, 'review.mjs');
   await writeFile(sourcePath, `export default {
-    schemaVersion: 1, id: 'review', title: 'Review', profile: 'editorial-v4', layout: { mode: 'auto' },
+    schemaVersion: 1, id: 'review', title: 'Review', profile: 'editorial-v5', layout: { mode: 'auto' },
     nodes: [
       { id: 'first', label: 'First review', kind: 'component',
         materials: [{ sourcePath: 'guide.md#обзор' }, 'appendix.md#checks'] },

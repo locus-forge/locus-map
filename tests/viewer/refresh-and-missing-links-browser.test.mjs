@@ -19,7 +19,7 @@ async function makeMapText({ id, title, nodes }) {
     schemaVersion: 1,
     id,
     title,
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     nodes,
     relations: [],
     layout: { mode: 'auto' },

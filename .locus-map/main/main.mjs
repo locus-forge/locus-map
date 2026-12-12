@@ -214,7 +214,7 @@ export default function mainPage({ project }) {
     id: 'main',
     title,
     question,
-    profile: 'editorial-v4',
+    profile: 'editorial-v5',
     language: 'en',
     nodes: [...stageNodes, ...topicNodes],
     relations: stageRelations,

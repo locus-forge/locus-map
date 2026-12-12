@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T05:34:39Z"
+updated: "2026-12-12T17:25:37Z"
 ---
 
 # PlantUML input in Locus Map
@@ -43,8 +43,8 @@ Map rendering or claim validity. Map's importer does not read includes.
 
 The Draw skill's `references/presentation-profiles.md` compares profiles and links their guides. The installed Draw skill keeps editable examples in `assets/examples/presentation-profiles/`.
 Use `LM_Profile("c4-reference-v1")` as the default for standard C4 architecture overviews,
-`LM_Profile("editorial-v4")` for verb-led editorial workflows, or `LM_Profile("c4-modern-v2")`
-when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v4` or their predecessors (`c4-modern-v1`, `editorial-v3`), `LM_Decision(alias)` marks a declared component. On a supported
+`LM_Profile("editorial-v5")` when selecting title-first workflow cards, or `LM_Profile("c4-modern-v2")`
+when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v5` or supported earlier profiles (`c4-modern-v1`, `editorial-v3`), `LM_Decision(alias)` marks a declared component. On a supported
 profile, `LM_Icon`, `LM_NodeShape` and `LM_Badge` specify per-node appearance.
 
 ## Compile the Map document
