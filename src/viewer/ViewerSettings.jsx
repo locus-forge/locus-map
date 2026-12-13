@@ -9,7 +9,6 @@ const launchLabels = {
   'local-library': 'Local library (--local)',
   topic: 'Topic directory',
   'single-document': 'Single document',
-  shared: 'Shared link',
 };
 
 const configLabels = {
@@ -45,50 +44,7 @@ function runtimeCacheKey(credential) {
   return `${globalThis.location?.origin ?? ''}\0${credential ?? ''}`;
 }
 
-function SharedAccess({ recovery, project, route, expired, pid, refresh }) {
-  const [copied, setCopied] = useState('');
-  const target = new URL('/', window.location.origin);
-  if (project && !expired) {
-    target.searchParams.set('project', project);
-    for (const key of ['map', 'view', 'node']) {
-      if (route?.[key]) target.searchParams.set(key, route[key]);
-    }
-  }
-  // URLSearchParams percent-encodes even single quotes. Never use the raw address or fragment.
-  const command = url => `locus-map view --resume '${url.href}'`;
-  async function copyCommand() {
-    const current = await refresh();
-    if (current?.workspaceRecovery !== 'available') {
-      setCopied('Cannot reach the running workspace. Check the original terminal.');
-      return;
-    }
-    try {
-      const liveTarget = current.pid === pid ? target : new URL('/', target.origin);
-      await navigator.clipboard.writeText(command(liveTarget));
-      setCopied('Command copied.');
-    } catch { setCopied('Select the command and copy it manually.'); }
-  }
-  return <>
-    <div className="lm-vs-head">
-      <h3>{expired ? 'Workspace session expired' : 'Open all projects'}</h3>
-      <span className="lm-vs-badge lm-vs-badge-ro">Read-only</span>
-    </div>
-    <p>This link opens one project. Open the local workspace to see your project tabs and use Zed.</p>
-    {expired && <p>The previous workspace has stopped. Resume at the current workspace entry and choose your project.</p>}
-    {recovery !== 'available' && <p>Recovery is unavailable on this host. Open the original private launch address from the terminal.</p>}
-    {recovery === 'available' && <>
-      <p>Run this command in the terminal on the computer that started Locus Map. Open the private address it prints.</p>
-      <div className="lm-vs-path-row">
-        <code>{command(target)}</code>
-        <button type="button" onClick={copyCommand}>Copy command</button>
-      </div>
-      {copied && <p role="status">{copied}</p>}
-    </>}
-    <p className="lm-vs-note">To save changes, open the original writable launch address from the terminal.</p>
-  </>;
-}
-
-export function ViewerSettings({ workspace, selectedProjectId, resumeProject, route, canWrite, onSelectProject }) {
+export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject }) {
   const cacheKey = runtimeCacheKey(workspace?.credential);
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState(() => runtimeCache.get(cacheKey) ?? null);
@@ -143,16 +99,14 @@ export function ViewerSettings({ workspace, selectedProjectId, resumeProject, ro
     };
   }, [open, loadRuntime]);
 
-  // Wait for runtime metadata before rendering so shared single-diagram links never flash operator controls.
-  const shared = info?.launchMode === 'shared';
-  if ((!info && !error) || (shared && !info.workspaceRecovery)) return null;
-  const label = shared ? 'All projects' : 'Viewer settings';
-
+  if (!info && !error) return null;
+  const expired = info && initialPid.current !== info.pid;
+  const label = 'Viewer settings';
   const isNonDefaultPort = Boolean(info && (info.launchMode !== 'workspace' || info.port !== 8181));
   const isEnvOverride = info?.config?.source === 'env-override';
   const hasUnavailableProject = Boolean(info?.projects?.some(item => !item.available));
   const showWarningDot = isEnvOverride || hasUnavailableProject;
-  const triggerLabel = shared ? label : isNonDefaultPort ? `:${info.port}` : '';
+  const triggerLabel = isNonDefaultPort ? `:${info.port}` : '';
 
   function pathActions(value, unavailable, project, target) {
     const query = project ? '?' + new URLSearchParams({ project, target }) : '';
@@ -175,31 +129,30 @@ export function ViewerSettings({ workspace, selectedProjectId, resumeProject, ro
     />;
   }
 
-  const isWritable = !shared && Boolean(info?.sessionWritable || (canWrite && !info?.serverReadOnly));
+  const isWritable = !expired && Boolean(info?.sessionWritable || (canWrite && !info?.serverReadOnly));
 
   return <div ref={container} className="lm-viewer-settings">
     <button
       type="button"
       className={triggerLabel ? 'lm-viewer-settings-trigger lm-viewer-settings-pill' : 'lm-icon-button lm-viewer-settings-trigger'}
       aria-label={label}
-      title={shared ? 'Open the local workspace for project tabs and Zed' : info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
+      title={info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
       aria-expanded={open}
       aria-haspopup="dialog"
       onClick={() => { setOpen(value => !value); setCopied(''); }}
     >
-      {triggerLabel && <span className={shared ? 'lm-workspace-link' : 'lm-viewer-settings-port'}>{triggerLabel}</span>}
-      {!shared && <ControlIcon name="settings" />}
+      {triggerLabel && <span className="lm-viewer-settings-port">{triggerLabel}</span>}
+      <ControlIcon name="settings" />
       {showWarningDot && <span className="lm-viewer-settings-dot" aria-hidden="true" />}
     </button>
     {open && <div className="lm-viewer-settings-panel" role="dialog" aria-label={label}>
-      {shared ? <SharedAccess recovery={info.workspaceRecovery} project={resumeProject} route={route}
-        pid={info.pid} refresh={loadRuntime} expired={Boolean(workspace) || initialPid.current !== info.pid} /> : <>
       <div className="lm-vs-head">
         <h3>Viewer settings</h3>
         {info && <span className={isWritable ? 'lm-vs-badge lm-vs-badge-write' : 'lm-vs-badge lm-vs-badge-ro'}>
           {isWritable ? 'Writable' : 'Read-only'}
         </span>}
       </div>
+      {expired && <p role="status">The viewer restarted. <a href="/">Open the current workspace</a> or reopen your bookmark.</p>}
       {error && <p className="lm-vs-error" role="status">{error}</p>}
       {info && <>
         <section className="lm-vs-section" aria-label="Runtime and access">
@@ -216,7 +169,7 @@ export function ViewerSettings({ workspace, selectedProjectId, resumeProject, ro
             <dt>Server mode</dt>
             <dd>{info.serverReadOnly ? 'Read-only (--read-only)' : 'Writable'}</dd>
             <dt>This tab</dt>
-            <dd>{accessExplanation(info, canWrite)}</dd>
+            <dd>{accessExplanation(info, isWritable)}</dd>
           </dl>
         </section>
 
@@ -274,7 +227,6 @@ export function ViewerSettings({ workspace, selectedProjectId, resumeProject, ro
             })}
           </ul>
         </section>}
-      </>}
       </>}
     </div>}
   </div>;

@@ -217,7 +217,7 @@ test('library public catalog and reads create no file locks and expose isolated 
   for (const file of [fixture.overview, fixture.detail]) await assert.rejects(fs.stat(lock(file)), { code: 'ENOENT' });
 
   const sharedRuntime = await (await fetch(viewer.address.origin + '/api/runtime')).json();
-  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.launchMode, 'topic');
   assert.equal(sharedRuntime.target, null);
   const runtime = await (await fetch(viewer.address.origin + '/api/runtime', {
     headers: { 'X-Locus-Workspace': workspaceToken },
@@ -641,8 +641,9 @@ test('locus-map.toml [topics."..."] binds entry, cards, links, and modelId pins,
   const tasksUrl = `${withSource.address.origin}/api/project/tasks?project=${encodeURIComponent(catalog.project)}&source=${encodeURIComponent(catalog.library.taskSources[0].id)}`;
   assert.equal((await fetch(mapInputsUrl)).status, 403);
   assert.equal((await fetch(tasksUrl)).status, 403);
-  assert.equal((await fetch(`${withSource.address.origin}/api/projects`)).status, 403);
-  assert.equal((await (await fetch(`${withSource.address.origin}/api/runtime`)).json()).launchMode, 'shared');
+  const linkedProjects = await (await fetch(`${withSource.address.origin}/api/projects`)).json();
+  assert.deepEqual(linkedProjects.projects, [{ id: catalog.project, name: catalog.library.name, available: true }]);
+  assert.equal((await (await fetch(`${withSource.address.origin}/api/runtime`)).json()).launchMode, 'local-library');
 
   const operatorHeaders = { headers: { 'X-Locus-Workspace': operatorToken } };
   const mapInputStatus = await (await fetch(mapInputsUrl, operatorHeaders)).json();
@@ -1552,7 +1553,7 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.deepEqual(await args(), expected);
 });
 
-test('shared links cannot trigger host Finder/Zed/source actions or probe host paths, while operator sessions succeed', {
+test('direct HTTP clients without workspace access cannot probe host paths or start host actions', {
   skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
 }, async t => {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'project-shared-guard-')));
@@ -1627,9 +1628,9 @@ test('shared links cannot trigger host Finder/Zed/source actions or probe host p
     headers: { Origin: launch.origin, ...options.headers },
   });
 
-  // Shared link: no workspace token -> host paths and action capabilities hidden, all host action POSTs refused with 403 WORKSPACE_REFUSED.
+  // Direct HTTP reads without browser fetch metadata or a workspace credential omit host paths.
   const sharedRuntime = await (await fetch(`${launch.origin}/api/runtime`)).json();
-  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.launchMode, 'workspace');
   assert.equal(sharedRuntime.zedAvailable, false);
   assert.equal(sharedRuntime.fileManagerAvailable, false);
   assert.equal(sharedRuntime.fileManagerName, null);
@@ -1674,11 +1675,11 @@ test('shared links cannot trigger host Finder/Zed/source actions or probe host p
     ['/api/original/source', `${projQuery}&source=${encodeURIComponent('docs/guide.md')}`, 'open-in-file-manager'],
   ]) {
     const res = await sharedPost(pathname, search, action);
-    assert.equal(res.status, 403, `shared link must be refused for ${pathname} (${action})`);
+    assert.equal(res.status, 403, `direct request must be refused for ${pathname} (${action})`);
     const body = await res.json();
     assert.equal(body.code, 'WORKSPACE_REFUSED');
   }
-  await assert.rejects(fs.access(logFile), { code: 'ENOENT' }, 'shared link requests must never launch host commands');
+  await assert.rejects(fs.access(logFile), { code: 'ENOENT' }, 'direct requests must never launch host commands');
 
   // Operator session: full access through createProjectClient (which sends X-Locus-Workspace) and runtime endpoints.
   const operatorRuntime = await (await fetch(`${launch.origin}/api/runtime`, {
@@ -1743,7 +1744,7 @@ test('shared links cannot trigger host Finder/Zed/source actions or probe host p
   assert.equal(loggedLines.length, 11);
 });
 
-test('standalone libraries require workspace token, sanitize external unbuilt diagnostics, omit documentPath on write-only saves/sketches, and preserve workspace on detached reload', {
+test('standalone libraries sanitize direct HTTP requests for external unbuilt diagnostics, omit documentPath on write-only saves/sketches, and preserve workspace on detached reload', {
   skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
 }, async t => {
   const { readLaunch } = await import('../../src/viewer/launch.js');

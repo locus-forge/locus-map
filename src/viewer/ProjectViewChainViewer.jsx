@@ -779,30 +779,26 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     window.addEventListener('pagehide', saveCamera);
     window.addEventListener('beforeunload', beforeUnload);
     const reload = isBrowserReload();
-    if (workspace) {
-      try {
-        const route = new URL(launchUrl).searchParams.has('project')
-          ? readProjectRoute(launchUrl, projectClient.id, null, { allowMissingView: true })
-          : null;
-        transition({ project: projectClient.id, route }, undefined, { refreshCatalog: reload });
-      } catch (failure) { setError(attachFileErrorContext(failure)); }
+    const hasProjectParam = new URL(launchUrl).searchParams.has('project');
+    let initialRoute = null;
+    let initialRouteError;
+    try {
+      if (hasProjectParam) initialRoute = readProjectRoute(launchUrl, projectClient.id, null, { allowMissingView: true });
+    } catch (failure) { initialRouteError = failure; }
+    if (workspace && !initialRouteError) {
+      transition({ project: projectClient.id, route: initialRoute }, undefined, { refreshCatalog: reload });
     } else {
-      let initialRoute = null;
-      let initialRouteError = null;
-      let hasProjectParam = false;
-      try {
-        hasProjectParam = new URL(launchUrl).searchParams.has('project');
-        if (hasProjectParam) {
-          initialRoute = readProjectRoute(launchUrl, projectClient.id, null, { allowMissingView: true });
-        }
-      } catch (failure) { initialRouteError = failure; }
+      // Even a malformed address needs its library so the reader can choose a valid page.
+      const startup = new AbortController();
+      attemptRef.current = startup;
+      const { signal } = startup;
       const refreshInitial = reload || initialRoute?.view === unbuiltView;
-      projectClient.readCatalog(refreshInitial ? { refresh: true } : undefined).then(async loaded => {
-        if (disposed) return;
+      projectClient.readCatalog({ refresh: refreshInitial, signal }).then(async loaded => {
+        if (signal.aborted) return;
         let currentCatalog = loaded;
         if (!refreshInitial && initialRoute && shouldRefreshForRoute(currentCatalog, initialRoute)) {
-          currentCatalog = await projectClient.readCatalog({ refresh: true });
-          if (disposed) return;
+          currentCatalog = await projectClient.readCatalog({ refresh: true, signal });
+          if (signal.aborted) return;
         }
         // Library launch IDs are unique. An explicit catalog may reuse an ID
         // with a different tree, so its disclosure choices stay in memory.
@@ -819,7 +815,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (!hasProjectParam) return;
         const route = initialRoute ?? currentCatalog.entry;
         if (route) return transition({ route });
-      }).catch(failure => { if (!disposed) setError(attachFileErrorContext(failure)); });
+      }).catch(failure => { if (!signal.aborted) setError(attachFileErrorContext(failure)); });
     }
     return () => {
       disposed = true;
@@ -1136,7 +1132,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
     : null;
   const viewerSettings = <><ViewerSettings workspace={workspace} selectedProjectId={selectedId}
-    resumeProject={catalog?.project} route={active?.entry.route}
     canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
     onSelectProject={workspace ? selectProjectTab : undefined} />{versionBadge}</>;
   const renderSlot = (slot, visible) => {
@@ -1249,7 +1244,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     monitoredMap === 'main/main.locus-map.json'
     && activeDoc?.sourcePath === 'main/main.mjs'
     && !catalog?.library?.scoped
-    && (effectiveWorkspace || catalog?.mainFreshness),
+    && (workspace?.credential || catalog?.mainFreshness),
   );
   const configuredInputs = isMapSourceInput || isMainWithMjs;
   return <div ref={host} className="lm-chain-host lm-project-host">

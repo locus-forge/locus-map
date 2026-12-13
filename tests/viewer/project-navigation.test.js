@@ -1136,7 +1136,10 @@ test('readLaunch restores workspace credential before creating initial projectCl
     performance: { getEntriesByType: () => [{ type: 'navigate' }] },
     fetcher,
   });
-  assert.equal(freshLaunch.workspace, undefined);
+  assert.equal(freshLaunch.workspace.credential, null);
+  assert.equal(freshLaunch.workspace.client('atlas'), freshLaunch.projectClient);
+  assert.equal(freshLaunch.workspace.client('other').canWrite, false);
+  assert.equal(freshLaunch.workspace.client('other').workspaceCredential, undefined);
   await freshLaunch.projectClient.readCatalog({ refresh: true });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].headers['X-Locus-Workspace'], undefined);

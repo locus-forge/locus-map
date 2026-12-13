@@ -83,7 +83,7 @@ test('TOML registry resolves ordered named folders, matches nested cwd, and reje
   await assert.rejects(exec(process.execPath, [cli, 'view', '--port', '--local', '4180'], options), /Usage:/);
 });
 
-test('one operator discovers both libraries, exposes /api/runtime safely, and supports deep-link /?cwd=&map=', async t => {
+test('viewer links list both libraries and preserve the selected /?cwd=&map= destination', async t => {
   const { base, file, entries, roots, distDir, config } = await fixture(t);
   const map = 'overview/overview.locus-map.json';
   const paths = roots.map(root => path.join(root, '.locus-map', map));
@@ -100,11 +100,16 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     const index = url.origin + '/api/projects';
     const workspaceToken = new URLSearchParams(url.hash.slice(1)).get('workspace');
     const authorized = { headers: { 'X-Locus-Workspace': workspaceToken } };
-    assert.equal((await fetch(index)).status, 403);
+    assert.equal((await fetch(index, { headers: { Origin: 'https://example.net' } })).status, 403);
+    assert.equal((await fetch(index, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
+    assert.equal((await fetch(index, { method: 'POST' })).status, 405);
     const { projects } = await (await fetch(index, authorized)).json();
     assert.deepEqual(projects.map(row => row.name), ['A', 'B']);
 
-    // /api/runtime exposes config & projects to workspace operator, but hides host paths from shared links.
+    const linked = await (await fetch(index)).json();
+    assert.deepEqual(linked.projects, projects.map(({ id, name, available }) => ({ id, name, available })));
+
+    // A bare HTTP request sees the launch type without host paths.
     const runtimeOperator = await (await fetch(url.origin + '/api/runtime', authorized)).json();
     assert.equal(runtimeOperator.launchMode, 'workspace');
     assert.equal(runtimeOperator.config.path, file);
@@ -112,7 +117,7 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(runtimeOperator.projects.length, 2);
     assert.equal(runtimeOperator.projects[0].folder, path.join(roots[0], '.locus-map'));
     const runtimeShared = await (await fetch(url.origin + '/api/runtime')).json();
-    assert.equal(runtimeShared.launchMode, 'shared');
+    assert.equal(runtimeShared.launchMode, 'workspace');
     assert.equal(runtimeShared.config, null);
     assert.deepEqual(runtimeShared.projects, []);
 
@@ -239,7 +244,29 @@ test('one operator discovers both libraries, exposes /api/runtime safely, and su
     assert.equal(unmatchedCwdUrl.searchParams.get('project'), projects[0].id);
     assert.equal(unmatchedCwdUrl.hash, '');
 
-    // A caller bootstrapped from /?cwd= cannot call operator endpoints or host actions.
+    // A normal browser link gets local file actions but no write, build or task credentials.
+    const viewerHeaders = { 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Dest': 'empty' };
+    const linkedClient = createProjectClient({
+      url: byCwdUrl.href,
+      fetcher: (request, options) => fetch(request, { ...options, headers: { ...viewerHeaders, ...options?.headers } }),
+    });
+    const linkedCatalog = await linkedClient.readCatalog();
+    assert.equal(linkedCatalog.workspace.shared, undefined);
+    assert.equal(linkedCatalog.workspace.buildAvailable, false);
+    assert.equal(linkedCatalog.workspace.projectPath, catalogs[1].workspace.projectPath);
+    assert.equal((await linkedClient.document(map).read()).readOnly, true);
+    const tasks = new URL('/api/project/tasks', url);
+    tasks.searchParams.set('project', linkedClient.id);
+    assert.equal((await fetch(tasks, { headers: viewerHeaders })).status, 403);
+    const unsafeAction = new URL('/api/project/zed', url);
+    unsafeAction.searchParams.set('project', linkedClient.id);
+    for (const headers of [
+      { ...viewerHeaders, Origin: 'https://example.net', 'X-Locus-Action': 'open-in-zed' },
+      { ...viewerHeaders, Origin: url.origin },
+      { ...viewerHeaders, Origin: url.origin, 'Sec-Fetch-Site': 'same-site', 'X-Locus-Action': 'open-in-zed' },
+    ]) assert.equal((await fetch(unsafeAction, { method: 'POST', headers })).status, 403);
+
+    // A direct HTTP request without a credential or viewer fetch metadata gets no local controls.
     const redirectedClient = createProjectClient({
       url: byCwdUrl.href,
       fetcher: (request, options) => fetch(request, { ...options, headers: { Origin: url.origin, ...options?.headers } }),

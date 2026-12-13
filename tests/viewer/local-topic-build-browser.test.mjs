@@ -131,7 +131,7 @@ Component(one, "Viewer", "Local", "Opens a saved map")
   const shared = await browser.newPage();
   await shared.goto(page.url());
   await shared.locator('.lm-project-active .lm-unbuilt-panel').waitFor();
-  assert.equal(await shared.getByRole('button', { name: 'Build', exact: true }).count(), 0);
+  assert.ok(await shared.getByRole('button', { name: 'Build', exact: true }).isDisabled());
   await shared.close();
   await page.setViewportSize({ width: 680, height: 900 });
   const command = panel.locator('pre');
