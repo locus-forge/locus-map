@@ -19,7 +19,7 @@ const usage = `Usage:
 
 const viewHelp = `${usage.slice(usage.indexOf('  locus-map view [--local]'))}
 
-Run locus-map view and open the private URL it prints for project tabs and Zed.
+Run locus-map view to start the local workspace. Keep the printed launch URL private.
 Keep the first process running. Repeat the same command from another registered
 project to reuse this workspace without gaining write access.
 Register named folders in ~/.locus-map/projects.toml.
@@ -31,8 +31,8 @@ and original HTML files when the target lives under .locus-map/ or the launch di
 explicit --source-root DIR to authorize taskSources/mapSources, or --no-source-root to disable
 inferred original-file links.
 Workspace launches default to 127.0.0.1:8181 or the configured port. The bare address
-and /?cwd=DIR or /?tab=NAME links (with optional &map=…&view=…&node=…) open one project
-without local file actions. Choose All projects for the command to reopen that page locally.
+and /?cwd=DIR or /?tab=NAME links (with optional &map=…&view=…&node=…) open the selected page
+with all configured project tabs and local file actions, including Open in Zed.
 --resume URL prints a private workspace address for the same OS user on a running local viewer.
 Only the original writable launch can save.
 --port N overrides the configured port. Isolated launches choose a free port automatically.

@@ -524,15 +524,17 @@ folder = "maps"
 
   await page.setViewportSize({ width: 1280, height: 800 });
   const workspaceUrl = await launch();
-  // Navigating directly to the bare root URL opens the entry map in shared read-only mode (no Open chain file dead-end, no #write=, no #workspace=).
+  // The bare root and directory selector keep every tab and the local file controls.
   await page.goto(workspaceUrl.origin + '/');
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
-  assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 0, 'public root must not expose operator workspace tabs');
-  assert.equal(await page.locator('.lm-project-active [data-path-action="zed"]').count(), 0, 'public root must not expose host Zed actions');
-  // Selecting a tab by directory via /?cwd=... jumps straight to the matching configured library in shared read-only mode.
+  await button('Forecast Service').waitFor(wait);
+  assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 5);
+  await page.locator('.lm-project-active [data-editor-action="document"] [data-path-action="zed"]').waitFor(wait);
   await page.goto(`${workspaceUrl.origin}/?cwd=${encodeURIComponent(second)}`);
   await page.locator('.lm-project-active article[data-map-id="overview/overview.locus-map.json"] canvas.interactive').waitFor(wait);
-  assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 0, 'public /?cwd= redirect must not expose operator workspace tabs');
+  await button('Locus Map').waitFor(wait);
+  assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 5);
+  assert.equal(await page.locator('.lm-project-active .lm-project-strip [aria-current]').innerText(), 'Locus Map');
   await page.goto(workspaceUrl.href);
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
   await button('Forecast Service').waitFor(wait);

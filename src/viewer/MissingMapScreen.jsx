@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { ProjectTabs } from './ProjectTabs.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
 import { unbuiltView } from './projectNavigation.js';
@@ -235,6 +236,7 @@ export function MissingMapScreen({
 
 export function MissingProjectScreen({
   missingProject,
+  projects,
   defaultProject = null,
   onOpenProject,
 }) {
@@ -266,7 +268,8 @@ export function MissingProjectScreen({
           {tab ? `Project "${tab}"` : 'Unavailable project'}
         </span>
       </nav>
-      <ViewerSettings />
+      <ProjectTabs projects={projects} onSelect={onOpenProject} />
+      <ViewerSettings onSelectProject={onOpenProject} />
     </header>
     <div className="lm-chain-current">
       <div className="lm-chain-layout">

@@ -336,7 +336,7 @@ test('createLocalDocumentClient accepts Windows drive-qualified and UNC absolute
   }
 });
 
-test('single-document launches with --source-root require the operator workspace token for host actions and metadata', {
+test('direct HTTP access to a single document with --source-root needs a workspace token for host actions and metadata', {
   skip: process.platform === 'win32' ? 'The command stub uses a Unix shebang.' : false,
 }, async t => {
   const { loadChainBundle, saveChainBundle } = await import('../../src/bundle/chain.js');
@@ -393,9 +393,9 @@ test('single-document launches with --source-root require the operator workspace
     headers: { Origin: launch.origin, ...options.headers },
   });
 
-  // Shared link without #workspace=: runtime is shared, host probes omitted, host action POSTs refused with 403.
+  // Direct HTTP requests without viewer fetch metadata or credentials cannot open files.
   const sharedRuntime = await (await fetch(`${launch.origin}/api/runtime`)).json();
-  assert.equal(sharedRuntime.launchMode, 'shared');
+  assert.equal(sharedRuntime.launchMode, 'single-document');
   assert.equal(sharedRuntime.sourceRoot, null);
   assert.equal(sharedRuntime.target, null);
   const sharedClient = createLocalDocumentClient({

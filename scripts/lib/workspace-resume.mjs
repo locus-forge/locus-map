@@ -94,7 +94,7 @@ export async function resumeWorkspace(address, registry) {
   if (!url || url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)
       || !port || url.username || url.password || url.pathname !== '/' || url.hash
       || [...url.searchParams.keys()].some(key => !['project', 'map', 'view', 'node'].includes(key))) {
-    throw new Error('Use the local URL from All projects, without any launch credentials.');
+    throw new Error('Use the local viewer URL without any launch credentials.');
   }
   const selected = url.searchParams.get('project');
   const route = url.search ? readProjectRoute(url.href, selected, null, { allowMissingView: true }) : null;
@@ -122,7 +122,7 @@ export async function resumeWorkspace(address, registry) {
       if (typeof project !== 'string' || !project) throw new Error(unavailable);
     }
     target.search = new URLSearchParams({ project, ...route });
-    // A fragment alone would leave the shared document running in the same tab.
+    // A fragment alone would leave the current document running in the same tab.
     // Force a fresh launch. Only the fragment carries the workspace credential.
     target.searchParams.set('resume', '1');
     target.hash = new URLSearchParams({ workspace: session.workspace });

@@ -167,11 +167,16 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   let allowedHosts;
   const canWrite = request => !readOnly && authenticated(request.headers['x-locus-write'], capability);
   const isWorkspaceOperator = request => Boolean(discovery && authenticated(request.headers['x-locus-workspace'], discovery));
-  const hasHostActionAccess = request => isWorkspaceOperator(request);
+  // A link selects a page in this viewer. Only its own fetches need local path
+  // controls. Opening a file still requires an explicit same-origin action POST.
+  const hasHostActionAccess = request => isWorkspaceOperator(request)
+    || (request.headers['sec-fetch-site'] === 'same-origin' && request.headers['sec-fetch-dest'] === 'empty');
 
   async function buildRuntimeInfo(request) {
     const base = {
       version: 1,
+      launchMode: registry ? 'workspace'
+        : singleProject ? (singleProject.library?.scoped ? 'topic' : 'local-library') : 'single-document',
       ...(appVersion ? { appVersion } : {}),
       host: '127.0.0.1',
       port: boundPort,
@@ -184,10 +189,9 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       fileManagerAvailable: Boolean(fileManager),
       fileManagerName: fileManager?.name ?? null,
     };
-    if (hasHostActions && !isWorkspaceOperator(request)) {
+    if (hasHostActions && !hasHostActionAccess(request)) {
       return {
         ...base,
-        launchMode: 'shared',
         ...(registry && { workspaceRecovery: closeResume ? 'available' : 'unavailable' }),
         zedAvailable: false,
         fileManagerAvailable: false,
@@ -201,7 +205,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     if (registry) {
       return {
         ...base,
-        launchMode: 'workspace',
         config: {
           source: registry.configSource,
           path: registry.configPath,
@@ -214,7 +217,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     }
     return {
       ...base,
-      launchMode: singleProject ? (singleProject.library?.scoped ? 'topic' : 'local-library') : 'single-document',
       config: {
         source: 'cli-target',
         path: null,
@@ -249,6 +251,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Frame-Options', 'SAMEORIGIN');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     const json = (status, value) => {
       if (response.destroyed) return;
@@ -311,19 +314,19 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return json(200, { project: registry ? registry.entry : singleProject.id });
       }
       if ((registry || singleProject) && url.pathname === '/api/projects') {
-        if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
-          return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to switch projects.' });
+        if (request.method !== 'GET') return json(405, { code: 'METHOD_REFUSED', message: 'Method not supported.' });
+        if (request.headers['sec-fetch-site'] === 'cross-site') {
+          return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.' });
         }
-        if (registry) return json(200, { projects: registry.list });
-        return json(200, {
-          projects: [{
-            id: singleProject.id,
-            name: singleProject.library.name,
-            ...(singleProject.inputMaps?.length && { inputMaps: singleProject.inputMaps }),
-            ...(singleProject.taskSources?.length && { taskSources: singleProject.taskSources }),
-            available: true,
-          }],
-        });
+        const projects = registry ? registry.list : [{
+          id: singleProject.id,
+          name: singleProject.library.name,
+          ...(singleProject.inputMaps?.length && { inputMaps: singleProject.inputMaps }),
+          ...(singleProject.taskSources?.length && { taskSources: singleProject.taskSources }),
+          available: true,
+        }];
+        return json(200, { projects: isWorkspaceOperator(request) ? projects
+          : projects.map(({ id, name, available }) => ({ id, name, available })) });
       }
       if ((registry || hasSingleOperatorSources) && url.pathname === '/api/project/map-inputs') {
         if (request.method !== 'GET' || !isWorkspaceOperator(request)) {
@@ -387,7 +390,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           : request.method !== 'POST' || request.headers.origin !== requestOrigin || !mode) {
           return json(403, { message: 'Open the source from its local viewer.' });
         }
-        // Host actions (Zed/Finder) require the operator workspace token.
+        // Check host access before resolving any original file.
         // Read-only linked Markdown follows the same loopback content boundary as sandboxed HTML originals.
         if (!markdown && !hasHostActionAccess(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to open host files.' });
@@ -522,34 +525,34 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (url.searchParams.get('project') !== project.id || (!catalogRequest && !project.includes(map) && !(saveRequest && project.hasHeldWriter?.(map)))) {
           return json(404, { code: 'PROJECT_ADDRESS_NOT_FOUND', message: 'This address is not assigned to the viewer project.', outcome: 'rejected' });
         }
-        const operatorHost = hasHostActionAccess(request);
+        const hostAccess = hasHostActionAccess(request);
         if (reading) {
           if (!catalogRequest) {
-            return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName, { includeHostActions: operatorHost }));
+            return json(200, await describe(await project.read(map, canWrite(request)), originals, projectName, { includeHostActions: hostAccess }));
           }
-          const buildAvailable = Boolean(registered && isWorkspaceOperator(request) && canWrite(request));
-          const catalog = await project.catalog(refresh, { buildAvailable, includeOutputs: operatorHost });
+          const operator = isWorkspaceOperator(request);
+          const buildAvailable = Boolean(registered && operator && canWrite(request));
+          const catalog = await project.catalog(refresh, { buildAvailable, includeOutputs: operator });
           const hostCaps = {
-            zedAvailable: operatorHost && Boolean(zed),
-            fileManagerAvailable: operatorHost && Boolean(fileManager),
-            fileManagerName: operatorHost ? (fileManager?.name ?? null) : null,
+            zedAvailable: hostAccess && Boolean(zed),
+            fileManagerAvailable: hostAccess && Boolean(fileManager),
+            fileManagerName: hostAccess ? (fileManager?.name ?? null) : null,
           };
           let libraryInfo;
           if (project.library) {
             const standaloneFlag = singleProject && !registry ? { standalone: true } : {};
-            if (operatorHost) {
-              libraryInfo = { ...project.library, ...hostCaps, ...standaloneFlag };
-            } else {
-              const { taskSources: _taskSources, inputMaps: _inputMaps, path: _path, ...publicLibrary } = project.library;
-              libraryInfo = { ...publicLibrary, ...hostCaps, ...standaloneFlag };
-            }
+            const { taskSources, inputMaps, path: libraryPath, ...library } = project.library;
+            libraryInfo = { ...library, ...hostCaps, ...standaloneFlag,
+              ...(hostAccess && { path: libraryPath }),
+              ...(operator && { taskSources, inputMaps }),
+            };
           }
           if (registry && libraryInfo) {
             libraryInfo.tab = registry.resolveTab(libraryInfo.name, { exact: true }) === project.id ? libraryInfo.name : null;
           }
           let workspaceInfo;
           if (catalog.workspace) {
-            if (operatorHost) {
+            if (hostAccess) {
               workspaceInfo = { ...catalog.workspace, ...hostCaps, buildAvailable };
             } else {
               const { projectPath: _projectPath, ...publicWorkspace } = catalog.workspace;
@@ -558,7 +561,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           }
           const { mainFreshness, ...baseCatalog } = catalog;
           let publicCatalog = baseCatalog;
-          if (!operatorHost) {
+          if (!hostAccess) {
             const hostPaths = [project.library?.path, catalog.workspace?.projectPath].filter(Boolean);
             publicCatalog = {
               ...baseCatalog,
@@ -572,14 +575,14 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           }
           return json(200, {
             ...publicCatalog,
-            ...(operatorHost && (registry || hasSingleOperatorSources) && mainFreshness && { mainFreshness }),
+            ...(operator && (registry || hasSingleOperatorSources) && mainFreshness && { mainFreshness }),
             ...(libraryInfo && { library: libraryInfo }),
             ...(workspaceInfo && { workspace: workspaceInfo }),
           });
         }
         return json(200, openRequest
-          ? await describe(await project.open(map, request.headers['x-locus-build-version']), originals, projectName, { includeHostActions: operatorHost })
-          : sanitizeHostSnapshot(await project.save(map, await saveInput(request)), operatorHost));
+          ? await describe(await project.open(map, request.headers['x-locus-build-version']), originals, projectName, { includeHostActions: hostAccess })
+          : sanitizeHostSnapshot(await project.save(map, await saveInput(request)), hostAccess));
       }
       if (document && url.pathname === '/api/document') {
         const requested = url.searchParams.get('document');
