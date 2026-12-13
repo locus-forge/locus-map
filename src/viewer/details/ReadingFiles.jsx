@@ -127,7 +127,6 @@ export function MaterialSource({ file, id, binding, className, selectedLine }) {
           onStatus={setMessage}
         />
       </div>
-      {isShared && <small>Shared link. Use the operator launch address to open files in Zed.</small>}
       {zedReason && <small>{zedReason}</small>}
     </>}
     {file.kind !== 'original' && file.name && <div className="lm-material-packaged">

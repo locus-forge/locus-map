@@ -151,8 +151,8 @@ async function checkMaterialActions(input, scene) {
     ['notes', files.notes.sourcePath, '5'], ['notes', files.notes.sourcePath, '8'], ['guide', files.guide.sourcePath, null]];
   assert(JSON.stringify(calls) === JSON.stringify(expected), 'Incorrect editor requests: ' + JSON.stringify(calls));
   renderBar('notes', 8, { ...binding, shared: true });
-  assert(!zed() && card().querySelector('[data-path-action="copy"]') && card().innerText.includes('Shared link'),
-    'Shared link must explain its restriction and preserve Copy path');
+  assert(!zed() && card().querySelector('[data-path-action="copy"]') && !card().innerText.includes('Shared link'),
+    'A response without local controls must preserve Copy path without a link warning');
   renderBar('notes', 8, { ...binding, originals: { notes: 'Zed unavailable.' } });
   assert(zed().ariaDisabled === 'true' && card().innerText.includes('Zed unavailable.'), 'Missing reason for unavailable Zed');
   zed().click();

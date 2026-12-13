@@ -1,20 +1,19 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { createProjectClient } from './bundle/projectClient.js';
 import { installUnloadToPagehideCompat } from './viewer/compatUnload.js';
 import { MissingProjectScreen } from './viewer/MissingMapScreen.jsx';
 import { ViewChainViewer } from './viewer/ViewChainViewer.jsx';
 import { ProjectViewChainViewer } from './viewer/ProjectViewChainViewer.jsx';
-import { readLaunch } from './viewer/launch.js';
+import { listViewerProjects, readLaunch } from './viewer/launch.js';
 import './app.css';
 
 installUnloadToPagehideCompat();
 
-function App({ launch: { documentClient, projectClient, workspace, missingProject, initialUrl, initialError }, defaultProject, onOpenProject }) {
+function App({ launch: { documentClient, projectClient, workspace, missingProject, initialUrl, initialError }, projects, defaultProject, onOpenProject }) {
   return <div className="lm-app">
     <main className="lm-stage">
       {projectClient ? <ProjectViewChainViewer projectClient={projectClient} workspace={workspace} initialUrl={initialUrl} />
-        : missingProject ? <MissingProjectScreen missingProject={missingProject} defaultProject={defaultProject} onOpenProject={onOpenProject} />
+        : missingProject ? <MissingProjectScreen missingProject={missingProject} projects={projects} defaultProject={defaultProject} onOpenProject={onOpenProject} />
           : <ViewChainViewer documentClient={documentClient} initialError={initialError} />}
     </main>
   </div>;
@@ -24,21 +23,14 @@ async function boot() {
   const root = createRoot(document.getElementById('root'));
   const launch = readLaunch();
   if (launch.missingProject) {
+    const projects = await listViewerProjects().catch(() => []);
     let defaultProject = null;
     try {
       const response = await fetch('/api/entry', { cache: 'no-store', redirect: 'error' });
       if (response.ok) {
         const entry = await response.json();
         if (typeof entry?.project === 'string' && entry.project) {
-          let name = null;
-          if (!launch.missingProject.conflicting) {
-            try {
-              const target = new URL('/', window.location.origin);
-              target.searchParams.set('project', entry.project);
-              const catalog = await createProjectClient({ url: target.href }).readCatalog();
-              name = catalog?.library?.name ?? null;
-            } catch { /* Unavailable default catalog still allows opening the entry project URL. */ }
-          }
+          const name = launch.missingProject.conflicting ? null : projects.find(item => item.id === entry.project)?.name;
           defaultProject = { id: entry.project, name };
         }
       }
@@ -48,7 +40,7 @@ async function boot() {
       target.searchParams.set('project', projectId);
       window.location.assign(target.href);
     };
-    root.render(<App launch={launch} defaultProject={defaultProject} onOpenProject={openProject} />);
+    root.render(<App launch={launch} projects={projects} defaultProject={defaultProject} onOpenProject={openProject} />);
     return;
   }
   const params = new URLSearchParams(window.location.search);

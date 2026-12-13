@@ -8,6 +8,13 @@ const validTabName = value => typeof value === 'string'
   && value.length > 0 && value.length <= 128 && value.trim().length > 0
   && !/[\u0000-\u001f\u007f]/u.test(value);
 
+export async function listViewerProjects(fetcher = globalThis.fetch, credential) {
+  const headers = credential ? { 'X-Locus-Workspace': credential } : {};
+  const response = await fetcher('/api/projects', { headers, cache: 'no-store', redirect: 'error' });
+  if (!response.ok) throw new Error('The project list is unavailable. Reload the viewer.');
+  return (await response.json()).projects;
+}
+
 export function readLaunch({
   location = window.location,
   history = window.history,
@@ -72,26 +79,24 @@ export function readLaunch({
       projectClient = createProjectClient({ url: withRestoredWorkspace(publicAddress), fetcher });
     }
 
-    if (projectClient && credential) {
+    if (projectClient) {
       const clients = new Map([[projectClient.id, projectClient]]);
       const writeValues = fragment.getAll('write');
       const write = writeValues.length === 1 && writeValues[0] ? writeValues[0] : null;
       workspace = {
         credential,
-        initialTasks: fragment.has('workspace') ? fragment.get('section') === 'tasks'
-          : restored && history.state?.locusMapVisit?.section === 'tasks',
-        async list() {
-          const response = await fetcher('/api/projects', { headers: { 'X-Locus-Workspace': credential }, redirect: 'error' });
-          if (!response.ok) throw new Error('The project list is unavailable. Reopen the viewer launch address.');
-          return (await response.json()).projects;
-        },
+        initialTasks: Boolean(credential && (fragment.has('workspace') ? fragment.get('section') === 'tasks'
+          : restored && history.state?.locusMapVisit?.section === 'tasks')),
+        list: () => listViewerProjects(fetcher, credential),
         async readMapInputs(project, map, signal) {
+          if (!credential) throw new Error('The configured map inputs are unavailable.');
           const response = await fetcher('/api/project/map-inputs?' + new URLSearchParams({ project, map }),
             { headers: { 'X-Locus-Workspace': credential }, cache: 'no-store', redirect: 'error', signal });
           if (!response.ok) throw new Error('The configured map inputs are unavailable.');
           return response.json();
         },
         async readTasks(project, selection, signal) {
+          if (!credential) throw new Error('Project tasks are unavailable.');
           const query = new URLSearchParams({ project, ...selection });
           const reply = await fetcher('/api/project/tasks?' + query, { headers: { 'X-Locus-Workspace': credential },
             cache: 'no-store', redirect: 'error', signal });
