@@ -4,7 +4,6 @@ const strokes = {
   back: 'M19 12H5m6-6-6 6 6 6',
   collapse: 'm7 10 5 5 5-5',
   expand: 'm7 14 5-5 5 5',
-  contents: 'M3 4h18v16H3zM9 4v16',
   options: 'M3 7h8m4 0h6M3 17h2m4 0h12M11 4v6M8 14v6',
   path: 'M7 17h8a4 4 0 0 0 0-8H9m3-3L9 9l3 3M7 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
   open: 'M3 18V5h6l2 2h8v3M3 19l3-8h15l-3 8z',
@@ -27,6 +26,11 @@ export function ControlIcon({ name }) {
 export function RailToggle({ open, controls, onClick }) {
   return <button className="lm-rail-toggle" type="button" aria-label="Toggle diagram navigation"
     title={open ? 'Hide Contents' : 'Show Contents'} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={onClick}>
-    <ControlIcon name="contents" />
+    <svg className="lm-control-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+      strokeWidth="1.5" aria-hidden="true" focusable="false">
+      <rect x="2" y="3" width="16" height="14" rx="3" />
+      <path d="M8 3v14" />
+      {open && <path d="M8 3H5a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h3Z" stroke="none" fill="currentColor" opacity=".24" />}
+    </svg>
   </button>;
 }

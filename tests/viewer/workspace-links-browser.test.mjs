@@ -89,6 +89,16 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   const clipboard = scope => scope.evaluate(() => navigator.clipboard.readText());
   await page.goto(viewer.url.href);
   await current(active, 'main');
+  const insets = await active.locator('.lm-project-navigation').evaluate(rail => {
+    const inset = element => element.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+    return {
+      heading: inset(rail.querySelector('h2')),
+      titles: [...rail.querySelectorAll('.lm-tree-title-row strong')].map(inset),
+    };
+  });
+  assert.equal(insets.titles.length, architecture.length + 1);
+  assert.ok(insets.heading <= 14 && insets.titles.every(left => left === insets.heading),
+    'flat Contents titles should align with the heading without reserving a disclosure column');
   assert.deepEqual(await active.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
   assert.equal(new URL(page.url()).hash, '');
   await button(active, 'Viewer settings').click();
