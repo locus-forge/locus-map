@@ -155,7 +155,7 @@ export function ProjectLocation({
     <LocationItem
       action="project"
       className="lm-location-project-item"
-      text={workspace.name}
+      text={library?.standalone ? workspace.name : library?.name ?? workspace.name}
       fullPath={workspace.projectPath}
       copyValue={workspace.projectPath}
       kind="directory"
