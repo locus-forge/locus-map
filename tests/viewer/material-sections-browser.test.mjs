@@ -90,13 +90,13 @@ test('a built map opens each assigned section, restores Back and sends the origi
         && target.contains(document.elementFromPoint(left + 2, top + 2));
     }, { id, line });
   };
-  const expectEditor = async (path, line) => {
+  const expectEditor = async (path, line, operator = true) => {
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === '/api/original' && r.request().method() === 'POST'),
       source.locator('[data-path-action="zed"]').click(),
     ]);
     assert.equal(response.status(), 200);
-    assert.ok(response.request().headers()['x-locus-workspace'], 'missing operator authorization');
+    assert.equal(Boolean(response.request().headers()['x-locus-workspace']), operator);
     const query = new URL(response.url()).searchParams;
     assert.equal(query.get('source'), path);
     assert.deepEqual(query.getAll('line'), line ? [String(line)] : []);
@@ -166,4 +166,13 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await card.getByText('No heading selected.', { exact: true }).first().waitFor();
   await expectEditor('plain.md');
   assert.ok(page.url() === address, 'section navigation replaced the viewer address');
+
+  const link = new URL(address);
+  link.hash = '';
+  await page.goto(link.href);
+  await page.getByLabel('Inspect a diagram item').waitFor({ state: 'attached' });
+  await inspect('first');
+  await expectTarget('обзор', 6);
+  assert.doesNotMatch(await card.innerText(), /Shared link|operator launch address/);
+  await expectEditor('guide.md', 6, false);
 });

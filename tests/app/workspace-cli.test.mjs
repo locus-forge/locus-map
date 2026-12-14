@@ -34,6 +34,16 @@ function projects(url) {
   return fetch(new URL('/api/projects', url), { headers: { 'X-Locus-Workspace': new URLSearchParams(url.hash.slice(1)).get('workspace') } });
 }
 
+async function checkExpiredLaunch(url) {
+  // Tab names are still visible after restart. A stale token cannot read operator metadata.
+  const tabs = await (await projects(url)).json();
+  assert.deepEqual(tabs, await (await fetch(new URL('/api/projects', url))).json());
+  const headers = { 'X-Locus-Workspace': new URLSearchParams(url.hash.slice(1)).get('workspace') };
+  const runtime = await (await fetch(new URL('/api/runtime', url), { headers })).json();
+  assert.equal(runtime.config, null);
+  assert.deepEqual(runtime.projects, []);
+}
+
 function client(url) {
   return createProjectClient({ url: url.href, fetcher: (resource, options) =>
     fetch(resource, { ...options, headers: { Origin: url.origin, ...options?.headers } }) });
@@ -79,7 +89,7 @@ test('workspace ports honor configuration and explicit overrides, and old launch
   await first.close();
   const restarted = await launch([]);
   assert.equal(restarted.url.origin, oldUrl.origin);
-  assert.equal((await projects(oldUrl)).status, 403);
+  await checkExpiredLaunch(oldUrl);
   await assert.rejects(client(oldUrl).readCatalog(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
   const mixed = new URL(restarted.url);
   mixed.hash = oldUrl.hash;
@@ -125,7 +135,7 @@ source_root = "../../second"
   assert.equal(reopened.searchParams.get('project'), tabs[1].id);
   assert.equal(client(reopened).canWrite, false);
   assert.deepEqual((await (await projects(reopened)).json()).projects, tabs);
-  assert.equal((await fetch(new URL('/api/projects', reopened))).status, 403);
+  assert.deepEqual((await (await fetch(new URL('/api/projects', reopened))).json()).projects, tabs);
 
   const third = join(root, 'third');
   await fs.mkdir(join(third, '.locus-map'), { recursive: true });
@@ -216,7 +226,7 @@ test('the local CLI resumes a live workspace without writing or trusting a share
   assert.equal((await projects(recovered)).status, 200);
   assert.equal(client(recovered).canWrite, false);
   assert.equal(result.stderr, '');
-  assert.equal((await fetch(origin + '/api/projects')).status, 403);
+  assert.deepEqual((await (await fetch(origin + '/api/projects')).json()).projects, tabs);
   assert.equal(new URL((await resume(origin + '/')).stdout.trim()).search, viewer.url.search + '&resume=1');
   for (const bad of [target.href + '#write=fake', target.href + '&node=duplicate', target.href + '&path=other',
     origin + '/?cwd=here', origin + '/api/runtime', origin.replace('127.0.0.1', 'example.com')]) {
@@ -245,7 +255,7 @@ test('the local CLI resumes a live workspace without writing or trusting a share
   await assert.rejects(fs.lstat(directory), { code: 'ENOENT' });
   await assert.rejects(resume(target.href), /Cannot resume/);
   const restarted = await launch(['--port', port, '--read-only']);
-  assert.equal((await projects(recovered)).status, 403);
+  await checkExpiredLaunch(recovered);
   await assert.rejects(resume(target.href), /Cannot resume/);
   const readOnly = new URL((await resume(origin + '/')).stdout.trim());
   assert.equal((await projects(readOnly)).status, 200);

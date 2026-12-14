@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T15:30:33Z"
+updated: "2026-12-13T20:57:15Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -248,7 +248,7 @@ hidden in the reading view. **View original Markdown** shows the complete source
 including metadata. A bound local viewer on `127.0.0.1` with a configured source
 root reads an assigned path-only Markdown file from disk when its material opens,
 including read-only loopback links (`/?tab=...`, `/?cwd=...`, `/?project=...`,
-and browser reloads) without exposing host Zed/Finder actions or write access.
+and browser reloads). Opening a link keeps disk writes disabled.
 Offline/imported portable files have no local source binding and show a notice
 until opened from the local workspace; use packaged Markdown when readers need
 the document in a portable copy. Static HTML opens inline. A path-only HTML
@@ -270,13 +270,12 @@ other sources remain, a brief note accounts for the omitted files already
 attached above. Line-range citations and all verified `evidence` records always
 remain in **Sources**.
 
-In an operator session, the Zed icon beside **Copy path** opens the active
+In the local viewer, the Zed icon beside **Copy path** opens the active
 material's original under the configured source root. Hover over the icon or
 focus it to see **Open in Zed**. For a selected Markdown heading, Zed receives
 the one-based source line, including any hidden front matter. Without a selected
 heading the action opens just the file. The path bar also offers **Reveal**
 when supported. If Zed or the original is unavailable, the bar explains why.
-Shared links keep **Copy path** and omit host actions.
 
 Each relationship row gives its direction, source, action and destination; selecting
 it opens its condition, endpoint controls and evidence.
@@ -543,7 +542,11 @@ For editorial and C4 source diagrams, open the `ⓘ` legend button beside the mi
 
 The owner needs to switch projects and open sources from a single viewer. Keep project tabs at the top and the sidebar icon beside the file path. The **Contents** heading identifies the tree. The canvas starts directly below its controls in every view. Keep the title in navigation and the accessible canvas name. Omit the extra heading and question above the drawing. The document outline comes before Back in the Inspector. Select a row directly and use browser history to revisit pages. Repeating the heading on the toggle and adding previous and next buttons crowded the navigation.
 
-For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. A link to one project offers **All projects** for local recovery. To reuse a card, choose **Save card layout to Library** below its details in **View**. Keeping this action out of the header and **Edit** separates saving a layout for another drawing from saving changes to this map.
+For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. To reuse a card, choose **Save card layout to Library** below its details in **View**. Keeping this action out of the header and **Edit** separates saving a layout for another drawing from saving changes to this map.
+
+### Opening links in the workspace (2026-12-13)
+
+The owner chose to keep the project row and local file controls available when a reader follows a link. The former one-project screen interrupted navigation and required a terminal command to open a file. A link now selects a destination in the receiving viewer. For example, follow a card link, switch to another configured library and use Back to return to the same card. The browser sends no write credentials from the link. The server still checks each requested file against its registered location before opening it.
 
 ## Editing a linked map (2026-12-12)
 

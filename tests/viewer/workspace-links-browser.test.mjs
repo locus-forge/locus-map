@@ -54,7 +54,7 @@ source_root = "../../source"
   return { cwd, home, config };
 }
 
-test('workspace bookmarks survive restart, recover the selected page privately and navigate the full library', {
+test('viewer links open the selected page with every project tab, including after restart', {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' || typeof process.getuid !== 'function',
   timeout: 150_000,
 }, async t => {
@@ -116,23 +116,27 @@ test('workspace bookmarks survive restart, recover the selected page privately a
 
   const shared = await context.newPage();
   const publicStage = shared.locator('.lm-project-active > .lm-project-active');
-  async function checkShared() {
-    await button(publicStage, 'All projects').waitFor();
-    assert.equal(await publicStage.locator('.lm-project-strip, [data-path-action="zed"], [data-path-action="reveal"]').count(), 0);
-    assert.equal(await button(publicStage, 'Viewer settings').count(), 0);
+  const projectLabel = publicStage.locator('[data-editor-action="project"] .lm-location-name');
+  async function checkLink() {
+    await button(publicStage, 'Viewer settings').waitFor();
+    await publicStage.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
+    assert.deepEqual(await publicStage.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
+    assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Locus Map');
+    assert.equal(await projectLabel.innerText(), 'Locus Map');
     assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
-    assert.ok(!(await shared.locator('body').innerText()).includes(base));
+    assert.equal(new URL(shared.url()).hash, '');
+    assert.doesNotMatch(await publicStage.innerText(), /Shared link|All projects|operator launch address/);
   }
   for (const query of ['', '?cwd=' + encodeURIComponent(cwd), '?tab=Locus+Map']) {
     await shared.goto(origin + '/' + query);
     await current(publicStage, 'main');
-    await checkShared();
+    await checkLink();
   }
   const original = new URL('/', origin);
   original.search = new URLSearchParams({ tab: 'Locus Map', map: pagePath(architecture[0]), view: architecture[0], node: 'viewer' });
   await shared.goto(original.href);
   await publicStage.locator('.lm-located-node[data-node-id="viewer"]').waitFor();
-  await checkShared();
+  await checkLink();
   await publicStage.locator('summary[aria-label="Options"]').click();
   await publicStage.getByLabel('Inspect a diagram item').selectOption('node:adapter');
   await publicStage.locator('summary[aria-label="Options"]').click();
@@ -152,43 +156,39 @@ test('workspace bookmarks survive restart, recover the selected page privately a
     });
     bookmarks[scope] = link.href;
   }
-  // Leave the recovery dialog open across a restart. Copy must recheck the running process.
   await publicStage.locator('summary[aria-label="Share saved diagram"]').click();
-  await button(publicStage, 'All projects').click();
-  await button(shared, 'Copy command').waitFor();
   await viewer.close();
   viewer = await launchWorkspace({ cwd, home, args: ['--port', port] });
-  // Both the shared and operator tabs still hold the old process's project ID.
-  await button(shared, 'Copy command').click();
-  await shared.getByText('Workspace session expired').waitFor();
-  await shared.getByText('Command copied.').waitFor();
-  assert.equal(await clipboard(shared), `locus-map view --resume '${origin}/'`);
   await button(active, 'Viewer settings').click();
-  await page.getByText('Workspace session expired').waitFor();
-  await button(page, 'Copy command').click();
-  await page.getByText('Command copied.').waitFor();
-  assert.equal(await clipboard(page), `locus-map view --resume '${origin}/'`);
-  await page.reload();
-  await button(page, 'All projects').click();
-  await page.getByText('Workspace session expired').waitFor();
+  await page.getByText(/The viewer restarted/).waitFor();
+  await page.keyboard.press('Escape');
   for (const [scope, url] of Object.entries(bookmarks)) {
     await shared.goto(url);
     await current(publicStage, scope === 'project' ? 'main' : architecture[0]);
-    await checkShared();
+    await checkLink();
   }
   await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
-  await button(publicStage, 'All projects').click();
-  const access = publicStage.getByRole('dialog', { name: 'All projects' });
-  assert.ok(!(await access.innerText()).includes('Personal'));
-  assert.match(await access.innerText(), /one project.*project tabs and use Zed/);
-  await button(access, 'Copy command').click();
-  await access.getByText('Command copied.').waitFor();
-  const command = await clipboard(shared);
-  assert.equal(command, `locus-map view --resume '${shared.url()}'`);
+  const cardUrl = shared.url();
+  await button(publicStage, 'Personal').click();
+  await publicStage.locator('[data-map-id="parent/parent.locus-map.json"]').waitFor();
+  assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
+  assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Personal');
+  assert.equal(await projectLabel.innerText(), 'Personal');
+  await shared.goBack();
+  await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  assert.equal(shared.url(), cardUrl);
+  await shared.reload();
+  await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await checkLink();
+  await button(publicStage, 'Viewer settings').click();
+  assert.equal(await publicStage.locator('.lm-vs-project').count(), 2);
+  await shared.keyboard.press('Escape');
+
+  // The explicit CLI resume command still accepts an ordinary address.
   const result = await promisify(execFile)(process.execPath, [cli, 'view', '--resume', shared.url()], { cwd, env: { ...process.env, HOME: home } });
   // Pasting the private URL into the same public page must trigger a new launch.
   await page.goto(bookmarks.card);
-  await button(active, 'All projects').waitFor();
+  await button(active, 'Viewer settings').waitFor();
   assert.equal(page.url(), shared.url());
   await page.goto(result.stdout.trim());
   await active.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
@@ -233,10 +233,38 @@ test('workspace bookmarks survive restart, recover the selected page privately a
   assert.deepEqual(await toggle.boundingBox(), before);
   await toggle.click();
   await current(active, architecture.at(-2));
-  await checkShared();
-  await shared.goto(origin + '/?tab=Locus+Map&exact=1&map=../outside');
+  await checkLink();
+  await shared.goto(origin + '/?tab=Retired&exact=1');
+  await shared.getByText('Requested project tab not found').waitFor();
+  assert.deepEqual(await shared.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
+  await button(shared.locator('.lm-project-strip'), 'Personal').click();
+  await publicStage.locator('[data-map-id="parent/parent.locus-map.json"]').waitFor();
+  // Tabs may arrive before the catalog for an invalid address. A later
+  // selection must keep its own tree and must not inherit the old error.
+  const invalidLink = origin + '/?tab=Locus+Map&exact=1&map=../outside';
+  const held = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  await shared.route(url => url.pathname === '/api/project', async route => {
+    const response = await route.fetch();
+    held.resolve(route.request());
+    await release.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await shared.goto(invalidLink);
+  const delayed = await held.promise;
+  await button(shared.locator('.lm-project-strip'), 'Personal').click();
+  await publicStage.locator('[data-map-id="parent/parent.locus-map.json"]').waitFor();
+  release.resolve();
+  await (await delayed.response())?.finished();
+  await shared.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Personal');
+  assert.equal(await publicStage.locator('[data-target-map-id="parent/parent.locus-map.json"][aria-current="page"]').count(), 1);
+  assert.doesNotMatch(await shared.locator('body').innerText(), /This map address is invalid/);
+
+  await shared.goto(invalidLink);
   await shared.getByText(/This map address is invalid/).waitFor();
   assert.equal(await publicStage.locator('[data-map-id]').count(), 0);
+  await shared.getByRole('navigation', { name: 'Contents' }).waitFor();
   await shared.goto(origin + '/?tab=Locus+Map&map=architecture');
   await publicStage.getByText('Choose a map in this folder').waitFor();
   assert.equal(await publicStage.locator('[data-choice-map-id]').count(), 5);

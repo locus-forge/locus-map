@@ -759,8 +759,8 @@ async function runViewer() {
   const documentItem = locations.querySelector('[data-editor-action="document"]');
   const editorButtons = [...locations.querySelectorAll('button')];
   const initialHeight = locationStrip.offsetHeight;
-  assert(locationLabels.map(label => label.textContent).join('|') === 'source|.locus-map/' + firstMap,
-    'location must show the project name and file path from project root');
+  assert(locationLabels.map(label => label.textContent).join('|') === 'test library project|.locus-map/' + firstMap,
+    'location must show the configured library name and the file path from the source root');
   assert(locationLabels.every(label => !label.closest('button')), 'location labels must not be clickable buttons');
   assert(!locationStrip.innerText.includes('/fixture/'), 'absolute path is visible in the location strip');
   assert(projectItem.querySelector('[data-path-action="copy"]') && projectItem.querySelector('[data-path-action="reveal"]') && projectItem.querySelector('[data-path-action="zed"]'),

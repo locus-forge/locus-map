@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T14:22:33Z"
+updated: "2026-12-13T20:57:15Z"
 ---
 
 # Start the local viewer
@@ -8,23 +8,23 @@ Run `locus-map view --help` for the installed command's options and the path to 
 
 ## Open a viewer
 
-For all projects and **Open in Zed**, run this command from the project directory. Open the private address it prints.
+To start a workspace, run this command from the project directory. Keep the printed launch address private.
 
 ```sh
 locus-map view
 ```
 
-The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The top row shows the projects from `~/.locus-map/projects.toml`. The row below it has Zed actions for the selected project, saved map and available source.
+The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The top row shows the projects from `~/.locus-map/projects.toml`. The row below it has Zed actions for the selected project, saved map and available source. Opening a bookmark or a copied link shows the same tabs and file actions. Use the original writable address to save changes or build a map.
 
-Run the same command again from another registered project to select it on the same port. With the same registry and a private local socket, the second command prints a new private address and exits. This restores project tabs and file actions. To save changes, use the address from the original writable launch.
+Run the same command again from another registered project to select it on the same port. With the same registry and a private local socket, the second command prints a new private address and exits. The second launch keeps saving disabled.
 
 The viewer clears `#workspace=` and `#write=` from the address bar. Reloading the tab retains workspace access and drops write access. Keep launch addresses private. To send someone a map, [copy a read-only link](#copy-a-read-only-link).
 
 ### Recover a running workspace
 
-If you see **All projects** in place of the tabs, you opened a link to one project. Select **All projects** → **Copy command**. Run the command in a terminal under the account that started the viewer. Open the private address it prints to return to the selected page with tabs and Zed. If the workspace restarted while the tab was open, recovery opens the current entry page. Choose a project or reopen the saved bookmark. Recovery keeps saving disabled.
+Open a copied link directly to view the selected page, switch projects or use Zed. If the server restarted, reopen the named bookmark or use the bare address to reach the current workspace.
 
-If the default port is already in use by your workspace, recover its entry page directly.
+To restore a private session for **Tasks** and map input checks without enabling saving, run the following command under the account that started the viewer. You can replace the bare address with the current page address.
 
 ```sh
 # Use the running viewer's port if it differs from 8181.
@@ -41,7 +41,7 @@ In a named library, choose **Share saved diagram** and copy the **Project**, **M
 
 These links work again on this computer after restart on the same port while the exact tab name and selected target still exist. They use `?tab=NAME&exact=1` with the applicable `map`, `view` and `node` fields. Changing the library registered under that name changes what the bookmark points to. The address bar uses a temporary `?project=` ID for the current process. For tab names outside the selector limits (128 characters, no control characters), only the temporary address is available.
 
-The ordinary workspace listens on `127.0.0.1:8181` unless `~/.locus-map/projects.toml` sets `port`. The bare address, `/?cwd=DIR` and `/?tab=NAME` open in shared mode. Existing tab selectors without `exact=1` still allow a case-insensitive match. Shared pages omit the registry, other project tabs and host actions. They can read assigned sandboxed HTML originals and linked Markdown materials when the library has a configured `source_root`.
+The bare address opens the entry project. Use `/?cwd=DIR` or `/?tab=NAME` to select another. Tab selectors without `exact=1` still allow a case-insensitive match. The viewer shows all projects configured on the receiving server, even when a named tab is missing. A link carries no launch credentials. Anyone who can reach this local viewer can browse those libraries and use available local file controls. Use an isolated launch with `--local` to expose just one library.
 
 Use `--port N` to override the configured port and `--html-port N` to override the dedicated second-port HTML listener (priority: `--html-port` → `html_port` in `projects.toml` → `boundPort + 1`, falling back to `0` on `EADDRINUSE` or when `--port 0` is used). Explicit launch options, different project bindings or an unrelated listener prevent automatic reuse of a busy port. Use `--read-only` to disable file saves and write locks process-wide (both `.locus-map.json` maps and `.excalidraw` drawings already open in **View** mode by default on a writable server, so `--read-only` is not required for clickable Inspector cards). Stop the foreground process with Ctrl+C or send SIGTERM to the process you started. Stopping releases document locks and ends the current launch links.
 
@@ -97,7 +97,7 @@ Use **Export edits** to hand a drawing change to an agent. For version history, 
 
 ## Deliver an agent-authored map
 
-When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. For a specific shared map, [resume its page](#recover-a-running-workspace) to show the local controls.
+When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. Open an existing bookmark directly to inspect that page with local controls.
 
 ## Observe inputs for an ordinary map
 
@@ -119,7 +119,7 @@ mkdir -p .locus-map/billing/artifacts/builds
 locus-map build --source .locus-map/billing/billing.mjs --out-dir .locus-map/billing/artifacts/builds/1 --record-for billing/billing.locus-map.json
 ```
 
-The machine-local record is stored outside the repository under `~/.locus-map/build-inputs/` after a successful build with stable declared inputs (cloned in-repo `.*.build-inputs.json` files are ignored). If those inputs change, the notice includes a shell-quoted command with the original working directory and a new output directory. For a run with an explicit browser executable override, rerun the original command with a new output directory. A replaced or missing recorded artifact makes the comparison unknown. The viewer distinguishes a built candidate from the saved document. A layout save cannot mark an edited input as built. An input omitted from the entry, including a dynamic import, has unknown coverage. Portable documents and shared links carry no local input registration.
+The machine-local record is stored outside the repository under `~/.locus-map/build-inputs/` after a successful build with stable declared inputs (cloned in-repo `.*.build-inputs.json` files are ignored). If those inputs change, the notice includes a shell-quoted command with the original working directory and a new output directory. For a run with an explicit browser executable override, rerun the original command with a new output directory. A replaced or missing recorded artifact makes the comparison unknown. The viewer distinguishes a built candidate from the saved document. A layout save cannot mark an edited input as built. An input omitted from the entry, including a dynamic import, has unknown coverage. Portable documents and copied links carry no local input registration.
 
 ## Open one topic or document (isolated launch)
 
@@ -136,13 +136,13 @@ locus-map view .locus-map/billing/billing.locus-map.json
 locus-map view --local
 ```
 
-Isolated launches skip `~/.locus-map/projects.toml` and automatically bind a free port (`127.0.0.1:<port>`, and an ephemeral HTML listener port unless `--html-port` is passed). When an explicit `--source-root DIR` is supplied, `[[taskSources]]` and `[[mapSources]]` from `.locus-map/locus-map.toml` activate and the launch URL includes an operator `#workspace=` fragment (even with `--read-only`) that authorizes `/api/project/map-inputs` and `/api/project/tasks`; shared links without that operator token see only the map catalog and documents. Use isolated launches for an unregistered repository, a single-file diff (`--previous-document`), or a standalone `--read-only` demo. Options such as `--read-only`, `--port N`, `--html-port N` and `--source-root DIR` may appear in any order.
+Isolated launches skip `~/.locus-map/projects.toml` and automatically bind a free port (`127.0.0.1:<port>`, and an ephemeral HTML listener port unless `--html-port` is passed). When an explicit `--source-root DIR` is supplied, `[[taskSources]]` and `[[mapSources]]` from `.locus-map/locus-map.toml` activate and the launch URL includes an operator `#workspace=` fragment (even with `--read-only`) that authorizes `/api/project/map-inputs` and `/api/project/tasks`; the private token stays out of copied links. Use isolated launches for an unregistered repository, a single-file diff (`--previous-document`), or a standalone `--read-only` demo. Options such as `--read-only`, `--port N`, `--html-port N` and `--source-root DIR` may appear in any order.
 
 When an isolated launch targets a file or directory under `.locus-map/` or inside the launch directory without `--source-root`, the CLI infers the enclosing project directory so **Open in Zed** and original HTML files work without extra flags, while keeping `taskSources` and `mapSources` inactive until you pass an explicit `--source-root DIR` (or register `source_root` in `~/.locus-map/projects.toml`). Pass `--source-root DIR` to authorize repository task/map-input reads or point at a different checkout, or `--no-source-root` to disable inferred original-file links as well. The viewer prints a canonical `http://127.0.0.1:<port>/...` URL and also accepts same-origin requests on `http://localhost:<port>` for local previews. See [viewing and saving documents](LOCAL-DOCUMENT.md) for nested topics, `drafts/`, `locus-map.toml`, comparison and saving.
 
 ## Open a project's local tasks
 
-Use **Tasks** next to the project name when the library has configured task sources. To open Tasks directly, append `&section=tasks` to the operator URL's `#workspace=…` fragment. A Tasks link to a library without task sources opens Maps. Reloading the same tab restores its selected section when available. **Maps** returns to the same mounted map, including its camera and pending edits. Selecting a different project uses the usual map departure controls. The operator can read tasks in a read-only launch. A shared diagram URL grants access only to the map surfaces.
+Use **Tasks** next to the project name when the library has configured task sources. To open Tasks directly, append `&section=tasks` to the operator URL's `#workspace=…` fragment. A Tasks link to a library without task sources opens Maps. Reloading the same tab restores its selected section when available. **Maps** returns to the same mounted map, including its camera and pending edits. Selecting a different project uses the usual map departure controls. The operator can read tasks in a read-only launch. Use a private launch or [resume the workspace](#recover-a-running-workspace) to access task sources.
 
 Declare each task directory in `<folder>/locus-map.toml` (activated only with a locally authorized `source_root`). This entry reads active tasks and the archive from the Billing repository.
 

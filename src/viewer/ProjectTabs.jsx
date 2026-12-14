@@ -13,7 +13,7 @@ export function ProjectTabs({ projects, selected, onSelect }) {
     return () => resize.disconnect();
   }, [selected, projects]);
   if (!projects?.length) return null;
-  if (projects.length === 1) return <div className="lm-project-single" title={projects[0].name}>{projects[0].name}</div>;
+  if (projects.length === 1 && projects[0].id === selected) return <div className="lm-project-single" title={projects[0].name}>{projects[0].name}</div>;
   return <nav className="lm-project-tabs" aria-label="Projects">
     <div className="lm-project-strip" ref={strip}>
       {projects.map(({ id, name }) => <button key={id} type="button" title={name}
