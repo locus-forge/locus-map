@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { readFile, readdir, stat, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { intake } from '../../skills/locus-map-primitives/assets/batch/sources.mjs';
+import { loadChainBundle } from '../../src/bundle/chain.js';
 import { parseAndValidate, validateModel } from '../../src/contract/index.js';
 import { createSceneSkeleton as createSceneSkeletonRaw, createScene } from '../../src/adapter/index.js';
 import { layoutEngines } from '../setup.mjs';
@@ -125,12 +127,45 @@ test('standard skill and handoff require one shared reader-communication contrac
   assert.match(guide, /Archify 3\.0\.1: its authoring defaults preserve relationship\/condition\/boundary/);
 });
 
-test('documented commands are the public source build and viewer, and refuse invalid input without output', async () => {
-  const source = await read(mainPath);
-  const commands = [...source.matchAll(/```sh\n([^`]+)```/g)].map(match => match[1].trim());
-  assert.equal(commands.length, 2, 'The build and open commands are expected');
-  assert.match(commands[0], /^"\$MAP_BIN" build --source \S+ --out-dir \S+$/);
-  assert.match(commands[1], /^"\$MAP_BIN" view(?: \S+)?$/);
+const documentedCommands = [...(await read(mainPath)).matchAll(/```sh\n([^`]+)```/g)].map(match => match[1].trim());
+const builds = ['mjs', 'puml'].map((extension, index) => ({ extension, command: documentedCommands[index] }));
+
+test('the skill builds a namesake module first and offers PlantUML as an alternative', () => {
+  assert.equal(documentedCommands.length, 3);
+  for (const { extension, command } of builds) {
+    assert.equal(command, `"$MAP_BIN" build --source .locus-map/intake/intake.${extension} --out-dir .locus-map/intake/artifacts/builds/1`);
+  }
+  assert.match(documentedCommands[2], /^"\$MAP_BIN" view(?: \S+)?$/);
+});
+
+for (const { extension, command } of builds) test(`documented ${extension} command builds the intake example`, {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1', timeout: 240_000,
+}, async t => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'locus-map-command-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const topic = path.join(cwd, '.locus-map/intake');
+  await mkdir(path.join(topic, 'artifacts/builds'), { recursive: true });
+  const source = extension === 'mjs' ? `export default ${JSON.stringify(intake)};\n`
+    : await read(path.join(root, 'skills/locus-map-primitives/assets/batch/intake.puml'));
+  await writeFile(path.join(topic, 'intake.' + extension), source);
+  const result = spawnSync(process.execPath, [path.join(root, 'scripts/locus-map.mjs'), ...command.split(' ').slice(1)],
+    { cwd, encoding: 'utf8', timeout: 210_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const output = path.join(topic, 'artifacts/builds/1');
+  const check = JSON.parse(await read(path.join(output, 'check.json')));
+  assert.equal(check.claims, 'unverified');
+  assert.equal(check.render, 'passed');
+  assert.ok((await stat(path.join(output, check.outputs.png))).size > 0);
+  const bundle = await loadChainBundle(await read(path.join(output, check.outputs.bundle)));
+  assert.deepEqual(bundle.model.edges.map(edge => edge.id).sort(), ['accept', 'receive-check']);
+  if (extension === 'mjs') {
+    assert.equal(JSON.parse(result.stdout).publication, 'published');
+    assert.deepEqual(await loadChainBundle(await read(path.join(topic, 'intake.locus-map.json'))), bundle);
+  }
+});
+
+test('invalid source is refused without output', async () => {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'locus-map-skill-'));
   try {
     const invalid = path.join(temporary, 'invalid.map.json');
@@ -380,7 +415,12 @@ test('Map starts from Draw composition and reserves the active style table for e
   const named = await read(path.join(skillRoot, 'references/named-styles.md'));
   const composition = await read(path.join(skillRoot, 'references/visual-composition.md'));
   const checks = await read(path.join(skillRoot, 'references/checks.md'));
-  assert.match(main, /references\/diagram-types\.md/);
+  const draft = await read(path.join(root, 'skills/locus-map-draft/SKILL.md'));
+  for (const entry of [main, draft]) {
+    const index = entry.indexOf('references/explanations.md');
+    assert.ok(index >= 0 && index < entry.indexOf('references/diagram-types.md'),
+      'Start with the optional Draw explanation guide before the type catalog');
+  }
   assert.match(main, /references\/named-styles\.md/);
   assert.doesNotMatch(main, /editorial-v\d|c4-reference-v\d|c4-modern-v\d/i);
   assert.match(named, /c4-reference-v1/);

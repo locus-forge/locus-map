@@ -1,51 +1,52 @@
 # Read the installed Draw skill
 
-Use this branch before authoring or repairing a `.puml` source. The installed
-`@locus-forge/locus-draw` package owns the language, schema, examples and stub.
-For an installed Map, use the `drawSkillPath` file URL from
-`locus-map doctor --json`. In a Map development checkout with dependencies
-installed, resolve the same package export:
+Use the Draw package resolved by Map for a namesake `.mjs`, a PlantUML source or a schema-v1 input.
+Start from the `drawSkillPath` file URL returned by `locus-map doctor --json`.
+In a Map development checkout with dependencies installed, resolve the same export:
 
 ```sh
 node --input-type=module -e 'console.log(import.meta.resolve("@locus-forge/locus-draw/skill"))'
 ```
 
 The result is a file URL to `skills/locus-draw/SKILL.md` in the resolved package.
-Read that file. Do not use `import "@locus-forge/locus-draw/skill"`: Markdown is
-not a JavaScript module. Resolve its relative links against that URL, independent
-of the package's physical installation path or the operator's platform.
+Read the file as Markdown and resolve relative links against its URL. Importing the Markdown as a module fails.
 
-The following Node ESM code reads the actual file and locates its resources:
+## Choose the explanation before the type
 
-```js
-import { readFile } from 'node:fs/promises';
-const skill = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
-const instructions = await readFile(skill, 'utf8');
-const example = new URL('assets/examples/c4.puml', skill);
-const stub = new URL('assets/locus-map.puml', skill);
-```
+Read `new URL('references/explanations.md', doctor.drawSkillPath)` if the installed version includes it.
+Start with whichever part of the request is known. Combine only the relevant reader question, output format
+and visual forms. A presentation can include a wireframe and a schematic. A sequence diagram can also
+stand alone. Preserve an explicit notation. Only use **Ordinary workflow cards** for steps chosen as cards.
 
-For a new diagram, follow the Draw skill. It links the normative PlantUML
-contract, source schema, meaning/layout guidance and invented examples. Copy a
-chosen example and the stub into the diagram's working directory; adjust the
-include path to the copied stub while retaining the `locus-map.puml` basename.
-The examples' citations are invented and must not become evidence for the target.
+If the index is absent in an older release, use the installed `SKILL.md`, `references/diagram-types.md`
+and `references/views.md`. Keep the original question and requested surface. For a system explanation,
+show responsibilities, state and a change crossing a boundary. A list of controls answers a different question.
+Resolve type pages and limits from this same installation. Report other read failures or missing required
+resources. Do not substitute a neighboring checkout.
 
-If resolution or reading fails, repair the installed dependency and its `./skill`
-export; do not silently fall back to a neighbouring checkout or stale Map copy.
-A PlantUML preview is not a Map document. After authoring, return to the
-[Map skill](../SKILL.md) for the source build and viewer commands.
-Standalone Draw produces an Excalidraw scene and PNG; Map builds its own semantic
-document and reader-check report using the same Draw-owned source and scene path.
+## Carry the choice into Map
 
-Draw owns the visible facts and wording. Start with its reader question and level of detail.
-Use **Ordinary workflow cards** only for steps already chosen as cards.
-Draw's standalone style defaults do not select a named style in Map. A workflow request
-still starts with the composition unless the user explicitly names a style.
-Preserve the user's requested notation. Map adds project placement, semantic links,
-Inspector materials, and the build, save and reopen checks.
+Use [selection](selection.md) for the actual family and evidence route. Keep the requested question, product
+objects and spatial constraints in the [handoff](../assets/artifact-handoff.md). At each revision, check
+what a reader can recover from the canvas alone and which answers need a working Inspector target. Use the installed `references/javascript-authoring.md` for native JS.
+A visual draft can establish the composition without proving the claims.
 
-For composition, read `new URL('references/diagram-types.md', doctor.drawSkillPath)` and relevant descriptions, examples and limits.
+Follow Draw's source comment guidance on new or substantially revised author sources. Keep the authoring
+version unchanged on rebuild. Keep JSON strict. Resolve the Map version from `productRoot/package.json`.
+For the Draw version, read `new URL('../../package.json', doctor.drawSkillPath)` and confirm its package name
+is `@locus-forge/locus-draw`. Record both versions for the delivered build, separately from viewer and file versions.
+On new Map examples use the actual producing version in a small caption, such as
+`Locus Map [build version] · [purpose] · [composition]`. Use unbound text or a supported footer, preserve any
+revision note, and check the rendered caption after rebuilding. If the composition is fixed, place it beside
+the export. Omit unknown versions and record the gap. Never invent a semantic node for a caption.
+
+## Choose the source
+
+For a custom scene, follow Draw’s JavaScript guidance and [bind the scene](visual-composition.md).
+For PlantUML only, copy the relevant source and compatibility stub to the diagram folder. Point its include
+at `artifacts/locus-map.puml`. Example citations are illustrative. Return to the [Map skill](../SKILL.md)
+for the build and viewer checks. A PlantUML preview alone cannot establish Map admission.
+
 For a requested style use [named styles](named-styles.md). Check source admission in `docs/DIAGRAM-SOURCE.md`.
 For a C4 request, see `references/profiles/c4-reference-v1.md`.
 For an editable C4 source, start with `assets/examples/c4.puml` in the installed Draw skill.

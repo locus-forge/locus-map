@@ -12,7 +12,7 @@ Resolve product paths below from `productRoot` in `locus-map doctor --json`. Its
 
 | Author's change | File and scope |
 | --- | --- |
-| Add a step, directed relation or note | Edit the Draw-authored `.puml` or the admitted schema-v1 `.map.json` input in the diagram folder. Draw owns source syntax and geometry. |
+| Add a step, directed relation or note | Edit the namesake `.mjs`, Draw-authored `.puml` or admitted schema-v1 `.map.json`. Draw owns syntax and geometry. Map checks semantic bindings. |
 | Build a researched view | An author `.mjs` consumes the accepted packet projection. Use the research skill for source bindings and independent admission. |
 | Open or save a canvas | A delivered `.locus-map.json` contains the model, views and scenes. Viewer Save preserves presentation edits. Update facts in the source and rebuild. |
 | Link separate documents | Optional `locus-map.toml` adds `[[links]]`, ordering, and `[topics."..."]` over nested folders. Each file keeps its own model and save boundary. |

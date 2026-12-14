@@ -10,8 +10,9 @@ in `locus-map doctor --json`. Run the installed build and viewer from the
 target project, and invoke auxiliary scripts by absolute product path.
 
 This is the research route of the locus-map skill: the step order for a diagram whose claims must be verified
-before it is built, and for component/sequence/decision families and the ArchiMate application subset. The default drawing loop — sources, one
-Draw-authored `.puml`, Map build, look, fix — is in [the skill](../SKILL.md). This page decides *when* each rule from
+before it is built, and for component/sequence/decision families and the ArchiMate application subset.
+[The main skill](../SKILL.md) covers the default loop from a trusted namesake `.mjs`, `.puml` or admitted
+schema-v1 `.map.json` through build, inspection and repair. This page decides *when* each rule from
 `docs/DIAGRAM-COMMUNICATION.md`, `docs/MODEL-CONTRACT.md` and the layout documents applies; it does not replace
 them. Paths in backticks are relative to the product root. Before research, confirm the family/route chosen
 through [selection](selection.md); research preserves that question and checks the choice's applicability.

@@ -34,7 +34,9 @@
 
 - Target skill and route: `locus-map` (Draw `.mjs` -> `.excalidraw`) | `locus-map` (`source` -> `.locus-map.json`) | hybrid sibling (`.excalidraw` + `.locus-map.json`) | `locus-map-research` (R0–R7)
 - Admitted Map family (when targeting `.locus-map.json`): `semantic` | `component` | `sequence` | `decision` | `n/a (Draw visual)`
-- Visual form / profile:
+- Output format and file type:
+- Visual forms and composition (what links the parts, including shared identities across views):
+- Map profile:
 - Color & emphasis budget (neutral base + at most 1–2 explicit semantic accents; closed/negative outcomes stay neutral):
 - Connections policy (list only real causal/handoff dependencies; no synthetic catalog arrows):
 - Engineering naming rules (technical specifics to preserve verbatim; opaque ticket codes kept out of headings):
