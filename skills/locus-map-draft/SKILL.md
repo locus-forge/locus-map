@@ -5,13 +5,12 @@ description: "Phase 1 visual-form exploration for open/analytical topics: builds
 
 # locus-map-draft
 
-Explore genuinely distinct visual forms using `@locus-forge/locus-draw` `Scene` primitives (`draw-scene-v1`)
-as well as recommended card profiles — and carry the approved variant straight into a clickable `.locus-map.json`
-in Phase 2 by attaching semantic metadata, without rewriting it into rigid card boxes.
+Explore distinct `@locus-forge/locus-draw` scenes (`draw-scene-v1`) or card profiles.
+In Phase 2 bind the approved composition directly into a clickable `.locus-map.json` with semantic metadata.
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`.
 Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json`.
-Read Draw's `references/explore-variants.md`, `references/diagram-types.md`, and
-`references/javascript-authoring.md` relative to `drawSkillPath` before authoring templates.
+Resolve Draw’s optional `references/explanations.md` against the `drawSkillPath` URL. Keep the reader’s question, output format and visual forms independent.
+With or without that index, read Draw’s `references/explore-variants.md`, `references/diagram-types.md` and `references/javascript-authoring.md` before drafting.
 This skill grants no agent-launch authority. When the host permits subagents, run draft workers
 in parallel; otherwise author sequentially, guided by
 [divergence axes and dummy templates](references/divergence-and-formats.md).
@@ -30,12 +29,11 @@ Namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.tom
 
 ## 1. Frame the reader need without scanning the full repo
 
-Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, `Must show`, spatial
+Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, output format, composition, `Must show`, spatial
 requirements from any sketch within `Must show`, known `provided-facts`, and template slots
 (`missing-or-unverified`) in `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/session.md`
 (or `~/.locus-map/maps/TOPIC/artifacts/drafts/SESSION_ID/session.md` when no project directory is given).
-**Save tokens:** do NOT scan hundreds of cards or code files in Phase 1; read at most top-level entry
-docs or ask only about unknowns that materially change the visual form.
+Read only entry docs in Phase 1. Ask about gaps only when they change the choice. For “How does it work?”, preserve structure and a change path.
 
 ## 2. Design 1–4 visually distinct descriptive templates
 
@@ -61,9 +59,11 @@ and never using generic `draft.*` filenames):
 - **Default interactive format (`draw-scene-v1` or card-profile `.locus-map.json`):** author `VARIANT_SLUG.mjs`
   returning a custom `@locus-forge/locus-draw` `Scene` (`{ profile: "draw-scene-v1", scene, nodes }`) or a
   neutral card-profile source with `claims: "unverified"`, descriptive `model.title`, visible `DRAFT · CONCEPT`
-  marker, and inline `materials/` dummy slot contracts. For card profiles, declare `page` on-canvas. Build via
-  `locus-map build --source VARIANT_SLUG.mjs`, inspect the PNG and `check.json`, and keep
-  `VARIANT_SLUG.locus-map.json` beside `VARIANT_SLUG.mjs` (enables **Source** in Zed).
+  marker and inline slot descriptions. For card profiles, declare `page` on-canvas.
+  In the variant folder create `artifacts/builds/`. Use a fresh number for each build.
+  Run `locus-map build --source VARIANT_SLUG.mjs --out-dir artifacts/builds/1`. Inspect the PNG and `check.json`.
+  For `publication: published`, copy the reported `pngPath` to `VARIANT_SLUG.png` beside the source and document.
+  For a candidate, preserve the current files and compare before replacement (see `skills/locus-map/references/folder.md`).
 - **Visual-only Draw board (`.excalidraw`):** when comparing purely visual charts (`heatmap`, `waterfall`,
   `radar`, `sankey`) without Inspector cards, export via Draw to `VARIANT_SLUG/artifacts/builds/1/` and
   publish `VARIANT_SLUG/VARIANT_SLUG.excalidraw` via `locus-map sketch publish` alongside `VARIANT_SLUG.png`.
