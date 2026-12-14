@@ -1,7 +1,7 @@
 # Select a form that preserves the question
 
 Use this before authoring a new Map explanation or when a selected form cannot keep the request.
-`locus-map` owns this choice. Research checks its applicability and preserves R0–R7; it does not create a second selector.
+Draw chooses the visual composition. Map selects an admitted route and checks whether it preserves the requested answer. Research retains its R0–R7 checks.
 Paths here and in `docs/capabilities.json` start at the explicitly selected Map product root containing `docs/`,
 `src/` and `tests/`, not at the installed skill directory or the caller's current directory.
 
@@ -11,7 +11,7 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    Preserve requested stages, roles, branches, human participation, stores and distinctions on their agreed surface,
    including spatial requirements recorded in `Must show`; defaults below apply only to open choices.
    On research, retain the same content in the existing R0 frame and reader tasks; do not add another requirements schema.
-   At the first choice, use [the Draw type comparison](visual-composition.md#match-the-layout-to-the-question).
+   At the first choice, use [installed Draw guidance](draw-skill.md) and check [the delivery surface](visual-composition.md#match-the-layout-to-the-question).
    Record what position, grouping, length and links mean. A fixed notation still needs a readable layout.
 2. Read the registry's `families`, `routes` (including `entry`), `sharedLimits`, `unsupported` alternatives and
    `evidenceMeaning`. It describes existing capabilities; runtime admission remains with the linked owners.
@@ -26,12 +26,13 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    barrier can be explained in text and conditions, but this gives no typed concurrency or checked full-barrier
    guarantee, in any family.
 4. Check family and route in both directions in the registry, then check the source subset and profile separately.
-   Ordinary `.puml`/schema-v1 `.map.json` use `source` and produce `semantic` only (`sequence` is admitted on
-   the `research` route via `--single-diagram`, not `--source`; never silently substitute one for the other —
-   clarify the tradeoff during the component checkpoint, or use standalone Draw `.excalidraw` if an unverified
-   sequence sketch is explicitly agreed, noting that `.excalidraw` files can be `[[links]].to` targets
-   (`view = "sketch"`, without `node`), but cannot be `[[links]].from` triggers, cannot be pinned in `[models]`,
-   and carry no semantic Inspector `details`, `materials`, or `sources`). C4 Component vocabulary and reading areas are not canonical `contains`
+   A broad system question needs structure and a trace of change. It does not by itself require verified claims.
+   The `source` route produces a `semantic` draft from a namesake `.mjs`, `.puml` or admitted schema-v1 `.map.json`.
+   Use cards for a supported simple graph or a custom `draw-scene-v1` module for a composite. A custom scene
+   can depict an interaction with Inspector bindings. The visual order has no canonical message-order checks.
+   For canonical `sequence` use `research` via `--single-diagram`. For an agreed visual-only sketch,
+   [standalone Draw](visual-composition.md#current-viewer-boundaries) has no semantic Inspector or outgoing map links.
+   Explain any loss and obtain agreement before switching. C4 Component vocabulary and reading areas are not canonical `contains`
    ownership. Source profiles belong to Draw; resolve them through `docs/PLANTUML-SOURCE.md` and the installed
    Draw skill. `docs/DIAGRAM-SOURCE.md` owns Map source admission. Other families and verified claims use
    `research`; the ArchiMate application subset also keeps that workflow.
@@ -49,7 +50,7 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    Reuse the layout for a minor correction if its source is still admitted. Fix mapped text in the source.
    For a retired source, keep the saved document and agree on a new layout before rebuilding a copy.
    Revisit the choice when the question, data shape, output or reading result changes.
-6. Record family, route/entry, source/profile when applicable, rationale and any rejected real candidate in the
+6. Keep the purpose, format and visual forms alongside the family, route, profile, rationale and any rejected candidate in the
    existing `View choice`. On research, retain the decision in the existing Narrative Decision and R6 view fields
    (`family`, profile and `placementIntent`), not a parallel packet. Research confirms availability before R0 and R6.
    If no candidate preserves the question, return the concrete conflict and options to the user before authoring.

@@ -11,7 +11,8 @@ audience:
 outputLanguage:
 Must show:                named content and spatial requirements (including sketch) -> where/how preserved;
                           or deviation, and who agreed to it
-View choice:              target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
+View choice:              purpose, output format, file type and composition (including shared identities across views)
+                          target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
 Component checkpoint:     approved (<specimen>) | skipped — <reason> | n/a (Pi)
 Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
@@ -19,8 +20,8 @@ Main path and roles:      ordered IDs; entry, steps, result, helpers, records (a
 Source repository and revision:
 Current route:            Draw source draft | accepted Map research route
 Draw skill:               resolved file URL and installed package version, for local use only
-Current source:           <diagram>.puml (stub in artifacts/), or the research .mjs
-Current document:         artifacts/builds/<n> — the build the root document was copied from
+Current source:           namesake .mjs, .puml (stub in artifacts/), admitted .map.json or the research .mjs
+Current document:         artifacts/builds/<n> — the build delivered at the root. Keep it unchanged for an unpublished candidate.
 Latest build:             artifacts/builds/<n>/ and root copy status. Record actual Map, resolved Draw, Node, loaded skill and view profiles for this build or unknown.
                           Keep provenance for the delivered build when a later candidate exists. Keep file format and viewer versions distinct.
                           Record check.json result, Fit, image and interaction verdicts separately. Include readable leaves / all requested leaves when relevant.
@@ -44,6 +45,5 @@ Keep builds in separate `artifacts/builds/<n>/` directories; the root document i
 Record deliberate omissions and why. Changes in source meaning require renewed
 source/evidence reconciliation; geometry checks cannot accept those changes.
 A new build never replaces the user's edited document without authorization. `Current document` names the build
-the root document was copied from; `Latest build` names the newest build, which may be an uncopied candidate. The
-root is replaced automatically only while it is byte-identical to the `Current document` build
-([updates](../references/folder.md#updates)). `none` in `Main path and roles` always carries its reason.
+delivered at the root. `Latest build` may be a separate candidate. Check the actual publication result and
+[replacement rules](../references/folder.md#updates) before updating either entry. `none` in `Main path and roles` always carries its reason.
