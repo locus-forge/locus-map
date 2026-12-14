@@ -6,8 +6,9 @@ The stage contract owns admission; `skills/locus-map/references/authoring-order.
 All instructions needed for this method are local. Do not require FPF Work, a global skill resolver,
 an external methods repository, or reading the provenance links below.
 For movement or styling on unchanged accepted facts, use the existing light route.
-A source draft uses only the reader principles and "Choose the form by comparison" below; the acceptance steps
-and the `.mjs` author belong to the research route.
+A source draft uses the reader principles and "Choose the form by comparison" below. Draw supplies general
+composition guidance when available. Keep its chosen question, format and forms. The research-specific steps
+below apply independently of the installed Draw version. A source `.mjs` does not confer research acceptance.
 
 ## Preserve the question before choosing a story
 

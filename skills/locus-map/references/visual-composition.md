@@ -1,12 +1,9 @@
 # Choose the visual structure for Locus Map
 
-Locus Map (`locus-map view`) has **no artificial split** between visual craft in `@locus-forge/locus-draw`
-and clickable semantic exploration in `.locus-map.json`. Any custom Draw `Scene` (`wbsTree`, `horizontalTree`
-with `open-leaf`, `windowFrame`, `indentedTree`, `calloutRail`, `divider`, `insetPanel`, `keyValueRow`,
-`segmentBar`, custom columns/strips, or any of the 53 genres in `@locus-forge/locus-draw`) can be authored in
-`<topic>/<topic>.mjs` with semantic metadata (`draw-scene-v1`) and compiled directly into a standard clickable
-`<topic>.locus-map.json` with Inspector `details`, inline `materials`, `sources`, `[[links]]`,
-and View/Edit/Save protection.
+Start with [the installed Draw skill](draw-skill.md). Keep the question, format and composition
+when adding Map bindings. Preserve actual state, roles and relationships across views.
+Use `<topic>/<topic>.mjs` to carry a custom Draw `Scene` into a `draw-scene-v1` map with
+Inspector `details`, inline `materials`, `sources`, links and protected edits.
 
 For a requested notation or style use [named styles](named-styles.md).
 Use a standalone `.excalidraw` board only for an agreed visual-only drawing without semantic Inspector content.
@@ -23,7 +20,7 @@ width or pagination rule for other diagrams; an explicit user layout takes prece
 
 ## Match the layout to the question
 
-Read the installed Draw `references/diagram-types.md` and the applicable type pages before choosing a route.
+Use Draw’s question and form guidance for general composition. For task maps check the data behind each visual cue.
 A task data source does not prescribe a shape. For each output record the question, the visible unit and the meaning of position.
 
 - **What belongs to each group?** Read Draw's `references/tree-authoring.md`. Compare `indentedTaskTree` for dense lists, `wbsTree` for short parallel groups and `horizontalTree` with `open-leaf` for branching. Start with one readable line per leaf and details on selection. Count readable leaves against the total in the delivery viewport. Preserve required titles and distinguish similar names.
@@ -89,19 +86,25 @@ or any topic where the best visual form is not obvious, use the mandatory **two-
      `Ridge`, `CatBoost`, `Kronos`, `SMA`), or source links. Keep concise high-signal values on the canvas
      and place complete tables, protocols, proofs, and links in Inspector `details` / `materials` / `sources`.
 
-## Visual archetypes (choose form by reader question, not boxes-and-arrows)
+## Check the interactive surface
 
-Pick the visual lens from the reader's question rather than defaulting to boxes and arrows:
+Apply Draw’s visual checks to the requested image first. Then check what survives in the actual Map document.
 
-| Reader's question | Archetype and first screen | Primary tooling |
-| --- | --- | --- |
-| What families, branches, or tracks exist and what is their status? | **Hierarchy / catalog board**: `open-leaf` horizontal tree, `wbsTree` columns with status dots, or `windowFrame` + `indentedTree` + `calloutRail` | Draw JS `Scene` (`draw-scene-v1`, `layout.horizontalTree`, `wbsTree`, `windowFrame`, `calloutRail`) → `.locus-map.json` (or `.excalidraw` if visual-only) |
-| How do multiple directions compare across consistent metrics (e.g. Forecast vs Account)? | **Minimalist analytical cards**: calm white cards, thin neutral borders, corner status chip, structured `insetPanel` + `keyValueRow` / `segmentBar`, 1–2 semantic accents max, arrows only for real causal links | Draw JS `Scene` (`draw-scene-v1`, `insetPanel`, `keyValueRow`, `segmentBar`, `connectRouted`) → `.locus-map.json` with clickable conclusions & Inspector |
-| What do we know so far and which hypotheses compete? | **Exploration board**: freeform text, excerpts, framed columns ("Observations", "Hypotheses", "Next check") | Draw JS `Scene` (`draw-scene-v1`) → `.locus-map.json` (`.excalidraw` only if visual-only) |
-| How large is the difference and where does it occur? | **Measurement canvas**: shared-axis charts (`bar`, `line`, `scatter`, `heatmap`, `waterfall`, `radar`) + exact summary table | Draw JS `Scene` (`draw-scene-v1`) → `.locus-map.json` when clickable conclusions/Inspector are wanted, or `.excalidraw` when visual-only |
-| What is the conclusion and what supports it? | **Conclusion & evidence breakdown**: thesis, main finding, and caveat on canvas; protocols, LaTeX, PNG figures, and HTML reports on click | Draw JS `Scene` (`draw-scene-v1`) `<topic>.mjs` + inline `materials` → `.locus-map.json` |
-| How does the system, workflow, or decision work? | **Mechanism & architecture**: components, responsibilities, guards, stores, boundaries | Requested notation, custom `draw-scene-v1`, or `locus-map-research` R0–R7 → `.locus-map.json` |
-| Where should each audience start and drill down? | **Topic navigator**: nested namesake topic folders, foldable `readingTree`, or optional `locus-map.toml` | `.locus-map.json` (`readingTree` / `locus-map.toml`) + optional sibling topic `.excalidraw` |
+For example, *How Source, Model and Drawing Govern Changes in Locus Map* needs a source, a build,
+and a portable document containing a model and a drawing linked by identity. Show the viewer reading both.
+A move changes only the drawing. A mapped rename conflicts with the model. Trace the proposed edit through
+the [human handoff and rebuild](folder.md#updates), including the condition that protects a saved layout.
+A reader should be able to explain this without button names. *Sending a Proposed Rename to Your Agent*
+instead needs the actual controls, the file to share and a way to check the result.
+
+- A picture of a message exchange in a custom source scene is an unverified semantic draft.
+  If checked message order is required, use the [research route](selection.md).
+- For a catalog or comparison, keep the distinguishing values visible. Check the relevant Inspector
+  or material on each clickable finding. Do not turn grouping or alignment into causal links.
+- For a navigator, check the target map, view and node. A `readingTree` or library link supports
+  navigation without asserting a dependency.
+- A slide deck, a dimensioned illustration or a wireframe describes what the reader sees.
+  Disclose file, scale and interaction limits before promising a presentation file, CAD drawing or live UI.
 
 ## Deliver a custom Draw `Scene` into `.locus-map.json` (`draw-scene-v1`)
 
@@ -112,12 +115,16 @@ Pick the visual lens from the reader's question rather than defaulting to boxes 
    `calloutRail`, etc.). Bind every clickable region/block with `block.withSemanticId(id)`,
    `customData: { locusSemanticId: id }`, top-level `bindings`, or inline `block`/`elements`/`elementIds`
    on `nodes` and `relations`. Wrap multi-element visual units in `scene.group([...])` so clicking any
-   child element opens the same Inspector card.
+   child element opens the same Inspector card. For a real transfer, declare the directed relation,
+   bind its arrow to the matching endpoints and give it the relevant explanation. A visual arrow alone
+   does not create a model edge. Keep decorative leaders out of the model.
 3. Attach `details` (CommonMark/LaTeX), inline `materials`, and `sources` in
    the same `<topic>.mjs` export (`{ profile: "draw-scene-v1", id, title, question, scene, nodes, relations }`).
-4. Build via `locus-map build --source <topic>/<topic>.mjs` (see `docs/DIAGRAM-SOURCE.md`). This runs
+4. Build via [the source command](../SKILL.md#4-build-the-map-document-and-inspect-it) to retain the preview and checks. This runs
    the official Chromium `restore()` + PNG check pipeline and publishes `<topic>/<topic>.locus-map.json`
-   with Edit/Save protection and `[[links]]` support (`from` + `node`).
+   with Edit/Save protection and `[[links]]` support (`from` + `node`) when safe to publish.
+   Check [the publication result](folder.md#updates). On a copy, inspect both a node and a real edge.
+   Move a bound unit, save and reopen it. Check that a mapped rename and a reversed relation are rejected.
 
 ## Deliver a visual-only Draw `.excalidraw` board (when Inspector is not needed)
 

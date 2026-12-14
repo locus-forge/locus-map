@@ -5,15 +5,14 @@ description: "Creates or revises Draw visual boards, connected semantic maps, or
 
 # locus-map
 
-Draw owns visual genres and geometry.
 Draft options: `skills/locus-map-draft/SKILL.md`. Primitives: `skills/locus-map-primitives/SKILL.md`. Pi: assigned methods only.
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `scripts/locus-map.mjs`. Resolve paths via `productRoot` in `"$MAP_BIN" doctor --json`.
 Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Choose the composition before the profile
 
-Start with the question, the facts and the delivery size. Read the installed Draw `references/diagram-types.md` and relevant examples and limits, even for familiar work.
-Compare [compositions](references/visual-composition.md) on the same facts and target. Use Draw primitives and bind the chosen scene to Map.
+Start with [installed Draw](references/draw-skill.md). Use its optional `references/explanations.md` for the reader’s question, output format and visual forms.
+Check `references/diagram-types.md` and type limits. Compare [compositions](references/visual-composition.md) on the same facts and target.
 Only for a requested notation or named style, consult [named styles](references/named-styles.md). Check the actual Map route before promising a result.
 
 ## Create or revise
@@ -29,11 +28,9 @@ For a selected card layout see `skills/locus-map-primitives/references/card-pres
 
 Save the verbatim request, `reader-question`, `audience` and `outputLanguage` in [handoff.md](assets/artifact-handoff.md).
 Preserve them on revision. Keep code identifiers literal. Follow `docs/DIAGRAM-COMMUNICATION.md`. Ask only about gaps that change the result.
-For a broad overview, include the initiator, path, result, guards and state.
+For “How does it work?”, show what each part owns, stored state and one change from initiator to result, including guards. Reserve clicks for instructions.
 
-Let [the installed Draw skill](references/draw-skill.md) choose the visible facts, card detail and arrow wording.
-Show real handoffs. Follow Draw's **Ordinary workflow cards** only for steps already drawn as cards. Map adds semantic bindings, Inspector and links.
-Use a standard Map route when requested. Keep the requested notation and the reader's question intact.
+Use Draw’s **Ordinary workflow cards** only for steps chosen as cards. Show real handoffs. Preserve requested notation. Map adds bindings, Inspector and links.
 
 Record `Must show` from the request/sketch: stages, actors, order or parallel work, hand-offs, decisions, stores, canvas continuity, reading direction, grouping, chronology, adjacency, visible
 conclusions and click destinations. Repeated sketch units are a pattern, not a cap. Keep every item and requested diagram type; narrowing returns options to the user. Delegate this frame unchanged.
@@ -59,7 +56,7 @@ Outside Pi duties, check [component checkpoint](references/component-checkpoint.
 
 ## 3. Author the selected source view through Draw
 
-Read [installed Draw authoring](references/draw-skill.md) to resolve `@locus-forge/locus-draw/skill` as a file URL; read its `SKILL.md` and required references before authoring.
+Follow [Draw authoring and version guidance](references/draw-skill.md) for the selected source.
 Keep the family, route and every `Must show` item. Choose direction before placement per `docs/DIAGRAM-SOURCE.md`.
 Put the first answer on the canvas. Target supporting material with `file.md#section`.
 Keep `.mjs` (`draw-scene-v1` `Scene` or schema-v1), `.puml` and preview stub, or `.map.json` for JSON-only features (such as a foldable tree).
@@ -67,11 +64,20 @@ Reconcile every shown responsibility, relation, guard and boundary with actual s
 
 ## 4. Build the Map document and inspect it
 
+Run [preflight](references/build-environment.md) first and include it in briefs. Choose one trusted source from the target project.
+Create the topic’s `artifacts/builds/` folder and use a fresh number.
+
 ```sh
-"$MAP_BIN" build --source DIR/<diagram>.puml --out-dir DIR/artifacts/builds/<n>
+"$MAP_BIN" build --source .locus-map/intake/intake.mjs --out-dir .locus-map/intake/artifacts/builds/1
 ```
 
-Run [build preflight](references/build-environment.md) before building; include it in briefs. Inspect PNG and `check.json` against the request, real handoffs and `Must show`.
+For a PlantUML source use the alternative below.
+
+```sh
+"$MAP_BIN" build --source .locus-map/intake/intake.puml --out-dir .locus-map/intake/artifacts/builds/1
+```
+
+Inspect the PNG and `check.json` against the request and `Must show`. Check [publication](references/folder.md#updates) before replacing a file.
 Keep inputs near consumers. Use `--multi-screen` for a panning canvas. Check Fit and each region at 100%. Record separate verdicts for rendering, the requested image and interaction.
 See [checks](references/checks.md) for scope and limits. Repair source into the next build dir via [checks and repairs](references/checks.md) and [deliverable updates](references/folder.md#updates).
 
@@ -83,13 +89,13 @@ Checkout: `npm run build` once; npm includes the viewer. Standard launch (port `
 "$MAP_BIN" view
 ```
 
-Repeat in the project directory to reuse `8181`. Open the private URL for tabs and Zed. Never post or store it.
+Reuse `8181` in the project. Open the private URL for tabs and Zed. Never share or store it.
 For one topic use `"$MAP_BIN" view <diagram>`. See `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`.
 On a copy outside the folder root, check open, move a bound unit, Save and reopen. Preserve presentation edits and check semantic protection.
 
 ## 6. Check understanding and hand off
 
-Compare composition with the request/sketch: green geometry cannot accept lost grouping, chronology or continuity. Pass requirements and agreed deviations to the reviewer.
+Check grouping, chronology and continuity against the request. Pass requirements and agreed deviations to the reviewer.
 For the research route, follow `docs/DIAGRAM-COMMUNICATION.md`: keep unchanged first answers from a fresh reader who receives only the public map, then assess against the sealed key.
 This skill grants no agent-launch authority. For drafts without that trial, report comprehension as untested.
 
