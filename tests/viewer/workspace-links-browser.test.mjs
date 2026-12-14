@@ -116,11 +116,13 @@ test('viewer links open the selected page with every project tab, including afte
 
   const shared = await context.newPage();
   const publicStage = shared.locator('.lm-project-active > .lm-project-active');
+  const projectLabel = publicStage.locator('[data-editor-action="project"] .lm-location-name');
   async function checkLink() {
     await button(publicStage, 'Viewer settings').waitFor();
     await publicStage.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
     assert.deepEqual(await publicStage.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
     assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Locus Map');
+    assert.equal(await projectLabel.innerText(), 'Locus Map');
     assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
     assert.equal(new URL(shared.url()).hash, '');
     assert.doesNotMatch(await publicStage.innerText(), /Shared link|All projects|operator launch address/);
@@ -171,6 +173,7 @@ test('viewer links open the selected page with every project tab, including afte
   await publicStage.locator('[data-map-id="parent/parent.locus-map.json"]').waitFor();
   assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
   assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Personal');
+  assert.equal(await projectLabel.innerText(), 'Personal');
   await shared.goBack();
   await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
   assert.equal(shared.url(), cardUrl);

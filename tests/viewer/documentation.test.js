@@ -564,6 +564,19 @@ test('primary material path bar renders before the note with structured icon act
   assert(!overviewRow.includes('data-path-action="browser"'), 'non-HTML cited source should not show a browser button');
 });
 
+test('the location row identifies the configured project without tabs and keeps the real folder in the path', () => {
+  const location = library => renderToStaticMarkup(React.createElement(ProjectLocation, {
+    workspace: { name: 'maps', shared: true },
+    library,
+    relativePath: 'map-guide/map-guide.locus-map.json',
+  }));
+  const personal = location({ name: 'Personal', folder: 'maps' });
+  assert.match(personal, />Personal<\/span>/);
+  assert.match(personal, />maps\/map-guide\/map-guide\.locus-map\.json<\/code>/);
+  assert.match(location({ folder: 'maps' }), />maps<\/span>/);
+  assert.match(location({ name: 'topic', standalone: true }), />maps<\/span>/);
+});
+
 test('path resolution keeps display relative, copies real paths for external libraries, omits unbuilt document copy, and hides host controls on shared views', () => {
   // Inside project root: both display and copy are project-relative.
   const inside = {
