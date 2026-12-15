@@ -154,10 +154,11 @@ async function initFixture() {
     nestedDraftViewId: nestedDraft.rootViewId,
     pendingBuiltViewId: pendingBuilt.rootViewId,
     zedCalls,
-    mountControl(initialSearch = `?project=demo&map=${encodeURIComponent('a/api/api.locus-map.json')}&view=${apiA.rootViewId}`, { builtPending = false } = {}) {
+    mountControl(initialSearch = `?project=demo&map=${encodeURIComponent('a/api/api.locus-map.json')}&view=${apiA.rootViewId}`, { builtPending = false, tab = false } = {}) {
       zedCalls.length = 0;
       apiRef = null;
       catalogState = structuredClone(baseCatalog);
+      if (tab) catalogState.library.tab = 'Demo';
       if (builtPending) {
         catalogState.documents = catalogState.documents.map(doc => (
           doc.id === 'pending/pending.locus-map.json' ? docRow('pending/pending.locus-map.json', 'Pending Built') : doc
@@ -185,6 +186,11 @@ async function initFixture() {
         ...catalogState,
         documents: [docRow('0-intro/0-intro.locus-map.json', 'Intro'), ...catalogState.documents],
       };
+    },
+    changeBackground(color) {
+      const previous = apiRef.getAppState().viewBackgroundColor;
+      apiRef.updateScene({ appState: { viewBackgroundColor: color } });
+      return previous;
     },
     markDirty() {
       if (!apiRef) throw new Error('No editor API');
