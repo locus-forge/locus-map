@@ -12,7 +12,8 @@ an author can put a placement comment in a PlantUML file. Both versions go
 through layout. Only the version with the comment moves a shape afterwards.
 An arrow from the comment straight to the move can suggest a path around layout.
 
-For example, the batch intake in `skills/locus-map-primitives/assets/batch/README.md` follows the caller through validation to storage. A reader can answer which rows are stored on that canvas alone. Open the runnable example only when those operations need demonstrating.
+For example, `skills/locus-map-primitives/assets/batch/README.md` follows a batch through validation to storage.
+The outgoing label gives the selection rule. The example rows and the result belong in the Inspector.
 
 ## Choose what a card opens
 
@@ -22,6 +23,14 @@ On a child canvas use one authored return, on a context card at the start of the
 
 ## Decide what belongs in Inspector
 
-The label identifies the node or names the relationship on the canvas. Add a short author note when it explains a change, condition or invariant. “Only dated rows enter storage, in input order” explains the handoff; “goes to the next stage” adds nothing. A simple arrow can keep just its label.
+For an interactive explanation, cover every semantic node and arrow unless the reader asks for a narrower scope.
+Keep the action, direction and any decisive condition visible with Inspector closed.
+
+- **Node.** Name the participant, step or decision. On selection, explain its responsibility and one useful detail, such as what it checks or changes.
+- **Arrow.** Label the handoff. On selection, explain who passes what to whom, when and with what effect. For a command, show the invocation, expected reply and a failure the caller can recognize.
+- **Evidence.** Give the reader a way to check each explanation. Cite the relevant source on that element. If evidence is missing, state the gap. Never invent a source or pad a note by repeating the label.
+
+In the batch example, select “submits rows” to learn why duplicates reach validation. Select “sends first dated row per ID” to compare the accepted rows.
+A visual-only sketch needs no Inspector content. On research maps, establish the notes and evidence before approval and preserve the accepted projection.
 
 Use an existing complete Markdown or HTML document for the primary reading material, and cite additional evidence in Sources. If further explanation is needed and no document exists, create one in a topic directory. See `skills/locus-map-primitives/references/reading-files.md` for supported fields, original-file access and current reader behavior.
