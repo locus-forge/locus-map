@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
 import { SaveStatus } from './SaveStatus.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
-import { attachWheelZoom, fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from './camera.js';
+import { cameraFromAppState } from './viewChainState.js';
+import { attachWheelZoom, MAX_ZOOM, MIN_ZOOM, observeDrawingFit, OPEN_ZOOM_MARGIN, ZOOM_STEP, zoomAtCenter } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 import { sketchLibraryBinding } from './sketchLibrary.js';
 import { EditHandoffButton } from './SceneEditPrompt.jsx';
@@ -135,7 +137,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
 }
 
 export function SketchCanvas({
-  session, active, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
+  session, initialCamera, active, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
   openFile, onFileError, route, location, compactHeader, returnTo, canBack, onBack, savedAddress, viewerSettings,
 }) {
   const host = useRef(null);
@@ -152,6 +154,7 @@ export function SketchCanvas({
   const [zoom, setZoom] = useState(1);
   const [unfinished, setUnfinished] = useState(false);
   const fitFrame = useRef(null);
+  const drawingFit = useRef(null);
   const switching = useRef(false);
   const { dirty, saving, error: saveError } = useSyncExternalStore(session.subscribe, session.snapshot);
   useEffect(() => {
@@ -162,6 +165,7 @@ export function SketchCanvas({
   }, [onInstallError]);
 
   useEffect(() => () => {
+    drawingFit.current?.disconnect();
     cursorObserver.current?.disconnect();
     if (fitFrame.current !== null) cancelAnimationFrame(fitFrame.current);
   }, []);
@@ -170,21 +174,6 @@ export function SketchCanvas({
       cancelAnimationFrame(fitFrame.current);
       fitFrame.current = null;
     }
-  }
-  function fitDrawing() {
-    cancelScheduledFit();
-    if (!api.current || !host.current) return;
-    const elements = api.current.getSceneElements().filter(element => !element.isDeleted);
-    if (!elements.length) return;
-    api.current.refresh();
-    const rect = host.current.getBoundingClientRect();
-    const state = api.current.getAppState();
-    const width = rect.width || state.width;
-    const height = rect.height || state.height;
-    if (width <= 0 || height <= 0) return;
-    const camera = fitCamera(elements, { ...state, width, height });
-    api.current.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
-    setZoom(camera.zoom.value);
   }
   function stepZoom(direction) {
     cancelScheduledFit();
@@ -264,15 +253,27 @@ export function SketchCanvas({
       cursorObserver.current.observe(canvas, { attributes: true, attributeFilter: ['style'] });
     }
     if (!captureScene(elements, appState, files) || editor.current || !api.current) return;
+    const framing = observeDrawingFit(api.current, host.current, camera => {
+      flushSync(() => api.current.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER }));
+      setZoom(camera.zoom.value);
+    });
+    drawingFit.current = framing;
     editor.current = {
       api: api.current, capture, flush,
       focus: () => host.current?.focus({ preventScroll: true }),
-      resizeVisit: () => api.current.refresh(),
+      resizeVisit: framing.resizeVisit,
+      cameraForVisit: () => {
+        const state = api.current.getAppState();
+        return framing.isFitted(state) ? null : cameraFromAppState(state);
+      },
     };
     if (session.binding) {
       fitFrame.current = requestAnimationFrame(() => {
         fitFrame.current = null;
-        fitDrawing();
+        if (initialCamera) {
+          api.current.updateScene({ appState: initialCamera, captureUpdate: CaptureUpdateAction.NEVER });
+          setZoom(initialCamera.zoom.value);
+        } else framing.fit(OPEN_ZOOM_MARGIN);
       });
     }
     setReady(true);
@@ -366,7 +367,7 @@ export function SketchCanvas({
               <button type="button" disabled={zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
               <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
               <button type="button" disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
-              <button type="button" title="Fit · show the whole drawing" onClick={fitDrawing}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+              <button type="button" title="Fit · show the whole drawing" onClick={() => { cancelScheduledFit(); drawingFit.current?.fit(ZOOM_STEP); }}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
             </div>
           </div>}
           <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={value => { api.current = value; }} {...library}

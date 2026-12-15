@@ -505,8 +505,8 @@ async function runStandalone() {
   const canvas = document.elementFromPoint(rect.x + 60, rect.y + 100);
   assert(canvas.tagName === 'CANVAS', 'Inactive diagram canvas');
   // Measure ink on the actual Excalidraw bitmap so a blank or frozen preview cannot pass.
-  const ink = () => {
-    const bitmap = stage.querySelector('canvas.static');
+  const ink = (surface = stage) => {
+    const bitmap = surface.querySelector('canvas.static');
     const { width, height } = bitmap;
     const pixels = bitmap.getContext('2d').getImageData(0, 0, width, height).data;
     let left = width, right = 0, top = height;
@@ -519,7 +519,7 @@ async function runStandalone() {
         top = Math.min(top, y);
       }
     }
-    return { width: right - left, top };
+    return { width: right - left, top, left, right, viewport: width };
   };
   const wheel = ctrlKey => canvas.dispatchEvent(new WheelEvent('wheel', { clientX: rect.x + 60, clientY: rect.y + 100,
     deltaY: -100, ctrlKey, bubbles: true, cancelable: true }));
@@ -742,6 +742,18 @@ async function runStandalone() {
   activePanel().querySelector('.lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sketch-notes', 'Full-screen Excalidraw canvas did not open');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Embedded Excalidraw editor did not finish loading');
+  const drawing = activeChildLayer();
+  await until(() => ink(drawing).width > 0, 'Missing initial drawing');
+  const wide = ink(drawing);
+  host.style.width = '820px';
+  await until(() => {
+    const narrow = ink(drawing);
+    return narrow.viewport < wide.viewport && narrow.width > 0 && narrow.width < wide.width
+      && narrow.left > 0 && narrow.right < narrow.viewport - 1
+      && Math.abs(narrow.left + narrow.right - narrow.viewport) < 12;
+  }, () => 'Full-screen drawing was cropped or off-center after narrowing: ' + JSON.stringify({ wide, narrow: ink(drawing) }), 5000);
+  host.style.width = '';
+  await until(() => Math.abs(ink(drawing).width - wide.width) < 4, 'Repeated resize compounded the margin');
   modeButton('Edit').click();
   await until(() => modeButton('Edit').getAttribute('aria-pressed') === 'true', 'Embedded Excalidraw editor did not switch to Edit mode');
   assert(session.snapshot().dirty === false, 'Opening imported .excalidraw marked session dirty');

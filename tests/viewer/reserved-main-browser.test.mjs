@@ -45,8 +45,8 @@ const minimalSketch = JSON.stringify({
     type: 'rectangle',
     x: 40,
     y: 40,
-    width: 180,
-    height: 90,
+    width: 1658,
+    height: 480,
     angle: 0,
     strokeColor: '#1e1e1e',
     backgroundColor: '#e7f5ff',
@@ -190,6 +190,31 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await boardDrilldown.waitFor();
   await boardDrilldown.click();
   await rail.locator('[data-target-map-id="board/board.excalidraw"][aria-current="page"]').waitFor();
+  const drawing = activeStage.locator('.lm-sketch-canvas');
+  const percent = value => drawing.locator('output[aria-label="Current zoom"]').filter({ hasText: new RegExp('^' + value + '%$') }).waitFor();
+  const fit = drawing.getByRole('button', { name: 'Fit', exact: true });
+  const original = page.viewportSize();
+  const bounds = await drawing.boundingBox();
+  // At 1,076 px the 1,658-unit sketch has a full fitted width of 61%.
+  const width = original.width + 1076 - Math.round(bounds.width);
+  await page.setViewportSize({ width, height: original.height });
+  await percent(55);
+  await fit.click();
+  await percent(56);
+  await fit.click();
+  await percent(56);
+  await page.setViewportSize({ width: width - 100, height: original.height });
+  await percent(50);
+  await page.setViewportSize({ width, height: original.height });
+  await percent(56);
+  await drawing.getByRole('button', { name: 'Zoom in' }).click();
+  await percent(61);
+  await page.setViewportSize({ width: width - 100, height: original.height });
+  await percent(61);
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"]').click();
+  await boardDrilldown.click();
+  await percent(61);
+  await page.setViewportSize(original);
   await rail.locator('[data-target-map-id="main/main.locus-map.json"]').click();
   await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
 

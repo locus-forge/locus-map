@@ -130,8 +130,13 @@
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "The viewer minimap uses the official scene export with a live camera outline. The overview includes both the scene and the visible canvas as the camera pans or zooms beyond Fit. Pointer and keyboard navigation change the viewport while preserving zoom and document contents.",
-      "implementation": [{ "path": "src/viewer/Minimap.jsx" }],
+      "text": "The main viewer opens maps and drawings six percentage points below full fit. Fit leaves one five-point step, subject to the minimum zoom. Saved manual cameras take precedence. The viewer minimap uses the official scene export with a live camera outline. The overview includes both the scene and the visible canvas as the camera pans or zooms beyond Fit. Pointer and keyboard navigation change the viewport while preserving zoom and document contents.",
+      "implementation": [
+        { "path": "src/viewer/Minimap.jsx" },
+        { "path": "src/viewer/camera.js" },
+        { "path": "src/viewer/DiagramViewer.jsx" },
+        { "path": "src/viewer/SketchCanvas.jsx" }
+      ],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {

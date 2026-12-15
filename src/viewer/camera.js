@@ -5,6 +5,7 @@ export { fitZoomForBounds, MAX_ZOOM, MIN_ZOOM, REFERENCE_CANVAS, VIEWPORT_ZOOM_F
 
 // Official zoom bounds; the reader toolbar uses its own finer step.
 export const ZOOM_STEP = 0.05;
+export const OPEN_ZOOM_MARGIN = 0.06;
 export const WHEEL_ZOOM_STEP = ZOOM_STEP;
 const ANCHOR_PADDING = 24;
 
@@ -188,13 +189,55 @@ export function readableFrame(elements, appState, firstCard) {
 }
 
 
-/** Exact camera fit; the native convenience command quantizes zoom to tenths. */
-export function fitCamera(elements, appState, {minZoom=MIN_ZOOM,maxZoom=MAX_ZOOM}={}) {
-  const bounds=sceneBounds(elements);
-  if(!bounds)return zoomAtCenter(appState,minZoom);
-  const zoom=Math.min(maxZoom,Math.max(minZoom,fitZoomForBounds(bounds,appState)));
-  return {zoom:{value:zoom},scrollX:appState.width/(2*zoom)-(bounds.minX+bounds.maxX)/2,
-    scrollY:appState.height/(2*zoom)-(bounds.minY+bounds.maxY)/2};
+/** Apply any viewer margin in percentage points to a fresh fit, before centering. */
+export function fitCamera(elements, appState, { minZoom = MIN_ZOOM, maxZoom = MAX_ZOOM, zoomMargin = 0 } = {}) {
+  const bounds = sceneBounds(elements);
+  if (!bounds) return zoomAtCenter(appState, minZoom);
+  const full = Math.min(maxZoom, fitZoomForBounds(bounds, appState));
+  const zoom = Math.max(minZoom, full - zoomMargin);
+  return {
+    zoom: { value: zoom },
+    scrollX: appState.width / (2 * zoom) - (bounds.minX + bounds.maxX) / 2,
+    scrollY: appState.height / (2 * zoom) - (bounds.minY + bounds.maxY) / 2,
+  };
+}
+
+export function matchesCamera(state, camera) {
+  return Boolean(camera && state.scrollX === camera.scrollX && state.scrollY === camera.scrollY
+    && state.zoom.value === camera.zoom.value);
+}
+
+/** Follow the available drawing area only while the reader has left the fit intact. */
+export function observeDrawingFit(api, stage, apply) {
+  let fitted = null;
+  function fit(zoomMargin) {
+    api.refresh();
+    const { width, height } = stage.getBoundingClientRect();
+    if (width <= 0 || height <= 0) return;
+    const elements = api.getSceneElements();
+    if (!elements.length) return;
+    const camera = fitCamera(elements, { ...api.getAppState(), width, height }, { zoomMargin });
+    fitted = { camera, zoomMargin };
+    // The first observer notification must see the committed camera, not the editor default.
+    apply(camera);
+  }
+  function resizeVisit() {
+    const state = api.getAppState();
+    if (matchesCamera(state, fitted?.camera) && state.viewModeEnabled) {
+      fit(fitted.zoomMargin);
+    } else {
+      fitted = null;
+      api.refresh();
+    }
+  }
+  const observer = new ResizeObserver(resizeVisit);
+  observer.observe(stage);
+  return {
+    fit,
+    resizeVisit,
+    isFitted: state => matchesCamera(state, fitted?.camera),
+    disconnect: () => observer.disconnect(),
+  };
 }
 
 /** Pan only by the overflow. An oversized target can already cover the available viewport. */

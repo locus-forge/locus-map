@@ -12,7 +12,7 @@ import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
 import { currentScene, documentDraftElements, sameInstallation } from './sceneState.js';
-import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, attachWheelZoom, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
+import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
 import { ItemMenu } from './ItemMenu.jsx';
@@ -51,12 +51,6 @@ function frameReadableGraph(api, graph, firstNodeId) {
   const camera = frame.mode === 'fit'
     ? fitCamera(graph, viewport, { minZoom: frame.floor, maxZoom: Math.max(1, frame.floor) })
     : frame.camera;
-  api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
-  return camera;
-}
-
-function frameFittedGraph(api, graph) {
-  const camera = fitCamera(graph, api.getAppState());
   api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
   return camera;
 }
@@ -399,36 +393,34 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       const { zoom, scrollX, scrollY } = api.getAppState();
       return { width, height, zoom, scrollX, scrollY };
     };
-    let entryNode, fitOnResize;
-    const frameVisit = (camera, fit) => {
+    let entryNode, fitMargin = null;
+    const frameVisit = camera => {
       const viewport = currentViewport(), elements = api.getSceneElements();
       const graph = elements.filter(element => !isGuideElement(model, element));
-      const base = fit ? fitCamera(graph, viewport) : camera;
+      const base = fitMargin === null ? camera : fitCamera(graph, viewport, { zoomMargin: fitMargin });
       const shape = entryNode && findSemanticElement(elements, 'node', entryNode);
       return shape ? revealCamera(sceneBounds([shape]), base, viewport) : base;
     };
-    const matchesEntry = state => entryCamera && state.scrollX === entryCamera.scrollX
-      && state.scrollY === entryCamera.scrollY && state.zoom.value === entryCamera.zoom.value;
     // Fit is a viewport-relative preference. Only manual cameras have fixed coordinates.
     const cameraForVisit = () => {
       const state = api.getAppState();
-      return fitOnResize && matchesEntry(state) ? null : cameraFromAppState(state);
+      return fitMargin !== null && matchesCamera(state, entryCamera) ? null : cameraFromAppState(state);
     };
     const fitVisit = () => {
       entryNode = null;
-      fitOnResize = true;
-      entryCamera = frameVisit(null, true);
+      fitMargin = ZOOM_STEP;
+      entryCamera = frameVisit();
       flushSync(() => api.updateScene({ appState: entryCamera, captureUpdate: CaptureUpdateAction.NEVER }));
     };
     const resizeVisit = () => {
       if (!entryCamera || cancelled) return;
       const state = api.getAppState();
-      if (!matchesEntry(state)) {
+      if (!matchesCamera(state, entryCamera)) {
         entryCamera = null;
         return;
       }
-      const next = frameVisit(entryCamera, fitOnResize);
-      if (next.scrollX === entryCamera.scrollX && next.scrollY === entryCamera.scrollY && next.zoom.value === entryCamera.zoom.value) return;
+      const next = frameVisit(entryCamera);
+      if (matchesCamera(next, entryCamera)) return;
       entryCamera = next;
       flushSync(() => api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER }));
     };
@@ -453,8 +445,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         clearInspection();
         setLocatedNode(id || null);
         entryNode = id;
-        fitOnResize = !camera;
-        entryCamera = frameVisit(camera, fitOnResize);
+        fitMargin = camera ? null : OPEN_ZOOM_MARGIN;
+        entryCamera = frameVisit(camera);
         // ResizeObserver can run as soon as the rail or route caption moves.
         // Commit this camera before comparing the native state to it on resize.
         flushSync(() => api.updateScene({ appState: { ...entryCamera, selectedElementIds: {}, selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.NEVER }));
@@ -514,10 +506,14 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
           if (cancelled || !sameInstallation(installedRef.current, model, scene)) return;
           try {
             if (initialCamera) setZoom(initialCamera.zoom.value);
-            else {
+            else if (initialFraming === 'readable') {
               const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
-              const frame = initialFraming === 'readable' ? frameReadableGraph : frameFittedGraph;
-              setZoom(frame(api, graph, model.nodes[0]?.id).zoom.value);
+              setZoom(frameReadableGraph(api, graph, model.nodes[0]?.id).zoom.value);
+            } else {
+              fitMargin = OPEN_ZOOM_MARGIN;
+              entryCamera = frameVisit();
+              flushSync(() => api.updateScene({ appState: entryCamera, captureUpdate: CaptureUpdateAction.NEVER }));
+              setZoom(entryCamera.zoom.value);
             }
             setLoading(false);
             if (latestRef.current.onInstalled) {
