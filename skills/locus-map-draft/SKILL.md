@@ -9,8 +9,8 @@ Explore distinct `@locus-forge/locus-draw` scenes (`draw-scene-v1`) or card prof
 In Phase 2 bind the approved composition directly into a clickable `.locus-map.json` with semantic metadata.
 Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`.
 Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json`.
-Resolve Draw’s optional `references/explanations.md` against the `drawSkillPath` URL. Keep the reader’s question, output format and visual forms independent.
-With or without that index, read Draw’s `references/explore-variants.md`, `references/diagram-types.md` and `references/javascript-authoring.md` before drafting.
+Resolve Draw’s `references/explanations/index.md` against the `drawSkillPath` URL. Keep the reader’s question, output format and visual forms independent.
+Before drafting, read `references/composition-types/compare-variants.md`, `references/composition-types/index.md` and `references/diagrams-js/authoring.md`.
 This skill grants no agent-launch authority. When the host permits subagents, run draft workers
 in parallel; otherwise author sequentially, guided by
 [divergence axes and dummy templates](references/divergence-and-formats.md).

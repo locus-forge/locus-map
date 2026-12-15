@@ -23,7 +23,7 @@ width or pagination rule for other diagrams; an explicit user layout takes prece
 Use Draw’s question and form guidance for general composition. For task maps check the data behind each visual cue.
 A task data source does not prescribe a shape. For each output record the question, the visible unit and the meaning of position.
 
-- **What belongs to each group?** Read Draw's `references/tree-authoring.md`. Compare `indentedTaskTree` for dense lists, `wbsTree` for short parallel groups and `horizontalTree` with `open-leaf` for branching. Start with one readable line per leaf and details on selection. Count readable leaves against the total in the delivery viewport. Preserve required titles and distinguish similar names.
+- **What belongs to each group?** Read Draw's `references/diagrams-js/tree-authoring.md`. Compare `indentedTaskTree` for dense lists, `wbsTree` for short parallel groups and `horizontalTree` with `open-leaf` for branching. Start with one readable line per leaf and details on selection. Count readable leaves against the total in the delivery viewport. Preserve required titles and distinguish similar names.
 - **What changes next?** Pair each outcome with a test. Use horizons only when supported. Independent directions imply no sequence.
 - **What blocks this?** Show actual prerequisites. Neither shared stages nor adjacent rows establish dependencies.
 - **What can progress together?** With supported dependency stages and priorities, label the axis “Dependency stages, no elapsed time”. Use priority lanes, compact equal-width bars and decision markers as in the Locus Product Owner board. Distinguish unknown priority and progress from real values. Show known progress as a separate fill.
@@ -109,8 +109,8 @@ instead needs the actual controls, the file to share and a way to check the resu
 ## Deliver a custom Draw `Scene` into `.locus-map.json` (`draw-scene-v1`)
 
 1. Resolve `@locus-forge/locus-draw/skill` using [installed Draw authoring](draw-skill.md). Read its
-   `SKILL.md`, `references/diagram-types.md`, `references/javascript-authoring.md`, and
-   `references/javascript-layout.md`.
+   `SKILL.md`, `references/composition-types/index.md`, `references/diagrams-js/authoring.md`, and
+   `references/diagrams-js/layout.md`.
 2. Author `<topic>/<topic>.mjs` using `@locus-forge/locus-draw` (`Scene`, `layout.*`, `segmentBar`,
    `calloutRail`, etc.). Bind every clickable region/block with `block.withSemanticId(id)`,
    `customData: { locusSemanticId: id }`, top-level `bindings`, or inline `block`/`elements`/`elementIds`

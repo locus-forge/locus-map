@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T20:02:06Z"
+updated: "2026-12-15T00:42:31Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -56,8 +56,9 @@ For an explicit Editorial request, select `editorial-v5`. An ordinary component 
 any authored technology, with an optional responsibility below, while keeping neutral base cards unless explicit emphasis is warranted.
 Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. The title-first editorial and modern C4 profiles accept decision nodes,
 as does `c4-modern-v1`. These profiles accept per-node
-`iconId`, `shape` and `badge` overrides. The installed Draw chooser includes editable specimens
-and the icon catalog, including 12 role-tinted `arch_*` architecture icons.
+`iconId`, `shape` and `badge` overrides. Find editable specimens under `assets/examples/presentation-profiles/`
+and the icon guide at `references/setup/icon-catalog.md` relative to the
+[installed Draw skill](PLANTUML-SOURCE.md#locate-the-installed-language-contract).
 
 In `editorial-v5`, omit `accent` for a neutral page. Keep cards neutral by default and reserve `tone` (`negative`, `caution`, `positive`) or `accent` for 1–2 genuine highlights (such as an active pivot or open blocker) rather than coloring most of the canvas; completed negative outcomes (`no_candidate`, `closed`) stay neutral and explain their result in text. One card can carry either a tone or the existing author accent. Declare each map-specific notation meaning once in `page.legend.items` (or PlantUML `LM_LegendItem`) referencing a real node, relation, or area in the current view; the interactive viewer renders authored entries vertically in order from the `ⓘ` control beside the minimap (without painting a duplicate legend on the canvas) and falls back to profile or bound task conventions when no authored list is supplied. Coverage (`LEGEND_STYLE_MISSING`), collision (`LEGEND_SAMPLE_COLLISION`), tone saturation (`TONE_SATURATION_WARNING`), and stacked card slot (`CARD_SLOT_OVERLOAD_WARNING`) diagnostics remain active.
 
