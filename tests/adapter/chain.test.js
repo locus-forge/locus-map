@@ -7,6 +7,7 @@ import { createSceneSkeleton, inspectSavedSemanticScene, projectView } from '../
 import { validateModel } from '../../src/contract/index.js';
 import { nativeTextWidth } from '../../src/adapter/cards/text.js';
 import { syntheticChain, syntheticModel } from '../chain/fixtures.js';
+import { sceneFor } from './helpers.js';
 import { layoutEngines } from '../setup.mjs';
 
 const acceptedModel = JSON.parse(await readFile(new URL('../fixtures/chain/model.json', import.meta.url), 'utf8'));
@@ -96,15 +97,49 @@ test('ArchiMate projection preserves two independently valid description ranges'
   }
 });
 
-test('sequence cards keep icons and notes separate from ordered messages and their lifelines', async () => {
+test('the editable build walkthrough binds each visible message to its two participants', async () => {
   const id = 'build-and-edit-sequence';
   const url = new URL(`../../.locus-map/architecture/${id}/${id}.locus-map.json`, import.meta.url);
-  const { model, chain, scenes, assets } = await loadChainBundle(await readFile(url, 'utf8'));
+  const { model, chain, scenes } = await loadChainBundle(await readFile(url, 'utf8'));
   const view = projectView(model, chain, id);
-  const scene = scenes[id];
-  assert.equal(view.layout.family, 'sequence');
+  const { elements } = scenes[id];
+  const bindings = new Map(elements.map(e => [e.id, e.customData?.locusMap]));
   assert.equal(view.nodes.length, 5);
-  assert.equal(view.edges.length, 10);
+  assert.equal(view.edges.length, 20);
+  for (const edge of view.edges) {
+    const parts = elements.filter(e => bindings.get(e.id)?.semanticId === edge.id);
+    const arrow = parts.find(e => e.type === 'arrow');
+    assert.equal(bindings.get(arrow.startBinding.elementId)?.semanticId, edge.from);
+    assert.equal(bindings.get(arrow.endBinding.elementId)?.semanticId, edge.to);
+    assert.equal(parts.find(e => e.type === 'text')?.text, edge.label);
+    assert.ok(edge.body && edge.sources.length);
+  }
+});
+
+test('sequence cards keep icons and notes separate from ordered messages and their lifelines', async () => {
+  // Exercise native sequence admission independently of the gallery's custom Draw scene.
+  const id = 'request-sequence';
+  const request = projectView(acceptedModel, acceptedChain, id);
+  const nodeIds = request.nodes.map(node => node.id);
+  const edgeIds = request.edges.map(edge => edge.id);
+  const presentationProfile = 'editorial-v2';
+  const layout = { mode: 'auto', presentation: {
+    version: 1, routing: 'orthogonal',
+    nodeSizes: Object.fromEntries(nodeIds.map(id => [id, 'normal'])),
+    nodeAppearance: Object.fromEntries(nodeIds.map(id => [id, { iconId: 'arch_build_package_03-05' }])),
+    relations: Object.fromEntries(edgeIds.map(id => [id, { display: true, line: 'solid', colour: 'default' }])),
+  } };
+  const nodes = request.nodes.map(node => ({ ...node, kind: 'component',
+    technical: { presentation: 'diagram-card-v1', type: 'Component', responsibility: '', language: 'en' } }));
+  const model = { ...request, schemaVersion: 2, presentationProfile, nodes, layout: { family: 'sequence', ...layout } };
+  const chain = { schemaVersion: 3, rootViewId: id, links: [], views: [{
+    id, title: request.title, family: 'sequence', presentationProfile, maxNodes: nodes.length, nodeIds, edgeIds, layout,
+  }] };
+  const view = projectView(model, chain, id);
+  const scene = sceneFor(view, { includeGuide: false });
+  assert.equal(view.layout.family, 'sequence');
+  assert.equal(view.nodes.length, 3);
+  assert.equal(view.edges.length, 2);
   const skeleton = createSceneSkeleton(view);
   for (const node of view.nodes) {
     const parts = skeleton.filter(e => e.customData?.locusMap?.semanticId === node.id);
@@ -119,23 +154,23 @@ test('sequence cards keep icons and notes separate from ordered messages and the
     const moved = scene.elements.map(e => ({ ...e, x: e.x + 15, y: e.y + 24 }));
     const elements = reconcileMapPresentation(view, scene.elements, moved, undefined, { restoreBoundEndpoints });
     assert.deepEqual(elements, moved);
-    const saved = await saveChainBundle({ model, chain, scenes: { [id]: { ...scene, elements } }, assets, baselineScenes: scenes });
+    const saved = await saveChainBundle({ model, chain, scenes: { [id]: { ...scene, elements } }, baselineScenes: { [id]: scene } });
     const reopened = await loadChainBundle(saved);
     assert.equal(reopened.chain.rootViewId, id);
-    const firstMessage = list => list.find(e => e.id === 'lm:edge:m1-build-cmd:arrow');
+    const firstMessage = list => list.find(e => e.id === 'lm:edge:message-api:arrow');
     assert.equal(firstMessage(reopened.scenes[id].elements).y, firstMessage(scene.elements).y + 24);
   }
   function rejectChange(change, code) {
     const changed = structuredClone(scene);
     const get = key => changed.elements.find(e => e.id === key);
-    change(get('lm:edge:m1-build-cmd:arrow'), get);
+    change(get('lm:edge:message-api:arrow'), get);
     const result = inspectSavedSemanticScene(view, changed);
     assert.equal(result.valid, false);
     assert.ok(result.diagnostics.some(row => row.code === code), JSON.stringify(result.diagnostics));
   }
   rejectChange(arrow => { arrow.points[1][0] -= 40; }, 'EDGE_DIRECTION_CHANGED');
   rejectChange(arrow => { arrow.points.reverse(); }, 'EDGE_DIRECTION_CHANGED');
-  rejectChange((arrow, get) => { get('lm:node:user:lifeline').x += 32; }, 'EDGE_DIRECTION_CHANGED');
-  rejectChange((arrow, get) => { arrow.y = get('lm:edge:m2-compile-render:arrow').y; }, 'SEQUENCE_ORDER_CHANGED');
-  rejectChange((arrow, get) => { get('lm:edge:m1-build-cmd:label').text = '2. Save'; }, 'EDGE_LABEL_CHANGED');
+  rejectChange((arrow, get) => { get('lm:node:actor:lifeline').x += 32; }, 'EDGE_DIRECTION_CHANGED');
+  rejectChange((arrow, get) => { arrow.y = get('lm:edge:message-store:arrow').y; }, 'SEQUENCE_ORDER_CHANGED');
+  rejectChange((arrow, get) => { get('lm:edge:message-api:label').text = '2. Save'; }, 'EDGE_LABEL_CHANGED');
 });

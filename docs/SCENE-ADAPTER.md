@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T04:49:13Z"
+updated: "2026-12-15T19:04:57Z"
 ---
 
 # Official scene adapter
@@ -81,13 +81,18 @@ The four layout families share the same semantic contract:
   width follows the authored participant name within bounded 260–340 unit cards;
   48-unit participant gaps, 87-unit message rows and 42-character display wraps
   keep the header row compact without changing message text or semantic order.
-  The Build & Edit Sequence example uses diagram cards with catalog icons and
-  short names. Notes hold the participant descriptions. Each horizontal message
-  runs between the centers of the two declared lifelines below their headers.
-  Its label includes the message number and any condition. The viewer checks
-  both the bindings and the actual ends of each arrow.
+  Native sequence cards can show catalog icons and short participant names,
+  with longer descriptions in notes. Each horizontal message connects the
+  centers of its two declared lifelines. Its label includes the message number
+  and any condition. The viewer checks the bindings and both arrow endpoints.
 - Decision guards and all relation labels remain canonical edge text; they are
   never inferred from layout.
+
+The gallery's **Build and edit sequence** walkthrough uses a custom
+[`draw-scene-v1` scene](DIAGRAM-SOURCE.md#custom-draw-scenes-draw-scene-v1)
+in a `semantic` view. Its layout illustrates the order of the messages.
+The viewer checks mapped labels and connections, but it does not enforce
+message order in this view. Moving a participant can make messages overlap.
 
 ## Identity and drift
 
