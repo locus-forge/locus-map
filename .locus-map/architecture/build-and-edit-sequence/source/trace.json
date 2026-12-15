@@ -1,0 +1,328 @@
+{
+  "participants": [
+    {
+      "id": "cli",
+      "label": "Map CLI",
+      "details": "The **build** command runs trusted source and checks the resulting map in a browser. A separate **view** command starts the local file server. You can close a build and open the file later.",
+      "sources": [
+        "scripts/build-map.mjs:105-107",
+        "scripts/build-map.mjs:121-130",
+        "scripts/locus-map.mjs:161-164",
+        "src/authoring/buildDiagram.mjs:350-370"
+      ]
+    },
+    {
+      "id": "you",
+      "label": "You",
+      "details": "You choose the source and decide which changes to keep. In **Edit**, drag a node by its shape. Use **Save chain file** to write the active map. **Download a copy** creates a separate file.",
+      "sources": [
+        "scripts/locus-map.mjs:148-164",
+        "src/viewer/DiagramViewer.jsx:730-732",
+        "src/viewer/ViewChainViewer.jsx:594-596"
+      ]
+    },
+    {
+      "id": "viewer",
+      "label": "Viewer",
+      "details": "The browser keeps the original model and a working drawing. Moving a node changes the drawing in memory. Before saving, Map checks the mapped labels and connections against the original.",
+      "sources": [
+        "src/viewer/DiagramViewer.jsx:277-285",
+        "src/viewer/chainEditorSession.js:176-195",
+        "src/adapter/semanticAdmission.js:409-424"
+      ]
+    },
+    {
+      "id": "server",
+      "label": "Local server",
+      "details": "One local writer owns the file. It checks that the viewer may write, that its revision is current and that the submitted document still describes the same map.",
+      "sources": [
+        "scripts/lib/map-viewer-server.mjs:598-611",
+        "src/bundle/localDocument.mjs:160-184",
+        "src/bundle/localDocument.mjs:255-262"
+      ]
+    },
+    {
+      "id": "file",
+      "label": "Map file",
+      "details": "The .locus-map.json file beside your source holds the model, view definition and Excalidraw scene together. Reopening it restores the saved layout. The .mjs file remains the input for a future build.",
+      "sources": [
+        "src/bundle/chain.js:179-194",
+        "scripts/lib/topic-map-build.mjs:104-107",
+        "src/viewer/chainInstallation.js:6-15",
+        "src/bundle/localDocument.mjs:305-314"
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "id": "build",
+      "label": "locus-map build --source",
+      "details": "Run `locus-map build --source .locus-map/demo/demo.mjs --out-dir .locus-map/demo/artifacts/builds/1` for a trusted module in its matching folder. Choose a new directory under an existing parent. Map runs the module in a Node process and connects its drawing to the model. An invalid export stops the build.",
+      "sources": [
+        "scripts/locus-map.mjs:148",
+        "scripts/build-map.mjs:105-107",
+        "scripts/lib/topic-map-build.mjs:26-31",
+        "src/authoring/canvasSource.mjs:41-69",
+        "src/authoring/buildDiagram.mjs:182-190",
+        "src/authoring/buildDiagram.mjs:212-226",
+        "src/authoring/drawSceneSource.js:806-839",
+        "scripts/build-map.mjs:121-130"
+      ],
+      "from": "you",
+      "to": "cli",
+      "reply": false
+    },
+    {
+      "id": "publish",
+      "label": "Write model and drawing to .locus-map.json",
+      "details": "The builder renders the scene, reads the staged file back and restores it in a browser. A failed check stops publication. For a new topic, the builder confirms that the source is unchanged and the destination is still free before placing the map beside the module.",
+      "sources": [
+        "src/authoring/buildDiagram.mjs:299-325",
+        "src/authoring/buildDiagram.mjs:350-370",
+        "scripts/lib/topic-map-build.mjs:183-187",
+        "scripts/lib/topic-map-build.mjs:196-222",
+        "scripts/lib/topic-map-build.mjs:302-312"
+      ],
+      "from": "cli",
+      "to": "file",
+      "reply": false
+    },
+    {
+      "id": "result",
+      "label": "Report the map path",
+      "details": "Look for `publication: \"published\"` and `publishedBundlePath`. With `--out-dir`, the build directory keeps the PNG, report and build copy. After you save a layout, a later rebuild can leave a separate candidate to protect your edits.",
+      "sources": [
+        "src/authoring/buildDiagram.mjs:378-404",
+        "scripts/lib/topic-map-build.mjs:253-263",
+        "scripts/lib/topic-map-build.mjs:335-342",
+        "scripts/build-map.mjs:145-150",
+        "scripts/lib/topic-map-build.mjs:183-187"
+      ],
+      "from": "cli",
+      "to": "you",
+      "reply": true
+    },
+    {
+      "id": "view",
+      "label": "locus-map view",
+      "details": "Run `locus-map view .locus-map/demo/demo.locus-map.json` to open the published file. The CLI resolves the path from the current directory. If the file cannot be opened, check the publication result.",
+      "sources": [
+        "scripts/locus-map.mjs:161-164",
+        "scripts/lib/view-args.mjs:63-86",
+        "scripts/lib/view-args.mjs:153-179"
+      ],
+      "from": "you",
+      "to": "cli",
+      "reply": false
+    },
+    {
+      "id": "start",
+      "label": "Start the file server",
+      "details": "A single-document launch assigns one file to a local server. It uses an available port by default. A read-only launch omits write permission.",
+      "sources": [
+        "scripts/open-map.mjs:54-60",
+        "scripts/lib/map-viewer-server.mjs:107-111",
+        "scripts/lib/map-viewer-server.mjs:774-782"
+      ],
+      "from": "cli",
+      "to": "server",
+      "reply": false
+    },
+    {
+      "id": "lock",
+      "label": "Lock and read the map",
+      "details": "The server takes the writer lock, loads the portable map and assigns a revision to its contents. This identifies the version that the viewer may replace.",
+      "sources": [
+        "src/bundle/localDocument.mjs:160-178",
+        "src/bundle/localDocument.mjs:223-238"
+      ],
+      "from": "server",
+      "to": "file",
+      "reply": false
+    },
+    {
+      "id": "address",
+      "label": "Private launch address",
+      "details": "The address selects this document and grants write access for this session. This permission stays outside the map.",
+      "sources": [
+        "scripts/lib/map-viewer-server.mjs:774-790"
+      ],
+      "from": "server",
+      "to": "cli",
+      "reply": true
+    },
+    {
+      "id": "print",
+      "label": "Print the address",
+      "details": "Open the address printed by the running view command. A link without the private write permission lets you read the file but cannot authorize Save.",
+      "sources": [
+        "scripts/open-map.mjs:81-87",
+        "src/bundle/localDocumentClient.js:94-109",
+        "scripts/lib/map-viewer-server.mjs:606-611"
+      ],
+      "from": "cli",
+      "to": "you",
+      "reply": true
+    },
+    {
+      "id": "open",
+      "label": "Open the address",
+      "details": "The browser recognizes a single document in the launch address and creates a client for that file. It keeps the permission for later writes.",
+      "sources": [
+        "src/viewer/launch.js:70-75",
+        "src/bundle/localDocumentClient.js:95-109"
+      ],
+      "from": "you",
+      "to": "viewer",
+      "reply": false
+    },
+    {
+      "id": "request",
+      "label": "Request the map",
+      "details": "The viewer requests the selected document with a fresh GET. It expects a bundle and revision for this path. If the server refuses the request, the viewer reports that it could not open the file.",
+      "sources": [
+        "src/viewer/ViewChainViewer.jsx:127-135",
+        "src/bundle/localDocumentClient.js:147-155"
+      ],
+      "from": "viewer",
+      "to": "server",
+      "reply": false
+    },
+    {
+      "id": "read",
+      "label": "Read current contents",
+      "details": "The server checks the disk file again. If its contents changed, it must load the new version successfully before returning an updated snapshot and revision.",
+      "sources": [
+        "scripts/lib/map-viewer-server.mjs:598-604",
+        "src/bundle/localDocument.mjs:245-253"
+      ],
+      "from": "server",
+      "to": "file",
+      "reply": false
+    },
+    {
+      "id": "load",
+      "label": "Map and revision",
+      "details": "The viewer opens the bundle and retains the path, revision and client for Save. Write access requires both a writable document and permission from the launch.",
+      "sources": [
+        "src/bundle/localDocument.mjs:223",
+        "src/viewer/ViewChainViewer.jsx:132-150"
+      ],
+      "from": "server",
+      "to": "viewer",
+      "reply": true
+    },
+    {
+      "id": "show",
+      "label": "Show the drawing",
+      "details": "The viewer prepares the saved scene and projects the model for this view. In **View**, choose a participant or arrow to read its explanation and sources.",
+      "sources": [
+        "src/viewer/chainInstallation.js:6-15",
+        "src/viewer/ViewChainViewer.jsx:148-153",
+        "README.md:79-83"
+      ],
+      "from": "viewer",
+      "to": "you",
+      "reply": true
+    },
+    {
+      "id": "move",
+      "label": "Move a node in Edit",
+      "details": "Drag one mapped node in **Edit**. The viewer records the new position in the working scene and marks the document as changed. You can still undo the move before writing anything.",
+      "sources": [
+        "src/viewer/DiagramViewer.jsx:277-285",
+        "src/viewer/ViewChainViewer.jsx:739-741",
+        "src/viewer/chainEditorSession.js:56-74",
+        "src/viewer/chainEditorSession.js:92-97",
+        "src/viewer/DiagramViewer.jsx:730-732"
+      ],
+      "from": "you",
+      "to": "viewer",
+      "reply": false
+    },
+    {
+      "id": "save",
+      "label": "Save chain file",
+      "details": "The viewer finishes the active edit and prepares a snapshot against the original scene. Coordinates may change. A mapped rename or reversed arrow fails the check before the request goes out. To change the facts, reconcile the source and rebuild.",
+      "sources": [
+        "src/viewer/ViewChainViewer.jsx:520-533",
+        "src/viewer/chainEditorSession.js:176-194",
+        "src/bundle/chainBrowser.js:80-83",
+        "src/bundle/chain.js:64-68",
+        "src/bundle/chain.js:123-127",
+        "src/adapter/semanticAdmission.js:409-424",
+        "src/bundle/chain.js:170-176",
+        "src/viewer/ViewChainViewer.jsx:594-596"
+      ],
+      "from": "you",
+      "to": "viewer",
+      "reply": false
+    },
+    {
+      "id": "submit",
+      "label": "Send map and revision",
+      "details": "The viewer sends the complete checked snapshot and the version it opened. The server checks permission, the expected revision, the current disk file and the model. If another window saved first, your edit stays in the window for reconciliation.",
+      "sources": [
+        "src/bundle/localDocumentClient.js:175-183",
+        "scripts/lib/map-viewer-server.mjs:606-611",
+        "src/bundle/localDocument.mjs:255-262",
+        "src/bundle/localDocument.mjs:24-51",
+        "src/bundle/localDocument.mjs:179-183",
+        "src/viewer/chainEditorSession.js:219-223"
+      ],
+      "from": "viewer",
+      "to": "server",
+      "reply": false
+    },
+    {
+      "id": "replace",
+      "label": "Back up and replace",
+      "details": "The server writes a temporary file in the same folder and keeps a separate restore copy of the original. It checks the original once more before renaming the new file into place. This writes the active map and leaves the author module untouched.",
+      "sources": [
+        "src/bundle/localDocument.mjs:274-288",
+        "src/bundle/localDocument.mjs:295-309"
+      ],
+      "from": "server",
+      "to": "file",
+      "reply": false
+    },
+    {
+      "id": "readback",
+      "label": "Read back and compare",
+      "details": "The writer rereads the file it just replaced. Its contents must match the submitted snapshot before the server returns a confirmed save with a new revision.",
+      "sources": [
+        "src/bundle/localDocument.mjs:310-314"
+      ],
+      "from": "server",
+      "to": "file",
+      "reply": false
+    },
+    {
+      "id": "confirm",
+      "label": "Confirm new revision",
+      "details": "The viewer checks that the confirmation matches the snapshot it sent. If the reply is lost, the client reads the file again. It can confirm a match without repeating the write. A mismatch leaves a conflict.",
+      "sources": [
+        "scripts/lib/map-viewer-server.mjs:610-611",
+        "src/bundle/localDocumentClient.js:10-33",
+        "src/viewer/chainEditorSession.js:193-197"
+      ],
+      "from": "server",
+      "to": "viewer",
+      "reply": true
+    },
+    {
+      "id": "report",
+      "label": "Confirm the save",
+      "details": "The viewer records the confirmed revision and marks that snapshot as saved. Reopen the same map to see the moved node. Edits made while waiting for the response remain unsaved.",
+      "sources": [
+        "src/viewer/chainEditorSession.js:209-223",
+        "src/viewer/ViewChainViewer.jsx:602-607",
+        "src/viewer/chainEditorSession.js:193-197",
+        "README.md:79-83"
+      ],
+      "from": "viewer",
+      "to": "you",
+      "reply": true
+    }
+  ]
+}

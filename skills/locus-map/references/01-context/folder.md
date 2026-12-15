@@ -32,11 +32,11 @@ Feedback lives beside the delivered document. Follow [Revise a diagram from feed
 
 ## Deliver nested topic maps
 
-When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional library-root `locus-map.toml` links, ordering, and `[topics."..."]`. Use [the destination rule](connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
+When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional library-root `locus-map.toml` links, ordering, and `[topics."..."]`. Use [the destination rule](../04-author/connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
 
 ## Project main page (`main/main.mjs`)
 
-For a visual project overview / table of contents, scaffold the reserved `<library>/main/main.mjs` page with `locus-map init main` (or copy [main-page.mjs](../assets/main-page.mjs)) and build it via `locus-map build --source .locus-map/main/main.mjs`. The build injects a frozen read-only `project` catalog snapshot (`{ project }`) derived from `discoverLibrary` (excluding `main/`, `drafts/`, and ignored folders). Reference each target topic via `sources: [topic.mapPath]` so the viewer automatically binds `↘` drilldowns and Inspector previews in memory without editing `locus-map.toml`. When topics change later, the viewer shows a non-blocking rebuild notice without executing `main.mjs` automatically.
+For a visual project overview / table of contents, scaffold the reserved `<library>/main/main.mjs` page with `locus-map init main` (or copy [main-page.mjs](../../assets/main-page.mjs)) and build it via `locus-map build --source .locus-map/main/main.mjs`. The build injects a frozen read-only `project` catalog snapshot (`{ project }`) derived from `discoverLibrary` (excluding `main/`, `drafts/`, and ignored folders). Reference each target topic via `sources: [topic.mapPath]` so the viewer automatically binds `↘` drilldowns and Inspector previews in memory without editing `locus-map.toml`. When topics change later, the viewer shows a non-blocking rebuild notice without executing `main.mjs` automatically.
 
 ## What stays out
 
@@ -51,7 +51,7 @@ An update rebuilds the layout from the source; it never preserves an old arrange
 1. Edit the namesake `.mjs`, original `.puml`, authored schema-v1 `.map.json` or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
    first build, because the build refuses a missing parent directory. Those builds are the revision history: add no
    snapshot folders, stage dumps or second copies of the map. Never edit the saved scene or document with scripts.
-2. For card layouts apply [main-path readiness and exceptions](checks.md#main-reading-path-warnings). For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
+2. For card layouts apply [main-path readiness and exceptions](../05-check/checks.md#main-reading-path-warnings). For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
    entry/result rows fail), remove every `LM_Cell` and `LM_Position`, because one of them keeps the whole source in
    grid or explicit mode, where the engine does not place the path; remove the `LM_Row` that held the path too. Then
    the engine places the path from `LM_MainPath` and the other cards by their relations. Stop on a failed

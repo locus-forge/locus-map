@@ -5,7 +5,7 @@ Start with the result the user wants. A request to revise a map uses the same en
 | User request | Start here | What it delivers |
 | --- | --- | --- |
 | “Show how checkout works.” “Visualize this ML experiment with charts and notes.” “Fix the unreadable return arrow on this map.” | [locus-map](locus-map/SKILL.md) | The main coordinator chooses a fitting visual structure (Draw visual board/chart, connected semantic map, or architecture view), builds or revises it in Locus Map, and owns feedback and project drawing preferences. |
-| “I'm not sure how to lay out this experiment — show me 3 visual drafts first.” | [locus-map-draft](locus-map-draft/SKILL.md) | Formalizes an open-ended request, builds annotated dummy templates (1–3 by default, or an explicit count) (`.mjs`, `.puml`, or `.map.json`) for early component feedback in Locus Map, and hands the chosen visual reference off to authoring or research. |
+| “I'm not sure how to lay out this experiment — show me 3 visual drafts first.” | [locus-map-draft](locus-map-draft/SKILL.md) | Formalizes an open-ended request, builds annotated dummy templates (1–4 per diagram, or an explicit count) (`.mjs`, `.puml`, or `.map.json`) for early component feedback in Locus Map, and hands the chosen visual reference off to authoring or research. |
 | “How do I link this card to a second map?” “Which file owns a foldable tree?” | [locus-map-primitives](locus-map-primitives/SKILL.md) | A reference for canvas operations, files, links and runnable examples. An author can consult it during a map revision. |
 | “Verify who owns each component before drawing it.” | [locus-map-research](locus-map-research/SKILL.md) | A source-backed, independently reviewed research packet for the author. Use it for verified claims, component, sequence or decision families and the supported ArchiMate subset. The coordinator still owns delivery. |
 
@@ -13,6 +13,17 @@ For example, a request to **add a link** starts in Map. The primitives skill exp
 destination. If the user disputes which component the link should lead to, the author checks the sources;
 a research map returns to its evidence and review steps. Draw supplies the source language and geometry for the chosen route.
 
-For an existing map, follow [Revise a diagram from feedback](locus-map/references/revise.md). A map named
+For an existing map, follow [Revise a diagram from feedback](locus-map/references/01-context/revise.md). A map named
 `checkout.locus-map.json` keeps its own remarks in `checkout.feedback.md` beside it. Preferences that the
 user wants to reuse across this project's maps belong in `.locus-map/preferences.md`.
+
+## From a reader question to a source check
+
+Start with the row for your role. The [investigation guide](locus-map-research/references/explanation-design.md#investigate-message-order-and-outcome-conditions)
+uses the same example for an ordered exchange and a choice between outcomes.
+
+| Entry | Input | Next step | Result |
+| --- | --- | --- | --- |
+| [Coordinator](locus-map/SKILL.md#2-choose-what-the-full-diagram-will-explain) | Reader question and required details | [Select a view](locus-map/references/02-choice/selection.md#choose-what-to-check) | A working choice and its test in the [handoff](locus-map/assets/artifact-handoff.md) |
+| [Draft author](locus-map/references/04-author/grounding.md) | Selected outline and source material | [Check each handoff](locus-map/references/04-author/connected-diagram.md#decide-what-belongs-in-inspector) | Evidence and gaps in `facts.md`, clickable draft with unverified claims |
+| [Research lead](locus-map-research/SKILL.md#r1r5--research-the-mechanism) | Original request, reader tasks and components | [Assign questions at R3](locus-map-research/references/stages.json) | Source dossiers and relations for [view selection and review](locus-map-research/SKILL.md#r6--confirm-the-form-and-project-one-view) |

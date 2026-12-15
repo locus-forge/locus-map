@@ -55,6 +55,34 @@ if none can, the narrowing needs the user's decision.
 Return source findings to their owning stage and readmit affected results before building. Valid JSON and
 an attractive graph are separate evidence; neither establishes the truth of a claim.
 
+### Investigate message order and outcome conditions
+
+Before the deep read, turn the proposed explanation into a question a source can settle.
+Keep the initial form provisional. The same library checkout can call for either investigation.
+
+| Check | In what order do messages pass? | Which condition changes the outcome? |
+| --- | --- | --- |
+| Ask | Who asks the catalog about a book, and what comes back before the desk replies? | When does the desk issue the book or refuse the loan? |
+| Inspect | Follow one concrete path from the initiating call. Locate each sender, receiver, payload and reply. Check repeated calls, missing replies and failure handling against callers and tests. | Locate the code that acts on the check. Trace each relevant guard, default and early exit to its effect. Vary one condition at a time and check the outcome against a source or test. |
+| Stop when | The sources establish who sent and received each required message, their order and where delivery failed. | Each requested outcome has a decision maker, a supported condition and an observable consequence. |
+| Show | Keep requests and replies distinct. Mark a lost reply where it fails to reach the caller. | Put each decisive condition at its fork and show where that branch ends. |
+| Reconsider if | Only imports are known, branches are independent, or the reader needs all alternatives. One trace cannot establish their order. | The reader needs the order of repeated exchanges, or the apparent decision maker merely forwards another actor's result. |
+
+For research, use R3 `question` for the check, `why` for the distinction it protects, `componentIds` for the
+accepted owners and `stopWhen` for the evidence that would settle it. Set `depth` accordingly. In parallel,
+assign each question to at least one expanded component and each expanded component to a question.
+
+For example, to check whether the desk waits for the catalog, stop when the caller shows which response
+it waits for before issuing the book. To explain a refusal, check whether an available book can still be
+refused and trace the rule that controls that result. Keep these hypotheses separate from observed facts.
+
+For a draft, use the same checks in the existing view choice and facts. No research packet is needed.
+
+If the sources run out first, record the gap and limit the claim. Never infer runtime order from imports or
+draw a missing response as received. For a mixed question, keep alternatives separate and order only the
+supported exchanges within the chosen form. At R6 or before drafting, check the form against the facts.
+If an explicit notation or required distinction would be lost, return the conflict to the coordinator before changing it.
+
 ## Design the whole explanation before placing nodes
 
 At R6 confirm the family/route selected by `locus-map` against `docs/capabilities.json`, then make the
@@ -65,7 +93,7 @@ view plan and review evidence; do not create another semantic source or admissio
 Start with the whole answer: initiator, input, main actions, result, and the conditions that rule out a wrong reading.
 One run creates one diagram: exactly one view and empty links. Do not add detail views automatically.
 Confirm applicability and choose composition within the admitted family, preserving the requested type and content.
-An incompatible family/route returns to `skills/locus-map/references/selection.md`; compare as the next section
+An incompatible family/route returns to `skills/locus-map/references/02-choice/selection.md`; compare as the next section
 describes when useful. Style does not change the question or relations.
 At a real limit, report the gap or a concrete compromise; do not silently narrow a material question.
 The technical maximum number of views preserves format compatibility and is not a goal of ordinary authoring.

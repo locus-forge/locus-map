@@ -12,7 +12,7 @@ independent factual evidence. The [preparer](prepare.mjs) uses the existing Map 
 | `decision` | decision | Book request, check, issue/refuse; both decision relations retain their explicit Russian condition. |
 | `archimate` | semantic | Application Process → Application Component flow; write Access from component to Data Object with that component as owner. |
 
-Run from the selected Map product root after installing its pinned dependencies. Read `skills/locus-map/references/build-environment.md` from that product root and run its
+Run from the selected Map product root after installing its pinned dependencies. Read `skills/locus-map/references/05-check/build-environment.md` from that product root and run its
 preflight first: Node, installed Chromium and loopback access are required. The commands install nothing. Create
 `.local/` first if absent. Both named directories must be new; a retry uses another directory.
 

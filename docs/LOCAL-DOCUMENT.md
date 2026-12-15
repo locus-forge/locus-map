@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-13T20:57:15Z"
+updated: "2026-12-15T17:07:05Z"
 ---
 
 # Viewing and saving the result file
@@ -162,7 +162,7 @@ The target project's permanent checkout owns two editable Markdown records:
 
 Use the delivered filename stem even in a custom output directory. Project preferences still come from the target
 project's permanent checkout. The feedback file and preferences remain separate from the portable document.
-Viewer Save writes the diagram only. Agents follow the [revision workflow](../skills/locus-map/references/revise.md);
+Viewer Save writes the diagram only. Agents follow the [revision workflow](../skills/locus-map/references/01-context/revise.md);
 `artifacts/handoff.md` records continuation and build information, and `artifacts/facts.md` holds source facts on the draft route.
 
 ## What Save does
@@ -223,7 +223,7 @@ An unknown origin of differences is not called a manual edit. An unsupported dis
 ### Source-route updates
 
 The source route (`--source`) has no `--previous-document` comparison. Its update procedure
-([`skills/locus-map/references/folder.md`](../skills/locus-map/references/folder.md#updates)) rebuilds the layout from
+([`skills/locus-map/references/01-context/folder.md`](../skills/locus-map/references/01-context/folder.md#updates)) rebuilds the layout from
 the `.puml` into a new build directory and replaces the root document automatically only while it is byte-identical to
 the build it was copied from, which `handoff.md` records as `Current document`. Any difference, including a Save
 without visible edits, is a difference of unknown origin: the new build stays a candidate beside the old document

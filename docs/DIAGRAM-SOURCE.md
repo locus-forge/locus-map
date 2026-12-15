@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T00:42:31Z"
+updated: "2026-12-15T17:07:05Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -20,10 +20,10 @@ never converts its profile.
 ## Choosing a source layout
 
 Start with the reader's question and the target size. Check the installed Draw type descriptions, examples
-and limits. [Compare layouts](../skills/locus-map/references/visual-composition.md#match-the-layout-to-the-question)
+and limits. [Compare layouts](../skills/locus-map/references/02-choice/visual-composition.md#match-the-layout-to-the-question)
 on the same facts. Keep the chosen Draw scene, bind its selectable elements and build it as
 `draw-scene-v1`. A request for steps or a task hierarchy does not prescribe a card style.
-For an explicit notation or style, see the [named styles](../skills/locus-map/references/named-styles.md)
+For an explicit notation or style, see the [named styles](../skills/locus-map/references/02-choice/named-styles.md)
 and [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md).
 
 Source C4 Component notation selects card vocabulary and appearance, not Map's

@@ -1,0 +1,327 @@
+{
+  "title": "Can I save this edit in Locus Map?",
+  "question": "How does Locus Map decide whether an edit can be saved to a project file? Follow the arrows from a card edit through the checks to the outcome.",
+  "steps": [
+    {
+      "id": "edit",
+      "row": 0,
+      "column": 1,
+      "label": "Edit a card in the viewer",
+      "lines": [
+        "Move a card or change its title.",
+        "The model keeps the original title."
+      ],
+      "details": "The viewer opens the model, the saved drawings and the file revision together. Moving a card or typing a new title changes the drawing in this window. The model still describes the same card.\n\nThe viewer keeps even an incompatible change in your draft so you can fix it.",
+      "sources": [
+        "src/viewer/ProjectViewChainViewer.jsx:525-545",
+        "src/viewer/DiagramViewer.jsx:314-343",
+        "src/viewer/ViewChainViewer.jsx:739-741",
+        "src/viewer/chainEditorSession.js:40-75"
+      ]
+    },
+    {
+      "id": "compare",
+      "row": 1,
+      "column": 1,
+      "label": "Check each view against the model",
+      "lines": [
+        "Match IDs, labels and arrow directions.",
+        "Moving a whole card keeps them intact."
+      ],
+      "details": "The viewer checks each edit against the model for that view and the drawing it opened. The card ID tells the viewer which model item the drawing represents. Moving or restyling the card can leave its identity and text intact.\n\nOn this map, deleting or duplicating a linked part, detaching an arrow or reversing its head breaks that agreement. Every view must pass. Even a purely visual edit can fail if it adds an unsupported image, frame or hyperlink.",
+      "sources": [
+        "src/viewer/ViewChainViewer.jsx:260-263",
+        "src/bundle/chain.js:114-127",
+        "src/adapter/semanticAdmission.js:317-347",
+        "src/adapter/semanticAdmission.js:382-438",
+        "src/adapter/semanticAdmission.js:461-467",
+        "src/adapter/semanticAdmission.js:251-280",
+        "src/bundle/chain.js:64-68"
+      ]
+    },
+    {
+      "id": "copy",
+      "row": 2,
+      "column": 0,
+      "label": "Download a copy",
+      "lines": [
+        "Read-only access is enough.",
+        "The project file stays unchanged."
+      ],
+      "details": "**Download a copy** saves a separate `.locus-map.json` in your browser. It uses the same document checks as Save. You can keep a valid layout this way when you lack write access. Downloading does not update the revision or clear your unsaved project edits.",
+      "sources": [
+        "src/viewer/ViewChainViewer.jsx:594-596",
+        "src/viewer/chainEditorSession.js:6-13",
+        "src/viewer/chainEditorSession.js:176-195",
+        "src/viewer/chainEditorSession.js:209-218"
+      ]
+    },
+    {
+      "id": "file-check",
+      "row": 2,
+      "column": 1,
+      "label": "Check the project file",
+      "lines": [
+        "Check write access and file revision.",
+        "Match the model, views and assets."
+      ],
+      "details": "The local service accepts a write only for the assigned file. Its writer compares your last confirmed revision with its own and checks the file on disk.\n\nIt then opens the submitted document, checks embedded maps and compares the edited scenes with the originals. The model, authored view structure and asset contents must still match.",
+      "sources": [
+        "scripts/lib/map-viewer-server.mjs:508-526",
+        "scripts/lib/map-viewer-server.mjs:583-585",
+        "scripts/lib/project-catalog.mjs:1507-1514",
+        "src/bundle/localDocument.mjs:255-262",
+        "src/bundle/localDocument.mjs:179-182",
+        "src/bundle/localDocument.mjs:24-52"
+      ]
+    },
+    {
+      "id": "blocked",
+      "row": 2,
+      "column": 2,
+      "label": "Block saving and downloading",
+      "lines": [
+        "A new label or reversed arrow fails.",
+        "Undo it or use Prompt → Export edits."
+      ],
+      "details": "A renamed card or a reversed arrow can assert a different fact.\n\nRestore the original to save the map. To propose a real change, use **Copy prompt** or send the author the `.locus-map-edits.json` file with both drawings and diagnostics. The author can check the proposal against the source and rebuild the map.",
+      "sources": [
+        "src/bundle/chain.js:64-68",
+        "src/viewer/SceneEditPrompt.jsx:77-99",
+        "src/viewer/editHandoff.js:32-62",
+        "docs/VIEWER.md:128-133"
+      ]
+    },
+    {
+      "id": "refused",
+      "row": 3,
+      "column": 0,
+      "label": "Refuse the replacement",
+      "lines": [
+        "The current file stays intact.",
+        "Your draft remains in the viewer."
+      ],
+      "details": "Save may already be disabled if the file is read-only. If permission is lost later or the submitted document no longer belongs to the open map, the service refuses the write. Check access or reopen the correct document. Download a valid draft before leaving.",
+      "sources": [
+        "src/viewer/ViewChainViewer.jsx:594-606",
+        "src/bundle/localDocument.mjs:24-52",
+        "src/bundle/localDocument.mjs:212-222",
+        "src/viewer/chainEditorSession.js:219-223"
+      ]
+    },
+    {
+      "id": "write",
+      "row": 3,
+      "column": 1,
+      "label": "Replace the file and read it back",
+      "lines": [
+        "Back up the file and recheck the lock.",
+        "Verify the new file before replying."
+      ],
+      "details": "The local writer stages the snapshot in a temporary file beside the project file and saves a separate recovery copy of the previous contents.\n\nIt rechecks the file and write lock before renaming the temporary file into place. It returns a new revision when the saved file matches the snapshot. The backup is not automatically restored.",
+      "sources": [
+        "src/bundle/localDocument.mjs:273-288",
+        "src/bundle/localDocument.mjs:295-325",
+        "docs/LOCAL-DOCUMENT.md:170-174"
+      ]
+    },
+    {
+      "id": "stale",
+      "row": 3,
+      "column": 2,
+      "label": "Protect the newer version",
+      "lines": [
+        "Stop before overwriting another edit.",
+        "Download a copy, then reopen the file."
+      ],
+      "details": "Another window may have saved first, or the file may have changed on disk. A stale revision or a detected change before replacement triggers `DOCUMENT_CHANGED`. Your draft stays open. Keep a copy and reconcile it with the latest file before trying again.",
+      "sources": [
+        "src/bundle/localDocument.mjs:255-259",
+        "src/bundle/localDocument.mjs:295-304",
+        "src/viewer/chainEditorSession.js:219-223",
+        "docs/LOCAL-DOCUMENT.md:112-121"
+      ]
+    },
+    {
+      "id": "confirmed",
+      "row": 4,
+      "column": 0,
+      "label": "Confirm the saved snapshot",
+      "lines": [
+        "The next Save uses the new revision.",
+        "Later edits still need saving."
+      ],
+      "details": "The viewer records the confirmed revision for the next Save and marks only the submitted snapshot as saved. If you moved another card while waiting, that newer position is still an unsaved edit.\n\nReopening restores the drawing from the project file. Saving the layout leaves the author source unchanged.",
+      "sources": [
+        "src/viewer/chainEditorSession.js:193-215",
+        "src/bundle/chainBrowser.js:49-56",
+        "src/bundle/localDocument.mjs:305-314",
+        "docs/LOCAL-DOCUMENT.md:63"
+      ]
+    },
+    {
+      "id": "reread",
+      "row": 4,
+      "column": 1,
+      "label": "Check again after a lost reply",
+      "lines": [
+        "Reread the file without writing again.",
+        "Compare it with the sent snapshot."
+      ],
+      "details": "The replacement may already have happened. The viewer requests the current document once instead of repeating the write. It can confirm your snapshot only if the file is still writable and the returned document matches what you sent.",
+      "sources": [
+        "src/bundle/localDocumentClient.js:10-33",
+        "src/bundle/projectClient.js:279-286"
+      ]
+    },
+    {
+      "id": "unconfirmed",
+      "row": 4,
+      "column": 2,
+      "label": "Keep the draft and pause writes",
+      "lines": [
+        "Different contents mean a conflict.",
+        "A failed read leaves the result unknown."
+      ],
+      "details": "If the file differs, the viewer reports `SAVE_CONFLICT`. If the reread fails or write access has changed, it reports `SAVE_UNCONFIRMED`.\n\nNeither proves your original write failed. Keep a copy of your edits, then reopen the file to reconcile the two versions.",
+      "sources": [
+        "src/bundle/localDocumentClient.js:23-32",
+        "src/viewer/chainEditorSession.js:219-223",
+        "src/viewer/ViewChainViewer.jsx:594-606"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "edited",
+      "from": "edit",
+      "to": "compare",
+      "label": "Save or download",
+      "details": "The viewer checks the drawing as you edit. When you request either output, the viewer tries to finish the current edit. An unfinished drag or text edit can stop capture. The viewer takes a snapshot of the views and attached canvases, leaving out selection and zoom.",
+      "sources": [
+        "src/viewer/DiagramViewer.jsx:373-391",
+        "src/viewer/ViewChainViewer.jsx:520-533",
+        "src/viewer/chainEditorSession.js:176-192",
+        "src/bundle/scene.js:166-186",
+        "src/bundle/chain.js:157-176"
+      ]
+    },
+    {
+      "id": "download",
+      "from": "compare",
+      "to": "copy",
+      "label": "Valid · Download",
+      "details": "The browser can download the checked document without asking the project writer to replace a file. A failed check never reaches the download step.",
+      "sources": [
+        "src/viewer/chainEditorSession.js:185-194",
+        "src/viewer/chainEditorSession.js:214-218",
+        "src/bundle/chainBrowser.js:80-83"
+      ]
+    },
+    {
+      "id": "move",
+      "from": "compare",
+      "to": "file-check",
+      "label": "Valid · Save",
+      "details": "A move that preserves the mapped card, its text and connections can pass. When you save to a writable file, the browser sends the accepted document and the last known revision to the local service. Passing the drawing check alone cannot authorize replacement.",
+      "sources": [
+        "src/adapter/semanticAdmission.js:227-233",
+        "src/viewer/chainEditorSession.js:176-195",
+        "src/bundle/projectClient.js:279-286",
+        "scripts/lib/map-viewer-server.mjs:85-89"
+      ]
+    },
+    {
+      "id": "rename",
+      "from": "compare",
+      "to": "blocked",
+      "label": "Meaning changed",
+      "details": "A changed title can produce `NODE_LABEL_CHANGED`. Reversing a mapped arrow can produce `EDGE_DIRECTION_CHANGED`. The bundle check reports `SEMANTIC_DRIFT` and stops before download or file submission. Invalid scene data can also prevent export.",
+      "sources": [
+        "src/adapter/semanticAdmission.js:409-433",
+        "src/bundle/chain.js:64-68",
+        "src/bundle/chain.js:157-176",
+        "src/viewer/chainEditorSession.js:187-194"
+      ]
+    },
+    {
+      "id": "reject",
+      "from": "file-check",
+      "to": "refused",
+      "label": "No access or wrong map",
+      "details": "The service refuses a write without permission. Even a valid standalone document cannot replace this map if its underlying model, authored views or assets differ. The service separately checks derived page positions against the submitted drawings.",
+      "sources": [
+        "scripts/lib/map-viewer-server.mjs:520-526",
+        "src/bundle/localDocument.mjs:24-52",
+        "src/bundle/localDocument.mjs:179-182"
+      ]
+    },
+    {
+      "id": "accepted",
+      "from": "file-check",
+      "to": "write",
+      "label": "Checks pass",
+      "details": "The writer serializes the checked candidate and stages it only while it owns the write lock. The last check happens immediately before replacement and can still stop the write.",
+      "sources": [
+        "src/bundle/localDocument.mjs:255-279",
+        "src/bundle/localDocument.mjs:295-306"
+      ]
+    },
+    {
+      "id": "conflict",
+      "from": "file-check",
+      "to": "stale",
+      "label": "File changed",
+      "details": "The writer compares your revision with its current one and checks the actual file against its last known state. It checks again after preparing the replacement. A detected change at either point stops this attempt.",
+      "sources": [
+        "src/bundle/localDocument.mjs:255-259",
+        "src/bundle/localDocument.mjs:295-306",
+        "docs/LOCAL-DOCUMENT.md:271-273"
+      ]
+    },
+    {
+      "id": "saved",
+      "from": "write",
+      "to": "confirmed",
+      "label": "Reply matches",
+      "details": "The writer reads back the replacement and returns the saved document with its new revision. The viewer accepts a confirmed, writable response whose contents match the submitted snapshot.",
+      "sources": [
+        "src/bundle/localDocument.mjs:306-314",
+        "src/bundle/localDocumentClient.js:10-19"
+      ]
+    },
+    {
+      "id": "lost",
+      "from": "write",
+      "to": "reread",
+      "label": "Reply uncertain",
+      "details": "If the response is missing or does not establish success, the viewer checks the current file.\n\nA definite refusal before writing takes the rejection path instead.",
+      "sources": [
+        "src/bundle/localDocument.mjs:315-327",
+        "src/bundle/localDocumentClient.js:20-28"
+      ]
+    },
+    {
+      "id": "recovered",
+      "from": "reread",
+      "to": "confirmed",
+      "label": "Match",
+      "details": "The file is still writable and the reread returns the same document the viewer sent. The viewer can now acknowledge that snapshot and use the returned revision.",
+      "sources": [
+        "src/bundle/localDocumentClient.js:29-33",
+        "src/viewer/chainEditorSession.js:194-197"
+      ]
+    },
+    {
+      "id": "unresolved",
+      "from": "reread",
+      "to": "unconfirmed",
+      "label": "Otherwise",
+      "details": "Different contents, a failed read or a change in write access prevents confirmation. The viewer keeps the draft and blocks another project write until the file is reopened.",
+      "sources": [
+        "src/bundle/localDocumentClient.js:23-31",
+        "src/viewer/chainEditorSession.js:219-223"
+      ]
+    }
+  ]
+}
