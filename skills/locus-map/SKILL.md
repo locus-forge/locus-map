@@ -11,8 +11,8 @@ Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Choose the composition before the profile
 
-Start with [installed Draw](references/draw-skill.md). Use its optional `references/explanations.md` for the reader’s question, output format and visual forms.
-Check `references/diagram-types.md` and type limits. Compare [compositions](references/visual-composition.md) on the same facts and target.
+Start with [installed Draw](references/draw-skill.md). Use `references/explanations/index.md` for the reader’s question, output format and visual forms.
+Check `references/composition-types/index.md` and type limits. Compare [compositions](references/visual-composition.md) on the same facts and target.
 Only for a requested notation or named style, consult [named styles](references/named-styles.md). Check the actual Map route before promising a result.
 
 ## Create or revise

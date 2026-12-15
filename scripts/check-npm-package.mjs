@@ -8,6 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { resolveBrowserExecutable } from '../src/authoring/browserExecutable.mjs';
+import { inspectDrawSkill } from './lib/draw-skill.mjs';
 
 const exec = promisify(execFile);
 const usage = 'Usage: node scripts/check-npm-package.mjs --map-tarball FILE --draw-tarball FILE --out-dir NEW_DIRECTORY [--chromium FILE]';
@@ -247,16 +248,25 @@ async function main() {
     assert.equal(researched.status, 'verified', 'The prepared research example must use the official renderer and restore.');
     assert.equal(researched.measurementBasis, 'built-official-scene');
     await exec(process.execPath, [join(mapRoot, 'skills/locus-map/assets/examples/prepare.mjs'), 'library-flow', join(cwd, 'input')], options);
-    const chooser = new URL('references/presentation-profiles.md', doctor.drawSkillPath);
-    const chooserText = await readFile(chooser, 'utf8');
-    for (const profile of ['c4-modern-v2', 'c4-reference-v1']) {
-      const guide = `profiles/${profile}.md`;
-      assert(chooserText.includes(`](${guide})`), `Missing profile guide link: ${guide}`);
-      const specimen = `../assets/examples/presentation-profiles/${profile}.puml`;
-      for (const path of [guide, specimen]) {
-        const text = await readFile(new URL(path, chooser), 'utf8');
-        assert(text.includes(`LM_Profile("${profile}")`), `Wrong or missing profile in ${path}`);
+    const { index, profiles } = await inspectDrawSkill(doctor.drawSkillPath);
+    const chooser = await readFile(profiles, 'utf8');
+    if (index) {
+      const entry = await readFile(index, 'utf8');
+      for (const link of ['explanations/index.md', 'composition-types/index.md', 'legacy/index.md']) {
+        assert(entry.includes(`](${link})`), `Missing Draw index link: ${link}`);
+        await readFile(new URL(link, index), 'utf8');
       }
+    }
+    for (const profile of ['c4-modern-v2', 'c4-reference-v1']) {
+      if (index) {
+        assert(chooser.includes(profile), `Missing profile in ${profiles}: ${profile}`);
+      } else {
+        const guide = `profiles/${profile}.md`;
+        assert(chooser.includes(`](${guide})`), `Missing profile guide link: ${guide}`);
+        assert((await readFile(new URL(guide, profiles), 'utf8')).includes(`LM_Profile("${profile}")`));
+      }
+      const specimen = new URL(`assets/examples/presentation-profiles/${profile}.puml`, doctor.drawSkillPath);
+      assert((await readFile(specimen, 'utf8')).includes(`LM_Profile("${profile}")`), `Wrong profile in ${specimen}`);
     }
     const inputPath = join(cwd, 'input/library-flow.puml');
     const source = await readFile(inputPath, 'utf8');
@@ -289,11 +299,23 @@ async function main() {
     await rename(join(drawRoot, 'dist'), join(drawRoot, 'dist-unavailable'));
     try { await assert.rejects(exec(bin, ['doctor', '--json'], options), error => error.code === 2 && error.stdout.includes('no built dist')); }
     finally { await rename(join(drawRoot, 'dist-unavailable'), join(drawRoot, 'dist')); }
+    for (const resource of [profiles, index].filter(Boolean)) {
+      const file = fileURLToPath(resource);
+      await rename(file, file + '.unavailable');
+      try {
+        await assert.rejects(exec(bin, ['doctor', '--json'], options), error => {
+          if (error.code !== 2) return false;
+          const parsed = JSON.parse(error.stdout);
+          return !parsed.buildReady && parsed.drawSkillPath === null && parsed.reasons.some(reason => reason.includes(file));
+        });
+      } finally { await rename(file + '.unavailable', file); }
+    }
     const report = { status: 'passed', node: process.version, productionOnly: true, installScripts: false, gitAvailable: false,
       hoisted: { draw: relative(mapRoot, drawRoot), renderer: relative(mapRoot, renderer) }, draw: doctor.draw,
       installedSkillsReadable: true, primitiveDirectReturns: true, researchInit: true, constructedResearchBuild: true,
       liveResearchAndReader: 'unverified', sourceExample: 'library-flow', ...viewing,
-      wrongDrawVersionRefused: true, incompleteDrawRefused: true, partialDrawEntriesRefused: true };
+      wrongDrawVersionRefused: true, incompleteDrawRefused: true, partialDrawEntriesRefused: true,
+      missingDrawSkillRefused: true };
     await writeFile(join(out, 'package-check.json'), JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify(report, null, 2));
   } finally { await rm(temporary, { recursive: true, force: true }); }
