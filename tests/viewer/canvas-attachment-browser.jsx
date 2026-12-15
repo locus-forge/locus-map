@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
-import { createScene, projectView } from '../../src/adapter/index.js';
+import { sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
+import { createScene, findSemanticElement, projectView } from '../../src/adapter/index.js';
 import { parseAndValidateChain } from '../../src/chain/index.js';
 import { exportChainBundleBlob } from '../../src/bundle/chainBrowser.js';
 import { createChainEditorSession } from '../../src/viewer/chainEditorSession.js';
@@ -125,6 +126,36 @@ async function selectInspectorItem(scope, value) {
   settings.open = false;
 }
 
+function selectNode(api, id, menu = false) {
+  const shape = findSemanticElement(api.getSceneElements(), 'node', id);
+  const { x, y } = sceneCoordsToViewportCoords({
+    sceneX: shape.x + shape.width / 2, sceneY: shape.y + shape.height / 2,
+  }, api.getAppState());
+  const canvas = host.querySelector('.lm-editor canvas.interactive');
+  if (menu) {
+    canvas.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }));
+  } else {
+    pointer(canvas, 'pointerdown', x, y);
+    pointer(canvas, 'pointerup', x, y);
+  }
+}
+
+const popup = () => host.querySelector('.lm-viewer-stage > .lm-canvas-preview');
+async function waitForPreview(id) {
+  await until(() => popup()?.dataset.semanticId === id
+    && popup().querySelector('.lm-canvas-preview-stage[aria-busy="false"] canvas'), () =>
+    `Diagram for ${id} did not fit: ${popup()?.textContent} / ${host.querySelector('.lm-inspector')?.dataset.semanticId}`);
+  assert(!popup().closest('.lm-inspector') && !popup().querySelector('header, .lm-inspector-title, .lm-canvas-open-full, .lm-canvas-fit'),
+    'Diagram inherited document controls');
+  assert(getComputedStyle(popup()).borderTopWidth === '0px', 'Diagram still has a visible border');
+  checkNoAncestorZoom(popup());
+}
+
+async function dismissPreview() {
+  popup().querySelector('.lm-preview-close').click();
+  await until(() => !popup(), 'Close left preview open');
+}
+
 function checkNoAncestorZoom(element) {
   let cursor = element;
   while (cursor && cursor !== document.documentElement) {
@@ -141,7 +172,7 @@ async function buildSharedFixtures() {
     title: 'Parent Architecture',
     profile: 'c4-reference-v1',
     nodes: [
-      { id: 'gateway', label: 'API Gateway', body: 'Entry point with attached canvas diagrams.' },
+      { id: 'gateway', label: 'API Gateway', body: 'Entry point with attached canvas diagrams.', sources: ['gateway.js:20'] },
       { id: 'service', label: 'Order Service', body: 'Drills down into the detail view.' },
       { id: 'worker', label: 'Order Worker', body: 'Processes background jobs.' },
     ],
@@ -365,6 +396,7 @@ async function runStandalone() {
   const standaloneReading = {
     files: {
       ...parentModel.reading.files,
+      guide: { kind: 'markdown', name: 'guide.md', text: '## Guide\n\nPrimary document', images: {} },
       'canvas-heavy': {
         kind: 'canvas',
         name: 'heavy.excalidraw',
@@ -375,6 +407,8 @@ async function runStandalone() {
     },
     items: {
       ...parentModel.reading.items,
+      worker: ['guide', 'canvas-sketch'],
+      forward: ['canvas-sketch'],
       gateway: [...parentModel.reading.items.gateway, 'canvas-heavy'],
     },
   };
@@ -447,58 +481,137 @@ async function runStandalone() {
   root.render(<StandaloneHost />);
   await until(() => parentApi && !host.querySelector('.lm-mode button')?.disabled, 'Parent ViewChainViewer did not install');
 
-  // 2. Open Inspector on gateway: primary canvas preview mounts immediately, secondary stays collapsed.
-  await selectInspectorItem(host, 'node:gateway');
   const card = () => host.querySelector('.lm-inspector');
-  await until(() => card()?.querySelector('.lm-canvas-preview .lm-canvas-preview-stage canvas'), 'Primary canvas preview did not mount');
-  assert(card().querySelectorAll('.lm-canvas-preview').length === 1, 'Secondary canvas preview mounted before its disclosure opened');
+  const camera = () => {
+    const { scrollX, scrollY, zoom } = parentApi.getAppState();
+    return JSON.stringify([scrollX, scrollY, zoom.value]);
+  };
+  const before = camera();
+  selectNode(parentApi, 'gateway');
+  await waitForPreview('gateway');
+  assert(!card() && !popup().querySelector('.lm-preview-note'), 'Direct click opened a reader or expanded note');
+  const toggle = popup().querySelector('.lm-preview-note-toggle');
+  assert(toggle.getAttribute('aria-expanded') === 'false', 'Note started open');
+  toggle.click();
+  await until(() => popup().querySelector('.lm-preview-note')?.textContent.includes('Entry point'), 'Wrong author note');
+  const note = popup().querySelector('.lm-preview-note');
+  const position = () => {
+    const box = note.getBoundingClientRect();
+    return [box.x, box.y, getComputedStyle(note).fontSize].join(',');
+  };
+  const initial = position();
+  const stage = popup().querySelector('.lm-canvas-preview-stage');
+  const rect = stage.getBoundingClientRect();
+  const canvas = document.elementFromPoint(rect.x + 60, rect.y + 100);
+  assert(canvas.tagName === 'CANVAS', 'Inactive diagram canvas');
+  // Measure ink on the actual Excalidraw bitmap so a blank or frozen preview cannot pass.
+  const ink = () => {
+    const bitmap = stage.querySelector('canvas.static');
+    const { width, height } = bitmap;
+    const pixels = bitmap.getContext('2d').getImageData(0, 0, width, height).data;
+    let left = width, right = 0, top = height;
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        const i = 4 * (y * width + x);
+        if (!pixels[i + 3] || pixels[i] > 180) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+      }
+    }
+    return { width: right - left, top };
+  };
+  const wheel = ctrlKey => canvas.dispatchEvent(new WheelEvent('wheel', { clientX: rect.x + 60, clientY: rect.y + 100,
+    deltaY: -100, ctrlKey, bubbles: true, cancelable: true }));
+  await until(() => ink().width > 0, 'No diagram ink after fit');
+  const fit = ink();
+  wheel(false);
+  await until(() => Math.abs(ink().top - fit.top) > 10, 'Wheel did not pan the inner drawing', 2500);
+  const panned = ink();
+  wheel(true);
+  await until(() => Math.abs(ink().width - panned.width) > 5, 'Ctrl+wheel did not zoom the inner drawing', 2500);
+  assert(position() === initial && before === camera(), 'Preview gesture moved the note or parent');
+  toggle.click();
+  await until(() => !popup().querySelector('.lm-preview-note'), 'Note did not collapse');
+  stage.focus();
+  stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await until(() => !popup(), 'Escape did not close the diagram');
+  assert(document.activeElement === host.querySelector('.lm-viewer-stage'), 'Focus did not return to the parent');
+
+  const arrow = findSemanticElement(parentApi.getSceneElements(), 'edge', 'forward');
+  const [a, b] = arrow.points;
+  const point = sceneCoordsToViewportCoords({
+    sceneX: arrow.x + a[0] * 0.75 + b[0] * 0.25, sceneY: arrow.y + a[1] * 0.75 + b[1] * 0.25,
+  }, parentApi.getAppState());
+  const editor = host.querySelector('.lm-editor canvas.interactive');
+  pointer(editor, 'pointerdown', point.x, point.y);
+  pointer(editor, 'pointerup', point.x, point.y);
+  await waitForPreview('forward');
+  assert(!popup().querySelector('.lm-preview-note-toggle'), 'Empty note added a control to the diagram');
+  await dismissPreview();
+
+  selectNode(parentApi, 'worker');
+  await until(() => card()?.textContent.includes('Primary document'), 'Markdown lost priority to secondary canvas');
+  assert(!popup() && !card().querySelector('canvas'), 'Markdown reader mounted a drawing');
+  card().querySelector('.lm-close').click();
+  await until(() => !card(), 'Reader did not close');
+
+  selectNode(parentApi, 'gateway', true);
+  await until(() => host.querySelector('.lm-item-menu'), 'No element menu');
+  assert(host.querySelector('.lm-item-menu').textContent.includes('Open full canvas: Embedded Sub-Flow'), 'Menu lost full canvas access');
+  const sources = [...host.querySelectorAll('.lm-item-menu button')].find(button => button.textContent === 'Sources');
+  assert(sources, 'No access to sources in the element menu');
+  sources.click();
+  await until(() => card()?.querySelector('.lm-evidence-section[open]')?.textContent.includes('gateway.js:20'), 'Menu did not reveal sources');
+  card().querySelector('.lm-close').click();
+  await until(() => !card(), 'Could not close sources');
+  selectNode(parentApi, 'gateway', true);
+  await until(() => host.querySelector('.lm-item-menu'), 'Could not reopen element menu');
+  host.querySelector('.lm-item-menu button').click();
+  await until(() => card()?.dataset.semanticId === 'gateway', 'Inspect did not open the full card');
   assert(card().querySelector('.lm-source-path code')?.textContent === 'diagrams/sub-flow.mjs', 'Canvas sourcePath metadata missing');
+  assert(!card().querySelector('canvas'), 'Inspect still embeds a canvas');
 
-  // 3. Clicking inside <CanvasPreview> must NOT close the Inspector.
-  const previewCanvas = card().querySelector('.lm-canvas-preview-stage canvas');
-  const previewRect = previewCanvas.getBoundingClientRect();
-  pointer(previewCanvas, 'pointerdown', previewRect.left + 40, previewRect.top + 40);
-  pointer(previewCanvas, 'pointerup', previewRect.left + 40, previewRect.top + 40);
-  await sleep(120);
-  assert(card()?.dataset.semanticId === 'gateway', 'Clicking inside CanvasPreview closed the Inspector');
-
-  // 3b. Escape key behavior (I5): first Escape inside preview stage exits preview stage without closing Inspector; second closes Inspector.
-  const previewStage = card().querySelector('.lm-canvas-preview-stage');
-  previewStage.focus();
-  assert(previewStage.contains(document.activeElement), 'Could not focus .lm-canvas-preview-stage');
-  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  await sleep(80);
-  assert(card()?.dataset.semanticId === 'gateway', 'First Escape inside .lm-canvas-preview-stage closed the Inspector');
-  assert(!previewStage.contains(document.activeElement), 'First Escape did not move focus out of .lm-canvas-preview-stage');
-  assert(card().contains(document.activeElement), 'First Escape moved focus outside Inspector');
-  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  await until(() => !card(), 'Second Escape outside .lm-canvas-preview-stage did not close the Inspector');
-
-  // Re-open gateway for remaining checks.
-  await selectInspectorItem(host, 'node:gateway');
-  await until(() => card()?.querySelector('.lm-canvas-preview .lm-canvas-preview-stage canvas'), 'Primary canvas preview did not remount');
-
-  // 4. Reading zoom slider scales text blocks while keeping CanvasPreview and all its ancestors at zoom: 1.
   card().querySelector('.lm-settings-toggle').click();
   await until(() => card().querySelector('[aria-label="Inspector text zoom"]'), 'Reading zoom slider did not appear');
   const slider = card().querySelector('[aria-label="Inspector text zoom"]');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '125');
   slider.dispatchEvent(new Event('input', { bubbles: true }));
-  await until(() => Math.abs(Number(getComputedStyle(card().querySelector('.lm-author-note')).zoom) - 1.25) < 1e-3, 'Text block did not zoom to 125%');
-  checkNoAncestorZoom(card().querySelector('.lm-canvas-preview'));
+  await until(() => Math.abs(Number(getComputedStyle(card().querySelector('.lm-inspector-content')).zoom) - 1.25) < 1e-3, 'Text block did not zoom to 125%');
+  const open = card().querySelector('.lm-preview-action');
+  open.focus();
+  const scroll = card().scrollTop;
+  open.click();
+  await waitForPreview('gateway');
+  assert(getComputedStyle(card()).visibility === 'hidden', 'Inspector is visible behind preview');
+  assert(!popup().querySelector('.lm-preview-note'), 'Previous note state leaked into new preview');
+  const mountedReader = card(), mountedPreview = popup();
+  popup().querySelector('canvas.interactive').dispatchEvent(new MouseEvent('contextmenu', {
+    bubbles: true, cancelable: true, button: 2, clientX: rect.x + 40, clientY: rect.y + 50,
+  }));
+  await sleep(120);
+  assert(popup() === mountedPreview && card() === mountedReader && !host.querySelector('.lm-item-menu'),
+    'Right click in preview replaced the underlying reader');
+  await dismissPreview();
+  assert(document.activeElement === open && card().scrollTop === scroll, 'Closing lost the Inspector focus or position');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '100');
   slider.dispatchEvent(new Event('input', { bubbles: true }));
   card().querySelector('.lm-settings-toggle').click();
 
-  // 5. Switching to the Excalidraw attachment tab mounts its CanvasPreview lazily, then switching back restores the primary canvas.
   const materialTab = id => card().querySelector(`[data-material-tab="${id}"]`);
   const activePanel = () => card().querySelector('section[aria-label="Primary document"]');
-  materialTab('canvas-sketch').click();
-  await until(() => activePanel()?.dataset.materialId === 'canvas-sketch' && activePanel().querySelector('.lm-canvas-preview-stage canvas'), 'Supporting Excalidraw canvas preview did not mount');
-  materialTab('canvas-map').click();
-  await until(() => activePanel()?.dataset.materialId === 'canvas-map' && activePanel().querySelector('.lm-canvas-preview-stage canvas'), 'Primary locus-map canvas preview did not remount after tab switch');
+  async function previewTab(id) {
+    materialTab(id).click();
+    await until(() => activePanel()?.dataset.materialId === id, 'Material tab did not switch');
+    assert(!popup(), 'Attachment loaded before preview was requested');
+    activePanel().querySelector('.lm-preview-action').click();
+    await waitForPreview('gateway');
+    await dismissPreview();
+  }
+  await previewTab('canvas-sketch');
+  await previewTab('canvas-map');
 
-  // 6. Click ↗ on the primary 2-view locus-map canvas preview to pop out full-screen.
+  // Opening the full document remains separate from previewing it.
   const headerRowsBefore = host.querySelectorAll('.lm-chain-header, .lm-document-location, .lm-route-context').length;
   card().querySelector('section[aria-label="Primary document"] .lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sub-flow', 'Full-screen locus-map canvas did not open');
@@ -693,12 +806,7 @@ async function runStandalone() {
 
   // 8c. Dense 160,000-point .excalidraw renders in both CanvasPreview and EmbeddedExcalidrawEditor without stack overflow.
   await selectInspectorItem(host, 'node:gateway');
-  materialTab('canvas-heavy').click();
-  await until(() => activePanel()?.dataset.materialId === 'canvas-heavy'
-    && activePanel().querySelector('.lm-canvas-preview-stage canvas')
-    && !activePanel().querySelector('.lm-canvas-preview .lm-canvas-fit')?.disabled,
-  '160,000-point CanvasPreview did not fit cleanly');
-  assert(!activePanel().querySelector('.lm-canvas-preview-fallback'), '160,000-point CanvasPreview rendered fallback error');
+  await previewTab('canvas-heavy');
   activePanel().querySelector('.lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'heavy-sketch', '160,000-point Excalidraw canvas did not open');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, '160,000-point EmbeddedExcalidrawEditor did not finish loading');
@@ -707,23 +815,23 @@ async function runStandalone() {
   await until(() => !host.querySelector('.lm-view-chain')?.dataset.openCanvas, 'Did not return from 160,000-point Excalidraw canvas');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Parent controls not active after returning from 160,000-point canvas');
 
-  // 9. Open Inspector on `service` (which has a ↘ link to `detail`) and verify unified inline preview.
+  selectNode(parentApi, 'service');
+  await waitForPreview('service');
+  assert(!card(), 'Direct link click opened both surfaces');
+  await dismissPreview();
   await selectInspectorItem(host, 'node:service');
-  await until(() => card()?.querySelector('.lm-details-section .lm-canvas-preview .lm-canvas-preview-stage canvas'), 'Detail link target did not render inline CanvasPreview');
   assert(card().querySelectorAll('.lm-details-action').length === 1, 'Detail link duplicated .lm-details-action');
   assert(card().querySelector('.lm-details-action').textContent === '↘ Order Detail', 'Detail link textContent changed');
-
-  // 10. Click ↗ on the detail preview to navigate to the detail view.
-  card().querySelector('.lm-details-section .lm-canvas-open-full').click();
-  await until(() => host.querySelector('.lm-view-chain')?.dataset.viewId === 'detail', 'Clicking ↗ on detail preview did not navigate to detail view');
+  card().querySelector('.lm-details-section .lm-details-action').click();
+  await until(() => host.querySelector('.lm-view-chain')?.dataset.viewId === 'detail', 'Explicit detail navigation failed');
 
   return {
     ok: true,
     mode: 'standalone',
     primaryCanvasPreview: true,
     supportingCanvasLazyMount: true,
-    clickInsidePreviewPreservesInspector: true,
-    escapePreviewThenInspector: true,
+    fixedNoteAndParentCamera: true,
+    escapeRestoresCanvas: true,
     zoomScopedOutsideCanvasPreview: true,
     popoutZeroExtraRows: true,
     childReadingTreeRendered: true,
@@ -733,7 +841,7 @@ async function runStandalone() {
     parentPreservedWithoutReinstall: true,
     rejectedExcalidrawBlockedAndSurfaced: true,
     validExcalidrawSavedAndClearedDirty: true,
-    detailLinkInlinePreview: true,
+    detailLinkFloatingPreview: true,
   };
 }
 
@@ -847,6 +955,7 @@ async function runProject() {
     ],
   };
 
+  let previewResponse;
   const projectClient = {
     id: 'canvas-project',
     canWrite: true,
@@ -889,6 +998,7 @@ async function runProject() {
       };
     },
     async previewDocument(id) {
+      if (previewResponse) return previewResponse;
       previewDocumentCalls.set(id, (previewDocumentCalls.get(id) ?? 0) + 1);
       if (sketches.has(id)) return { kind: 'sketch', bundle: structuredClone(sketches.get(id).bundle) };
       const doc = docs.get(id);
@@ -916,18 +1026,35 @@ async function runProject() {
     `Unexpected locatedNode caption: ${active().querySelector('.lm-located-node').textContent}`);
 
   // Cross-document ↘ preview must use previewDocument(target) and NOT document(target).read().
-  await selectInspectorItem(active(), 'node:worker');
-  await until(() => card()?.querySelector('.lm-details-section .lm-canvas-preview .lm-canvas-preview-stage canvas'),
-    'Cross-document ↘ detail preview did not render');
+  selectNode(readyApi, 'worker');
+  await waitForPreview('worker');
+  const popupBox = popup().getBoundingClientRect();
+  assert(popupBox.left >= 0 && popupBox.right <= innerWidth, 'Preview overflowed the narrow viewport');
   assert((previewDocumentCalls.get('target') ?? 0) >= 1, 'Cross-document ↘ did not call previewDocument(target)');
   assert((documentReadCalls.get('target') ?? 0) === 0, `Cross-document ↘ unexpectedly called document(target).read() (${documentReadCalls.get('target')})`);
-  card().querySelector('.lm-close').click();
-  await until(() => !card(), 'Could not close worker Inspector');
+  await dismissPreview();
+
+  previewResponse = Promise.resolve(null);
+  selectNode(readyApi, 'worker');
+  await until(() => popup()?.querySelector('[role="status"]'), 'Missing link did not show a recoverable error');
+  await dismissPreview();
+  let finish;
+  previewResponse = new Promise(resolve => { finish = resolve; });
+  selectNode(readyApi, 'worker');
+  await until(() => popup()?.dataset.semanticId === 'worker', 'Missing pending preview');
+  selectNode(readyApi, 'gateway');
+  await waitForPreview('gateway');
+  const mounted = popup().querySelector('canvas');
+  finish({ kind: 'sketch', bundle: makeExcalidrawDrawing('Obsolete') });
+  await sleep(120);
+  assert(popup().querySelector('canvas') === mounted && popup().dataset.semanticId === 'gateway', 'Late preview replaced new selection');
+  await dismissPreview();
+  previewResponse = null;
 
   // Open gateway via Inspect card button and pop out embedded canvas sub-flow.
   inspectCardButton().click();
   await until(() => card()?.dataset.semanticId === 'gateway', 'Inspect card button did not open gateway Inspector');
-  await until(() => card()?.querySelector('.lm-canvas-preview .lm-canvas-open-full'), 'Gateway canvas preview pop-out button missing');
+  await until(() => card()?.querySelector('.lm-canvas-open-full'), 'Gateway canvas preview pop-out button missing');
 
   const rowsBefore = active().querySelectorAll('.lm-chain-header, .lm-document-location, .lm-route-context').length;
   card().querySelector('.lm-canvas-open-full').click();

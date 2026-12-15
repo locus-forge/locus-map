@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-13T20:57:15Z"
+updated: "2026-12-15T22:57:38Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -221,8 +221,9 @@ For example, select a trusted billing module and build it. The button stays disa
 
 ### Inspector reading order
 
-Selecting an element opens the available primary document for reading. The
-borderless Inspector opens with the selected item's title in its sticky header,
+In View, selecting an element opens the first assigned material. A primary
+diagram opens on a [floating canvas](#floating-diagrams). For text, the
+Inspector opens with the selected item's title in its sticky header,
 followed by the author's note, when present, and the first assigned reading
 file. A local task uses its own `task.md` as the primary document, showing the
 task title in the header, any textual frontmatter `description` as plain text,
@@ -255,12 +256,11 @@ the document in a portable copy. Static HTML opens inline. A path-only HTML
 document offers **Open full original HTML** when a bound viewer can reach the
 original.
 
-When an element has a single assigned material, its path bar sits above the
-optional note and the document renders inline with no extra tab chrome. When an
+In the Inspector, an element with one assigned material shows its path above
+the optional note and has no tab strip. When an
 element has multiple assigned materials (`N > 1`), a horizontal tab strip at the
 top of the Inspector switches the active material in place (updating both the
-top path bar and the rendered Markdown, HTML, or canvas below without stacking
-vertical accordions). Card notes (**Note** / **Заметка**) can be collapsed or
+top path bar and the rendered Markdown, HTML or diagram actions below). Card notes (**Note** / **Заметка**) can be collapsed or
 expanded from their heading, and the preference persists across cards. Bare file
 paths in `sources` (`Cited, not verified`) that exactly match a material's
 `sourcePath` on the same element are omitted from the bottom **Sources**
@@ -280,25 +280,40 @@ when supported. If Zed or the original is unavailable, the bar explains why.
 Each relationship row gives its direction, source, action and destination; selecting
 it opens its condition, endpoint controls and evidence.
 
-In **View**, selecting a mapped node or relation opens its floating Inspector.
+In **View**, selecting a mapped node or relation opens its primary material or details.
 In **Edit**, canvas clicks use Excalidraw selection and tools. Hold Cmd on
 macOS or Ctrl on Windows and Linux and click the arrow stroke to select it inside
 a labeled group. Open details deliberately with **Options → Inspect**. Clicking
 the canvas again closes the Inspector.
 
 Closing the card returns focus to its opener or to the canvas. Its Back control
-revisits cards inspected on that canvas. Attached canvas files (`kind: "canvas"`)
-render inline inside the Inspector using a view-only official Excalidraw preview
-(the primary attachment mounts immediately; supporting attachments mount lazily
-when expanded) with **Fit** and **↗** pop-out controls. When an element also
-has a linked `↘` diagram, the same compact preview appears alongside its
-**↘** target action: same-file views preview from the current session drafts,
-and cross-document project links fetch strictly read-only previews through
-`GET /api/project/document` without acquiring a write lock. Inspector text-zoom
-settings scale prose blocks while canvas previews stay at native zoom (`1`).
-When focus is inside a preview stage, `Escape` lets active preview menus or
-dialogs close first or moves focus out of the preview stage instead of closing
-the Inspector on the first press. Clicking **↗** on an attached canvas opens it
+revisits cards inspected on that canvas.
+
+### Floating diagrams
+
+Click a node or arrow whose first material is a diagram. If the element has
+no assigned file, an available linked diagram opens the same way. The diagram
+floats over the parent map without a border, title or document toolbar.
+Drag to pan and use Ctrl or Cmd with the wheel to zoom. The parent map stays
+in place. Click **×** or press Escape to close the preview.
+
+If the selected element has an author’s note, **Note** opens a pale yellow
+panel in the upper right. Pan or zoom the diagram while reading. The panel
+stays in place and the text keeps its size. Click **Note** to hide it.
+Each new preview starts with the note closed, independently of the Inspector
+preference.
+
+To reach other materials, sources or the full diagram, right-click the
+element in View or choose **Options → Inspect**. In the Inspector, choose
+a diagram tab and **Preview diagram** to see it over the map. Closing that
+preview returns to the same place in the reader. If Markdown comes first,
+a regular click still opens its assigned section.
+
+The preview uses the official read-only Excalidraw canvas. Same-file views
+use current session drafts. Cross-document previews use a read-only
+`GET /api/project/document` request without acquiring a write lock.
+
+**Open full canvas** on an attachment opens it
 full-screen in the same window (supporting View/Edit, Save through the outer
 document session and file lock, child **Inspector**, internal multi-view child
 traversal, and `SceneEditPrompt` provenance naming `canvasId`, `attachment`, and
