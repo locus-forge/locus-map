@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-15T22:57:38Z"
+updated: "2026-12-15T23:09:03Z"
 ---
 
 # Accepted viewer design decisions
@@ -29,6 +29,8 @@ keeps the first material primary and opens diagrams on a [floating canvas](VIEWE
 For the interactive notation key, [single vertical legend](VIEWER.md#single-vertical-legend) replaces the standalone top/bottom guide rows and suppresses generated canvas legends behind the circled `ⓘ` control beside the minimap. For the task canvas, [project Tasks](VIEWER-LAUNCH.md#open-a-projects-local-tasks) defines the vertical reading order, navigation index and relationship key in the legend popover. The [default connector shape](DIAGRAM-SOURCE.md#default-connector-shape) applies to generated diagrams.
 
 The [local topic build decision](VIEWER.md#local-topic-builds) covers explicit map builds and script runs from unbuilt pages, including drafts, in a registered, writable operator session. Browsing remains passive.
+
+The [fixed-row status rule](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16) keeps transient feedback beside its control so edits do not move the map or Contents.
 
 [Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
 

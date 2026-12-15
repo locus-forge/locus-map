@@ -21,7 +21,7 @@ export async function checkWriteLockRetry({ catalog, bundle }) {
   const host = document.getElementById('root');
   const active = selector => host.querySelector(`.lm-project-active > article ${selector}`);
   const save = () => active('[aria-label="Save chain file"]');
-  const banner = () => active('.lm-save-status');
+  const banner = () => active('.lm-save-alert');
   const retry = () => [...(banner()?.querySelectorAll('button') ?? [])].find(button => button.textContent === 'Retry write access');
   const prompt = () => host.querySelector('[aria-label="Unsaved changes"]');
   const choose = label => [...prompt().querySelectorAll('button')].find(button => button.textContent === label).click();
@@ -68,7 +68,8 @@ export async function checkWriteLockRetry({ catalog, bundle }) {
     // Retrying while a read-only draft is dirty and the lock is still held must
     // refresh lock metadata in place without prompting to discard the draft.
     api.updateScene({ appState: { viewBackgroundColor: '#fafafb' }, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-    await until(() => banner()?.textContent.includes('несохранённые'), 'the read-only draft did not become dirty');
+    await until(() => active('.lm-save-status')?.textContent.includes('несохранённые'), 'the read-only draft did not become dirty');
+    assert(!banner().textContent.includes('несохранённые') && retry(), 'the reminder displaced write recovery');
     ownerPid = 51855;
     stale = false;
     retry().click();

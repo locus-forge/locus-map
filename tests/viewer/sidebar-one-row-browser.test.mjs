@@ -170,6 +170,55 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
   assert.match(diagText, /Could not parse locus-map\.toml/);
   assert.match(diagText, /ghost-topic Declared topic folder is missing\./);
   assert.equal(await page.locator('nav[aria-label="Contents"] .lm-tree-destination').count(), 0);
+
+  await t.test('editing, reverting and saving keep the workspace still with Back and both header layouts', async () => {
+    const active = page.locator('.lm-project-active > .lm-view-chain');
+    const mode = active.locator('.lm-mode');
+    const status = active.locator('.lm-save-status');
+    const geometry = () => active.evaluate(stage => ['.lm-chain-navigation', '.lm-chain-canvas', '.lm-mode']
+      .map(selector => stage.querySelector(selector).getBoundingClientRect().toJSON()));
+    for (const tab of [false, true]) {
+      await page.evaluate(tab => window.sidebarFixture.mountControl(undefined, { tab }), tab);
+      await active.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+      await active.locator('.lm-tree-destination[data-target-map-id="b/api/api.locus-map.json"]').click();
+      await active.locator('[data-target-map-id="b/api/api.locus-map.json"][aria-current="page"]').waitFor();
+      await active.locator('.lm-chain-back').waitFor();
+      for (const width of [320, 390, 1360]) {
+        await page.setViewportSize({ width, height: 900 });
+        await active.locator('.lm-document-controls').waitFor({ state: tab && width <= 540 ? 'visible' : 'detached' });
+        await mode.getByText('Edit', { exact: true }).click();
+        await active.locator('.lm-prompt-target summary').waitFor();
+        const initial = await geometry();
+        const original = await page.evaluate(() => window.sidebarFixture.changeBackground('#fdeced'));
+        await status.waitFor();
+        assert.deepEqual(await geometry(), initial, 'Unsaved edits must not shift Contents, canvas or mode switch');
+        const notice = await status.boundingBox(), toggle = await mode.boundingBox();
+        assert.ok(notice.x >= 0 && notice.x + notice.width <= toggle.x && toggle.x - notice.x - notice.width <= 10);
+        assert.ok(notice.y >= toggle.y - 2 && notice.y + notice.height <= toggle.y + toggle.height + 2);
+        const header = active.locator('.lm-chain-header:has(.lm-mode)');
+        assert.ok(await header.evaluate(row => row.scrollWidth <= row.clientWidth), 'header actions overflow');
+        assert.match(await status.textContent(), /несохранённые/);
+        const visibility = await status.evaluate(element => ({
+          background: getComputedStyle(element).backgroundColor,
+          textWidth: element.querySelector('span').getBoundingClientRect().width,
+          iconWidth: element.querySelector('svg').getBoundingClientRect().width,
+        }));
+        assert.equal(visibility.background, 'rgb(255, 240, 173)');
+        if (width === 1360) assert.ok(visibility.textWidth > 100, 'the wide header hides the unsaved label');
+        else assert.ok(visibility.iconWidth > 0, 'the compact header hides the indicator');
+        await page.evaluate(color => window.sidebarFixture.changeBackground(color), original);
+        await status.waitFor({ state: 'hidden' });
+        assert.deepEqual(await geometry(), initial, 'Reverting the edit moved the workspace');
+      }
+    }
+    await page.evaluate(() => window.sidebarFixture.changeBackground('#fafaff'));
+    await status.waitFor();
+    const beforeSave = await geometry();
+    await active.getByRole('button', { name: 'Save chain file' }).click();
+    await status.filter({ hasText: 'Сохранено' }).waitFor();
+    assert.equal(await status.getAttribute('data-dirty'), null);
+    assert.deepEqual(await geometry(), beforeSave, 'Saving moved the workspace');
+  });
 });
 
 test('reloading ?project=...&map=...&view=unbuilt against a running server refreshes catalog and opens newly built map', {

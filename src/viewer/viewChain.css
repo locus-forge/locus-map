@@ -73,7 +73,7 @@
 @media (max-width: 700px) {
   .lm-chain-breadcrumb { border: 0; padding-left: 0; }
 }
-.lm-document-location, .lm-save-status {
+.lm-document-location, .lm-save-alert {
   display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 6px;
   font-size: 12px; overflow-wrap: anywhere; border-bottom: 1px solid var(--lm-border);
 }
@@ -232,8 +232,20 @@
 .lm-sketch-canvas[data-mode="view"] .App-bottom-bar > .Island:has(.App-toolbar-content > .main-menu-trigger) { align-self: flex-end; width: max-content; min-width: 0; margin-left: auto; }
 .lm-sketch-canvas[data-mode="view"] .App-toolbar-content:has(> .main-menu-trigger) { padding: 2px; }
 .lm-sketch-canvas[data-mode="view"] .App-toolbar-content > .dropdown-menu--mobile { left: auto; right: 0; width: min(260px, calc(100cqw - 28px)); }
-.lm-document-chrome p.lm-save-status { margin: 0; }
-.lm-save-status-inline { flex: 0 1 auto; margin-inline-start: auto; font-size: 11.5px; color: var(--lm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-document-chrome p.lm-save-alert { margin: 0; }
+.lm-save-status {
+  display: inline-flex; align-items: center; flex: none; min-width: 0; max-width: 24vw;
+  padding: 3px 7px; border-radius: 6px; color: var(--lm-muted);
+  font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap;
+}
+.lm-save-status[data-dirty] { color: #694400; background: #fff0ad; }
+.lm-save-status > span { overflow: hidden; text-overflow: ellipsis; }
+.lm-save-status .lm-control-icon { display: none; }
+@media (max-width: 840px) {
+  .lm-save-status { padding: 4px; }
+  .lm-save-status .lm-control-icon { display: block; }
+  .lm-save-status > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
 .lm-library-actions { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
 .lm-library-actions button { min-height: 26px; padding: 2px 6px; font: inherit; color: var(--lm-text); background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 4px; white-space: nowrap; cursor: pointer; }
 .lm-library-actions button:hover:not(:disabled) { background: var(--lm-accent-soft); }
@@ -295,6 +307,16 @@
 .lm-viewer-settings-trigger { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 28px; min-height: 28px; padding: 0; }
 .lm-viewer-settings-pill { width: auto; padding: 0 7px; border: 1px solid var(--lm-border); border-radius: 999px; font-size: 11.5px; color: var(--lm-muted); background: #f7f7f9; }
 .lm-viewer-settings-port { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
+/* Leave room for Back, the save indicator and settings even at 320px. */
+@media (max-width: 480px) {
+  .lm-chain-header:has(> .lm-chain-actions) { padding-inline: 2px; gap: 1px; }
+  .lm-chain-header .lm-mode button { padding-inline: 4px; }
+  .lm-chain-header .lm-chain-actions { gap: 0; }
+  .lm-chain-header .lm-chain-actions .lm-icon-button,
+  .lm-chain-header .lm-viewer-toolbar summary.lm-icon-button,
+  .lm-chain-header:has(> .lm-chain-actions) .lm-viewer-settings-trigger { width: 24px; padding-inline: 0; }
+  .lm-chain-header:has(> .lm-chain-actions) .lm-viewer-settings-port { display: none; }
+}
 .lm-viewer-settings-dot { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #c27803; }
 .lm-viewer-settings-panel { position: absolute; z-index: 14; top: calc(100% + 6px); right: 0; width: min(460px, calc(100vw - 12px)); max-height: min(76vh, calc(100dvh - 52px)); overflow: auto; padding: 14px 16px; border: 1px solid var(--lm-border); border-radius: 8px; background: var(--lm-surface); color: var(--lm-text); box-shadow: var(--lm-shadow); font-size: 12.5px; line-height: 1.45; }
 .lm-vs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
