@@ -1,0 +1,226 @@
+{
+  "registry": {
+    "id": "registry",
+    "label": "Project settings",
+    "details": "The workspace launcher reads `~/.locus-map/projects.toml` by default. Each `[[projects]]` entry pairs a unique tab name with a distinct library folder. The Shop settings here are illustrative.\n\nRelative paths start beside the registry file. A leading `~/` starts at the user’s home. The optional `source_root` links the checkout for original files and can authorize task and map input sources. The library scan still starts at `folder`.",
+    "sources": [
+      "scripts/lib/project-registry.mjs:29-50",
+      "scripts/lib/project-registry.mjs:99-106",
+      "scripts/lib/project-registry.mjs:155-175",
+      "docs/VIEWER-LAUNCH.md:68-72"
+    ]
+  },
+  "tabs": {
+    "id": "tabs",
+    "label": "Workspace tabs",
+    "details": "Running `locus-map view` passes the launch directory to the workspace. An exact library match, including the directory’s own `.locus-map`, wins. Otherwise the launcher favors the deepest containing library or source root. Here `~/shop/src` matches Shop through `~/shop`.\n\nWith registered projects and no match, the first project opens. A local unregistered library can trigger a suggested registry entry. The browser lists project names and can switch tabs without moving files.",
+    "sources": [
+      "scripts/locus-map.mjs:161-165",
+      "scripts/lib/view-args.mjs:153-172",
+      "scripts/open-map.mjs:54-65",
+      "scripts/open-map.mjs:73-83",
+      "scripts/lib/project-registry.mjs:53-77",
+      "scripts/lib/project-registry.mjs:195-218",
+      "src/viewer/ProjectTabs.jsx:15-22",
+      "src/viewer/ProjectViewChainViewer.jsx:1091-1099"
+    ]
+  },
+  "defaults": {
+    "id": "defaults",
+    "label": "No registered projects",
+    "details": "With no project entries the launcher offers Personal at `~/.locus-map/maps`. Outside the home directory it also checks for a real `.locus-map` directly in the launch directory. When present, the local library gets its own tab and is selected. A nested working directory need not contain that library.\n\nFor an isolated look at one checkout, run `locus-map view --local` from its root. This bypasses the registry.",
+    "sources": [
+      "scripts/lib/project-registry.mjs:131-152",
+      "scripts/lib/project-registry.mjs:195-198",
+      "scripts/lib/view-args.mjs:153-172",
+      "docs/VIEWER-LAUNCH.md:48-52",
+      "docs/VIEWER-LAUNCH.md:135-139"
+    ]
+  },
+  "folder": {
+    "id": "folder",
+    "label": "Library folder",
+    "details": "Each topic has a folder and at least one file with the same stem. In this example, `orders/orders.locus-map.json` is a saved map titled Orders. Its sibling `orders.mjs` is the author source for that single page. The source-only returns topic and the standalone plan drawing illustrate different results.\n\nNested topic folders can sit under a parent page. A directory with no page can group files on disk without adding a row. The optional `locus-map.toml` controls titles, order, entry and links on top of discovery.",
+    "sources": [
+      "scripts/lib/unbuilt-topic.mjs:8-13",
+      "scripts/lib/project-catalog.mjs:375-391",
+      "scripts/lib/project-catalog.mjs:403-440",
+      "scripts/lib/project-catalog.mjs:455-493",
+      "src/viewer/projectContents.js:226-245",
+      "src/viewer/projectContents.js:357-379"
+    ]
+  },
+  "scan": {
+    "id": "scan",
+    "label": "Library scan",
+    "details": "The local server walks eligible subdirectories up to eight levels deep. In a workspace library it skips loose root files, dot entries, symlinks and reserved folders such as `artifacts/`, `archive/` and `source/`.\n\nA matching `.mjs` or `.puml` source alone gets an unbuilt entry. Browsing never executes it. A standalone `.excalidraw` opens as a sketch. If a sketch competes with a map or source, the catalog reports a conflict. The server reads available maps to extract titles and views. Unreadable documents get a diagnostic.",
+    "sources": [
+      "scripts/lib/project-catalog.mjs:26-33",
+      "scripts/lib/project-catalog.mjs:365-402",
+      "scripts/lib/project-catalog.mjs:403-450",
+      "scripts/lib/project-catalog.mjs:1092-1108",
+      "scripts/lib/project-catalog.mjs:1147-1165"
+    ]
+  },
+  "contents": {
+    "id": "contents",
+    "label": "Shop tab · Contents",
+    "details": "The browser turns the catalog into rows for pages, using the topic title override or saved title where available. It lifts descendants of folders that have no page. Active variants under `drafts/` receive a DRAFT badge. A source without a map opens an UNBUILT screen. Diagnostics appear above the rows.\n\nOn a fresh visit without a specific route, a valid library `entry` takes priority, followed by an eligible `main` page, then the normal fallback, which prefers a built non-draft map. A previously visited tab can return to its last page.",
+    "sources": [
+      "src/viewer/projectContents.js:226-245",
+      "src/viewer/projectContents.js:278-310",
+      "src/viewer/projectContents.js:336-379",
+      "src/viewer/ProjectRail.jsx:79-85",
+      "src/viewer/ProjectRail.jsx:113-136",
+      "scripts/lib/project-catalog.mjs:1230-1247",
+      "scripts/lib/project-catalog.mjs:1279-1284",
+      "scripts/lib/project-catalog.mjs:1334-1344",
+      "src/viewer/ProjectViewChainViewer.jsx:815-817",
+      "src/viewer/ProjectViewChainViewer.jsx:1091-1099",
+      "src/viewer/ProjectViewChainViewer.jsx:1183-1190"
+    ]
+  },
+  "change": {
+    "id": "change",
+    "label": "A new file on disk",
+    "details": "Imagine that only `orders.mjs` existed at first. A build then places a valid `orders.locus-map.json` beside it. The scanner can now associate the source with the saved map under the same relative document ID. A copy left only under `artifacts/` cannot do this.\n\nThe tree above shows the resulting files. The change is an illustration, not an observed edit to the reader’s project.",
+    "sources": [
+      "scripts/lib/project-catalog.mjs:403-417",
+      "scripts/lib/project-catalog.mjs:429-450",
+      "docs/LOCAL-DOCUMENT.md:17-19"
+    ]
+  },
+  "refresh": {
+    "id": "refresh",
+    "label": "Refresh library",
+    "details": "The viewer asks for the current project’s catalog again with `refresh=1`. The server rescans and revalidates its files. React replaces the list and can reload an unchanged editor at the same view. If the editor has unsaved changes, they stay open. A removed file can lose its save binding.\n\nRestart the workspace after editing the project registry or replacing a registered directory. Those bindings are established at launch.",
+    "sources": [
+      "src/viewer/ProjectViewChainViewer.jsx:898-915",
+      "src/viewer/ProjectViewChainViewer.jsx:940-966",
+      "src/viewer/ProjectViewChainViewer.jsx:985-1003",
+      "scripts/lib/project-catalog.mjs:1033-1062",
+      "scripts/lib/project-catalog.mjs:1111-1114",
+      "docs/VIEWER-LAUNCH.md:70-72"
+    ]
+  },
+  "canvas": {
+    "id": "canvas",
+    "label": "Orders on the canvas",
+    "details": "The browser opens the saved map, checks its model against the catalog and locates the requested view. It pairs the projected model with the saved Excalidraw scene. A missing view or mismatched model prevents installation.\n\nIn View mode, selecting a mapped node or arrow opens its Inspector note and available sources. A plain drawing uses the sketch editor instead. A source-only topic has no map scene to open.",
+    "sources": [
+      "src/viewer/ProjectViewChainViewer.jsx:492-526",
+      "src/viewer/ProjectViewChainViewer.jsx:530-560",
+      "src/viewer/chainInstallation.js:6-15",
+      "src/viewer/ViewChainViewer.jsx:662-683",
+      "src/viewer/DiagramViewer.jsx:792-811",
+      "src/viewer/Inspector.jsx:73-78"
+    ]
+  },
+  "configured": {
+    "id": "configured",
+    "label": "tabs",
+    "details": "The launcher builds the project list from the registry. The browser fetches names and identifiers through `/api/projects`. The list tells it which tabs exist, while a separate request fetches the selected library’s pages.",
+    "sources": [
+      "scripts/lib/project-registry.mjs:193-197",
+      "scripts/lib/project-registry.mjs:240-246",
+      "scripts/lib/map-viewer-server.mjs:316-330",
+      "src/viewer/launch.js:11-16",
+      "src/viewer/ProjectViewChainViewer.jsx:722-729"
+    ]
+  },
+  "fallback": {
+    "id": "fallback",
+    "label": "defaults",
+    "details": "When there are no configured entries, the launcher creates the default list in memory. A present local library wins the directory match. Without one, Personal is first. These defaults do not add a permanent registry entry.",
+    "sources": [
+      "scripts/lib/project-registry.mjs:135-152",
+      "scripts/lib/project-registry.mjs:195-198"
+    ]
+  },
+  "root": {
+    "id": "root",
+    "label": "folder",
+    "details": "The Shop registration points directly to `~/shop/.locus-map`. The server retains that directory as the library. It does not append another `.locus-map` or search all files under the checkout.",
+    "sources": [
+      "scripts/lib/project-registry.mjs:155-164",
+      "scripts/lib/project-registry.mjs:320-335",
+      "scripts/lib/project-catalog.mjs:189-205"
+    ]
+  },
+  "request": {
+    "id": "request",
+    "label": "request catalog",
+    "details": "For the active project, the browser requests `/api/project` with the project ID. On first use, the server opens the bound library and scans it. It can reuse the open project for later reads.",
+    "sources": [
+      "src/viewer/ProjectViewChainViewer.jsx:337-343",
+      "src/bundle/projectClient.js:108-119",
+      "scripts/lib/map-viewer-server.mjs:508-535",
+      "scripts/lib/project-registry.mjs:320-345",
+      "scripts/lib/project-catalog.mjs:241-258",
+      "scripts/lib/project-catalog.mjs:1071-1074"
+    ]
+  },
+  "files": {
+    "id": "files",
+    "label": "files",
+    "details": "The scanner reads directory entries and matches the folder stem against four allowed primary filenames. A map and one matching source form one catalog document. A reserved directory is skipped before recursion.",
+    "sources": [
+      "scripts/lib/project-catalog.mjs:365-391",
+      "scripts/lib/project-catalog.mjs:403-420",
+      "scripts/lib/project-catalog.mjs:443-450",
+      "scripts/lib/unbuilt-topic.mjs:8-13"
+    ]
+  },
+  "pages": {
+    "id": "pages",
+    "label": "catalog",
+    "details": "The server returns page summaries, the initial route, links and diagnostics. The browser converts these records into Contents. Orders appears once because the catalog keeps its source path on the map record.",
+    "sources": [
+      "scripts/lib/project-catalog.mjs:134-145",
+      "scripts/lib/project-catalog.mjs:403-417",
+      "scripts/lib/project-catalog.mjs:1334-1344",
+      "scripts/lib/map-viewer-server.mjs:529-536",
+      "scripts/lib/map-viewer-server.mjs:575-581",
+      "src/viewer/ProjectViewChainViewer.jsx:196-201",
+      "src/viewer/projectContents.js:287-310"
+    ]
+  },
+  "select": {
+    "id": "select",
+    "label": "select Orders",
+    "details": "A row supplies a map ID and a view ID. To open another saved document the viewer reads the selected bundle through the project client. The read-only path uses `/api/project/document`. With write access, `/api/project/open` requests a writable session. A view change inside the same file can reuse its existing installation.",
+    "sources": [
+      "src/viewer/ProjectRail.jsx:103-108",
+      "src/viewer/ProjectViewChainViewer.jsx:458-465",
+      "src/viewer/ProjectViewChainViewer.jsx:519-531",
+      "src/viewer/ProjectViewChainViewer.jsx:567-569",
+      "src/bundle/projectClient.js:249-258",
+      "src/bundle/projectClient.js:274-278",
+      "scripts/lib/map-viewer-server.mjs:523-531",
+      "scripts/lib/map-viewer-server.mjs:583-585"
+    ]
+  },
+  "manual": {
+    "id": "manual",
+    "label": "click",
+    "details": "After a map arrives on disk, choose Refresh library in the open project. The control explicitly requests an updated list. Discovering the file and choosing the page to display are separate actions.",
+    "sources": [
+      "src/viewer/ProjectViewChainViewer.jsx:1026-1031",
+      "src/viewer/ProjectViewChainViewer.jsx:898-915",
+      "docs/VIEWER-LAUNCH.md:98-100"
+    ]
+  },
+  "rescan": {
+    "id": "rescan",
+    "label": "rescan",
+    "details": "The refresh flag makes the project run discovery again and revalidate retained documents. The refreshed catalog replaces the source-only Orders record with an available page if the new map loads. A failed load produces a diagnostic.",
+    "sources": [
+      "src/bundle/projectClient.js:108-114",
+      "scripts/lib/map-viewer-server.mjs:508-513",
+      "scripts/lib/map-viewer-server.mjs:533-536",
+      "scripts/lib/project-catalog.mjs:1111-1126",
+      "scripts/lib/project-catalog.mjs:1147-1165",
+      "src/viewer/ProjectViewChainViewer.jsx:908-915"
+    ]
+  }
+}

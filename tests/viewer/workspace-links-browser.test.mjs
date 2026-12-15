@@ -142,7 +142,7 @@ test('viewer links open the selected page with every project tab, including afte
   await publicStage.locator('summary[aria-label="Options"]').click();
   await publicStage.locator('.lm-inspector').waitFor();
   await publicStage.locator('summary[aria-label="Share saved diagram"]').click();
-  await publicStage.getByText('Card · Scene Adapter').waitFor();
+  await publicStage.getByText('Card · Scene adapter').waitFor();
   const bookmarks = {};
   for (const scope of ['project', 'map', 'view', 'card']) {
     await button(publicStage, 'Copy ' + scope + ' link').click();
