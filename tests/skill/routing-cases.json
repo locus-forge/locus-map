@@ -3,6 +3,48 @@
   "purpose": "Reviewable request/expected-decision table. Consistency with the capability registry is not observed model behavior. Model inputs must omit expected, documents and reason.",
   "cases": [
     {
+      "id": "diagram-tool-dependencies",
+      "request": "Draft an editable map of a drawing tool for a maintainer. Which programs does its CLI depend on, and which ones run outside the package?",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/DIAGRAM-SOURCE.md",
+        "docs/MODEL-CONTRACT.md"
+      ],
+      "reason": "Show stable responsibilities and external dependencies. A structural C4 view can answer this without ordering the calls."
+    },
+    {
+      "id": "diagram-tool-exchange",
+      "request": "Draft an editable map of a drawing tool for a new user. Show how a user asks an agent for a diagram, what the agent passes to the CLI and how the files get back to the user.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/DIAGRAM-SOURCE.md",
+        "docs/MODEL-CONTRACT.md"
+      ],
+      "reason": "Show the exchange with distinct requests and replies in a Draw scene. The CLI is a participant, build is an operation. A semantic draft can illustrate order without claiming canonical order checks."
+    },
+    {
+      "id": "diagram-tool-placement",
+      "request": "Draft an editable map of one build. An author can include a placement comment in the input file. The CLI always runs layout, applies the comment if present and returns the drawing. What changes when the author omits the comment?",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": [
+        "docs/DIAGRAM-SOURCE.md",
+        "docs/MODEL-CONTRACT.md"
+      ],
+      "reason": "Show a workflow with one entry. Both paths pass through layout and lead to the returned drawing. Only one moves the shape. The comment is an input to the build."
+    },
+    {
       "id": "draft-service-steps",
       "request": "For developers, draft one editable overview of how a request passes from API to worker to storage. Show all three stages and their data transfers. We need an explanatory discussion map, not a checked total message order or verified claims.",
       "expected": {

@@ -2,6 +2,16 @@
 
 For an event or process explanation, start from a real event: who calls the entry point, what data crosses the next boundary, which condition changes the path, and where the result is stored or returned. Record the source for each action and relation. Keep the direction and verb of the real handoff. Place inputs and supporting cards next to their actual consumer. If a card has no supported connection, check the source or explain the gap; an invented arrow would change the answer.
 
+A child workflow should make sense on direct entry. Show what led to this branch
+on the parent, who chose it and what reaches the caller. Give each independent
+trigger its own origin. A manual start and a timer may both launch a job.
+
+**Optional input or trigger?** Remove the input mentally. If the same invocation
+still starts, show who supplies the value and where it takes effect. For example,
+an author can put a placement comment in a PlantUML file. Both versions go
+through layout. Only the version with the comment moves a shape afterwards.
+An arrow from the comment straight to the move can suggest a path around layout.
+
 For example, the batch intake in `skills/locus-map-primitives/assets/batch/README.md` follows the caller through validation to storage. A reader can answer which rows are stored on that canvas alone. Open the runnable example only when those operations need demonstrating.
 
 ## Choose what a card opens

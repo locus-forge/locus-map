@@ -8,7 +8,7 @@ Require Step 1 approval before building the full deliverable whenever any of the
 
 - The request calls for **2 or more connected canvases** or a multi-document library (`locus-map.toml`).
 - The request covers broad scope across system architecture, workflows, tasks, and roadmap together.
-- The diagram family, presentation profile, or sequence-vs-workflow boundary is open (see [selection](selection.md)).
+- The diagram family or presentation profile is open, including a choice between structure and interaction or between sequence and workflow (see [selection](selection.md)).
 - It is the **first diagram in a project** with no approved `.locus-map/preferences.md` visual defaults.
 
 You may skip Step 1 when none of the triggers above apply, when the user already approved visual form and slot anatomy in Phase 1 (`locus-map-draft` + `chosen-direction.md`), for a targeted revision to an already-approved canvas, when the user explicitly opts out, or when a non-interactive / delegated one-shot brief cannot pause for human approval. When skipping a triggered workflow, record `Component checkpoint: skipped — <reason>` in `handoff.md`.
@@ -17,14 +17,32 @@ You may skip Step 1 when none of the triggers above apply, when the user already
 
 Before writing full diagram sources or `locus-map.toml`:
 
-1. **Present the diagram plan:** list every planned canvas, its Map family (`semantic`, `component`, `sequence`, `decision`), authoring route (`--source`, `research --single-diagram`, or standalone Draw if an unverified sketch is explicitly agreed), Draw profile (strict canonical `c4-reference-v1` with standard C4 roles/palette and no ad-hoc pastel color overrides as default for architecture overviews; select workflow geometry by handoffs; `task-card-v1` for `--tasks-dir`; `c4-modern-v2` only when explicitly chosen), and what each candidate shows or loses. State explicitly when an option falls outside Map admission: standalone Draw `.excalidraw` files can be targeted by `locus-map.toml` `[[links]].to` (`view = "sketch"`, without `node`), but cannot be `[[links]].from` triggers, cannot be pinned in `[models]`, and carry no semantic Inspector `details`, `materials`, or `sources`.
-2. **Build 2–4 real specimen cards/components:** author a minimal specimen source file at `<diagram>/artifacts/checkpoint/specimen.puml` (or `.map.json`, or `specimen.mjs` for a custom Draw scene) and build it to a separate build subdirectory `--out-dir <diagram>/artifacts/checkpoint/builds/1` (never put the specimen source inside `--out-dir` or the published project root so output checks and project discovery stay clean). When `sequence` vs workflow is the open decision, include a small participant pair with ordered messages rather than isolated cards alone. Specimen counts demonstrate card roles, not final column or node limits. Compare the plan with the
-   recorded spatial requirements before approval. Populate profile-accurate slots:
+1. **Present the diagram plan.** Give each canvas its own reader question and say what
+   each candidate shows or loses. Name its Map family (`semantic`, `component`,
+   `sequence` or `decision`), authoring route (`--source`, research via
+   `--single-diagram` or an explicitly agreed standalone sketch) and Draw profile.
+   Use `c4-reference-v1` by default for a **structural** architecture view. An overview
+   can also follow an interaction. Choose workflow geometry by handoffs, use
+   `task-card-v1` for `--tasks-dir` and use `c4-modern-v2` only when explicitly chosen.
+   Keep the [route limits](selection.md) visible. A standalone Draw `.excalidraw`
+   sketch can be a `[[links]].to` target (`view = "sketch"`, without `node`).
+   It cannot trigger outgoing links or be pinned in `[models]` and has no semantic
+   Inspector `details`, `materials` or `sources`.
+2. **Build 2–4 real specimen cards/components:** author a minimal specimen source file at `<diagram>/artifacts/checkpoint/specimen.puml` (or `.map.json`, or `specimen.mjs` for a custom Draw scene) and build it to a separate build subdirectory `--out-dir <diagram>/artifacts/checkpoint/builds/1` (never put the specimen source inside `--out-dir` or the published project root so output checks and project discovery stay clean). Show the part that could change the choice.
+   If structure and interaction are both plausible, show who starts the exchange,
+   one handoff and what comes back. For sequence versus workflow, include
+   a pair of participants with ordered messages. If a branch determines the
+   result, show both outcomes. Two middle steps alone can hide the
+   missing caller. The specimen count sets no limit on the full canvas.
+   Compare the plan with the recorded spatial requirements before approval. Populate profile-accurate slots:
    - **Standard C4 architecture (`c4-reference-v1`):** keep canonical C4 roles and low-chroma palette without ad-hoc pastel color overrides, decorative badges, or extra icons (`«role»` → `Title` → optional `[Technology]` → `body`).
    - **Workflow** — Show a representative handoff in the chosen form. For card steps only, apply Draw’s **Ordinary workflow cards**. Select a bound element and check its Inspector destination.
    - **Plain text** — Use Unicode `• ` (literal UTF-8 in PlantUML, where Unicode escapes fail with `TEXT_ESCAPE_UNSUPPORTED`, or `\u2022 ` in JSON). Leading hyphens fail Draw’s `MARKUP` check in `src/source/diagramSource.ts` with `INVALID_TEXT`. For grouped task grids, follow [task maps](task-maps.md).
    - **Optional reading guide:** only when requested, include a small left-side or top-left card-anatomy breakdown note/block (for example `Card anatomy (how to read slots)` / localized `Разбор карточки (как читать слоты)`) via `page.notes` (`LM_Note`) on non-`readingTree` canvases — in `grid` mode via an unoccupied row cell such as `page.notes[].cell: [0, 0]` (`LM_Note(..., $place="cell:0,0")`) inside a node-occupied column `0` (dedicated note-only columns fail with `LAYOUT_COVERAGE`), or in `auto`/`explicit` mode via `below: "<leftmostNodeId>"` (`$place="below:<node>"`) or `page.footer` (since `cell` fails with `GRID_CELL_CONFLICT` and unattached `page.notes` render at the bottom) — keeping it clear of area contours (or setting matching `area`) to avoid `AREA_NOTE_BOUNDARY`, and using `• ` bullets rather than `- `. Check area clearance on the rendered specimen. On foldable `readingTree` views, put the reading guide in `page.footer` alongside `page.legend` (never `page.notes`, which disables folding). Follow `skills/locus-map-primitives/references/card-presentation.md` and [draw skill](draw-skill.md).
 3. **Show the specimen PNG inline and stop:** inspect the rendered specimen PNG and ask the user for explicit approval (`approve`) or adjustments before authoring full canvases.
+   When the starting point is uncertain, include it in the same question. For example,
+   “Should this start with the user's request or with a source file already on disk?”
+   Record the answer separately from any preference about card appearance.
 
 ## Step 2: Full build and delivery (only after approval)
 

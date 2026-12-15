@@ -12,6 +12,10 @@ Paths here and in `docs/capabilities.json` start at the explicitly selected Map 
    including spatial requirements recorded in `Must show`; defaults below apply only to open choices.
    On research, retain the same content in the existing R0 frame and reader tasks; do not add another requirements schema.
    At the first choice, use [installed Draw guidance](draw-skill.md) and check [the delivery surface](visual-composition.md#match-the-layout-to-the-question).
+   For each view, finish “The reader can now explain …” in the existing `View choice`.
+   A first tour might follow one request back to its caller. A second view might compare
+   output options. A sequence can serve the first even when a branching workflow serves
+   the second. Treat a style reference as a visual preference unless it specifies a notation.
    Record what position, grouping, length and links mean. A fixed notation still needs a readable layout.
 2. Read the registry's `families`, `routes` (including `entry`), `sharedLimits`, `unsupported` alternatives and
    `evidenceMeaning`. It describes existing capabilities; runtime admission remains with the linked owners.
