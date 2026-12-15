@@ -2,8 +2,7 @@
 
 Use this before authoring a new Map explanation or when a selected form cannot keep the request.
 Draw chooses the visual composition. Map selects an admitted route and checks whether it preserves the requested answer. Research retains its R0–R7 checks.
-Paths here and in `docs/capabilities.json` start at the explicitly selected Map product root containing `docs/`,
-`src/` and `tests/`, not at the installed skill directory or the caller's current directory.
+Resolve product paths in `docs/capabilities.json` and backticked Map paths from the selected `productRoot`. Follow Markdown links relative to this file.
 
 ## From reader need to an admitted entry
 
@@ -97,7 +96,7 @@ and `skills/locus-map-primitives/references/card-presentation.md`. Draw examples
   Closed research branches (`no_candidate`, `closed`) stay neutral; never invent synthetic arrows for catalogs or matrices without a real flow.
   Carry the agreed layout into the document. Apply Draw's **Ordinary workflow cards** only to steps already drawn as cards.
   For card-based task boards, keep `T-xxx · Title` and a single status slot in `technology`.
-- **Canonical local task lists:** use **`task-card-v1`** on `locus-map build --tasks-dir` (see [task maps](task-maps.md)).
+- **Canonical local task lists:** use **`task-card-v1`** on `locus-map build --tasks-dir` (see [task maps](../04-author/task-maps.md)).
 
 Check the selected profile guide before using node overrides.
 

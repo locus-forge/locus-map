@@ -2,7 +2,7 @@
 
 Read when learning the source route or checking its installed environment. Run from the selected Map product root
 with `npm ci --no-audit --no-fund` already completed. Node, an installed Chromium and loopback access are required;
-read the [build-environment preflight](../../references/build-environment.md) before the first build. No new package or browser is installed by these examples.
+read the [build-environment preflight](../../references/05-check/build-environment.md) before the first build. No new package or browser is installed by these examples.
 
 - [Library flow](library-flow.puml): an explicit request for the Editorial style. Three action titles follow a loan from request to receipt.
 - [Library C4](library-c4.puml): semantic + c4-reference-v1. Two containers share a system boundary. This is bounded

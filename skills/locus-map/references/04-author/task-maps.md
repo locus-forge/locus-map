@@ -3,7 +3,7 @@
 Read the selected registry entry and its task directory. Resolve `path` from the entry's `sourceRoot` or `root`, then resolve `map` from that directory. A directory-only entry selects `map.mjs`. Keep the editable module there.
 
 1. Inspect the facts with `locus-map tasks export`, matching the directory and archive policy. The JSON contains `tasks` with stable IDs, optional descriptions, status, archive membership and repository-relative `locator` paths. Its `relations` carry `type`, `from` and `to`. A prerequisite points toward the dependent and a parent toward its child.
-2. Open the existing project module. For a new map, [the editable example](../assets/task-map.mjs) shows how to build cards and curved relationships. Create the project module and choose its title, scope, layout and labels for this reader. On later runs edit the existing module or rerun it unchanged; preserve the operator's edits. Read relationships from the export on every build.
+2. Open the existing project module. For a new map, [the editable example](../../assets/task-map.mjs) shows how to build cards and curved relationships. Create the project module and choose its title, scope, layout and labels for this reader. On later runs edit the existing module or rerun it unchanged; preserve the operator's edits. Read relationships from the export on every build.
 3. Export a default function accepting `({tasks, relations}, primitives)` and returning regular schema-v1 Map source. To open an original, name the node `task:<id>` and include its `locator` in `sources`. Bind at least one task. For bound task-card nodes set `technology` with `primitives.taskCardStatus(task.status, task.archived)` to keep long or unusual source values readable in the metadata tier. Use dependency arrows for prerequisites and flow arrows for hierarchy. The build checks these directions against the exported facts. Use the normal profiles, nodes, relations, layout and page. Optional `primitives.measureCards(source)` returns native card dimensions by node ID. `primitives.checkGeometry(source)` checks explicit placements through Draw.
 4. Run the standard build from the repository root. It checks the authored view against current task facts, renders it in Chromium and restores the saved scene before publishing `map.locus-map.json` beside `map.mjs`. Refresh **Tasks** in the project viewer or open the same file directly. The live original task documents are available in **Tasks**.
 
@@ -17,7 +17,7 @@ Check `publication` in the build result. When it reports `candidate`, inspect `c
 
 ## Select the task view
 
-For a task hierarchy, roadmap or schedule use [the layout comparison](visual-composition.md#match-the-layout-to-the-question).
+For a task hierarchy, roadmap or schedule use [the layout comparison](../02-choice/visual-composition.md#match-the-layout-to-the-question).
 Read the task facts first. Use a native `draw-scene-v1` topic for a custom composition with semantic targets,
 preserving original task links. Only the dedicated task-list route below prescribes a card profile.
 For a custom scene verify every required task ID, parent, status and locator against current task facts.

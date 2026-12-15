@@ -89,7 +89,7 @@ supporting cards beside the steps that use them.
 | `EDGE_CROSSING_LIMIT` | More than 4 crossing pairs, or more than 20% of the relation pairs that share no endpoint | Reorder cells and free routing corridors. Drop a line only if it carries no requested relation, order, hand-off or guard and preserves the agreed canvas/card surface; placement alone does not replace a required relation. Otherwise repair geometry or return the split/priority choice to the user |
 | `PAGE_GRAPH_COLLISION` | Page text (title, notes, legend) touches the graph | Move notes into empty cells; shorten notes |
 | `AREA_MEMBER_OUTSIDE` | A declared area member sits outside its area | Put members in neighbouring cells |
-| `BUILD_FAILURE` | The build stopped on a product check; `ids` names the product code; a PNG exists only if rendering got that far | Read `diagnostics[].message` and name the concrete limit and affected requirement before proposing another route or an agreed split: route refusals include repairs in both source formats. For `DECLARED_ROUTE_OBSTRUCTED`, `CURVE_UNREADABLE`, `LAYOUT_RESOURCE_LIMIT`, `PAGE_PART_HIDDEN` and related geometry repairs, use the checks reference in the [installed Draw skill](draw-skill.md). `EDGE_LABEL_ASSOCIATION_CHANGED`: a label sits too far from its own line or nearer another line; give the pair facing ports, move the label with `labelPosition`, or move cells. Other codes: report the message with the source |
+| `BUILD_FAILURE` | The build stopped on a product check; `ids` names the product code; a PNG exists only if rendering got that far | Read `diagnostics[].message` and name the concrete limit and affected requirement before proposing another route or an agreed split: route refusals include repairs in both source formats. For `DECLARED_ROUTE_OBSTRUCTED`, `CURVE_UNREADABLE`, `LAYOUT_RESOURCE_LIMIT`, `PAGE_PART_HIDDEN` and related geometry repairs, use the checks reference in the [installed Draw skill](../02-choice/draw-skill.md). `EDGE_LABEL_ASSOCIATION_CHANGED`: a label sits too far from its own line or nearer another line; give the pair facing ports, move the label with `labelPosition`, or move cells. Other codes: report the message with the source |
 | `SEMANTIC_ADMISSION`, `BUNDLE_READBACK`, `OFFICIAL_RESTORE`, `OFFICIAL_RENDER`, `FONT_MEASUREMENT`, `MEASUREMENT_COMPLETE` | The product could not certify the scene | Not a drawing problem: report the message with the source |
 
 ## Warnings
@@ -101,11 +101,11 @@ supporting cards beside the steps that use them.
 | `TONE_SATURATION_WARNING` | Editorial canvas is flooded with colored tones (`negative`/`caution` on `>= 50%` of cards or `>= 60%` colored cards across `>= 4` cards) | Return cards to neutral by default, reserve color for 1–2 genuine highlights (active pivot or live blocker), and keep closed/negative research outcomes neutral with text or a compact status pill |
 | `CARD_SLOT_OVERLOAD_WARNING` | One or more cards stack `tag`/`badge` + `technology` + dense `body` together or use an overlong ALL-CAPS `tag` | Revisit the visible fields with the installed Draw skill. Keep requested content and put supporting evidence in Inspector `details` |
 | `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Verify the pannable view at 100%. For a requested screenshot, recompose until the visible labels are readable at Fit |
-| `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check [Inspector coverage](connected-diagram.md#decide-what-belongs-in-inspector) even on unflagged elements. Resolve gaps in scope and record any unavailable evidence. |
+| `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check [Inspector coverage](../04-author/connected-diagram.md#decide-what-belongs-in-inspector) even on unflagged elements. Resolve gaps in scope and record any unavailable evidence. |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
 | `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |
 | `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR` | A relation path exceeds 4× the direct card-to-card distance, or an unobstructed neighbour pair detours >2.5× its gap or leaves facing sides | Inspect the rendered route even when `render: "passed"` (failing detour checks are also surfaced in `diagnostics` and stderr) — an outer-perimeter or header-jog detour signals a corridor or area-header obstacle to fix via ports, layout, or Draw routing fixes |
-| `AREA_ROUTE_OUTSIDE`, `AREA_LABEL_BOUNDARY`, `EDGE_CROSSING_WARNING`, `COLLINEAR_SHARED_RUN` | The layout reads worse than it could | Use the layout reference in the [installed Draw skill](draw-skill.md) |
+| `AREA_ROUTE_OUTSIDE`, `AREA_LABEL_BOUNDARY`, `EDGE_CROSSING_WARNING`, `COLLINEAR_SHARED_RUN` | The layout reads worse than it could | Use the layout reference in the [installed Draw skill](../02-choice/draw-skill.md) |
 | `AREA_NONMEMBER_INSIDE` | A card sits inside an area it does not belong to | Move it out, or add it to the area if it really belongs |
 
 Source errors occur before rendering. PlantUML errors name a source path, line and column; JSON errors name a
@@ -172,7 +172,7 @@ initiator to each relevant outcome. Compare the actual direction and endpoints
 with `Main path and roles` and any `LM_MainPath` or `mainPath` declaration.
 A middle segment can pass every geometry check while omitting both the trigger
 and the returned files. Check each branch for an accidental shortcut, including
-the paths with and without an [optional input](connected-diagram.md).
+the paths with and without an [optional input](../04-author/connected-diagram.md).
 
 These straight-path checks apply when one straight main flow answers the request. Independent
 series and intentional non-straight reading orders use the exception below; do not invent a common

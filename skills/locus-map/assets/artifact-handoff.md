@@ -9,11 +9,14 @@ Request (verbatim):
 reader-question:
 audience:
 outputLanguage:
+Orientation notes:        high-level sources consulted, likely boundaries and open questions
+Working prompt:           concrete reader task, scope and proposed form, distinct from the verbatim request
+Full outline:             planned coverage and visible result per canvas, including what the sample omits
 Must show:                named content and spatial requirements (including sketch) -> where/how preserved;
                           or deviation, and who agreed to it
 View choice:              purpose, output format, file type and composition (including shared identities across views)
                           target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
-Component checkpoint:     approved (<specimen>) | skipped — <reason> | n/a (Pi)
+Component checkpoint:     pending (excerpt and omissions) | approved (<specimen>) | skipped — <reason> | n/a (Pi)
 Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
                           or none — <reason>; reading order: <IDs/groups> for independent series or intentional non-straight order
@@ -35,7 +38,7 @@ Reader understanding:     first answers and separate assessment, or untested
 Next action:
 ```
 
-Keep user remarks in the [diagram’s feedback file](../references/revise.md).
+Keep user remarks in the [diagram’s feedback file](../references/01-context/revise.md).
 
 `Must show` stays empty when the request names nothing specific. `View choice` is one line only when the form
 is obvious, with or without `Must show`; an open choice compares the real alternatives and what each hides
@@ -46,4 +49,4 @@ Record deliberate omissions and why. Changes in source meaning require renewed
 source/evidence reconciliation; geometry checks cannot accept those changes.
 A new build never replaces the user's edited document without authorization. `Current document` names the build
 delivered at the root. `Latest build` may be a separate candidate. Check the actual publication result and
-[replacement rules](../references/folder.md#updates) before updating either entry. `none` in `Main path and roles` always carries its reason.
+[replacement rules](../references/01-context/folder.md#updates) before updating either entry. `none` in `Main path and roles` always carries its reason.

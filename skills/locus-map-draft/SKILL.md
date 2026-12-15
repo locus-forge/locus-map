@@ -1,14 +1,13 @@
 ---
 name: locus-map-draft
-description: "Phase 1 visual-form exploration for open/analytical topics: builds 1–4 distinct Locus Draw templates (wireframe + slot contract) without deep repo scanning, then locks a no-data-loss handoff for Phase 2."
+description: "Explore 1–4 visual alternatives for an open diagram request. Confirm the form before detailed research and hand off the chosen design without data loss."
 ---
 
 # locus-map-draft
 
-Explore distinct `@locus-forge/locus-draw` scenes (`draw-scene-v1`) or card profiles.
-In Phase 2 bind the approved composition directly into a clickable `.locus-map.json` with semantic metadata.
-Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or checkout `scripts/locus-map.mjs`.
-Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json`.
+Compare Draw scenes or card profiles. Carry the chosen form into Phase 2.
+Set `MAP_BIN=locus-map` or use an absolute executable path before changing folders.
+Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json` even on exit 2. Check `buildReady` and `viewReady` separately.
 Resolve Draw’s `references/explanations/index.md` against the `drawSkillPath` URL. Keep the reader’s question, output format and visual forms independent.
 Before drafting, read `references/composition-types/compare-variants.md`, `references/composition-types/index.md` and `references/diagrams-js/authoring.md`.
 This skill grants no agent-launch authority. When the host permits subagents, run draft workers
@@ -33,6 +32,7 @@ Record the verbatim request, `reader-question`, `audience`, `outputLanguage`, ou
 requirements from any sketch within `Must show`, known `provided-facts`, and template slots
 (`missing-or-unverified`) in `TARGET_PROJECT/.locus-map/TOPIC/artifacts/drafts/SESSION_ID/session.md`
 (or `~/.locus-map/maps/TOPIC/artifacts/drafts/SESSION_ID/session.md` when no project directory is given).
+Reuse the working prompt from `skills/locus-map/references/01-context/orientation.md` or frame one here.
 Read only entry docs in Phase 1. Ask about gaps only when they change the choice. For “How does it work?”, preserve structure and a change path.
 
 ## 2. Design 1–4 visually distinct descriptive templates
@@ -56,29 +56,30 @@ Pick 1–4 genuinely contrasting visual forms (`1` to validate one concept, `2` 
 Place active drafts under `TARGET_PROJECT/.locus-map/TOPIC/drafts/VARIANT_SLUG/` (never inside `artifacts/`
 and never using generic `draft.*` filenames):
 
-- **Default interactive format (`draw-scene-v1` or card-profile `.locus-map.json`):** author `VARIANT_SLUG.mjs`
+- **Interactive map (default):** author `VARIANT_SLUG.mjs`
   returning a custom `@locus-forge/locus-draw` `Scene` (`{ profile: "draw-scene-v1", scene, nodes }`) or a
   neutral card-profile source with `claims: "unverified"`, descriptive `model.title`, visible `DRAFT · CONCEPT`
   marker and inline slot descriptions. For card profiles, declare `page` on-canvas.
   In the variant folder create `artifacts/builds/`. Use a fresh number for each build.
-  Run `locus-map build --source VARIANT_SLUG.mjs --out-dir artifacts/builds/1`. Inspect the PNG and `check.json`.
+  Run `"$MAP_BIN" build --source VARIANT_SLUG.mjs --out-dir artifacts/builds/1`. Inspect the PNG and `check.json`.
   For `publication: published`, copy the reported `pngPath` to `VARIANT_SLUG.png` beside the source and document.
-  For a candidate, preserve the current files and compare before replacement (see `skills/locus-map/references/folder.md`).
-- **Visual-only Draw board (`.excalidraw`):** when comparing purely visual charts (`heatmap`, `waterfall`,
+  For a candidate, preserve the current files and compare before replacement (see `skills/locus-map/references/01-context/folder.md`).
+- **Visual-only board:** when comparing charts (`heatmap`, `waterfall`,
   `radar`, `sankey`) without Inspector cards, export via Draw to `VARIANT_SLUG/artifacts/builds/1/` and
-  publish `VARIANT_SLUG/VARIANT_SLUG.excalidraw` via `locus-map sketch publish` alongside `VARIANT_SLUG.png`.
+  publish `VARIANT_SLUG/VARIANT_SLUG.excalidraw` via `"$MAP_BIN" sketch publish` alongside `VARIANT_SLUG.png`.
 - Use `[slot ← source]` / `[TBD]` tags (never angle-bracket markup tokens, which fail `INVALID_TEXT`).
 
 ## 4. Preview in Locus Map and gather feedback
 
+Show the full scope and template omissions. Count alternatives separately from sample elements.
 Show every `VARIANT_SLUG.png` inline beside a compact comparison table (visual form, footprint, what
 it reveals best, slot/detail contract, and target Phase 2 route).
 Preview through the standard workspace viewer on `8181` (see `docs/VIEWER-LAUNCH.md`):
-- Registered project with `8181` running: run `locus-map view` from `TARGET_PROJECT` and open its private address for project tabs and Zed.
+- Registered project with `8181` running: run `"$MAP_BIN" view` from `TARGET_PROJECT` and open its private address for project tabs and Zed.
   Use **Refresh library** and select the draft in **Contents**. For a read-only link to that draft use
   `http://127.0.0.1:8181/?cwd=TARGET_PROJECT&map=TOPIC/drafts/VARIANT_SLUG/VARIANT_SLUG.locus-map.json`
   (or `.excalidraw`).
-- Unregistered project: suggest `[[projects]]` in `~/.locus-map/projects.toml` or run `locus-map view --local`.
+- Unregistered project: suggest `[[projects]]` in `~/.locus-map/projects.toml` or run `"$MAP_BIN" view --local`.
 
 Ask which template (or combination of components) to lock before starting Phase 2 data grounding.
 
@@ -99,6 +100,6 @@ metrics, formulas, or sources)**:
   approved composition directly in `TOPIC/TOPIC.mjs` via `skills/locus-map/SKILL.md` by filling real data
   and attaching metadata (`details`, `materials`, `sources`, `[[links]]`) — without
   rewriting a chosen `locus-draw` `Scene` into card boxes.
-- **Visual-only Draw board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`visual-composition.md`).
+- **Visual-only Draw board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`skills/locus-map/references/02-choice/visual-composition.md`).
 - **Verified source-backed research (`skills/locus-map-research/SKILL.md`):** pass verbatim framing
   to R0, withhold drafts from R1–R5, and supply `chosen-direction.md` only at R6 (`duties: ["authorBuild"]`).

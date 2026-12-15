@@ -65,7 +65,7 @@ view plan and review evidence; do not create another semantic source or admissio
 Start with the whole answer: initiator, input, main actions, result, and the conditions that rule out a wrong reading.
 One run creates one diagram: exactly one view and empty links. Do not add detail views automatically.
 Confirm applicability and choose composition within the admitted family, preserving the requested type and content.
-An incompatible family/route returns to `skills/locus-map/references/selection.md`; compare as the next section
+An incompatible family/route returns to `skills/locus-map/references/02-choice/selection.md`; compare as the next section
 describes when useful. Style does not change the question or relations.
 At a real limit, report the gap or a concrete compromise; do not silently narrow a material question.
 The technical maximum number of views preserves format compatibility and is not a goal of ordinary authoring.
