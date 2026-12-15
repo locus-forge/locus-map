@@ -6,13 +6,13 @@ description: "Creates or revises Draw visual boards, connected semantic maps, or
 # locus-map
 
 Draft options: `skills/locus-map-draft/SKILL.md`. Primitives: `skills/locus-map-primitives/SKILL.md`. Pi: assigned methods only.
-Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `scripts/locus-map.mjs`. Resolve paths via `productRoot` in `"$MAP_BIN" doctor --json`.
+Use `locus-map` (`MAP_BIN`), `npx @locus-forge/locus-map`, or `node scripts/locus-map.mjs` in the Map checkout. Resolve Map paths via `productRoot` in `"$MAP_BIN" doctor --json`.
 Viewer setup: [setup](references/build-environment.md), `docs/VIEWER-LAUNCH.md`.
 
 ## Choose the composition before the profile
 
-Start with [installed Draw](references/draw-skill.md). Use `references/explanations/index.md` for the reader’s question, output format and visual forms.
-Check `references/composition-types/index.md` and type limits. Compare [compositions](references/visual-composition.md) on the same facts and target.
+Start with [installed Draw](references/draw-skill.md). From its skill directory, read `./references/explanations/index.md` for the reader’s question, output format and visual forms.
+Check Draw’s `./references/composition-types/index.md` and type limits. Compare [compositions](references/visual-composition.md) on the same facts and target.
 Only for a requested notation or named style, consult [named styles](references/named-styles.md). Check the actual Map route before promising a result.
 
 ## Create or revise
@@ -28,9 +28,10 @@ For a selected card layout see `skills/locus-map-primitives/references/card-pres
 
 Save the verbatim request, `reader-question`, `audience` and `outputLanguage` in [handoff.md](assets/artifact-handoff.md).
 Preserve them on revision. Keep code identifiers literal. Follow `docs/DIAGRAM-COMMUNICATION.md`. Ask only about gaps that change the result.
-For “How does it work?”, show what each part owns, stored state and one change from initiator to result, including guards. Reserve clicks for instructions.
+For “How does it work?”, show ownership, state and a change from initiator to result, including guards.
+On interactive explanations, give every node and arrow a useful Inspector note and supporting sources by default.
 
-Use Draw’s **Ordinary workflow cards** only for steps chosen as cards. Show real handoffs. Preserve requested notation. Map adds bindings, Inspector and links.
+Use Draw’s **Ordinary workflow cards** only for steps chosen as cards. Show real handoffs. Preserve requested notation.
 
 Record `Must show` from the request/sketch: stages, actors, order or parallel work, hand-offs, decisions, stores, canvas continuity, reading direction, grouping, chronology, adjacency, visible
 conclusions and click destinations. Repeated sketch units are a pattern, not a cap. Keep every item and requested diagram type; narrowing returns options to the user. Delegate this frame unchanged.

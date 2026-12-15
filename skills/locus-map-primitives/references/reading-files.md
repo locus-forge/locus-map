@@ -1,6 +1,7 @@
 # What the reader opens
 
-Keep the canvas label short enough to identify the node or the action on an arrow. A note can explain one local detail. A full protocol or report belongs in a reading file.
+Keep the label short. Use the note for the detail a reader needs when selecting this node or arrow. A full protocol or report belongs in a reading file.
+The table describes the available fields. A schema default can repeat the visible text, so check what the reader actually learns.
 
 | Input | Canvas label | Short note | Supporting evidence |
 | --- | --- | --- | --- |
@@ -8,7 +9,17 @@ Keep the canvas label short enough to identify the node or the action on an arro
 | JavaScript emitting schema-v1 JSON source | `nodes[].label` or `relations[].label` | Optional `details`. A node without it falls back to its canvas `body`. | Element `sources` |
 | Researched JavaScript author module | Admitted `map.node({label, …})`; `map.edge({label, …})` uses the accepted action | Accepted node `body`, optional edge `body` | Admitted `evidence` IDs |
 
-Follow the source example in [PlantUML](../assets/batch/intake.puml) or [JavaScript](../assets/batch/sources.mjs). Both give the validator a note about missing dates. The arrow explains which rows reach storage. The incoming arrow has only its action label. The researched module must preserve the accepted projection. Its `--author` build refuses `--details-files`.
+Compare the [PlantUML](../assets/batch/intake.puml) and [JavaScript](../assets/batch/sources.mjs) examples.
+The incoming arrow explains why duplicate rows reach validation. The outgoing arrow explains which rows reach storage.
+Research authors must preserve the accepted projection. The `--author` build refuses `--details-files`.
+
+## Match the source to the claim
+
+- **Rule.** Cite the lines that implement the decision. Check that the range includes the relevant test, branch or return value.
+- **Observed result.** Attach the example input or report that shows the value. A formula alone cannot establish a measured position.
+  In the batch example, the [filter](../assets/batch/accept-batch.mjs) explains the rule and the [comparison](../assets/batch/results.html) shows which B row survives.
+- **Reader check.** Name a field, command or output available to the reader at that step. After a successful fallback, point to the reported renderer and warnings.
+  A caught exception may no longer be available. Say when the evidence cannot distinguish two causes.
 
 ## Attach the document that answers the question
 

@@ -22,6 +22,28 @@ test('the installed authoring examples explain the same labels, notes and handof
   assert.deepEqual(writes, [[rows[0], rows[3]]]);
 });
 
+test('every batch selection adds an explanation and cites a shipped source', async () => {
+  const batch = new URL('../../skills/locus-map-primitives/assets/batch/', import.meta.url);
+  for (const source of [intake, rules]) {
+    const { model } = compileDiagramSource(validateDiagramSource(source));
+    for (const item of [...model.nodes, ...model.edges]) {
+      assert.ok(item.label.trim(), item.id);
+      assert.ok(item.body?.trim() && item.body.trim() !== item.label.trim(), item.id);
+      assert.ok(item.sources?.length, item.id);
+      for (const citation of item.sources) {
+        const match = /^validation\/([\w.-]+)(?::(\d+)-(\d+))?$/.exec(citation);
+        assert.ok(match, citation);
+        const [, name, start, end] = match;
+        const text = await readFile(new URL(name, batch), 'utf8');
+        assert.ok(text.trim(), citation);
+        if (start) {
+          assert.ok(+start > 0 && +start <= +end && +end <= text.trimEnd().split('\n').length, citation);
+        }
+      }
+    }
+  }
+});
+
 test('a shared child keeps both dependencies on an ordinary canvas', () => {
   const shared = structuredClone(rules);
   const extra = { id: 'additional-parent', from: 'dates', to: 'unique', label: 'also checks' };
