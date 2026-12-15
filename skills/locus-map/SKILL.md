@@ -36,6 +36,7 @@ Explain limits and obtain agreement before substituting.
   Follow the [board route](references/02-choice/visual-composition.md#deliver-a-visual-only-board).
 
 **Result** — record `View choice` and a full outline per canvas. Name the start, participants, important inputs, changes, outcomes and links where relevant.
+For calls or branches, include the question to investigate, when to stop and what would change the proposed form.
 State what the reader can explain with Inspector closed. For a library, distinguish each topic's purpose and the route between them.
 
 ## 3. Show the plan and settle the visual choice

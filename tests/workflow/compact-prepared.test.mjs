@@ -85,6 +85,11 @@ test('preparer captures real method inputs and refuses pre-materialized values',
   const request = { inputValue, budget: budgetFixture(), methodFiles: [] };
   const prepared = await prepareMapRun(request, { checkPaths: false });
   assert.equal(prepared.inputValue.methods.length, 20);
+  const guide = prepared.inputValue.methods.find(method =>
+    method.path === resolve(inputValue.productRoot, 'skills/locus-map-research/references/explanation-design.md'));
+  for (const duty of ['research', 'units', 'synthesis', 'sourceReviewer'])
+    assert.ok(guide.duties.includes(duty), duty);
+  assert.ok(!guide.duties.includes('reader'));
   assert.equal(prepared.inputValue.reuse.prefix.through, '');
   assert.equal(prepared.inputValue.executionMode, 'fresh');
   assert.deepEqual(Object.keys(prepared).sort(), ['budget', 'inputValue']);

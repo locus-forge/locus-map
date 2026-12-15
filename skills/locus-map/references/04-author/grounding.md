@@ -11,6 +11,11 @@ For supplied data or documents, check the original records, definitions and appl
 In the existing `artifacts/facts.md`, connect each planned node and relation to its evidence, such as `path:line`, and record unresolved claims.
 Include the main path and roles. A valid line number alone cannot establish the claim.
 
+For calls or branches, take the question from [View choice](../02-choice/selection.md#choose-what-to-check).
+Apply “Investigate message order and outcome conditions” in `skills/locus-map-research/references/explanation-design.md`
+from the Map product root. Check the proposed reading against a case that could contradict it. Record
+what the sources settle and what remains unknown in the same `facts.md`. This check keeps the draft unverified.
+
 - **Structure.** Identify what each part owns, what it delegates, what persists and what exists only during one operation.
   Trace a concrete change across that structure. Keep the boundary where control, data or responsibility changes hands.
 - **Configuration and discovery.** If a setting explains the result, trace who reads it, its location, the decisive section or key, how paths resolve and which files qualify.

@@ -58,6 +58,18 @@ Resolve product paths in `docs/capabilities.json` and backticked Map paths from 
    (`family`, profile and `placementIntent`), not a parallel packet. Research confirms availability before R0 and R6.
    If no candidate preserves the question, return the concrete conflict and options to the user before authoring.
 
+## Choose what to check
+
+For message order or branching outcomes, use “Investigate message order and outcome conditions” in
+`skills/locus-map-research/references/explanation-design.md` from the Map product root. Choose by what the
+reader must recover. A question can need both checks even on a single canvas.
+
+In the existing [View choice](../../assets/artifact-handoff.md), give the proposed form, the question to
+investigate, what evidence would settle it and what would change the choice. Leave the answer open until
+the [source check](../04-author/grounding.md) or R3–R5 supplies it. Keep this brief when the choice is clear.
+An illustration of calls or branches can remain a semantic draft. Keep the research route for verified
+claims or a canonical sequence or decision view.
+
 ## Unsupported formal requests and limited explanations
 
 For a requested formal notation or quantitative encoding in `unsupported`, state that it is unsupported.

@@ -16,3 +16,14 @@ a research map returns to its evidence and review steps. Draw supplies the sourc
 For an existing map, follow [Revise a diagram from feedback](locus-map/references/01-context/revise.md). A map named
 `checkout.locus-map.json` keeps its own remarks in `checkout.feedback.md` beside it. Preferences that the
 user wants to reuse across this project's maps belong in `.locus-map/preferences.md`.
+
+## From a reader question to a source check
+
+Start with the row for your role. The [investigation guide](locus-map-research/references/explanation-design.md#investigate-message-order-and-outcome-conditions)
+uses the same example for an ordered exchange and a choice between outcomes.
+
+| Entry | Input | Next step | Result |
+| --- | --- | --- | --- |
+| [Coordinator](locus-map/SKILL.md#2-choose-what-the-full-diagram-will-explain) | Reader question and required details | [Select a view](locus-map/references/02-choice/selection.md#choose-what-to-check) | A working choice and its test in the [handoff](locus-map/assets/artifact-handoff.md) |
+| [Draft author](locus-map/references/04-author/grounding.md) | Selected outline and source material | [Check each handoff](locus-map/references/04-author/connected-diagram.md#decide-what-belongs-in-inspector) | Evidence and gaps in `facts.md`, clickable draft with unverified claims |
+| [Research lead](locus-map-research/SKILL.md#r1r5--research-the-mechanism) | Original request, reader tasks and components | [Assign questions at R3](locus-map-research/references/stages.json) | Source dossiers and relations for [view selection and review](locus-map-research/SKILL.md#r6--confirm-the-form-and-project-one-view) |
