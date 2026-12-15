@@ -5,31 +5,15 @@ repository and a question. Follow the answer in
 [Excalidraw](https://github.com/excalidraw/excalidraw) and select a
 component or connection to see its role and its source references.
 
-## How Locus Map works
+![How a repository question becomes an editable map, from tracing code to saving a layout](docs/assets/locus-map-repository.png)
 
-![Seven numbered steps connect the initial question to the reopened document. Side branches identify the tools and evidence used.](docs/assets/locus-map-repository.png)
-
-[Full-size diagram](docs/assets/locus-map-repository.png) ·
-[Editable Map document](docs/assets/locus-map-repository.locus-map.json) ·
-[JavaScript source](docs/assets/locus-map-repository.mjs) ·
-[Browse all examples as PNGs, interactive maps and source files](.locus-map/README.md)
-
-Follow the numbered steps down the left side to the
-saved map. The agent reads the target repository and cites the code and docs that support
-its answer. Map keeps those claims in a model and uses Locus Draw to build the
-scene. The local viewer uses official React Excalidraw to show the scene and
-adds cards with explanations and source references. Saving keeps the model and
-the edited scene together in a portable `.locus-map.json` document.
+[Full-size image](docs/assets/locus-map-repository.png) · [Open the example](#open-the-example) · [Six repository maps](https://github.com/locus-forge/locus-map/blob/dev/.locus-map/README.md)
 
 ## Install from npm
 
-Use Node.js 22.16 or later and npm. Install Map globally to run `locus-map` from
-any repository, run it directly with `npx`, or install it inside a project. npm
-automatically installs the exact Locus Draw version declared by Map. The package
-includes the viewer.
+Use Node.js 22.16 or later and npm. Map includes the viewer and requires an exact Locus Draw version, installed by npm.
 
 ```sh
-# Install once globally:
 npm install -g @locus-forge/locus-map
 locus-map doctor
 
@@ -55,8 +39,8 @@ map, install a [supported browser](#browser-discovery-for-builds).
 
 ### Open the example
 
-The installed package includes the editable map shown above. Open the local
-address printed by the command and click a card to inspect it.
+The package includes the [map above](docs/assets/locus-map-repository.locus-map.json) and its [source](docs/assets/locus-map-repository.mjs).
+Open the printed local address and select **One portable file** to see [one node in two places](docs/assets/materials/inside-the-file.md).
 
 ```sh
 # With a global install:

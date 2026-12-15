@@ -1,27 +1,31 @@
 # Build environment, side effects and preflight
 
 Read this before the first build in a session and before writing a brief that asks
-another executor to build. Prefer installed `locus-map` (global or
-`./node_modules/.bin/locus-map`) or `npx @locus-forge/locus-map`, and run
-`locus-map doctor --json` from the target project to read `productRoot` and
-`drawSkillPath`. Resolve resources against `productRoot`. Keep the target
-project as the working directory. Use `locus-map build` with the same arguments
-as the source build and `locus-map view TARGET` (topic name or relative path)
-for the built document or project catalog (`--source-root` defaults
-automatically under `.locus-map/`). The package and installer prepare the
-viewer. For the smoke test, resolve the example next to the reported Draw
-skill. The Node and npm examples below run in an unpublished Map development
-checkout.
+another executor to build.
+
+## Select the CLI
+
+From the target project, set `MAP_BIN=locus-map` for a global install or `MAP_BIN=./node_modules/.bin/locus-map` for a project install.
+For a Map checkout use `MAP_BIN="$MAP_ROOT/scripts/locus-map.mjs"` with `MAP_ROOT` set to the absolute checkout directory.
+Use a single executable path or command name. For a multiword command define a function in the same shell as the examples.
+
+```sh
+run_locus_map() { npx @locus-forge/locus-map "$@"; }
+MAP_BIN=run_locus_map
+```
+
+Keep the target project as the working directory. Use the selected CLI throughout.
+Resolve Map resources from `productRoot` and Draw resources from the `drawSkillPath` URL returned by `"$MAP_BIN" doctor --json`.
+Exit 2 means one or both readiness checks failed. A missing viewer alone leaves builds available.
+Before opening the result require `viewReady`. For a source checkout run `npm run build` in the Map root first.
+Use `"$MAP_BIN" view TARGET` for a topic or document. See `docs/VIEWER-LAUNCH.md` for source roots.
 
 Use `--style handwritten` for hand-lettered text, or `--style default` to override a saved Draw preference for this build. Both build routes support it.
 
 ## What `build-map` needs
 
-- The Map checkout with dependencies installed using `npm ci --no-audit --no-fund`, including
-  built Draw at Map's pinned GitHub commit. Installation needs private-repository read access
-  and install scripts; see Map's `README.md`, section `Run locally`.
-  The build CLI checks npm's installed-tree record before importing Draw. A local `file:`
-  override requires `LOCUS_MAP_LOCAL_DRAW=1`; it never bypasses a different Git SHA.
+- An installed Map with its resolved Draw dependency. For a source checkout, see the
+  Map README section “Run locally” and use the pinned dependency from its lockfile.
 - An installed Chrome, Chromium or Edge. The build finds it on macOS/Linux; `--chromium`
   or `CHROMIUM_PATH` overrides the choice. The build never installs one and has no
   estimating fallback.
@@ -46,7 +50,9 @@ Use `--style handwritten` for hand-lettered text, or `--style default` to overri
 - Short-lived `$TMPDIR/locus-map-layout-assets-*` staging, removed after asset
   preparation.
 
-Nothing else: no files in the checkout, `node_modules/` or the checkout's `public/`.
+For a namesake topic source, also check the [publication result](../01-context/folder.md#updates).
+A build may publish the document and local sidecars beside its source or keep a separate candidate.
+The preflight below uses a standalone input outside the topic library.
 The browser runs with a mock keychain on macOS, so a build adds no keychain item; on Linux it
 uses the basic password store (not yet checked on a Linux host).
 Builds share no cache. `npm run build`, `npm run dev` and the viewer are separate
@@ -61,8 +67,16 @@ Build Draw's invented minimal example into a new throwaway directory under `$TMP
 diagram folder. It takes a few seconds and exercises the whole path: import, Vite, Chromium, checks and restore.
 
 ```sh
-example=$(node --input-type=module -e 'import { fileURLToPath } from "node:url"; console.log(fileURLToPath(new URL("assets/examples/minimal.puml", import.meta.resolve("@locus-forge/locus-draw/skill"))))')
-node scripts/build-map.mjs --source "$example" --out-dir "$(mktemp -d)/preflight"
+# From the target project, with MAP_BIN set to the selected executable.
+doctor=$("$MAP_BIN" doctor --json) || [ "$?" -eq 2 ] || exit 1
+example=$(printf '%s' "$doctor" | node -e '
+  const {buildReady, drawSkillPath, reasons} = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+  for (const reason of reasons ?? []) console.error(reason)
+  if (buildReady !== true || !drawSkillPath) process.exit(1)
+  console.log(require("node:url").fileURLToPath(new URL("assets/examples/minimal.puml", drawSkillPath)))
+') || exit 1
+out=$(mktemp -d) || exit 1
+"$MAP_BIN" build --source "$example" --out-dir "$out/preflight"
 ```
 
 Exit 0 means this environment can build. Otherwise read stderr:

@@ -1,5 +1,6 @@
 version = 1
 title = "How Locus Map Works"
+entry = { map = "main/main.locus-map.json", view = "main" }
 order = ["main", "architecture"]
 
 [models]

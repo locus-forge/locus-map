@@ -23,7 +23,7 @@ Use the library selected by the reader for delivery. The conventional project fo
 Keep its named source, delivered `DIAGRAM.locus-map.json` and reopen instructions there.
 Build into a new `artifacts/builds/N/` directory. For PlantUML the build emits `source.map.json` there, alongside the finished document, PNG and check report.
 A JavaScript generator can write the schema-v1 JSON **input** deliberately, for example to declare a folding tree. Keep the generator. Generated build files belong to the build.
-For updates to a file a reader may already have saved, follow `skills/locus-map/references/folder.md`.
+For updates to a file a reader may already have saved, follow `skills/locus-map/references/01-context/folder.md`.
 
 ## Nodes, arrows and reading material
 

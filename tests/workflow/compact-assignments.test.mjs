@@ -15,7 +15,7 @@ import { loadCompactPrefix } from '../../scripts/lib/workflow/compact-prefix.mjs
 import { verifyCompactRun } from '../../scripts/lib/workflow/compact-report.mjs';
 import { advanceCompact, compactCallResult, compactMaterializedReceipt } from '../../scripts/lib/workflow/compact-route.mjs';
 import { domainReuseOrigin, reuseCandidate } from './compact-reuse-fixtures.mjs';
-import { selectCompactReuse, applyCompactReuse } from '../../scripts/lib/workflow/compact-reuse.mjs';
+import { selectCompactReuse, applyCompactReuse, compactUnitInputs } from '../../scripts/lib/workflow/compact-reuse.mjs';
 
 function proposal(input = preparedCompactInput('parallel')) {
   const state = startCompactAdmission(contract);
@@ -48,6 +48,26 @@ test('accepted R3 compiles technical assignments without changing the original p
   const wrong = structuredClone(next.route.units);
   wrong[0].maxFacts--;
   assert.throws(() => admitCompactResponse(contract, input, state, 'research', { ...value, units: wrong }), /COMPACT_ASSIGNMENTS/u);
+});
+
+test('R4 receives a shared exchange question and a separate decision check for its owner', () => {
+  const { input, state, value } = proposal();
+  const r3 = value.payload.stages.at(-1).payload;
+  r3.questions = [
+    { id: 'exchange', componentIds: ['research', 'author'], question: 'What reaches the author after review?',
+      why: 'Distinguish a proposal from an accepted projection.', stopWhen: 'Trace the transfer at both ends.' },
+    { id: 'gate', componentIds: ['research'], question: 'When does review prevent authoring?',
+      why: 'A return for correction changes the path.', stopWhen: 'Identify the check and each outcome.' },
+  ];
+  for (const row of r3.depth)
+    row.decision = ['research', 'author'].includes(row.componentId) ? 'expand' : 'keep';
+  const next = admitCompactResponse(contract, input, state, 'research', value);
+  const research = compactUnitInputs(input, next, 'research');
+  const author = compactUnitInputs(input, next, 'author');
+  assert.deepEqual(research.assignment.questionIds, ['exchange', 'gate']);
+  assert.deepEqual(author.assignment.questionIds, ['exchange']);
+  assert.deepEqual(research.catalog.questions, r3.questions);
+  assert.deepEqual(author.catalog.questions, r3.questions);
 });
 
 for (const version of [null, 1, 2, 3]) test(`historical ${version ?? 'input4'} keeps the explicit assignment contract`, () => {

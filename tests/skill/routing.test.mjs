@@ -24,7 +24,7 @@ async function instructionFiles(overrides = new Map()) {
     targets.push(...[...source.matchAll(/`((?:(?:docs|src|scripts)\/|skills\/locus-map(?:-research|-primitives|-draft)?\/)[^`\s]+\.(?:md|json|mjs|js))`/g)]
       .map(([, target]) => target));
     const required = file === 'skills/locus-map/SKILL.md'
-      ? ['docs/capabilities.json', 'skills/locus-map/references/selection.md']
+      ? ['docs/capabilities.json', 'skills/locus-map/references/02-choice/selection.md']
       : file === 'skills/locus-map-research/SKILL.md' ? ['docs/capabilities.json'] : [];
     for (const target of required) {
       assert.ok(targets.includes(target), `Missing owner selection reference: ${file} -> ${target}`);
@@ -93,6 +93,19 @@ test('request decisions use admitted registry families, entries and alternatives
   }
 });
 
+test('draft and research instructions lead to the same investigation section', async () => {
+  const files = await instructionFiles();
+  const method = 'skills/locus-map-research/references/explanation-design.md';
+  const section = 'Investigate message order and outcome conditions';
+  assert.ok(files.get(method).includes(`### ${section}\n`));
+  for (const path of ['02-choice/selection.md', '04-author/grounding.md']) {
+    const guide = files.get(`skills/locus-map/references/${path}`);
+    assert.ok(guide.includes(section) && guide.includes(`\`${method}\``), path);
+  }
+  const anchor = section.toLowerCase().replaceAll(' ', '-');
+  assert.ok(files.get('skills/locus-map-research/SKILL.md').includes(`(references/explanation-design.md#${anchor})`));
+});
+
 test('the same consistency check rejects lost capability, wrong entry, invalid alternative and missing doc', () => {
   const documents = new Set(table.cases.flatMap(row => row.documents));
   for (const mutate of [
@@ -117,7 +130,7 @@ test('another skill cannot mask a missing registry or selection link at the inta
   const source = await read(file);
   for (const [from, to] of [
     ['`docs/capabilities.json`', '`docs/MODEL-CONTRACT.md`'],
-    ['(references/selection.md)', '(references/checks.md)'],
+    ['(references/02-choice/selection.md)', '(references/05-check/checks.md)'],
   ]) {
     const changed = source.replace(from, to);
     assert.notEqual(changed, source, `Missing mutation target: ${from}`);

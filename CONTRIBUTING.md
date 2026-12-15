@@ -122,25 +122,25 @@ git -C ../locus-map-push push origin "HEAD:refs/heads/<FEATURE_BRANCH>"
 git worktree remove ../locus-map-push
 ```
 
-### Rebuild the README diagram
+## Rebuild the README diagram
 
-Run these commands from the Map repository root. The example uses a custom Draw
-scene so the supporting tools sit beside the seven steps that use them. The
-citation file names the reference snapshot and includes a local root. Keep it
-outside Git.
+The [example source](docs/assets/locus-map-repository.mjs) imports the
+[explanations and citations](docs/assets/source/evidence.mjs) and embeds a
+[walkthrough of the saved file](docs/assets/materials/inside-the-file.md).
+Keep these files together. Run the build from the repository root with a fresh
+output directory so that you can compare it with the current example.
 
 ```sh
-mkdir -p .local
-DIAGRAM_WORK_DIR="$(mktemp -d .local/readme-diagram.XXXXXX)"
-node docs/assets/locus-map-repository.mjs --citations "$DIAGRAM_WORK_DIR/citations.json"
-node scripts/locus-map.mjs build \
-  --source docs/assets/locus-map-repository.mjs \
-  --citation-bindings "$DIAGRAM_WORK_DIR/citations.json" \
-  --out-dir "$DIAGRAM_WORK_DIR/build"
+output=$(mktemp -d)
+node scripts/locus-map.mjs build --source docs/assets/locus-map-repository.mjs \
+  --source-root . --out-dir "$output/example"
+node scripts/locus-map.mjs view "$output/example/locus-map-repository.locus-map.json" --read-only
 ```
 
-Inspect the PNG and the citation results in `build/check.json`. Copy the PNG
-and portable document together from the build directory into `docs/assets/`.
+Inspect the PNG and `check.json`. Open the printed address, select the file
+diagram and follow **Move only**. Check the article and the arrow's explanation.
+After reviewing any saved layout changes, update the document and PNG together
+in `docs/assets/`. Commit them with the source files they came from.
 
 ## Install from a source checkout
 

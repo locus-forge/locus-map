@@ -1,101 +1,84 @@
-# Locus Map example gallery
+# Explore Locus Map
 
-Browse all six diagrams here on GitHub. The PNGs open without installing Locus Map or starting a server. Each example also includes a portable map for the interactive viewer and the JavaScript source that builds it.
-
-Start with the [overview](#overview), or jump to [system architecture](#system-architecture), [build and edit sequence](#build-and-edit-sequence), [saving a map](#saving-a-map), [the workspace](#the-workspace) or [workflow ownership](#workflow-ownership).
-
-## Overview
-
-Follow a repository question through authoring, layout, editing and saving. In the interactive map, select the ↘ arrow on a topic card to open one of the five detailed views.
-
-![Four steps from a repository question to a saved map, with five linked architecture topics below.](renders/01-overview.png)
-
-[Full-size PNG](renders/01-overview.png) · [Interactive map](main/main.locus-map.json) · [Source](main/main.mjs)
-
-## System architecture
-
-See which modules own the model, scene, viewer and saved document, and where Locus Draw and Excalidraw fit.
-
-![Map modules and their connections to Draw, Excalidraw and local files.](renders/02-system-architecture.png)
-
-[Full-size PNG](renders/02-system-architecture.png) · [Interactive map](architecture/system-architecture/system-architecture.locus-map.json) · [Source](architecture/system-architecture/system-architecture.mjs)
-
-## Build and edit sequence
-
-Follow the numbered arrows from build to save. Select a participant icon or name to read its responsibilities and sources.
-
-![Five participants exchange ten messages to build, restore, edit and save a diagram.](renders/03-build-and-edit-sequence.png)
-
-[Full-size PNG](renders/03-build-and-edit-sequence.png) · [Interactive map](architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json) · [Original source](architecture/build-and-edit-sequence/build-and-edit-sequence.mjs.txt)
-
-## Saving a map
-
-See why moving a card can pass validation while reversing a mapped arrow can prevent a save.
-
-![Checks between the editor and the file store protect the model and preserve earlier revisions.](renders/04-save-and-admission.png)
-
-[Full-size PNG](renders/04-save-and-admission.png) · [Interactive map](architecture/save-and-admission/save-and-admission.locus-map.json) · [Source](architecture/save-and-admission/save-and-admission.mjs)
-
-## The workspace
-
-Follow a project from its local registry through library discovery to the page list, canvas and Inspector.
-
-![Project configuration feeds the library scanner, page list, task views and source navigation.](renders/05-workspace-and-surfaces.png)
-
-[Full-size PNG](renders/05-workspace-and-surfaces.png) · [Interactive map](architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json) · [Source](architecture/workspace-and-surfaces/workspace-and-surfaces.mjs)
-
-## Workflow ownership
-
-Locus Map defines the research workflow and checks its results. Locus Pi runs the agents. Locus Skills maintains task records, and Locus Draw lays out the scene.
-
-The dashed arrows show a **proposed** stage summary. For example, a card could explain why two of three required replies leave a stage incomplete. The current viewer does not display this summary.
-
-![Solid arrows connect the workflow, Pi, Map verification, task records and drawing library. Dashed arrows show a proposed path from verification to the Inspector.](renders/06-workflow-ownership.png)
-
-[Full-size PNG](renders/06-workflow-ownership.png) · [Interactive map](architecture/workflow-ownership/workflow-ownership.locus-map.json) · [Source](architecture/workflow-ownership/workflow-ownership.mjs)
+Start with the [overview](#overview), then try [system architecture](#system-architecture), [your first edit](#build-and-edit-sequence), [saving](#saving-a-map), [finding maps](#the-workspace) or [research roles](#workflow-ownership).
+In the viewer, select a card or an arrow to read its explanation and inspect the cited code.
 
 ## Open the interactive library
 
-From the repository root with the [CLI installed](../README.md#install-from-npm), run the following command and open the local address it prints.
+From the repository root, open this library on a free port with the installed CLI.
 
 ```sh
-locus-map view .locus-map/locus-map.toml --read-only
+locus-map view --local --read-only
 ```
 
-For a [built source checkout](../CONTRIBUTING.md#checks), use the repository CLI instead.
+Use the private address printed in the terminal. Choose a topic in **Contents** or follow its arrow on the overview.
+To try an edit, [open a writable copy](../docs/LOCAL-DOCUMENT.md#open-a-saved-document) of the [overview](main/main.locus-map.json). Move **One portable file**, save and reopen the copy.
+The maps are source drafts. Their references let you check the claims.
 
-```sh
-node scripts/locus-map.mjs view .locus-map/locus-map.toml --read-only
-```
+## Overview
 
-Select a card or arrow for its explanation and source references. A citation points to material you can check. The diagrams are authored examples, and a successful build alone cannot verify their claims.
+How does the author turn a question into a file you can edit? Select **One portable file** to see what connects the facts to the drawing.
+Compare moving a node with renaming it, then pick a topic along the bottom.
+
+[Open document](main/main.locus-map.json) · [Author source](main/main.mjs) · [Library navigation](locus-map.toml) · [How the overview links to topics](../docs/LOCAL-DOCUMENT.md#reserved-project-main-page-mainmainmjs)
+
+![An author and a viewer share one map file. Five topic cards suggest where to go next.](renders/01-overview.png)
+
+## System architecture
+
+Who builds the map and who checks an edit? Follow the two paths from **Map author** and **Reader** to the same **Map file**.
+
+[Open document](architecture/system-architecture/system-architecture.locus-map.json) · [Author source](architecture/system-architecture/system-architecture.mjs) · [Portable file format](../docs/BUNDLE-FORMAT.md) · [Scene identity](../docs/SCENE-ADAPTER.md#identity-and-drift)
+
+![The builder and viewer share the model, scene checks and document library.](renders/02-system-architecture.png)
+
+## Build and edit sequence
+
+Read down the five columns. Follow a source module through the build and a separate viewer launch.
+Trace the reply that confirms the new revision. The four bands show time from top to bottom.
+
+Keep the participant columns in place while reading. Moving **Local server** can make its messages overlap even when Save accepts the new positions.
+This editable drawing illustrates the message order. For a first move, use the overview above.
+
+[Open document](architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json) · [Author source](architecture/build-and-edit-sequence/build-and-edit-sequence.mjs) · [Participants and messages](architecture/build-and-edit-sequence/source/trace.json) · [Open a single document](../docs/VIEWER-LAUNCH.md#open-one-topic-or-document-isolated-launch)
+
+![Messages between the user, CLI, viewer, local server and file, from build through the first save.](renders/03-build-and-edit-sequence.png)
+
+## Saving a map
+
+Start with a move or a new label. Follow the checks for each edit, then see what happens if another window has already saved the file.
+
+[Open document](architecture/save-and-admission/save-and-admission.locus-map.json) · [Author source](architecture/save-and-admission/save-and-admission.mjs) · [Steps and branches](architecture/save-and-admission/source/workflow.json) · [Save behavior](../docs/LOCAL-DOCUMENT.md#what-save-does)
+
+![The viewer checks the drawing and the local service decides whether it can replace the file.](renders/04-save-and-admission.png)
+
+## The workspace
+
+Follow **Orders** from a file on disk to a row in **Contents**. Compare a new map in an existing library with a change to the project registry.
+
+[Open document](architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json) · [Author source](architecture/workspace-and-surfaces/workspace-and-surfaces.mjs) · [Layout](architecture/workspace-and-surfaces/source/layout.mjs) · [Inspector notes](architecture/workspace-and-surfaces/source/inspector.json) · [Library discovery](../docs/LOCAL-DOCUMENT.md#browse-the-project-library)
+
+![Project tabs, a directory scan and the workspace show how a file becomes a page.](renders/05-workspace-and-surfaces.png)
+
+## Workflow ownership
+
+At R4, compare a single research call with an assignment per component. Follow both paths to the source reviewer.
+Then follow **Fresh reader** to see when the assessor can use the answer key.
+
+[Open document](architecture/workflow-ownership/workflow-ownership.locus-map.json) · [Author source](architecture/workflow-ownership/workflow-ownership.mjs) · [Research phases](../docs/PI-WORKFLOW.md#phases) · [Run verification](../docs/PI-WORKFLOW.md#post-launch-check-and-acceptance)
+
+![The research team gathers evidence, reviews a proposed view and checks what an independent reader understood.](renders/06-workflow-ownership.png)
 
 ## Refresh an example
 
-Run builds from the root of a prepared checkout. Use a fresh output directory to keep the PNG and check report together. For example, to rebuild the workflow diagram, run the following commands.
+From the repository root, use the installed CLI to rebuild a trusted source into a new directory. Keep each module with its referenced inputs.
 
 ```sh
 out=$(mktemp -d)
-node scripts/locus-map.mjs build \
-  --source .locus-map/architecture/workflow-ownership/workflow-ownership.mjs \
-  --style default --out-dir "$out/workflow-ownership"
+locus-map build --source .locus-map/architecture/workflow-ownership/workflow-ownership.mjs \
+  --out-dir "$out/workflow-ownership"
 ```
 
-Inspect the PNG and check report. If the build returns `candidate`, [review the candidate](../docs/VIEWER-LAUNCH.md) before replacing a map that may contain manual edits. Keep the selected document and its matching PNG together in the gallery. For the example above, the preview is `renders/06-workflow-ownership.png` relative to this README.
-
-The system architecture, save and workspace topics use the same build command with their own source paths.
-
-The sequence is a saved compatibility example. Open its portable document directly.
-Its original source is archived as text so it cannot overwrite the document or
-start a new build with a retired profile. The stored view preserves five compact
-icon-and-name headers and the ten ordered messages. To author a new example,
-[choose a supported composition](../docs/DIAGRAM-SOURCE.md#choosing-a-source-layout)
-and work on a copy.
-
-After adding a topic or changing its title or question, update the [catalog](locus-map.toml) as needed and rebuild the overview last. Use the same preview and candidate checks for the overview.
-
-```sh
-out=$(mktemp -d)
-node scripts/locus-map.mjs build --source .locus-map/main/main.mjs \
-  --style default --out-dir "$out/main"
-```
+Inspect the PNG and `check.json`. A candidate can differ from a saved layout.
+[Compare the two versions](../docs/LOCAL-DOCUMENT.md#regeneration-without-losing-the-previous-map) before replacing an edited map.
+Update the matching preview under `renders/` with the selected document. When a topic changes, check its overview link and rebuild the overview last.

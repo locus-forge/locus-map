@@ -32,12 +32,11 @@ A task data source does not prescribe a shape. For each output record the questi
 - **What moves between steps?** Follow actual handoffs. Use cards when a distinct action or responsibility needs the space. An Inspector or a source link also works on an unboxed Draw scene.
 
 Test the densest group and longest distinguishing label at the target size. Use representative lengths in a preliminary sketch and retest real data.
-Apply [the output checks](checks.md#verify-each-requested-output). Obtain agreement before changing scope or replacing a full image with an overview.
+Apply [the output checks](../05-check/checks.md#verify-each-requested-output). Obtain agreement before changing scope or replacing a full image with an overview.
 
-## Step 0: separate default tracks from custom / analytical tracks
+## Decide whether to explore alternatives
 
-Before entering [selection](selection.md) or `skills/locus-map-research/SKILL.md`, pause and decide
-**what the reader actually wants to see** — it does **not** have to be a boxes-and-arrows graph.
+Use the working prompt to choose between an established form and exploratory templates. Check [selection](selection.md) before committing to a route.
 Never force a catalog, experiment summary, comparison matrix, or taxonomy into a boxed flow with
 invented arrows.
 
@@ -55,11 +54,11 @@ Skip exploratory templates only after the layout fits the question, evidence and
 
 | Default track | Where to start | Delivered format in Locus Map |
 | --- | --- | --- |
-| Standard C4 architecture (Context, Container, Component) | Sections 1–6 of `skills/locus-map/SKILL.md` via [selection](selection.md) (recommended `c4-reference-v1`) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
-| Step-by-step code workflow or branching pipeline with real handoffs | Sections 1–6 via [selection](selection.md) (choose by handoff and reading direction) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
+| Standard C4 architecture (Context, Container, Component) | Use [selection](selection.md) (recommended `c4-reference-v1`) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
+| Step-by-step code workflow or branching pipeline with real handoffs | Use [selection](selection.md) (choose by handoff and reading direction) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Agreed custom visual composition **with** clickable Inspector `details`, `materials`, `sources`, or `[[links]]` | Author `<topic>/<topic>.mjs` (`draw-scene-v1`, `Scene` + metadata) → `locus-map build --source` | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Verified claims, physical `component` containment, ordered `sequence`, guarded `decision`, or ArchiMate subset | `skills/locus-map-research/SKILL.md` | `<topic>.locus-map.json` (R0–R7 accepted build) |
-| Explicit single-column task list | [Author a project task map](task-maps.md) | `<map>.locus-map.json` (`--tasks-dir`) |
+| Explicit single-column task list | [Author a project task map](../04-author/task-maps.md) | `<map>.locus-map.json` (`--tasks-dir`) |
 | Purely visual-only chart/board (`bar`, `line`, `heatmap`, `waterfall`, `radar`, `sankey`, timeline — no Inspector) | Author with installed Draw (below) | `<topic>.excalidraw` in `.locus-map/TOPIC/` |
 
 ### Track 2: Custom, open, or analytical tracks (two-phase contract)
@@ -93,7 +92,7 @@ Apply Draw’s visual checks to the requested image first. Then check what survi
 For example, *How Source, Model and Drawing Govern Changes in Locus Map* needs a source, a build,
 and a portable document containing a model and a drawing linked by identity. Show the viewer reading both.
 A move changes only the drawing. A mapped rename conflicts with the model. Trace the proposed edit through
-the [human handoff and rebuild](folder.md#updates), including the condition that protects a saved layout.
+the [human handoff and rebuild](../01-context/folder.md#updates), including the condition that protects a saved layout.
 A reader should be able to explain this without button names. *Sending a Proposed Rename to Your Agent*
 instead needs the actual controls, the file to share and a way to check the result.
 
@@ -120,19 +119,19 @@ instead needs the actual controls, the file to share and a way to check the resu
    does not create a model edge. Keep decorative leaders out of the model.
 3. Attach `details` (CommonMark/LaTeX), inline `materials`, and `sources` in
    the same `<topic>.mjs` export (`{ profile: "draw-scene-v1", id, title, question, scene, nodes, relations }`).
-4. Build via [the source command](../SKILL.md#4-build-the-map-document-and-inspect-it) to retain the preview and checks. This runs
+4. Build via [the source command](../../SKILL.md#5-build-and-check-the-result) to retain the preview and checks. This runs
    the official Chromium `restore()` + PNG check pipeline and publishes `<topic>/<topic>.locus-map.json`
    with Edit/Save protection and `[[links]]` support (`from` + `node`) when safe to publish.
-   Check [the publication result](folder.md#updates). On a copy, inspect both a node and a real edge.
+   Check [the publication result](../01-context/folder.md#updates). On a copy, inspect both a node and a real edge.
    Move a bound unit, save and reopen it. Check that a mapped rename and a reversed relation are rejected.
 
-## Deliver a visual-only Draw `.excalidraw` board (when Inspector is not needed)
+## Deliver a visual-only board
 
-1. Outside Pi duties, check [component checkpoint](component-checkpoint.md) before full authoring
+1. Outside Pi duties, check [component checkpoint](../03-preview/component-checkpoint.md) before full authoring
    when its triggers apply (keeping its existing skip conditions).
 2. Resolve `@locus-forge/locus-draw/skill` using [installed Draw authoring](draw-skill.md).
 3. Keep the authored script (`<topic>.mjs` or `<topic>.puml`) and build directories inside
-   `artifacts/builds/<n>/` (following [the diagram folder](folder.md)) so normal library scans skip
+   `artifacts/builds/<n>/` (following [the diagram folder](../01-context/folder.md)) so normal library scans skip
    working builds (`docs/LOCAL-DOCUMENT.md`).
 4. Export and inspect the PNG and `diagnostics.json`. Use `locus-map sketch publish` to create
    a new library drawing and `locus-map sketch candidate` on later runs to reconcile manual edits.

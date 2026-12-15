@@ -4,7 +4,7 @@ The installed Draw skill owns card composition. Keep requested canvas text visib
 move only supporting detail to Inspector. If a profile cannot express the agreed card, choose an
 admitted alternative or report its exact limit before changing the content or surface.
 
-Use this guidance after choosing a card composition. For named requests see `skills/locus-map/references/named-styles.md`.
+Use this guidance after choosing a card composition. For named requests see `skills/locus-map/references/02-choice/named-styles.md`.
 Consult only the applicable Draw specimen via `drawSkillPath`, then check per-node appearance and icons as needed.
 
 ## Select the profile by diagram role
@@ -13,7 +13,7 @@ Consult only the applicable Draw specimen via `drawSkillPath`, then check per-no
 | --- | --- | --- |
 | Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
 | Workflows and pipelines | Choose by handoffs and reading direction | Preserve an explicitly named style when supported |
-| Roadmaps, task groups and schedules | Horizon columns, compact leaves or aligned lanes, as described in `skills/locus-map/references/visual-composition.md` | Bind Draw scene elements to Inspector details |
+| Roadmaps, task groups and schedules | Horizon columns, compact leaves or aligned lanes, as described in `skills/locus-map/references/02-choice/visual-composition.md` | Bind Draw scene elements to Inspector details |
 | Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Keep semantic bindings on the chosen Draw scene for Inspector, `materials` and `[[links]]` |
 | Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Choose a separate layout for grouped overviews |
 
@@ -24,7 +24,7 @@ Consult only the applicable Draw specimen via `drawSkillPath`, then check per-no
 - **No artificial boxes-and-arrows graphs:** never invent synthetic arrows (such as `"36 cards → Verdict"`) to tie catalog, taxonomy, or comparison-matrix cards together when there is no real execution flow, data handoff, or causal dependency. Draw arrows only for real relationships.
 - For custom scenes the module supplies `cardText` sizes. Bind the frame, arrow and one caption as described in "Editable connections and type" in `docs/DIAGRAM-SOURCE.md` at the Map product root.
 - When a line wraps despite unused space, check the font metrics first. Use `metrics: "helvetica"` with Draw `textBox` for Helvetica (`family: 2`) in a default-style scene. Keep intentional breaks. For profile cards, see "Fit a card to its text" in the same guide.
-- For wrapped titles, follow `skills/locus-map/references/checks.md` at the Map product root. Keep requested canvas qualifiers visible; move only supporting detail to Inspector.
+- For wrapped titles, follow `skills/locus-map/references/05-check/checks.md` at the Map product root. Keep requested canvas qualifiers visible; move only supporting detail to Inspector.
 - Check the profile guide before using node appearance overrides. Standard `c4-reference-v1` rejects node `iconId`, `shape`, `badge`, `tone`, and root `source.accent` with `PROFILE_KIND` and ignores PlantUML style overrides with `PLANTUML_STYLE_IGNORED`. On supported profiles set `iconId` only when it literally disambiguates sibling nodes of the same role, using only as many as clarify the requested distinctions. Leave `iconId` unset to use the profile's default glyph otherwise.
 
 ## Clear engineering naming and titles

@@ -9,7 +9,7 @@ Keep the existing topic, map ID, title and links for corrections. Test a copy un
 1. **Read before editing.** Find the delivered `<name>.locus-map.json` and read its sibling
    `<name>.feedback.md` if present. For example, `orders.v2.locus-map.json` pairs with `orders.v2.feedback.md`.
    If only an authored source exists, use the intended delivered name in its diagram folder. A task-only
-   `map.mjs` uses `map.feedback.md` beside the module and the [task-map build](task-maps.md). Consult the current
+   `map.mjs` uses `map.feedback.md` beside the module and the [task-map build](../04-author/task-maps.md). Consult the current
    project's drawing preferences and the diagram's handoff, when present, for the source and revision shown.
    Before creating or changing the file, [check older diagrams](revise.md#older-diagrams) for legacy feedback.
    The user's current request takes precedence. Use outstanding remarks in scope; keep resolved items as history.
@@ -20,7 +20,7 @@ Keep the existing topic, map ID, title and links for corrections. Test a copy un
    size. If the remark changes a fact, label meaning or relationship, verify it against the sources; on the research
    route return to the responsible phase before building. A layout change can stay in the build loop. For a source draft, follow
    [the replacement rules](folder.md#updates). For a research map, build a new research revision and keep
-   the previous edited document available through the [research authoring order](authoring-order.md).
+   the previous edited document available through the [research authoring order](../authoring-order.md).
 4. **Report the result.** Update the same entry with the candidate revision, what changed and what was actually
    checked. Record the user's reaction when given. A rendered candidate, an independent reader's answer and the
    user's acceptance are different observations. For a disputed reading, an authorized independent reader gets

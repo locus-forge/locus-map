@@ -15,7 +15,7 @@ before it is built, and for component/sequence/decision families and the ArchiMa
 schema-v1 `.map.json` through build, inspection and repair. This page decides *when* each rule from
 `docs/DIAGRAM-COMMUNICATION.md`, `docs/MODEL-CONTRACT.md` and the layout documents applies; it does not replace
 them. Paths in backticks are relative to the product root. Before research, confirm the family/route chosen
-through [selection](selection.md); research preserves that question and checks the choice's applicability.
+through [selection](02-choice/selection.md); research preserves that question and checks the choice's applicability.
 
 ## Five phases and local storage
 
@@ -35,12 +35,12 @@ its surface with a separate `reader-start` before reading. A build receipt by it
 
 Several phases may share a packet and a call. The diagram below marks phases with rect blocks but does not require five agents.
 
-Use the [diagram folder rules](folder.md) to resolve the destination, including a named library when requested. The conventional project destination is `<repo>/.locus-map/<diagram>/`.
+Use the [diagram folder rules](01-context/folder.md) to resolve the destination, including a named library when requested. The conventional project destination is `<repo>/.locus-map/<diagram>/`.
 A different path explicitly set by the user takes priority. For a linked worktree, choose a permanent checkout
 of the target project: the only materials must not disappear when the temporary worktree is removed.
 In `artifacts/work/<run>/` save intermediate and failed attempts; the shared record stays in `artifacts/handoff.md`. This is not an automatically cleaned /tmp.
 In `artifacts/result/<revision>/` save the new file, .mjs, accepted evidence/necessary snapshots, and the standard checks.
-On revision, the coordinator [reads the diagram's feedback and records the checked outcome](revise.md).
+On revision, the coordinator [reads the diagram's feedback and records the checked outcome](01-context/revise.md).
 The feedback file stays beside the delivered document (see `docs/LOCAL-DOCUMENT.md`).
 Do not add universal input/output/result/event files on top of the native runtime. Keep its logs and absolute paths
 in Pi's own run directory outside the diagram folder, chosen at the start; `handoff.md` links it. Do not silently

@@ -6,15 +6,15 @@ description: "Researches sources and prepares an independently reviewed packet f
 # locus-map-research
 
 Preserve the question; obtain an independently reviewed projection before placement.
-Outside native duties, revise via `skills/locus-map/references/revise.md`; Map owns intake and delivery;
-for Pi preparation see “Project drawing preferences” in `skills/locus-map/references/pi-handoff.md`.
+Outside native duties, revise via `skills/locus-map/references/01-context/revise.md`; Map owns intake and delivery;
+for Pi preparation see “Project drawing preferences” in `skills/locus-map/references/04-author/pi-handoff.md`.
 Outside Pi, `locus-map-primitives` explains canvases, files and links. In Pi, use only the methods declared for your duty.
 Use the `productRoot` from `locus-map doctor --json` as `MAP_ROOT` for docs and resources. The CLI prepares, builds and opens maps.
 `docs/PI-WORKFLOW.md` owns complete Pi setup, model-backed runs and independent reader acceptance.
 
 Before R0, check `View choice` against `docs/capabilities.json` at the selected Map product root: family,
 `research` entry, shared limits and profile must apply. Read their owner docs; the stage contract owns admission.
-Return a missing/incompatible choice to `skills/locus-map/references/selection.md`, preserving question/content.
+Return a missing/incompatible choice to `skills/locus-map/references/02-choice/selection.md`, preserving question/content.
 The canonical-model API is not an R7 bypass.
 For a new explanation or a comprehension fix, apply the [local explanation method](references/explanation-design.md).
 
@@ -77,7 +77,9 @@ A repository is identified by its HTTPS identity, full revision, portable path, 
 An external document is first copied into a new inputs directory via the Pi preparer's explicit `--snapshot-documents`.
 Research uses that copy. A change to the original is reflected separately; a change to the accepted copy blocks the build.
 
-Entities, depth decisions, dossiers and the sealed answer key follow the contract's R2–R5 instructions.
+At R3, [investigate message order and outcome conditions](references/explanation-design.md#investigate-message-order-and-outcome-conditions)
+when the reader needs either. Derive the assignment from R0 reader tasks and R2 components, even without the coordinator's handoff.
+Use the existing questions and depth decisions. Keep the R5 answer key sealed.
 Direction, condition, and order are required where they carry meaning. Data is expressed in `action`, an alternative
 as a separate conditional relation, write responsibility in the entity description. The relation fields `data`,
 `alternative`, `owner` are not supported. When a short `relation.action` is not enough, R5 adds a `relation.body`:

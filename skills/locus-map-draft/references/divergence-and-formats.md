@@ -8,7 +8,7 @@ For viewer launch and `projects.toml`, see `docs/VIEWER-LAUNCH.md`.
 For namesake topic folders, `drafts/`, excluded directories, and optional `locus-map.toml`, see
 `docs/LOCAL-DOCUMENT.md`.
 For routing between default tracks and custom/analytical tracks, see
-`skills/locus-map/references/visual-composition.md`.
+`skills/locus-map/references/02-choice/visual-composition.md`.
 For neutral-base color discipline, slot limits, and engineering naming, see
 `skills/locus-map-primitives/references/card-presentation.md`.
 
