@@ -77,7 +77,9 @@ A repository is identified by its HTTPS identity, full revision, portable path, 
 An external document is first copied into a new inputs directory via the Pi preparer's explicit `--snapshot-documents`.
 Research uses that copy. A change to the original is reflected separately; a change to the accepted copy blocks the build.
 
-Entities, depth decisions, dossiers and the sealed answer key follow the contract's R2–R5 instructions.
+At R3, [investigate message order and outcome conditions](references/explanation-design.md#investigate-message-order-and-outcome-conditions)
+when the reader needs either. Derive the assignment from R0 reader tasks and R2 components, even without the coordinator's handoff.
+Use the existing questions and depth decisions. Keep the R5 answer key sealed.
 Direction, condition, and order are required where they carry meaning. Data is expressed in `action`, an alternative
 as a separate conditional relation, write responsibility in the entity description. The relation fields `data`,
 `alternative`, `owner` are not supported. When a short `relation.action` is not enough, R5 adds a `relation.body`:

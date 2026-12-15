@@ -3,6 +3,39 @@
   "purpose": "Reviewable request/expected-decision table. Consistency with the capability registry is not observed model behavior. Model inputs must omit expected, documents and reason.",
   "cases": [
     {
+      "id": "save-lost-reply-exchange",
+      "request": "For a maintainer, verify from the repository which messages pass between the client and server in order when a local map save writes the file but the response is lost and the subsequent read succeeds. Show one concrete exchange.",
+      "expected": {
+        "family": "sequence",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": ["docs/MODEL-CONTRACT.md", "docs/DSL-AUTHORING.md"],
+      "reason": "Trace one POST and the undelivered reply, then a GET and the document returned to the client. Check the sender, receiver, order and number of writes against the client and the lost-reply test. A second write or a delivered POST reply would change the answer."
+    },
+    {
+      "id": "save-lost-reply-outcomes",
+      "request": "For a maintainer, verify from the repository when the client can confirm a local map save after a lost reply, report a conflict, or leave the outcome unknown. Show how it distinguishes the outcomes.",
+      "expected": {
+        "family": "decision",
+        "route": "research",
+        "entry": "scripts/build-map.mjs --single-diagram"
+      },
+      "documents": ["docs/MODEL-CONTRACT.md", "docs/DSL-AUTHORING.md"],
+      "reason": "Trace the client checks after an uncertain write. A writable match confirms, a writable mismatch conflicts, and a failed read or lost write permission leaves the result unknown. Check the guards separately. A single ordered exchange cannot establish all alternatives."
+    },
+    {
+      "id": "save-lost-reply-draft",
+      "request": "Sketch a simple editable discussion draft of the local save exchange when its reply is lost. I need a visual explanation only, with clickable notes, without independently verified claims.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": ["docs/DIAGRAM-SOURCE.md", "docs/MODEL-CONTRACT.md"],
+      "reason": "Show why the client reads after the lost reply and cite both actions. Clickable notes require a map. A draft can illustrate the exchange without claiming canonical message order or independent verification."
+    },
+    {
       "id": "diagram-tool-dependencies",
       "request": "Draft an editable map of a drawing tool for a maintainer. Which programs does its CLI depend on, and which ones run outside the package?",
       "expected": {

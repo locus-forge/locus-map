@@ -93,6 +93,19 @@ test('request decisions use admitted registry families, entries and alternatives
   }
 });
 
+test('draft and research instructions lead to the same investigation section', async () => {
+  const files = await instructionFiles();
+  const method = 'skills/locus-map-research/references/explanation-design.md';
+  const section = 'Investigate message order and outcome conditions';
+  assert.ok(files.get(method).includes(`### ${section}\n`));
+  for (const path of ['02-choice/selection.md', '04-author/grounding.md']) {
+    const guide = files.get(`skills/locus-map/references/${path}`);
+    assert.ok(guide.includes(section) && guide.includes(`\`${method}\``), path);
+  }
+  const anchor = section.toLowerCase().replaceAll(' ', '-');
+  assert.ok(files.get('skills/locus-map-research/SKILL.md').includes(`(references/explanation-design.md#${anchor})`));
+});
+
 test('the same consistency check rejects lost capability, wrong entry, invalid alternative and missing doc', () => {
   const documents = new Set(table.cases.flatMap(row => row.documents));
   for (const mutate of [
