@@ -1,7 +1,7 @@
 # Divergence axes and descriptive templates (Phase 1)
 
 Use this reference during `locus-map-draft` to produce genuinely contrasting visual forms via
-`@locus-forge/locus-draw` (aligned with Draw's `references/explore-variants.md`), keep Phase 1 fast
+`@locus-forge/locus-draw` (aligned with Draw's `references/composition-types/compare-variants.md`), keep Phase 1 fast
 and lightweight (no deep repo scan), and establish a clear slot contract for Phase 2 grounding.
 
 For viewer launch and `projects.toml`, see `docs/VIEWER-LAUNCH.md`.

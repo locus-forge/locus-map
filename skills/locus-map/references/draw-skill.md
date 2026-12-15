@@ -9,17 +9,18 @@ node --input-type=module -e 'console.log(import.meta.resolve("@locus-forge/locus
 ```
 
 The result is a file URL to `skills/locus-draw/SKILL.md` in the resolved package.
-Read the file as Markdown and resolve relative links against its URL. Importing the Markdown as a module fails.
+Read it as Markdown. Open `references/index.md` relative to that URL and follow the links
+from each guide. If an older installation has no index, follow its own `SKILL.md` links.
 
 ## Choose the explanation before the type
 
-Read `new URL('references/explanations.md', doctor.drawSkillPath)` if the installed version includes it.
+Read `new URL('references/explanations/index.md', doctor.drawSkillPath)`.
 Start with whichever part of the request is known. Combine only the relevant reader question, output format
 and visual forms. A presentation can include a wireframe and a schematic. A sequence diagram can also
 stand alone. Preserve an explicit notation. Only use **Ordinary workflow cards** for steps chosen as cards.
 
-If the index is absent in an older release, use the installed `SKILL.md`, `references/diagram-types.md`
-and `references/views.md`. Keep the original question and requested surface. For a system explanation,
+Use `references/composition-types/index.md` for a named diagram and
+`references/composition-types/view-conventions.md` to combine views. Keep the original question and requested surface. For a system explanation,
 show responsibilities, state and a change crossing a boundary. A list of controls answers a different question.
 Resolve type pages and limits from this same installation. Report other read failures or missing required
 resources. Do not substitute a neighboring checkout.
@@ -28,7 +29,7 @@ resources. Do not substitute a neighboring checkout.
 
 Use [selection](selection.md) for the actual family and evidence route. Keep the requested question, product
 objects and spatial constraints in the [handoff](../assets/artifact-handoff.md). At each revision, check
-what a reader can recover from the canvas alone and which answers need a working Inspector target. Use the installed `references/javascript-authoring.md` for native JS.
+what a reader can recover from the canvas alone and which answers need a working Inspector target. Use the installed `references/diagrams-js/authoring.md` for native JS.
 A visual draft can establish the composition without proving the claims.
 
 Follow Draw's source comment guidance on new or substantially revised author sources. Keep the authoring
@@ -43,12 +44,13 @@ the export. Omit unknown versions and record the gap. Never invent a semantic no
 ## Choose the source
 
 For a custom scene, follow Draw’s JavaScript guidance and [bind the scene](visual-composition.md).
-For PlantUML only, copy the relevant source and compatibility stub to the diagram folder. Point its include
-at `artifacts/locus-map.puml`. Example citations are illustrative. Return to the [Map skill](../SKILL.md)
+For Map C4 sources, check `references/legacy/plantuml-macros.md`.
+Copy the compatibility stub to `artifacts/locus-map.puml` beside the source when it uses `LM_*` calls
+or closed tags. The `references/diagrams-plantuml/authoring.md` guide covers standalone Draw transfer. Example citations are illustrative. Return to the [Map skill](../SKILL.md)
 for the build and viewer checks. A PlantUML preview alone cannot establish Map admission.
 
 For a requested style use [named styles](named-styles.md). Check source admission in `docs/DIAGRAM-SOURCE.md`.
-For a C4 request, see `references/profiles/c4-reference-v1.md`.
+For a C4 request, see `references/legacy/card-profiles.md`.
 For an editable C4 source, start with `assets/examples/c4.puml` in the installed Draw skill.
 Use `assets/examples/presentation-profiles/c4-reference-v1.png` for visual comparison only.
 The standalone specimen's `$cardAnatomy` legend option is outside Map's source contract.

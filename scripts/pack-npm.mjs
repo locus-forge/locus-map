@@ -9,6 +9,39 @@ import { parseArgs, promisify } from 'node:util';
 const exec = promisify(execFile);
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const usage = 'Usage: node scripts/pack-npm.mjs --draw-tarball FILE.tgz --draw-version EXACT_VERSION --out-dir NEW_DIRECTORY';
+export const ALLOWED_DRAW_POSTINSTALL_MODULE = 'dist/package/postinstall.js';
+export const ALLOWED_DRAW_POSTINSTALL_COMMAND = `node ${ALLOWED_DRAW_POSTINSTALL_MODULE}`;
+export const STAGING_NPM_INSTALL_ARGS = Object.freeze([
+  'install', '--omit=dev', '--ignore-scripts', '--no-save', '--package-lock=false', '--no-audit', '--no-fund',
+]);
+
+export async function validateDrawArchive(archive, drawVersion) {
+  const entries = (await exec('tar', ['-tzf', archive], { maxBuffer: 4 * 1024 * 1024 })).stdout.trim().split('\n');
+  if (entries.some(name => !name.startsWith('package/') || name.includes('\\') || name.split('/').some(part => part === '..' || part === '.')))
+    throw new Error('Draw archive must contain only portable package/ paths.');
+  const draw = JSON.parse((await exec('tar', ['-xOzf', archive, 'package/package.json'], { maxBuffer: 1024 * 1024 })).stdout);
+  if (draw.name !== '@locus-forge/locus-draw' || draw.version !== drawVersion || draw.private === true)
+    throw new Error('Expected the reviewed publishable Draw archive at the explicit version (private must not be true).');
+  const scripts = draw.scripts ?? {};
+  const hasPostinstall = Object.hasOwn(scripts, 'postinstall') && scripts.postinstall !== undefined;
+  const hasUnexpectedPostinstall = hasPostinstall && scripts.postinstall !== ALLOWED_DRAW_POSTINSTALL_COMMAND;
+  if (['prepare', 'preinstall', 'install'].some(name => scripts[name]) || hasUnexpectedPostinstall || !draw.bin?.['locus-draw'] || !draw.exports?.['./skill'])
+    throw new Error('Draw archive needs its CLI/skill and prebuilt resources without consumer build hooks (only the prebuilt Draw postinstall hook is allowed).');
+  if (hasPostinstall) {
+    const entry = `package/${ALLOWED_DRAW_POSTINSTALL_MODULE}`;
+    if (!entries.includes(entry))
+      throw new Error(`Draw archive declares the postinstall hook but lacks ${entry}.`);
+    let moduleSource = '';
+    try {
+      moduleSource = (await exec('tar', ['-xOzf', archive, entry], { maxBuffer: 1024 * 1024 })).stdout;
+    } catch {
+      throw new Error(`Draw archive declares the postinstall hook but ${entry} is not a readable file.`);
+    }
+    if (!moduleSource.trim())
+      throw new Error(`Draw archive declares the postinstall hook but ${entry} is empty.`);
+  }
+  return draw;
+}
 
 async function run(command, args, cwd) {
   const env = { ...process.env, NODE_ENV: 'production' };
@@ -34,14 +67,7 @@ async function main() {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 
   // Inspect the reviewed npm archive before npm installs its code or any staging is created.
-  const entries = (await exec('tar', ['-tzf', archive], { maxBuffer: 4 * 1024 * 1024 })).stdout.trim().split('\n');
-  if (entries.some(name => !name.startsWith('package/') || name.includes('\\') || name.split('/').some(part => part === '..' || part === '.')))
-    throw new Error('Draw archive must contain only portable package/ paths.');
-  const draw = JSON.parse((await exec('tar', ['-xOzf', archive, 'package/package.json'], { maxBuffer: 1024 * 1024 })).stdout);
-  if (draw.name !== '@locus-forge/locus-draw' || draw.version !== values['draw-version'] || draw.private === true)
-    throw new Error('Expected the reviewed publishable Draw archive at the explicit version (private must not be true).');
-  if (['prepare', 'preinstall', 'install', 'postinstall'].some(name => draw.scripts?.[name]) || !draw.bin?.['locus-draw'] || !draw.exports?.['./skill'])
-    throw new Error('Draw archive needs its CLI/skill and prebuilt resources without consumer build hooks.');
+  const draw = await validateDrawArchive(archive, values['draw-version']);
 
   const metadata = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const inputs = [...metadata.files.filter(name => name !== 'dist/'), 'package.json', 'scripts/check-layout-wasm-assets.mjs'];
@@ -61,8 +87,8 @@ async function main() {
     metadata.private = false;
     metadata.dependencies['@locus-forge/locus-draw'] = draw.version;
     await writeFile(join(stage, 'package.json'), JSON.stringify(metadata, null, 2) + '\n');
-    // Install the very same Draw archive that the consumer will receive; never reuse checkout dist/.
-    await run('npm', ['install', '--omit=dev', '--no-save', '--package-lock=false', '--no-audit', '--no-fund', archive], stage);
+    // Install the very same Draw archive that the consumer will receive without running install hooks in staging; never reuse checkout dist/.
+    await run('npm', [...STAGING_NPM_INSTALL_ARGS, archive], stage);
     await run(process.execPath, ['scripts/check-installed-draw.mjs'], stage);
     await run('npm', ['run', 'build'], stage);
     await chmod(join(stage, metadata.bin['locus-map']), 0o755);
@@ -76,5 +102,7 @@ async function main() {
   } finally { await rm(stage, { recursive: true, force: true }); }
 }
 
-try { await main(); }
-catch (error) { console.error(`pack-npm: ${error.message}`); process.exitCode = 1; }
+if (process.argv[1] && await realpath(process.argv[1]) === await realpath(fileURLToPath(import.meta.url))) {
+  try { await main(); }
+  catch (error) { console.error(`pack-npm: ${error.message}`); process.exitCode = 1; }
+}

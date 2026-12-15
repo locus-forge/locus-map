@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T20:02:06Z"
+updated: "2026-12-15T00:42:31Z"
 ---
 
 # PlantUML input in Locus Map
@@ -17,9 +17,9 @@ From a Map checkout with dependencies installed:
 node --input-type=module -e 'console.log(import.meta.resolve("@locus-forge/locus-draw/skill"))'
 ```
 
-Read the returned file URL, not a JavaScript import of the Markdown file.
-Relative to that `SKILL.md`, `references/plantuml.md` is the complete language
-contract and `references/source-schema.md` defines schema-v1 data and limits.
+Read `SKILL.md` as Markdown and resolve `references/index.md` against its file URL.
+Map imports the C4 subset described in `references/legacy/plantuml-macros.md`.
+See `references/legacy/source-schema.md` for schema-v1 data and limits.
 `assets/locus-map.puml` is the preview stub and `assets/examples/` contains the
 invented C4, editorial and minimal sources. Some Draw examples use [retired Map profiles](DIAGRAM-SOURCE.md#retired-source-profiles).
 Use [the Map examples](../skills/locus-map/assets/examples/README.md) for current builds. Follow the skill's conditional
@@ -30,19 +30,20 @@ Node ESM consumers can resolve resources independently of installation layout:
 ```js
 import { readFile } from 'node:fs/promises';
 const skill = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
-const contract = await readFile(new URL('references/plantuml.md', skill), 'utf8');
+const contract = await readFile(new URL('references/legacy/plantuml-macros.md', skill), 'utf8');
 const example = new URL('assets/examples/c4.puml', skill);
-const guide = new URL('../../docs/plantuml-guide.md', skill);
+const guide = new URL('references/diagrams-plantuml/authoring.md', skill);
 ```
 
-Start with the Draw package's PUML guide for an ordinary diagram. Copy the stub
+The `guide` URL above covers standalone PlantUML transfer in Draw.
+For Map, check the supported language in `contract`. Copy the stub
 to the diagram folder's `artifacts/` only when using `LM_*` calls or closed tags,
 and include it as `!include artifacts/locus-map.puml` after the C4 include.
 Bare C4 with a title and graph needs neither the extension include nor a question.
 A missing question remains absent; it is never copied from the title. A successful real-PlantUML preview checks graph syntax, not the
 Map rendering or claim validity. Map's importer does not read includes.
 
-The Draw skill's `references/presentation-profiles.md` compares profiles and links their guides. The installed Draw skill keeps editable examples in `assets/examples/presentation-profiles/`.
+The Draw skill's `references/legacy/card-profiles.md` summarizes card profiles for existing sources. The installed Draw skill keeps editable examples in `assets/examples/presentation-profiles/`.
 Use `LM_Profile("c4-reference-v1")` as the default for standard C4 architecture overviews,
 `LM_Profile("editorial-v5")` for an explicit Editorial request, or `LM_Profile("c4-modern-v2")`
 when opting into colored modern C4 cards. For `c4-modern-v2`, `editorial-v5` or `c4-modern-v1`, `LM_Decision(alias)` marks a declared component. On a supported

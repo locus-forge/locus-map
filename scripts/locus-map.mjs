@@ -2,7 +2,6 @@
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -66,8 +65,8 @@ async function doctor(json) {
   try {
     result.draw = await checkInstalledDraw(root);
     const skill = import.meta.resolve('@locus-forge/locus-draw/skill');
-    if (!(await stat(fileURLToPath(skill))).isFile()) throw new Error('The Draw skill is unavailable.');
-    if (!(await stat(new URL('references/presentation-profiles.md', skill))).isFile()) throw new Error('The installed Draw profile chooser is unavailable.');
+    const { inspectDrawSkill } = await import('./lib/draw-skill.mjs');
+    await inspectDrawSkill(skill);
     result.drawSkillPath = skill;
   } catch (error) { result.reasons.push(error.message); }
 
