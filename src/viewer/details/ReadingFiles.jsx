@@ -4,20 +4,6 @@ import { PathActionButtons } from '../PathActions.jsx';
 import { describeLinkedMarkdownError } from '../fileError.js';
 import { ReadingMarkdown } from './ReadingMarkdown.jsx';
 
-export function StaticCanvasPreview({ title, onOpenFull, compact = false }) {
-  const displayTitle = title || 'Diagram preview';
-  return <section className="lm-canvas-preview" data-compact={compact || undefined} aria-label={`Canvas preview: ${displayTitle}`}>
-    <header className="lm-canvas-preview-bar">
-      <span className="lm-canvas-preview-title" title={displayTitle}>{displayTitle}</span>
-      {onOpenFull && <div className="lm-canvas-preview-actions">
-        <button type="button" className="lm-canvas-open-full" aria-label={`Open full canvas: ${displayTitle}`}
-          title={`Open full canvas: ${displayTitle}`} onClick={onOpenFull}>↗</button>
-      </div>}
-    </header>
-    <p className="lm-canvas-preview-fallback" role="status">Canvas preview is unavailable.</p>
-  </section>;
-}
-
 function reportElement(node, key, assetUrls) {
   if (typeof node === 'string') return node;
   if (node.tag === 'img') {
@@ -171,7 +157,7 @@ function LinkedMarkdown({ file, id, read, noSourceRoot = false, openRaw }) {
   return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} openRaw={openRaw} />;
 }
 
-function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, hideSource = false, openRaw }) {
+function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview, hideSource = false, openRaw }) {
   const source = !hideSource && <MaterialSource file={file} id={id} binding={binding} />;
   if (isLinkedMarkdown(file)) {
     const noSourceRoot = binding?.linkedMarkdownAvailable === false;
@@ -187,15 +173,13 @@ function Material({ file, id, assetUrls, binding, canvasAttachments, onOpenCanva
     <p className="lm-material-notice">This document is available as a separate original.{unavailable}</p>
   </>;
   if (file.kind === 'canvas') {
-    const canvas = canvasAttachments?.get?.(file.canvasId) ?? null;
     const canvasTitle = file.title || file.name;
     return <article className="lm-reading-canvas" aria-label={canvasTitle}>
       {source}
-      <PreviewComponent
-        canvas={canvas}
-        title={canvasTitle}
-        onOpenFull={onOpenCanvas ? () => onOpenCanvas(file.canvasId, file) : undefined}
-      />
+      {onPreview && <button type="button" className="lm-preview-action"
+        onClick={event => onPreview(file, event.currentTarget)}>Preview diagram</button>}
+      {onOpenCanvas && <button type="button" className="lm-canvas-open-full"
+        aria-label={`Open full canvas: ${canvasTitle}`} onClick={() => onOpenCanvas(file.canvasId, file)}>Open full canvas ↗</button>}
     </article>;
   }
   if (file.kind === 'markdown') return <MarkdownMaterial file={file} assetUrls={assetUrls} source={source} />;
@@ -235,15 +219,14 @@ export function materialTabLabels(ids, files) {
   return entries.map(entry => ({ id: entry.id, label: labelOf(entry), title: entry.full }));
 }
 
-export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, activeMaterialId, panelId, openLinkedMarkdown = [], canvasAttachments, onOpenCanvas, PreviewComponent = StaticCanvasPreview, primarySourceHoisted = false }) {
+export function ReadingFiles({ reading, elementId, assetUrls, originalBinding, activeMaterialId, panelId, openLinkedMarkdown = [], onOpenCanvas, onPreview, primarySourceHoisted = false }) {
   const ids = ownProp(reading?.items, elementId);
   if (!ids?.length) return null;
   const activeId = (activeMaterialId && ids.includes(activeMaterialId)) ? activeMaterialId : ids[0];
   const activeFile = ownProp(reading?.files, activeId);
   if (!activeFile) return null;
   const activeMaterial = {
-    file: activeFile, id: activeId, assetUrls, binding: originalBinding, canvasAttachments, onOpenCanvas,
-    PreviewComponent, hideSource: primarySourceHoisted,
+    file: activeFile, id: activeId, assetUrls, binding: originalBinding, onOpenCanvas, onPreview, hideSource: primarySourceHoisted,
   };
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     <section key={activeId} id={panelId} role={ids.length > 1 ? 'tabpanel' : undefined} aria-label="Primary document" data-material-id={activeId}>
