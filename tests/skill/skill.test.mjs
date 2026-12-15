@@ -190,9 +190,10 @@ test('Map authors through the installed Draw skill and checks which Draw example
   const guide = await read(path.join(skillRoot, 'references/draw-skill.md'));
   assert.match(guide, /import\.meta\.resolve\("@locus-forge\/locus-draw\/skill"\)/);
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
-  assert.ok((await stat(new URL('references/plantuml.md', drawSkill))).isFile());
-  assert.ok((await stat(new URL('references/source-schema.md', drawSkill))).isFile());
-  for (const reference of ['references/diagram-types.md', 'references/javascript-authoring.md', 'references/javascript-layout.md']) {
+  for (const reference of ['references/index.md', 'references/legacy/plantuml-macros.md',
+    'references/legacy/source-schema.md', 'references/composition-types/index.md',
+    'references/diagrams-js/authoring.md', 'references/diagrams-js/layout.md',
+    'references/diagrams-plantuml/authoring.md', 'assets/locus-map.puml']) {
     assert.ok((await stat(new URL(reference, drawSkill))).isFile(), `Missing Draw reference: ${reference}`);
   }
   for (const name of ['c4', 'editorial', 'minimal']) {
@@ -381,6 +382,7 @@ test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeho
   assert.ifError(doctorRun.error);
   const doctor = JSON.parse(doctorRun.stdout);
   assert.equal(doctor.draftSkillPath, path.join(root, 'skills/locus-map-draft/SKILL.md'));
+  assert.equal(doctor.drawSkillPath, drawSkill.href);
 
   const draftFiles = await filesBelow(path.join(root, 'skills/locus-map-draft'));
   for (const file of draftFiles.filter(entry => entry.endsWith('.md'))) {
@@ -397,7 +399,7 @@ test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeho
   assert.match(divergence, /insetPanel/);
 
   const draftMain = await read(path.join(root, 'skills/locus-map-draft/SKILL.md'));
-  assert.match(draftMain, /explore-variants\.md/);
+  assert.match(draftMain, /references\/composition-types\/compare-variants\.md/);
   assert.match(draftMain, /no-data-loss/i);
 
   const visualComp = await read(path.join(root, 'skills/locus-map/references/visual-composition.md'));
@@ -417,19 +419,36 @@ test('Map starts from Draw composition and reserves the active style table for e
   const checks = await read(path.join(skillRoot, 'references/checks.md'));
   const draft = await read(path.join(root, 'skills/locus-map-draft/SKILL.md'));
   for (const entry of [main, draft]) {
-    const index = entry.indexOf('references/explanations.md');
-    assert.ok(index >= 0 && index < entry.indexOf('references/diagram-types.md'),
-      'Start with the optional Draw explanation guide before the type catalog');
+    const index = entry.indexOf('references/explanations/index.md');
+    const typesIndex = entry.indexOf('references/composition-types/index.md');
+    assert.ok(index >= 0 && typesIndex > index,
+      'Start with the Draw explanation guide before the composition-types index');
   }
   assert.match(main, /references\/named-styles\.md/);
   assert.doesNotMatch(main, /editorial-v\d|c4-reference-v\d|c4-modern-v\d/i);
   assert.match(named, /c4-reference-v1/);
   assert.match(named, /editorial-v5/);
   assert.doesNotMatch(named, /editorial-v[1-4]/);
-  const guides = [...named.matchAll(/`(references\/profiles\/[\w-]+\.md)`/g)];
-  assert.equal(guides.length, 2);
-  for (const [, guide] of guides) {
-    assert.ok((await stat(new URL(guide, drawSkill))).isFile(), guide);
+  assert.doesNotMatch(named, /references\/profiles\//);
+  const cardProfilesGuide = 'references/legacy/card-profiles.md';
+  assert.ok(named.includes(cardProfilesGuide));
+  const cardProfiles = await read(new URL(cardProfilesGuide, drawSkill));
+  for (const profile of ['c4-reference-v1', 'editorial-v5']) assert.ok(cardProfiles.includes(profile));
+
+  for (const relPath of [
+    'skills/locus-map/SKILL.md',
+    'skills/locus-map/references/draw-skill.md',
+    'skills/locus-map/references/named-styles.md',
+    'skills/locus-map/references/visual-composition.md',
+    'skills/locus-map/references/task-maps.md',
+    'skills/locus-map-draft/SKILL.md',
+    'skills/locus-map-draft/references/divergence-and-formats.md',
+  ]) {
+    const content = await read(path.join(root, relPath));
+    // These code spans name external Draw files. Map's own references use Markdown links.
+    for (const [, ref] of content.matchAll(/`(references\/[\w./-]+\.md)`/g)) {
+      assert.ok((await stat(new URL(ref, drawSkill))).isFile(), `${relPath} references missing Draw file ${ref}`);
+    }
   }
   for (const tree of ['indentedTaskTree', 'wbsTree', 'horizontalTree']) assert.ok(composition.includes(tree));
   assert.match(composition, /priority is known/i);
