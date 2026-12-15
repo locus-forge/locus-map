@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import * as ExcalidrawPackage from '@excalidraw/excalidraw';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
-
-const { CaptureUpdateAction, Excalidraw, restore } = ExcalidrawPackage;
 import { installCatalogFiles } from '../../bundle/catalogFiles.js';
 import { sketchSettings } from '../../bundle/sketch.js';
 import { isGuideElement } from '../../adapter/index.js';
 import { filterCanvasLegendElements } from '../canvasLegend.js';
 import { fitCamera } from '../camera.js';
-import { ControlIcon } from '../ControlIcon.jsx';
+import { diagramLanguage } from '../../adapter/cards/labels.js';
+import { NodeNoteBody } from './MeaningFirst.jsx';
+import { RelationshipBody } from './RelationshipBody.jsx';
 
+const { CaptureUpdateAction, Excalidraw, restore } = ExcalidrawPackage;
 const PREVIEW_UI_OPTIONS = {
   canvasActions: {
     loadScene: false,
@@ -46,8 +47,64 @@ function sameCamera(a, b) {
     && Math.abs((a.zoom?.value ?? 1) - (b.zoom?.value ?? 1)) <= 1e-4);
 }
 
-/** Interactive official Excalidraw preview embedded inside the floating Inspector. */
-export function CanvasPreview({ canvas, title, onOpenFull, compact = false }) {
+/** Own the read-only installation only for the lifetime of this popup. */
+export function CanvasPreview({ attachment, target, resolveDetailPreview, title, item, kind, model, onClose }) {
+  const [linked, setLinked] = useState(undefined);
+  const [expanded, setExpanded] = useState(false);
+  const noteId = useId();
+  const closeRef = useRef(null);
+  const note = typeof item.body === 'string' && item.body.trim();
+  const noteLabel = diagramLanguage(model) === 'ru' ? 'Заметка' : 'Note';
+  useLayoutEffect(() => { closeRef.current.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    if (!target) return;
+    setLinked(undefined);
+    let cancelled = false;
+    let owned;
+    async function load() {
+      try {
+        const result = await resolveDetailPreview(target);
+        if (cancelled) result?.dispose?.();
+        else {
+          owned = result;
+          setLinked(result ?? null);
+        }
+      } catch {
+        if (!cancelled) setLinked(null);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+      owned?.dispose?.();
+    };
+  }, [target, resolveDetailPreview]);
+
+  return <section className="lm-canvas-preview" role="dialog" aria-modal="false" aria-label={`Canvas preview: ${title}`}
+    data-semantic-id={item.id} onKeyDown={event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    }}>
+    {(!target || linked !== undefined) && <PreviewStage canvas={target ? linked : attachment} />}
+    <div className="lm-preview-controls">
+      {note && <button type="button" className="lm-preview-note-toggle" aria-expanded={expanded}
+        aria-controls={expanded ? noteId : undefined} onClick={() => setExpanded(value => !value)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3H20V15L14 21H4ZM14 21V15H20M8 8H16M8 12H13" /></svg>
+        {noteLabel}
+      </button>}
+      <button ref={closeRef} type="button" className="lm-preview-close" aria-label="Close diagram" onClick={onClose}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg>
+      </button>
+    </div>
+    {note && expanded && <aside className="lm-preview-note" id={noteId} aria-label={noteLabel} tabIndex={0}>
+      {kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
+    </aside>}
+  </section>;
+}
+
+function PreviewStage({ canvas }) {
   const [api, setApi] = useState(null);
   const [loading, setLoading] = useState(Boolean(canvas));
   const [error, setError] = useState(null);
@@ -55,7 +112,6 @@ export function CanvasPreview({ canvas, title, onOpenFull, compact = false }) {
   const entryCameraRef = useRef(null);
   const modelRef = useRef(null);
 
-  const displayTitle = title || canvas?.title || 'Diagram preview';
   const normalizedDrawing = canvas?.format === 'excalidraw' ? normalizeDrawing(canvas.drawing) : null;
   const available = Boolean(
     canvas && (
@@ -82,20 +138,11 @@ export function CanvasPreview({ canvas, title, onOpenFull, compact = false }) {
     const elements = api.getSceneElements();
     const model = modelRef.current;
     const graph = model ? elements.filter(el => !isGuideElement(model, el)) : elements;
-    return fitCamera(graph.length ? graph : elements, { ...state, width, height });
+    // Keep the first fit clear of the floating Note and Close controls.
+    const top = Math.min(48, height / 4);
+    const camera = fitCamera(graph.length ? graph : elements, { ...state, width, height: height - top });
+    return { ...camera, scrollY: camera.scrollY + top / camera.zoom.value };
   }, [api]);
-
-  const fit = useCallback(() => {
-    if (!api) return;
-    try {
-      const next = computeFitCamera();
-      if (!next) return;
-      entryCameraRef.current = next;
-      api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
-    } catch (failure) {
-      setError(failure);
-    }
-  }, [api, computeFitCamera]);
 
   useEffect(() => {
     window.addEventListener('scroll', refreshOffsets, true);
@@ -262,44 +309,31 @@ export function CanvasPreview({ canvas, title, onOpenFull, compact = false }) {
     const state = api?.getAppState?.();
     if (state?.openDialog || state?.openMenu || state?.openPopup
       || stageRef.current?.querySelector('.dropdown-menu, .Modal, .Dialog, .context-menu, [role="dialog"], [role="menu"]')) {
-      return;
+      event.stopPropagation();
     }
-    const preview = event.currentTarget.closest('.lm-canvas-preview');
-    const barControl = preview?.querySelector('.lm-canvas-preview-bar .lm-canvas-fit:not(:disabled), .lm-canvas-preview-bar .lm-canvas-open-full:not(:disabled)')
-      ?? preview?.querySelector('.lm-canvas-preview-bar button:not(:disabled)');
-    if (barControl instanceof HTMLElement) {
-      barControl.focus({ preventScroll: true });
-    } else {
-      const inspector = event.currentTarget.closest('.lm-inspector');
-      inspector?.querySelector('.lm-close')?.focus({ preventScroll: true });
-    }
-    event.preventDefault();
-    event.stopPropagation();
   };
 
-  return <section className="lm-canvas-preview" data-compact={compact || undefined} aria-label={`Canvas preview: ${displayTitle}`}>
-    <header className="lm-canvas-preview-bar">
-      <span className="lm-canvas-preview-title" title={displayTitle}>{displayTitle}</span>
-      <div className="lm-canvas-preview-actions">
-        {available && <button type="button" className="lm-canvas-fit" aria-label="Fit preview" title="Fit preview"
-          disabled={loading || Boolean(error)} onClick={fit}>Fit</button>}
-        {onOpenFull && <button type="button" className="lm-canvas-open-full" aria-label={`Open full canvas: ${displayTitle}`}
-          title={`Open full canvas: ${displayTitle}`} onClick={onOpenFull}><ControlIcon name="popout" /></button>}
-      </div>
-    </header>
-    {!available || error
-      ? <p className="lm-canvas-preview-fallback" role="status">{error?.message || 'Canvas preview is unavailable.'}</p>
-      : <div ref={stageRef} tabIndex={-1} className="lm-canvas-preview-stage" onPointerEnter={refreshOffsets} onKeyDown={handleStageKeyDown} onWheel={event => event.stopPropagation()}>
-        <Excalidraw
-          excalidrawAPI={setApi}
-          viewModeEnabled={true}
-          zenModeEnabled={true}
-          aiEnabled={false}
-          validateEmbeddable={false}
-          onLinkOpen={(_element, event) => event.preventDefault()}
-          langCode="en"
-          UIOptions={PREVIEW_UI_OPTIONS}
-        />
-      </div>}
-  </section>;
+  if (!available || error) return <p className="lm-canvas-preview-fallback" role="status">
+    {error?.message || 'Canvas preview is unavailable.'}
+  </p>;
+  return <div ref={stageRef} tabIndex={-1} className="lm-canvas-preview-stage" aria-busy={loading}
+    onPointerEnter={refreshOffsets} onKeyDown={handleStageKeyDown} onWheel={event => event.stopPropagation()}
+    onContextMenuCapture={event => {
+      // A read-only drawing has no item actions of its own. Keep the reader underneath intact.
+      if (event.target.tagName === 'CANVAS') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }}>
+    <Excalidraw
+      excalidrawAPI={setApi}
+      viewModeEnabled={true}
+      zenModeEnabled={true}
+      aiEnabled={false}
+      validateEmbeddable={false}
+      onLinkOpen={(_element, event) => event.preventDefault()}
+      langCode="en"
+      UIOptions={PREVIEW_UI_OPTIONS}
+    />
+  </div>;
 }

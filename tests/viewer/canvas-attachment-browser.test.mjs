@@ -81,7 +81,7 @@ async function runHarnessScenario({ query = '', viewport }) {
 
 const skip = process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1.' : false;
 
-test('inline canvas attachments, pop-out editing, child readingTree/drilldown, rejected drawing guard, Escape handling, and detail previews work in standalone viewer', {
+test('borderless canvas attachments, pop-out editing, child readingTree/drilldown, rejected drawing guard, Escape handling, and detail previews work in standalone viewer', {
   skip,
   timeout: 180_000,
 }, async () => {

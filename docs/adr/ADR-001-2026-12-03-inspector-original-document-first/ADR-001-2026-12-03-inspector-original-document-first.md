@@ -3,8 +3,8 @@ title: "Open the primary document on selection"
 type: adr
 status: active
 accepted: "2026-12-03"
-updated: "2026-12-12T01:15:51Z"
-source_commit: "afb3f7fad524"
+updated: "2026-12-15T22:57:39Z"
+source_commit: "40083fd217b0"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
 ---
 
@@ -12,7 +12,7 @@ description: "How a viewer selection opens its primary document and distinguishe
 
 ## Decision
 
-Selecting a task or selecting a node or relationship in View opens its available primary document directly in the Inspector. The [Edit selection decision](../ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) governs canvas editing. Render Markdown through its final section. Keep the raw source available for inspecting exact syntax and metadata.
+Selecting a task or selecting a node or relationship in View opens its available primary document directly. Text opens in the Inspector. See the [diagram clarification](#diagram-materials-2026-12-16) for canvas content. The [Edit selection decision](../ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) governs canvas editing. Render Markdown through its final section. Keep the raw source available for inspecting exact syntax and metadata.
 
 For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For a diagram element, a short text field authored in PlantUML or JavaScript is an author's note. It can precede the primary document. When the reader needs a full explanation, assign a Markdown file to the element using its source format's supported route.
 
@@ -26,6 +26,21 @@ choose a section for each assignment so readers can start at the answer and
 still read the entire document. For example, Review opens `guide.md#release-checks`
 and Decision opens `guide.md#approval`. Both use the same file. A fresh tab
 selection follows its own target. Back restores the reader's place.
+
+## Diagram materials (2026-12-16)
+
+The owner kept the first assigned material as the default and moved diagram
+previews out of the text reader. The previous reader header and document
+controls reduced the space for the drawing. A diagram now opens on a
+[floating canvas](../../VIEWER.md#floating-diagrams) with Close and an optional
+collapsed Note. The element menu and explicit Inspect retain access to the
+other materials, sources and full document. A linked diagram takes priority
+only when there is no assigned file.
+
+Select Payment, open its note and zoom the diagram. The note stays at the
+top right with the same text size. Close the preview to return to the order
+map. If the author places a Markdown guide first, the same click opens the
+guide instead.
 
 ## Reason
 
