@@ -1,4 +1,5 @@
 import { ControlIcon, RailToggle } from './ControlIcon.jsx';
+import { SaveStatus } from './SaveStatus.jsx';
 import { SavedDiagramLink, savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react';
@@ -587,6 +588,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         ? <span aria-current="page" title={activeCanvasTitle}>{activeCanvasTitle}</span>
         : savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
     </nav>
+    {binding && <SaveStatus message={saveStatus} dirty={dirty} />}
     <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} inert={canvasLocked ? '' : undefined} />
     <div className="lm-chain-actions" role="group" aria-label="Chain file actions">
       {(previous || project?.canBack) && <button className="lm-chain-back lm-icon-button" type="button" title={previous ? `Back to ${previous.title}` : 'Back to previous diagram'} aria-label="Back to previous diagram" onClick={back}><ControlIcon name="back" /></button>}
@@ -600,13 +602,13 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   </>;
 
   const documentNotices = <>
-  {(saveStatus || binding?.readOnlyReason || writeBlocked || locked) && binding && <div className="lm-save-status" role="status">
-    {locked ? <span>{writeLockMessage(binding)}{saveStatus && ` ${saveStatus}`}</span> : saveStatus || binding.readOnlyReason}
+  {binding && (binding.readOnlyReason || (writeBlocked && project?.route) || locked) && <div className="lm-save-alert" role="status">
+    {locked ? <span>{writeLockMessage(binding)}</span> : binding.readOnlyReason}
     {project?.route && writeBlocked && <button type="button" onClick={() => project.navigate(project.route)}>Reopen file</button>}
     {retryWrite && <button type="button" disabled={project.opening} onClick={project.retryWrite}>Retry write access</button>}
   </div>}
   <div className="lm-scene-warning-target" ref={setStatusTarget} />
-  <RegenerationComparison comparison={comparison} dirty={dirty} candidatePath={installation.binding?.path} />
+  <RegenerationComparison comparison={comparison} candidatePath={installation.binding?.path} />
   <FileMessage error={fileError} onOpenLatest={project?.openLatest} rebuildAvailable={rebuildAvailable} busy={busy} onRebuild={onRebuild} onDismiss={onDismissError} />
   {layoutDiagnostics.length > 0 && <details className="lm-layout-warnings" role="status">
     <summary>Layout warnings ({layoutDiagnostics.length})</summary>

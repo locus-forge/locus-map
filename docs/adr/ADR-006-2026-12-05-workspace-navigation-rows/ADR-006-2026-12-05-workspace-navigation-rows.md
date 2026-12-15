@@ -3,6 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
+updated: "2026-12-15T23:09:03Z"
+source_commit: "f1cddc6a1871"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -27,3 +29,15 @@ folder and the toggle stay in the same positions.
 
 See [registering project tabs](../../VIEWER-LAUNCH.md#register-project-tabs) and
 [opening a project](../../LOCAL-DOCUMENT.md#open-a-project).
+
+## Status beside the affected control (2026-12-16)
+
+The owner observed that the first edit inserted a row below the document
+path and moved the canvas under the pointer. Keep transient feedback next
+to the control or object it concerns. Showing or clearing a status must
+preserve the existing rows and the positions of the canvas and Contents.
+
+For example, edit a map with Contents open. A yellow reminder appears just
+before **View** and **Edit**. Undo the change or save it. The reminder clears
+without moving the controls, the map or the navigation tree. On narrow
+screens a compact indicator retains the full message as accessible text.
