@@ -24,7 +24,7 @@ async function instructionFiles(overrides = new Map()) {
     targets.push(...[...source.matchAll(/`((?:(?:docs|src|scripts)\/|skills\/locus-map(?:-research|-primitives|-draft)?\/)[^`\s]+\.(?:md|json|mjs|js))`/g)]
       .map(([, target]) => target));
     const required = file === 'skills/locus-map/SKILL.md'
-      ? ['docs/capabilities.json', 'skills/locus-map/references/selection.md']
+      ? ['docs/capabilities.json', 'skills/locus-map/references/02-choice/selection.md']
       : file === 'skills/locus-map-research/SKILL.md' ? ['docs/capabilities.json'] : [];
     for (const target of required) {
       assert.ok(targets.includes(target), `Missing owner selection reference: ${file} -> ${target}`);
@@ -117,7 +117,7 @@ test('another skill cannot mask a missing registry or selection link at the inta
   const source = await read(file);
   for (const [from, to] of [
     ['`docs/capabilities.json`', '`docs/MODEL-CONTRACT.md`'],
-    ['(references/selection.md)', '(references/checks.md)'],
+    ['(references/02-choice/selection.md)', '(references/05-check/checks.md)'],
   ]) {
     const changed = source.replace(from, to);
     assert.notEqual(changed, source, `Missing mutation target: ${from}`);

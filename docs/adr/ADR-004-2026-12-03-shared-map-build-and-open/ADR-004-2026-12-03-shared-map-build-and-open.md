@@ -3,7 +3,7 @@ title: "Build and open task maps as ordinary Locus Map documents"
 type: adr
 status: active
 accepted: "2026-12-03"
-updated: "2026-12-02T23:34:15Z"
+updated: "2026-12-15T17:07:05Z"
 description: "One public build and saved-document opening path for ordinary and task maps"
 ---
 
@@ -13,7 +13,7 @@ description: "One public build and saved-document opening path for ordinary and 
 
 The owner chose one public build and opening path for every project. When a build is needed, the agent uses `locus-map build` and delivers the ordinary portable `.locus-map.json` document. Opening Tasks restores its saved scene through the same document-opening path as another map. Selecting a task uses the existing Inspector. The task-specific work is reading `task.v3` facts and resolving the selected task's original `task.md` within its configured source.
 
-For a task project, the agent reads the [Map skill](../../../skills/locus-map/SKILL.md) and its [task map reference](../../../skills/locus-map/references/task-maps.md). It finds the source through the project registry. Resolve `taskSources[].path` under `sourceRoot` when supplied, otherwise under `root`. Resolve that source's `map` under its task directory, defaulting to `map.mjs`. The agent creates or edits that project file, conventionally `.tasks/map.mjs`, preserving operator edits.
+For a task project, the agent reads the [Map skill](../../../skills/locus-map/SKILL.md) and its [task map reference](../../../skills/locus-map/references/04-author/task-maps.md). It finds the source through the project registry. Resolve `taskSources[].path` under `sourceRoot` when supplied, otherwise under `root`. Resolve that source's `map` under its task directory, defaulting to `map.mjs`. The agent creates or edits that project file, conventionally `.tasks/map.mjs`, preserving operator edits.
 
 The normal authoring routes include PlantUML, JavaScript that emits a diagram source, and a reviewed research module using the documented `--author` route. A generator may emit `*.map.json` as input to the shared build. The portable document carries the built model and scene. See [diagram sources](../../DIAGRAM-SOURCE.md) and [reading a saved document](../../LOCAL-DOCUMENT.md#open-a-saved-document).
 

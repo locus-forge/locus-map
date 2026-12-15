@@ -37,7 +37,7 @@ The coordinator reads project preferences at intake. When they apply, pass the p
 as an additional `methodFiles` entry with id `project-drawing-preferences`, its resolved path and
 `duties: ["authorBuild"]`.
 
-On revision, the coordinator follows [Revise a diagram from feedback](revise.md) outside native duties.
+On revision, the coordinator follows [Revise a diagram from feedback](../01-context/revise.md) outside native duties.
 Keep the original public diagram request verbatim in `inputValue.request`: Pi shows it to the blind reader.
 Keep the user's correction in the sidecar even when it was the latest chat message. Pass an actionable
 layout correction as a run-local method for `authorBuild`. For a disputed fact, send a question to the

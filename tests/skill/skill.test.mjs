@@ -104,7 +104,7 @@ test('contract fixture carries an explicit proposal and evidence gap', async () 
 test('standard skill and handoff require one shared reader-communication contract', async () => {
   const main = await read(mainPath);
   const handoff = await read(path.join(skillRoot, 'assets/artifact-handoff.md'));
-  const pi = await read(path.join(skillRoot, 'references/pi-handoff.md'));
+  const pi = await read(path.join(skillRoot, 'references/04-author/pi-handoff.md'));
   const guide = await read(path.join(root, 'docs/DIAGRAM-COMMUNICATION.md'));
   for (const text of [main, handoff, pi]) {
     assert.match(text, /docs\/DIAGRAM-COMMUNICATION\.md/);
@@ -187,7 +187,7 @@ test('invalid source is refused without output', async () => {
 });
 
 test('Map authors through the installed Draw skill and checks which Draw examples are admitted', async () => {
-  const guide = await read(path.join(skillRoot, 'references/draw-skill.md'));
+  const guide = await read(path.join(skillRoot, 'references/02-choice/draw-skill.md'));
   assert.match(guide, /import\.meta\.resolve\("@locus-forge\/locus-draw\/skill"\)/);
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
   for (const reference of ['references/index.md', 'references/legacy/plantuml-macros.md',
@@ -237,11 +237,11 @@ test('the four documented layout fixtures validate while missing semantic order/
 
 test('workflow card slot guidance matches Draw plain-text MARKUP validation and canonical C4 rules', async () => {
   const cardPresentation = await read(path.join(root, 'skills/locus-map-primitives/references/card-presentation.md'));
-  const checkpoint = await read(path.join(skillRoot, 'references/component-checkpoint.md'));
-  const selection = await read(path.join(skillRoot, 'references/selection.md'));
+  const checkpoint = await read(path.join(skillRoot, 'references/03-preview/component-checkpoint.md'));
+  const selection = await read(path.join(skillRoot, 'references/02-choice/selection.md'));
 
   const authoring = await read(path.join(skillRoot, 'SKILL.md'));
-  const drawRoute = await read(path.join(skillRoot, 'references/draw-skill.md'));
+  const drawRoute = await read(path.join(skillRoot, 'references/02-choice/draw-skill.md'));
   for (const doc of [authoring, cardPresentation, checkpoint, selection, drawRoute]) {
     assert.match(doc, /Ordinary workflow cards/);
     assert.doesNotMatch(doc, /Code: :module → File :: fn|3-slot workflow card pattern/);
@@ -402,7 +402,7 @@ test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeho
   assert.match(draftMain, /references\/composition-types\/compare-variants\.md/);
   assert.match(draftMain, /no-data-loss/i);
 
-  const visualComp = await read(path.join(root, 'skills/locus-map/references/visual-composition.md'));
+  const visualComp = await read(path.join(root, 'skills/locus-map/references/02-choice/visual-composition.md'));
   assert.match(visualComp, /Default tracks/i);
   assert.match(visualComp, /No-data-loss contract/i);
 
@@ -414,9 +414,9 @@ test('locus-map-draft exposes package/doctor paths, avoids markup-shaped placeho
 
 test('Map starts from Draw composition and reserves the active style table for explicit requests', async () => {
   const main = await read(mainPath);
-  const named = await read(path.join(skillRoot, 'references/named-styles.md'));
-  const composition = await read(path.join(skillRoot, 'references/visual-composition.md'));
-  const checks = await read(path.join(skillRoot, 'references/checks.md'));
+  const named = await read(path.join(skillRoot, 'references/02-choice/named-styles.md'));
+  const composition = await read(path.join(skillRoot, 'references/02-choice/visual-composition.md'));
+  const checks = await read(path.join(skillRoot, 'references/05-check/checks.md'));
   const draft = await read(path.join(root, 'skills/locus-map-draft/SKILL.md'));
   for (const entry of [main, draft]) {
     const index = entry.indexOf('references/explanations/index.md');
@@ -424,7 +424,7 @@ test('Map starts from Draw composition and reserves the active style table for e
     assert.ok(index >= 0 && typesIndex > index,
       'Start with the Draw explanation guide before the composition-types index');
   }
-  assert.match(main, /references\/named-styles\.md/);
+  assert.match(main, /references\/02-choice\/named-styles\.md/);
   assert.doesNotMatch(main, /editorial-v\d|c4-reference-v\d|c4-modern-v\d/i);
   assert.match(named, /c4-reference-v1/);
   assert.match(named, /editorial-v5/);
@@ -435,23 +435,59 @@ test('Map starts from Draw composition and reserves the active style table for e
   const cardProfiles = await read(new URL(cardProfilesGuide, drawSkill));
   for (const profile of ['c4-reference-v1', 'editorial-v5']) assert.ok(cardProfiles.includes(profile));
 
-  for (const relPath of [
-    'skills/locus-map/SKILL.md',
-    'skills/locus-map/references/draw-skill.md',
-    'skills/locus-map/references/named-styles.md',
-    'skills/locus-map/references/visual-composition.md',
-    'skills/locus-map/references/task-maps.md',
-    'skills/locus-map-draft/SKILL.md',
-    'skills/locus-map-draft/references/divergence-and-formats.md',
-  ]) {
-    const content = await read(path.join(root, relPath));
-    // These code spans name external Draw files. Map's own references use Markdown links.
-    for (const [, ref] of content.matchAll(/`(references\/[\w./-]+\.md)`/g)) {
-      assert.ok((await stat(new URL(ref, drawSkill))).isFile(), `${relPath} references missing Draw file ${ref}`);
-    }
-  }
   for (const tree of ['indentedTaskTree', 'wbsTree', 'horizontalTree']) assert.ok(composition.includes(tree));
   assert.match(composition, /priority is known/i);
   assert.match(checks, /without zoom or scrolling/);
   assert.match(checks, /after reopening/);
+});
+
+test('Map and draft guides resolve Draw references from its installed skill URL', async () => {
+  for (const name of ['locus-map', 'locus-map-draft']) {
+    const files = await filesBelow(path.join(root, 'skills', name));
+    for (const file of files.filter(file => file.endsWith('.md'))) {
+      // Relative Markdown links stay in Map. These code spans belong to Draw.
+      const content = await read(file);
+      for (const [, ref] of content.matchAll(/`((?:\.\/)?references\/[\w./-]+\.md)`/g)) {
+        assert.ok((await stat(new URL(ref, drawSkill))).isFile(), `${file} references missing Draw file ${ref}`);
+      }
+    }
+  }
+});
+
+test('the documented preflight checks build readiness independently of the viewer', {
+  skip: process.platform === 'win32',
+}, async t => {
+  const guide = await read(path.join(skillRoot, 'references/05-check/build-environment.md'));
+  const [wrapper, preflight] = [...guide.matchAll(/```sh\n([^`]+)```/g)].map(match => match[1]);
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'map preflight '));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const cli = path.join(cwd, 'map cli');
+  // No network or browser. Observe the exact arguments received by both command forms.
+  await writeFile(cli, `#!/bin/sh
+case "$1" in
+  doctor) test "$2" = --json || exit 1; echo "$REPORT"; exit "$STATUS" ;;
+  build) printf '%s\\n' "$@" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const report = { buildReady: true, viewReady: false, drawSkillPath: drawSkill.href, reasons: ['Missing viewer'] };
+  const run = (data, status, setup = '') => spawnSync('sh', ['-eu', '-c', setup + preflight], {
+    cwd, encoding: 'utf8', env: {
+      ...process.env, TMPDIR: cwd, MAP_BIN: cli, REPORT: JSON.stringify(data), STATUS: String(status),
+    },
+  });
+  const viaNpx = `npx() { test "$1" = @locus-forge/locus-map || exit 1; shift; "./map cli" "$@"; }\n${wrapper}`;
+  for (const setup of ['', viaNpx]) {
+    const result = run(report, 2, setup);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /Missing viewer/);
+    const args = result.stdout.trim().split('\n');
+    assert.deepEqual(args.slice(0, 4), ['build', '--source', fileURLToPath(new URL('assets/examples/minimal.puml', drawSkill)), '--out-dir']);
+    assert.equal(path.basename(args[4]), 'preflight');
+  }
+  for (const [data, status] of [[{ ...report, buildReady: false }, 2], [{ ...report, drawSkillPath: null }, 2], [report, 1]]) {
+    const result = run(data, status);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+  }
 });

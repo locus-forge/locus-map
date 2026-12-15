@@ -28,7 +28,7 @@ resources. Do not substitute a neighboring checkout.
 ## Carry the choice into Map
 
 Use [selection](selection.md) for the actual family and evidence route. Keep the requested question, product
-objects and spatial constraints in the [handoff](../assets/artifact-handoff.md). At each revision, check
+objects and spatial constraints in the [handoff](../../assets/artifact-handoff.md). At each revision, check
 what a reader can recover from the canvas alone and which answers need a working Inspector target. Use the installed `references/diagrams-js/authoring.md` for native JS.
 A visual draft can establish the composition without proving the claims.
 
@@ -46,7 +46,7 @@ the export. Omit unknown versions and record the gap. Never invent a semantic no
 For a custom scene, follow Draw’s JavaScript guidance and [bind the scene](visual-composition.md).
 For Map C4 sources, check `references/legacy/plantuml-macros.md`.
 Copy the compatibility stub to `artifacts/locus-map.puml` beside the source when it uses `LM_*` calls
-or closed tags. The `references/diagrams-plantuml/authoring.md` guide covers standalone Draw transfer. Example citations are illustrative. Return to the [Map skill](../SKILL.md)
+or closed tags. The `references/diagrams-plantuml/authoring.md` guide covers standalone Draw transfer. Example citations are illustrative. Return to the [Map skill](../../SKILL.md)
 for the build and viewer checks. A PlantUML preview alone cannot establish Map admission.
 
 For a requested style use [named styles](named-styles.md). Check source admission in `docs/DIAGRAM-SOURCE.md`.
