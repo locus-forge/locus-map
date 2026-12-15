@@ -15,6 +15,8 @@ import { currentScene, documentDraftElements, sameInstallation } from './sceneSt
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, attachWheelZoom, fitCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
+import { ItemMenu } from './ItemMenu.jsx';
+import { itemMaterials, primaryPreview } from './itemReading.js';
 import { addCardTemplate } from './sketchLibrary.js';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
 export { EmbeddedExcalidrawEditor } from './EmbeddedExcalidrawEditor.jsx';
@@ -36,6 +38,8 @@ import { FoldButtons } from './FoldButtons.jsx';
 import { prepareReadingTree } from './readingTree.js';
 import './diagramControls.css';
 
+const READER_SURFACE = '.lm-inspector, .lm-canvas-preview, .lm-item-menu';
+const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-item-menu:focus-within';
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
 const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: true }, tools: { image: false } };
@@ -156,7 +160,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [api, setApi] = useState(null), [mode, setMode] = useState('view');
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
-  const focus = inspection.focus;
+  const { focus, preview, menu } = inspection;
   const [locatedNode, setLocatedNode] = useState(null);
   const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
   const [areaWarnings, setAreaWarnings] = useState([]);
@@ -254,7 +258,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     return () => observer.disconnect();
   }, [legendOpen, mode]);
   const refusalFocusRef = useRef(false);
-  if (replacementError && stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) refusalFocusRef.current = true;
+  if (replacementError && stageRef.current?.querySelector(FOCUSED_READER)) refusalFocusRef.current = true;
   useLayoutEffect(() => {
     if (!replacementError) { refusalFocusRef.current = false; return; }
     const shouldRestore = refusalFocusRef.current || (latestRef.current.focus && document.activeElement === document.body);
@@ -285,7 +289,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     }
   }, []);
 
-  const choose = useCallback((next, inspectorState, opener = document.activeElement) => {
+  const choose = useCallback((next, inspectorState, opener = document.activeElement, opening = {}) => {
     const latest = latestRef.current;
     if (!api || latest.replacementError || !sameInstallation(installedRef.current, latest.model, latest.scene)) return;
     const candidateElements = treeRef.current
@@ -299,7 +303,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       if (!inspectorState) returnFocusRef.current = opener;
       setInspectionState(previous => inspectorState && previous.focus?.kind === resolved.kind && previous.focus.id === resolved.id ? previous : ({ focus: resolved,
         history: inspectorState && previous.focus ? [...previous.history, { focus: previous.focus, state: inspectorState }] : [],
-        restore: null,
+        restore: null, ...opening,
       }));
       return true;
     }
@@ -349,7 +353,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     lastEmissionRef.current = ''; driftKeyRef.current = '';
     // A replacement hides the old inspector during render, before this effect.
     // A focused removed control leaves body active; return to its opener then.
-    const shouldRestoreFocus = stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')
+    const shouldRestoreFocus = stageRef.current?.querySelector(FOCUSED_READER)
       || (latestRef.current.focus && document.activeElement === document.body);
     treeRef.current = null; setTree(null);
     clearInspection(); setLegendOpen(false); setLocatedNode(null); clearPathState(); setDrift(null); setSceneWarnings([]); setLoading(true); setMode('view'); gestureRef.current.reset();
@@ -541,7 +545,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       if (suspendedRef.current || transitioningRef.current) return;
       if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
       if (event.type === 'keydown' && event.key === 'Escape') {
-        if (event.defaultPrevented || event.target?.closest?.('.lm-canvas-preview-stage') || document.activeElement?.closest?.('.lm-canvas-preview-stage')) return;
+        if (event.defaultPrevented || event.target?.closest?.('.lm-canvas-preview') || document.activeElement?.closest?.('.lm-canvas-preview')) return;
         const inLegend = Boolean(legendAnchorRef.current?.contains(document.activeElement)
           || (event.target instanceof Node && legendAnchorRef.current?.contains(event.target)));
         if (legendOpen && (inLegend || (!focus && stageRef.current?.contains(document.activeElement)))) {
@@ -613,7 +617,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         startTree(nativeElementsRef.current);
       }
     }
-    if (stageRef.current?.querySelector('.lm-inspector:focus-within, .lm-inspector-return:focus')) restoreOpener();
+    if (stageRef.current?.querySelector(FOCUSED_READER)) restoreOpener();
     clearInspection(); clearPathState(); setMode(next); gestureRef.current.reset();
     api?.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, viewModeEnabled: next === 'view', zenModeEnabled: next === 'view' }, captureUpdate: CaptureUpdateAction.NEVER });
   };
@@ -630,7 +634,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   };
   const pointerDown = event => {
     if (transitioning) return;
-    if (event.target?.closest?.('.lm-inspector')) return;
+    if (event.target?.closest?.(READER_SURFACE)) return;
     if (event.target.tagName !== 'CANVAS') return;
     if (mode === 'edit') {
       if (focus) clearInspection();
@@ -638,12 +642,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     }
     gestureRef.current.down(event, !loading && !replacementError && !spaceRef.current);
   };
-  const pointerUp = event => {
-    if (transitioning) return;
-    if (event.target?.closest?.('.lm-inspector')) return;
-    if (mode === 'edit') return;
-    const clicked = gestureRef.current.up(event);
-    if (!clicked || event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
+  const hitAt = event => {
     const appState = api.getAppState();
     const elements = api.getSceneElements(), byId = new Map(elements.map(element => [element.id, element]));
     // Hit the painted bound cue box, not stale stored text x/y after a reshape.
@@ -656,14 +655,51 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       treeRef.current ? nativeElementsRef.current : mergeRetainedLegend(m, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current),
       ids,
     );
-    const result = resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
+    return resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
+  };
+  const pointerUp = event => {
+    if (transitioning) return;
+    if (event.target?.closest?.(READER_SURFACE)) return;
+    if (mode === 'edit') return;
+    const clicked = gestureRef.current.up(event);
+    if (!clicked || event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
+    const result = hitAt(event);
     setInspection(result);
-    if (result.focus) choose(result.focus, undefined, stageRef.current);
-    else clearInspection();
+    if (!result.focus) return clearInspection();
+    const id = result.focus.id;
+    const primary = originalBinding?.previews?.has(id) ? null
+      : primaryPreview(model.reading, id, resolveDetailPreview && detailTargets?.get(id));
+    choose(result.focus, undefined, stageRef.current, { preview: primary });
+  };
+  const openItemMenu = event => {
+    if (mode !== 'view' || !inspectionEnabled || event.target.tagName !== 'CANVAS') return;
+    const selected = hitAt(event).focus;
+    if (!selected || originalBinding?.previews?.has(selected.id)) return;
+    const ids = itemMaterials(model.reading, selected.id);
+    if (!detailTargets?.has(selected.id) && !ids.some(id => model.reading.files[id].kind === 'canvas')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const bounds = stageRef.current.getBoundingClientRect();
+    choose(selected, undefined, stageRef.current, {
+      menu: { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+    });
+  };
+  const closePreview = () => {
+    if (!preview.opener) return close();
+    // A secondary preview leaves the mounted reader at its previous scroll position.
+    flushSync(() => setInspectionState(previous => ({ ...previous, preview: null })));
+    preview.opener.focus({ preventScroll: true });
   };
   const controlsDisabled = loading || transitioning;
   const inspectionEnabled = !controlsDisabled && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
   const validFocus = inspectionEnabled ? focus : null;
+  const selectedItem = validFocus && (validFocus.kind === 'node' ? indexed.indexes.nodesById : indexed.indexes.edgesById).get(validFocus.id);
+  const showInspector = validFocus && !menu && (!preview || Boolean(preview.opener));
+  const selectedTarget = validFocus && detailTargets?.get(validFocus.id);
+  const previewFromInspector = (file, opener) => {
+    const next = file ? { file, opener } : { target: selectedTarget, opener };
+    setInspectionState(previous => ({ ...previous, preview: next }));
+  };
   useLayoutEffect(() => {
     // With no inspector, the route's highlighted card remains the share target.
     onInspectedNode?.(validFocus ? (validFocus.kind === 'node' ? validFocus.id : null) : undefined);
@@ -732,7 +768,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={controlsDisabled} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={controlsDisabled} onClick={() => changeMode('edit')}>Edit</button></div>}
 
       <details name={panelGroup} className="lm-settings"><summary className="lm-icon-button" title="Options" aria-label="Options"><ControlIcon name="options" /></summary><div className="lm-settings-panel">
-      <label className="lm-picker">Inspect<select aria-label="Inspect a diagram item" disabled={controlsDisabled || Boolean(drift) || Boolean(replacementError) || Boolean(indexed.error)} value={validFocus ? `${validFocus.kind}:${validFocus.id}` : ''} onChange={event => {
+      <label className="lm-picker">Inspect<select aria-label="Inspect a diagram item" disabled={controlsDisabled || Boolean(drift) || Boolean(replacementError) || Boolean(indexed.error)} value={showInspector ? `${validFocus.kind}:${validFocus.id}` : ''} onChange={event => {
         if (!event.target.value) { close(); return; }
         const [kind, ...id] = event.target.value.split(':'); choose({ kind, id: id.join(':') });
       }}><option value="">Choose an item…</option><optgroup label="Nodes">{visibleModel.nodes.map(node => <option key={node.id} value={`node:${node.id}`}>{personPickerLabel(node)}</option>)}</optgroup><optgroup label="Relations">{visibleModel.edges.map(edge => <option key={edge.id} value={`edge:${edge.id}`}>{edge.label}</option>)}</optgroup></select></label>      <div className="lm-appearance" role="group" aria-label="Drawing appearance">
@@ -789,11 +825,11 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
     {!suspended && (statusTarget ? createPortal(warnings, statusTarget) : warnings)}
     {!suspended && (toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar)}
-    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.('.lm-inspector')) gestureRef.current.cancel(event); }}>
+    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.(READER_SURFACE)) gestureRef.current.cancel(event); }}>
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
       {mode === 'view' && navigationControls}
 
-      <div className="lm-editor"><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={onScrollChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={preventLinkOpen} /></div>
+      <div className="lm-editor" onContextMenuCapture={openItemMenu}><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={onScrollChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={preventLinkOpen} /></div>
       {replacementError && <div className="lm-drift" role="alert"><strong>Replacement could not be opened.</strong><p>The current diagram is unchanged. Details are paused until the refused input is dismissed or replaced.</p><details><summary>{replacementError.diagnostics?.length || 1} issue{replacementError.diagnostics?.length === 1 ? '' : 's'}</summary><ul>{(replacementError.diagnostics || [{ code: replacementError.code || 'OPEN_FAILED', message: replacementError.message }]).map((item, index) => <li key={`${item.code}:${item.path || ''}:${index}`}>{item.code}: {item.message}</li>)}</ul></details><button type="button" onClick={onDismissReplacementError}>Dismiss</button></div>}
       {drift && !installedRef.current && <div className="lm-drift" role="alert"><strong>Scene could not be installed.</strong><details><summary>Show diagnostics ({drift.diagnostics.length})</summary>
         <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}
@@ -806,9 +842,18 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
-      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} /><Inspector
+      {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} />
+      {menu && <ItemMenu point={menu} reading={visibleModel.reading} focus={validFocus} item={selectedItem}
+        target={selectedTarget} onOpenCanvas={onOpenCanvas} onOpenDetails={onOpenDetails}
+        onDismiss={clearInspection} onSelect={opening => choose(validFocus, undefined, stageRef.current, opening)} />}
+      {preview && <CanvasPreview key={JSON.stringify([validFocus.kind, validFocus.id, preview.file?.canvasId, preview.target?.viewId, preview.target?.destination?.to])}
+        title={preview.file?.title || preview.file?.name || preview.target?.title} item={selectedItem} kind={validFocus.kind}
+        model={visibleModel} attachment={canvasAttachments?.get(preview.file?.canvasId)} target={preview.target}
+        resolveDetailPreview={resolveDetailPreview} onClose={closePreview} />}
+      {showInspector && <Inspector initialMaterialId={inspection.initialMaterialId} showSources={inspection.showSources}
+        onPreview={previewFromInspector}
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
-        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={detailTargets?.get?.(validFocus.id)} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} canvasAttachments={canvasAttachments} onOpenCanvas={onOpenCanvas} resolveDetailPreview={resolveDetailPreview} PreviewComponent={CanvasPreview} /></>}
+        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&

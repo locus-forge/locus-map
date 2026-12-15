@@ -159,17 +159,21 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await alphaDrilldown.waitFor();
   await boardDrilldown.waitFor();
 
-  // 4a. Inspector renders linked ↘ destination & mini-preview for both map and sketch cards.
+  // 4a. Inspector offers linked ↘ destination and separate preview for both map and sketch cards.
   const activeStage = page.locator('.lm-project-active > .lm-project-active');
   await activeStage.locator('summary[aria-label="Options"]').click();
   await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:alpha');
   const inspector = activeStage.locator('.lm-inspector');
   await inspector.waitFor();
   await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'Alpha Pipeline' }).waitFor();
-  await inspector.locator('.lm-details-section .lm-canvas-preview, .lm-details-section .excalidraw').first().waitFor();
+  await inspector.locator('.lm-details-section .lm-preview-action').click();
+  await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
+  await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
   await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:board');
   await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'board' }).waitFor();
-  await inspector.locator('.lm-details-section .lm-canvas-preview, .lm-details-section .excalidraw').first().waitFor();
+  await inspector.locator('.lm-details-section .lm-preview-action').click();
+  await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
+  await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
   await activeStage.locator('summary[aria-label="Options"]').click();
   await inspector.getByRole('button', { name: 'Close details' }).click();
   await inspector.waitFor({ state: 'detached' });
