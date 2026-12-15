@@ -81,7 +81,7 @@ function ChangeGroup({ title, changes }) {
 }
 
 /** Comparison of saved versions; it is not an acceptance decision. */
-export function RegenerationComparison({ comparison, dirty, candidatePath }) {
+export function RegenerationComparison({ comparison, candidatePath }) {
   const [expanded, setExpanded] = useState(true);
   if (!comparison) return null;
   const report = comparison.report;
@@ -93,16 +93,11 @@ export function RegenerationComparison({ comparison, dirty, candidatePath }) {
     >
       <summary>Новый кандидат и прежняя версия</summary>
       <p>
-        Кандидат: <code>{candidatePath}</code>
+        Кандидат: <code>{candidatePath}</code>. Сопоставление относится к последней сохранённой версии кандидата.
       </p>
       {comparison.previous?.path && (
         <p>
           Прежняя версия: <code>{comparison.previous.path}</code>
-        </p>
-      )}
-      {dirty && (
-        <p role="status">
-          Есть несохранённые правки. Сопоставление относится к последней сохранённой версии кандидата.
         </p>
       )}
       {comparison.status === 'unavailable' ? (

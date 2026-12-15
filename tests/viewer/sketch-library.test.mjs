@@ -340,7 +340,9 @@ test('browser: official Excalidraw Library inserts two independent groups, binds
   await page.keyboard.press('Escape');
 
   // 4. Save the drawing and verify the saved .excalidraw file on disk.
-  await page.getByText('Unsaved changes', { exact: true }).waitFor(wait);
+  const dirtyStatus = active().locator('.lm-chain-header .lm-save-status[data-dirty]');
+  await dirtyStatus.waitFor(wait);
+  assert.equal(await dirtyStatus.textContent(), 'Unsaved changes');
   page.once('dialog', dialog => dialog.accept('Library Sketch'));
   await button('Save drawing').click(wait);
   await page.getByText('Saved', { exact: true }).waitFor(wait);

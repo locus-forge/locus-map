@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T22:57:38Z"
+updated: "2026-12-15T23:09:03Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -186,6 +186,10 @@ scrolls.
 Viewer controls follow quiet, borderless chrome so diagram content and reading
 notes stay primary:
 
+- A [yellow unsaved reminder](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16)
+  appears immediately to the left of **View** and **Edit**. On narrow screens,
+  hover over the indicator to read the full message. Saving or undoing the
+  last edit clears the warning without shifting the canvas or **Contents**.
 - **Inspector header:** show the selected node, relation or task title on a
   single truncated line beside compact, circular, borderless icon controls
   (**Back**, **Reading settings**, **Close**) with a subtle hover tint and clear
