@@ -162,6 +162,13 @@ For an ordered chain of wide cards, read “2. Accept a Narrative Decision befor
 | Authorship record | Both `facts.md` and `handoff.md` name the ordered path and roles: entry, steps, result, helpers, records |
 | Crossing repair | Crossings are never removed at the cost of folding the direction |
 
+Open the workflow without its parent or Inspector. Trace the arrows from the
+initiator to each relevant outcome. Compare the actual direction and endpoints
+with `Main path and roles` and any `LM_MainPath` or `mainPath` declaration.
+A middle segment can pass every geometry check while omitting both the trigger
+and the returned files. Check each branch for an accidental shortcut, including
+the paths with and without an [optional input](connected-diagram.md).
+
 These straight-path checks apply when one straight main flow answers the request. Independent
 series and intentional non-straight reading orders use the exception below; do not invent a common
 root or reorder the canvas to clear a warning.
@@ -172,6 +179,8 @@ outcome. Check the direction of the drawn arrows. Start with automatic placement
 and add placement hints when they clarify a specific relationship. For a straight main path, readiness requires
 the four path rows listed below and `MAIN_PATH_MISSING` in `check.json`, each with
 `passed: true`. Missing or failed rows block a straight-path delivery.
+For a cycle, follow one observable event through the repeat condition. Keep
+independent starts separate. Neither case requires artificial start or end symbols.
 For independent series or an intentional non-straight order (requested by the user, or a compact
 snake selected for an open-layout chain), omit `LM_MainPath` and record
 `Main path and roles: none — <reason>; reading order: <ordered IDs or groups>` in `handoff.md`.
