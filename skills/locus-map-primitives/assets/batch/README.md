@@ -14,7 +14,10 @@ node "$EXAMPLE" javascript batch-js
 
 Open the printed address. Repeat with `batch-js` as both the project directory and original source root.
 
-1. On **Batch intake**, follow Incoming batch → Validate batch → Store unique rows. Inspect **Validate batch** to read the protocol, and **accepts batch** to read the HTML comparison. Both have a short note and a separate source citation. **Incoming batch** has a protocol with no authored note. **submits rows** has no note or document.
+1. Follow **Incoming batch** → **Validate batch** → **Store unique rows**.
+   Select **submits rows** to learn why all four rows reach the filter. Read the protocol on **Validate batch**.
+   Click the line and caption of **sends first dated row per ID**. Both open the same note and comparison. Check which B row reaches storage and why.
+   Each node and arrow on both maps has its own note and sources.
 2. Open ↘ on the intermediate **Validate batch** card. Its second canvas explains the date and identity checks. The far-left context card takes you back to that step. Then hover or focus ↘ on **Store unique rows**. Its destination names **Validation rules** and **First eligible row per ID**. Open it. **Return to** leads to the store card. The fixed ↘ on **Checks used by batch intake** leads to **Validate batch**. Open the card-qualified detail address afresh and repeat both checks.
 3. On **Validation rules**, collapse **Date check**. **Sample date supplied** disappears while **Identity checks** stays visible. Expand the branch. Edit shows all five nodes. Save and reopen a disposable copy to inspect the complete drawing.
 

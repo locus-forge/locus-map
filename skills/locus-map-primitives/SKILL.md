@@ -28,7 +28,7 @@ For updates to a file a reader may already have saved, follow `skills/locus-map/
 ## Nodes, arrows and reading material
 
 A node has a stable ID and a visible label. A relation names its source and target and gives the connection a meaning. Placement, reading areas and proximity do not add relations.
-Use [element fields and reading files](references/reading-files.md) to add a short note, a full Markdown or HTML document or supporting sources to a node or arrow.
+For interactive explanations, use [element fields and reading files](references/reading-files.md) for a useful note and supporting sources on every node and arrow unless the reader narrows the scope.
 
 ## Which navigation does the reader need?
 
