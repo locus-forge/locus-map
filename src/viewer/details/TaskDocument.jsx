@@ -4,6 +4,11 @@ import { LocalMarkdownBody } from './ReadingMarkdown.jsx';
 
 export function useTaskDocument(task, readOriginal) {
   const [loaded, setLoaded] = useState(null);
+  const [activeTask, setActiveTask] = useState(task);
+  if (activeTask !== task) {
+    setActiveTask(task);
+    setLoaded(null);
+  }
   useEffect(() => {
     setLoaded(null);
     if (!task) return;
@@ -19,7 +24,7 @@ export function useTaskDocument(task, readOriginal) {
     read().catch(error => { if (!controller.signal.aborted) setLoaded({ task, error: error.message }); });
     return () => controller.abort();
   }, [task, readOriginal]);
-  return loaded?.task === task ? loaded : null;
+  return activeTask === task && loaded?.task === task ? loaded : null;
 }
 
 export function TaskDocument({ task, document }) {

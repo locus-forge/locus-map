@@ -60,7 +60,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   assert.equal(await line(), undefined);
   await toggle.click();
   assert.deepEqual(await nav.getByRole('button').allTextContents(),
-    ['Note', 'Document start', 'Runbook', 'Обзор', 'Обзор', 'Last', 'Connections']);
+    ['Note', 'Document start', 'Runbook', 'Обзор', 'Обзор', 'Last']);
   await nav.locator('[data-level="2"]').focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -97,13 +97,12 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await nav.locator('[data-level="4"][aria-current]').waitFor();
   assert.equal(await line(), await rawLine('linked'));
   assert(await headingVisible());
-  await jump('Connections');
-  assert.equal(await line(), undefined);
-  await page.keyboard.press('Enter');
-  const relation = card.locator('.lm-connections button').first();
-  await relation.waitFor();
+  await jump('Last');
+  assert.equal(await current.textContent(), 'Last');
+  const sourcesSummary = card.locator('.lm-evidence-section > summary');
+  await sourcesSummary.focus();
   const scroll = await card.evaluate(el => el.scrollTop);
-  await relation.click();
+  await page.evaluate(() => window.outlineFixture.navigate({ kind: 'edge', id: 'queues-work' }));
   await page.locator('[data-semantic-kind="edge"]').waitFor();
   assert.equal(await toggle.count(), 0);
   await card.locator('.lm-back').click();
@@ -111,12 +110,11 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await settle();
   await nav.waitFor();
   await page.waitForFunction(y => Math.abs(document.querySelector('.lm-inspector').scrollTop - y) < 2, scroll);
-  assert(await relation.evaluate(button => button === document.activeElement));
-  assert.equal(await current.textContent(), 'Connections');
-  assert.equal(await line(), undefined);
+  assert(await sourcesSummary.evaluate(button => button === document.activeElement));
+  assert.equal(await current.textContent(), 'Last');
   await tab('empty');
   await card.getByText('Section “missing” was not found in this document.').waitFor();
-  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Note', 'Document start', 'Connections']);
+  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Note', 'Document start']);
   await tab('local');
   await card.locator('[data-markdown-pending]').waitFor();
   await tab('guide');

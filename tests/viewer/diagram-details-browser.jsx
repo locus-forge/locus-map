@@ -44,7 +44,7 @@ try {
   assert(!node.textContent.includes('No source evidence was supplied.'), 'Node citation-only state contradicts its cited sources.');
   assert(node.querySelectorAll('.lm-body-paragraphs > p').length === 2, 'Diagram-profile details do not render as paragraphs.');
   assert(edge.textContent.includes('Passes one validated WorkRequest synchronously'), 'Relation details are missing.');
-  assert(edge.querySelector('[data-card-section="notation"] p').textContent.includes('WorkRequest'), 'Relation technology is missing from Inspector context.');
+  assert(!edge.querySelector('[data-card-section="notation"]') && !edge.querySelector('.lm-connections') && !node.querySelector('[data-card-section="description"]'), 'Diagram details or Connections leaked into the simplified Inspector.');
   assert(edge.textContent.includes('src/gateway.js:52-58'), 'Relation cited source is missing.');
   assert(edge.textContent.includes('Cited, not verified'), 'Relation citation state is missing.');
   assert(edge.querySelectorAll('[data-card-section="sources"]').length === 1, 'Relation sources are split across sections.');

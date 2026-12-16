@@ -47,33 +47,46 @@ function readPreferences() {
 }
 
 export function useInspectorReadingSettings() {
+  const initialStored = useRef(undefined);
+  if (initialStored.current === undefined) initialStored.current = readStored(key);
   const [values, setValues] = useState(readPreferences);
+  const [fixedHeight, setFixedHeight] = useState(() => Boolean(initialStored.current?.fixedHeight));
   const dirtyRef = useRef(false);
   useEffect(() => {
     if (!dirtyRef.current) return;
-    const data = JSON.stringify(values);
+    const data = JSON.stringify(fixedHeight ? { ...values, fixedHeight: true } : values);
     // Host-only preferences survive the local viewer choosing a new port.
-    // Store only these three bounded display numbers once customized.
+    // Store only these bounded display values once customized.
     try { document.cookie = key + '=' + encodeURIComponent(data) + '; Path=/; Max-Age=31536000; SameSite=Strict'; }
     catch { /* A per-origin fallback remains available. */ }
     try { window.localStorage.setItem(key, data); } catch { /* Keep the session controls usable. */ }
-  }, [values]);
+  }, [values, fixedHeight]);
   const change = useCallback(changes => {
     dirtyRef.current = true;
-    setValues(previous => ({ ...previous, ...changes }));
+    const { fixedHeight: nextFixedHeight, ...sizeChanges } = changes;
+    if (nextFixedHeight !== undefined) setFixedHeight(Boolean(nextFixedHeight));
+    else if (sizeChanges.height !== undefined) setFixedHeight(true);
+    if (Object.keys(sizeChanges).length > 0) {
+      setValues(previous => ({ ...previous, ...sizeChanges }));
+    }
   }, []);
-  return { values, change };
+  return { values, fixedHeight, change };
 }
 
-export function InspectorReadingSettings({ values, change }) {
+export function InspectorReadingSettings({ values, fixedHeight = true, change }) {
+  const heightInputRef = useRef(null);
   return <fieldset className="lm-reading-settings">
     <legend>Reading settings</legend>
     {Object.entries(settings).map(([name, { label, unit, min, max, step }]) =>
       <label key={name}>{label}
-        <input type="range" min={min} max={max} step={step} value={values[name]}
-          aria-label={`Inspector ${label.toLowerCase()}`} aria-valuetext={`${values[name]} ${unit}`}
+        <input ref={name === 'height' ? heightInputRef : undefined} type="range" min={min} max={max} step={step} value={values[name]}
+          aria-label={`Inspector ${label.toLowerCase()}`} aria-valuetext={name === 'height' && !fixedHeight ? 'Auto' : `${values[name]} ${unit}`}
           onChange={event => change({ [name]: bounded(name, Number(event.target.value)) })} />
-        <output>{values[name]}{unit}</output>
+        <output>{name === 'height' && !fixedHeight ? 'Auto' : `${values[name]}${unit}`}</output>
       </label>)}
+    {fixedHeight && <button type="button" className="lm-reading-settings-auto" onClick={() => {
+      heightInputRef.current?.focus({ preventScroll: true });
+      change({ fixedHeight: false });
+    }}>Fit height to content</button>}
   </fieldset>;
 }

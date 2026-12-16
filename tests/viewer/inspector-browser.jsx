@@ -199,18 +199,39 @@ try {
   const width = initialCardBounds.width, stageWidth = initialStageBounds.width;
   assert(Math.abs(width - Math.min(760, stageWidth - 24)) <= 2, 'Card did not open at its standard desktop width');
   assert(initialCardBounds.height <= initialStageBounds.height - 24 + 1, 'Desktop card escaped its canvas height cap');
+  assert(initialCardBounds.height < 360 && card().scrollHeight <= card().clientHeight + 1, 'Short note card left unnecessary empty space or scrolled');
   assert(window.localStorage.getItem('locus-map.inspector.reading.v2') === null, 'Opening inspector without customization persisted preferences eagerly');
   assert(card().scrollHeight >= card().clientHeight, 'Card reports an invalid scroll extent');
   assert(document.activeElement.getAttribute('aria-label') === 'Close details', 'Opening lost close-button focus');
   assert(!card().querySelector('.lm-source-details').open, 'Source metadata should be secondary and collapsed');
-  assertSectionOrder(['header', 'description', 'connections', 'sources'], 'Node card');
+  assertSectionOrder(['header', 'note', 'sources'], 'Node card');
+  assert(!card().querySelector('[data-card-section="description"]') && !card().querySelector('.lm-connections') && !card().querySelector('.lm-related-links') && !card().querySelector('.lm-card-library'), 'Removed sections leaked into simplified Inspector');
   assert(card().querySelector('h2.lm-inspector-title').getBoundingClientRect().width > 1, 'Element title is hidden');
   assert(getComputedStyle(card().querySelector('.lm-body')).fontSize === '14px', 'Node body is not 14px');
+  assert(getComputedStyle(card()).scrollbarGutter.includes('stable'), 'Inspector must reserve stable scrollbar gutter');
 
-  assert(!card().querySelector('.lm-connections').open && !card().querySelector('.lm-evidence-section').open, 'Secondary lists should start closed');
-  card().querySelector('.lm-connections > summary').click();
+  // Toggling Note and Sources keeps content width and Note toggle position stable (no text reflow or jump).
+  const noteToggle = card().querySelector('.lm-author-note-toggle');
+  const beforeNoteCollapse = {
+    cardClientWidth: card().clientWidth,
+    contentWidth: card().querySelector('.lm-inspector-content').offsetWidth,
+    toggleRect: noteToggle.getBoundingClientRect(),
+  };
+  noteToggle.click();
+  await until(() => noteToggle.getAttribute('aria-expanded') === 'false', 'Note toggle did not collapse');
+  const collapsedNoteRect = noteToggle.getBoundingClientRect();
+  assert(Math.abs(collapsedNoteRect.left - beforeNoteCollapse.toggleRect.left) < 0.5 && Math.abs(collapsedNoteRect.top - beforeNoteCollapse.toggleRect.top) < 0.5, 'Collapsing Note shifted the Note toggle');
+  noteToggle.click();
+  await until(() => noteToggle.getAttribute('aria-expanded') === 'true', 'Note toggle did not expand');
+  const expandedNoteRect = noteToggle.getBoundingClientRect();
+  assert(Math.abs(expandedNoteRect.left - beforeNoteCollapse.toggleRect.left) < 0.5 && Math.abs(expandedNoteRect.top - beforeNoteCollapse.toggleRect.top) < 0.5, 'Expanding Note shifted the Note toggle');
+  assert(card().clientWidth === beforeNoteCollapse.cardClientWidth && card().querySelector('.lm-inspector-content').offsetWidth === beforeNoteCollapse.contentWidth, 'Toggling Note changed text width');
+
+  assert(!card().querySelector('.lm-evidence-section').open, 'Sources should start closed');
+  const beforeSourcesWidth = card().querySelector('.lm-inspector-content').offsetWidth;
   card().querySelector('.lm-evidence-section > summary').click();
-  assert(getComputedStyle(card().querySelector('.lm-relation-phrase')).lineHeight === '16px', 'Expanded connections are not compact');
+  await until(() => card().querySelector('.lm-evidence-section').open, 'Sources did not open');
+  assert(card().querySelector('.lm-inspector-content').offsetWidth === beforeSourcesWidth, 'Expanding Sources reflowed text width');
   const settingsButton = card().querySelector('.lm-inspector-controls button[aria-expanded]');
   settingsButton.click();
   await until(() => card().querySelector('[aria-label="Inspector text zoom"]'), 'Missing keyboard reading controls');
@@ -239,7 +260,7 @@ try {
   assert(Math.abs(point().x - initial.x + 64) < 1, 'Shift nudge did not respect its step');
   key('Home'); await sleep(30);
 
-  for (const target of [ card().querySelector('.lm-body'), card().querySelector('.lm-relations button'), card().querySelector('.lm-close')]) {
+  for (const target of [ card().querySelector('.lm-body'), card().querySelector('.lm-evidence-section > summary'), card().querySelector('.lm-close')]) {
     pointer(target, 'pointerdown', 100, 100); pointer(window, 'pointermove', 170, 170); pointer(window, 'pointerup', 170, 170); await sleep(20);
     assert(samePoint(point(), initial), 'Content or close button started a drag');
   }
@@ -262,7 +283,7 @@ try {
     getReturn().click();
     await until(() => !getReturn() && document.activeElement === handle(), side + ' did not return focus to the handle');
     assertInsideStage(side + ' recovery');
-    assert(card() === openedCard && location.href === address && card().querySelector('.lm-connections').open, side + ' reset the open card');
+    assert(card() === openedCard && location.href === address && card().querySelector('.lm-evidence-section').open, side + ' reset the open card');
   }
   const [cx, cy] = center();
   pointer(handle(), 'pointerdown', cx, cy); pointer(window, 'pointermove', canvas.right - 20, canvas.bottom - 20);
@@ -344,13 +365,16 @@ try {
   const workerShape = api.getSceneElements().find(element => element.id === semanticElementId('node', 'worker'));
   const workerStart = sceneCoordsToViewportCoords({ sceneX: workerShape.x, sceneY: workerShape.y }, api.getAppState());
   const stageBox = stage.getBoundingClientRect();
-  const targetLeft = Math.min(Math.max(workerStart.x, stageBox.left + 12), stageBox.right - card().getBoundingClientRect().width - 12);
+  const cardRect = card().getBoundingClientRect();
+  const targetLeft = Math.min(Math.max(workerStart.x, stageBox.left + 12), stageBox.right - cardRect.width - 12);
+  const targetTop = Math.min(Math.max(workerStart.y, stageBox.top + 12), stageBox.bottom - cardRect.height - 12);
   const dragOverX = targetLeft - point().x;
+  const dragOverY = targetTop - point().y;
   const [overCx, overCy] = center();
   pointer(handle(), 'pointerdown', overCx, overCy);
-  pointer(window, 'pointermove', overCx + dragOverX, overCy);
-  pointer(window, 'pointerup', overCx + dragOverX, overCy);
-  await until(() => Math.abs(point().x - targetLeft) < 2, 'Could not drag inspector over worker card');
+  pointer(window, 'pointermove', overCx + dragOverX, overCy + dragOverY);
+  pointer(window, 'pointerup', overCx + dragOverX, overCy + dragOverY);
+  await until(() => Math.abs(point().x - targetLeft) < 2 && Math.abs(point().y - targetTop) < 2, 'Could not drag inspector over worker card');
   const coveringWorker = point(), coveringWidth = card().getBoundingClientRect().width;
   document.querySelector('.lm-close').click(); await until(() => !card(), 'Close button failed');
   await choose('node:worker');
@@ -472,29 +496,23 @@ try {
     await choose();
   }
   const camera = () => { const state = api.getAppState(); return JSON.stringify([state.zoom.value, state.scrollX, state.scrollY]); };
-  const relationButton = () => [...card().querySelectorAll('.lm-relations button')].find(button => button.querySelector('.lm-relation-action')?.textContent.includes(navigationEdge.label));
-  const destinationButton = () => card().querySelector('[aria-label="Open to endpoint: Delivery worker"]');
   const backButton = () => card().querySelector('[aria-label="Back to previous details"]');
   const activate = button => { button.focus({ preventScroll: true }); button.click(); };
   const waitForItem = id => until(() => card()?.dataset.semanticId === id, `Missing navigation item ${id}`);
   await showNavigation();
-  card().querySelector('.lm-connections > summary').click();
   card().querySelector('.lm-evidence-section > summary').click();
-  assert(card().scrollHeight > card().clientHeight, 'Long node card no longer scrolls inside its viewport height cap');
-  card().querySelector('[data-card-section="description"] > summary').click();
-  assert(!card().querySelector('.lm-public-interface').open, 'Public interface should remain secondary');
   assert(card().querySelector('.lm-body').textContent === navigationInput.nodes.find(node => node.id === 'api').body.trim(), 'Full node body is not visible');
-  assert(card().querySelector('.lm-relation-when').textContent.includes(`When: ${navigationEdge.condition}`), 'Related condition is not attached to its connection row');
-  assert(relationButton(), 'Outgoing relation is not one readable control');
-  assert(accessibleText(relationButton()).includes(navigationEdge.condition.trim()), 'Conditional relation does not expose its full condition through its accessible name or description');
-  assert(card().querySelector('.lm-public-interface > summary').getBoundingClientRect().height >= 34, 'Public interface summary hit area is shorter than 34px');
+  assert(!card().querySelector('.lm-connections') && !card().querySelector('[data-card-section="description"]'), 'Removed sections appeared on navigation node');
   assert(card().querySelector('.lm-source-details > summary').getBoundingClientRect().height >= 34, 'Source details summary hit area is shorter than 34px');
   const beforeNavigationCamera = camera(), beforeNavigationCallbacks = callbacks.length;
-  card().querySelector('.lm-public-interface > summary').click();
   card().querySelector('.lm-source-details > summary').click();
   card().querySelector('.lm-source-toggle').click();
   await until(() => card().querySelectorAll('.lm-source-reference').length === 5, 'Navigation source expansion did not reveal all rows');
-  relationButton().focus({ preventScroll: true }); card().scrollTop = 100;
+  const sourceDetailsSummary = () => card().querySelector('.lm-source-details > summary');
+  sourceDetailsSummary().focus({ preventScroll: true });
+  // Resize briefly to verify cancelled resize preserves scroll position and sticky header.
+  const scrollTarget = card().scrollHeight > card().clientHeight ? 100 : 0;
+  card().scrollTop = scrollTarget;
   const nodeScroll = card().scrollTop;
   const west = gripAt('w');
   const scrolledBounds = card().getBoundingClientRect();
@@ -507,10 +525,10 @@ try {
   assert(card().scrollTop === nodeScroll, 'Cancelled resize lost the reader position');
   const top = card().querySelector('.lm-inspector-top').getBoundingClientRect(), cardBounds = card().getBoundingClientRect();
   assert(top.top >= cardBounds.top && top.bottom <= cardBounds.bottom, 'Back/Close header is not sticky while content scrolls');
-  activate(relationButton()); await waitForItem('queues-work');
-  assertSectionOrder(['header', 'explanation', 'condition', 'endpoints', 'sources'], 'Relation card');
+  await choose('edge:queues-work'); await waitForItem('queues-work');
+  assertSectionOrder(['header', 'note', 'sources'], 'Relation card');
   assert(card().querySelector('h2').textContent === navigationEdge.label, 'Relationship header must use its own title');
-  assert(card().querySelector('.lm-endpoints').textContent.includes('→') && destinationButton(), 'Directional endpoints must stay available');
+  assert(!card().querySelector('.lm-endpoints') && !card().querySelector('.lm-condition') && !card().querySelector('[data-card-section="notation"]'), 'Relation card must omit auto-generated endpoints, condition, and diagram details');
   card().querySelector('.lm-evidence-section > summary').click();
   assert(card().querySelector('.lm-relationship-body pre').textContent.includes('manifest.json'), 'Visible storage tree is missing');
   assert(card().querySelector('.lm-relationship-body ul').children.length === 2, 'Explanation points must be real list items');
@@ -529,40 +547,38 @@ try {
     else delete navigator.clipboard;
   }
   results.push({ relationshipBodyBlocks: true, clipboardControlledSuccessDenialAbsence: true });
-  assert(!backButton().disabled && card().querySelector('.lm-condition').textContent.includes(`Only when${navigationEdge.condition}`), 'Relation transition lost visible condition or history');
+  assert(!backButton().disabled, 'Direct item switch while Inspector is open must record Back history');
   card().querySelector('.lm-source-details > summary').click();
-  destinationButton().focus({ preventScroll: true }); card().scrollTop = 120;
+  card().scrollTop = 120;
   const edgeScroll = card().scrollTop;
-  activate(destinationButton()); await waitForItem('worker');
+  await choose('node:worker'); await waitForItem('worker');
   activate(backButton()); await waitForItem('queues-work');
-  await until(() => document.activeElement?.getAttribute('aria-label') === 'Open to endpoint: Delivery worker', 'Back did not restore edge endpoint focus');
   assert(card().querySelector('.lm-source-details').open && Math.abs(card().scrollTop - edgeScroll) < 1, 'Back lost edge source disclosure/scroll');
   activate(backButton()); await waitForItem('api');
-  await until(() => document.activeElement === relationButton(), 'Back did not restore node relation focus');
   assert(backButton().disabled && Math.abs(card().scrollTop - nodeScroll) < 1, 'Back lost node history boundary/scroll');
-  assert(card().querySelector('.lm-connections').open && card().querySelector('.lm-evidence-section').open && card().querySelector('.lm-public-interface').open && card().querySelector('.lm-source-details').open, 'Back lost node disclosures');
+  assert(card().querySelector('.lm-evidence-section').open && card().querySelector('.lm-source-details').open, 'Back lost node disclosures');
   assert(card().querySelector('.lm-source-toggle').getAttribute('aria-expanded') === 'true' && card().querySelectorAll('.lm-source-reference').length === 5, 'Back lost the expanded source list');
   assert([...card().querySelectorAll('.lm-source-provenance code')].some(code => code.textContent === source.revision), 'Back changed exact source revision');
   assert(camera() === beforeNavigationCamera && callbacks.length === beforeNavigationCallbacks, 'Relation traversal changed camera or persisted scene');
-  activate(relationButton()); await waitForItem('queues-work');
-  activate(destinationButton()); await waitForItem('worker');
+  await choose('edge:queues-work'); await waitForItem('queues-work');
+  await choose('node:worker'); await waitForItem('worker');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await until(() => !card(), 'Escape did not clear navigation');
   assert(document.activeElement.getAttribute('aria-label') === 'Inspect a diagram item', 'Escape lost original external opener');
   await choose(); assert(backButton().disabled, 'Reopen retained closed history');
-  activate(relationButton()); await waitForItem('queues-work');
+  await choose('edge:queues-work'); await waitForItem('queues-work');
   [...document.querySelectorAll('.lm-mode button')].find(button => button.textContent === 'Edit').click();
   await until(() => !card(), 'Mode replacement did not close history');
   await choose(); assert(backButton().disabled, 'Mode replacement retained history');
-  activate(relationButton()); await waitForItem('queues-work');
+  await choose('edge:queues-work'); await waitForItem('queues-work');
   const replacedScene = structuredClone(navigationScene);
   await showNavigation(navigationModel, replacedScene);
   assert(backButton().disabled, 'Scene replacement retained history');
-  activate(relationButton()); await waitForItem('queues-work');
+  await choose('edge:queues-work'); await waitForItem('queues-work');
   const replacedModel = parseAndValidate({ ...navigationInput, title: 'Replacement navigation fixture' });
   await showNavigation(replacedModel, await createScene(replacedModel));
   assert(backButton().disabled, 'Model replacement retained history');
-  activate(relationButton()); await waitForItem('queues-work');
+  await choose('edge:queues-work'); await waitForItem('queues-work');
   activate(card().querySelector('.lm-close')); await until(() => !card(), 'Close did not close traversal');
   assert(document.activeElement.getAttribute('aria-label') === 'Inspect a diagram item', 'Close lost original external opener');
   await choose(); assert(backButton().disabled, 'Close retained history');
@@ -574,8 +590,8 @@ try {
     ['invalid scene', navigationModel, invalidScene, false],
     ['reader moved focus', navigationModel, invalidScene, true],
   ]) {
-    activate(relationButton()); await waitForItem('queues-work');
-    activate(destinationButton()); await waitForItem('worker');
+    await choose('edge:queues-work'); await waitForItem('queues-work');
+    await choose('node:worker'); await waitForItem('worker');
     assert(!backButton().disabled && card().contains(document.activeElement), `${label}: test did not start with focused history`);
     const cameraBeforeRefusal = camera(), elementsBeforeRefusal = JSON.stringify(api.getSceneElements()), callbacksBeforeRefusal = callbacks.length;
     const otherControl = document.createElement('button'); otherControl.textContent = 'Reader-selected external control'; rootElement.before(otherControl);
@@ -752,7 +768,7 @@ try {
 
   await showSelfMapView(selfChain.rootViewId);
   await choose('node:system');
-  assertSectionOrder(['header', 'note', 'description', 'connections', 'details'], 'Overview Browser editor');
+  assertSectionOrder(['header', 'note', 'details'], 'Overview Browser editor');
   assert(card().querySelectorAll('.lm-details-action').length === 1 && card().querySelector('.lm-details-action').textContent === '↘ ' + selfChain.views.find(view => view.id === 'support-components').title, 'Browser editor lost its real chain Details action');
   await choose('node:store');
   assert(!card().querySelector('.lm-details-action'), 'Official Excalidraw invented a Details action in Overview');
@@ -765,6 +781,8 @@ try {
   // Use the actual hit targets before any header drag. Orthogonal motion must not affect an edge.
   const startBox = card().getBoundingClientRect();
   await resizeFrom('se', 700 - startBox.width, 420 - startBox.height);
+  key('Home');
+  await sleep(30);
   const directions = ['n', 's', 'e', 'w', 'ne', 'nw', 'sw', 'se'];
   for (const edge of directions) {
     await resizeFrom(edge, edge.includes('w') ? 10 : -10, edge.includes('n') ? 8 : -8);
@@ -782,26 +800,19 @@ try {
   results.push({ resizedFrom: directions, sizeAndPositionRestored: true, resizeCancelledAfterScroll: true });
   key('Home');
   await until(() => Math.abs(card().getBoundingClientRect().height - 420) <= 2, 'Home broke after resize');
-  assert(card().querySelector('[data-card-section="connections"] > summary').textContent === 'Connections in this diagram · 2', 'Overview connection heading lost view scope or count');
+  assert(!card().querySelector('[data-card-section="connections"]') && !card().querySelector('[data-card-section="description"]'), 'Overview card must omit Connections and Diagram details');
 
   const sequence = await showSelfMapView('request-sequence');
   await choose('node:api');
-  const sequenceEdges = sequence.edges.filter(edge => edge.from === 'api' || edge.to === 'api').sort((left, right) => left.order - right.order);
-  const connectionRows = [...card().querySelectorAll('.lm-relations button')];
-  assert(connectionRows.length === 2, 'Sequence Scene adapter does not show two connections');
-  assert(connectionRows.map(row => row.querySelector('.lm-relation-action').textContent.replace(/\s*›\s*$/u, '').trim()).join('|') === sequenceEdges.map(edge => edge.label).join('|'), 'Sequence connections are not sorted by message order');
-  const conditionRows = [...card().querySelectorAll('.lm-relation-when')];
-  assert(conditionRows.length === 2 && conditionRows.every(row => row.textContent.startsWith('When:')), 'Sequence conditions are not attached to their connection rows');
-  for (const edge of sequenceEdges.filter(edge => edge.condition)) assert(conditionRows.some(row => row.textContent === `When: ${edge.condition}`), `Sequence condition was truncated: ${edge.condition}`);
+  assert(!card().querySelector('.lm-connections') && !card().querySelector('[data-card-section="description"]'), 'Sequence node must omit Connections and Diagram details');
   await choose('edge:message-store');
   const sceneRequest = sequence.edges.find(edge => edge.id === 'message-store');
-  assertSectionOrder(['header', 'condition', 'endpoints'], 'Sequence relation');
+  assertSectionOrder(['header'], 'Sequence relation');
   assert(card().querySelector('h2').textContent.includes(sceneRequest.label), 'Relation phrase lost the full action');
-  assert(card().querySelector('[data-card-section="notation"] p').textContent === 'Message · Message 2', 'Relation family/message line is wrong');
-  assert(card().querySelector('.lm-condition p').textContent === sceneRequest.condition, 'Relation condition is absent or truncated');
+  assert(!card().querySelector('[data-card-section="notation"]') && !card().querySelector('.lm-condition') && !card().querySelector('.lm-endpoints'), 'Sequence relation must omit Diagram details, condition, and endpoints');
   assert(!card().querySelector('.lm-view-context'), 'Relation repeats the current diagram context');
   assert(!card().querySelector('.lm-details-action'), 'Sequence relation invented a Details action without a chain link');
-  results.push({ selected3b4aSectionOrder: true, visibleHeaderTitleBody14: true, minimalistHeaderVariantB: true, immediateResizeWithoutDrag: true, realDetailsOnly: true, overviewSceneAdapterConnections: 2, sequenceSceneAdapterConnections: 2, sequenceConditions: 2, relationPhraseMessageEndpointsCondition: true });
+  results.push({ simplifiedReaderSections: true, visibleHeaderTitleBody14: true, minimalistHeaderVariantB: true, immediateResizeWithoutDrag: true, realDetailsOnly: true });
 
   // Shared positions map keeps parent and embedded canvas attachments isolated even with identical model/view IDs,
   // and ResizeObserver initial delivery does not clobber a non-manual remembered position on reopen.

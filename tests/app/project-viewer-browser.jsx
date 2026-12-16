@@ -341,15 +341,16 @@ async function runViewer() {
   assert(!raw.open, 'the raw source disclosure should start closed');
   raw.querySelector('summary').click();
   assert(raw.open && raw.querySelector('pre').textContent === original, 'the disclosure did not show the exact Markdown');
-  const connections = () => card.querySelector('.lm-connections');
-  connections().querySelector('summary').click();
-  const connection = () => connections().querySelector('button');
+  assert(!card.querySelector('.lm-connections') && !card.querySelector('[data-card-section="description"]'), 'simplified Inspector must omit Connections and Diagram details');
   const openRelationAndBack = async () => {
-    connection().click();
-    await until(() => card.dataset.semanticKind === 'edge', 'the Inspector did not open the connected relation');
+    const itemPicker = document.querySelector('[aria-label="Inspect a diagram item"]');
+    const edgeOption = [...itemPicker.options].find(item => item.value.startsWith('edge:'));
+    assert(edgeOption, 'diagram item picker is missing a relationship option');
+    itemPicker.value = edgeOption.value;
+    itemPicker.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => card.dataset.semanticKind === 'edge', 'the Inspector did not open the selected relation');
     card.querySelector('[aria-label="Back to previous details"]').click();
-    await until(() => card.dataset.semanticId === 'api' && connections().open && document.activeElement === connection(),
-      'Back did not restore the node connection');
+    await until(() => card.dataset.semanticId === 'api', 'Back did not restore the node card');
   };
   const waitForOriginals = () => until(() => !card.querySelector('[data-markdown-pending]'), 'original Markdown did not settle');
   card.scrollTop = 120;
@@ -379,15 +380,15 @@ async function runViewer() {
   const settings = card.querySelector('[aria-label="Reading settings"]');
   settings.focus();
   settings.click();
-  connections().querySelector('summary').click();
+  noteToggle().click();
   card.scrollTop = 0;
   delayedOriginal.resolve();
   await waitForOriginals();
   originalGate = undefined;
-  assert(document.activeElement === settings && card.scrollTop === 0 && !connections().open,
-    'the late original undid the reader’s focus, scroll, or disclosure changes');
+  assert(document.activeElement === settings && card.scrollTop === 0 && noteToggle().getAttribute('aria-expanded') === 'false',
+    'the late original undid the reader’s focus, scroll, or note toggle changes');
   settings.click();
-  connections().querySelector('summary').click();
+  noteToggle().click();
 
   originalAvailable = false;
   await openRelationAndBack();
