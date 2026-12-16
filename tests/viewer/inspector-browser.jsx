@@ -6,7 +6,7 @@ import { createScene, projectView, semanticElementId } from '../../src/adapter/i
 import { parseAndValidateChain } from '../../src/chain/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { originalMaterialOpener } from '../../src/bundle/localDocumentClient.js';
-import { MaterialSource } from '../../src/viewer/details/ReadingFiles.jsx';
+import { MaterialActions, MaterialProvenance } from '../../src/viewer/details/ReadingFiles.jsx';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
 import { createInspectorNavigationInput, prepareInspectorHarnessInput } from './inspectorFixture.js';
 import { relationshipBody } from '../fixtures/relationship-body.mjs';
@@ -114,9 +114,14 @@ async function checkMaterialActions(input, scene) {
     onReady={() => { ready = true; }} />);
   await until(() => ready && !document.querySelector('.lm-mode button').disabled, 'Material fixture did not install');
   await choose();
-  const zed = () => card().querySelector('.lm-material-source [data-path-action="zed"]');
-  const tab = id => card().querySelector(`[data-material-tab="${id}"]`);
-  tab('notes').click();
+  const zed = () => card().querySelector(':is(.lm-inspector-material, .lm-material-source) [data-path-action="zed"]');
+  const picker = () => card().querySelector('[data-material-picker]');
+  const option = id => card().querySelector(`[data-material-option="${id}"]`);
+  const selectMaterial = id => {
+    picker().click();
+    option(id).click();
+  };
+  selectMaterial('notes');
   await until(() => card().querySelector('[data-linked-markdown="notes"] pre')?.textContent === notes, 'Wrong original');
   const zedIcon = zed().querySelector('svg');
   const zedTip = zed().querySelector('.lm-file-action-tip');
@@ -129,14 +134,17 @@ async function checkMaterialActions(input, scene) {
   zed().blur();
   zed().click();
   await until(() => calls.length === 1, 'Active material did not open');
-  tab('guide').click();
-  await until(() => tab('guide').ariaSelected === 'true', 'Guide tab did not activate');
+  selectMaterial('guide');
+  await until(() => picker().dataset.materialActive === 'guide' && option('guide').ariaSelected === 'true', 'Guide option did not activate');
   zed().click();
   await until(() => calls.length === 2, 'Second material did not open');
 
   // Supply the outline owner's raw source lines directly at the receiving boundary.
   const renderBar = (id, selectedLine, access = binding) => flushSync(() => root.render(
-    <div className="lm-inspector"><MaterialSource key={id} file={files[id]} id={id} binding={access} selectedLine={selectedLine} /></div>));
+    <div className="lm-inspector"><div className="lm-inspector-material">
+      <MaterialActions key={id} file={files[id]} id={id} binding={access} selectedLine={selectedLine} />
+      <MaterialProvenance file={files[id]} id={id} binding={access} />
+    </div></div>));
   for (const line of [5, 8]) {
     assert(notes.split('\n')[line - 1] === '## Notes', 'Invalid repeated-heading fixture');
     renderBar('notes', line);

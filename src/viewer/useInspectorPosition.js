@@ -210,7 +210,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   }, [finishDrag, stopDrag]);
 
   function startDrag(event) {
-    if (event.target.closest('button, a, summary')) return;
+    if (event.target.closest('button, a, summary, [data-no-drag]')) return;
     if (event.button !== 0 || event.isPrimary === false || event.ctrlKey || event.metaKey || event.altKey || dragRef.current) return;
     const { x, y, box, stage } = measure(cardRef.current), handle = event.currentTarget;
     const edge = handle.dataset.resizeEdge;

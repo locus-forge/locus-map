@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-16T18:41:52Z"
+updated: "2026-12-16T19:40:16Z"
 ---
 
 # Accepted viewer design decisions
@@ -26,6 +26,10 @@ When the owner accepts a lasting change to a viewer interaction, record the deci
 The [2026-12-16 clarification](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#diagram-materials-2026-12-16)
 keeps the first material primary and opens diagrams on a [floating canvas](VIEWER.md#floating-diagrams).
 The window moves and resizes independently of the diagram zoom.
+
+The [Inspector file picker](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#choose-files-by-path-2026-12-16)
+replaces wrapping file tabs and a separate path row. The header identifies
+the active file by its path and lets the reader choose another file.
 
 On 2026-12-16 the owner chose [different margins for initial framing and Fit](VIEWER.md#zoom-and-framing)
 to reduce overlap with the menu and minimap. One zoom step after Fit

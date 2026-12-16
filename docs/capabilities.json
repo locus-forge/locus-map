@@ -105,8 +105,8 @@
   ],
   "sharedLimits": [
     {
-      "text": "The Inspector offers a collapsible left outline for the active Markdown document. It tracks scrolling and supports pointer and keyboard jumps to headings, the document start, Note and Connections. Card-specific section targets use the same heading index. Back restores the previous tab and reading position.",
-      "implementation": [{ "path": "src/viewer/Inspector.jsx" }, { "path": "src/viewer/details/ReadingMarkdown.jsx" }],
+      "text": "The Inspector header shows the active material by source-relative path when available. For multiple materials, a dropdown lists them in assignment order. The active Markdown document has a collapsible left outline. It tracks scrolling and supports pointer and keyboard jumps to headings, the document start, Note and Connections. Card-specific section targets use the same heading index. Back restores the previous material and reading position.",
+      "implementation": [{ "path": "src/viewer/Inspector.jsx" }, { "path": "src/viewer/details/MaterialPathPicker.jsx" }, { "path": "src/viewer/details/MarkdownOutline.jsx" }, { "path": "src/viewer/details/ReadingMarkdown.jsx" }],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {

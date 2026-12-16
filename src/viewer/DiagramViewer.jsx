@@ -39,7 +39,8 @@ import { prepareReadingTree } from './readingTree.js';
 import './diagramControls.css';
 
 const READER_SURFACE = '.lm-inspector, .lm-canvas-preview, .lm-item-menu';
-const PREVIEW_SURFACE = '.lm-canvas-preview, .lm-inspector-return[data-preview]';
+// Nested controls handle Escape before the viewer closes the surrounding Inspector.
+const LOCAL_ESCAPE = '.lm-canvas-preview, .lm-inspector-return[data-preview], .lm-material-picker[data-menu-open]';
 const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-item-menu:focus-within';
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
@@ -537,7 +538,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       if (suspendedRef.current || transitioningRef.current) return;
       if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
       if (event.type === 'keydown' && event.key === 'Escape') {
-        if (event.defaultPrevented || event.target?.closest?.(PREVIEW_SURFACE) || document.activeElement?.closest?.(PREVIEW_SURFACE)) return;
+        if (event.defaultPrevented || event.target?.closest?.(LOCAL_ESCAPE) || document.activeElement?.closest?.(LOCAL_ESCAPE)) return;
         const inLegend = Boolean(legendAnchorRef.current?.contains(document.activeElement)
           || (event.target instanceof Node && legendAnchorRef.current?.contains(event.target)));
         if (legendOpen && (inLegend || (!focus && stageRef.current?.contains(document.activeElement)))) {

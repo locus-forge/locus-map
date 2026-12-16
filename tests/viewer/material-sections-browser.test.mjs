@@ -72,8 +72,12 @@ test('a built map opens each assigned section, restores Back and sends the origi
     Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) { window.copiedPath = text; } } });
   });
   const card = page.locator('.lm-inspector');
-  const source = card.locator('.lm-material-source-top');
-  const tab = name => card.getByRole('tab', { name, exact: true });
+  const source = card.locator('.lm-inspector-material');
+  const picker = card.locator('[data-material-picker]');
+  const selectMaterial = async name => {
+    await picker.click();
+    await card.getByRole('option', { name, exact: true }).click();
+  };
   const inspect = async id => {
     const picker = page.getByLabel('Inspect a diagram item');
     if (!await picker.isVisible()) await page.locator('summary[aria-label="Options"]').click();
@@ -121,14 +125,20 @@ test('a built map opens each assigned section, restores Back and sends the origi
   const first = await holdRead();
   await inspect('first');
   await card.locator('[data-markdown-pending]').waitFor();
-  assert.equal(await tab('guide.md').getAttribute('aria-selected'), 'true');
+  assert.equal(await picker.locator('.lm-material-path-text').textContent(), 'guide.md');
   assert.equal(new URL((await first.requested).url()).searchParams.get('source'), 'guide.md');
   first.release();
   await expectTarget('обзор', 6);
   const initialScroll = await card.evaluate(element => element.scrollTop);
-  assert.equal(await source.locator('code').first().textContent(), 'guide.md');
+  assert.equal(await picker.locator('.lm-material-path-text').textContent(), 'guide.md');
   await source.locator('[data-path-action="copy"]').click();
   await page.waitForFunction(() => window.copiedPath === 'guide.md');
+  await picker.click();
+  await card.getByRole('listbox', { name: 'Materials' }).waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await card.getByRole('listbox', { name: 'Materials' }).waitFor({ state: 'hidden' });
+  assert.equal(await card.isVisible(), true, 'Escape while the material list is open must not close the Inspector');
+  assert.equal(await picker.evaluate(el => el === document.activeElement), true, 'Escape must return focus to the material trigger');
 
   await card.locator('.lm-connections summary').click();
   const connection = card.locator('.lm-connections button').first();
@@ -146,23 +156,23 @@ test('a built map opens each assigned section, restores Back and sends the origi
   resume.release();
   await card.locator('[data-linked-markdown]').waitFor();
   await page.waitForFunction(scroll => Math.abs(document.querySelector('.lm-inspector').scrollTop - scroll) < 2, savedScroll);
-  assert.equal(await tab('guide.md').getAttribute('aria-selected'), 'true');
-  await tab('appendix.md').click();
+  assert.equal(await picker.locator('.lm-material-path-text').textContent(), 'guide.md');
+  await selectMaterial('appendix.md');
   await expectTarget('checks', 2);
 
   const delayed = await holdRead();
-  await tab('guide.md').click();
+  await selectMaterial('guide.md');
   await card.locator('[data-markdown-pending]').waitFor();
   const stale = await delayed.requested;
-  await tab('appendix.md').click();
+  await selectMaterial('appendix.md');
   delayed.release();
-  // The viewer may cancel this read. If it completes, allow the response to settle before checking the new tab.
+  // The viewer may cancel this read. If it completes, allow the response to settle before checking the new option.
   await (await stale.response())?.finished();
   await expectTarget('checks', 2);
   await inspect('second');
   await expectTarget('обзор-1', 8);
   await expectEditor('guide.md', 8);
-  await tab('plain.md').click();
+  await selectMaterial('plain.md');
   await card.getByText('No heading selected.', { exact: true }).first().waitFor();
   await expectEditor('plain.md');
   assert.ok(page.url() === address, 'section navigation replaced the viewer address');
@@ -175,4 +185,9 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await expectTarget('обзор', 6);
   assert.doesNotMatch(await card.innerText(), /Shared link|operator launch address/);
   await expectEditor('guide.md', 6, false);
+  await picker.click();
+  await page.keyboard.press('Escape');
+  assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached' });
 });

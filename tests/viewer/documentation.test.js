@@ -346,7 +346,7 @@ test('the note precedes the first assigned document for both nodes and edges; su
   }
 });
 
-test('an original-only primary report has a visible full-original action and keeps secondary materials behind top tabs', () => {
+test('an original-only primary report has a visible full-original action and keeps secondary materials behind the header path menu', () => {
   const model = fixture(), node = model.nodes[0];
   const token = 'Y29udGV4dA.' + 'a'.repeat(43);
   const href = `http://127.0.0.1:1234/prediction/reports/full.html?t=${token}`;
@@ -354,7 +354,9 @@ test('an original-only primary report has a visible full-original action and kee
     guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
   const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { 'file:report': href } } });
   assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
-  assert(html.includes('Open full original HTML') && html.includes('data-material-tab="guide"') && !html.includes('Supporting material'));
+  assert(html.includes('Open full original HTML') && html.includes('data-material-picker=""') && html.includes('aria-expanded="false"')
+    && html.includes('data-material-option="guide"') && !html.includes('Supporting material'));
+  assert(!html.includes('lm-material-tabs') && !html.includes('lm-material-source-top'));
 
   // Cited HTML sources and evidence records open through the same validated HTML URL allowlist,
   // and raw URL serialization (dot segments, backslashes, encoded traversal, legacy paths) is rejected before URL normalization.
@@ -413,11 +415,16 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
     items: { [node.id]: ['a'] },
   };
 
-  // Single material + identical bare source: no material tab strip, no redundant Sources section.
+  // Single material + identical bare source: static header path without menu, no tab strip, no body path bar, no redundant Sources section.
   const singleShared = render(model, 'node', node.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# A' } },
   });
-  assert(!singleShared.includes('lm-material-tabs'), 'single material must not render material tab strip');
+  assert(singleShared.includes('lm-material-path-static') && singleShared.includes('experiments/assumptions/a.md'),
+    'single material must show its full path in the header');
+  assert(!singleShared.includes('data-material-picker') && !singleShared.includes('role="listbox"'),
+    'single material must not render a material menu');
+  assert(!singleShared.includes('lm-material-tabs') && !singleShared.includes('lm-material-source-top'),
+    'single material must not render material tab strip or duplicate body path bar');
   assert(!singleShared.includes('Additional materials'), 'single material must not render Additional materials section');
   assert(!singleShared.includes('data-card-section="sources"'), 'identical bare source already in materials must not duplicate Sources');
   assert(singleShared.includes('data-markdown-pending'), 'shared loopback binding with readOriginalMarkdown must load linked Markdown');
@@ -433,7 +440,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   assert(noSourceRoot.includes('Configure source_root for this library'));
   assert(!noSourceRoot.includes('data-markdown-pending'));
 
-  // Multiple materials (N=4) in English: renders top tab strip with concise basenames, no vertical accordions, and hides redundant Sources · 4.
+  // Multiple materials (N=4) in English: renders closed header path menu with complete directory+filename paths in assignment order, no tab strip or duplicate body path, and hides redundant Sources · 4.
   node.sources = [
     'experiments/assumptions/a.md',
     'experiments/assumptions/b.md',
@@ -452,14 +459,22 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   const multiEn = render(model, 'node', node.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
   });
-  assert(multiEn.includes('role="tablist" aria-label="Materials"'), 'English multi-material card must render top material tabs');
-  assert(multiEn.includes('data-material-tab="a"') && multiEn.includes('aria-selected="true"'), 'first material tab starts selected');
-  assert(multiEn.includes('>assumptions/a.md</button>') && multiEn.includes('>other/a.md</button>'), 'duplicate basenames are disambiguated with parent folder');
-  assert(multiEn.includes('>b.md</button>') && multiEn.includes('>d.md</button>'), 'unique basenames stay concise');
-  assert(!multiEn.includes('Additional materials'), 'vertical accordion section must be replaced by top tabs');
+  assert(multiEn.includes('aria-haspopup="listbox"') && multiEn.includes('aria-expanded="false"'),
+    'English multi-material card must render a closed header path picker');
+  assert(multiEn.includes('role="listbox" aria-label="Materials" data-no-drag="" hidden=""'),
+    'English multi-material card must render a hidden vertical listbox labeled Materials');
+  assert(multiEn.includes('aria-selected="true" data-material-option="a"'), 'first material option starts selected');
+  assert(!multiEn.includes('lm-material-tabs') && !multiEn.includes('lm-material-source-top'),
+    'multi-material card must not render old wrapping tabs or duplicate body path bar');
+  const optionOrder = [...multiEn.matchAll(/data-material-option="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(optionOrder, ['a', 'b', 'c', 'd'], 'dropdown options must preserve assignment order');
+  assert(multiEn.includes('experiments/assumptions/</span><span class="lm-material-option-file">a.md</span>')
+    && multiEn.includes('experiments/other/</span><span class="lm-material-option-file">a.md</span>'),
+  'dropdown options must show complete directory paths and filenames');
+  assert(!multiEn.includes('Additional materials'), 'vertical accordion section must not render');
   assert(!multiEn.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
-  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows Russian tablist label and hides redundant Sources · 4.
+  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows Russian listbox label and hides redundant Sources · 4.
   const ruModel = fixture();
   for (const item of ruModel.nodes) item.technical = { ...(item.technical ?? {}), language: 'ru' };
   const ruNode = ruModel.nodes[0];
@@ -483,7 +498,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   const multiRu = render(ruModel, 'node', ruNode.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
   });
-  assert(multiRu.includes('role="tablist" aria-label="Материалы"'), 'Russian multi-material card must label its top material tabs in Russian');
+  assert(multiRu.includes('role="listbox" aria-label="Материалы"'), 'Russian multi-material card must label its header listbox in Russian');
   assert(!multiRu.includes('Дополнительные материалы'), 'vertical accordion section must not render');
   assert(!multiRu.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
@@ -549,6 +564,10 @@ test('primary material path bar renders before the note with structured icon act
     },
   });
   assert(html.indexOf('.locus-map/materials/goal.html') < html.indexOf('Short note on this card.'), 'primary path bar must precede the note');
+  const headerSlice = html.slice(html.indexOf('lm-inspector-top'), html.indexOf('lm-inspector-reader'));
+  assert(headerSlice.includes('lm-material-path-static') && headerSlice.includes('.locus-map/materials/goal.html'),
+    'single attachment path must render in the Inspector header');
+  assert(!html.includes('lm-material-source-top'), 'reading materials must not render a duplicate body path bar');
   assert(html.includes('Packaged file <code>materials/goal.html</code>'));
   assert(html.includes('aria-label="Copy path"'));
   assert(html.includes('aria-label="Reveal in Finder"'));
@@ -804,6 +823,51 @@ test('the compact header names nodes and unnamed relations, with collapsed secon
   const unnamed = diagram.edges[0];
   const endpoints = [unnamed.from, unnamed.to].map(id => diagram.nodes.find(item => item.id === id).label);
   assert(render(diagram, 'edge', unnamed.id).includes('>' + endpoints.join(' → ') + '</h2>'));
+  assert(!nodeHtml.includes('lm-inspector-material'), 'cards without attachments must not render a header material picker');
+});
+
+test('header material selector handles missing sourcePath fallbacks, initialMaterialId, assignment order, and local disabled reasons', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.body = 'Shared card note.';
+  model.reading = {
+    files: {
+      runbook: { kind: 'original', sourcePath: 'docs/ops/runbooks/publish-score-service.md' },
+      sketch: { kind: 'canvas', name: 'sketch.excalidraw', canvasId: 'c1', format: 'excalidraw', title: 'Client / Server' },
+      embedded: { kind: 'markdown', name: 'local-notes.md', text: '# Embedded notes', images: {} },
+      comparison: { kind: 'original', sourcePath: 'experiments/v5-models/20261211-run9-v5-gates-comparison.md' },
+    },
+    items: { [node.id]: ['runbook', 'sketch', 'embedded', 'comparison'] },
+  };
+  const html = render(model, 'node', node.id, {
+    initialMaterialId: 'comparison',
+    originalBinding: {
+      originals: { comparison: 'Zed is not installed.' },
+      originalReveals: { comparison: 'Folder unavailable.' },
+      fileManagerName: 'Finder',
+    },
+  });
+  assert(html.includes('data-material-active="comparison"'), 'initialMaterialId must select the requested material in the header');
+  assert(html.includes('aria-selected="true" data-material-option="comparison"'), 'listbox must mark initialMaterialId selected');
+  const order = [...html.matchAll(/data-material-option="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(order, ['runbook', 'sketch', 'embedded', 'comparison'], 'options must stay in exact assignment order');
+  assert(html.includes('title="Client / Server"') && html.includes('title="local-notes.md"'),
+    'missing sourcePath must fall back to canvas title or file name');
+  const sketch = render(model, 'node', node.id, { initialMaterialId: 'sketch' });
+  assert(sketch.includes('class="lm-material-path-file">Client / Server</span>'),
+    'a slash in a canvas title must not turn part of the title into a directory');
+  assert(html.includes('aria-description="Zed is not installed."') && html.includes('Zed is not installed.'),
+    'unavailable Zed must preserve disabled reason in header action and provenance');
+  assert(html.includes('aria-description="Folder unavailable."'), 'unavailable Reveal must preserve disabled reason');
+
+  // Selecting a material without sourcePath omits path actions while keeping its header fallback and packaged provenance.
+  const noSourceHtml = render(model, 'node', node.id, { initialMaterialId: 'embedded' });
+  const headerSlice = noSourceHtml.slice(noSourceHtml.indexOf('lm-inspector-top'), noSourceHtml.indexOf('lm-inspector-reader'));
+  assert(headerSlice.includes('data-material-active="embedded"') && headerSlice.includes('local-notes.md'));
+  assert(!headerSlice.includes('data-path-action="copy"') && !headerSlice.includes('data-path-action="zed"'),
+    'file without sourcePath must not render path actions');
+  const reader = noSourceHtml.slice(noSourceHtml.indexOf('lm-inspector-reader'));
+  assert(reader.includes('Packaged file') && !reader.includes('<code>local-notes.md</code>'),
+    'the body should indicate a packaged file without repeating the header name');
 });
 
 test('Markdown reading hides only the initial YAML mapping and retains tables, code and the original', () => {
