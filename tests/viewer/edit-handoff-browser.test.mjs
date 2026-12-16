@@ -88,6 +88,8 @@ test('viewer downloads aligned edit evidence from native sketches and semantic d
   await button('Edit').click();
   await page.locator('.lm-edit-prompt summary').click();
   await button('Copy prompt').waitFor();
+  // Opening the prompt shrinks the stage. Measure after ResizeObserver has reframed the map.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const label = await page.evaluate(() => window.handoffFixture.point('semantic'));
   assert.match(label.at ?? '', /interactive/, JSON.stringify(label));
   await page.mouse.dblclick(label.x, label.y);

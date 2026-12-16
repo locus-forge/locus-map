@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-15T23:50:21Z"
+updated: "2026-12-16T00:03:20Z"
 ---
 
 # Accepted viewer design decisions
@@ -25,6 +25,7 @@ When the owner accepts a lasting change to a viewer interaction, record the deci
 
 The [2026-12-16 clarification](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#diagram-materials-2026-12-16)
 keeps the first material primary and opens diagrams on a [floating canvas](VIEWER.md#floating-diagrams).
+The window moves and resizes independently of the diagram zoom.
 
 On 2026-12-16 the owner chose [different margins for initial framing and Fit](VIEWER.md#zoom-and-framing)
 to reduce overlap with the menu and minimap. One zoom step after Fit

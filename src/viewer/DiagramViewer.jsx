@@ -39,6 +39,7 @@ import { prepareReadingTree } from './readingTree.js';
 import './diagramControls.css';
 
 const READER_SURFACE = '.lm-inspector, .lm-canvas-preview, .lm-item-menu';
+const PREVIEW_SURFACE = '.lm-canvas-preview, .lm-inspector-return[data-preview]';
 const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-item-menu:focus-within';
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
@@ -541,7 +542,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       if (suspendedRef.current || transitioningRef.current) return;
       if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
       if (event.type === 'keydown' && event.key === 'Escape') {
-        if (event.defaultPrevented || event.target?.closest?.('.lm-canvas-preview') || document.activeElement?.closest?.('.lm-canvas-preview')) return;
+        if (event.defaultPrevented || event.target?.closest?.(PREVIEW_SURFACE) || document.activeElement?.closest?.(PREVIEW_SURFACE)) return;
         const inLegend = Boolean(legendAnchorRef.current?.contains(document.activeElement)
           || (event.target instanceof Node && legendAnchorRef.current?.contains(event.target)));
         if (legendOpen && (inLegend || (!focus && stageRef.current?.contains(document.activeElement)))) {
@@ -759,6 +760,13 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   };
   const localToolbarId = useId();
   const panelGroup = toolbarTarget?.id || localToolbarId;
+  useLayoutEffect(() => {
+    if (!preview) return;
+    // The named group can span the viewer toolbar and its host's action bar.
+    for (const panel of document.getElementsByName(panelGroup)) {
+      if (panel.tagName === 'DETAILS' && panel.open) panel.open = false;
+    }
+  }, [panelGroup, preview]);
   const toolbar = <>
     <div className="lm-viewer-toolbar" role="toolbar" aria-label="Diagram interaction">
       {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={controlsDisabled} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={controlsDisabled} onClick={() => changeMode('edit')}>Edit</button></div>}

@@ -185,7 +185,7 @@
       "docs": [{ "path": "docs/LOCAL-DOCUMENT.md" }]
     },
     {
-      "text": "A direct View click opens the primary material. Attached depth-1 canvas diagrams (.locus-map.json, .excalidraw, and compiled sources) and linked ↘ targets use a floating, view-only Excalidraw canvas with Close and an optional fixed-size note. Inspect and the element menu retain access to other materials and the full diagram. Project previews do not acquire a write lock. Full-screen attachment editing, internal child view return, and child SceneEditPrompt provenance save through the outer document's single file lock and revision while keeping parent camera and located-card state intact and placing the compact ← return pill in the existing location or breadcrumb row.",
+      "text": "A direct View click opens the primary material. Attached depth-1 canvas diagrams (.locus-map.json, .excalidraw, and compiled sources) and linked ↘ targets use a movable and resizable Excalidraw preview with independent zoom, pan, Close and an optional fixed-size note. Inspect and the element menu retain access to other materials and the full diagram. Project previews do not acquire a write lock. Full-screen attachment editing, internal child view return, and child SceneEditPrompt provenance save through the outer document's single file lock and revision while keeping parent camera and located-card state intact and placing the compact ← return pill in the existing location or breadcrumb row.",
       "implementation": [
         { "path": "src/contract/readingMaterials.js" },
         { "path": "src/authoring/readDetailsFiles.mjs" },

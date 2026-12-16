@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T23:50:21Z"
+updated: "2026-12-16T00:03:20Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -298,8 +298,16 @@ revisits cards inspected on that canvas.
 Click a node or arrow whose first material is a diagram. If the element has
 no assigned file, an available linked diagram opens the same way. The diagram
 floats over the parent map without a border, title or document toolbar.
-Drag to pan and use Ctrl or Cmd with the wheel to zoom. The parent map stays
-in place. Click **×** or press Escape to close the preview.
+The parent map stays in place. Click **×** or press Escape to close the preview.
+
+- Drag the thin top strip to move the window. With the strip focused, use the
+  arrow keys to move it or Home to center it. If you drag the window off the
+  canvas, **Return diagram** brings it back.
+- Drag any edge or corner to resize the window. The drawing keeps its scale,
+  so a smaller window can show just part of it.
+- Drag inside the diagram to pan. Use **−** and **+** for five percentage
+  points per step, or Ctrl or Cmd with the wheel to zoom. Click the percentage
+  to fit the diagram to the current window. The preview is read-only.
 
 If the selected element has an author’s note, **Note** opens a pale yellow
 panel in the upper right. Pan or zoom the diagram while reading. The panel

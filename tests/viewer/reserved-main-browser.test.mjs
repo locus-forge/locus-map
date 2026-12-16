@@ -72,6 +72,62 @@ const minimalSketch = JSON.stringify({
   files: {},
 });
 
+async function checkPreviewWindow(page, activeStage) {
+  const popup = activeStage.locator('.lm-canvas-preview');
+  const handles = activeStage.locator('.lm-inspector-resize[data-preview]');
+  const grip = popup.getByRole('group', { name: 'Move diagram window' });
+  const percent = popup.getByRole('button', { name: 'Fit preview' });
+  const parent = activeStage.locator('.lm-camera output');
+  const originalZoom = await parent.textContent();
+  const initialZoom = parseInt(await percent.textContent(), 10);
+  const rect = () => popup.boundingBox();
+  const start = await rect();
+  const drag = async (target, dx, dy) => {
+    const box = await target.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const hit = await target.evaluate((node, { x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return el === node ? null : el?.outerHTML.slice(0, 120);
+    }, { x, y });
+    assert.equal(hit, null, 'Covered window control: ' + hit);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+
+  await drag(grip, -38, 24);
+  const moved = await rect();
+  assert.equal(moved.x, start.x - 38);
+  assert.equal(moved.y, start.y + 24);
+  await grip.press('Home');
+  assert.deepEqual(await rect(), start);
+  for (const edge of ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw']) {
+    const handle = handles.locator(`[data-resize-edge="${edge}"]`);
+    const dx = edge.includes('w') ? 12 : edge.includes('e') ? -12 : 0;
+    const dy = edge.includes('n') ? 10 : edge.includes('s') ? -10 : 0;
+    const old = await rect();
+    await drag(handle, dx, dy);
+    const resized = await rect();
+    assert.equal(resized.width, old.width - Math.abs(dx), edge);
+    assert.equal(resized.height, old.height - Math.abs(dy), edge);
+    assert.equal(resized.x, old.x + Math.max(0, dx), edge);
+    assert.equal(resized.y, old.y + Math.max(0, dy), edge);
+    assert.equal(await percent.textContent(), initialZoom + '%', 'Window resize changed the diagram scale');
+  }
+
+  const frame = await rect();
+  await popup.getByRole('button', { name: 'Zoom in preview' }).click();
+  assert.equal(await percent.textContent(), initialZoom + 5 + '%');
+  await popup.getByRole('button', { name: 'Zoom out preview' }).click();
+  assert.equal(await percent.textContent(), initialZoom + '%');
+  await percent.click();
+  assert.ok(parseInt(await percent.textContent(), 10) < initialZoom, 'Fit ignored the resized window');
+  assert.deepEqual(await rect(), frame, 'Preview zoom changed the window');
+  assert.equal(await parent.textContent(), originalZoom, 'Preview controls zoomed the main diagram');
+}
+
 test('reserved main page end-to-end: default entry, pinned first row, source ↘ drilldowns to map & sketch, tab state, and freshness notice', {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
   timeout: 180_000,
@@ -169,12 +225,14 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await inspector.locator('.lm-details-section .lm-preview-action').click();
   await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
   await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
+  await activeStage.locator('summary[aria-label="Options"]').click();
   await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:board');
   await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'board' }).waitFor();
   await inspector.locator('.lm-details-section .lm-preview-action').click();
   await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
+  await checkPreviewWindow(page, activeStage);
   await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
-  await activeStage.locator('summary[aria-label="Options"]').click();
+  assert.equal(await activeStage.locator('.lm-settings[open]').count(), 0);
   await inspector.getByRole('button', { name: 'Close details' }).click();
   await inspector.waitFor({ state: 'detached' });
 
