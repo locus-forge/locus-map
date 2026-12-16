@@ -171,6 +171,36 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
   assert.match(diagText, /ghost-topic Declared topic folder is missing\./);
   assert.equal(await page.locator('nav[aria-label="Contents"] .lm-tree-destination').count(), 0);
 
+  await t.test('navigation and Inspector resize targets show only the cursor under the pointer', async () => {
+    await page.evaluate(() => window.sidebarFixture.mountControl());
+    const active = page.locator('.lm-project-active > .lm-view-chain');
+    const divider = active.getByRole('separator', { name: 'Diagram navigation width' });
+    async function checkHandle(handle, cursor) {
+      const appearance = () => handle.evaluate(element => {
+        const style = getComputedStyle(element);
+        return [style.cursor, style.backgroundColor, style.outlineStyle];
+      });
+      const expected = [cursor, 'rgba(0, 0, 0, 0)', 'none'];
+      await handle.hover();
+      assert.deepEqual(await appearance(), expected, cursor + ' hover');
+      await page.mouse.down();
+      const pressed = await appearance();
+      await page.mouse.up();
+      assert.deepEqual(pressed, expected, cursor + ' press');
+    }
+    await checkHandle(divider, 'col-resize');
+    await divider.press('ArrowRight');
+    assert.notEqual(await divider.evaluate(element => getComputedStyle(element).outlineStyle), 'none');
+
+    const options = active.locator('summary[aria-label="Options"]');
+    await options.click();
+    await active.getByLabel('Inspect a diagram item').selectOption('node:svc');
+    await options.click();
+    for (const edge of ['n', 'e', 's', 'w', 'nw', 'ne', 'sw', 'se']) {
+      await checkHandle(active.locator(`[data-resize-edge="${edge}"]`), edge + '-resize');
+    }
+  });
+
   await t.test('editing, reverting and saving keep the workspace still with Back and both header layouts', async () => {
     const active = page.locator('.lm-project-active > .lm-view-chain');
     const mode = active.locator('.lm-mode');
