@@ -78,10 +78,10 @@ test('a built map opens each assigned section, restores Back and sends the origi
     await picker.click();
     await card.getByRole('option', { name, exact: true }).click();
   };
-  const inspect = async id => {
+  const inspect = async (id, kind = 'node') => {
     const picker = page.getByLabel('Inspect a diagram item');
     if (!await picker.isVisible()) await page.locator('summary[aria-label="Options"]').click();
-    await picker.selectOption('node:' + id);
+    await picker.selectOption(`${kind}:${id}`);
     await page.locator('.lm-inspector[data-semantic-id="' + id + '"]').waitFor();
   };
   const expectTarget = async (id, line) => {
@@ -140,12 +140,11 @@ test('a built map opens each assigned section, restores Back and sends the origi
   assert.equal(await card.isVisible(), true, 'Escape while the material list is open must not close the Inspector');
   assert.equal(await picker.evaluate(el => el === document.activeElement), true, 'Escape must return focus to the material trigger');
 
-  await card.locator('.lm-connections summary').click();
-  const connection = card.locator('.lm-connections button').first();
-  await connection.scrollIntoViewIfNeeded();
+  assert.equal(await card.locator('.lm-connections, [data-card-section="description"]').count(), 0);
+  await card.evaluate(el => { el.scrollTop = Math.max(el.scrollTop + 200, el.scrollHeight - el.clientHeight); });
   const savedScroll = await card.evaluate(element => element.scrollTop);
   assert.ok(savedScroll > initialScroll, 'Back must restore a different position from the authored section');
-  await connection.click();
+  await inspect('next', 'edge');
   await page.locator('.lm-inspector[data-semantic-id="next"]').waitFor();
   await card.getByRole('status').filter({ hasText: 'Section “retired” was not found in this document.' }).waitFor();
   await card.locator('[aria-label="Primary document"] h2').first().waitFor();

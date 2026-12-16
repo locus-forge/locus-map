@@ -119,8 +119,8 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   assert.equal(callsAfterComparison.zed[0].line, 5);
 
   // Back restoration remembers the active material picked from the header menu.
-  await card.locator('.lm-connections summary').click();
-  await card.locator('.lm-connections button').first().click();
+  assert.equal(await card.locator('.lm-connections').count(), 0);
+  await page.evaluate(() => window.pickerFixture.navigate({ kind: 'edge', id: 'queues-work' }));
   await card.locator('[data-card-section="header"]').waitFor();
   assert.equal(await card.getAttribute('data-semantic-kind'), 'edge');
   await card.locator('.lm-back').click();
@@ -141,7 +141,7 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
       const triggerRect = triggerEl.getBoundingClientRect();
       const textStyle = getComputedStyle(triggerEl.querySelector('.lm-material-path-text'));
       const controls = ['.lm-outline-toggle', '.lm-back', '[data-path-action="copy"]', '[data-path-action="zed"]',
-        '[data-path-action="reveal"]', '.lm-path-actions', '.lm-settings-toggle', '.lm-close'];
+        '[data-path-action="reveal"]', '.lm-path-actions', '.lm-save-template', '.lm-settings-toggle', '.lm-close'];
       const clippedControls = controls.filter(selector => {
         const node = el.querySelector(selector);
         if (!node) return true;

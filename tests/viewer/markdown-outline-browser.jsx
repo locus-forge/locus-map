@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import model from '../fixtures/contract/component.json';
 import { indexModel } from '../../src/contract/index.js';
@@ -46,10 +46,14 @@ window.outlineFixture = {
 
 function Fixture() {
   const [entries, setEntries] = useState([{ focus: { kind: 'node', id: 'api' } }]);
+  const captureStateRef = useRef(null);
   const { focus, restoreState } = entries.at(-1);
+  window.outlineFixture.navigate = next => {
+    const state = captureStateRef.current?.();
+    setEntries(prev => [...prev.slice(0, -1), { ...prev.at(-1), restoreState: state }, { focus: next }]);
+  };
   return <Inspector model={model} indexes={indexes} focus={focus} originalBinding={binding}
-    historyLength={entries.length - 1} restoreState={restoreState}
-    onChoose={(next, state) => setEntries([...entries.slice(0, -1), { focus, restoreState: state }, { focus: next }])}
+    historyLength={entries.length - 1} restoreState={restoreState} captureStateRef={captureStateRef}
     onBack={() => setEntries(entries.slice(0, -1))} />;
 }
 

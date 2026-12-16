@@ -3,7 +3,9 @@
 /* Mirror the dialog bounds outside its scrollport so the grips never scroll away. */
 .lm-inspector-resize, .lm-canvas-preview, .lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-width, 100%), var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 720px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-height, 100%), var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); }
 /* Deliberately keep the evidence card opaque/light in both native themes. */
-.lm-inspector { overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
+.lm-inspector { overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
+.lm-inspector[data-fit-height="true"] { height: auto; min-height: 0; max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); }
+.lm-inspector-resize[data-fit-height="true"] { min-height: 0; }
 .lm-inspector-resize { pointer-events: none; }
 .lm-inspector-resize > span { position: absolute; width: 18px; height: 18px; pointer-events: auto; touch-action: none; user-select: none; border-radius: 5px; }
 .lm-inspector-resize :is([data-resize-edge="n"], [data-resize-edge="s"]) { left: 10px; right: 10px; width: auto; height: 10px; }
@@ -31,9 +33,8 @@
 .lm-inspector .lm-inspector-top button:disabled { opacity: .3; }
 .lm-inspector .lm-inspector-top button:focus-visible { outline: 2px solid #2865c7; outline-offset: 1px; }
 .lm-inspector-top svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
-.lm-card-library { border-top: 1px solid var(--lm-border); padding-top: 6px; }
-.lm-card-library p { margin: 0; color: var(--lm-muted); font-size: 12px; line-height: 1.45; }
+.lm-inspector .lm-inspector-top :is(.lm-back, .lm-outline-toggle, .lm-save-template, .lm-settings-toggle, .lm-close) { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 999px; }
+.lm-inspector .lm-inspector-top .lm-save-template[data-saved="true"] { color: #24663c; }
 .lm-inspector-navigation { grid-area: back; display: flex; gap: 2px; }
 .lm-inspector .lm-outline-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); color: var(--lm-accent); }
 .lm-inspector-controls { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
@@ -112,7 +113,8 @@
 .lm-source-provenance code { display: block; max-width: 100%; overflow-x: auto; white-space: nowrap; font: 11px/1.6 monospace; user-select: text; }
 .lm-related-links li { font-size: 14px; line-height: 21px; }
 .lm-related-links li + li { margin-top: 3px; }
-.lm-evidence-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--lm-border); }
+.lm-evidence-section { margin-top: 0; padding-top: 0; border-top: 0; }
+.lm-inspector-content > .lm-evidence-section:not(:first-child) { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--lm-border); }
 .lm-inspector summary { cursor: pointer; }
 .lm-inspector a { color: var(--lm-accent); overflow-wrap: anywhere; }
 
@@ -121,12 +123,12 @@
 @container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 6px; padding: 7px 10px 5px; cursor: grab; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
 
 .lm-inspector .lm-proposal-source { padding: 0; border: 0; background: transparent; color: var(--lm-accent); font: inherit; text-decoration: underline; }
-.lm-inspector :is(.lm-details-action, .lm-save-template) { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
+.lm-inspector .lm-details-action { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
 .lm-condition { padding: 10px 12px; border: 1px solid var(--lm-border); border-radius: 10px; background: #f5f5f8; }
 .lm-condition h3 { color: var(--lm-muted); font-weight: 400; }
 .lm-condition p { margin: 0; font-size: 14px; line-height: 1.45; font-style: italic; }
 .lm-card-description { padding-top: 12px; }
-.lm-connections, .lm-evidence-section { border-top: 1px solid var(--lm-border); margin-top: 8px; }
+.lm-connections { border-top: 1px solid var(--lm-border); margin-top: 8px; }
 .lm-connections > summary, .lm-evidence-section > summary { padding: 6px 0; cursor: pointer; font-size: 12px; line-height: 16px; font-weight: 600; }
 .lm-connections .lm-relations li + li { margin-top: 2px; }
 .lm-inspector .lm-connections .lm-relations button { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: baseline; min-height: 28px; padding: 3px 5px; margin: 0; border: 0; }
@@ -192,6 +194,8 @@
 .lm-reading-settings label { display: grid; grid-template-columns: 5em minmax(52px, 1fr) 4.5em; gap: 6px; align-items: center; }
 .lm-reading-settings input { width: 100%; min-width: 0; }
 .lm-reading-settings output { text-align: right; }
+.lm-inspector .lm-reading-settings-auto { width: auto; min-height: 26px; margin-top: 6px; padding: 3px 8px; border: 1px solid var(--lm-border); border-radius: 5px; background: #f8fafc; color: var(--lm-text); font-size: 11.5px; cursor: pointer; }
+.lm-inspector .lm-reading-settings-auto:hover { background: #f1f5f9; }
 @container (max-width: 600px) {
   .lm-inspector-controls { flex-wrap: wrap; }
 }
@@ -229,7 +233,9 @@
 .lm-inspector .lm-inspector-top .lm-file-action[aria-disabled="true"]:hover { background: transparent; color: #5b6570; }
 .lm-inspector .lm-inspector-top .lm-file-action-copied { color: #24663c; }
 .lm-inspector-top .lm-file-action-icon { width: 14px; height: 14px; stroke-width: 1.55; }
-.lm-inspector-top .lm-material-header-status { position: absolute; top: 100%; inset-inline-end: 8px; max-width: calc(100% - 16px); overflow-wrap: anywhere; background: var(--lm-surface); color: var(--lm-text); border: 1px solid var(--lm-border); border-radius: 5px; padding: 4px 8px; }
+.lm-inspector-top .lm-material-header-status { position: absolute; top: 100%; inset-inline-end: 8px; z-index: 3; max-width: calc(100% - 16px); overflow-wrap: anywhere; background: var(--lm-surface); color: var(--lm-text); border: 1px solid var(--lm-border); border-radius: 5px; padding: 4px 8px; }
+.lm-save-template-layer { position: absolute; z-index: 5; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); height: 0; pointer-events: none; }
+.lm-save-template-status { position: absolute; top: 40px; inset-inline-end: 10px; max-width: calc(100% - 20px); margin: 0; overflow-wrap: anywhere; background: var(--lm-surface); color: var(--lm-text); border: 1px solid var(--lm-border); border-radius: 6px; padding: 5px 9px; box-shadow: 0 4px 12px rgb(15 23 42 / 12%); font-size: 11.5px; line-height: 1.4; pointer-events: auto; }
 .lm-material-menu { position: absolute; z-index: 10; cursor: default; outline: none; box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 5px; background: #fff; border: 1px solid rgb(15 23 42 / 14%); border-radius: 10px; box-shadow: 0 12px 28px -6px rgb(15 23 42 / 14%), 0 4px 10px -2px rgb(15 23 42 / 6%); }
 .lm-material-menu[hidden] { display: none; }
 .lm-inspector .lm-inspector-top .lm-material-option { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 32px; padding: 6px 10px 6px 8px; border: 0; border-radius: 7px; background: transparent; color: #202529; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; line-height: 1.38; text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
@@ -258,7 +264,7 @@
 .lm-inspector { container-type: inline-size; }
 @container (max-width: 979px) {
   .lm-inspector-top[data-has-material="true"] { gap: 4px; padding-inline: 8px; }
-  .lm-inspector .lm-inspector-top[data-has-material] :is(.lm-back, .lm-outline-toggle, .lm-settings-toggle, .lm-close) { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
+  .lm-inspector .lm-inspector-top[data-has-material] :is(.lm-back, .lm-outline-toggle, .lm-save-template, .lm-settings-toggle, .lm-close) { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
   .lm-inspector .lm-inspector-top[data-has-material] .lm-path-label,
   .lm-inspector .lm-inspector-top[data-has-material] .lm-path-actions button { font-size: 10.5px; padding-inline: 4px; }
   .lm-inspector-top[data-has-material="true"] .lm-inspector-title { max-width: min(216px, 30cqi); font-size: 13.5px; }
@@ -321,8 +327,9 @@
 .lm-inspector .lm-link-actions .lm-file-action-icon { width: 13px; height: 13px; }
 .lm-inspector .lm-link-actions .lm-file-action-tip { left: 0; right: auto; }
 
-.lm-author-note { min-width: 0; margin: 8px 0 16px; padding: 0 0 0 12px; border-inline-start: 3px solid var(--lm-border); }
-.lm-author-note[data-collapsed="true"] { margin: 6px 0 10px; }
+.lm-author-note { min-width: 0; margin: 6px 0 12px; padding: 0 0 0 12px; border-inline-start: 3px solid var(--lm-border); }
+.lm-author-note[data-collapsed="true"] { margin: 6px 0 6px; }
+.lm-inspector-content > .lm-author-note:last-child { margin-bottom: 0; }
 .lm-author-note > strong { font-size: 12px; color: var(--lm-muted); }
 .lm-inspector .lm-author-note-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 2px 6px 2px 2px; margin: -2px 0 0 -4px; border: 0; border-radius: 5px; background: transparent; color: var(--lm-muted); font-size: 12px; line-height: 1.3; cursor: pointer; }
 .lm-inspector .lm-author-note-toggle:hover { background: rgb(15 23 42 / 5%); color: var(--lm-text); }

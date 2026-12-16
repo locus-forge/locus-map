@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { build } from 'esbuild';
+import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+
+const require = createRequire(import.meta.url);
+const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
+
+test('T-23: simplified text Inspector fits short notes, uses available height for long text, moves Save layout to header, and prevents reflow on Note/Sources expand', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1.',
+  timeout: 60_000,
+}, async t => {
+  const { outputFiles } = await build({
+    stdin: {
+      contents: `
+        import React, { useState } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import rawModel from './tests/fixtures/contract/component.json';
+        import { indexModel } from './src/contract/index.js';
+        import './src/viewer/theme.css';
+        import './src/viewer/viewer.css';
+        import { Inspector } from './src/viewer/Inspector.jsx';
+
+        const model = structuredClone(rawModel);
+        const shortNode = model.nodes.find(node => node.id === 'api');
+        shortNode.label = 'Reader';
+        shortNode.body = 'Short note paragraph that wraps across multiple lines inside the Inspector reader so we can verify line breaks stay completely stable when Note or Sources opens.';
+        shortNode.sources = ['src/viewer/Inspector.jsx', 'src/viewer/details/details.css', 'src/viewer/useInspectorPosition.js'];
+        shortNode.links = [{ label: 'Hidden link', href: 'https://example.test/hidden' }];
+
+        const thresholdNode = {
+          ...structuredClone(shortNode),
+          id: 'threshold',
+          label: 'Threshold card',
+          body: 'Wrapped note text that must never reflow when expanding Sources pushes this card over the available height cap and activates the vertical scrollbar. '.repeat(8),
+          sources: Array.from({ length: 14 }, (_, i) => 'src/module-' + i + '.js'),
+        };
+        const longNode = {
+          ...structuredClone(shortNode),
+          id: 'long-doc',
+          label: 'Long document',
+          body: 'Brief context note above a long attached Markdown specification.',
+          sources: ['docs/VIEWER.md'],
+        };
+        model.nodes.push(thresholdNode, longNode);
+        model.reading = {
+          files: {
+            longMd: {
+              kind: 'markdown',
+              name: 'long-spec.md',
+              sourcePath: 'docs/long-spec.md',
+              text: '# Long Specification\\n\\n' + Array.from({ length: 28 }, (_, i) =>
+                '## Section ' + (i + 1) + '\\n\\n' + 'Detailed specification paragraph explaining layout sizing and scrollbar stability without reflow. '.repeat(4)
+              ).join('\\n\\n'),
+              images: {},
+            },
+          },
+          items: { 'long-doc': ['longMd'] },
+        };
+        const indexes = indexModel(model);
+        const saveCalls = [];
+
+        function Harness() {
+          const [focus, setFocus] = useState({ kind: 'node', id: 'api' });
+          window.fitFixture = { setFocus, saveCalls };
+          return <div className="lm-viewer" style={{ height: '100vh' }}>
+            <div className="lm-viewer-stage" tabIndex={0}>
+              <Inspector
+                model={model}
+                indexes={indexes}
+                focus={focus}
+                onSetPathEndpoint={() => {}}
+                onSaveTemplate={async id => {
+                  saveCalls.push(id);
+                  return saveCalls.length === 1 ? 'added' : 'duplicate';
+                }}
+                onClose={() => {}}
+              />
+            </div>
+          </div>;
+        }
+        createRoot(document.querySelector('#root')).render(<Harness />);
+      `,
+      resolveDir: fileURLToPath(new URL('../..', import.meta.url)),
+      loader: 'jsx',
+    },
+    bundle: true,
+    write: false,
+    outdir: 'out',
+    external: ['*.woff2', '*.woff', '*.ttf'],
+  });
+
+  const browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain', '--disable-features=OverlayScrollbar'],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', error => t.diagnostic(error.stack));
+  await page.route('http://127.0.0.1:41999/', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><style>html,body,#root{margin:0;height:100%;}</style><div id="root"></div>',
+  }));
+  await page.goto('http://127.0.0.1:41999/');
+  await page.addStyleTag({ content: outputFiles.find(file => file.path.endsWith('.css')).text });
+  await page.addScriptTag({ content: outputFiles.find(file => file.path.endsWith('.js')).text });
+
+  const card = page.getByRole('dialog');
+  await card.waitFor();
+
+  // 1. Short note card: only Note and Sources, no Diagram details / Connections / Related links / footer Save,
+  //    auto-fitted compact height without empty whitespace or scrollbar, and no double divider lines.
+  const shortState = await card.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const note = el.querySelector('[data-card-section="note"]');
+    const sources = el.querySelector('[data-card-section="sources"]');
+    const noteStyle = getComputedStyle(note);
+    const sourcesStyle = getComputedStyle(sources);
+    return {
+      height: rect.height,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      fitHeight: el.dataset.fitHeight,
+      hasRemoved: Boolean(el.querySelector('[data-card-section="description"], .lm-connections, .lm-related-links, .lm-card-library')),
+      noteBorderBottom: noteStyle.borderBottomWidth,
+      sourcesBorderTop: sourcesStyle.borderTopWidth,
+      scrollbarGutter: getComputedStyle(el).scrollbarGutter,
+      resizeHeight: document.querySelector('.lm-inspector-resize').getBoundingClientRect().height,
+    };
+  });
+  assert.equal(shortState.fitHeight, 'true');
+  assert.equal(shortState.hasRemoved, false);
+  assert.ok(shortState.height < 280, `Short note card should fit tightly, got ${shortState.height}px`);
+  assert.ok(shortState.scrollHeight <= shortState.clientHeight + 1, 'Short note card should not scroll');
+  assert.equal(shortState.noteBorderBottom, '0px', 'Note must not add a bottom border creating a double divider');
+  assert.equal(shortState.sourcesBorderTop, '1px', 'Sources must show a single hairline divider below Note');
+  assert.ok(shortState.scrollbarGutter.includes('stable'));
+  assert.ok(Math.abs(shortState.resizeHeight - shortState.height) <= 1, 'Resize handles must match auto-fitted card height');
+
+  // 2. Collapsing and expanding Note never shifts Note toggle or changes content width.
+  const noteToggle = card.locator('.lm-author-note-toggle');
+  const measureNote = () => card.evaluate(el => {
+    const toggle = el.querySelector('.lm-author-note-toggle').getBoundingClientRect();
+    const body = el.querySelector('.lm-author-note-body p');
+    const range = body ? document.createRange() : null;
+    if (range) range.selectNodeContents(body);
+    return {
+      left: toggle.left,
+      top: toggle.top,
+      clientWidth: el.clientWidth,
+      contentWidth: el.querySelector('.lm-inspector-content').offsetWidth,
+      height: el.getBoundingClientRect().height,
+      lineCount: range ? range.getClientRects().length : 0,
+    };
+  });
+  const expandedBefore = await measureNote();
+  await noteToggle.click();
+  const collapsed = await measureNote();
+  assert.ok(collapsed.height < expandedBefore.height - 20, 'Collapsing Note should shrink auto-fitted height');
+  assert.ok(Math.abs(collapsed.left - expandedBefore.left) < 0.5 && Math.abs(collapsed.top - expandedBefore.top) < 0.5, 'Collapsing Note shifted toggle');
+  await noteToggle.click();
+  const expandedAfter = await measureNote();
+  assert.ok(Math.abs(expandedAfter.left - expandedBefore.left) < 0.5 && Math.abs(expandedAfter.top - expandedBefore.top) < 0.5, 'Expanding Note shifted toggle');
+  assert.equal(expandedAfter.clientWidth, expandedBefore.clientWidth);
+  assert.equal(expandedAfter.contentWidth, expandedBefore.contentWidth);
+  assert.equal(expandedAfter.lineCount, expandedBefore.lineCount);
+
+  // 3. Header Save layout to library icon: exact tooltip & aria-label, keyboard activation, non-shifting, non-clipping status feedback.
+  const saveButton = card.locator('.lm-inspector-top button[aria-label="Save layout to library"]');
+  await saveButton.waitFor();
+  assert.equal(await saveButton.getAttribute('title'), 'Save layout to library');
+  await noteToggle.click();
+  const collapsedBeforeSave = await card.evaluate(el => ({
+    height: el.getBoundingClientRect().height,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  await saveButton.focus();
+  await page.keyboard.press('Enter');
+  const saveStatus = page.locator('.lm-save-template-status[role="status"]');
+  await saveStatus.filter({ hasText: /Card layout saved/ }).waitFor();
+  const collapsedAfterSave = await card.evaluate(el => ({
+    height: el.getBoundingClientRect().height,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  }));
+  assert.ok(Math.abs(collapsedAfterSave.height - collapsedBeforeSave.height) < 0.5, 'Save status must not shift card height');
+  assert.ok(collapsedAfterSave.scrollHeight <= collapsedAfterSave.clientHeight + 1, 'Save status must not trigger overflow on a compact card');
+  assert.ok((await saveStatus.boundingBox()).height >= 16, 'Save status toast must be visible and unclipped');
+  assert.deepEqual(await page.evaluate(() => window.fitFixture.saveCalls), ['api']);
+  await noteToggle.click();
+
+  // 4. Horizontal-only resize ('e') in auto-fit mode keeps ResizeHandles aligned after text re-wraps.
+  const beforeNarrow = await card.evaluate(el => ({
+    width: el.getBoundingClientRect().width,
+    height: el.getBoundingClientRect().height,
+    right: el.getBoundingClientRect().right,
+    midY: el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2,
+  }));
+  await page.mouse.move(beforeNarrow.right - 2, beforeNarrow.midY);
+  await page.mouse.down();
+  await page.mouse.move(beforeNarrow.right - 280, beforeNarrow.midY);
+  await page.mouse.up();
+  await page.waitForFunction(prevH => {
+    const c = document.querySelector('.lm-inspector').getBoundingClientRect();
+    const r = document.querySelector('.lm-inspector-resize').getBoundingClientRect();
+    return c.height > prevH + 10 && Math.abs(r.height - c.height) <= 1;
+  }, beforeNarrow.height);
+  // Restore comfortable width for threshold check.
+  const afterNarrow = await card.boundingBox();
+  await page.mouse.move(afterNarrow.x + afterNarrow.width - 2, afterNarrow.y + afterNarrow.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(afterNarrow.x + afterNarrow.width + 280, afterNarrow.y + afterNarrow.height / 2);
+  await page.mouse.up();
+  await page.waitForFunction(expectedW => Math.abs(document.querySelector('.lm-inspector').getBoundingClientRect().width - expectedW) <= 4, beforeNarrow.width);
+
+  // 5. Threshold card on a shorter viewport: expanding Sources triggers vertical overflow,
+  //    yet clientWidth, contentWidth, and every paragraph line break remain identical.
+  await page.setViewportSize({ width: 1000, height: 460 });
+  await page.evaluate(() => window.fitFixture.setFocus({ kind: 'node', id: 'threshold' }));
+  await page.waitForFunction(() => document.querySelector('.lm-inspector')?.dataset.semanticId === 'threshold');
+  const measureParagraph = () => card.evaluate(el => {
+    const p = el.querySelector('.lm-author-note-body p');
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    return {
+      overflowing: el.scrollHeight > el.clientHeight + 1,
+      clientWidth: el.clientWidth,
+      contentWidth: el.querySelector('.lm-inspector-content').offsetWidth,
+      lines: [...range.getClientRects()].map(r => Math.round(r.width)),
+    };
+  });
+  const beforeOverflow = await measureParagraph();
+  assert.equal(beforeOverflow.overflowing, false, 'Threshold fixture should fit before opening Sources');
+  await card.locator('.lm-evidence-section > summary').click();
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.lm-inspector');
+    return el.scrollHeight > el.clientHeight + 1;
+  });
+  const afterOverflow = await measureParagraph();
+  assert.equal(afterOverflow.overflowing, true);
+  assert.equal(afterOverflow.clientWidth, beforeOverflow.clientWidth, 'Scrollbar appearance changed Inspector clientWidth');
+  assert.equal(afterOverflow.contentWidth, beforeOverflow.contentWidth, 'Scrollbar appearance changed content width');
+  assert.deepEqual(afterOverflow.lines, beforeOverflow.lines, 'Scrollbar appearance reflowed wrapped lines');
+
+  // 6. Long Markdown document gets the full available stage height (> old 720px cap on a 900px viewport).
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.evaluate(() => window.fitFixture.setFocus({ kind: 'node', id: 'long-doc' }));
+  await page.waitForFunction(() => document.querySelector('.lm-inspector')?.dataset.semanticId === 'long-doc');
+  await page.waitForFunction(() => document.querySelector('.lm-inspector').getBoundingClientRect().height > 820);
+  const longHeight = (await card.boundingBox()).height;
+  assert.ok(longHeight > 820 && longHeight <= 900 - 24 + 1, `Long document should use available height, got ${longHeight}px`);
+
+  // 7. Manual height change in Reading settings fixes height (and persists fixedHeight),
+  //    and Fit height to content restores auto-fit while keeping keyboard focus inside the Inspector.
+  await card.locator('.lm-settings-toggle').click();
+  const heightSlider = card.getByLabel('Inspector height');
+  await heightSlider.fill('360');
+  await heightSlider.dispatchEvent('input');
+  await page.waitForFunction(() => Math.abs(document.querySelector('.lm-inspector').getBoundingClientRect().height - 360) <= 2);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('locus-map.inspector.reading.v2') || '{}').fixedHeight), true);
+  const fitButton = card.getByRole('button', { name: 'Fit height to content' });
+  await fitButton.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.lm-inspector').getBoundingClientRect().height > 820);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Inspector height', 'Fit height to content must keep focus inside Reading settings');
+  assert.equal(await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem('locus-map.inspector.reading.v2') || '{}').fixedHeight)), false);
+});

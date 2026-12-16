@@ -275,7 +275,7 @@ try {
   }
   await until(() => Math.abs(inspectorX() - positionBeforeDrag - dx) < 1, 'Inspector drag did not settle');
   const rememberedX = inspectorX();
-  assert(card.querySelector('[data-card-section="description"]') && card.querySelector('[data-card-section="connections"]'), '3b content missing');
+  assert(!card.querySelector('[data-card-section="description"]') && !card.querySelector('[data-card-section="connections"]'), 'Simplified Inspector must omit Diagram details and Connections');
   const detail = card.querySelector('.lm-details-action');
   assert(detail?.textContent === `↘ ${targetView.title}`, 'drilldown does not name its destination');
   detail.click(); await waitForView(targetView.id);
@@ -283,8 +283,7 @@ try {
   await pickerChoose(`edge:${conditioned.id}`);
   const edgeCard = document.querySelector('.lm-inspector');
   assert(edgeCard.querySelector('h2[data-card-section="header"]')?.textContent.includes(conditioned.label), 'Relation title missing');
-  assert(edgeCard.querySelector('.lm-condition')?.textContent.includes(conditioned.condition), 'exact condition missing');
-  assert(edgeCard.querySelectorAll('.lm-endpoints button').length === 2, 'participant actions missing');
+  assert(!edgeCard.querySelector('.lm-condition') && !edgeCard.querySelector('.lm-endpoints'), 'Relation card must omit auto-generated endpoint and condition sections');
   document.querySelector('.lm-chain-back').click(); await waitForView(chain.rootViewId);
   await until(() => same(camera(), originalCamera), 'Back did not restore the camera');
   assert(!document.querySelector('.lm-inspector'), 'view change retained old popup');

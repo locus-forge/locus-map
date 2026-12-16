@@ -86,23 +86,30 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   assert(!body().textContent.includes('Delayed first task'), 'An obsolete response replaced the current task');
 
   raw.open = true;
-  const connections = card().querySelector('.lm-connections');
-  connections.open = true;
+  assert(!card().querySelector('.lm-connections') && !card().querySelector('[data-card-section="description"]'), 'Simplified Inspector must omit Connections and Diagram details');
+  const sources = card().querySelector('.lm-evidence-section');
+  if (sources) sources.open = true;
   card().scrollTop = 360;
   const previousScroll = card().scrollTop;
   assert(previousScroll > 0, 'The test task did not scroll');
-  connections.querySelector('button').click();
+  const chooseEdge = () => {
+    const picker = host.querySelector('[aria-label="Inspect a diagram item"]');
+    const edgeOption = [...picker.options].find(option => option.value.startsWith('edge:'));
+    assert(edgeOption, 'Missing task relationship option in diagram picker');
+    picker.value = edgeOption.value;
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  chooseEdge();
   await until(() => card()?.dataset.semanticKind === 'edge', 'Opening the task relationship did not select its Inspector');
   const beforeBack = requests.length;
   card().querySelector('.lm-back').click();
   await until(() => requests.length > beforeBack && !body(), 'Back did not wait for the original');
-  assert(!card().querySelector('.lm-connections').open, 'The loading card received the saved disclosure state');
   requests.at(-1).resolve(original);
   await until(() => body()?.querySelector('h2'), 'Back did not reopen the original task');
-  assert(card().querySelector('.lm-markdown-source').open && card().querySelector('.lm-connections').open, 'Back lost the open disclosures');
-  assert(card().scrollTop === previousScroll && document.activeElement === card().querySelector('.lm-connections button'), 'Back lost the reading position or relationship focus');
+  assert(card().querySelector('.lm-markdown-source').open, 'Back lost the open raw Markdown disclosure');
+  assert(card().scrollTop === previousScroll, 'Back lost the reading position');
 
-  card().querySelector('.lm-connections button').click();
+  chooseEdge();
   await until(() => card()?.dataset.semanticKind === 'edge', 'The task relationship did not reopen');
   const beforeFailure = requests.length;
   card().querySelector('.lm-back').click();

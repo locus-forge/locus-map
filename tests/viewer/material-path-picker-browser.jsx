@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import rawModel from '../fixtures/contract/component.json';
 import { indexModel } from '../../src/contract/index.js';
@@ -147,6 +147,7 @@ const sharedBinding = {
 function Harness() {
   const [entries, setEntries] = useState([{ focus: { kind: 'node', id: 'api' }, initialMaterialId: undefined }]);
   const [mode, setMode] = useState('local');
+  const captureStateRef = useRef(null);
   const current = entries.at(-1);
   const focus = current.focus;
 
@@ -155,6 +156,10 @@ function Harness() {
     setMode,
     inspect(id, initialMaterialId) {
       setEntries([{ focus: { kind: 'node', id }, initialMaterialId }]);
+    },
+    navigate(next) {
+      const state = captureStateRef.current?.();
+      setEntries(prev => [...prev.slice(0, -1), { ...prev.at(-1), restoreState: state }, { focus: next }]);
     },
   };
 
@@ -168,8 +173,9 @@ function Harness() {
         originalBinding={mode === 'shared' ? sharedBinding : localBinding}
         historyLength={entries.length - 1}
         restoreState={current.restoreState}
+        captureStateRef={captureStateRef}
+        onSaveTemplate={() => 'added'}
         onSetPathEndpoint={() => {}}
-        onChoose={(next, state) => setEntries([...entries.slice(0, -1), { ...current, restoreState: state }, { focus: next }])}
         onBack={() => setEntries(prev => prev.length > 1 ? prev.slice(0, -1) : prev)}
       />
     </div>
