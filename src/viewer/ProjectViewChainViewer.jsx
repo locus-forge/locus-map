@@ -12,6 +12,7 @@ import { ProjectLocation } from './ProjectLocation.jsx';
 import { MapInputNotice } from './MapInputNotice.jsx';
 import { ProjectTasks } from './ProjectTasks.jsx';
 import { ProjectTabs } from './ProjectTabs.jsx';
+import { ViewerHeader } from './ViewerHeader.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { SketchCanvas, createSketchSession } from './SketchCanvas.jsx';
 import { UnbuiltTopicScreen } from './UnbuiltTopicScreen.jsx';
@@ -1275,11 +1276,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }} />
     <div className={tasksOpen ? 'lm-project-staged' : 'lm-project-active'} inert={tasksOpen ? '' : undefined}>
     {!active && <article className="lm-view-chain">
-      <header className="lm-chain-header">
+      <ViewerHeader>
         {projectTabs}
         <div className="lm-chain-actions"><button type="button" disabled={!catalog} onClick={openFile}>Open chain file</button></div>
         {!tasksOpen && viewerSettings}
-      </header>
+      </ViewerHeader>
       {!catalog?.workspace && startupFileMessage}
       <div className={catalog?.workspace ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
         {catalog?.workspace && <div className="lm-document-location">
@@ -1296,7 +1297,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     {[active && renderSlot(active, true), staged && staged !== active && renderSlot(staged, false)]}
     </div>
     {tasksOpen && <article className="lm-view-chain">
-      <header className="lm-chain-header">{projectTabs}{viewerSettings}</header>
+      <ViewerHeader>{projectTabs}{viewerSettings}</ViewerHeader>
       <FileMessage error={message} onOpenLatest={openLatest} onDismiss={dismissMessage} />
       {(projects || currentProject) ? <ProjectTasks key={selectedId} project={currentProject} workspace={effectiveWorkspace} />
         : !error && <p className="lm-task-message" role="status">Loading projects…</p>}

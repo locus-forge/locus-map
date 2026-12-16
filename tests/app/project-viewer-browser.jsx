@@ -325,8 +325,17 @@ async function runViewer() {
   noteToggle().click();
   await until(() => noteToggle()?.getAttribute('aria-expanded') === 'true' && card.querySelector('.lm-author-note-body')?.textContent.includes('Graph note'), 'clicking note toggle did not expand the note');
   assert(localStorage.getItem('locus-map.inspector.notesHidden') === null, 're-expanding note did not clear persisted hidden state');
-  const tab = id => card.querySelector(`[data-material-tab="${id}"]`);
-  assert(tab('runbook')?.getAttribute('aria-selected') === 'true' && tab('appendix')?.getAttribute('aria-selected') === 'false', 'top material tabs did not render for multi-material card');
+  const picker = () => card.querySelector('[data-material-picker]');
+  const option = id => card.querySelector(`[data-material-option="${id}"]`);
+  const selectMaterial = id => {
+    picker().click();
+    option(id).click();
+  };
+  assert(picker()?.getAttribute('aria-expanded') === 'false' && option('runbook')?.getAttribute('aria-selected') === 'true'
+    && option('appendix')?.getAttribute('aria-selected') === 'false',
+  'header material path picker did not render closed with runbook active');
+  assert(!card.querySelector('.lm-material-tabs') && !card.querySelector('.lm-material-source-top'),
+    'old wrapping tabs or duplicate body path bar should not render');
   assert(!card.querySelector('.lm-supporting-materials'), 'vertical supporting materials accordion should not render');
   const raw = primary.querySelector('.lm-markdown-source');
   assert(!raw.open, 'the raw source disclosure should start closed');
@@ -348,20 +357,20 @@ async function runViewer() {
   await openRelationAndBack();
   await waitForOriginals();
   assert(sourceScroll > 0 && Math.abs(card.scrollTop - sourceScroll) < 1, 'Back did not restore scroll after the Markdown loaded');
-  assert(tab('runbook')?.getAttribute('aria-selected') === 'true'
+  assert(picker()?.dataset.materialActive === 'runbook' && option('runbook')?.getAttribute('aria-selected') === 'true'
     && card.querySelector('[aria-label="Primary document"] .lm-markdown-source[open]'),
-    'Back did not restore active material tab and its raw Markdown disclosure');
-  tab('appendix').click();
-  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked appendix', 'switching top material tab did not load the appendix Markdown');
-  assert(card.querySelector('.lm-material-source-top code')?.textContent === 'docs/appendix.md', 'top path bar did not update to active tab');
+  'Back did not restore active material and its raw Markdown disclosure');
+  selectMaterial('appendix');
+  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked appendix', 'switching header material option did not load the appendix Markdown');
+  assert(picker()?.querySelector('.lm-material-path-text')?.textContent === 'docs/appendix.md', 'header path picker did not update to active material');
   card.querySelector('[aria-label="Primary document"] .lm-markdown-source summary').click();
   await openRelationAndBack();
   await waitForOriginals();
-  assert(tab('appendix')?.getAttribute('aria-selected') === 'true'
+  assert(picker()?.dataset.materialActive === 'appendix' && option('appendix')?.getAttribute('aria-selected') === 'true'
     && card.querySelector('[aria-label="Primary document"] .lm-markdown-source[open]'),
-    'Back did not restore second material tab and its raw Markdown disclosure');
-  tab('runbook').click();
-  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked runbook', 'switching back to primary material tab did not reload runbook');
+  'Back did not restore second material and its raw Markdown disclosure');
+  selectMaterial('runbook');
+  await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked runbook', 'switching back to primary material did not reload runbook');
 
   const delayedOriginal = deferred();
   originalGate = delayedOriginal.promise;
@@ -385,9 +394,9 @@ async function runViewer() {
   await waitForOriginals();
   assert(card.querySelector('[aria-label="Primary document"] [role="status"]')?.textContent.includes('unavailable'),
     'an unavailable original did not report its error');
-  tab('appendix').click();
+  selectMaterial('appendix');
   await until(() => card.querySelector('[aria-label="Primary document"] h1')?.textContent === 'Linked appendix',
-    'switching to another material tab after an error did not load it');
+    'switching to another material after an error did not load it');
   assert(!card.querySelector('[aria-label="Primary document"] .lm-markdown-source').open,
     'switching to another material tab replayed stale raw disclosure state');
   originalAvailable = true;

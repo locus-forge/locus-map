@@ -12,9 +12,8 @@ function mountedDocument(document) {
   if (note) entries.unshift({ key: 'note', text: 'Note', target: note.querySelector('button') ?? note });
   headings.forEach((heading, i) => entries.push({ ...heading, key: 'heading:' + heading.id, target: targets[i] }));
   if (connections) entries.push({ key: 'connections', text: 'Connections', target: connections });
-  const source = content.querySelector(':scope > .lm-material-source-top');
   const target = fragment && entries.find(entry => entry.id === fragment);
-  return { ...document, entries, source, target };
+  return { ...document, entries, target };
 }
 
 function sectionAt(entries, top) {
@@ -92,8 +91,7 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
   }, [restoreState]);
 
   function readingTop() {
-    const path = reader.source;
-    return headerRef.current.getBoundingClientRect().bottom + (path?.style.top ? path.getBoundingClientRect().height : 0) + 8;
+    return headerRef.current.getBoundingClientRect().bottom + 8;
   }
 
   function jump(entry, focus = true, offset = 0) {
@@ -109,7 +107,7 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
   useBrowserLayoutEffect(() => {
     if (!reader) return;
     const card = cardRef.current, header = headerRef.current;
-    const { entries, target, restore, source } = reader;
+    const { entries, target, restore } = reader;
     const start = entries.find(entry => entry.key === 'start');
     const previous = restore && entries.find(entry => entry.key === restore.outlineTarget);
     let width, height;
@@ -129,11 +127,6 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
       const top = header.offsetHeight - parseFloat(getComputedStyle(card).paddingTop);
       card.style.setProperty('--lm-outline-top', top + 'px');
       card.style.setProperty('--lm-outline-height', card.clientHeight - header.offsetHeight - 12 + 'px');
-      if (source) {
-        const zoom = getComputedStyle(source.parentElement).zoom;
-        source.style.top = source.getBoundingClientRect().height + header.offsetHeight < card.clientHeight * 0.55
-          ? top / (Number(zoom) || 1) + 'px' : '';
-      }
       const saved = position.current;
       if (saved?.entry && (resized || saved.top === card.scrollTop)) {
         // A deep offset in a narrow column can overshoot the entire section
@@ -157,13 +150,11 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
     observer.observe(card);
     observer.observe(header);
     observer.observe(reader.body);
-    if (source) observer.observe(source);
     card.addEventListener('scroll', track);
     return () => {
       reflow.current = null;
       observer.disconnect();
       card.removeEventListener('scroll', track);
-      if (source) source.style.top = '';
     };
   }, [reader, cardRef, headerRef]);
 

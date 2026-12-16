@@ -17,6 +17,7 @@ test('explicit Vite dependencies exactly match imports reachable from every brow
     absWorkingDir: root,
     entryPoints: [...htmlEntries, 'src/authoring/browserBuildClient.js'],
     bundle: true, write: false, outdir: 'unused-browser-import-scan', format: 'esm', logLevel: 'silent',
+    loader: { '.svg': 'file' },
     plugins: [{
       name: 'browser-import-inventory',
       setup(build) {

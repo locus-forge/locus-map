@@ -1,5 +1,5 @@
 export const NETWORK_SERVER_HINT = 'The local viewer server may be unreachable or stopped.';
-export const STALE_LAUNCH_HINT = 'The viewer server may have restarted. Reopen the launch URL printed by locus-map view.';
+export const STALE_LAUNCH_HINT = 'The viewer may have restarted. Choose Locus Map home at the top left to browse. To save, use the current writable link from locus-map view.';
 
 export function isNetworkFetchError(error, depth = 0) {
   if (!error || typeof error !== 'object' || depth > 4) return false;

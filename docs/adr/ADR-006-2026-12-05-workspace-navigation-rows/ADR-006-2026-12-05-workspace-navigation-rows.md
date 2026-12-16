@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-16T00:25:14Z"
-source_commit: "a50a8279e94b"
+updated: "2026-12-16T18:42:28Z"
+source_commit: "86086ab81a49"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -53,3 +53,14 @@ in the remaining space.
 For example, widen Contents to half the window. A card on the right stays
 in place. Close Contents to see the hidden area again, or choose
 [Fit](../../VIEWER.md#zoom-and-framing) to see the whole diagram beside it.
+
+## Return home after a restart (2026-12-16)
+
+The owner chose the Locus Map icon as a way home when a tab still points
+to a previous launch. Keep it at the far left of the project row, outside
+the scrolling tabs. The Contents toggle stays on the location row.
+
+For example, if opening Personal fails because its project ID expired,
+choose the icon and then Personal. [Workspace home](../../VIEWER-LAUNCH.md#recover-a-running-workspace)
+opens the current server's root without carrying the old project ID or
+launch credentials. The same action works on a custom port.

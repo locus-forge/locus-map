@@ -588,7 +588,7 @@ async function runStandalone() {
   await until(() => host.querySelector('.lm-item-menu'), 'Could not reopen element menu');
   host.querySelector('.lm-item-menu button').click();
   await until(() => card()?.dataset.semanticId === 'gateway', 'Inspect did not open the full card');
-  assert(card().querySelector('.lm-source-path code')?.textContent === 'diagrams/sub-flow.mjs', 'Canvas sourcePath metadata missing');
+  assert(card().querySelector('[data-material-picker] .lm-material-path-text')?.textContent === 'diagrams/sub-flow.mjs', 'Canvas sourcePath metadata missing');
   assert(!card().querySelector('canvas'), 'Inspect still embeds a canvas');
 
   card().querySelector('.lm-settings-toggle').click();
@@ -617,11 +617,16 @@ async function runStandalone() {
   slider.dispatchEvent(new Event('input', { bubbles: true }));
   card().querySelector('.lm-settings-toggle').click();
 
-  const materialTab = id => card().querySelector(`[data-material-tab="${id}"]`);
+  const materialPicker = () => card().querySelector('[data-material-picker]');
+  const materialOption = id => card().querySelector(`[data-material-option="${id}"]`);
+  const selectMaterial = id => {
+    materialPicker().click();
+    materialOption(id).click();
+  };
   const activePanel = () => card().querySelector('section[aria-label="Primary document"]');
   async function previewTab(id) {
-    materialTab(id).click();
-    await until(() => activePanel()?.dataset.materialId === id, 'Material tab did not switch');
+    selectMaterial(id);
+    await until(() => activePanel()?.dataset.materialId === id, 'Material option did not switch');
     assert(!popup(), 'Attachment loaded before preview was requested');
     activePanel().querySelector('.lm-preview-action').click();
     await waitForPreview('gateway');
@@ -724,7 +729,7 @@ async function runStandalone() {
 
   // 8b-deferred. Deferred startup failure in EmbeddedExcalidrawEditor must leave status='failed' (never hang in 'loading').
   await selectInspectorItem(host, 'node:gateway');
-  materialTab('canvas-sketch').click();
+  selectMaterial('canvas-sketch');
   await until(() => activePanel()?.dataset.materialId === 'canvas-sketch' && activePanel().querySelector('.lm-canvas-open-full'), 'Supporting Excalidraw pop-out button missing before deferred failure test');
   const realGetBoundingClientRect = Element.prototype.getBoundingClientRect;
   let injectedDeferredFailure = false;
@@ -756,7 +761,7 @@ async function runStandalone() {
   // 8b. Re-open gateway, switch to Excalidraw attachment tab, pop it out full-screen,
   // test native Undo, rejected drawing blocking flush/save/return, then valid edit + Save + Return.
   await selectInspectorItem(host, 'node:gateway');
-  materialTab('canvas-sketch').click();
+  selectMaterial('canvas-sketch');
   await until(() => activePanel()?.dataset.materialId === 'canvas-sketch' && activePanel().querySelector('.lm-canvas-open-full'), 'Supporting Excalidraw pop-out button missing');
   activePanel().querySelector('.lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sketch-notes', 'Full-screen Excalidraw canvas did not open');
