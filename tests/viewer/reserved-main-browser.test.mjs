@@ -72,6 +72,33 @@ const minimalSketch = JSON.stringify({
   files: {},
 });
 
+async function checkSketchSidebar(page, activeStage, drawing) {
+  const divider = activeStage.getByRole('separator', { name: 'Diagram navigation width' });
+  const box = await divider.boundingBox();
+  const start = Math.floor(box.x + box.width / 2);
+  const y = Math.floor(box.y + box.height / 2);
+  // The left edge can be covered. Follow the rectangle's painted right edge
+  // in screen pixels, including in Edit where the viewer zoom readout is hidden.
+  const rightEdge = () => drawing.locator('canvas.static').evaluate(async canvas => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = canvas.getBoundingClientRect();
+    const line = canvas.getContext('2d').getImageData(0, Math.floor(canvas.height / 2), canvas.width, 1).data;
+    for (let x = canvas.width - 1; x >= 0; x--) {
+      if (line[4 * x + 3] && line[4 * x] < 150) return rect.left + x * rect.width / canvas.width;
+    }
+    throw new Error('Sketch outline missing');
+  });
+  const initial = await rightEdge();
+  await page.mouse.move(start, y);
+  await page.mouse.down();
+  for (const target of [Math.round(page.viewportSize().width / 2), start]) {
+    await page.mouse.move(target, y, { steps: 6 });
+    assert.ok(Math.abs((await drawing.boundingBox()).x - target) <= 2, 'Contents did not follow the pointer');
+    assert.ok(Math.abs(await rightEdge() - initial) <= 1, 'Contents moved the sketch');
+  }
+  await page.mouse.up();
+}
+
 async function checkPreviewWindow(page, activeStage) {
   const popup = activeStage.locator('.lm-canvas-preview');
   const handles = activeStage.locator('.lm-inspector-resize[data-preview]');
@@ -257,6 +284,8 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   const width = original.width + 1076 - Math.round(bounds.width);
   await page.setViewportSize({ width, height: original.height });
   await percent(55);
+  await checkSketchSidebar(page, activeStage, drawing);
+  await percent(55);
   await fit.click();
   await percent(56);
   await fit.click();
@@ -266,6 +295,10 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await page.setViewportSize({ width, height: original.height });
   await percent(56);
   await drawing.getByRole('button', { name: 'Zoom in' }).click();
+  await percent(61);
+  await activeStage.locator('.lm-mode').getByText('Edit', { exact: true }).click();
+  await checkSketchSidebar(page, activeStage, drawing);
+  await activeStage.locator('.lm-mode').getByText('View', { exact: true }).click();
   await percent(61);
   await page.setViewportSize({ width: width - 100, height: original.height });
   await percent(61);

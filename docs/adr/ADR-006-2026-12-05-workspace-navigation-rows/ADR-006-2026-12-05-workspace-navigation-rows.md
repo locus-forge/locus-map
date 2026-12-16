@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-15T23:09:03Z"
-source_commit: "f1cddc6a1871"
+updated: "2026-12-16T00:25:14Z"
+source_commit: "a50a8279e94b"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -41,3 +41,15 @@ For example, edit a map with Contents open. A yellow reminder appears just
 before **View** and **Edit**. Undo the change or save it. The reminder clears
 without moving the controls, the map or the navigation tree. On narrow
 screens a compact indicator retains the full message as accessible text.
+
+## Keep the drawing still under Contents (2026-12-16)
+
+The owner found that fitting the drawing again when the sidebar changed
+made readers lose their place. Opening, closing or resizing **Contents**
+now covers or reveals the left side of the drawing. Keep the zoom and the
+screen position of every visible object fixed. Keep the controls reachable
+in the remaining space.
+
+For example, widen Contents to half the window. A card on the right stays
+in place. Close Contents to see the hidden area again, or choose
+[Fit](../../VIEWER.md#zoom-and-framing) to see the whole diagram beside it.

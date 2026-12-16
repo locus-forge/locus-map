@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-16T00:03:20Z"
+updated: "2026-12-16T00:25:14Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -336,11 +336,11 @@ when no location row is shown), reserving zero extra vertical chrome rows. Activ
 in this file or a view in another registered project document. Project
 addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
 **Inspect card** opens its details. The document title stays at the top throughout the visit.
-The first visit [leaves room for the controls](#zoom-and-framing). Automatic
-framing and **Fit** follow the available width when the contents rail opens
-or closes. Subsequent visits to the same project, document and view restore
+The first visit [leaves room for the controls](#zoom-and-framing).
+Opening, closing or resizing **Contents** keeps the drawing still.
+Subsequent visits to the same project, document and view restore
 manual pan and zoom and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
-An open contents rail reserves space beside the canvas. A successful selection on a narrow phone closes the rail.
+A successful selection on a narrow phone closes **Contents**.
 On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [link-addressed cards](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link).
 See [Open a project](LOCAL-DOCUMENT.md#open-a-project).
 
@@ -545,7 +545,11 @@ Every model receives the same public camera controls:
   percentage points from the full fitted zoom. This leaves more room for the
   menu and minimap. **Fit** subtracts five points. For example, a full fit of
   61% opens at 55%. Choose **Fit** for 56% and press **+** once for 61%.
-- Repeated **Fit** and automatic resize start from the current canvas and
+- Widen **Contents** to cover the left side of a map or drawing. Narrow or
+  close it to reveal that area again. Visible objects keep their screen
+  positions and zoom in **View** and **Edit**. Choose **Fit** to center
+  the drawing in the space currently visible beside the sidebar.
+- Repeated **Fit** and automatic framing on window resize start from the current canvas and
   drawing bounds. Each calculation centers the result. A supplied or saved
   manual camera takes precedence on opening. The zoom range is 10%–3000%.
   At the lower limit a large graph may still be cropped, and **+** adds a
