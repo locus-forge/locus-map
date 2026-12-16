@@ -6,7 +6,6 @@
 .lm-inspector { overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
 .lm-inspector-resize { pointer-events: none; }
 .lm-inspector-resize > span { position: absolute; width: 18px; height: 18px; pointer-events: auto; touch-action: none; user-select: none; border-radius: 5px; }
-.lm-inspector-resize > span:is(:hover, :active) { background: rgb(40 101 199 / 20%); }
 .lm-inspector-resize :is([data-resize-edge="n"], [data-resize-edge="s"]) { left: 10px; right: 10px; width: auto; height: 10px; }
 .lm-inspector-resize :is([data-resize-edge="w"], [data-resize-edge="e"]) { top: 10px; bottom: 10px; width: 10px; height: auto; }
 .lm-inspector-resize [data-resize-edge="n"] { top: -6px; }
