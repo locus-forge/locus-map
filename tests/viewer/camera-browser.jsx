@@ -4,7 +4,7 @@ import { CaptureUpdateAction, getCommonBounds, sceneCoordsToViewportCoords, view
 import { createScene, inspectSemanticDrift, inspectSavedSemanticScene, resolveSavedSemanticSelection, isGuideElement, isGuideKeyElement } from '../../src/adapter/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
-import { readableZoomFloor } from '../../src/viewer/camera.js';
+import { readableZoomFloor, fitZoomForBounds, sceneBounds } from '../../src/viewer/camera.js';
 import { saveBundle, loadBundle } from '../../src/bundle/index.js';
 import { exportSceneBlob } from '../../src/bundle/browser.js';
 
@@ -41,7 +41,10 @@ try {
   await sleep(150); await synchronized();
   const minimap = document.querySelector('.lm-minimap-surface');
   await until(() => minimap?.querySelector('canvas') && minimap.querySelector('.lm-minimap-viewport'), 'Minimap did not render the installed scene');
+  const graph = () => api.getSceneElements().filter(element => !isGuideElement(model, element));
+  const fullZoom = fitZoomForBounds(sceneBounds(graph()), api.getAppState());
   const initialCamera = camera(), originalCallbacks = callbacks.length;
+  assert(Math.abs(initialCamera.zoom - (fullZoom - .06)) < .00001, 'Initial graph did not leave six zoom points');
   const raster = minimap.querySelector('canvas'), beforeOutline = minimap.querySelector('.lm-minimap-viewport').style.cssText;
   minimap.focus();
   minimap.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
@@ -53,6 +56,11 @@ try {
   await sleep(50);
   const relativeWidth = () => raster.getBoundingClientRect().width / minimap.querySelector('.lm-minimap-viewport').getBoundingClientRect().width;
   const fittedRatio = relativeWidth();
+  assert(Math.abs(camera().zoom - (fullZoom - .05)) < .00001, 'Fit did not leave one zoom step');
+  button('Zoom in').click();
+  await until(() => Math.abs(camera().zoom - fullZoom) < .00001, 'One plus did not restore full fit');
+  action('Fit').click();
+  await until(() => Math.abs(relativeWidth() - fittedRatio) < .001, 'Repeated Fit changed the framing');
   for (let step = 0; step < 2; step++) {
     const previous = relativeWidth();
     button('Zoom out').click();
@@ -68,7 +76,6 @@ try {
   assert(!document.querySelector('.lm-diagram-guide-popover') && !document.querySelector('details.lm-diagram-guide'), 'Standalone guide or open popover appeared by default');
   const stageHeightBeforeLegend = stage.getBoundingClientRect().height;
   assert(stageHeightBeforeLegend >= window.innerHeight * 0.6, 'Canvas is less than 60% of viewport height');
-  const graph = () => api.getSceneElements().filter(element => !isGuideElement(model, element));
   assert(!scene.elements.some(element => isGuideElement(model, element)), 'Fresh scene duplicates the HTML guide on the canvas');
   const cameraBeforeLegend = camera(), callbacksBeforeLegend = callbacks.length;
   legendToggle().click();

@@ -305,8 +305,8 @@ test('public camera controls exclude annotation and Escape remains owned by the 
   assert.ok(viewer.includes('stageRef.current?.contains(document.activeElement)'));
   assert.ok(viewer.includes('getSceneElements().filter(element => !isGuideElement(model, element))'));
   assert.ok(viewer.includes("initialFraming = 'fit'"));
-  assert.ok(viewer.includes("initialFraming === 'readable' ? frameReadableGraph : frameFittedGraph"));
-  assert.ok(viewer.includes('setZoom(frame(api, graph, model.nodes[0]?.id).zoom.value)'));
+  assert.ok(viewer.includes("initialFraming === 'readable'"));
+  assert.ok(viewer.includes('frameReadableGraph(api, graph, model.nodes[0]?.id)'));
   for (const label of ['Diagram framing', 'Current zoom', 'Zoom out', 'Zoom in', '>Readable<', '>Fit<']) assert.ok(viewer.includes(label), label);
 });
 

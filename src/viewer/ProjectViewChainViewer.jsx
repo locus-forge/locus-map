@@ -472,6 +472,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (route) slot.editor.prepareLocation?.(route.node, slot.camera)?.();
       }
 
+      const visitCamera = () => sameRoute ? source.editor.cameraForVisit?.() : history.cameraFor(route, projectId);
       const prepare = async saved => {
         if (missing) {
           const session = {
@@ -513,7 +514,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             history.replaceCurrent(slot.entry);
             refreshLibrary();
           } }));
-          await stage({ session, sketch });
+          await stage({ session, sketch, camera: visitCamera() });
           return;
         }
         let installation = source?.installation;
@@ -558,7 +559,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         const session = inFile ? source.session : createChainEditorSession(installation);
         await stage({
           installation, session, viewId, canWrite: targetClient.canWrite,
-          camera: sameRoute ? source.editor.cameraForVisit?.() : history.cameraFor(route, projectId),
+          camera: visitCamera(),
           canBack: position === undefined ? ((replaceUnbuilt || replaceMissing) ? history.canBack : Boolean(source) || history.canBack) : position > 0,
           restoreDraft: Boolean(inFile && session.hasChanged(viewId)),
         });
@@ -1202,7 +1203,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />}
           {libraryActions}
         </>} />
-      : slot.sketch ? <SketchCanvas session={slot.session} active={visible} onInstalled={editor => slot.onInstalled(editor)}
+      : slot.sketch ? <SketchCanvas session={slot.session} initialCamera={slot.camera} active={visible} onInstalled={editor => slot.onInstalled(editor)}
         onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={reportDocumentError}
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}

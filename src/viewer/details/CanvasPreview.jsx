@@ -5,7 +5,9 @@ import { installCatalogFiles } from '../../bundle/catalogFiles.js';
 import { sketchSettings } from '../../bundle/sketch.js';
 import { isGuideElement } from '../../adapter/index.js';
 import { filterCanvasLegendElements } from '../canvasLegend.js';
-import { fitCamera } from '../camera.js';
+import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from '../camera.js';
+import { useInspectorPosition } from '../useInspectorPosition.js';
+import { ResizeHandles } from '../ResizeHandles.jsx';
 import { diagramLanguage } from '../../adapter/cards/labels.js';
 import { NodeNoteBody } from './MeaningFirst.jsx';
 import { RelationshipBody } from './RelationshipBody.jsx';
@@ -53,6 +55,12 @@ export function CanvasPreview({ attachment, target, resolveDetailPreview, title,
   const [expanded, setExpanded] = useState(false);
   const noteId = useId();
   const closeRef = useRef(null);
+  const windowRef = useRef(null);
+  const keepScale = useRef(false);
+  const [windowSize, setWindowSize] = useState({ width: 900, height: 620 });
+  const commitSize = useCallback(size => setWindowSize(previous => ({ ...previous, ...size })), []);
+  const { geometry, headerRef, returnRef, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } =
+    useInspectorPosition(windowRef, () => ({ centered: true }), model.id, item.id, null, windowSize, commitSize);
   const note = typeof item.body === 'string' && item.body.trim();
   const noteLabel = diagramLanguage(model) === 'ru' ? 'Заметка' : 'Note';
   useLayoutEffect(() => { closeRef.current.focus({ preventScroll: true }); }, []);
@@ -80,32 +88,50 @@ export function CanvasPreview({ attachment, target, resolveDetailPreview, title,
     };
   }, [target, resolveDetailPreview]);
 
-  return <section className="lm-canvas-preview" role="dialog" aria-modal="false" aria-label={`Canvas preview: ${title}`}
-    data-semantic-id={item.id} onKeyDown={event => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    }}>
-    {(!target || linked !== undefined) && <PreviewStage canvas={target ? linked : attachment} />}
-    <div className="lm-preview-controls">
-      {note && <button type="button" className="lm-preview-note-toggle" aria-expanded={expanded}
-        aria-controls={expanded ? noteId : undefined} onClick={() => setExpanded(value => !value)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3H20V15L14 21H4ZM14 21V15H20M8 8H16M8 12H13" /></svg>
-        {noteLabel}
-      </button>}
-      <button ref={closeRef} type="button" className="lm-preview-close" aria-label="Close diagram" onClick={onClose}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg>
-      </button>
-    </div>
-    {note && expanded && <aside className="lm-preview-note" id={noteId} aria-label={noteLabel} tabIndex={0}>
-      {kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
-    </aside>}
-  </section>;
+  const dismiss = event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  };
+
+  return <>
+    <button type="button" ref={returnRef} className="lm-inspector-return" data-preview="true"
+      data-needed={showReturn || undefined} onClick={recover}
+      onKeyDown={event => event.key === 'Escape' ? dismiss(event) : moveByKeyboard(event)}>Return diagram</button>
+    <section ref={windowRef} className="lm-canvas-preview" style={geometry} data-parked={parked || undefined}
+      role="dialog" aria-modal="false" aria-label={`Canvas preview: ${title}`}
+      data-semantic-id={item.id} onKeyDown={dismiss}>
+      <div ref={headerRef} className="lm-preview-handle" role="group" tabIndex={0} aria-label="Move diagram window"
+        aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · Home to center"
+        data-dragging={dragging || undefined} onPointerDown={startDrag} onLostPointerCapture={finishDrag}
+        onKeyDown={moveByKeyboard} />
+      {(!target || linked !== undefined) && <PreviewStage canvas={target ? linked : attachment} keepScale={keepScale} />}
+      <div className="lm-preview-controls">
+        {note && <button type="button" className="lm-preview-note-toggle" aria-expanded={expanded}
+          aria-controls={expanded ? noteId : undefined} onClick={() => setExpanded(value => !value)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3H20V15L14 21H4ZM14 21V15H20M8 8H16M8 12H13" /></svg>
+          {noteLabel}
+        </button>}
+        <button ref={closeRef} type="button" className="lm-preview-close" aria-label="Close diagram" onClick={onClose}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg>
+        </button>
+      </div>
+      {note && expanded && <aside className="lm-preview-note" id={noteId} aria-label={noteLabel} tabIndex={0}>
+        {kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
+      </aside>}
+    </section>
+    {!parked && <ResizeHandles preview geometry={geometry} finishDrag={finishDrag} startDrag={event => {
+      // The user is resizing the viewport, not requesting a new camera fit.
+      if (startDrag(event)) keepScale.current = true;
+    }} />}
+  </>;
 }
 
-function PreviewStage({ canvas }) {
+function PreviewStage({ canvas, keepScale }) {
   const [api, setApi] = useState(null);
+  const [zoom, setZoom] = useState(1);
+  const onScrollChange = useCallback((_x, _y, next) => setZoom(next.value), []);
   const [loading, setLoading] = useState(Boolean(canvas));
   const [error, setError] = useState(null);
   const stageRef = useRef(null);
@@ -144,6 +170,22 @@ function PreviewStage({ canvas }) {
     return { ...camera, scrollY: camera.scrollY + top / camera.zoom.value };
   }, [api]);
 
+  // Dragging changes the editor offset without necessarily changing its dimensions.
+  useLayoutEffect(refreshOffsets);
+
+  function changeZoom(direction) {
+    if (!api || loading) return;
+    const state = api.getAppState();
+    const next = direction === 0
+      ? computeFitCamera()
+      : zoomAtCenter(state, state.zoom.value + direction * ZOOM_STEP);
+    if (!next) return;
+    keepScale.current = direction !== 0;
+    entryCameraRef.current = direction === 0 ? next : null;
+    api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+    setZoom(next.zoom.value);
+  }
+
   useEffect(() => {
     window.addEventListener('scroll', refreshOffsets, true);
     return () => window.removeEventListener('scroll', refreshOffsets, true);
@@ -170,7 +212,7 @@ function PreviewStage({ canvas }) {
       try {
         api.refresh();
         const entry = entryCameraRef.current;
-        if (!entry) return;
+        if (!entry || keepScale.current) return;
         const state = api.getAppState();
         if (!sameCamera(state, entry)) {
           entryCameraRef.current = null;
@@ -179,6 +221,7 @@ function PreviewStage({ canvas }) {
         const next = computeFitCamera();
         if (!next || sameCamera(next, entry)) return;
         entryCameraRef.current = next;
+        setZoom(next.zoom.value);
         api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
       } catch (failure) {
         if (!cancelled) {
@@ -269,6 +312,7 @@ function PreviewStage({ canvas }) {
                 const next = computeFitCamera();
                 if (next) {
                   entryCameraRef.current = next;
+                  setZoom(next.zoom.value);
                   api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
                 }
                 setLoading(false);
@@ -302,7 +346,7 @@ function PreviewStage({ canvas }) {
       resizeObserver.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
     };
-  }, [api, available, canvas, computeFitCamera]);
+  }, [api, available, canvas, computeFitCamera, keepScale]);
 
   const handleStageKeyDown = event => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -316,24 +360,36 @@ function PreviewStage({ canvas }) {
   if (!available || error) return <p className="lm-canvas-preview-fallback" role="status">
     {error?.message || 'Canvas preview is unavailable.'}
   </p>;
-  return <div ref={stageRef} tabIndex={-1} className="lm-canvas-preview-stage" aria-busy={loading}
-    onPointerEnter={refreshOffsets} onKeyDown={handleStageKeyDown} onWheel={event => event.stopPropagation()}
-    onContextMenuCapture={event => {
-      // A read-only drawing has no item actions of its own. Keep the reader underneath intact.
-      if (event.target.tagName === 'CANVAS') {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }}>
-    <Excalidraw
-      excalidrawAPI={setApi}
-      viewModeEnabled={true}
-      zenModeEnabled={true}
-      aiEnabled={false}
-      validateEmbeddable={false}
-      onLinkOpen={(_element, event) => event.preventDefault()}
-      langCode="en"
-      UIOptions={PREVIEW_UI_OPTIONS}
-    />
-  </div>;
+  return <>
+    <div ref={stageRef} tabIndex={-1} className="lm-canvas-preview-stage" aria-busy={loading}
+      onPointerEnter={refreshOffsets} onKeyDown={handleStageKeyDown} onWheel={event => event.stopPropagation()}
+      onContextMenuCapture={event => {
+        // A read-only drawing has no item actions of its own. Keep the reader underneath intact.
+        if (event.target.tagName === 'CANVAS') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>
+      <Excalidraw
+        excalidrawAPI={setApi}
+        onScrollChange={onScrollChange}
+        viewModeEnabled={true}
+        zenModeEnabled={true}
+        aiEnabled={false}
+        validateEmbeddable={false}
+        onLinkOpen={(_element, event) => event.preventDefault()}
+        langCode="en"
+        UIOptions={PREVIEW_UI_OPTIONS}
+      />
+    </div>
+    <div className="lm-preview-zoom" role="group" aria-label="Diagram preview zoom">
+      <button type="button" disabled={loading || zoom <= MIN_ZOOM} aria-label="Zoom out preview"
+        title="Zoom out" onClick={() => changeZoom(-1)}>−</button>
+      <button type="button" disabled={loading} aria-label="Fit preview" title="Fit preview"
+        aria-description={`Current zoom: ${Math.round(zoom * 100)}%`}
+        onClick={() => changeZoom(0)}>{Math.round(zoom * 100)}%</button>
+      <button type="button" disabled={loading || zoom >= MAX_ZOOM} aria-label="Zoom in preview"
+        title="Zoom in" onClick={() => changeZoom(1)}>+</button>
+    </div>
+  </>;
 }

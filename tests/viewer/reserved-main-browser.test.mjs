@@ -45,8 +45,8 @@ const minimalSketch = JSON.stringify({
     type: 'rectangle',
     x: 40,
     y: 40,
-    width: 180,
-    height: 90,
+    width: 1658,
+    height: 480,
     angle: 0,
     strokeColor: '#1e1e1e',
     backgroundColor: '#e7f5ff',
@@ -71,6 +71,62 @@ const minimalSketch = JSON.stringify({
   appState: { viewBackgroundColor: '#ffffff' },
   files: {},
 });
+
+async function checkPreviewWindow(page, activeStage) {
+  const popup = activeStage.locator('.lm-canvas-preview');
+  const handles = activeStage.locator('.lm-inspector-resize[data-preview]');
+  const grip = popup.getByRole('group', { name: 'Move diagram window' });
+  const percent = popup.getByRole('button', { name: 'Fit preview' });
+  const parent = activeStage.locator('.lm-camera output');
+  const originalZoom = await parent.textContent();
+  const initialZoom = parseInt(await percent.textContent(), 10);
+  const rect = () => popup.boundingBox();
+  const start = await rect();
+  const drag = async (target, dx, dy) => {
+    const box = await target.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const hit = await target.evaluate((node, { x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return el === node ? null : el?.outerHTML.slice(0, 120);
+    }, { x, y });
+    assert.equal(hit, null, 'Covered window control: ' + hit);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+
+  await drag(grip, -38, 24);
+  const moved = await rect();
+  assert.equal(moved.x, start.x - 38);
+  assert.equal(moved.y, start.y + 24);
+  await grip.press('Home');
+  assert.deepEqual(await rect(), start);
+  for (const edge of ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw']) {
+    const handle = handles.locator(`[data-resize-edge="${edge}"]`);
+    const dx = edge.includes('w') ? 12 : edge.includes('e') ? -12 : 0;
+    const dy = edge.includes('n') ? 10 : edge.includes('s') ? -10 : 0;
+    const old = await rect();
+    await drag(handle, dx, dy);
+    const resized = await rect();
+    assert.equal(resized.width, old.width - Math.abs(dx), edge);
+    assert.equal(resized.height, old.height - Math.abs(dy), edge);
+    assert.equal(resized.x, old.x + Math.max(0, dx), edge);
+    assert.equal(resized.y, old.y + Math.max(0, dy), edge);
+    assert.equal(await percent.textContent(), initialZoom + '%', 'Window resize changed the diagram scale');
+  }
+
+  const frame = await rect();
+  await popup.getByRole('button', { name: 'Zoom in preview' }).click();
+  assert.equal(await percent.textContent(), initialZoom + 5 + '%');
+  await popup.getByRole('button', { name: 'Zoom out preview' }).click();
+  assert.equal(await percent.textContent(), initialZoom + '%');
+  await percent.click();
+  assert.ok(parseInt(await percent.textContent(), 10) < initialZoom, 'Fit ignored the resized window');
+  assert.deepEqual(await rect(), frame, 'Preview zoom changed the window');
+  assert.equal(await parent.textContent(), originalZoom, 'Preview controls zoomed the main diagram');
+}
 
 test('reserved main page end-to-end: default entry, pinned first row, source ↘ drilldowns to map & sketch, tab state, and freshness notice', {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
@@ -169,12 +225,14 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await inspector.locator('.lm-details-section .lm-preview-action').click();
   await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
   await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
+  await activeStage.locator('summary[aria-label="Options"]').click();
   await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:board');
   await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'board' }).waitFor();
   await inspector.locator('.lm-details-section .lm-preview-action').click();
   await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
+  await checkPreviewWindow(page, activeStage);
   await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
-  await activeStage.locator('summary[aria-label="Options"]').click();
+  assert.equal(await activeStage.locator('.lm-settings[open]').count(), 0);
   await inspector.getByRole('button', { name: 'Close details' }).click();
   await inspector.waitFor({ state: 'detached' });
 
@@ -190,6 +248,31 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await boardDrilldown.waitFor();
   await boardDrilldown.click();
   await rail.locator('[data-target-map-id="board/board.excalidraw"][aria-current="page"]').waitFor();
+  const drawing = activeStage.locator('.lm-sketch-canvas');
+  const percent = value => drawing.locator('output[aria-label="Current zoom"]').filter({ hasText: new RegExp('^' + value + '%$') }).waitFor();
+  const fit = drawing.getByRole('button', { name: 'Fit', exact: true });
+  const original = page.viewportSize();
+  const bounds = await drawing.boundingBox();
+  // At 1,076 px the 1,658-unit sketch has a full fitted width of 61%.
+  const width = original.width + 1076 - Math.round(bounds.width);
+  await page.setViewportSize({ width, height: original.height });
+  await percent(55);
+  await fit.click();
+  await percent(56);
+  await fit.click();
+  await percent(56);
+  await page.setViewportSize({ width: width - 100, height: original.height });
+  await percent(50);
+  await page.setViewportSize({ width, height: original.height });
+  await percent(56);
+  await drawing.getByRole('button', { name: 'Zoom in' }).click();
+  await percent(61);
+  await page.setViewportSize({ width: width - 100, height: original.height });
+  await percent(61);
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"]').click();
+  await boardDrilldown.click();
+  await percent(61);
+  await page.setViewportSize(original);
   await rail.locator('[data-target-map-id="main/main.locus-map.json"]').click();
   await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
 

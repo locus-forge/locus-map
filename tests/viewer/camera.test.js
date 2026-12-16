@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_ZOOM, MAX_ZOOM, ZOOM_STEP, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
+import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
 
 test('step zoom preserves the viewport centre in scene coordinates and returns camera state only', () => {
   for (const zoom of [0.1, 0.67, 1, 4, 29.9]) {
@@ -70,6 +70,26 @@ test('scene bounds include polyline points and drive the shared fit calculation'
   assert.equal(fitZoomForBounds(bounds, { width: 760, height: 520 }), 1.88);
 });
 
+
+test('main framing subtracts percentage points from full fit, with stable centering and no cumulative reduction', () => {
+  const elements = [{ type: 'rectangle', x: -120, y: 250, width: 1880, height: 500 }];
+  const state = { width: 1220, height: 720, scrollX: 21, scrollY: 15, zoom: { value: 1 } };
+  const full = fitCamera(elements, state);
+  const opening = fitCamera(elements, state, { zoomMargin: OPEN_ZOOM_MARGIN });
+  const fit = fitCamera(elements, { ...state, ...opening }, { zoomMargin: ZOOM_STEP });
+  const plus = zoomAtCenter({ ...state, ...fit }, fit.zoom.value + ZOOM_STEP);
+  assert.deepEqual([full, opening, fit, plus].map(frame => Math.round(frame.zoom.value * 100)), [61, 55, 56, 61]);
+  assert.deepEqual(fitCamera(elements, { ...state, ...fit }, { zoomMargin: ZOOM_STEP }), fit);
+  for (const frame of [opening, fit, plus]) {
+    assert.ok(Math.abs((820 + frame.scrollX) * frame.zoom.value - 610) < 1e-8);
+    assert.ok(Math.abs((500 + frame.scrollY) * frame.zoom.value - 360) < 1e-8);
+  }
+  assert.equal(readableFrame(elements, state).fitZoom, full.zoom.value);
+  assert.equal(fitZoomForBounds(sceneBounds(elements), state, 0), full.zoom.value);
+  for (const zoomMargin of [OPEN_ZOOM_MARGIN, ZOOM_STEP]) {
+    assert.equal(fitCamera(elements, { ...state, width: 240 }, { zoomMargin }).zoom.value, MIN_ZOOM);
+  }
+});
 
 test('Fit uses the available viewport precisely, retaining fractional zoom and centering both axes', () => {
   const elements = [{type:'rectangle',x:-500,y:200,width:5000,height:1000}];
