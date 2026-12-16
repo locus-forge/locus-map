@@ -201,10 +201,10 @@ test('viewer links open the selected page with every project tab, including afte
   assert.equal(await button(active, 'Toggle diagram navigation').innerText(), '');
   assert.equal(await active.locator('.lm-page-steps, [aria-label="Previous page"], [aria-label="Next page"]').count(), 0);
   await button(active, 'Inspect card').click();
-  const saveLayout = button(active, 'Save card layout to Library');
+  const saveLayout = active.locator('.lm-inspector-top button[aria-label="Save layout to library"]');
   await saveLayout.waitFor();
-  assert.equal(await active.locator('.lm-inspector-top .lm-save-template, .lm-inspector-top .lm-card-library').count(), 0);
-  assert.match(await active.locator('.lm-card-library').innerText(), /without the original text or links/);
+  assert.equal(await saveLayout.getAttribute('title'), 'Save layout to library');
+  assert.equal(await active.locator('.lm-card-library').count(), 0);
   await saveLayout.click();
   await active.getByText(/Card layout saved/).waitFor();
   await button(active, 'Edit').click();

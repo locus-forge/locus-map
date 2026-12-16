@@ -49,46 +49,42 @@ test('every view uses the full canvas and keeps its accessible diagram name', ()
   assert.match(source, /<section\s+className="lm-chain-canvas"[^<>]*?aria-label=\{`\$\{view\.title\} diagram`\}>/);
 });
 
-test('schema A node card follows the approved section order without legacy headings', () => {
+test('simplified node inspector shows note, drilldown and sources without diagram metadata or connections', () => {
   const model = selfMap(), chain = selfChain();
   const overview = projectView(model, chain, chain.rootViewId);
   const node = overview.nodes.find(item => item.id === 'node-system');
   const link = chain.links.find(item => item.trigger === node.id);
   const target = chain.views.find(view => view.id === link.toViewId);
-  const html = render(overview, 'node', node.id, { detailTarget: { viewId: target.id, title: target.title }, onOpenDetails() {} });
-  const order = ['header', 'note', 'description', 'connections', 'details', 'sources'].map(name => sectionPosition(html, name));
+  const html = render(overview, 'node', node.id, { detailTarget: { viewId: target.id, title: target.title }, onOpenDetails() {}, onSaveTemplate() {} });
+  const order = ['header', 'note', 'details', 'sources'].map(name => sectionPosition(html, name));
   assert.ok(order.every(position => position >= 0));
   assert.deepEqual(order, [...order].sort((left, right) => left - right));
-  assert.ok(html.includes(`<p class="lm-responsibility">${node.technical.responsibility}</p>`), 'the panel repeats the short card description');
-  assert.ok(html.indexOf(node.body) < html.indexOf('class="lm-responsibility"'), 'the note precedes diagram metadata');
-  assert.ok(html.includes(node.body), 'additional meaning follows the short description');
+  assert.ok(html.includes(node.body), 'authored note stays visible');
   assert.ok(html.includes('<blockquote class="lm-author-note"'));
   assert.equal(html.includes('lm-body-paragraphs'), false);
   assert.ok(html.indexOf(node.body) < sectionPosition(html, 'details'));
   assert.ok(!html.includes('lm-document-type') && !html.includes('data-status="current">Current'));
-  const relationCount = overview.edges.filter(edge => edge.from === node.id || edge.to === node.id).length;
-  assert.ok(visibleText(html).includes(`Connections in this diagram · ${relationCount}`));
-  for (const removed of ['Essence', 'Role in this view', '>Conditions<', '>Relations<']) assert.equal(html.includes(removed), false, removed);
+  for (const removed of ['Diagram details', 'Connections in this diagram', 'lm-connections', 'lm-responsibility', 'lm-card-library', 'Essence', 'Role in this view', '>Conditions<', '>Relations<']) {
+    assert.equal(html.includes(removed), false, removed);
+  }
   assert.equal((html.match(/Freshness not established for 1 sources/gu) || []).length, 1);
   assert.ok(html.includes('aria-label="Back to previous details"'));
+  assert.ok(html.includes('aria-label="Save layout to library"') && html.includes('title="Save layout to library"'));
+  assert.ok(html.includes('data-fit-height="true"'));
 });
 
-test('relationship shows a complete directional title, condition, compact endpoints and sources', () => {
+test('relationship inspector keeps its title and authored note without auto-generated endpoints or diagram details', () => {
   const model = selfMap(), chain = selfChain();
   const view = projectView(model, chain, 'request-sequence');
   const edge = view.edges.find(item => item.id === 'message-store');
-  const from = view.nodes.find(node => node.id === edge.from), to = view.nodes.find(node => node.id === edge.to);
-  const html = render(view, 'edge', edge.id);
-  const order = ['header', 'condition', 'endpoints'].map(name => sectionPosition(html, name));
-  assert.ok(order.every(position => position >= 0));
-  assert.deepEqual(order, [...order].sort((left, right) => left - right));
+  const html = render(view, 'edge', edge.id, { onSaveTemplate() {} });
+  assert.ok(sectionPosition(html, 'header') >= 0);
   assert.ok(visibleText(html).includes(edge.label));
-  assert.ok(html.includes(`Open from endpoint: ${from.label}`) && html.includes(`Open to endpoint: ${to.label}`));
   assert.equal(html.split(edge.label).length - 1, 1, 'action appears once');
-  assert.ok(visibleText(html).includes(`Only when ${edge.condition}`));
+  for (const removed of ['Diagram details', 'Connections in this diagram', 'lm-endpoints', 'lm-condition', 'Other outcomes', 'Save layout to library']) {
+    assert.equal(html.includes(removed), false, removed);
+  }
   assert.equal(sectionPosition(html, 'context'), -1);
-  assert.equal((html.match(/lm-endpoints/gu) || []).length, 1);
-  assert.equal((html.match(/Open (?:from|to) endpoint:/gu) || []).length, 2);
 });
 
 test('trigger cards expose one Details action and non-trigger cards expose none', () => {
@@ -113,20 +109,15 @@ test('contract card text contains no model, edge or view IDs and no legacy displ
   }
 });
 
-test('node conditions stay with one-control connection rows', () => {
+test('node inspector omits auto-generated connection rows and condition summaries while preserving note and sources', () => {
   const model = selfMap(), chain = selfChain(), view = projectView(model, chain, 'request-sequence');
   const html = render(view, 'node', 'node-api');
-  assert.ok(sectionPosition(html, 'connections') > sectionPosition(html, 'description'));
-  const conditioned = view.edges.filter(item => (item.from === 'node-api' || item.to === 'node-api') && item.condition);
-  for (const edge of conditioned) {
-    assert.ok(html.includes(edge.condition));
-    const action = html.indexOf(`<span class="lm-relation-action">${edge.label}`);
-    assert.ok(action >= 0 && html.slice(action, action + edge.label.length + edge.condition.length + 220).includes('<strong>When:</strong>'));
-  }
-  assert.equal((html.match(/class="lm-relations"/gu) || []).length, 1);
-  const relationCount = new Set(view.edges.filter(item => item.from === 'node-api' || item.to === 'node-api').map(item => item.id)).size;
-  assert.equal((html.match(/<li><button type="button" aria-label=/gu) || []).length, relationCount);
+  assert.equal(sectionPosition(html, 'connections'), -1);
+  assert.equal(sectionPosition(html, 'description'), -1);
   assert.equal(sectionPosition(html, 'conditions'), -1);
+  assert.equal(html.includes('lm-relations'), false);
+  assert.ok(sectionPosition(html, 'header') >= 0);
+  assert.ok(sectionPosition(html, 'note') > sectionPosition(html, 'header'));
 });
 
 test('many sources use one four-row preview and keep hidden warnings in the summary', () => {
@@ -247,57 +238,41 @@ test('established profiles show note paragraphs and render inline code in them',
   assert.ok(html.includes('<div class="lm-body"><p>Reads <code class="lm-inline-code">cart</code> first; a lone ` stays literal.</p></div>'));
 });
 
-test('diagram-profile details render Markdown blocks and inline code before the short description', () => {
+test('diagram-profile note renders Markdown blocks and inline code without repeating technical metadata', () => {
   const model = fixture(), node = model.nodes.find(item => item.id === 'api'), edge = model.edges[0];
   // The panel reads only the profile name; indexing keeps validating the unprofiled fixture.
   const profiled = (kind = 'node', id = 'api') => renderToStaticMarkup(React.createElement(Inspector, {
     model: { ...model, presentationProfile: 'editorial-v2' }, indexes: indexModel(model), focus: { kind, id },
-    assetUrls: new Map(), onChoose() {}, onClose() {} }));
+    assetUrls: new Map(), onClose() {} }));
   node.technical = { ...node.technical, responsibility: 'Accepts orders' };
   node.body = 'Reads `cart` first.\n\n## Limits\n- never calls `payments`\n- one writer\n\n```sh\nnpm start\n```';
   let html = profiled();
-  const description = html.slice(sectionPosition(html, 'note'), sectionPosition(html, 'connections'));
-  assert.ok(description.includes('<p class="lm-responsibility">Accepts orders</p>'));
-  assert.ok(description.indexOf('lm-body-paragraphs') < description.indexOf('lm-responsibility'));
-  assert.ok(description.includes('<p>Reads <code class="lm-inline-code">cart</code> first.</p>'));
-  assert.ok(description.includes('<h3>Limits</h3>'));
-  assert.ok(description.includes('<li>never calls <code class="lm-inline-code">payments</code></li>'));
-  assert.ok(description.includes('Copy command'));
+  assert.equal(html.includes('lm-responsibility'), false);
+  assert.equal(html.includes('Diagram details'), false);
+  assert.ok(html.includes('<p>Reads <code class="lm-inline-code">cart</code> first.</p>'));
+  assert.ok(html.includes('<h3>Limits</h3>'));
+  assert.ok(html.includes('<li>never calls <code class="lm-inline-code">payments</code></li>'));
+  assert.ok(html.includes('Copy command'));
   node.body = 'Accepts orders\n\n```js\nkept as text\n```';
   html = profiled();
   assert.ok(html.includes('kept as text'), 'details outside the grammar stay visible as plain paragraphs');
-  assert.equal(html.split('Accepts orders').length - 1, 1, 'a paragraph equal to the short description is not repeated');
+  assert.equal(html.split('Accepts orders').length - 1, 1);
   edge.body = 'Calls `reserve(order_id)` once; a lone ` stays literal.';
   html = profiled('edge', edge.id);
   assert.ok(html.includes('Calls <code class="lm-inline-code">reserve(order_id)</code> once; a lone ` stays literal.'));
 });
 
-test('sequence connections sort by message order while model-order cards keep a self-relation once', () => {
-  const model = selfMap(), chain = selfChain(), sequence = structuredClone(projectView(model, chain, 'request-sequence'));
-  sequence.edges.reverse();
-  const sequenceHtml = render(sequence, 'node', 'node-api');
-  const incident = sequence.edges.filter(edge => edge.from === 'node-api' || edge.to === 'node-api').sort((left, right) => left.order - right.order);
-  const positions = incident.map(edge => sequenceHtml.indexOf(edge.label));
-  assert.deepEqual(positions, [...positions].sort((left, right) => left - right));
-  assert.equal((sequenceHtml.match(/<strong>When:<\/strong>/gu) || []).length, 2);
-
-  const component = fixture();
-  component.edges.push({ id: 'api-self', from: 'api', to: 'api', label: 'refreshes its own cache', kind: 'call', status: 'current', condition: 'cached input is stale', evidence: ['api-source'] });
-  const componentHtml = render(component);
-  assert.equal((componentHtml.match(/refreshes its own cache/gu) || []).length, 2);
-  assert.equal((componentHtml.match(/aria-label="Self: Intake API — refreshes its own cache → Intake API"/gu) || []).length, 1);
-  const actionPosition = label => componentHtml.indexOf(`<span class="lm-relation-action">${label}`);
-  assert.ok(actionPosition('contains') < actionPosition('queues work') && actionPosition('queues work') < actionPosition('refreshes its own cache'));
-  assert.ok(visibleText(componentHtml).includes('Connections in this diagram · 3'));
-});
-
-test('author links remain a separate Related links section before sources', () => {
+test('inspector body omits Connections and Related links while preserving Sources', () => {
   const model = fixture(), node = model.nodes.find(item => item.id === 'api');
   node.links = [{ label: 'Architecture notes', href: 'https://example.com/architecture' }];
   const html = render(model);
-  assert.ok(sectionPosition(html, 'links') > sectionPosition(html, 'connections'));
-  assert.ok(sectionPosition(html, 'links') < sectionPosition(html, 'sources'));
-  assert.ok(html.includes('Related links') && html.includes('Architecture notes'));
+  assert.equal(sectionPosition(html, 'connections'), -1);
+  assert.equal(sectionPosition(html, 'description'), -1);
+  assert.equal(sectionPosition(html, 'links'), -1);
+  assert.ok(sectionPosition(html, 'sources') > sectionPosition(html, 'note'));
+  assert.equal(html.includes('Related links'), false);
+  assert.equal(html.includes('Connections in this diagram'), false);
+  assert.equal(html.includes('Diagram details'), false);
 });
 
 test('public camera controls exclude annotation and Escape remains owned by the focused canvas', () => {
@@ -533,7 +508,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   assert(withEvidence.includes('Ещё 1 указанный файл открыт выше в материалах.'));
 });
 
-test('primary material path bar renders before the note with structured icon actions, cited source actions, and selectable external links', () => {
+test('primary material path bar renders before the note with structured icon actions and cited source actions without Related links', () => {
   const model = fixture(), node = model.nodes[0];
   node.body = 'Short note on this card.';
   node.sources = ['docs/overview.md', 'reports/summary.html'];
@@ -574,10 +549,7 @@ test('primary material path bar renders before the note with structured icon act
   assert(html.includes('aria-label="Open in Zed"'));
   assert(html.includes(`href="${reportHref}"`));
   assert(html.includes(`href="${sourceHtmlHref}"`));
-  // Related links render descriptive anchor with inline icon alongside copy action associated with the link.
-  assert(html.includes('<a class="lm-link-label" href="https://example.test/spec"'));
-  assert(html.includes('<span>Architecture spec</span>'));
-  assert(html.includes('aria-label="Copy link — Architecture spec"'));
+  assert(!html.includes('lm-related-links') && !html.includes('Related links'), 'Related links must stay omitted from the simplified body');
   // Non-HTML cited source does not render an open-in-browser link.
   const overviewRow = html.slice(html.indexOf('docs/overview.md'), html.indexOf('reports/summary.html'));
   assert(!overviewRow.includes('data-path-action="browser"'), 'non-HTML cited source should not show a browser button');
@@ -810,13 +782,17 @@ test('path resolution keeps display relative, copies real paths for external lib
   assert(!nonFileSection.includes('data-path-action="reveal"'), 'non-file citations must not render Reveal buttons');
 });
 
-test('the compact header names nodes and unnamed relations, with collapsed secondary lists', () => {
+test('the compact header names nodes and unnamed relations, with header Save layout icon and collapsed Sources', () => {
   const model = fixture(), node = model.nodes[0];
-  const nodeHtml = render(model, 'node', node.id, { onSetPathEndpoint() {} });
-  assert.match(nodeHtml, /<details class="lm-card-section lm-connections"[^>]*><summary>Connections in this diagram/);
+  const nodeHtml = render(model, 'node', node.id, { onSetPathEndpoint() {}, onSaveTemplate() {} });
+  assert.equal(nodeHtml.includes('lm-connections'), false);
+  assert.equal(nodeHtml.includes('Diagram details'), false);
+  assert.equal(nodeHtml.includes('lm-card-library'), false);
   assert.match(nodeHtml, /<details class="lm-card-section lm-evidence-section"[^>]*><summary>Sources/);
   assert.equal(nodeHtml.includes('>From</button>') && nodeHtml.includes('>To</button>'), true);
+  assert.ok(nodeHtml.includes('class="lm-save-template"') && nodeHtml.includes('aria-label="Save layout to library"') && nodeHtml.includes('title="Save layout to library"'));
   assert(nodeHtml.indexOf(node.label) < nodeHtml.indexOf('lm-inspector-controls'));
+  assert(nodeHtml.indexOf('lm-save-template') > nodeHtml.indexOf('lm-inspector-controls') && nodeHtml.indexOf('lm-save-template') < nodeHtml.indexOf('lm-settings-toggle'));
   const source = JSON.parse(readFileSync(new URL('../fixtures/authoring/diagram-source-c4.map.json', import.meta.url)));
   delete source.relations[0].label;
   const diagram = compileDiagramSource(source).model;

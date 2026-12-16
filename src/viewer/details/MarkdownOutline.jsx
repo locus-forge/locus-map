@@ -6,12 +6,10 @@ function mountedDocument(document) {
   const { body, headings, fragment } = document;
   const content = body.closest('.lm-inspector-content');
   const note = content.querySelector('[data-card-section="note"]');
-  const connections = content.querySelector('[data-card-section="connections"] > summary');
   const targets = body.querySelectorAll('[data-heading-id]');
   const entries = [{ key: 'start', text: 'Document start', target: body }];
   if (note) entries.unshift({ key: 'note', text: 'Note', target: note.querySelector('button') ?? note });
   headings.forEach((heading, i) => entries.push({ ...heading, key: 'heading:' + heading.id, target: targets[i] }));
-  if (connections) entries.push({ key: 'connections', text: 'Connections', target: connections });
   const target = fragment && entries.find(entry => entry.id === fragment);
   return { ...document, entries, target };
 }

@@ -215,8 +215,12 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     return () => window.removeEventListener('scroll', refreshCanvasOffsets, true);
   }, [refreshCanvasOffsets]);
 
-  const clearInspection = useCallback(() => setInspectionState(previous => previous.focus || previous.history.length || previous.restore
-    ? { focus: null, history: [], restore: null } : previous), []);
+  const captureInspectorRef = useRef(null);
+  const clearInspection = useCallback(() => {
+    captureInspectorRef.current = null;
+    setInspectionState(previous => previous.focus || previous.history.length || previous.restore
+      ? { focus: null, history: [], restore: null } : previous);
+  }, []);
   const clearPathState = useCallback(() => setPathEndpoints(previous => previous.startId || previous.endId
     ? { startId: '', endId: '' } : previous), []);
   const clearPath = () => {
@@ -296,11 +300,21 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     setInspection(result);
     const resolved = singleSelection(result);
     if (resolved) {
-      if (!inspectorState) returnFocusRef.current = opener;
-      setInspectionState(previous => inspectorState && previous.focus?.kind === resolved.kind && previous.focus.id === resolved.id ? previous : ({ focus: resolved,
-        history: inspectorState && previous.focus ? [...previous.history, { focus: previous.focus, state: inspectorState }] : [],
-        restore: null, ...opening,
-      }));
+      const captured = inspectorState ?? captureInspectorRef.current?.();
+      if (!captured) returnFocusRef.current = opener;
+      const hasOpening = Object.values(opening).some(value => value !== undefined && value !== null);
+      setInspectionState(previous => {
+        if (!previous.focus) returnFocusRef.current = opener;
+        const sameItem = previous.focus?.kind === resolved.kind && previous.focus.id === resolved.id;
+        if (sameItem && !hasOpening && captured) return previous;
+        if (sameItem && hasOpening) return { focus: resolved, history: previous.history, restore: null, ...opening };
+        return {
+          focus: resolved,
+          history: captured && previous.focus ? [...previous.history, { focus: previous.focus, state: captured }] : [],
+          restore: null,
+          ...opening,
+        };
+      });
       return true;
     }
     return false;
@@ -853,7 +867,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {showInspector && <Inspector initialMaterialId={inspection.initialMaterialId} showSources={inspection.showSources}
         onPreview={previewFromInspector}
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
-        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} onChoose={choose} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
+        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
