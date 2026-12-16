@@ -12,7 +12,7 @@ import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
 import { currentScene, documentDraftElements, sameInstallation } from './sceneState.js';
-import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
+import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, observeCanvasResize, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
 import { ItemMenu } from './ItemMenu.jsx';
@@ -413,20 +413,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       entryCamera = frameVisit();
       flushSync(() => api.updateScene({ appState: entryCamera, captureUpdate: CaptureUpdateAction.NEVER }));
     };
-    const resizeVisit = () => {
-      if (!entryCamera || cancelled) return;
+    const resizePage = observeCanvasResize(api, stageRef.current, shifted => {
+      if (cancelled) return;
       const state = api.getAppState();
-      if (!matchesCamera(state, entryCamera)) {
-        entryCamera = null;
-        return;
-      }
-      const next = frameVisit(entryCamera);
-      if (matchesCamera(next, entryCamera)) return;
-      entryCamera = next;
+      if (!matchesCamera(state, entryCamera)) entryCamera = null;
+      const next = shifted ?? (entryCamera && frameVisit(entryCamera));
+      if (!next || matchesCamera(state, next)) return;
+      if (entryCamera) entryCamera = next;
       flushSync(() => api.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER }));
-    };
-    const resizePage = new ResizeObserver(resizeVisit);
-    resizePage.observe(stageRef.current);
+    });
     const prepareLocation = (id, camera = cameraForVisit()) => {
       const tree = treeRef.current;
       if (id) {
@@ -520,7 +515,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
             if (latestRef.current.onInstalled) {
               frame = requestAnimationFrame(() => {
                 if (!cancelled) latestRef.current.onInstalled?.({
-                  api, capture, flush, prepareLocation, resizeVisit, cameraForVisit,
+                  api, capture, flush, prepareLocation, resizeVisit: resizePage.resizeVisit, cameraForVisit,
                   inspectNode: inspectLocated,
                   focus: () => stageRef.current?.focus({ preventScroll: true }),
                 });
