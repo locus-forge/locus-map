@@ -2,6 +2,7 @@ import { ControlIcon, RailToggle } from './ControlIcon.jsx';
 import { SaveStatus } from './SaveStatus.jsx';
 import { SavedDiagramLink, savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
+import { ViewerHeader } from './ViewerHeader.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react';
 import { inspectSavedSemanticScene, resolveSavedSemanticSelection } from '../adapter/index.js';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
@@ -207,10 +208,15 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
         onRebuild={rebuild} onDismissError={dismissError} onFileError={failure => {
           if (installed.installationId === installationIdRef.current) { setError(failure); setRebuildInput(null); }
         }} />
-      : <div className="lm-chain-startup">
-        <FileMessage error={error} rebuildAvailable={Boolean(rebuildInput)} busy={busy} onRebuild={rebuild} onDismiss={dismissError} />
-        {!error && <div className="lm-empty" role="status">{busy ? 'Opening map…' : 'Open a saved project map.'}</div>}
-        <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>Open chain file</button>
+      : <div className="lm-chain-startup-shell">
+        <ViewerHeader>
+          <div className="lm-chain-brand">Locus Map</div>
+        </ViewerHeader>
+        <div className="lm-chain-startup">
+          <FileMessage error={error} rebuildAvailable={Boolean(rebuildInput)} busy={busy} onRebuild={rebuild} onDismiss={dismissError} />
+          {!error && <div className="lm-empty" role="status">{busy ? 'Opening map…' : 'Open a saved project map.'}</div>}
+          <button type="button" disabled={busy} onClick={() => inputRef.current?.click()}>Open chain file</button>
+        </div>
       </div>}
   </div>;
 }
@@ -635,11 +641,11 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   />}{versionBadge}</> : null;
 
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
-    <header className="lm-chain-header">
+    <ViewerHeader>
       {project?.projectTabs ?? <div className="lm-chain-brand">Locus Map</div>}
       {!compactHeader && documentControls}
       {project?.viewerSettings ?? standaloneSettings}
-    </header>
+    </ViewerHeader>
     {!showLocation && documentNotices}
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">

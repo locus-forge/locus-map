@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 async function loadJsxModule(relPath) {
   const { outputFiles } = await build({
     entryPoints: [new URL(relPath, import.meta.url).pathname],
-    bundle: true, write: false, platform: 'node', format: 'esm', loader: { '.css': 'empty' },
+    bundle: true, write: false, platform: 'node', format: 'esm', loader: { '.css': 'empty', '.svg': 'dataurl' },
     external: ['react'],
   });
   const code = outputFiles[0].text.replace(/from "react"/gu, `from '${pathToFileURL(require.resolve('react')).href}'`);
@@ -676,6 +676,7 @@ test('path resolution keeps display relative, copies real paths for external lib
     catalog: { workspace: { name: 'repo', shared: true, zedAvailable: false }, library: { folder: '.locus-map' } },
     onOpenSource() {},
   }));
+  assert.match(sharedUnbuiltHtml, /aria-label="Locus Map home"/u);
   assert(!sharedUnbuiltHtml.includes('Open source in Zed'), 'shared unbuilt screen must hide body Zed button');
   assert(sharedUnbuiltHtml.includes('Copy path'), 'shared unbuilt screen must retain Copy path');
   const operatorUnbuiltHtml = renderToStaticMarkup(React.createElement(UnbuiltTopicScreen, {

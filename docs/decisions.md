@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-16T00:25:14Z"
+updated: "2026-12-16T18:41:52Z"
 ---
 
 # Accepted viewer design decisions
@@ -40,6 +40,8 @@ For the interactive notation key, [single vertical legend](VIEWER.md#single-vert
 The [local topic build decision](VIEWER.md#local-topic-builds) covers explicit map builds and script runs from unbuilt pages, including drafts, in a registered, writable operator session. Browsing remains passive.
 
 The [fixed-row status rule](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16) keeps transient feedback beside its control so edits do not move the map or Contents.
+
+The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#return-home-after-a-restart-2026-12-16) lets readers leave an expired project address from the top row.
 
 [Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
 
