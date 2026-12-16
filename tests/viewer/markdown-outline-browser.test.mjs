@@ -15,16 +15,16 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
     entryPoints: [fileURLToPath(new URL('./markdown-outline-browser.jsx', import.meta.url))],
     bundle: true, write: false, outdir: 'out', external: ['*.woff2', '*.woff', '*.ttf'],
     plugins: [{ name: 'observe-selected-line', setup(build) {
-      build.onResolve({ filter: /^\.\/details\/ReadingFiles\.jsx$/, namespace: 'file' }, args => ({
+      build.onResolve({ filter: /^\.\/details\/MaterialPathPicker\.jsx$/, namespace: 'file' }, args => ({
         path: args.path, namespace: 'observed', pluginData: args.resolveDir,
       }));
       build.onLoad({ filter: /.*/, namespace: 'observed' }, args => ({ resolveDir: args.pluginData, contents: `
         import React from 'react';
-        import { MaterialSource as Source } from './details/ReadingFiles.jsx';
-        export * from './details/ReadingFiles.jsx';
-        export function MaterialSource(props) {
+        import { MaterialPathPicker as Picker } from './details/MaterialPathPicker.jsx';
+        export * from './details/MaterialPathPicker.jsx';
+        export function MaterialPathPicker(props) {
           window.outlineFixture.line = props.selectedLine;
-          return React.createElement(Source, props);
+          return React.createElement(Picker, props);
         }
       ` }));
     } }],
@@ -42,7 +42,10 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
 
   const card = page.getByRole('dialog'), nav = page.getByRole('navigation', { name: 'Document outline' });
   const toggle = card.locator('.lm-outline-toggle');
-  const tab = id => card.locator(`[data-material-tab="${id}"]`).click();
+  const tab = async id => {
+    await card.locator('[data-material-picker]').click();
+    await card.locator(`[data-material-option="${id}"]`).click();
+  };
   const current = nav.locator('[aria-current="location"]');
   const line = () => page.evaluate(() => window.outlineFixture.line);
   const rawLine = name => page.evaluate(key => window.outlineFixture[key].split('\n').findIndex(row => row.startsWith('#### ')) + 1, name);
@@ -66,7 +69,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   assert.equal(await line(), await rawLine('text'));
   const headingVisible = () => card.evaluate(el => {
     const target = el.querySelector('[data-heading-id="обзор-1"]').getBoundingClientRect();
-    return target.top >= el.querySelector('.lm-material-source-top').getBoundingClientRect().bottom
+    return target.top >= el.querySelector('.lm-inspector-top').getBoundingClientRect().bottom
       && target.bottom <= el.getBoundingClientRect().bottom;
   });
   assert(await headingVisible());
@@ -132,7 +135,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await nav.locator('[data-level="4"][aria-current]').waitFor();
   const distanceFromBar = () => card.evaluate(el =>
     el.querySelector('[data-heading-id="обзор-1"]').getBoundingClientRect().top
-    - el.querySelector('.lm-material-source-top').getBoundingClientRect().bottom);
+    - el.querySelector('.lm-inspector-top').getBoundingClientRect().bottom);
   const resize = async width => {
     await page.setViewportSize({ width, height: 700 });
     await page.waitForFunction(narrow => (document.querySelector('.lm-inspector').clientWidth < 360) === narrow, width === 360);
@@ -174,7 +177,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   assert.equal(await line(), firstLine);
   assert(await card.evaluate(el => {
     const first = el.querySelector('[data-heading-id="обзор"]').getBoundingClientRect();
-    const path = el.querySelector('.lm-material-source-top').getBoundingClientRect();
-    return first.top >= path.bottom && first.bottom <= el.getBoundingClientRect().bottom;
+    const header = el.querySelector('.lm-inspector-top').getBoundingClientRect();
+    return first.top >= header.bottom && first.bottom <= el.getBoundingClientRect().bottom;
   }), 'an offset beyond the new section length must return to the same heading');
 });

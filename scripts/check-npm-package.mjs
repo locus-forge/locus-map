@@ -143,6 +143,13 @@ async function checkPrimitiveNavigation({ bin, options, doctor, drawRoot, execut
       await page.getByRole('button', { name: action }).first().click({ timeout: 15000 });
       await page.waitForURL(url => url.searchParams.get('map') === 'intake/intake.locus-map.json' && url.searchParams.get('node') === node);
     }
+    const home = page.getByRole('link', { name: 'Locus Map home', exact: true });
+    await home.waitFor({ state: 'visible' });
+    const mark = home.locator('img');
+    await mark.evaluate(image => image.decode());
+    assert.equal(await mark.evaluate(image => image.currentSrc),
+      await page.locator('link[rel="icon"]').evaluate(icon => icon.href),
+      'The installed viewer must load the same icon in the header and browser tab.');
   } finally {
     try { await browser?.close(); } finally { await server.close(); }
   }

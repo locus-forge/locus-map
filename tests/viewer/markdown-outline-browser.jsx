@@ -23,7 +23,7 @@ const binding = {
   },
 };
 // Authoring and host execution are outside this test. Supply decoded bindings
-// directly and observe the line at the MaterialSource boundary.
+// directly and observe the line at the MaterialPathPicker boundary.
 model.reading = {
   files: {
     guide: { kind: 'markdown', name: 'guide.md', sourcePath: 'docs/guide.md', text, images: {} },

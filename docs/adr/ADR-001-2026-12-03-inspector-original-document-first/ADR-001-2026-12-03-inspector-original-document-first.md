@@ -3,8 +3,8 @@ title: "Open the primary document on selection"
 type: adr
 status: active
 accepted: "2026-12-03"
-updated: "2026-12-16T00:03:21Z"
-source_commit: "9de05567de52"
+updated: "2026-12-16T19:40:16Z"
+source_commit: "f9f24b7eb332"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
 ---
 
@@ -16,7 +16,7 @@ Selecting a task or selecting a node or relationship in View opens its available
 
 For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For a diagram element, a short text field authored in PlantUML or JavaScript is an author's note. It can precede the primary document. When the reader needs a full explanation, assign a Markdown file to the element using its source format's supported route.
 
-The first assigned file is primary. A packaged HTML report uses the existing static reader. A path-only HTML report can offer access to the bound original. Additional materials appear as tabs in assignment order. See [Inspector reading order](../../VIEWER.md#inspector-reading-order) and [reading-file assignment](../../DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
+The first assigned file is primary. A packaged HTML report uses the existing static reader. A path-only HTML report can offer access to the bound original. The [header picker](#choose-files-by-path-2026-12-16) lists assigned materials in order. See [Inspector reading order](../../VIEWER.md#inspector-reading-order) and [reading-file assignment](../../DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
 
 ## Card-specific sections (2026-12-12)
 
@@ -24,8 +24,8 @@ The owner clarified that a card should lead with the document that answers its
 question. A shared guide may answer several questions far apart. Let the author
 choose a section for each assignment so readers can start at the answer and
 still read the entire document. For example, Review opens `guide.md#release-checks`
-and Decision opens `guide.md#approval`. Both use the same file. A fresh tab
-selection follows its own target. Back restores the reader's place.
+and Decision opens `guide.md#approval`. Both use the same file. Selecting
+a different file follows its own target. Back restores the reader's place.
 
 ## Diagram materials (2026-12-16)
 
@@ -47,6 +47,18 @@ Select Payment, open its note and zoom the diagram. The note stays at the
 top right with the same text size. Close the preview to return to the order
 map. If the author places a Markdown guide first, the same click opens the
 guide instead.
+
+## Choose files by path (2026-12-16)
+
+The owner replaced the Inspector's file tabs and separate path row with one
+path selector beside the title. Long file names made the tabs wrap above the
+note. Readers also needed to see the folder to tell similar files apart.
+
+Show the current path in the header. Open it to see every assigned path in a
+vertical list over the document. For example, choose `experiments/results.md`
+from a card that opens `docs/results.md`. The header, document and file actions
+now refer to the experiment. The card's note and the assignment order stay
+the same. A card with just one file shows it directly.
 
 ## Reason
 

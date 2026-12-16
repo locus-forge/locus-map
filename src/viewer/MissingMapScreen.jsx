@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { ProjectTabs } from './ProjectTabs.jsx';
+import { ViewerHeader } from './ViewerHeader.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
 import { unbuiltView } from './projectNavigation.js';
@@ -149,11 +150,11 @@ export function MissingMapScreen({
     data-missing-view={route?.view || undefined}
     data-missing-node={route?.node || undefined}
     data-missing-reason={reason}>
-    <header className="lm-chain-header">
+    <ViewerHeader>
       {controls}
       {!compactHeader && documentControls}
       {viewerSettings}
-    </header>
+    </ViewerHeader>
     {!showLocation && fileMessage}
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">{location}</div>}
@@ -262,15 +263,15 @@ export function MissingProjectScreen({
     data-missing-view={view || undefined}
     data-missing-node={node || undefined}
     data-missing-reason={conflicting ? 'conflicting-selector' : 'project-not-found'}>
-    <header className="lm-chain-header">
+    <ViewerHeader>
+      <ProjectTabs projects={projects} onSelect={onOpenProject} />
       <nav className="lm-chain-breadcrumb" aria-label="Document title">
         <span aria-current="page" title={tab || 'Unavailable project'}>
           {tab ? `Project "${tab}"` : 'Unavailable project'}
         </span>
       </nav>
-      <ProjectTabs projects={projects} onSelect={onOpenProject} />
       <ViewerSettings onSelectProject={onOpenProject} />
-    </header>
+    </ViewerHeader>
     <div className="lm-chain-current">
       <div className="lm-chain-layout">
         <section tabIndex={-1} className="lm-unbuilt-panel lm-missing-panel" aria-labelledby={headingId}>
