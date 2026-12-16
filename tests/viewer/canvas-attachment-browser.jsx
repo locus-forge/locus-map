@@ -478,6 +478,7 @@ async function runStandalone() {
     );
   }
 
+  host.style.height = '768px';
   root.render(<StandaloneHost />);
   await until(() => parentApi && !host.querySelector('.lm-mode button')?.disabled, 'Parent ViewChainViewer did not install');
 
@@ -487,8 +488,17 @@ async function runStandalone() {
     return JSON.stringify([scrollX, scrollY, zoom.value]);
   };
   const before = camera();
+  const pathPanel = host.querySelector('.lm-path-finder');
+  pathPanel.querySelector('summary').click();
+  assert(pathPanel.open, 'Path panel did not open');
   selectNode(parentApi, 'gateway');
   await waitForPreview('gateway');
+  assert(!pathPanel.open, 'Path panel stayed above the diagram');
+  for (const control of [popup().querySelector('.lm-preview-note-toggle'), popup().querySelector('.lm-preview-close'),
+    host.querySelector('.lm-inspector-resize[data-preview] [data-resize-edge="ne"]')]) {
+    const { x, y, width, height } = control.getBoundingClientRect();
+    assert(control.contains(document.elementFromPoint(x + width / 2, y + height / 2)), 'Covered control: ' + control.outerHTML);
+  }
   assert(!card() && !popup().querySelector('.lm-preview-note'), 'Direct click opened a reader or expanded note');
   const toggle = popup().querySelector('.lm-preview-note-toggle');
   assert(toggle.getAttribute('aria-expanded') === 'false', 'Note started open');
@@ -505,8 +515,8 @@ async function runStandalone() {
   const canvas = document.elementFromPoint(rect.x + 60, rect.y + 100);
   assert(canvas.tagName === 'CANVAS', 'Inactive diagram canvas');
   // Measure ink on the actual Excalidraw bitmap so a blank or frozen preview cannot pass.
-  const ink = () => {
-    const bitmap = stage.querySelector('canvas.static');
+  const ink = (surface = stage) => {
+    const bitmap = surface.querySelector('canvas.static');
     const { width, height } = bitmap;
     const pixels = bitmap.getContext('2d').getImageData(0, 0, width, height).data;
     let left = width, right = 0, top = height;
@@ -519,12 +529,21 @@ async function runStandalone() {
         top = Math.min(top, y);
       }
     }
-    return { width: right - left, top };
+    return { width: right - left, top, left, right, viewport: width };
   };
   const wheel = ctrlKey => canvas.dispatchEvent(new WheelEvent('wheel', { clientX: rect.x + 60, clientY: rect.y + 100,
     deltaY: -100, ctrlKey, bubbles: true, cancelable: true }));
   await until(() => ink().width > 0, 'No diagram ink after fit');
   const fit = ink();
+  const previewZoom = () => parseInt(popup().querySelector('[aria-label="Fit preview"]').textContent, 10);
+  const openingZoom = previewZoom();
+  popup().querySelector('[aria-label="Zoom out preview"]').click();
+  await until(() => previewZoom() === openingZoom - 5 && ink().width < fit.width - 5,
+    'Minus did not shrink the painted drawing');
+  popup().querySelector('[aria-label="Zoom in preview"]').click();
+  await until(() => previewZoom() === openingZoom && Math.abs(ink().width - fit.width) <= 4,
+    'Plus did not restore the painted drawing');
+  assert(position() === initial && before === camera(), 'Zoom buttons moved the note or the parent map');
   wheel(false);
   await until(() => Math.abs(ink().top - fit.top) > 10, 'Wheel did not pan the inner drawing', 2500);
   const panned = ink();
@@ -742,6 +761,18 @@ async function runStandalone() {
   activePanel().querySelector('.lm-canvas-open-full').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sketch-notes', 'Full-screen Excalidraw canvas did not open');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Embedded Excalidraw editor did not finish loading');
+  const drawing = activeChildLayer();
+  await until(() => ink(drawing).width > 0, 'Missing initial drawing');
+  const wide = ink(drawing);
+  host.style.width = '820px';
+  await until(() => {
+    const narrow = ink(drawing);
+    return narrow.viewport < wide.viewport && narrow.width > 0 && narrow.width < wide.width
+      && narrow.left > 0 && narrow.right < narrow.viewport - 1
+      && Math.abs(narrow.left + narrow.right - narrow.viewport) < 12;
+  }, () => 'Full-screen drawing was cropped or off-center after narrowing: ' + JSON.stringify({ wide, narrow: ink(drawing) }), 5000);
+  host.style.width = '';
+  await until(() => Math.abs(ink(drawing).width - wide.width) < 4, 'Repeated resize compounded the margin');
   modeButton('Edit').click();
   await until(() => modeButton('Edit').getAttribute('aria-pressed') === 'true', 'Embedded Excalidraw editor did not switch to Edit mode');
   assert(session.snapshot().dirty === false, 'Opening imported .excalidraw marked session dirty');
@@ -1030,6 +1061,11 @@ async function runProject() {
   await waitForPreview('worker');
   const popupBox = popup().getBoundingClientRect();
   assert(popupBox.left >= 0 && popupBox.right <= innerWidth, 'Preview overflowed the narrow viewport');
+  for (const control of popup().querySelectorAll('.lm-preview-zoom button, .lm-preview-controls button, .lm-preview-handle')) {
+    const box = control.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    assert(control.contains(hit), `Preview control covered at ${innerWidth}px: ${control.getAttribute('aria-label')}`);
+  }
   assert((previewDocumentCalls.get('target') ?? 0) >= 1, 'Cross-document ↘ did not call previewDocument(target)');
   assert((documentReadCalls.get('target') ?? 0) === 0, `Cross-document ↘ unexpectedly called document(target).read() (${documentReadCalls.get('target')})`);
   await dismissPreview();

@@ -3,8 +3,8 @@ title: "Open the primary document on selection"
 type: adr
 status: active
 accepted: "2026-12-03"
-updated: "2026-12-15T22:57:39Z"
-source_commit: "40083fd217b0"
+updated: "2026-12-16T00:03:21Z"
+source_commit: "9de05567de52"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
 ---
 
@@ -36,6 +36,12 @@ controls reduced the space for the drawing. A diagram now opens on a
 collapsed Note. The element menu and explicit Inspect retain access to the
 other materials, sources and full document. A linked diagram takes priority
 only when there is no assigned file.
+
+After trying the preview, the owner requested independent window and zoom
+controls. Keep the borderless design and add a narrow drag area at the top.
+Resizing an edge changes the visible area at the current zoom. The plus
+and minus buttons change the drawing scale inside the same window. The
+existing live canvas supports both actions without an extra image export.
 
 Select Payment, open its note and zoom the diagram. The note stays at the
 top right with the same text size. Close the preview to return to the order

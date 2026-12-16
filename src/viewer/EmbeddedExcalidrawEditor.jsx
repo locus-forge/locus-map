@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import * as ExcalidrawPackage from '@excalidraw/excalidraw';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { sketchSettings } from '../bundle/sketch.js';
-import { attachWheelZoom, fitCamera } from './camera.js';
+import { attachWheelZoom, observeDrawingFit, OPEN_ZOOM_MARGIN } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 
 const { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } = ExcalidrawPackage;
@@ -123,6 +123,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
     if (!api || !stageRef.current || !drawing) return;
     let cancelled = false;
     let frame = null;
+    let framing;
     installedRef.current = false;
     captureErrorRef.current = null;
     lastRejectedSerializedRef.current = '';
@@ -138,6 +139,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
     async function loadAndInstall() {
       const failInstall = failure => {
         if (cancelled) return;
+        framing?.disconnect();
         installedRef.current = false;
         setLoading(false);
         setFailed(true);
@@ -192,15 +194,10 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
             frame = requestAnimationFrame(() => {
               if (cancelled || !stageRef.current) return;
               try {
-                api.refresh();
-                const rect = stageRef.current.getBoundingClientRect();
-                const state = api.getAppState();
-                const width = rect.width || state.width;
-                const height = rect.height || state.height;
-                if (width > 0 && height > 0) {
-                  const camera = fitCamera(api.getSceneElements(), { ...state, width, height });
-                  api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
-                }
+                framing = observeDrawingFit(api, stageRef.current, camera => {
+                  flushSync(() => api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER }));
+                });
+                framing.fit(OPEN_ZOOM_MARGIN);
                 insertingRef.current = new Map();
                 imagesSettledRef.current = trackImageInsertions(restored.elements, insertingRef.current);
                 captureErrorRef.current = null;
@@ -217,7 +214,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
                   flush,
                   lastError: () => captureErrorRef.current,
                   focus: () => stageRef.current?.focus({ preventScroll: true }),
-                  resizeVisit: () => api.refresh(),
+                  resizeVisit: framing.resizeVisit,
                 });
               } catch (failure) {
                 failInstall(failure);
@@ -236,6 +233,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
     loadAndInstall();
     return () => {
       cancelled = true;
+      framing?.disconnect();
       installedRef.current = false;
       cursorObserverRef.current?.disconnect();
       cursorObserverRef.current = null;

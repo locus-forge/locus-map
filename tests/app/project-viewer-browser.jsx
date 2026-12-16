@@ -108,8 +108,10 @@ async function runPhone(client, catalog, saved) {
     const actual = camera()[2];
     button('Fit').click();
     await delay(60);
-    assert(Math.abs(actual - camera()[2]) < .001, 'reader kept Fit from half-width contents');
-    return actual;
+    const commanded = camera()[2];
+    assert(Math.abs(actual - Math.max(.1, commanded - .01)) < .001,
+      `Narrow rail changed the opening margin: ${actual} at entry, ${commanded} on Fit`);
+    return commanded;
   };
   await until(() => at('overview', home) && api && !button('Fit')?.disabled, 'phone overview did not open');
   const bounds = selector => query(selector).getBoundingClientRect();
@@ -643,7 +645,7 @@ async function runViewer() {
   const coldZoom = camera()[2];
   button('Fit', active()).click();
   await delay(50);
-  assert(Math.abs(camera()[2] - coldZoom) < .001, 'cold node address did not fit the whole diagram');
+  assert(Math.abs(Math.max(.1, camera()[2] - .01) - coldZoom) < .001, 'Cold node address lost its opening margin');
   button('Inspect card', active()).click();
   await until(() => active().querySelector('.lm-inspector')?.dataset.semanticId === 'actor', 'explicit inspection lost its located card');
   active().querySelector('[aria-label="Close details"]').click();
