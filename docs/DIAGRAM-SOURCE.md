@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T17:07:05Z"
+updated: "2026-12-16T19:40:16Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -156,10 +156,11 @@ implied time axis.
 
 ## Package reading files with the diagram
 
-Put the file that best answers the question on **this card** first. Inspector opens
-that material on selection and offers the others as tabs in the order supplied.
-For example, a review card can lead with the checks and keep a general overview
-on its second tab. A decision card can start at a different heading in the same file.
+Put the file that best answers the question on **this card** first. The
+[Inspector](VIEWER.md#inspector-reading-order) opens that material by default
+and lists the files in assignment order. For example, a review card can open
+the checks and offer a general overview as the second file. A decision card
+can start at a different heading in the same file.
 
 In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (typically `materials/...`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so second-port HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` using safe layout-edit protection: manual Viewer Save edits are never silently overwritten; a rebuild preserves them and writes a candidate under `artifacts/` instead.
 
@@ -198,7 +199,7 @@ result. Repeated IDs take the first unused suffix starting at `-1`. Unicode and
 UTF-8 percent escapes are accepted. The [model contract](MODEL-CONTRACT.md#reading-targets)
 defines the limits. A malformed fragment fails the build. If a heading changes,
 the Inspector reports the missing section and keeps the document available.
-Check each card and tab after editing headings.
+Check each card and its assigned files after editing headings.
 
 A string embeds that file in the portable document (and auto-computes `sourcePath` for native `.mjs` topics). `{ original: 'materials/full-report.html' }` (native `.mjs`) or `{ sourcePath: 'research/full-report.html' }` stores a path-only reference to the repository original without packaging its content. A bound local viewer on `127.0.0.1` with `source_root` (including read-only `/?tab=...` and `/?cwd=...` workspace links) reads assigned path-only Markdown in the [Inspector](VIEWER.md#inspector-reading-order). For other originals, choose **Open in Zed** (in operator sessions) or **Open full original HTML** (served HTML originals must be self-contained single-file HTML with inline CSS and `data:` images, without external relative assets or JavaScript). Without the original, the reader can still copy its path and read any packaged explanation. Each reference counts toward the same per-element and document material limits.
 

@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-16T00:25:14Z"
+updated: "2026-12-16T19:40:15Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -190,8 +190,9 @@ notes stay primary:
   appears immediately to the left of **View** and **Edit**. On narrow screens,
   hover over the indicator to read the full message. Saving or undoing the
   last edit clears the warning without shifting the canvas or **Contents**.
-- **Inspector header:** show the selected node, relation or task title on a
-  single truncated line beside compact, circular, borderless icon controls
+- **Inspector header:** show the selected node, relation or task title.
+  The [active material](#inspector-reading-order) sits beside the title when
+  space permits. Keep the compact, circular, borderless icon controls
   (**Back**, **Reading settings**, **Close**) with a subtle hover tint and clear
   `:focus-visible` outline. Group **Path** (**From** / **To**) inside one soft
   borderless pill (`#f1f5f9`) whose buttons lift onto a white pill on hover or
@@ -260,13 +261,21 @@ the document in a portable copy. Static HTML opens inline. A path-only HTML
 document offers **Open full original HTML** when a bound viewer can reach the
 original.
 
-In the Inspector, an element with one assigned material shows its path above
-the optional note and has no tab strip. When an
-element has multiple assigned materials (`N > 1`), a horizontal tab strip at the
-top of the Inspector switches the active material in place (updating both the
-top path bar and the rendered Markdown, HTML or diagram actions below). Card notes (**Note** / **Заметка**) can be collapsed or
-expanded from their heading, and the preference persists across cards. Bare file
-paths in `sources` (`Cited, not verified`) that exactly match a material's
+The Inspector header shows the active file's path relative to the source root,
+including its folders. If no source path is available, the file name or
+diagram title identifies the material. A single material needs no menu.
+
+For several materials, open the path beside the title. The list shows the
+files in assignment order and marks the current one. Choose a file to switch
+the document, outline and file actions together. The arrow keys move between
+files. Home and End reach the first and last entries. Press Enter to select a
+file or Escape to dismiss the list and keep reading the same file.
+
+The author's note belongs to the card and stays the same when you switch files.
+Collapse or expand it from **Note** / **Заметка**. This preference persists
+across cards.
+
+Bare file paths in `sources` (`Cited, not verified`) that exactly match a material's
 `sourcePath` on the same element are omitted from the bottom **Sources**
 disclosure so readers do not see the same file twice; when no distinct cited
 sources or verified `evidence` records remain, **Sources** is omitted, and when
@@ -278,8 +287,8 @@ In the local viewer, the Zed icon beside **Copy path** opens the active
 material's original under the configured source root. Hover over the icon or
 focus it to see **Open in Zed**. For a selected Markdown heading, Zed receives
 the one-based source line, including any hidden front matter. Without a selected
-heading the action opens just the file. The path bar also offers **Reveal**
-when supported. If Zed or the original is unavailable, the bar explains why.
+heading the action opens just the file. The header also offers **Reveal**
+when supported. If Zed or the original is unavailable, the Inspector explains why.
 
 Each relationship row gives its direction, source, action and destination; selecting
 it opens its condition, endpoint controls and evidence.
@@ -316,8 +325,8 @@ Each new preview starts with the note closed, independently of the Inspector
 preference.
 
 To reach other materials, sources or the full diagram, right-click the
-element in View or choose **Options → Inspect**. In the Inspector, choose
-a diagram tab and **Preview diagram** to see it over the map. Closing that
+element in View or choose **Options → Inspect**. Choose the diagram from
+the Inspector header and select **Preview diagram**. Closing that
 preview returns to the same place in the reader. If Markdown comes first,
 a regular click still opens its assigned section.
 
@@ -419,8 +428,8 @@ A card can open a material at a specific section. For example, if the
 document has two headings named **Обзор**, the target `обзор-1` selects
 the second one. The Inspector waits for the linked file to load. If the
 section is missing, it reports that and keeps the document readable.
-Switching tabs uses the new material's target. **Back to previous details**
-restores the previous tab and reading position instead of repeating the jump.
+Choosing a different file opens its assigned section. **Back to previous details**
+restores the previous file and reading position without repeating the jump.
 
 ## Directed path
 

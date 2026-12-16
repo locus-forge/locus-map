@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T04:49:13Z"
+updated: "2026-12-16T19:40:15Z"
 ---
 
 # Locus Map model contract, versions 1 and 2
@@ -142,7 +142,7 @@ in `items` and refer to embedded Markdown or a linked `.md` or `.markdown` file.
 Store the decoded ID without `#`. It contains 1–512 UTF-16 code units of Unicode
 letters, marks, numbers, connector punctuation or ASCII hyphens. Match the ID
 exactly when the document renders. A view retains only its elements' targets.
-The active tab and scroll position stay in the viewer.
+The active material and scroll position stay in the viewer.
 
 Omit `fragments` when no assignments target headings. Existing maps open as before.
 Viewers with the earlier closed reading schema need an update to open maps that
