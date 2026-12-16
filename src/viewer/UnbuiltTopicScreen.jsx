@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PathActionButtons } from './PathActions.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
+import { ViewerHeader } from './ViewerHeader.jsx';
 import { unbuiltBuildCommand, unbuiltSourceDisplayPath } from './projectNavigation.js';
 
 export { unbuiltBuildCommand, unbuiltSourceDisplayPath };
@@ -125,11 +126,11 @@ export function UnbuiltTopicScreen({
   </>;
 
   return <article className="lm-view-chain lm-unbuilt-screen" data-map-id={doc?.id} data-view-id="unbuilt" data-unbuilt-topic={doc?.id}>
-    <header className="lm-chain-header">
+    <ViewerHeader>
       {controls}
       {!compactHeader && documentControls}
       {viewerSettings}
-    </header>
+    </ViewerHeader>
     {!showLocation && fileMessage}
     <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
       {showLocation && <div className="lm-document-location">{sourceBack}{location}</div>}

@@ -128,6 +128,8 @@ test('stale launch errors and linked Markdown fetch errors produce actionable gu
   const stale = Object.assign(new Error('Unknown project for this launch.'), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
   assert.equal(isStaleLaunchError(stale), true);
   assert.equal(isStaleLaunchError(Object.assign(new Error('Other'), { code: 'PROJECT_ADDRESS_NOT_FOUND' })), false);
+  assert.match(STALE_LAUNCH_HINT, /Locus Map home/u);
+  assert.match(STALE_LAUNCH_HINT, /writable link from locus-map view/u);
   const enrichedStale = attachFileErrorContext(stale, '/repo/.locus-map');
   assert.equal(enrichedStale.hint, STALE_LAUNCH_HINT);
   assert.equal(enrichedStale.filePath, '/repo/.locus-map');

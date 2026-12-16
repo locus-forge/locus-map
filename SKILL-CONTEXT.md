@@ -36,17 +36,22 @@ again:
    `@latest`), and merge the automated back-merge PR (`chore/sync-dev-vX.Y.Z`)
    into `dev`, following [CONTRIBUTING.md](CONTRIBUTING.md#branches-and-pull-requests)
    and local operator rules in `AGENTS.local.md` when present.
-4. For viewer changes, deliver a working local installation. When the owner
-   needs to try the change before release, install the tested local package
-   before asking for visual approval. After release, update to the published
-   version. Follow the local operator procedure and installation authority.
+4. After every stable release, including patches without viewer changes,
+   install the published version and reopen the local workspace. Follow the
+   local operator procedure and installation authority. When the owner needs
+   to try a viewer change before release, install the tested local package
+   and reopen the workspace before asking for visual approval.
 
-After installation, verify which executable and package are active. Preserve
-the selected project and page, protect unsaved work, and restart the verified
-Locus Map viewer on the same configured port (default `8181`). Reopen the
-private workspace in the built-in browser with the access needed for the
-requested action. Confirm the running version and the changed behavior on the
-actual page. Leave it open for the owner. Keep launch credentials private.
+The server loads its interface at startup. After each installation, check the
+active executable and package, preserve the selected project and page by name,
+and protect unsaved edits. Restart only the verified Locus Map workspace on
+its configured port (default `8181`). Start it there if stopped. Never displace
+an unrelated listener or silently switch ports.
+
+Use the new private launch to reopen the page in the built-in browser with
+the access needed for the requested action. Keep launch credentials private.
+Check that the server and the open page both report the installed version.
+Verify the changed behavior on the live page and leave it open for the owner.
 
 A build, screenshot or preview alone cannot confirm local delivery. Report
 any remaining blocker to installation, restart or live verification separately

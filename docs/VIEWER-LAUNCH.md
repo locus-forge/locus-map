@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-13T20:57:15Z"
+updated: "2026-12-16T18:41:52Z"
 ---
 
 # Start the local viewer
@@ -22,7 +22,14 @@ The viewer clears `#workspace=` and `#write=` from the address bar. Reloading th
 
 ### Recover a running workspace
 
-Open a copied link directly to view the selected page, switch projects or use Zed. If the server restarted, reopen the named bookmark or use the bare address to reach the current workspace.
+If a tab says **Unknown project for this launch**, choose the Locus Map icon
+at the far left of the top row, then select the project again. A restart
+assigns new project IDs. The icon opens `/` on the same host and port so
+the viewer can find its current entry project. If the old tab has no icon,
+open the bare address or a [named bookmark](#copy-a-read-only-link).
+
+Save or download pending edits before leaving the page. The home link
+opens the workspace for browsing and does not restore write access.
 
 To restore a private session for **Tasks** and map input checks without enabling saving, run the following command under the account that started the viewer. You can replace the bare address with the current page address.
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom';
 import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
+import { ViewerHeader } from './ViewerHeader.jsx';
 import { SaveStatus } from './SaveStatus.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
@@ -328,11 +329,11 @@ export function SketchCanvas({
   const sourceBack = returnTo && <button type="button" className="lm-return-source lm-return-pill" title={returnLabel} aria-label={returnLabel}
     onClick={returnTo.onReturn}><ControlIcon name="back" /><span className="lm-return-label">{returnTo.title}</span></button>;
   return <article className="lm-view-chain" data-view-id={sketchView} data-map-id={route?.map}>
-    <header className="lm-chain-header">
+    <ViewerHeader>
       {controls}
       {!compactHeader && documentControls}
       {viewerSettings}
-    </header>
+    </ViewerHeader>
     <div className="lm-chain-current lm-current-with-location">
       <div className="lm-document-location">{sourceBack}{location}</div>
       {railToggle}
