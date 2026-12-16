@@ -207,6 +207,43 @@ export function matchesCamera(state, camera) {
     && state.zoom.value === camera.zoom.value);
 }
 
+/** Contents clips the left side of the scene. Its controls still use the visible stage. */
+export function observeCanvasResize(api, stage, resize) {
+  const workspace = stage.closest('.lm-chain-current');
+  function measure() {
+    const box = stage.getBoundingClientRect();
+    const frame = workspace?.getBoundingClientRect() ?? box;
+    return {
+      width: box.width, height: box.height, workspaceWidth: frame.width,
+      left: box.left - frame.left, top: box.top - frame.top,
+    };
+  }
+  let previous = measure();
+  const observer = new ResizeObserver(() => {
+    const before = previous, after = measure();
+    previous = after;
+    if (before.width === after.width && before.height === after.height) return;
+    if (before.workspaceWidth === after.workspaceWidth && before.left !== after.left) {
+      // Screen X = stage left + (scene X + scrollX) * zoom. A wrapping
+      // breadcrumb can move the top edge during the same sidebar change.
+      const { scrollX, scrollY, zoom } = api.getAppState();
+      api.refresh();
+      resize({
+        scrollX: scrollX + (before.left - after.left) / zoom.value,
+        scrollY: scrollY + (before.top - after.top) / zoom.value,
+        zoom,
+      });
+    } else resize();
+  });
+  observer.observe(stage);
+  return {
+    // A phone closes Contents after navigating. Frame the destination once
+    // at its final size and consume the pending resize notification.
+    resizeVisit() { previous = measure(); resize(); },
+    disconnect: () => observer.disconnect(),
+  };
+}
+
 /** Follow the available drawing area only while the reader has left the fit intact. */
 export function observeDrawingFit(api, stage, apply) {
   let fitted = null;
@@ -221,22 +258,23 @@ export function observeDrawingFit(api, stage, apply) {
     // The first observer notification must see the committed camera, not the editor default.
     apply(camera);
   }
-  function resizeVisit() {
+  const observer = observeCanvasResize(api, stage, shifted => {
     const state = api.getAppState();
-    if (matchesCamera(state, fitted?.camera) && state.viewModeEnabled) {
+    const followsFit = matchesCamera(state, fitted?.camera) && state.viewModeEnabled;
+    if (shifted) {
+      fitted = followsFit ? { ...fitted, camera: shifted } : null;
+      apply(shifted);
+    } else if (followsFit) {
       fit(fitted.zoomMargin);
     } else {
       fitted = null;
       api.refresh();
     }
-  }
-  const observer = new ResizeObserver(resizeVisit);
-  observer.observe(stage);
+  });
   return {
     fit,
-    resizeVisit,
+    ...observer,
     isFitted: state => matchesCamera(state, fitted?.camera),
-    disconnect: () => observer.disconnect(),
   };
 }
 

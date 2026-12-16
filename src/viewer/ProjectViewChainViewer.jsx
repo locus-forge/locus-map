@@ -218,6 +218,16 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
   const toggleRail = () => setRailOpen(value => !value);
+  const rememberCamera = slot => {
+    const camera = slot.editor.cameraForVisit?.();
+    // On phones, the destination and Back open with Contents closed. Do not
+    // store the temporary scroll offset that kept the source still under it.
+    const rail = camera && window.innerWidth <= 600
+      && host.current?.querySelector('.lm-project-active .lm-project-navigation');
+    history.rememberCamera(slot.entry.route, rail ? {
+      ...camera, scrollX: camera.scrollX + rail.getBoundingClientRect().width / camera.zoom.value,
+    } : camera, selected.current);
+  };
   const dismissError = () => setError(null);
   const message = error ?? workspaceError;
   const replacement = message?.retryEntry;
@@ -651,7 +661,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         commitHistory(entry, replaceCurrentEntry ? (position ?? history.currentIndex) : position,
           'The browser address changed during navigation. Choose the diagram again.');
         if (replaceCurrentEntry || canonicalizedRoute) history.replaceCurrent(entry);
-        if (source) history.rememberCamera(source.entry.route, source.editor.cameraForVisit?.(), selected.current);
+        if (source) rememberCamera(source);
         // Publish the admitted editor, Save binding and selected URL in the same turn.
         owned = undefined;
         if (source?.entry.route && !source.missing) lastVisit.current.set(selected.current, source.entry.route);
@@ -775,7 +785,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     };
     const saveCamera = () => {
       const current = activeRef.current;
-      if (current) history.rememberCamera(current.entry.route, current.editor.cameraForVisit?.(), selected.current);
+      if (current) rememberCamera(current);
     };
     window.addEventListener('pagehide', saveCamera);
     window.addEventListener('beforeunload', beforeUnload);
@@ -839,7 +849,10 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       && current.entry.route.node === route.node) {
       flushSync(() => setRailOpen(false));
       current.editor.api?.refresh?.();
-      current.editor.resizeVisit?.();
+      // A newer revision of the same page inherits the manual camera with
+      // Contents open. Let the observer compensate for closing it as usual.
+      const keepPosition = sameProjectRoute(source?.route, route) && !route.node && current.editor.cameraForVisit?.();
+      if (!keepPosition) current.editor.resizeVisit?.();
       if (!route.node) current.editor.focus();
     }
   };
