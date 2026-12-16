@@ -13,6 +13,7 @@ import { MarkdownReader } from './details/MarkdownDocument.jsx';
 import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
 import { itemMaterials, itemSources } from './itemReading.js';
+import { ResizeHandles } from './ResizeHandles.jsx';
 import { useInspectorPosition } from './useInspectorPosition.js';
 
 const textField = value => typeof value === 'string' ? value.trim() : '';
@@ -126,7 +127,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const titleId = useId(), moveHelpId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
-  const { headerRef, returnRef, position, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
+  const { headerRef, returnRef, geometry, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
     useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(readNotesHidden);
@@ -196,11 +197,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
-  const geometry = {
-    '--lm-inspector-width': size.width + 'px',
-    '--lm-inspector-height': size.height + 'px',
-    ...(position && { left: position.x, top: position.y, transform: 'none' }),
-  };
   return <>
     <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
     <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{
@@ -238,11 +234,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden, onToggleNotes: toggleNotes }} onChoose={navigate} />
     </div>
     </section>
-    {!parked && <div className="lm-inspector-resize" style={geometry} aria-hidden="true">
-      {['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw'].map(edge =>
-        <span key={edge} data-resize-edge={edge} style={{ cursor: edge + '-resize' }}
-          onPointerDown={startDrag} onLostPointerCapture={finishDrag} />)}
-    </div>}
+    {!parked && <ResizeHandles geometry={geometry} startDrag={startDrag} finishDrag={finishDrag} />}
   </>;
 }
 

@@ -1,7 +1,7 @@
 @import 'katex/dist/katex.min.css';
 
 /* Mirror the dialog bounds outside its scrollport so the grips never scroll away. */
-.lm-inspector-resize, .lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-width, 100%), var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 720px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-height, 100%), var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); }
+.lm-inspector-resize, .lm-canvas-preview, .lm-inspector { position: absolute; z-index: 4; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); min-width: min(280px, var(--lm-inspector-width, 100%), var(--lm-inspector-max-width, 100%), calc(100% - 24px)); height: min(var(--lm-inspector-height, 720px), calc(100% - 24px)); min-height: min(180px, var(--lm-inspector-height, 100%), var(--lm-inspector-max-height, 100%), calc(100% - 24px)); max-width: min(var(--lm-inspector-max-width, 100%), calc(100% - 24px)); max-height: min(var(--lm-inspector-max-height, 100%), calc(100% - 24px)); }
 /* Deliberately keep the evidence card opaque/light in both native themes. */
 .lm-inspector { overflow: auto; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 0; border-radius: 10px; box-shadow: 0 3px 18px rgb(0 0 0 / 12%); }
 .lm-inspector-resize { pointer-events: none; }
@@ -16,7 +16,7 @@
 .lm-inspector-resize [data-resize-edge="ne"] { top: -8px; right: -8px; }
 .lm-inspector-resize [data-resize-edge="sw"] { bottom: -8px; left: -8px; }
 .lm-inspector-resize [data-resize-edge="se"] { bottom: -8px; right: -8px; }
-.lm-inspector[data-parked] { visibility: hidden; }
+.lm-inspector[data-parked], .lm-canvas-preview[data-parked] { visibility: hidden; }
 .lm-inspector-return { position: absolute; z-index: 5; top: 8px; right: 8px; max-width: calc(100% - 16px); min-height: 32px; padding: 4px 10px; border: 1px solid var(--lm-border); border-radius: 6px; background: white; color: var(--lm-text); cursor: pointer; }
 /* Keep the focused control mounted until focus returns to the visible header. */
 .lm-inspector-return:not([data-needed]):not(:focus) { display: none; }
@@ -262,14 +262,12 @@
 
 .lm-reading-canvas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lm-inspector :is(.lm-preview-action, .lm-canvas-open-full) { font-size: 13px; }
-.lm-viewer-stage:has(> .lm-canvas-preview) > :is(.lm-inspector, .lm-inspector-resize, .lm-inspector-return) { visibility: hidden; }
+.lm-viewer-stage:has(> .lm-canvas-preview) > :is(.lm-inspector, .lm-inspector-resize, .lm-inspector-return):not([data-preview]) { visibility: hidden; }
+.lm-inspector-resize[data-preview] { z-index: 7; }
+.lm-inspector-return[data-preview] { z-index: 8; }
 .lm-canvas-preview {
-  position: absolute;
-  inset: 0;
-  margin: auto;
   z-index: 6;
-  width: min(1080px, max(86%, min(700px, 100% - 24px)));
-  height: min(780px, max(78%, min(440px, 100% - 24px)));
+  container-type: inline-size;
   border: 0;
   border-radius: 12px;
   box-shadow: 0 12px 48px rgb(23 43 76 / 16%), 0 2px 8px rgb(23 43 76 / 8%);
@@ -280,13 +278,36 @@
 }
 .lm-canvas-preview-stage { width: 100%; height: 100%; isolation: isolate; overflow: hidden; }
 .lm-canvas-preview-fallback { margin: 50px 16px 0; font-size: 14px; }
-.lm-preview-controls { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
-.lm-preview-controls button {
+.lm-preview-handle {
+  position: absolute; inset: 0 0 auto; height: 44px; z-index: 1; cursor: grab;
+  display: grid; place-items: center; touch-action: none; user-select: none;
+  background: #fff;
+}
+.lm-preview-handle::before { content: ""; width: 42px; height: 4px; border-radius: 2px; background: #c6ccd5; }
+.lm-preview-handle[data-dragging] { cursor: grabbing; }
+.lm-preview-controls, .lm-preview-zoom { position: absolute; top: 5px; z-index: 2; display: flex; align-items: center; }
+.lm-preview-controls { right: 8px; gap: 4px; }
+.lm-preview-zoom { left: 8px; }
+:is(.lm-preview-controls, .lm-preview-zoom) button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-width: 34px; height: 34px; padding: 0 8px; border: 0; border-radius: 8px;
   background: rgb(255 255 255 / 94%); color: #344762; cursor: pointer; font: 500 14px/1.2 system-ui;
 }
-.lm-preview-controls button:hover, .lm-item-menu button:hover { background: #edf2f9; }
+.lm-preview-zoom button { padding: 0 5px; font-size: 20px; font-weight: 400; }
+.lm-preview-zoom button[aria-label="Fit preview"] { font-size: 13px; min-width: 48px; font-variant-numeric: tabular-nums; }
+.lm-preview-zoom button:disabled { opacity: .45; cursor: default; }
+@container (max-width: 340px) {
+  .lm-preview-handle::before { width: 24px; }
+  .lm-preview-controls { gap: 0; }
+  .lm-preview-note-toggle svg { display: none; }
+  .lm-preview-zoom button { min-width: 28px; padding: 0 2px; }
+}
+@container (max-width: 260px) {
+  .lm-preview-controls .lm-preview-note-toggle { font-size: 0; gap: 0; }
+  .lm-preview-note-toggle svg { display: block; }
+  .lm-preview-handle::before { display: none; }
+}
+:is(.lm-preview-controls, .lm-preview-zoom) button:hover:not(:disabled), .lm-item-menu button:hover { background: #edf2f9; }
 .lm-preview-controls button[aria-expanded="true"] { background: #fff0ac; color: #684416; }
 .lm-preview-controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .lm-preview-note {
@@ -305,7 +326,7 @@
   box-shadow: 0 4px 20px rgb(23 43 76 / 20%);
 }
 .lm-item-menu button { display: block; cursor: pointer; text-align: left; width: 100%; padding: 8px 12px; overflow-wrap: anywhere; border: 0; border-radius: 5px; background: transparent; color: #22354b; font: 14px/1.35 system-ui; }
-.lm-preview-controls button:focus-visible, .lm-preview-note:focus-visible, .lm-item-menu button:focus-visible { outline: 2px solid #2865c7; outline-offset: -2px; }
+.lm-preview-handle:focus-visible, .lm-preview-zoom button:focus-visible, .lm-preview-controls button:focus-visible, .lm-preview-note:focus-visible, .lm-item-menu button:focus-visible { outline: 2px solid #2865c7; outline-offset: -2px; }
 .lm-canvas-preview-stage .excalidraw .App-bottom-bar,
 .lm-canvas-preview-stage .excalidraw .App-menu_bottom,
 .lm-canvas-preview-stage .excalidraw .App-menu_top,

@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T23:09:03Z"
+updated: "2026-12-16T00:03:20Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -298,8 +298,16 @@ revisits cards inspected on that canvas.
 Click a node or arrow whose first material is a diagram. If the element has
 no assigned file, an available linked diagram opens the same way. The diagram
 floats over the parent map without a border, title or document toolbar.
-Drag to pan and use Ctrl or Cmd with the wheel to zoom. The parent map stays
-in place. Click **×** or press Escape to close the preview.
+The parent map stays in place. Click **×** or press Escape to close the preview.
+
+- Drag the thin top strip to move the window. With the strip focused, use the
+  arrow keys to move it or Home to center it. If you drag the window off the
+  canvas, **Return diagram** brings it back.
+- Drag any edge or corner to resize the window. The drawing keeps its scale,
+  so a smaller window can show just part of it.
+- Drag inside the diagram to pan. Use **−** and **+** for five percentage
+  points per step, or Ctrl or Cmd with the wheel to zoom. Click the percentage
+  to fit the diagram to the current window. The preview is read-only.
 
 If the selected element has an author’s note, **Note** opens a pale yellow
 panel in the upper right. Pan or zoom the diagram while reading. The panel
@@ -328,8 +336,10 @@ when no location row is shown), reserving zero extra vertical chrome rows. Activ
 in this file or a view in another registered project document. Project
 addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
 **Inspect card** opens its details. The document title stays at the top throughout the visit.
-The first visit fits the graph. Fit follows the available canvas width when the contents rail opens or closes. Subsequent visits to the same project, document and view restore
-the last camera and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
+The first visit [leaves room for the controls](#zoom-and-framing). Automatic
+framing and **Fit** follow the available width when the contents rail opens
+or closes. Subsequent visits to the same project, document and view restore
+manual pan and zoom and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
 An open contents rail reserves space beside the canvas. A successful selection on a narrow phone closes the rail.
 On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [link-addressed cards](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link).
 See [Open a project](LOCAL-DOCUMENT.md#open-a-project).
@@ -531,9 +541,17 @@ See the [upstream change](https://github.com/excalidraw/excalidraw/pull/12605).
 Every model receives the same public camera controls:
 `−`, synchronized zoom percentage, `+`, **Readable**, and **Fit**.
 
-- The viewer starts in **Fit**, which contains the whole graph and may make text
-  smaller; an `initialCamera` replaces that first frame. Zoom stays within
-  10%–3000%, so a graph too large to fit at 10% is cropped.
+- On the first automatic fit of a map or drawing, the viewer subtracts six
+  percentage points from the full fitted zoom. This leaves more room for the
+  menu and minimap. **Fit** subtracts five points. For example, a full fit of
+  61% opens at 55%. Choose **Fit** for 56% and press **+** once for 61%.
+- Repeated **Fit** and automatic resize start from the current canvas and
+  drawing bounds. Each calculation centers the result. A supplied or saved
+  manual camera takes precedence on opening. The zoom range is 10%–3000%.
+  At the lower limit a large graph may still be cropped, and **+** adds a
+  full five points from that limit.
+- These margins apply to the main canvas, including a drawing opened in full.
+  Floating previews, **Readable** and image export use their own framing.
 - **Readable** keeps primary node names at least 14 CSS pixels and card body
   text (`responsibility`, `outcome`, `body`, `description`) at least 12.5 CSS
   pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
