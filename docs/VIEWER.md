@@ -363,11 +363,7 @@ The plain-language freshness caveat appears once; unchanged source bytes never
 imply semantic truth. Missing evidence remains explicit without exposing evidence
 IDs. Text is rendered as plain React text and links use the contract's HTTPS guard.
 
-Each node relationship row opens its relationship card; the relationship card's
-two endpoint controls continue to support node → relation → node traversal. Both
-transitions enter session-only inspection history. Back restores the preceding
-card, its scroll position, disclosures and the meaningful control that initiated
-the step. Traversal does not reframe the canvas or persist camera state.
+Each card keeps its reading body focused on authored **Note**, assigned **Markdown** or reading documents, any cross-diagram drill-down action, and **Sources** with evidence — showing each only when present and omitting auto-generated diagram metadata, neighboring connection lists, and related-link blocks. Selecting another item on the canvas while the Inspector is open records session-only inspection history so **Back** restores the preceding card, its scroll position, active material, disclosures, and focus without reframing the canvas or persisting camera state.
 
 X closes details; Escape closes them while focus is inside the canvas stage.
 Both clear inspection history and restore the original external opener. Mode,
@@ -378,8 +374,7 @@ inspection, and closing restores prior focus. The popup is nonmodal, so it does
 not trap Tab. On narrow screens its width and scrollable height stay within the
 canvas.
 
-The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. Connections in this diagram and Sources start collapsed. Expand Connections to read compact directional rows or follow a relationship. Back restores the previous disclosure, focus and scroll position. The gear opens **Reading settings** to adjust its width, height
-and text zoom. The default size is 760 × 720 pixels, constrained to the canvas.
+The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. **Sources** starts collapsed and reserves scrollbar space so expanding **Note** or **Sources** never reflows wrapped lines. By default, the Inspector fits short notes tightly without empty whitespace and expands longer documents up to the available canvas height at a 760-pixel reading width. The header carries **Save layout to library** as an icon button beside **Path**, **Reading settings**, and **Close** for node cards in **View**. The gear opens **Reading settings** to adjust width, fixed height (with **Fit height to content** to return to automatic height), and text zoom.
 The canvas keeps its own zoom. Drag any edge or corner to resize the Inspector.
 The opposite edge or corner stays fixed. Dragging the top left corner inward,
 for example, leaves the bottom right corner in place. Release to remember the
@@ -415,8 +410,7 @@ native element geometry. Native edits remain intact across view/edit/view transi
 With a Markdown document open, choose **Show document outline** beside
 **Back to previous details**. The left column follows the active document.
 Choose **Document start** to skip a long note, or a heading to move focus to
-that section. **Note** and **Connections** appear when the card has those
-sections. Jumping to a collapsed note leaves it collapsed.
+that section. **Note** appears when the card has an authored note. Jumping to a collapsed note leaves it collapsed.
 
 Use Tab to reach the outline, Up and Down to move between entries, Home or
 End to reach the first or last entry, and Enter or Space to follow one.
@@ -592,7 +586,7 @@ For editorial and C4 source diagrams, open the `ⓘ` legend button beside the mi
 
 The owner needs to switch projects and open sources from a single viewer. Keep project tabs at the top and the sidebar icon beside the file path. The **Contents** heading identifies the tree. The canvas starts directly below its controls in every view. Keep the title in navigation and the accessible canvas name. Omit the extra heading and question above the drawing. The document outline comes before Back in the Inspector. Select a row directly and use browser history to revisit pages. Repeating the heading on the toggle and adding previous and next buttons crowded the navigation.
 
-For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. To reuse a card, choose **Save card layout to Library** below its details in **View**. Keeping this action out of the header and **Edit** separates saving a layout for another drawing from saving changes to this map.
+For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. To reuse a card, choose the **Save layout to library** icon in the Inspector header in **View**. Keeping this action in **View** rather than **Edit** separates saving a layout for another drawing from saving changes to this map.
 
 ### Opening links in the workspace (2026-12-13)
 

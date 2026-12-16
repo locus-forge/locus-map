@@ -1,13 +1,13 @@
 import { diagramLanguage } from '../adapter/cards/labels.js';
 import { citationFilePath } from '../contract/index.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { SourceEvidence, SourceLink } from './details/SourceEvidence.jsx';
+import { SourceEvidence } from './details/SourceEvidence.jsx';
 import { htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
 import { MaterialPathPicker } from './details/MaterialPathPicker.jsx';
 import { PathActionButtons } from './PathActions.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
-import { MeaningFirst, NodeNoteBody } from './details/MeaningFirst.jsx';
-import { PhraseAndCondition, relationshipParts } from './details/PhraseAndCondition.jsx';
+import { NodeNoteBody } from './details/MeaningFirst.jsx';
+import { relationshipParts } from './details/PhraseAndCondition.jsx';
 import { InspectorReadingSettings, useInspectorReadingSettings } from './details/InspectorReadingSettings.jsx';
 import { RelationshipBody } from './details/RelationshipBody.jsx';
 import { MarkdownReader } from './details/MarkdownDocument.jsx';
@@ -101,39 +101,60 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 const stableDisclosures = card => card.querySelectorAll('details:not([data-linked-markdown] details)');
 const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *, .lm-outline *, .lm-outline-toggle, .lm-material-menu, .lm-material-menu *, [data-heading-id], .lm-commonmark-body)');
 
-function SaveCardTemplate({ onSave }) {
-  const [result, setResult] = useState(null);
-  const messages = {
-    added: 'Card layout saved. Open Library in a new drawing to use it.',
-    duplicate: 'This card layout is already in your Library.',
-    unsupported: 'Only cards made of shapes, lines and text can be saved.',
-    failed: 'Could not save the card layout. Check browser storage.',
-  };
-  useEffect(() => {
-    if (!result) return;
-    const timer = setTimeout(() => setResult(null), 5000);
-    return () => clearTimeout(timer);
-  }, [result]);
-  return <div className="lm-card-section lm-card-library">
-    <button type="button" className="lm-save-template" onClick={async () => setResult(await onSave())}>
-      Save card layout to Library
-    </button>
-    <p role="status">{messages[result] ?? 'Reuse the shapes and styling in a new drawing without the original text or links.'}</p>
-  </div>;
+const SAVE_TEMPLATE_MESSAGES = {
+  added: 'Card layout saved. Open Library in a new drawing to use it.',
+  duplicate: 'This card layout is already in your Library.',
+  unsupported: 'Only cards made of shapes, lines and text can be saved.',
+  failed: 'Could not save the card layout. Check browser storage.',
+};
+
+function SaveCardTemplateButton({ onSave, saved }) {
+  return <button
+    type="button"
+    className="lm-save-template"
+    data-saved={saved || undefined}
+    title="Save layout to library"
+    aria-label="Save layout to library"
+    onClick={onSave}
+  >
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 2.5h7.8l2.7 2.7v8.3a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V3.3a.8.8 0 0 1 .5-.8Z" />
+      <path d="M5.2 2.5v3.4h4.8V2.5" />
+      <path d="M5.2 14.3V9.5h5.6v4.8" />
+    </svg>
+  </button>;
 }
 
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, onChoose, onSetPathEndpoint, onOpenDetails, onBack, onClose, onOpenCanvas, onPreview, initialMaterialId, showSources }) {
+export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, onSetPathEndpoint, onOpenDetails, onBack, onClose, onOpenCanvas, onPreview, initialMaterialId, showSources }) {
   const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
   const focusKey = `${focus.kind}:${focus.id}`;
-  const { headerRef, returnRef, geometry, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
-    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change);
+  const { headerRef, returnRef, geometry, handleGeometry, fitHeight, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
+    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(readNotesHidden);
   const [materialSelection, setMaterialSelection] = useState(null);
+  const [saveFeedback, setSaveFeedback] = useState(null);
+  const saveSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const lastFocusedControlRef = useRef(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
+    lastFocusedControlRef.current = null;
+  }, [focusKey]);
+  const saveResult = saveFeedback?.focusKey === focusKey ? saveFeedback.result : null;
+  const saveMessage = saveResult ? SAVE_TEMPLATE_MESSAGES[saveResult] : '';
+  useEffect(() => {
+    if (!saveFeedback) return;
+    const timer = setTimeout(() => setSaveFeedback(null), 5000);
+    return () => clearTimeout(timer);
+  }, [saveFeedback]);
   const toggleNotes = () => {
     setNotesHidden(previous => {
       const next = !previous;
@@ -151,6 +172,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     const card = cardRef.current;
     if (!card || waitingToRestore) return;
     if (!canRestore) {
+      stableDisclosures(card).forEach(details => { details.open = false; });
       card.scrollTop = 0;
       const sources = showSources && card.querySelector('.lm-evidence-section');
       if (sources) {
@@ -212,25 +234,40 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const currentOutline = outline.reader?.materialPanelId === materialPanelId && outline.reader.materialId === activeReadingId;
   const selectedLine = currentOutline ? outline.active?.line : undefined;
   const ru = diagramLanguage(model) === 'ru';
-  const navigate = (next, control) => {
+  const captureState = () => {
     const card = cardRef.current;
+    if (!card) return null;
     // Linked originals can change while away. Their controls cannot shift the
-    // indices of the graph controls, and raw disclosures follow material IDs.
-    onChoose(next, { scrollTop: card.scrollTop,
-      outlineOpen: outline.open, outlineTarget: outline.active?.key,
+    // indices of the card controls, and raw disclosures follow material IDs.
+    const active = document.activeElement;
+    const targetControl = active && card.contains(active) ? active : lastFocusedControlRef.current;
+    return {
+      scrollTop: card.scrollTop,
+      outlineOpen: outline.open,
+      outlineTarget: outline.active?.key,
       ...(activeReadingId ? { activeMaterialId: activeReadingId } : {}),
       disclosures: [...stableDisclosures(card)].map(details => details.open),
       openLinkedMarkdown: [...card.querySelectorAll('[data-linked-markdown] details[open]')]
         .map(details => details.closest('[data-linked-markdown]').dataset.linkedMarkdown),
       sourceExpanded: card.querySelector('.lm-source-toggle')?.getAttribute('aria-expanded') === 'true',
-      focusIndex: [...navigationControls(card)].indexOf(control || document.activeElement),
-    });
+      focusIndex: targetControl && card.contains(targetControl) ? [...navigationControls(card)].indexOf(targetControl) : -1,
+    };
   };
+  useBrowserLayoutEffect(() => {
+    if (!captureStateRef) return;
+    captureStateRef.current = captureState;
+    return () => {
+      if (captureStateRef.current === captureState) captureStateRef.current = null;
+    };
+  });
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
   return <>
     <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
-    <section ref={cardRef} data-parked={parked || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} style={{
+    <section ref={cardRef} data-parked={parked || undefined} data-fit-height={fitHeight || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} onFocus={event => {
+      const card = cardRef.current;
+      if (card && [...navigationControls(card)].includes(event.target)) lastFocusedControlRef.current = event.target;
+    }} style={{
       ...geometry,
       '--lm-inspector-zoom': reading.values.zoom / 100,
     }}>
@@ -261,6 +298,17 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
           <button type="button" aria-label="Path to here" title="Path to here" onClick={() => onSetPathEndpoint('endId', item.id)}>To</button>
         </div>}
         {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded} onClick={() => onToggleBranch(item.id)}>{branchExpanded ? 'Collapse branch' : 'Expand branch'}</button>}
+        {focus.kind === 'node' && onSaveTemplate && <SaveCardTemplateButton
+          saved={saveResult === 'added'}
+          onSave={async () => {
+            const seq = ++saveSeqRef.current;
+            const currentFocus = focusKey;
+            const result = await onSaveTemplate(item.id);
+            if (mountedRef.current && saveSeqRef.current === seq) {
+              setSaveFeedback({ focusKey: currentFocus, result, seq });
+            }
+          }}
+        />}
         <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" /></svg>
         </button>
@@ -269,16 +317,19 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
       </button>
     </div>
-    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} change={changeSettings} />}</div>
+    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} change={changeSettings} />}</div>
     <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
-      <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState, onSaveTemplate,
+      <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
         taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden, onToggleNotes: toggleNotes,
-        readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null, ru }} onChoose={navigate} />
+        readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null, ru }} />
     </div>
     </section>
-    {!parked && <ResizeHandles geometry={geometry} startDrag={startDrag} finishDrag={finishDrag} />}
+    {!parked && saveMessage && <div className="lm-save-template-layer" style={handleGeometry}>
+      <span className="lm-source-action-status lm-save-template-status" role="status">{saveMessage}</span>
+    </div>}
+    {!parked && <ResizeHandles geometry={handleGeometry} fitHeight={fitHeight} startDrag={startDrag} finishDrag={finishDrag} />}
   </>;
 }
 
@@ -294,8 +345,8 @@ function attachedSourcesNote(count, ru) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `Ещё ${count} указанных файла открыты выше в материалах.`;
   return `Ещё ${count} указанных файлов открыты выше в материалах.`;
 }
-function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState, onSaveTemplate,
-  taskPreview, taskDocument, onChoose, onOpenDetails, onOpenCanvas, onPreview, notesHidden = false, onToggleNotes,
+function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
+  taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden = false, onToggleNotes,
   readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial, ru }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
@@ -360,17 +411,12 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }
     }}>Sources ↓</button>}</p>}
-    {!originalBinding?.compactLinks && (focus.kind === 'node'
-      ? <MeaningFirst item={item} model={model} indexes={indexes} assetUrls={assetUrls} onChoose={onChoose} detailsAction={detailsAction} />
-      : <PhraseAndCondition item={item} model={model} indexes={indexes} onChoose={onChoose} detailsAction={detailsAction} />)}
-    {originalBinding?.compactLinks && detailsAction}
-    {focus.kind === 'node' && item.links?.length > 0 && <section className="lm-card-section lm-related-links" data-card-section="links"><h3>Related links</h3><ul className="lm-links">{item.links.map(link => <li key={link.href}><SourceLink href={link.href} showCopy>{link.label}</SourceLink></li>)}</ul></section>}
+    {detailsAction}
     {sourceCount > 0 && <details ref={sourceRef} className="lm-card-section lm-evidence-section" data-card-section="sources" key={`${focus.kind}:${item.id}`}>
       <summary>Sources · {sourceCount}</summary>
       <CitedSources sources={citedSources} binding={originalBinding} />
       <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalBinding={originalBinding} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
       {attachedCitedCount > 0 && <p className="lm-cited-attached-note">{attachedSourcesNote(attachedCitedCount, ru)}</p>}
     </details>}
-    {focus.kind === 'node' && onSaveTemplate && <SaveCardTemplate onSave={() => onSaveTemplate(item.id)} />}
     </div>;
 }

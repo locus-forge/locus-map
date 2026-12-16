@@ -82,8 +82,8 @@ The viewer matches the launch directory (or any subdirectory inside a registered
 
 In a native sketch, switch to **Edit** and open **Library** to insert an editable experiment card or C4 container. Insert a template twice for two independent groups. Add your own selections through Excalidraw's **Add to library**. The viewer remembers the palette, including removals, in the current browser for this viewer origin when browser storage is available. Use the library's export and import controls to move a palette between browsers or origins. The package also ships the defaults as `dist/locus-map.excalidrawlib` under the product root reported by `locus-map doctor --json`.
 
-To reuse a generated card, select it in **View** and choose **Save card layout to Library**
-at the bottom of the Inspector. Open **New drawing** and insert the template from **Library**.
+To reuse a generated card, select it in **View** and choose the **Save layout to library**
+icon in the Inspector header. Open **New drawing** and insert the template from **Library**.
 The template is one movable group. Double-click a text field to edit it.
 The command copies supported shapes, lines and typography with blank prompts.
 It omits original text, semantic metadata, links and connections. Cards with

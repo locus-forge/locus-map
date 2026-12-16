@@ -13,7 +13,10 @@ function resizeAt(drag, event) {
   return resizeInspector(drag, drag.edge, event.clientX - drag.clientX, event.clientY - drag.clientY, drag.stage);
 }
 
-export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey, positions, preferredSize, commitSize) {
+export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey, positions, preferredSize, commitSize, options = {}) {
+  const fitHeight = Boolean(options?.fitHeight);
+  const fitHeightRef = useRef(fitHeight);
+  fitHeightRef.current = fitHeight;
   const headerRef = useRef(null), returnRef = useRef(null), dragRef = useRef(null);
   const manuallyMoved = useRef(false), focusAfterReturn = useRef(false);
   const autoAnchorKeyRef = useRef(null), lastStageSizeRef = useRef(null);
@@ -25,6 +28,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   preferredSizeRef.current = preferredSize;
   const [position, setPosition] = useState(null), [dragging, setDragging] = useState(false);
   const [resize, setResize] = useState(null);
+  const [measuredHeight, setMeasuredHeight] = useState(null);
   const [exposure, setExposure] = useState('inside');
   const exposureRef = useRef('inside');
   exposureRef.current = exposure;
@@ -32,13 +36,25 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   const parkedRef = useRef(false);
   parkedRef.current = parked;
 
+  const updateMeasuredHeight = useCallback(() => {
+    const card = cardRef.current;
+    if (!card || !fitHeightRef.current) return;
+    const height = card.getBoundingClientRect().height;
+    if (height > 0) {
+      setMeasuredHeight(previous => (previous !== null && Math.abs(previous - height) < 0.5 ? previous : height));
+    }
+  }, [cardRef]);
+
   const targetSize = useCallback(stage => {
     const preferred = preferredSizeRef.current;
-    return {
-      width: Math.max(0, Math.min(preferred.width, stage.width - 24)),
-      height: Math.max(0, Math.min(preferred.height, stage.height - 24)),
-    };
-  }, []);
+    const width = Math.max(0, Math.min(preferred.width, stage.width - 24));
+    const maxHeight = Math.max(0, stage.height - 24);
+    const measured = fitHeightRef.current ? cardRef.current?.getBoundingClientRect().height : 0;
+    const height = fitHeightRef.current && measured > 0
+      ? Math.min(measured, maxHeight)
+      : Math.max(0, Math.min(preferred.height, maxHeight));
+    return { width, height };
+  }, [cardRef]);
 
   const placeOnOpen = useCallback((saved, remember = true) => {
     const stage = cardRef.current.parentElement.getBoundingClientRect();
@@ -57,8 +73,15 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   useBrowserLayoutEffect(() => {
     prevFocusKeyRef.current = focusKeyRef.current;
     unparkingRef.current = false;
-    if (cardRef.current) placeOnOpen(positions?.get(diagramKey));
-  }, [cardRef, diagramKey, placeOnOpen, positions]);
+    if (cardRef.current) {
+      updateMeasuredHeight();
+      placeOnOpen(positions?.get(diagramKey));
+    }
+  }, [cardRef, diagramKey, placeOnOpen, positions, updateMeasuredHeight]);
+
+  useBrowserLayoutEffect(() => {
+    if (fitHeight && resize?.size.height === undefined) updateMeasuredHeight();
+  }, [fitHeight, dragging, resize?.size.height, focusKey, updateMeasuredHeight]);
 
   // Keep an open, visible inspector stationary when switching items. Only
   // recover placement when the reader selects another item while the card is
@@ -123,11 +146,30 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
           }
         }
       }
+      if (entries.some(entry => entry.target === card)) {
+        const edge = dragRef.current?.edge;
+        const verticalDrag = Boolean(edge && (edge.includes('n') || edge.includes('s')));
+        if (!verticalDrag) updateMeasuredHeight();
+        if (fitHeightRef.current && !dragRef.current && !parkedRef.current && exposureRef.current === 'inside') {
+          const box = card.getBoundingClientRect();
+          const stage = card.parentElement.getBoundingClientRect();
+          const padding = manuallyMoved.current ? 0 : 12;
+          setPosition(current => {
+            if (!current) return current;
+            const maxTop = Math.max(padding, stage.height - box.height - padding);
+            if (current.y <= maxTop + 0.5) return current;
+            const nextY = Math.max(padding, maxTop);
+            if (Math.abs(nextY - current.y) < 0.5) return current;
+            positions?.set(diagramKey, { x: current.x, y: nextY, manual: manuallyMoved.current });
+            return { ...current, y: nextY };
+          });
+        }
+      }
       syncBounds();
     });
     observer.observe(card.parentElement); observer.observe(card);
     return () => observer.disconnect();
-  }, [cardRef, diagramKey, placeOnOpen, positions, stopDrag, syncBounds, targetSize]);
+  }, [cardRef, diagramKey, placeOnOpen, positions, stopDrag, syncBounds, targetSize, updateMeasuredHeight]);
 
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
@@ -169,7 +211,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     commitSize(size);
   }, [commitSize, moveTo]);
   function changeSettings(changes) {
-    if (changes.zoom !== undefined) { commitSize(changes); return; }
+    if (changes.width === undefined && changes.height === undefined) { commitSize(changes); return; }
     const { x, y } = measure(cardRef.current);
     applyResize({ x, y, size: changes });
   }
@@ -235,6 +277,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     const outside = next.x >= stage.width || next.x + box.width <= 0 || next.y >= stage.height || next.y + box.height <= 0;
     moveTo(next.x, next.y, outside);
   }
+  const fitHeightActive = fitHeight && resize?.size.height === undefined;
   const current = resize ?? position;
   const size = { ...preferredSize, ...resize?.size };
   const geometry = {
@@ -242,7 +285,10 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     '--lm-inspector-height': size.height + 'px',
     ...(current && { left: current.x, top: current.y, transform: 'none' }),
   };
-  return { headerRef, returnRef, geometry, size,
+  const handleGeometry = fitHeightActive && measuredHeight
+    ? { ...geometry, '--lm-inspector-height': measuredHeight + 'px' }
+    : geometry;
+  return { headerRef, returnRef, geometry, handleGeometry, fitHeight: fitHeightActive, size,
     dragging, parked, showReturn: parked || exposure !== 'inside',
     startDrag, finishDrag, moveByKeyboard, recover, changeSettings };
 }
