@@ -31,16 +31,23 @@ again:
    inconclusive; investigate missing expected checks). Resolve any failures,
    then squash-merge into `dev` and verify remote `origin/dev`.
 3. For user-facing product changes (viewer, CLI, authoring, skills, contracts),
-   immediately promote the verified `dev` revision through a release PR into
-   `main` (merge commit after CI passes), publish the release (`vX.Y.Z` / npm
-   `@latest`), and merge the automated back-merge PR (`chore/sync-dev-vX.Y.Z`)
-   into `dev`, following [CONTRIBUTING.md](CONTRIBUTING.md#branches-and-pull-requests)
-   and local operator rules in `AGENTS.local.md` when present.
-4. After every stable release, including patches without viewer changes,
-   install the published version and reopen the local workspace. Follow the
-   local operator procedure and installation authority. When the owner needs
-   to try a viewer change before release, install the tested local package
-   and reopen the workspace before asking for visual approval.
+   when local installation is authorized, build and install a local preview
+   package from the verified `dev` revision (with a distinguishable preview
+   version) and reopen the local workspace **before** publishing to npm so the
+   running server and live header reflect the new build immediately. Follow the
+   local operator procedure and installation authority. When the owner needs to
+   inspect a change or request follow-up fixes on `dev`, iterate on the local
+   preview before cutting a release.
+4. For those verified user-facing `dev` revisions, promote the change through a
+   release PR into `main` (merge commit after CI passes), publish the release
+   (`vX.Y.Z` / npm `@latest`), and merge the automated back-merge PR
+   (`chore/sync-dev-vX.Y.Z`) into `dev`, following
+   [CONTRIBUTING.md](CONTRIBUTING.md#branches-and-pull-requests) and local
+   operator rules in `AGENTS.local.md` when present.
+5. After every stable release, including patches without viewer changes, when
+   local installation is authorized, install or upgrade the local installation
+   to the published version and reopen the local workspace so the server and
+   live page report the released version.
 
 The server loads its interface at startup. After each installation, check the
 active executable and package, preserve the selected project and page by name,
