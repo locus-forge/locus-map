@@ -60,6 +60,18 @@ const camera = () => {
   const { scrollX, scrollY, zoom } = api.getAppState();
   return [scrollX, scrollY, zoom.value];
 };
+// At a fixed zoom, the scene origin determines every object's screen position.
+const screenCamera = () => {
+  const [x, y, zoom] = camera();
+  const { left, top } = editor().querySelector('canvas.interactive').getBoundingClientRect();
+  return [left + x * zoom, top + y * zoom, zoom];
+};
+async function checkStationary(before) {
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const after = screenCamera();
+  assert(after.every((value, index) => Math.abs(value - before[index]) < 1e-6),
+    `Contents moved the drawing: ${before} -> ${after}`);
+}
 const color = () => api.getAppState().viewBackgroundColor;
 async function paint(value) {
   api.updateScene({ appState: { viewBackgroundColor: value }, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
@@ -101,8 +113,10 @@ async function runPhone(client, catalog, saved) {
   const at = (map, view = home) => current()?.mapId === map && current()?.viewId === view
     && !query('aside') && !document.querySelector('.lm-project-pending');
   const openRail = async () => {
+    const before = screenCamera();
     query('.lm-rail-toggle').click();
     await until(() => query('aside') && editor().clientWidth <= innerWidth / 2 + 1, 'phone rail did not occupy half the screen');
+    await checkStationary(before);
   };
   const checkFit = async () => {
     const actual = camera()[2];
@@ -157,34 +171,38 @@ async function runPhone(client, catalog, saved) {
   toggle.click();
   query('.lm-rail-toggle').click();
   await until(() => !query('aside'), 'phone rail did not close');
-  let currentFull = await checkFit();
+  await checkFit();
   for (const targetView of [middle, home]) {
     await openRail();
-    await until(() => camera()[2] < currentFull * .8, 'auto Fit did not respond to the rail');
     if (targetView === home) saved.get('overview').revision++;
     row('overview', targetView).click();
     await until(() => at('overview', targetView), 'same-file phone route did not settle');
-    currentFull = await checkFit();
+    await checkFit();
   }
   await openRail();
-  await until(() => camera()[2] < currentFull * .8, 'source was not temporarily fitted to the rail');
   row('details', home).click();
   await until(() => at('details', home), 'phone did not cross documents');
   history.back();
   await until(() => at('overview', home), 'phone Back did not restore overview');
-  currentFull = await checkFit();
+  const currentFull = await checkFit();
   api.updateScene({ appState: { zoom: { value: .73 } } });
   await until(() => camera()[2] === .73, 'manual phone zoom did not settle');
-  await openRail();
-  row('overview', home).click();
-  await until(() => at('overview', home), 'manual same-canvas visit failed');
-  assert(camera()[2] === .73, 'closing the phone rail lost a manual zoom');
+  const manual = screenCamera();
+  for (const updated of [false, true]) {
+    const previous = api;
+    if (updated) saved.get('overview').revision++;
+    await openRail();
+    row('overview', home).click();
+    await until(() => at('overview', home), 'manual same-canvas visit failed');
+    assert((api !== previous) === updated, 'only a newer page revision should replace the editor');
+    await checkStationary(manual);
+  }
   await openRail();
   row('details', home).click();
   await until(() => at('details', home), 'second phone departure failed');
   history.back();
   await until(() => at('overview', home), 'manual Back failed');
-  assert(camera()[2] === .73, 'a manual camera returned in automatic Fit');
+  await checkStationary(manual);
   root.unmount();
   await post('/__project-result', { ok: true, phoneFit: currentFull });
 }
@@ -275,6 +293,22 @@ async function runViewer() {
   }
   row('overview', home).click();
   await arrived('overview', home);
+  stage = 'Contents covers and reveals the drawing without moving it';
+  const divider = active().querySelector('.lm-rail-resize');
+  const opening = screenCamera();
+  for (const key of ['End', 'Home']) {
+    divider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const width = key === 'End' ? innerWidth / 2 : 160;
+    await until(() => active().querySelector('aside').offsetWidth === width, `divider did not reach ${width}`);
+    await checkStationary(opening);
+  }
+  for (const open of [false, true]) {
+    active().querySelector('.lm-rail-toggle').click();
+    await until(() => Boolean(active().querySelector('aside')) === open, 'Contents toggle did not settle');
+    await checkStationary(opening);
+  }
+  button('Fit').click();
+  await until(() => camera()[2] !== opening[2], 'explicit Fit did not use the available width');
   const card = await clickNode('api');
   assert(route() === `overview/${home}` && card.getAttribute('aria-modal') === 'false'
     && document.activeElement.getAttribute('aria-label') === 'Close details', 'ordinary click changed route or lost Inspector focus');
@@ -448,6 +482,18 @@ async function runViewer() {
   api.updateScene({ appState: { scrollX: 97, scrollY: 23, zoom: { value: .8 } } });
   await until(() => camera()[0] === 97, 'overview camera did not update');
   const overviewCamera = camera();
+  button('Edit').click();
+  await until(() => !api.getAppState().viewModeEnabled, 'Edit did not open');
+  const manual = screenCamera();
+  for (const key of ['ArrowRight', 'ArrowLeft']) {
+    const handle = active().querySelector('.lm-rail-resize');
+    const width = editor().clientWidth;
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    await until(() => editor().clientWidth !== width, 'Contents did not resize in Edit');
+    await checkStationary(manual);
+  }
+  button('View').click();
+  await until(() => api.getAppState().viewModeEnabled, 'View did not reopen');
 
   stage = 'ready target stage and successful promotion';
   const cap = await choose('api');
