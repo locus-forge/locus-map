@@ -1,11 +1,11 @@
 ---
 name: locus-map
-description: "Create or revise an interactive Locus Map, a Draw board or a researched view. Turn a broad question into a diagram brief, choose the form, trace the facts and check the result."
+description: "Create or revise an interactive Locus Map, Draw board or researched view. Audit a service map against code or refresh it from Git changes."
 ---
 
 # locus-map
 
-Start a new diagram at 1. For an existing map, [read its feedback and preserve edits](references/01-context/revise.md), then resume at the first affected stage.
+Start new diagrams at 1. For existing maps, [audit, refresh from code or apply feedback](references/01-context/revise.md).
 For Pi setup see [Pi handoff](references/04-author/pi-handoff.md). Inside Pi use only assigned methods. This skill grants no agent-launch authority.
 
 From the target project, set `MAP_BIN=locus-map` or use [another executable](references/05-check/build-environment.md#select-the-cli).
@@ -24,7 +24,7 @@ Preserve literal identifiers, spatial requirements and all repeated units. Pass 
 ## 2. Choose what the full diagram will explain
 
 Use the working prompt and target surface. For [task maps](references/04-author/task-maps.md) start from the task data and requested composition.
-Read [installed Draw](references/02-choice/draw-skill.md). Relative to that Draw URL, use `references/explanations/index.md` before `references/composition-types/index.md`.
+Read [installed Draw](references/02-choice/draw-skill.md). Relative to that Draw URL, use `./references/explanations/index.md` before `./references/composition-types/index.md`.
 [Compare compositions](references/02-choice/visual-composition.md) on the same question. Consult [named styles](references/02-choice/named-styles.md) for an explicit style or notation.
 Check `docs/capabilities.json` and [select an admitted route](references/02-choice/selection.md). Keep explicit notation.
 Explain limits and obtain agreement before substituting.
@@ -53,9 +53,8 @@ Run [preflight](references/05-check/build-environment.md) before the first build
 
 ## 4. Trace the facts and author the complete diagram
 
-Return to the sources with the selected outline. [Verify the mechanism](references/04-author/grounding.md) before writing the full source.
-On the source route, keep planned nodes, relations, `path:line` evidence and unresolved claims in `facts.md`. On research, use the required packet and independent review.
-Check each responsibility, state change, handoff and guard. If the facts break the chosen form, revisit the affected choice with the reader.
+[Verify the mechanism](references/04-author/grounding.md) against the full outline, including service coverage where relevant.
+Use `facts.md` for source drafts or the independently reviewed packet for research. Revisit the form with the reader if it hides a required distinction.
 
 Follow `docs/DIAGRAM-COMMUNICATION.md`, `docs/DIAGRAM-SOURCE.md` and [Draw authoring and versions](references/02-choice/draw-skill.md).
 Read [direction rules](references/05-check/checks.md#main-reading-path-warnings) before layout. Use Draw's **Ordinary workflow cards** only for steps chosen as cards.
