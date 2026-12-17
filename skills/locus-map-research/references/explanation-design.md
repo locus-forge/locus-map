@@ -6,7 +6,7 @@ The stage contract owns admission; `skills/locus-map/references/authoring-order.
 All instructions needed for this method are local. Do not require FPF Work, a global skill resolver,
 an external methods repository, or reading the provenance links below.
 For movement or styling on unchanged accepted facts, use the existing light route.
-A source draft uses the reader principles and "Choose the form by comparison" below. Draw supplies general
+A source draft uses the reader principles, relevant source checks and "Choose the form by comparison". Draw supplies general
 composition guidance when available. Keep its chosen question, format and forms. The research-specific steps
 below apply independently of the installed Draw version. A source `.mjs` does not confer research acceptance.
 
@@ -34,26 +34,23 @@ explicit choice, use the language of the request. Preserve exact APIs, paths, ID
 
 ## Establish the mechanism from actual owners and calls
 
-Use the source inventory and component dossiers to find what enters, who acts, what data or state moves,
-which condition permits continuation, what is persisted, and what happens on refusal. Expand a component only
-when its internals answer an accepted question; record the stopping reason. A file list or static import graph
-does not establish this mechanism or its execution order.
+Trace inputs through actual callers and owners to the result. Identify state changes, persistence,
+guards and refusals. Use the source inventory and component dossiers. Expand only what answers the question
+and record why you stopped. Distinguish author instructions, tools, runtime behavior and stored results.
+A README, import or valid file alone cannot show what runs or in what order.
 
-Distinguish the author or agent, local tooling, application runtime, external systems, and stored artifacts
-whenever they have different responsibilities. A method instruction is evidence of the prescribed authoring
-process, not proof that the browser or application performs that work automatically.
-For example, when explaining Locus Map, verify who collects context, who admits research, who builds a map,
-and what the viewer actually opens. Do not turn an agent-mediated procedure into a claimed product feature.
+- **Service coverage.** For a service overview or coverage audit, start from allowed code and configuration, including
+  uncited files. Account for routes, message handlers, scheduled jobs, outbound clients, queues, stores and
+  authentication. Match each to a map element, justify its exclusion or flag a gap. For a focused question
+  or targeted update, trace only relevant paths. Layout edits need no inventory.
+- **Integrations.** Follow calls through intermediaries and callbacks. Check both ends, including token issuer
+  and permissions, within authorized sources. If either side is inaccessible, name the gap. Do not infer disuse.
+  Check effective timeouts and retries per client, then follow error handlers to the actual response and
+  any side effects. Check which state survives a restart.
 
-At R4–R5 bind each claim, direction, action, transferred data, guard and ownership boundary to actual source
-bytes and callers using the existing fields. Keep contradictory or missing premises as explicit gaps.
-Independent R7 review checks source truth, the unchanged question, and whether the explanation is sufficient.
-For the question it starts from the verbatim request, declared scope and reader tasks, not the projection inventory:
-each required visible dimension must be found on the declared delivery surface. If one is missing there, or a requested
-distinction is merged, and another supported form or composition would keep it, the finding returns to R6;
-if none can, the narrowing needs the user's decision.
-Return source findings to their owning stage and readmit affected results before building. Valid JSON and
-an attractive graph are separate evidence; neither establishes the truth of a claim.
+At R4–R5 bind claims, direction, actions, transferred data, guards and ownership to source bytes and callers.
+Record missing or conflicting evidence as gaps. Return findings to their owning stage and readmit affected
+results before building. See [R7 review](explanation-design.md#r7-review).
 
 ### Investigate message order and outcome conditions
 
@@ -72,11 +69,7 @@ For research, use R3 `question` for the check, `why` for the distinction it prot
 accepted owners and `stopWhen` for the evidence that would settle it. Set `depth` accordingly. In parallel,
 assign each question to at least one expanded component and each expanded component to a question.
 
-For example, to check whether the desk waits for the catalog, stop when the caller shows which response
-it waits for before issuing the book. To explain a refusal, check whether an available book can still be
-refused and trace the rule that controls that result. Keep these hypotheses separate from observed facts.
-
-For a draft, use the same checks in the existing view choice and facts. No research packet is needed.
+Separate hypotheses from observed facts. Drafts use the existing view choice and facts without a research packet.
 
 If the sources run out first, record the gap and limit the claim. Never infer runtime order from imports or
 draw a missing response as received. For a mixed question, keep alternatives separate and order only the
@@ -264,7 +257,8 @@ Thresholds and the closed exception list are fixed before placement. Unrepresent
 ### R7 review
 
 R7 reopens the same sources and checks the facts, the original question, and the sufficiency of the projection.
-It starts from the verbatim request, declared scope and reader tasks, not the projection inventory: required
+For a service overview, check the projection and exclusions against the in-scope entry points and effects.
+Start from the verbatim request, declared scope and reader tasks, not the projection inventory: required
 dimensions must be on the declared delivery surface. Compare the proposed grouping, reading order, chronology, adjacency and canvas/page boundaries with
 the original text or sketch as well as content coverage. R7 checks the intent; Build/Reading must verify
 it on the actual output. Geometry success cannot accept a lost spatial requirement.

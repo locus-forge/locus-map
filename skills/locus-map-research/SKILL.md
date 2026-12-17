@@ -5,26 +5,20 @@ description: "Researches sources and prepares an independently reviewed packet f
 
 # locus-map-research
 
-Preserve the question; obtain an independently reviewed projection before placement.
-Outside native duties, revise via `skills/locus-map/references/01-context/revise.md`; Map owns intake and delivery;
-for Pi preparation see “Project drawing preferences” in `skills/locus-map/references/04-author/pi-handoff.md`.
-Outside Pi, `locus-map-primitives` explains canvases, files and links. In Pi, use only the methods declared for your duty.
-Use the `productRoot` from `locus-map doctor --json` as `MAP_ROOT` for docs and resources. The CLI prepares, builds and opens maps.
-`docs/PI-WORKFLOW.md` owns complete Pi setup, model-backed runs and independent reader acceptance.
+Preserve the question and obtain independent review before placement. Map owns intake and delivery.
+Outside Pi, use `skills/locus-map/references/01-context/revise.md` for revisions, `locus-map-primitives` for files and links,
+and “Project drawing preferences” in `skills/locus-map/references/04-author/pi-handoff.md` for Pi preparation.
+Inside Pi use only assigned methods. See `docs/PI-WORKFLOW.md` for setup, runs and reader acceptance.
+Set `MAP_ROOT` to `productRoot` from `locus-map doctor --json`. Resolve Map resources there.
 
-Before R0, check `View choice` against `docs/capabilities.json` at the selected Map product root: family,
-`research` entry, shared limits and profile must apply. Read their owner docs; the stage contract owns admission.
-Return a missing/incompatible choice to `skills/locus-map/references/02-choice/selection.md`, preserving question/content.
-The canonical-model API is not an R7 bypass.
-For a new explanation or a comprehension fix, apply the [local explanation method](references/explanation-design.md).
+Before R0, check `View choice` against `docs/capabilities.json` and its owner docs for family, research entry, profile and limits.
+Return missing or incompatible choices to `skills/locus-map/references/02-choice/selection.md` with the original question and content.
+The canonical-model API cannot bypass R7. For new or revised explanations use the [local method](references/explanation-design.md).
 
 ## Contract and packet
 
-Read the [executable phase contract](references/stages.json) in full, or use the fully read assigned `contractPath`
-when the workflow supplies that contract; do not reread the same rules from both files. Its versions, limits, families and owners
-define the research phases; admission decides, this text explains. The codes are its `stageId` values:
-R0 Request framing, R1 Repository overview, R2 Components and boundaries, R3 Questions and depth,
-R4 Source dossiers, R5 Relations and scenarios, R6 Views, R7 Independent acceptance.
+Read the complete [stage contract](references/stages.json) once, using the assigned `contractPath` when supplied.
+It defines stage IDs, versions, limits, families and owners. Admission enforces it.
 
 Keep `request.verbatim` and question texts in full; only the 1000000-character packet limit applies to them.
 Each `StageResult` contains `schemaVersion`, `contractVersion`, `stageId`, `attempt`, `inputs`, `status`, `payload`, `gaps`.
@@ -33,13 +27,10 @@ Preserve stable IDs of sources, entities, questions, facts, relations, claims, v
 Build, Reading, and Assessment follow these phases (`skills/locus-map/references/authoring-order.md`).
 Phase results share one packet in handoff.md, without per-phase reports.
 
-Use the smallest sufficient catalog and explanations. Limits are ceilings, not targets: keep all required fields,
-sources, material conditions, gaps and requested distinctions, including the full R6 projection and draft/unverified.
-Preserve the request and questions verbatim. Before `finish`, correct contract violations or material meaning errors,
-not sufficient wording. Admission refuses tag-shaped text in map text (model, relations, views, pages, areas) as HTML,
-even inside a fenced block, and a relation body with it already at R5. Never introduce a placeholder such as `<id>`,
-`<diagram>` or `<out-dir>`, also in a path copied from documentation; write `DIAGRAM_ID` or `OUT_DIR` instead.
-Keep verbatim input unchanged; if it contains tag-shaped text, record a gap instead of renaming it. Use unique surrounding context for an exact `edit`, or a full `write`.
+Keep only necessary detail. Retain required fields, sources, conditions, gaps, distinctions, the full R6 projection and draft/unverified.
+Before `finish`, correct only contract or meaning errors. Use unique context for an exact `edit` or a full `write`.
+Admission rejects tag-shaped map text even in fences, including relation bodies at R5. Use `DIAGRAM_ID` or `OUT_DIR`
+instead of angle-bracket placeholders, including in copied paths. Record a gap for such text in verbatim input. Never rename it.
 For a concrete admission question, consult only the relevant definitions in `src/research/admission-body.js`:
 `researchStageInputs`, R0 `validateR0Payload`, R1 `validateR1Payload`, R2 `validateR2Payload`, R3 `validateR3Payload`,
 R4 `validateR4Payload`/`validateFactsPayload`, R5 `validateRelationsPayload`, R6 `validateR6Payload`/`validateCoverage`/
@@ -72,7 +63,8 @@ Coverage is task-based, not a check of `scopeIn` rows. A `trace` is a connected 
 
 ## R1–R5 — research the mechanism
 
-Read the real sources and calling code. A folder, README, import, or valid JSON does not prove execution.
+[Trace owners and calls](references/explanation-design.md#establish-the-mechanism-from-actual-owners-and-calls) in the actual sources.
+For service overviews and audits, identify in-scope inputs and effects before choosing components.
 A repository is identified by its HTTPS identity, full revision, portable path, and lines.
 An external document is first copied into a new inputs directory via the Pi preparer's explicit `--snapshot-documents`.
 Research uses that copy. A change to the original is reflected separately; a change to the accepted copy blocks the build.
@@ -96,7 +88,7 @@ Return one view with empty links; the packet also permits multiple views for exp
 
 ## R7 — independent decision
 
-A reviewer independent of the authors reopens the same sources and checks truth, the verbatim frame and the projection.
+An independent reviewer follows [R7 review](references/explanation-design.md#r7-review) to check the sources, original request and projection.
 Required open findings block acceptance; significant input changes require a current independent decision.
 
 The `.mjs` author receives only the admitted `packet.projection`. The builder repeats the semantic checks before geometry.
