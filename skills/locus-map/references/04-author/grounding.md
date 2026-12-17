@@ -6,22 +6,25 @@ For research, use the [research order](../authoring-order.md) and its evidence p
 
 ## Return to the actual mechanism
 
-On the source route, read the relevant implementation and callers now, even if the introduction was enough for the first pass.
-For supplied data or documents, check the original records, definitions and applicable limits instead.
-In the existing `artifacts/facts.md`, connect each planned node and relation to its evidence, such as `path:line`, and record unresolved claims.
-Include the main path and roles. A valid line number alone cannot establish the claim.
+Read the implementation, configuration and callers, or the original records, definitions and limits for supplied data.
+For drafts, link each planned node and relation to evidence such as `path:line` in `artifacts/facts.md`.
+Include the main path, roles, exclusions and gaps. A valid citation leaves claims unverified.
+For read-only audits, give findings and evidence in the reply instead.
 
-For calls or branches, take the question from [View choice](../02-choice/selection.md#choose-what-to-check).
-Apply “Investigate message order and outcome conditions” in `skills/locus-map-research/references/explanation-design.md`
-from the Map product root. Check the proposed reading against a case that could contradict it. Record
-what the sources settle and what remains unknown in the same `facts.md`. This check keeps the draft unverified.
+For service maps, calls or branches, use `skills/locus-map-research/references/explanation-design.md` from the Map product root.
+
+- **Service maps and integrations.** Apply “Establish the mechanism from actual owners and calls” within scope.
+- **Calls or branches.** Use “Investigate message order and outcome conditions” for the [chosen question](../02-choice/selection.md#choose-what-to-check).
+  Test a case that could contradict the proposed reading.
+
+Check the relevant details:
 
 - **Structure.** Identify what each part owns, what it delegates, what persists and what exists only during one operation.
   Trace a concrete change across that structure. Keep the boundary where control, data or responsibility changes hands.
 - **Configuration and discovery.** If a setting explains the result, trace who reads it, its location, the decisive section or key, how paths resolve and which files qualify.
   Show the default or competing input when it changes the outcome. Distinguish discovering a file from executing it.
-- **Interactions.** Follow a real caller through the handoffs, response and observable result. Expose a helper as a participant when hiding it would obscure a check, transformation or failure.
-  Distinguish separate invocations, in-memory changes and confirmed writes. Keep independent actions unordered and alternative outcomes separate.
+- **Interactions.** Follow a caller to the observable result. Show helpers that explain a check, transformation or failure.
+  Distinguish invocations, in-memory changes and confirmed writes. Keep independent actions unordered and alternatives separate.
 - **Other views.** For comparisons check units, denominators, scope and exceptions. For a navigator check the actual destinations and explain what each adds.
 
 ## Decide what must be visible

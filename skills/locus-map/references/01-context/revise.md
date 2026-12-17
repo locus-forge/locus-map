@@ -1,36 +1,32 @@
-# Revise a diagram from feedback
+# Audit or revise an existing map
 
-The coordinator follows this workflow for an existing map, whether the remark arrives in chat, by dictation,
-or as a note edited directly by the user. The project can contain several maps.
+The coordinator works outside Pi duties. Identify the requested map, its source and any handoff.
+Follow the [checkout rules](folder.md#source-checkout) for code. The current request takes precedence.
 
-Keep the existing topic, map ID, title and links for corrections. Test a copy under
-`archive/` when needed. Expose a second page in `drafts/` only for requested alternatives.
+- **Code audit.** Apply the [source checks](../04-author/grounding.md) within scope. For audit only,
+  report findings, sources and gaps in the reply. Stop without writing files, migrating feedback or building.
+- **Git refresh.** Compare the requested revisions, defaulting to the last checked code revision in the handoff
+  and the current commit. A layout edit does not reset the baseline. If unknown, check current sources and state the limit.
+  Inspect `git diff BASE TARGET` from the repository root when both revisions are known. Include new and removed files
+  beyond existing citations. For requested local changes, include staged, unstaged and new files in scope.
+  Trace shared settings to each consumer and its overrides. Check removed contracts for remaining callers. Update affected facts and scenarios.
+  Preserve unaffected IDs, wording and order. Report older omissions separately. If no update is needed, explain why and stop.
+- **Feedback.** For `<name>.locus-map.json`, read the sibling `<name>.feedback.md`. If only the source exists, use the
+  intended document name. A task-only `map.mjs` uses `map.feedback.md` beside it and the [task-map build](../04-author/task-maps.md).
+  [Check older diagrams](revise.md#older-diagrams) before changing feedback. Keep resolved remarks as history.
+  For each in-scope remark, continue or create one entry with the user's words, observed version and affected element
+  when known. Code changes alone need no feedback file.
 
-1. **Read before editing.** Find the delivered `<name>.locus-map.json` and read its sibling
-   `<name>.feedback.md` if present. For example, `orders.v2.locus-map.json` pairs with `orders.v2.feedback.md`.
-   If only an authored source exists, use the intended delivered name in its diagram folder. A task-only
-   `map.mjs` uses `map.feedback.md` beside the module and the [task-map build](../04-author/task-maps.md). Consult the current
-   project's drawing preferences and the diagram's handoff, when present, for the source and revision shown.
-   Before creating or changing the file, [check older diagrams](revise.md#older-diagrams) for legacy feedback.
-   The user's current request takes precedence. Use outstanding remarks in scope; keep resolved items as history.
-2. **Record the remark.** Create the sibling file on the first actual correction. Keep one entry per remark with
-   the user's own words, the version they saw and the affected element when known. If the user wrote the note in
-   the file, continue that entry. A new map with no feedback needs no file or task.
-3. **Correct and check.** Edit the authored source, rebuild a candidate and inspect the affected part at reading
-   size. If the remark changes a fact, label meaning or relationship, verify it against the sources; on the research
-   route return to the responsible phase before building. A layout change can stay in the build loop. For a source draft, follow
-   [the replacement rules](folder.md#updates). For a research map, build a new research revision and keep
-   the previous edited document available through the [research authoring order](../authoring-order.md).
-4. **Report the result.** Update the same entry with the candidate revision, what changed and what was actually
-   checked. Record the user's reaction when given. A rendered candidate, an independent reader's answer and the
-   user's acceptance are different observations. For a disputed reading, an authorized independent reader gets
-   the public map and a question; keep the feedback and expected answer with the coordinator.
+For edits, read project preferences and relevant feedback. Keep the topic, map ID, title and links.
+Test copies under `archive/` and put only requested alternatives in `drafts/`.
+Resume at the first affected stage. Layout changes stay in the build loop.
+For changed meaning, [check the affected claims](../04-author/grounding.md). For research, return to the responsible
+phase for fresh independent review before building a [new revision](../authoring-order.md). Preserve the edited original.
+Edit the author source, rebuild and inspect the candidate at reading size. Follow [draft replacement rules](folder.md#updates).
 
-A note can be a few lines of Markdown:
-
-> **Build 1 · retry arrow.** “I lose the retry path when I open this card.”
-> Build 2 moves the retry branch below the decision. Checked the branch with the Inspector open.
-> Awaiting the user's reaction.
+Report the revision, checks, gaps and any affected scenarios or callers. Update the feedback entry when applicable
+with the candidate revision, result and any user response. A reader's answer cannot establish user acceptance.
+For a disputed reading, give an authorized independent reader only the public map and question.
 
 ### Older diagrams
 
