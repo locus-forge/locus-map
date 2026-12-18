@@ -39,14 +39,15 @@ try {
   const node = nodeCase.inspector, edge = edgeCase.inspector;
   assert(node.textContent.includes('Owns request admission and delegates validated work'), 'Node details are missing.');
   assert(node.textContent.includes('src/gateway.js:18-64'), 'Node cited source is missing.');
-  assert(node.textContent.includes('Cited, not verified'), 'Node citation state is missing.');
+  assert(node.textContent.includes('docs/request-flow.md:12'), 'Second node cited source is missing.');
+  assert(!node.textContent.includes('Cited, not verified') && !node.querySelector('.lm-citation-state'), 'Node citation status row must be omitted.');
   assert(node.querySelectorAll('[data-card-section="sources"]').length === 1, 'Node sources are split across sections.');
   assert(!node.textContent.includes('No source evidence was supplied.'), 'Node citation-only state contradicts its cited sources.');
   assert(node.querySelectorAll('.lm-body-paragraphs > p').length === 2, 'Diagram-profile details do not render as paragraphs.');
   assert(edge.textContent.includes('Passes one validated WorkRequest synchronously'), 'Relation details are missing.');
   assert(!edge.querySelector('[data-card-section="notation"]') && !edge.querySelector('.lm-connections') && !node.querySelector('[data-card-section="description"]'), 'Diagram details or Connections leaked into the simplified Inspector.');
   assert(edge.textContent.includes('src/gateway.js:52-58'), 'Relation cited source is missing.');
-  assert(edge.textContent.includes('Cited, not verified'), 'Relation citation state is missing.');
+  assert(!edge.textContent.includes('Cited, not verified') && !edge.querySelector('.lm-citation-state'), 'Relation citation status row must be omitted.');
   assert(edge.querySelectorAll('[data-card-section="sources"]').length === 1, 'Relation sources are split across sections.');
   assert(!edge.textContent.includes('No source evidence was supplied.'), 'Relation citation-only state contradicts its cited sources.');
   const mapping = element => element.customData?.locusMap;

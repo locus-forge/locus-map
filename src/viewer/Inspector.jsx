@@ -74,10 +74,9 @@ function CitedSourceRow({ source, binding }) {
 
 function CitedSources({ sources, binding }) {
   if (!Array.isArray(sources) || sources.length === 0) return null;
-  return <div className="lm-cited-sources">
-    <p className="lm-citation-state"><strong>Cited, not verified</strong> · {sources.length}</p>
-    <ul>{sources.map(source => <CitedSourceRow key={source} source={source} binding={binding} />)}</ul>
-  </div>;
+  return <ul className="lm-cited-sources">
+    {sources.map(source => <CitedSourceRow key={source} source={source} binding={binding} />)}
+  </ul>;
 }
 const NOTES_HIDDEN_KEY = 'locus-map.inspector.notesHidden';
 
@@ -97,7 +96,6 @@ function writeNotesHidden(hidden) {
 }
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-const stableDisclosures = card => card.querySelectorAll('details:not([data-linked-markdown] details)');
 const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *, .lm-outline *, .lm-outline-toggle, .lm-material-menu, .lm-material-menu *, [data-heading-id], .lm-commonmark-body)');
 
 const SAVE_TEMPLATE_MESSAGES = {
@@ -171,7 +169,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     const card = cardRef.current;
     if (!card || waitingToRestore) return;
     if (!canRestore) {
-      stableDisclosures(card).forEach(details => { details.open = false; });
+      card.querySelectorAll('details').forEach(details => { details.open = false; });
       card.scrollTop = 0;
       const sources = showSources && card.querySelector('.lm-evidence-section');
       if (sources) {
@@ -182,7 +180,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       }
       return;
     }
-    stableDisclosures(card).forEach((details, index) => { details.open = restoreState.disclosures[index] || false; });
+    card.querySelectorAll('details').forEach((details, index) => { details.open = restoreState.disclosures[index] || false; });
     (navigationControls(card)[restoreState.focusIndex] || closeRef.current)?.focus({ preventScroll: true });
     card.scrollTop = restoreState.scrollTop;
 
@@ -236,7 +234,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     const card = cardRef.current;
     if (!card) return null;
     // Linked originals can change while away. Their controls cannot shift the
-    // indices of the card controls, and raw disclosures follow material IDs.
+    // indices of the card controls.
     const active = document.activeElement;
     const targetControl = active && card.contains(active) ? active : lastFocusedControlRef.current;
     return {
@@ -244,9 +242,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       outlineOpen: outline.open,
       outlineTarget: outline.active?.key,
       ...(activeReadingId ? { activeMaterialId: activeReadingId } : {}),
-      disclosures: [...stableDisclosures(card)].map(details => details.open),
-      openLinkedMarkdown: [...card.querySelectorAll('[data-linked-markdown] details[open]')]
-        .map(details => details.closest('[data-linked-markdown]').dataset.linkedMarkdown),
+      disclosures: [...card.querySelectorAll('details')].map(details => details.open),
       sourceExpanded: card.querySelector('.lm-source-toggle')?.getAttribute('aria-expanded') === 'true',
       focusIndex: targetControl && card.contains(targetControl) ? [...navigationControls(card)].indexOf(targetControl) : -1,
     };
@@ -392,7 +388,6 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
         <TaskDocument task={taskPreview} document={taskDocument} />
       </section> : <ReadingFiles file={activeReadingFile} id={activeReadingId}
-        openLinkedMarkdown={restoreState?.openLinkedMarkdown}
         binding={originalBinding} assetUrls={assetUrls}
         onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} onPreview={onPreview}
       />}

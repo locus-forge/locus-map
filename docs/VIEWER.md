@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-18T00:41:45Z"
+updated: "2026-12-18T21:14:03Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -257,8 +257,8 @@ $$
 
 When math delimiters overlap code, links, images, or literal HTML, the reader
 keeps the ordinary Markdown rendering. A leading YAML metadata mapping is
-hidden in the reading view. **View original Markdown** shows the complete source,
-including metadata. A bound local viewer on `127.0.0.1` with a configured source
+hidden in the reading view. The Inspector shows the formatted document once.
+A bound local viewer on `127.0.0.1` with a configured source
 root reads an assigned path-only Markdown file from disk when its material opens,
 including read-only loopback links (`/?tab=...`, `/?cwd=...`, `/?project=...`,
 and browser reloads). Opening a link keeps disk writes disabled.
@@ -282,7 +282,9 @@ The author's note belongs to the card and stays the same when you switch files.
 Collapse or expand it from **Note** / **Заметка**. This preference persists
 across cards.
 
-Bare file paths in `sources` (`Cited, not verified`) that exactly match a material's
+Expand **Sources** to see citations and evidence. The heading gives the total
+count. A citation alone does not establish that a claim has been verified.
+Bare file paths in `sources` that exactly match a material's
 `sourcePath` on the same element are omitted from the bottom **Sources**
 disclosure so readers do not see the same file twice; when no distinct cited
 sources or verified `evidence` records remain, **Sources** is omitted, and when
