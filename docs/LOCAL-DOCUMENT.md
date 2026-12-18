@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T22:57:38Z"
+updated: "2026-12-18T00:42:31Z"
 ---
 
 # Viewing and saving the result file
@@ -66,7 +66,7 @@ To give another browser on the same computer the current saved view, open the **
 
 ## Open a project
 
-Nested topic folders need no manifest to appear in **Contents**. Add a single optional `<folder>/locus-map.toml` at the library root only when you want library-level `title`, `entry`, `order`, per-folder `[topics."<relative-folder>"]` metadata (`title`, `entry`, `order`, `models`), cross-document `[[links]]` (`↘`), or project-level `[[taskSources]]` and `[[mapSources]]`. `locus-map.toml` is read through `openStableDocumentFile` (rejecting symlinks and hardlinks) and overlays independently discovered topics — it never requires re-listing every file.
+Nested topic folders need no manifest to appear in **Contents**. Add a single optional `<folder>/locus-map.toml` at the library root only when you want library-level `title`, `entry`, `order`, per-folder `[topics."<relative-folder>"]` metadata (`title`, `entry`, `parent`, `order`, `models`), cross-document `[[links]]` (`↘`), or project-level `[[taskSources]]` and `[[mapSources]]`. `locus-map.toml` is read through `openStableDocumentFile` (rejecting symlinks and hardlinks) and overlays independently discovered topics — it never requires re-listing every file.
 
 ```toml
 version = 1
@@ -101,9 +101,27 @@ Open the printed address (or open the registered tab on `127.0.0.1:8181`). Every
 
 To reopen a page after a workspace restart, [copy a read-only link](VIEWER-LAUNCH.md#copy-a-read-only-link) for the exact project or page. A folder address such as `?tab=Platform&map=architecture` lists the pages in that folder when it exists. A missing card opens its view with a notice. A malformed address shows an error and leaves Contents available. The top row keeps the configured project tabs available throughout. The server verifies the path, parent chain, and file identity (`nlink === 1`, no symbolic links) of each registered file. If an external builder atomically replaces a library member at the same path with the same model ID, **Refresh library** (or reloading the browser tab) revalidates the replacement and loads the updated content without restarting the project server. If a bookmarked map address (`/?tab=...&map=...`, `/?cwd=...&map=...`, `/?project=...&map=...`, or `/?map=...`) is missing or unavailable, the viewer keeps the requested address visible in the URL and page instead of silently redirecting to the project entry, and offers **Refresh library** alongside available maps and the **Contents** sidebar; restoring the file and refreshing opens the requested map directly.
 
+### Group pages without moving files
+
+In `locus-map.toml`, give a topic one `parent` to place it below another page in **Contents**. Both names are folder paths relative to the library root. For example, keep three sibling folders on disk and show Deployment under Gates under Lifecycle.
+
+```toml
+[topics."gates"]
+parent = "lifecycle"
+
+[topics."deployment"]
+parent = "gates"
+```
+
+Choose **Refresh library**. Select a title to open the page. The small arrow on its left only folds or expands the branch. A dot on a closed branch marks the current page inside it. At narrow widths the title shortens and the arrow stays visible.
+
+The page takes its subtree with it. Use the parent's `order` to sort children by folder name. Document addresses, source paths, model pins and cross-map links stay unchanged. The author snapshot (`project.topics`) reflects the same grouping. Remove `parent` to restore the folder relationship.
+
+Both folders must have a page of their own outside `main/` and `drafts/`. A missing or unavailable endpoint leaves that assignment inactive. A cycle or a hierarchy deeper than eight levels disables the parent assignments as a group. **Contents** explains the problem and keeps the pages accessible.
+
 ### Address a named card through a link
 
-A `[[links]]` entry targeting a `.locus-map.json` view may also specify `node` in its `to` address (`{ map = "...", view = "...", node = "..." }`); an address containing only `map` and `view` opens the whole diagram (or `.excalidraw` sketch when `view = "sketch"`). Opening a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. The back arrow beside the document location leads to the originating block. Its tooltip names the destination. A direct link uses the authored link to that card or view, preferring its enclosing topic entry as the source. If no source link is described, it offers the topic entry itself. Reload and browser Back restore the destination. Unavailable contents destinations appear disabled. Each nested folder path can contain up to eight levels.
+A `[[links]]` entry targeting a `.locus-map.json` view may also specify `node` in its `to` address (`{ map = "...", view = "...", node = "..." }`); an address containing only `map` and `view` opens the whole diagram (or `.excalidraw` sketch when `view = "sketch"`). Opening a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. The back arrow beside the document location leads to the originating block. Its tooltip names the destination. Opening a topic directly uses its [declared parent](#group-pages-without-moving-files) when present. Otherwise, a direct link uses the authored link to that card or view, preferring its enclosing topic entry as the source. If no source link is described, it offers the topic entry itself. Reload and browser Back restore the destination. Unavailable contents destinations appear disabled. Each nested folder path can contain up to eight levels.
 
 Selecting the active page in the sidebar checks its current revision. A changed
 page uses the normal unsaved-changes choice; an unchanged page keeps the

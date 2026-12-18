@@ -1,3 +1,4 @@
+import { topicFolders } from '../bundle/topicFolders.js';
 import { pageKey, unbuiltView } from './projectNavigation.js';
 
 export { pageKey, unbuiltView };
@@ -17,15 +18,6 @@ const docStem = relativePath => {
 const isDraftPath = relativePath => /(?:^|\/)drafts\//i.test(relativePath ?? '');
 const isReservedMainMap = map => map === 'main/main.locus-map.json' || map === 'main/main.excalidraw';
 const isPageDoc = doc => doc.status === 'unbuilt' || (doc.status === 'available' && Boolean(doc.views?.length));
-
-function createFolderNode(name, fullPath) {
-  return {
-    name,
-    fullPath,
-    docs: [],
-    subfolders: new Map(),
-  };
-}
 
 function defaultFolderEntry(node, folderName = node.name) {
   const pages = node.docs.filter(isPageDoc);
@@ -225,7 +217,7 @@ function collectDiagnostics(catalog) {
 // Derive the rail, diagnostics, locations, and real-ancestor breadcrumbs from the admitted catalog.
 // Every Contents row maps 1:1 to a real page (built map view, sketch, or unbuilt source topic).
 // Cardless folders and drafts/ wrappers are flattened while preserving sibling grouping order;
-// optional locus-map.toml manifests overlay titles, entries, sibling ordering, and links.
+// optional locus-map.toml manifests overlay titles, parents, entries and sibling ordering.
 export function projectContents(catalog) {
   const locations = new Map();
   const breadcrumbs = new Map();
@@ -237,20 +229,13 @@ export function projectContents(catalog) {
   const seen = new Set();
   const topicRoots = new Set();
 
-  const tree = createFolderNode('', '');
+  const tree = topicFolders(catalog.documents ?? [], catalog.sections ?? [],
+    doc => isPageDoc(doc) && !doc.pinUnavailable && !doc.pinConflict, diagnostics);
   for (const doc of catalog.documents ?? []) {
     const rel = doc.relativePath ?? doc.id;
     if (isDraftPath(rel)) isDraft.add(doc.id);
-    const parts = rel.split('/');
-    let cursor = tree;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const seg = parts[i];
-      const nextPath = cursor.fullPath ? `${cursor.fullPath}/${seg}` : seg;
-      if (!cursor.subfolders.has(seg)) cursor.subfolders.set(seg, createFolderNode(seg, nextPath));
-      cursor = cursor.subfolders.get(seg);
-    }
-    cursor.docs.push(doc);
-    locations.set(doc.id, cursor.fullPath ? `${rootLabel}/${cursor.fullPath}` : rootLabel);
+    const folder = docDir(rel);
+    locations.set(doc.id, folder ? `${rootLabel}/${folder}` : rootLabel);
   }
 
   const scopedRoot = Boolean(catalog.library?.scoped);
@@ -300,6 +285,7 @@ export function projectContents(catalog) {
       primaryRow = {
         map: validEntry.map,
         view: validEntry.view,
+        ...(node.hasDeclaredParent && { hasDeclaredParent: true }),
         title: rowTitle,
         available: true,
         depth: 0,
@@ -333,7 +319,8 @@ export function projectContents(catalog) {
         });
       });
     }
-    for (const [subName, subNode] of node.subfolders) {
+    for (const subNode of node.subfolders) {
+      const subName = subNode.name;
       const subEntries = buildFolder(subNode, draftScope);
       const subIsDraftDir = subName.toLowerCase() === 'drafts';
       subEntries.forEach((entry, idx) => {
@@ -403,7 +390,7 @@ export function projectContents(catalog) {
         destinations.set(addressKey(item), { item, ancestors });
       }
       if (item.children?.length) {
-        if (catalog.library && ancestors.length > 0) {
+        if (catalog.library && ancestors.length > 0 && !item.children.some(child => child.hasDeclaredParent)) {
           initiallyCollapsed.add(key);
         }
         index(item.children, [...ancestors, key], trail);

@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-16T18:42:28Z"
-source_commit: "86086ab81a49"
+updated: "2026-12-18T00:42:31Z"
+source_commit: "a611351f2266"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -64,3 +64,16 @@ For example, if opening Personal fails because its project ID expired,
 choose the icon and then Personal. [Workspace home](../../VIEWER-LAUNCH.md#recover-a-running-workspace)
 opens the current server's root without carrying the old project ID or
 launch credentials. The same action works on a custom port.
+
+## Open a page or fold its branch (2026-12-18)
+
+A page can explain a topic and group its details. Select its title to read it.
+Use a separate, always visible arrow immediately to the left of the title
+to fold the branch. Reserve space for that control when a long title is cut
+short. Folding preserves the open page.
+
+For example, open Deployment under Gates, then collapse Gates. Deployment
+stays open and the closed branch marks its location. Select Gates to read
+the parent page without expanding its children. A page can have several
+incoming links, so only the [explicit parent](../../LOCAL-DOCUMENT.md#group-pages-without-moving-files)
+or the folder hierarchy determines its place in Contents.

@@ -168,6 +168,11 @@ export function sectionEntry(catalog, route, contents) {
 export function projectReturnTarget(catalog, route, origin, contents, installation) {
   if (!route || !catalog) return null;
   if (origin && !sameProjectRoute(origin.route, route)) return origin;
+  const destination = contents?.destination?.(route);
+  if (destination?.item.hasDeclaredParent) {
+    const parent = contents.rowByKey.get(destination.ancestors.at(-1));
+    if (parent) return { route: { map: parent.map, view: parent.view }, title: parent.title };
+  }
   const root = sectionEntry(catalog, route, contents);
   if (sameProjectRoute(root, route)) return null;
   const doc = catalog.documents.find(member => member.id === root?.map);

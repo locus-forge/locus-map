@@ -155,6 +155,47 @@ test('a new traversal can supersede the rollback of a refused traversal', async 
 });
 
 
+test('misconfigured parents preserve reachable pages and diagnose cycles, missing targets and excessive depth', () => {
+  const page = folder => ({
+    id: `${folder}/${folder.split('/').at(-1)}.locus-map.json`, title: folder,
+    status: 'available', views: [{ id: 'root' }],
+  });
+  const documents = ['a', 'a/b', 'c', 'group/d', 'main', 'a/drafts/v1'].map(page);
+  const original = projectContents({ documents });
+  for (const [folder, parent, reason] of [
+    ['a', 'a', /cycle/], ['a', 'a/b', /cycle/], ['c', 'absent', /available topic/],
+    ['c', 'group', /available topic/], ['main', 'c', /available topic/], ['a/drafts/v1', 'c', /available topic/],
+  ]) {
+    const contents = projectContents({ documents, sections: [{ folder, parent }] });
+    assert.deepEqual(contents.rows, original.rows);
+    assert.match(contents.diagnostics[0].message, reason);
+  }
+  const chain = Array.from({ length: 9 }, (_, i) => page(String(i)));
+  const sections = chain.slice(1).map((doc, i) => ({ folder: doc.title, parent: String(i) }));
+  const deep = projectContents({ documents: chain, sections });
+  assert.equal(deep.rows.length, 9);
+  assert.match(deep.diagnostics[0].message, /more than 8 levels/);
+  const valid = projectContents({ documents: chain, sections: sections.slice(0, 7) });
+  assert.equal(valid.maxDepth, 7);
+  assert.equal(valid.rowByKey.size, 9);
+});
+
+test('equal child folder names retain their own pages, drafts and paths after grouping', () => {
+  const documents = ['a', 'a/api', 'b/api', 'b/api/drafts/new'].map(folder => ({
+    id: `${folder}/${folder.split('/').at(-1)}.locus-map.json`, title: folder.split('/').at(-1),
+    status: 'available', views: [{ id: 'root' }],
+  }));
+  const sections = [{ folder: 'b/api', parent: 'a' }];
+  const tree = projectContents({ documents, sections });
+  assert.equal(tree.rows.length, 1);
+  assert.deepEqual(tree.rows[0].children.map(row => row.map), [documents[1].id, documents[2].id]);
+  assert.equal(tree.rows[0].children[1].children[0].isDraft, true);
+  assert.equal(tree.rowByKey.size, 4);
+  const rejected = projectContents({ documents: [{ ...documents[0], pinUnavailable: true }, ...documents.slice(1)], sections });
+  assert.equal(rejected.rows.length, 2);
+  assert.equal(rejected.diagnostics[0].code, 'INVALID_TOPIC_PARENT');
+});
+
 test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores legacy section.navigation, and shows visible disambiguators', () => {
   const single = (rel, title, views = [{ id: 'root', title }]) => ({
     id: rel,

@@ -11,7 +11,7 @@ import '../../src/viewer/diagramControls.css';
 import '../../src/viewer/diagramGuide.css';
 import '../../src/viewer/details/details.css';
 
-async function makeBundle(id, title) {
+async function makeBundle(id, title, nodeLabel = title) {
   const { model, chain } = compileDiagramSource({
     schemaVersion: 1,
     id,
@@ -19,8 +19,8 @@ async function makeBundle(id, title) {
     question: `What does ${title} cover?`,
     profile: 'c4-reference-v1',
     nodes: [
-      { id: 'svc', label: `${title} Service`, technology: 'Node', body: 'Primary service.' },
-      { id: 'db', label: `${title} Store`, technology: 'SQLite', body: 'Primary store.' },
+      { id: 'svc', label: `${nodeLabel} Service`, technology: 'Node', body: 'Primary service.' },
+      { id: 'db', label: `${nodeLabel} Store`, technology: 'SQLite', body: 'Primary store.' },
     ],
     relations: [
       { id: 'r1', from: 'svc', to: 'db', label: 'reads' },
@@ -120,8 +120,8 @@ async function initFixture() {
     ],
   };
 
-  const makeClient = getCatalog => ({
-    id: 'demo',
+  const makeClient = (getCatalog, id = 'demo') => ({
+    id,
     canWrite: true,
     async readCatalog() {
       return structuredClone(getCatalog());
@@ -222,6 +222,38 @@ async function initFixture() {
         projectClient={makeClient(() => emptyCatalog)}
         initialUrl={window.location.href}
       />);
+    },
+    async mountTopics(grouped) {
+      const project = grouped ? 'tree' : 'flat';
+      const specs = [
+        ['platform', 'Platform Architecture Overview for Distributed Workspaces'],
+        ['gateway', 'Gateway Routing and Authentication Pipeline Specification'],
+        ['tokens', 'Token Verification and Refresh Lifecycle Boundary'],
+        ['storage', 'Storage Replication and Snapshot Consistency Model'],
+        ['operations', 'Operations Runbook and Incident Escalation Overview'],
+      ];
+      const documents = [];
+      for (const [name, title] of specs) {
+        const map = `${name}/${name}.locus-map.json`;
+        maps[map] = await makeBundle(name, title, name);
+        bundlesByMap.set(map, maps[map]);
+        documents.push(docRow(map, title));
+      }
+      const entry = { map: documents[0].id, view: documents[0].views[0].id };
+      const sections = grouped ? [
+        { folder: 'gateway', parent: 'platform' },
+        { folder: 'tokens', parent: 'gateway' },
+        { folder: 'storage', parent: 'platform' },
+      ] : [];
+      catalogState = {
+        project, library: baseCatalog.library, workspace: baseCatalog.workspace, entry, documents,
+        sections: [{ folder: '', order: ['platform', 'operations'] }, ...sections],
+        links: [], diagnostics: [],
+      };
+      window.sessionStorage.clear();
+      history.replaceState(null, '', '?' + new URLSearchParams({ project, ...entry }));
+      root.render(<ProjectViewChainViewer key={project} projectClient={makeClient(() => catalogState, project)}
+        initialUrl={window.location.href} />);
     },
   };
 }
