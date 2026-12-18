@@ -34,6 +34,14 @@ Technical failures remain failures. A passing render or a warning-free custom sc
 - If position or length conveys facts, move or resize a mark on that copy. Verify the visual against the bound facts after reopening. A conflicting lane or duration fails visual acceptance even if saving succeeds. Restore and recheck the intended geometry.
 - If no layout fits, explain the loss before changing the requested surface.
 
+### Verify space and hierarchy in Contents
+
+1. Open the intended library and select **Refresh library**. Check for diagnostics, missing pages and unexpected **UNBUILT** rows.
+2. Check the indentation and order in **Contents**. Select a parent title to open it. Open a child, then fold the parent with its left arrow.
+   The child stays open and the folded branch marks its location. Expand it again.
+3. When `parent` is set, open the child directly and check that **Return to** opens that page’s declared parent. Follow a card's ↘ link and check the return to the originating card.
+   Verify existing links and bookmarks still reach the same pages after regrouping.
+
 ## Check geometry and titles
 
 Before accepting geometry, compare the actual composition with the verbatim request and sketch.
@@ -59,7 +67,8 @@ Open the delivered project in Locus Map. Follow the route from the contents to a
 
 State the comparator and result on the card. Keep cards neutral by default: reserve `tone: "negative"` or `tone: "caution"` for 1–2 live blockers or critical exceptions rather than flooding the canvas with red/amber fills. Completed negative research outcomes (`no_candidate`, `closed`, `stopped`), unstable gains, unchanged results, uncertain economics, and future work stay neutral and are stated clearly in words or a compact status pill/dot. A research summary with no winning candidates can have zero red cards. Declare representative samples in the exported legend. Check both themes and reopen the saved scene. Follow `skills/locus-map-primitives/references/card-presentation.md` for clear engineering naming — never compress titles into ambiguous stubs or raw internal ticket codes just to clear a wrap warning.
 
-Keep topic contents focused on real diagram pages organized as nested namesake folders (using `order` and `[topics."..."]` in `locus-map.toml` only when custom titles, entry points, or sibling ordering are needed). Keep cross-canvas drilldowns in `[[links]]` (including optional `node` targets on `.locus-map.json` views or `view = "sketch"` targets on `.excalidraw` sketches) and attach the protocol and report to each node. If two results fed the experiment, draw and source both labeled relations to the same card in an ordinary view. Reserve foldable reading trees for single-parent canvases. See the topic contents guidance in `docs/LOCAL-DOCUMENT.md`.
+Organize [pages in a space](../01-context/folder.md#spaces-pages-and-hierarchy) with nested folders or a declared `parent`.
+Keep cross-canvas drilldowns in `[[links]]` (including optional `node` targets on `.locus-map.json` views or `view = "sketch"` targets on `.excalidraw` sketches) and attach the protocol and report to each node. If two results fed the experiment, draw and source both labeled relations to the same card in an ordinary view. Reserve foldable reading trees for single-parent canvases. See the topic contents guidance in `docs/LOCAL-DOCUMENT.md`.
 For requested soft lines, keep rounded or curved routing while adjusting
 spacing, side ports and lanes. Inspect crossings and detours on the final scene.
 For long notes and reports with figures, see “Package reading files with the
