@@ -3,7 +3,7 @@ import { personFixture } from '../adapter/person-fixture.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseAndValidate, indexModel } from '../../src/contract/index.js';
-import { boundTextBox, semanticElementId, inspectSemanticDrift, resolveSemanticSelection } from '../../src/adapter/index.js';
+import { boundTextBox, findSemanticElement, semanticElementId, inspectSemanticDrift, resolveSemanticSelection } from '../../src/adapter/index.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
 import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
@@ -121,6 +121,73 @@ test('focus thickens native strokes of the selected item and its direct neighbou
   assert.ok(edge.strokeWidth - edge.source.strokeWidth > 2);
   assert.ok(edge.clip && edge.source.endArrowhead);
   assert.equal(JSON.stringify(scene), before);
+});
+
+test('rounded arrow highlight gaps follow the rendered label for edge, neighbor and path selection', () => {
+  const example = JSON.parse(readFileSync(new URL('../../.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json', import.meta.url), 'utf8'));
+  const { elements } = example.scenes[example.model.id], indexes = indexModel(example.model);
+  const arrow = findSemanticElement(elements, 'edge', 'build');
+  const label = findSemanticElement(elements, 'edge', 'build', 'label');
+  const { x, y, width, height } = label;
+  const path = directedPath(indexes, 'you', 'cli');
+  const focus = { kind: 'edge', id: 'build' };
+  const clip = (target, bounds) => focusStrokes(elements, indexes, target, bounds).find(item => item.source === arrow).clip;
+  const pathClip = bounds => pathPrimitives(elements, path, bounds).find(item => item.id === arrow.id).clipRects;
+  assert.deepEqual(clip(focus), { x: x - 4, y: y - 4, width: width + 8, height: height + 8 });
+  label.x = label.y = -9999;
+  const before = structuredClone(elements);
+  const paintedBounds = ([text], byId) => {
+    if (text !== label) return [text.x, text.y, text.x + text.width, text.y + text.height];
+    assert.equal(byId.get(text.containerId), arrow);
+    return [100, 80, 300, 104];
+  };
+  const expected = { x: 96, y: 76, width: 208, height: 32 };
+  assert.deepEqual(clip(focus, paintedBounds), expected);
+  assert.deepEqual(clip({ kind: 'node', id: 'you' }, paintedBounds), expected);
+  assert.deepEqual(pathClip(paintedBounds), [expected]);
+  assert.deepEqual(elements, before);
+
+  for (const override of [{ isDeleted: true }, { containerId: 'other' }, { opacity: 0 }, { text: ' ' }]) {
+    const original = { ...label };
+    Object.assign(label, override);
+    assert.equal(clip(focus, paintedBounds), null);
+    assert.deepEqual(pathClip(paintedBounds), []);
+    Object.assign(label, original);
+  }
+  const mask = { id: semanticElementId('edge', 'build', 'label-mask'), type: 'rectangle', x, y, width, height };
+  elements.push(mask);
+  assert.deepEqual(clip(focus), { x, y, width, height });
+  const [rect] = pathClip();
+  assert.deepEqual(rect, { x, y, width, height });
+  rect.x++;
+  assert.equal(mask.x, x);
+});
+
+test('path strokes skip visible text lines, keep empty margins and paint badges last', () => {
+  const ops = [], context = new Proxy({}, { get: (_, key) => (...args) => ops.push([key, ...args]) });
+  const text = { type: 'text', x: 335, y: 146, width: 1270, height: 24, fontSize: 19, fontFamily: 5,
+    text: 'Map runs the .mjs file', textAlign: 'left', autoResize: false };
+  const elements = [
+    text,
+    { ...text, x: 80, width: 1112, height: 72, text: 'Title\n\nSubtitle', textAlign: 'center' },
+    { ...text, x: 0, y: 0, width: 400, textAlign: 'right', angle: Math.PI / 2 },
+    ...[{ isDeleted: true }, { opacity: 0 }, { strokeColor: 'transparent' }, { containerId: 'arrow' },
+      { text: ' ' }].map(override => ({ ...text, ...override })),
+  ];
+  const node = { type: 'rectangle', x: 130, y: 132, width: 4, height: 408, angle: 0 };
+  assert.equal(pathBadgeCircle(node, 0.6).radius, 20);
+  paintHighlights(context, [{ ...node, badge: 2, lineWidth: 6 }], { zoom: { value: 0.6 } },
+    { left: 0, top: 0, width: 1500, height: 850 }, 1, elements);
+  const gaps = ops.filter(([name]) => name === 'clearRect').slice(1); // Exclude the canvas reset.
+  assert.equal(gaps.length, 4);
+  const [, left, , width] = gaps[0];
+  assert.ok(left === 335 && left + width > 480 && left + width < 1530);
+  for (const [, x, , w] of gaps.slice(1, 3)) assert.ok(x > 212 && x + w / 2 === 636);
+  assert.deepEqual(gaps.slice(1, 3).map(([, , y]) => y), [146, 194]);
+  assert.ok(ops.some(([name, angle]) => name === 'rotate' && angle === Math.PI / 2));
+  assert.equal(gaps[3][1] + gaps[3][3], 200, 'right-aligned in local axes');
+  assert.ok(ops.indexOf(gaps[3]) < ops.findIndex(([name]) => name === 'arc'));
+  assert.ok(ops.indexOf(gaps[3]) < ops.findIndex(([name]) => name === 'fillText'));
 });
 
 test('focus follows the visible contour parts of composite cards', () => {

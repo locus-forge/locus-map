@@ -2,7 +2,7 @@ import { exportToCanvas, getCommonBounds, sceneCoordsToViewportCoords } from '@e
 import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip } from './geometry.js';
 import { findSemanticElement } from '../adapter/identity.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { focusStrokes, pathPrimitives, paintHighlights } from './highlight.js';
+import { clearStandaloneText, focusStrokes, pathPrimitives, paintHighlights } from './highlight.js';
 
 const strokePadding = width => width * 2 + 12;
 
@@ -70,11 +70,11 @@ export function HighlightOverlay({ api, indexes, focus, path, stageRef }) {
       if (!context) return;
       const elements = api.getSceneElements(), state = api.getAppState();
       if (path) {
-        paintHighlights(context, pathPrimitives(elements, path), state, bounds, ratio);
+        paintHighlights(context, pathPrimitives(elements, path, getCommonBounds), state, bounds, ratio, elements);
         return;
       }
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const visible = focusStrokes(elements, indexes, focus)
+      const visible = focusStrokes(elements, indexes, focus, getCommonBounds)
         .filter(({ source, strokeWidth }) => strokeInViewport(source, strokeWidth, state, bounds));
       const visibleIds = new Set(visible.map(({ source }) => source.id));
       for (const id of rasters.keys()) if (!visibleIds.has(id)) rasters.delete(id);
@@ -98,6 +98,10 @@ export function HighlightOverlay({ api, indexes, focus, path, stageRef }) {
           schedule();
         }).catch(() => { /* A failed overlay cannot affect the native scene. */ });
       }
+      const origin = sceneCoordsToViewportCoords({ sceneX: 0, sceneY: 0 }, state);
+      context.translate(origin.x - bounds.left, origin.y - bounds.top);
+      context.scale(state.zoom.value, state.zoom.value);
+      clearStandaloneText(context, elements);
     };
     const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(draw); };
     const unsubscribe = api.onChange(schedule), unsubscribeScroll = api.onScrollChange(schedule);
