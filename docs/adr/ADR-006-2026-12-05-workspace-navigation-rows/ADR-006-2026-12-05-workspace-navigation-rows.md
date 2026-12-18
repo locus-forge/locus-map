@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-18T00:42:31Z"
-source_commit: "a611351f2266"
+updated: "2026-12-18T01:04:17Z"
+source_commit: "5b8a338e0136"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -41,6 +41,18 @@ For example, edit a map with Contents open. A yellow reminder appears just
 before **View** and **Edit**. Undo the change or save it. The reminder clears
 without moving the controls, the map or the navigation tree. On narrow
 screens a compact indicator retains the full message as accessible text.
+
+## Share a draft from its status (2026-12-18)
+
+The owner moved the separate **Prompt** action into **Unsaved changes**.
+Readers can now share the changes where they first see the reminder. Place
+**Discard** beside it and keep both actions on the existing toolbar row.
+
+For example, move a card and open **Unsaved changes**. Copy the component
+summary and attach the draft PNG. After the agent rebuilds the file,
+**Refresh library** leaves the edit visible. **Discard** opens the saved
+replacement. See [sharing a draft](../../VIEWER.md#share-or-discard-unsaved-changes)
+for scope and recovery.
 
 ## Keep the drawing still under Contents (2026-12-16)
 

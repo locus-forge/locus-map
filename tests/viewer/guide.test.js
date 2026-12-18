@@ -124,8 +124,12 @@ test('authored page.legend.items preserves custom area, relation and node labels
     const handoffPos = html.indexOf('Проверенный стык / сигнал OK');
     const releasePos = html.indexOf('Ключевой шаг релиза');
     assert.ok(boundaryPos > 0 && handoffPos > boundaryPos && releasePos > handoffPos, `${profile}: authored legend order must be preserved`);
-    assert.equal(html.includes('>Область<'), false, `${profile}: custom area label must not revert to generic Область`);
-    assert.equal(html.includes('>Обычная карточка<'), false, `${profile}: declared legend must not append undeclared generic card rows`);
+    assert.equal(html.includes('>Area<') || html.includes('>Область<'), false, `${profile}: custom area label must not revert to generic Area`);
+    assert.equal(html.includes('>Standard card<') || html.includes('>Обычная карточка<'), false, `${profile}: declared legend must not append undeclared generic card rows`);
+    assert.equal(diagramGuideTriggerLabel(projection), 'Diagram key', `${profile}: trigger label stays English on Russian map`);
+    assert.ok(html.includes('aria-label="About this map"'), `${profile}: guide region label stays English`);
+    assert.ok(html.includes('How to read this diagram'), `${profile}: guide reading heading stays English`);
+    assert.ok(html.includes('Условные обозначения'), `${profile}: authored Russian legend title must be preserved`);
     const arrow = scene.elements.find(el => el.customData?.locusMap?.kind === 'edge' && el.customData.locusMap.semanticId === 'handoff');
     assert.ok(html.includes(`stroke="${arrow.strokeColor}"`), `${profile}: arrow sample must match actual relation color`);
     assert.ok(html.includes('M21 6 L30 12 L21 18 Z'), `${profile}: arrow sample must render filled triangle arrowhead`);
@@ -235,4 +239,87 @@ test('CQ-F-001: actual HTML guide shows both complete independent texts only for
   for (const sourceDescription of [undefined, '']) assert.match(renderToStaticMarkup(React.createElement(DiagramGuide, { model, sourceDescription })), /class="lm-diagram-scope">Same<\/p>/);
   const retained = personFixture(); retained.description = 'Retained scope';
   assert.equal(renderToStaticMarkup(React.createElement(DiagramGuide, { model: retained, sourceDescription: 'Ignored context' })), renderToStaticMarkup(React.createElement(DiagramGuide, { model: retained })));
+});
+
+test('service chrome in DiagramGuide and EditorialKey stays English on Russian maps while preserving authored Russian text', async () => {
+  const { savedCardTemplate } = await import('../../src/adapter/cards/template.js');
+  const source = validateDiagramSource({
+    schemaVersion: 1,
+    id: 'ru-editorial-service-ui',
+    title: 'Контур платежей',
+    question: 'Как платёж доходит до расчётов?',
+    profile: 'editorial-v5',
+    accent: 'pay',
+    language: 'ru',
+    nodes: [
+      { id: 'api', label: 'Шлюз', kind: 'component' },
+      { id: 'pay', label: 'Оплата', kind: 'component' },
+    ],
+    relations: [
+      { id: 'send', from: 'api', to: 'pay', label: 'запрос', colour: 'accent', line: 'solid' },
+    ],
+    areas: [
+      { id: 'zone', title: 'Зона расчётов', style: 'outline', nodes: ['api', 'pay'] },
+    ],
+    layout: { mode: 'grid', routing: 'orthogonal', cells: { api: [0, 0], pay: [0, 1] } },
+    page: { legend: false },
+  });
+  const { model, chain } = compileDiagramSource(source);
+  const projection = projectedModel(model, chain.views[0]);
+  const scene = sceneFor(projection, { includePageLegend: false });
+  // Trigger hatched fill explanation row to verify English service copy.
+  const shape = scene.elements.find(el => el.customData?.locusMap?.kind === 'node' && el.customData.locusMap.role === 'shape');
+  shape.fillStyle = 'hachure';
+
+  assert.equal(diagramGuideTriggerLabel(projection), 'Diagram key');
+  const html = renderToStaticMarkup(React.createElement(DiagramGuide, {
+    model: projection,
+    elements: scene.elements,
+    template: savedCardTemplate('editorial-v5'),
+    onClose: () => {},
+  }));
+  for (const text of [
+    'lang="en"',
+    'aria-label="About this map"',
+    'aria-label="Close legend"',
+    'Area',
+    'Action',
+    'Action · Accent',
+    'Diagonal hatching is the card fill.',
+    'How to read this diagram',
+    'Контур платежей',
+    'Как платёж доходит до расчётов?',
+  ]) {
+    assert.ok(html.includes(text), `Missing expected text ${JSON.stringify(text)}:\n${html}`);
+  }
+  for (const russianUi of ['Условные обозначения', 'Закрыть условные обозначения', 'Компоненты', 'Действие', 'Акцент', 'Обычная карточка', 'Область', 'Диагональная штриховка', 'Как читать эту схему']) {
+    assert.equal(html.includes(russianUi), false, `Unexpected Russian service UI ${JSON.stringify(russianUi)}`);
+  }
+
+  // Uniform component maps keep the English "Components" badge even on Russian maps.
+  const ruCompact = compactFixture('model');
+  ruCompact.title = 'Компоненты оплаты';
+  for (const node of ruCompact.nodes) {
+    node.kind = 'component';
+    node.technical = { ...(node.technical ?? {}), type: 'Component', external: false, language: 'ru' };
+  }
+  const compactHtml = renderToStaticMarkup(React.createElement(DiagramGuide, {
+    model: ruCompact,
+    template: savedCardTemplate(ruCompact.presentationProfile),
+    onClose: () => {},
+  }));
+  assert.ok(compactHtml.includes('class="lm-diagram-guide-badge">Components</strong>'), compactHtml);
+  assert.ok(compactHtml.includes('Компоненты оплаты'));
+  assert.equal(compactHtml.includes('>Компоненты<'), false);
+
+  // Retained C4 Russian model keeps English role/arrow labels and About trigger.
+  const ruC4 = personFixture();
+  ruC4.title = 'Русская карта';
+  for (const node of ruC4.nodes) node.technical = { ...(node.technical ?? {}), language: 'ru' };
+  assert.equal(diagramGuideTriggerLabel(ruC4), 'About this map');
+  const c4Html = renderToStaticMarkup(React.createElement(DiagramGuide, { model: ruC4, onClose: () => {} }));
+  for (const label of ['Русская карта', 'Default key:', 'Person', 'Component', 'Data Store', 'Call / dependency / flow', 'Close legend']) {
+    assert.ok(c4Html.includes(label), `C4 guide missing ${JSON.stringify(label)}`);
+  }
+  assert.equal(c4Html.includes('Компонент') || c4Html.includes('Хранилище данных') || c4Html.includes('О карте'), false);
 });

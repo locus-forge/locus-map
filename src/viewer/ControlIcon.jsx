@@ -1,6 +1,7 @@
 import React from 'react';
 
 const strokes = {
+  discard: 'M3 11a9 9 0 1 1 2 7M3 4v7h7',
   back: 'M19 12H5m6-6-6 6 6 6',
   collapse: 'm7 10 5 5 5-5',
   expand: 'm7 14 5-5 5 5',

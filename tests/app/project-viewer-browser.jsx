@@ -75,7 +75,7 @@ async function checkStationary(before) {
 const color = () => api.getAppState().viewBackgroundColor;
 async function paint(value) {
   api.updateScene({ appState: { viewBackgroundColor: value }, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-  await until(() => color() === value && status()?.includes('несохранённые'), 'native edit did not mark the active file dirty');
+  await until(() => color() === value && status()?.includes('Unsaved changes'), 'native edit did not mark the active file dirty');
 }
 
 async function choose(id) {
@@ -483,8 +483,9 @@ async function runViewer() {
   row('overview', home).click();
   await arrived('overview', home);
   assert(color() === '#eeeeef', 'in-file trip lost the source scene draft');
+  assert(button('Discard all (2)'), 'The toolbar must disclose when discard affects multiple views');
   active().querySelector('[aria-label="Save chain file"]').click();
-  await until(() => status()?.includes('Сохранено'), 'source file did not confirm Save');
+  await until(() => status()?.includes('Saved to file'), 'source file did not confirm Save');
   assert(writes.length === 1 && writes[0].map === 'overview', 'Save used the wrong document binding');
   const overviewScenes = saved.get('overview').bundle.scenes;
   assert(Object.values(overviewScenes).some(scene => scene.appState?.viewBackgroundColor === '#eeeeef')
@@ -567,7 +568,7 @@ async function runViewer() {
     'target read failure lacked a copy-path button');
   assert(sourceEditor === editor() && sourceCard.isConnected && route() === `details/${home}`
     && JSON.stringify(camera()) === JSON.stringify(sourceCamera), 'target refusal replaced source state');
-  assert(writes.at(-1).map === 'details' && writes.at(-1).revision === '2' && status()?.includes('Сохранено'),
+  assert(writes.at(-1).map === 'details' && writes.at(-1).revision === '2' && status()?.includes('Saved to file'),
     'target refusal did not retain the confirmed source revision');
   const slow = deferred();
   let readStarted = false;
@@ -637,6 +638,23 @@ async function runViewer() {
   await until(() => editor() !== dirtyEditor && !prompt(), 'could not open the new disk revision');
   assert(history.length === visitCount && !error(), 'refresh changed history or left an error');
 
+  stage = 'discard only the reviewed version';
+  const beforeDiscard = editor(), savedColor = color(), writeCount = writes.length;
+  await paint('#fbdfdc');
+  const releaseRead = deferred(), startedRead = deferred();
+  readHook = () => { startedRead.resolve(); return releaseRead.promise; };
+  button('Discard').click();
+  await startedRead.promise;
+  await paint('#fefdec');
+  readHook = () => {};
+  releaseRead.resolve();
+  await until(() => error()?.includes('draft changed while reopening'), 'late edit lost during discard');
+  assert(editor() === beforeDiscard && color() === '#fefdec', 'discard lost a newer edit');
+  button('Discard').click();
+  await until(() => editor() !== beforeDiscard && !status()?.includes('Unsaved changes'), 'direct discard did not reopen the saved version');
+  assert(!prompt() && !error() && color() === savedColor && history.length === visitCount && writes.length === writeCount,
+    'discard prompted, wrote to the file, changed history or restored the wrong revision');
+
   stage = 'guarded manual import';
   await paint('#fafafb');
   const input = document.querySelector('input[type="file"]');
@@ -654,6 +672,15 @@ async function runViewer() {
 
   assert(active().querySelector('.lm-saved-link code')?.textContent === 'locus-map view FILE'
     && !active().querySelector('.lm-saved-link a'), 'manual import did not explain how to share the file');
+
+  stage = 'discard edits in a manually imported view';
+  active().querySelector('[data-target-view-id="' + middle + '"]').click();
+  await until(() => current()?.viewId === middle && editor().querySelector('.excalidraw'), 'imported view missing');
+  await until(() => active().querySelector('.lm-mode button:not(:disabled)'), 'imported view still loading');
+  await paint('#fbdfdc');
+  button('Discard').click();
+  await until(() => !button('Discard') && color() !== '#fbdfdc', 'manual import did not reset');
+  assert(current()?.viewId === middle && !current()?.mapId && !location.search, 'discard lost the selected imported view');
 
   stage = 'Back and Forward before the first project editor installs';
   root.unmount();

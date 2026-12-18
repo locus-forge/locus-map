@@ -182,10 +182,12 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const openedIds = useMemo(() => new Set(openedElements.map(element => element.id)), [openedElements]);
   const draftElements = useCallback(elements => documentDraftElements(elements, openedIds), [openedIds]);
   const fullSceneElements = useCallback(elements => mergeRetainedLegend(latestRef.current?.model ?? model, elements, retainedLegendRef.current), [model]);
-  const readDraftElements = useCallback(() =>
-    sameInstallation(installedRef.current, model, scene) && !treeRef.current && api
-      ? draftElements(fullSceneElements(api.getSceneElementsIncludingDeleted())) : null,
-  [model, scene, api, draftElements, fullSceneElements]);
+  const readDraft = useCallback(() => {
+    if (!sameInstallation(installedRef.current, model, scene) || !api) return null;
+    if (editSource?.readDraft) return editSource.readDraft();
+    if (treeRef.current) return null;
+    return currentScene(draftElements(fullSceneElements(api.getSceneElementsIncludingDeleted())), api.getAppState(), api.getFiles());
+  }, [model, scene, api, editSource, draftElements, fullSceneElements]);
   const showTree = useCallback((prepared, state) => {
     const current = { prepared, state };
     treeRef.current = current;
@@ -870,9 +872,10 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
-    {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) && (mode === 'edit' || drift) &&
+    {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) &&
+      (promptTarget === undefined ? mode === 'edit' || drift : promptTarget) &&
       <SceneEditPrompt key={editTarget.viewId} promptTarget={promptTarget} api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}
-        drift={drift} readDraftElements={readDraftElements} inspectScene={inspectScene} flush={installedRef.current.flush} bound={Boolean(originalBinding)} />}
+        drift={drift} readDraft={readDraft} inspectScene={inspectScene} flush={installedRef.current.flush} bound={editSource?.library} />}
   </div>;
 }
 

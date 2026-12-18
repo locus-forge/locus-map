@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-16T19:40:15Z"
+updated: "2026-12-18T00:41:45Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -115,32 +115,39 @@ Edit changes the native representation, not the canonical facts. Presentation
 movement/style may persist; semantic label, identity or relation-direction edits
 produce drift rather than silently rewriting the model. Changing facts requires
 source/review reconciliation and a semantic rebuild, not an inspector or canvas edit.
-In a workspace, enter **Edit**, open **Prompt** beside **New drawing** and
-**Refresh library**, and choose **Copy prompt**. Embedded editors without a
-location bar keep their own disclosure beside the canvas.
-The text identifies the saved document when known, its model and active view.
-It compares the current elements with that view as originally opened. Additions
-and deletions include the object ID, text and geometry. Edits include before and
-after values; moves include both coordinates and the displacement in scene units.
-Copied elements have distinct native IDs even when their semantic mappings match.
-Undo removes reversed changes. Camera moves, zoom and selection are excluded.
 
-Choose **Export edits** to download a `.locus-map-edits.json` file for an authoring agent. It contains the opened and edited native scenes, target information, the element changes grouped where possible, and any admission diagnostics. Two PNG previews show the affected area with a common frame and scale. The file includes the scenes even when a preview cannot be rendered. A draft that changes a canonical label can be exported for reconciliation while its normal document Save remains blocked. Native sketches also offer **Export edits** in Edit. See [native Draw sketches](LOCAL-DOCUMENT.md#native-draw-sketches) for comparing the saved edits with regenerated output.
+### Share or discard unsaved changes
 
-Copying keeps the draft in the editor. Send the prompt to the authoring agent,
-who can reconcile the changes with the source and rebuild the document. In a
-project library, select **Refresh library** to revalidate an atomically replaced
-or in-place rebuilt file and update a clean active map while preserving `map`,
-`view`, and `node` when they still exist; if the active editor has unsaved
-edits, **Refresh library** keeps the dirty editor open and preserves both the
-in-memory draft and its write lock (reporting that the saved file changed so you
-can keep editing, download a copy, or reselect the page to replace the draft).
-A browser reload also revalidates and displays the current saved file, but
-proceeding with a browser reload discards unsaved in-memory edits. For a
-single-file bound viewer, reload after an in-place rewrite or restart the viewer
-if the file was replaced by a rename. For a manual import, use **Open** on the
-rebuilt document. Saving an allowed layout change is still available
-independently; the prompt continues to compare against the version first opened.
+Move a card in **Edit** and open the yellow **Unsaved changes** control
+beside **View** and **Edit**. Viewer messages stay in English even when
+the diagram uses another language. The viewer keeps your draft in this tab.
+It sends nothing to an agent automatically.
+
+- **Copy prompt** identifies the document, source when known, model and current
+  view. It summarizes the changes since opening this view by component or
+  relation where possible. It includes text changes, approximate movement and
+  diagnostics. Check the quoted labels against the source.
+- **Download PNG** renders the full current drawing, including unsaved edits,
+  at up to 1600 pixels on its longest side. Attach it to the prompt to show
+  the surrounding layout. The image excludes viewer controls and selection.
+- **Export edits** downloads a `.locus-map-edits.json` file with the opened
+  and edited scenes, exact element changes, native IDs and diagnostics. Its two
+  PNG previews use the same bounds and scale around the affected area. If
+  rendering fails, the file still contains the scenes. A blocked semantic edit
+  can still be shared. Native drawings also offer PNG and edit exports.
+
+**Discard** immediately drops the document's unsaved edits and reopens the
+saved version. A manual import returns to the opened file. With multiple edited
+views, **Discard all** shows their count. Open each affected view to export its
+changes before discarding. A failed reopen or a later edit during the workspace
+reload keeps the draft open.
+
+If the agent rebuilds the map, **Refresh library** discovers the new file.
+A clean view updates in place and retains the page and selected card when they
+still exist. A dirty view keeps its draft and write lock. Use **Discard** to
+load the replacement when ready. A browser reload loses the in-memory draft.
+For a single-file viewer, restart it if a rename replaced the file. For a
+manual import, use **Open** on the rebuilt document.
 
 A five-CSS-pixel maximum path displacement distinguishes click from drag,
 including a pointer that returns to its starting position. Multitouch, modified
@@ -150,7 +157,7 @@ Hit routing tests rotated bounds and polylines; labels and images are only
 geometric candidates. Every semantic identity, including bound text and sequence
 lifelines, is resolved through the adapter. Small child shapes precede surrounding
 component boundaries. Ambiguous native multiselection does not invent one card.
-Semantic drift pauses cards and highlights. Open **Prompt** to inspect the changes and admission diagnostics.
+Semantic drift pauses cards and highlights. Open **Unsaved changes** to inspect the changes and admission diagnostics.
 
 The official editor's main menu offers **Dark mode / Light mode**; its native
 Alt+Shift+D shortcut also remains enabled. Theme is uncontrolled official editor
@@ -186,8 +193,8 @@ scrolls.
 Viewer controls follow quiet, borderless chrome so diagram content and reading
 notes stay primary:
 
-- A [yellow unsaved reminder](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16)
-  appears immediately to the left of **View** and **Edit**. On narrow screens,
+- A [yellow Unsaved changes control](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16)
+  appears with **Discard** to the left of **View** and **Edit**. On narrow screens,
   hover over the indicator to read the full message. Saving or undoing the
   last edit clears the warning without shifting the canvas or **Contents**.
 - **Inspector header:** show the selected node, relation or task title.
@@ -602,7 +609,7 @@ Use the return action to revisit the originating card. Keep those links out
 of the sidebar so the page names stay together.
 
 For example, follow a review card to a delivery map, move the package card
-and inspect **Prompt** at the top right. The connected arrows and captions
+and open **Unsaved changes** at the top right. The connected arrows and captions
 move with the card. To reuse its appearance in another drawing, return to
 **View** and [save a blank template](VIEWER-LAUNCH.md#save-a-drawing).
 If another build replaces the file, [open the current version](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link)

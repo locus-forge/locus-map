@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-18T00:42:31Z"
+updated: "2026-12-18T01:04:17Z"
 ---
 
 # Viewing and saving the result file
@@ -136,7 +136,9 @@ before reconciling the change. Choose **Open latest version** in the warning
 to recheck the library and open the affected page. If a draft is open,
 **Stay** keeps it in the editor. **Download a copy** protects a valid draft
 before **Discard and open** loads the replacement. For edits that change
-semantics, use **Prompt** and **Export edits** before leaving.
+semantics, open [**Unsaved changes**](VIEWER.md#share-or-discard-unsaved-changes)
+and choose **Export edits** before leaving. The adjacent **Discard** button
+reopens the saved document immediately and drops unsaved edits across its views.
 **Save** writes the active file with its admitted scenes. Changing views in
 one file preserves edits to its other views. Leaving an edited file offers a
 choice to save, discard the edits or stay. An unavailable target leaves the

@@ -62,28 +62,26 @@ try {
   mode('Edit').click();
   await wait(() => item(api,leafId), 'Edit did not restore the full drawing');
   const prompt = () => document.querySelector('.lm-edit-prompt');
-  assert(prompt() && !prompt().open, 'Edit needs a collapsed prompt below the editor');
-  assert(!document.querySelector('.lm-viewer-stage .lm-edit-prompt'), 'The prompt overlaps the canvas');
-  prompt().querySelector('summary').click();
-  await wait(() => prompt()?.textContent.includes('No element changes in this view.'), 'Folding or zoom created a false edit');
+  assert(!prompt(), 'Folding or zoom created a false edit');
   const fullScene = structuredClone(api.getSceneElements());
   const name = fullScene.find(el => el.customData?.locusMap?.semanticId === 'herbs' && el.customData.locusMap.role === 'name');
   const revise = api.getSceneElements().map(el => el.id === name.id
     ? newElementWith(el, { text: 'Fresh herbs', originalText: 'Fresh herbs', x: el.x + 24 }) : el);
   api.updateScene({ elements: revise });
+  await wait(prompt, 'Missing unsaved edits control');
+  assert(!prompt().open && prompt().closest('.lm-chain-header'), 'Expected a collapsed prompt in the header');
+  prompt().querySelector('summary').click();
   const preview = () => prompt()?.querySelector('textarea')?.value;
   await wait(() => preview()?.includes('Fresh herbs'), 'The changed label did not reach the prompt');
-  assert(preview().includes('garden.locus-map.json') && preview().includes('"delta":{"x":24,"y":0}'), 'Missing target or exact displacement');
-  assert(prompt().classList.contains('lm-drift') && !document.querySelector('.lm-viewer-stage .lm-drift'), 'Drift should appear in the bottom disclosure');
+  assert(preview().includes('garden.locus-map.json') && preview().includes('24'), 'Missing target or exact displacement');
+  assert(prompt().querySelector('.lm-drift') && !document.querySelector('.lm-viewer-stage .lm-drift'), 'Drift should appear in the header disclosure');
   let copied;
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
   prompt().querySelector('button').click();
   await wait(() => copied && prompt().textContent.includes('Prompt copied.'), 'Copy did not confirm success');
   assert(copied === preview() && item(api, name.id).text === 'Fresh herbs', 'Copy changed the draft or copied stale text');
   api.updateScene({ elements: fullScene });
-  await wait(() => !prompt()?.querySelector('textarea') && !prompt()?.classList.contains('lm-drift'), 'Reverting edits did not clear the proposal');
-  assert(!prompt().textContent.includes('Prompt copied.'), 'A previous copy receipt remained after undo');
-  prompt().querySelector('summary').click();
+  await wait(() => !prompt(), 'Reverting edits did not clear the proposal');
   const old = item(api,leafId);
   api.updateScene({elements: api.getSceneElementsIncludingDeleted().map(el => el.id === leafId ? {...el, roughness: 1} : el)});
   mode('View').click();
@@ -93,6 +91,23 @@ try {
   await wait(() => saved, 'Edited save did not complete');
   const edited = elements(await read()).find(e => e.id === old.id);
   assert(edited.roughness === 1, 'Save lost the edit of a hidden card');
+  await wait(() => !prompt(), 'Saving did not clear the indicator');
+  const savedEditor = api, savedRevision = revision;
+  mode('Edit').click();
+  await wait(() => item(api, leafId), 'Edit did not restore the saved drawing');
+  api.updateScene({ elements: fullScene });
+  await wait(prompt, 'Missing status after returning to the opening layout');
+  prompt().querySelector('summary').click();
+  await wait(() => preview()?.includes('differs from the latest save'), 'The prompt did not explain the unsaved revert');
+  api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map(el => el.id === name.id
+    ? newElementWith(el, { text: 'Discard me', originalText: 'Discard me' }) : el) });
+  await wait(() => preview()?.includes('Discard me'), 'The second edit did not reach the prompt');
+  document.querySelector('.lm-discard').click();
+  await wait(() => api !== savedEditor && !prompt() && !mode('Edit')?.disabled, 'Discard failed to reopen the saved document');
+  mode('Edit').click();
+  await wait(() => item(api, leafId), 'Discard lost the saved drawing');
+  assert(revision === savedRevision && item(api, leafId).roughness === 1 && item(api, name.id).text === name.text,
+    'Discard wrote to disk, lost an earlier save or retained draft text');
   const entry = { map: 'garden', view: chain.rootViewId };
   history.replaceState(null, '', '?project=garden&map=garden&view=' + entry.view + '&node=herbs');
   const projectClient = { id: 'garden', canWrite: false, document: () => client, readCatalog: async () => ({

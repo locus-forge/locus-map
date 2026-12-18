@@ -1,5 +1,6 @@
 import { ControlIcon, RailToggle } from './ControlIcon.jsx';
-import { SaveStatus } from './SaveStatus.jsx';
+import { SaveStatus, UnsavedChanges } from './SaveStatus.jsx';
+import { snapshotEditScene } from './editHandoff.js';
 import { SavedDiagramLink, savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { ViewerHeader } from './ViewerHeader.jsx';
@@ -99,6 +100,22 @@ function detachDocumentAddress() {
   window.history.replaceState(window.history.state, '', address);
 }
 
+async function openBoundDocument(documentClient, saved) {
+  const installation = await openChainBundle(saved.bundle);
+  if (documentClient.viewId && !installation.chain.views.some(view => view.id === documentClient.viewId)) {
+    installation.dispose();
+    throw new Error('This saved document has no view with the requested ID.');
+  }
+  return { ...installation, binding: {
+    client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
+    originals: saved.originals, originalReveals: saved.originalReveals,
+    sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
+    originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
+    linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
+    writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
+  } };
+}
+
 /** Admit the whole document before replacing the current interface installation. */
 export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentClient, initialError, onReady }) {
   const [installed, setInstalled] = useState(null);
@@ -119,7 +136,8 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
   useEffect(() => {
     const previous = retainedRef.current;
     retainedRef.current = installed;
-    if (previous && previous !== installed) previous.dispose?.();
+    // Resetting a manual import reuses its asset URLs in a fresh editor.
+    if (previous && previous.dispose !== installed?.dispose) previous.dispose?.();
   }, [installed]);
   useEffect(() => () => {
     requestRef.current++;
@@ -133,19 +151,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
     let saved;
     const prepare = documentClient ? (async () => {
       saved = await documentClient.read();
-      const installation = await openChainBundle(saved.bundle);
-      if (documentClient.viewId && !installation.chain.views.some(view => view.id === documentClient.viewId)) {
-        installation.dispose();
-        throw new Error('This saved document has no view with the requested ID.');
-      }
-      return { ...installation, binding: {
-        client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
-        originals: saved.originals, originalReveals: saved.originalReveals,
-        sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
-        originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
-        linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
-        writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
-      } };
+      return openBoundDocument(documentClient, saved);
     })() : generateInstallation(model, chain, assets);
     prepare.then(next => {
       if (request !== requestRef.current) next.dispose();
@@ -159,6 +165,36 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
     });
     return () => { if (request === requestRef.current) requestRef.current++; };
   }, [model, chain, assets, documentClient, install]);
+
+  const discard = async (session, viewId, editor) => {
+    if (busy || session.pendingSave) return;
+    if (!editor?.capture()) {
+      setError(new Error('Finish the current edit before discarding changes.'));
+      return;
+    }
+    const client = installed.binding?.client;
+    if (!client) {
+      // Imports have no writer. Remount from the immutable installation.
+      install({ ...installed, startView: viewId });
+      return;
+    }
+    const request = ++requestRef.current;
+    const version = session.version, write = session.latestWrite;
+    setBusy(true);
+    try {
+      const next = await openBoundDocument(client, await client.read());
+      if (request !== requestRef.current) { next.dispose(); return; }
+      if (!editor.capture() || version !== session.version || session.latestWrite !== write || session.pendingSave || !next.scenes.has(viewId)) {
+        next.dispose();
+        throw new Error('The draft or view changed while reopening. Review your changes and try again.');
+      }
+      install({ ...next, startView: viewId });
+    } catch (failure) {
+      if (request === requestRef.current) setError(attachFileErrorContext(failure, installed.binding.path));
+    } finally {
+      if (request === requestRef.current) setBusy(false);
+    }
+  };
 
   const openFile = useCallback(async file => {
     if (!file) return;
@@ -203,7 +239,7 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
     <input ref={inputRef} className="lm-chain-file-input" type="file" accept=".json,.locus-map.json,application/json" aria-label="Choose a chain file"
       onChange={event => { const [file] = event.target.files || []; event.target.value = ''; openFile(file); }} />
     {installed
-      ? <InstalledViewChain key={installed.installationId} installation={installed} onReady={onReady}
+      ? <InstalledViewChain key={installed.installationId} installation={installed} onReady={onReady} onDiscard={discard}
         busy={busy} fileError={error} rebuildAvailable={Boolean(rebuildInput)} onOpen={() => inputRef.current?.click()}
         onRebuild={rebuild} onDismissError={dismissError} onFileError={failure => {
           if (installed.installationId === installationIdRef.current) { setError(failure); setRebuildInput(null); }
@@ -222,8 +258,8 @@ export function ViewChainViewer({ model, chain, assets = EMPTY_ASSETS, documentC
 }
 
 export function InstalledViewChain({ installation, busy, fileError, rebuildAvailable, onOpen, onRebuild, onDismissError, onFileError, onReady,
-  editorSession, stage, project }) {
-  const startView = stage?.viewId ?? installation.binding?.client?.viewId ?? installation.chain.rootViewId;
+  editorSession, stage, project, onDiscard }) {
+  const startView = stage?.viewId ?? installation.startView ?? installation.binding?.client?.viewId ?? installation.chain.rootViewId;
   const controller = useMemo(() => createViewChainState(installation.chain, startView), [installation, startView]);
   const session = useMemo(() => editorSession ?? createChainEditorSession(installation), [installation, editorSession]);
   const { saving, saveStatus, writeBlocked, comparison, dirty } = useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
@@ -253,10 +289,12 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const sourcePath = activeMember?.sourcePath ?? installation.binding?.sourcePath;
   const editSource = useMemo(() => ({
     scene: installation.scenes.get(viewId),
+    readDraft: () => session.scenes.get(viewId),
+    library: Boolean(project?.catalog?.library),
     revision: { opened: installation.binding?.revision, known: () => session.savedRevision },
     target: { document: installation.binding?.path ?? installation.fileName, sourcePath, modelId: installation.model.id,
       projectId: project?.catalog?.project, mapId: project?.route?.map, viewId, title: view.title },
-  }), [installation, session, sourcePath, viewId, view.title, project?.catalog?.project, project?.route?.map]);
+  }), [installation, session, sourcePath, viewId, view.title, project?.catalog?.library, project?.catalog?.project, project?.route?.map]);
   useEffect(() => {
     if (stage || !dirty) return; // Project navigation already owns its unload guard.
     const warn = event => { event.preventDefault(); event.returnValue = true; };
@@ -462,6 +500,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     if (!activeCanvas || activeCanvas.format !== 'locus-map' || !openCanvas?.viewId) return undefined;
     return {
       scene: activeCanvas.scenes.get(openCanvas.viewId),
+      readDraft: () => session.getCanvasScene(openCanvas.canvasId, openCanvas.viewId),
+      library: Boolean(project?.catalog?.library),
       revision: { opened: installation.binding?.revision, known: () => session.savedRevision },
       target: {
         document: installation.binding?.path ?? installation.fileName,
@@ -488,6 +528,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     installation.binding?.revision,
     installation.fileName,
     project?.catalog?.project,
+    project?.catalog?.library,
     project?.route?.map,
   ]);
   const installView = useCallback(targetViewId => {
@@ -587,6 +628,28 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     onClick={effectiveReturnTarget.onReturn}><ControlIcon name="back" /><span className="lm-return-label">{effectiveReturnTarget.title}</span></button>;
   const downloadLabel = 'Download a copy';
 
+  const changedViews = dirty ? session.dirtyViews() : [];
+  const otherViews = changedViews.filter(item => item.canvasId !== openCanvas?.canvasId
+    || item.viewId !== (canvasOpen ? activeCanvasView?.id : viewId));
+  const currentChanged = otherViews.length < changedViews.length;
+  const editedViewTitle = ({ canvasId, viewId }) => {
+    if (!canvasId) return viewById.get(viewId)?.title ?? viewId;
+    const canvas = installation.canvases.get(canvasId);
+    const attachment = Object.values(installation.model.reading?.files ?? {}).find(file => file.canvasId === canvasId);
+    const title = attachment?.title || attachment?.name || canvas.model?.title || canvasId;
+    const view = canvas.chain?.views.find(item => item.id === viewId);
+    return view && view.title !== title ? title + ' / ' + view.title : title;
+  };
+  const readCanvasHandoff = async () => {
+    const editor = canvasEditorRef.current;
+    if (!editor || !await editor.flush() || editor !== canvasEditorRef.current) return null;
+    return {
+      target: { kind: 'sketch', document: binding?.path ?? installation.fileName, canvasId: openCanvas.canvasId,
+        title: openCanvas.title, attachment: openCanvas.file?.name, sourcePath: openCanvas.file?.sourcePath },
+      before: snapshotEditScene(activeCanvas.drawing),
+      after: snapshotEditScene(session.getCanvasDrawing(openCanvas.canvasId)),
+    };
+  };
   const documentControls = <>
     <nav className="lm-chain-breadcrumb" aria-label={canvasOpen ? 'Canvas title' : savedDocument ? 'Document title' : 'View breadcrumb'}>
       {!showLocation && sourceBack}
@@ -594,7 +657,12 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         ? <span aria-current="page" title={activeCanvasTitle}>{activeCanvasTitle}</span>
         : savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
     </nav>
-    {binding && <SaveStatus message={saveStatus} dirty={dirty} />}
+    {dirty ? <UnsavedChanges message={saveStatus} count={changedViews.length}
+      disabled={saving || busy || canvasLocked || project?.opening}
+      onDiscard={onDiscard && (() => onDiscard(session, viewId, canvasOpen ? canvasEditorRef.current : editor.current))}>
+      {otherViews.length > 0 && <p>Discard applies to the whole document. Other edited views: {otherViews.map(editedViewTitle).join(', ')}. Open each view to export its edits.</p>}
+      {currentChanged && <div className="lm-prompt-target" ref={setPromptTarget} />}
+    </UnsavedChanges> : binding && <SaveStatus message={saveStatus} />}
     <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} inert={canvasLocked ? '' : undefined} />
     <div className="lm-chain-actions" role="group" aria-label="Chain file actions">
       {(previous || project?.canBack) && <button className="lm-chain-back lm-icon-button" type="button" title={previous ? `Back to ${previous.title}` : 'Back to previous diagram'} aria-label="Back to previous diagram" onClick={back}><ControlIcon name="back" /></button>}
@@ -659,7 +727,6 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
             {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
             {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
           </span>)}
-        <div className="lm-prompt-target" ref={setPromptTarget} />
         {project?.libraryActions}
       </div>}
       <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
@@ -697,7 +764,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
                   if (!stage || stage.active) session.rememberGridDefaults(viewId, value);
                   onReady?.(value);
                 }}
-                onInstalled={stage || view.readingTree ? value => {
+                onInstalled={value => {
                   editor.current = value;
                   stage?.onInstalled({
                     ...value,
@@ -742,7 +809,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
                     resizeVisit: () => (openCanvasRef.current ? canvasEditorRef.current?.resizeVisit?.() : value.resizeVisit?.()),
                     cameraForVisit: () => (openCanvasRef.current ? openCanvasRef.current.parentCamera : value.cameraForVisit?.()),
                   });
-                } : undefined}
+                }}
                 onInstallError={stage?.onInstallError}
                 onSceneChange={next => {
                   if (!stage || stage.active) session.change(viewId, next, api.current);
@@ -757,6 +824,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
                     key={`canvas:${openCanvas.canvasId}`}
                     transitioning={canvasLocked}
                     editSource={canvasEditSource}
+                    promptTarget={promptTarget}
                     sourceDescription={activeCanvas.model.description}
                     model={activeCanvas.projected.get(openCanvas.viewId)}
                     scene={openCanvas.scene}
@@ -825,6 +893,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
                   <EmbeddedExcalidrawEditor
                     key={`canvas:${openCanvas.canvasId}`}
                     drawing={openCanvas.drawing}
+                    promptTarget={promptTarget} readHandoff={readCanvasHandoff}
                     title={openCanvas.title}
                     toolbarTarget={toolbarTarget}
                     onHydrated={hydratedJson => {

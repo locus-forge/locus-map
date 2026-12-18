@@ -86,9 +86,9 @@ An update rebuilds the layout from the source; it never preserves an old arrange
 
 In a writable project, **Save chain file** persists allowed presentation edits to the map. **Download a copy**
 keeps the project file intact. Both check the drawing against the model. Neither writes back to the author source.
-For a proposed change to a mapped label or relation, a person can send the agent the text from **Copy prompt**
-or a `.locus-map-edits.json` from **Export edits** in **Prompt**. This is change evidence, including before/after
-scenes and diagnostics for a rejected edit, distinct from a portable map or rebuild candidate. The agent checks
+Open **Unsaved changes** to share a proposed label or relation change. Use **Copy prompt** and attach
+the image from **Download PNG**. For exact edits, **Export edits** supplies a `.locus-map-edits.json` file
+with both scenes and diagnostics. Treat these files as evidence of a proposal. The agent checks
 the proposal against the sources, applies agreed changes and rebuilds. The user inspects the result. Run the
 move/Save/reopen check on a copy outside the folder root, so the check itself never makes the root differ from its
 build.
