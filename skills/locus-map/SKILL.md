@@ -1,6 +1,6 @@
 ---
 name: locus-map
-description: "Create or revise an interactive Locus Map, Draw board or researched view. Audit a service map against code or refresh it from Git changes."
+description: "Create or revise an interactive Locus Map, Draw board or researched view. Organize pages in a space. Audit a service map against code or refresh it from Git changes."
 ---
 
 # locus-map
@@ -18,6 +18,7 @@ Markdown links here stay inside this skill. Resolve Map `docs/` and `skills/` pa
 Check `.locus-map/preferences.md` against the current request, which takes priority.
 Read [only enough to orient](references/01-context/orientation.md). A README may suffice. For a technical question, identify the likely parts, state and one change across a boundary.
 Save the verbatim request, `reader-question`, `audience`, `outputLanguage` and `Must show` in [handoff.md](assets/artifact-handoff.md) in the [diagram folder](references/01-context/folder.md).
+For a space, [choose the library and organize its pages](references/01-context/folder.md#spaces-pages-and-hierarchy).
 Preserve literal identifiers, spatial requirements and all repeated units. Pass the original frame unchanged to authorized delegates.
 **Result** — a short working prompt and open questions. Keep inferred scope distinct from user requirements. Ask only about gaps that change the result.
 
@@ -37,7 +38,7 @@ Explain limits and obtain agreement before substituting.
 
 **Result** — record `View choice` and a full outline per canvas. Name the start, participants, important inputs, changes, outcomes and links where relevant.
 For calls or branches, include the question to investigate, when to stop and what would change the proposed form.
-State what the reader can explain with Inspector closed. For a library, distinguish each topic's purpose and the route between them.
+State what the reader can explain with Inspector closed. For a space, name each page’s purpose, parent and links.
 
 ## 3. Show the plan and settle the visual choice
 
@@ -90,7 +91,8 @@ Use `docs/VIEWER-LAUNCH.md` and `docs/LOCAL-DOCUMENT.md`. The npm package includ
 ```
 
 Reuse the project workspace on 8181. Open the private launch address locally. Never share or store it. For one isolated topic use `"$MAP_BIN" view <diagram>`.
-Click real nodes and arrows, check the explanations, sources and navigation. On a disposable copy move a bound unit, Save and reopen. Check semantic protection.
+Click real nodes and arrows, check explanations, sources, navigation and [Contents hierarchy](references/05-check/checks.md#verify-space-and-hierarchy-in-contents).
+On a disposable copy move a bound unit, Save and reopen. Check semantic protection.
 For research keep a fresh reader's first answers from the public map unchanged, then assess against the sealed key. Without a trial, report comprehension as untested.
 
 Return the source, document, inspected PNG, report and README with a verified reopen command. Show the PNG inline where supported.

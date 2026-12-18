@@ -30,9 +30,57 @@ links it.
 
 Feedback lives beside the delivered document. Follow [Revise a diagram from feedback](revise.md) for the editing workflow and older handoffs.
 
-## Deliver nested topic maps
+## Spaces, pages and hierarchy
 
-When the reader requests separate maps, place subtopics directly under `.locus-map/<topic>/<subtopic>/<subtopic>.locus-map.json` (no `pages/` folder). Use `skills/locus-map-primitives/SKILL.md` and `docs/LOCAL-DOCUMENT.md` for optional library-root `locus-map.toml` links, ordering, and `[topics."..."]`. Use [the destination rule](../04-author/connected-diagram.md#choose-what-a-card-opens) to choose what opens. Hand over the topic folder, its member files, and the verified open URL (`docs/VIEWER-LAUNCH.md`). Test edits on a copy of the topic folder together.
+Start with the space the reader names. Inspect its existing topic folders and `locus-map.toml` before adding pages.
+Keep existing paths when changing how readers navigate.
+
+| Reader's term | What to use in Locus Map |
+| --- | --- |
+| Workspace | The running viewer with its project tabs. The machine-local registry is `~/.locus-map/projects.toml`. |
+| Space | One library, usually a named project tab. Its root is the configured `folder`, conventionally `.locus-map/`. There is no `space` key or extra directory. |
+| Page | A topic in **Contents**. The folder and its source or document share a name. For example, `gates/gates.mjs` and `gates/gates.locus-map.json` represent one page. |
+| View | A diagram within a document. Additional views appear under its root view and share its model and Save action. Separate page files save independently. |
+
+### Choose how to nest pages
+
+For a new space, nest topic folders when the file structure should match the reading order.
+To show **Lifecycle → Gates → Deployment**, give each parent its own page. Keep each source beside its built document.
+
+```text
+.locus-map/
+  lifecycle/
+    lifecycle.locus-map.json
+    gates/
+      gates.locus-map.json
+      deployment/
+        deployment.locus-map.json
+```
+
+For existing sibling folders `lifecycle/`, `gates/` and `deployment/`, keep the files in place.
+Merge these settings into the library's `locus-map.toml` to show the same tree.
+Both the section name and `parent` are folder paths relative to the library root.
+
+```toml
+[topics."gates"]
+parent = "lifecycle"
+
+[topics."deployment"]
+parent = "gates"
+```
+
+The link to Deployment still uses `deployment/deployment.locus-map.json`. A topic carries its children and drafts with it.
+Remove `parent` to restore the folder hierarchy. Use the parent's `order` to sort its immediate children by folder name.
+
+- Use `parent` for placement in **Contents**. Use `[[links]]` for [card destinations](../04-author/connected-diagram.md#choose-what-a-card-opens).
+  A link does not set a page's parent. For a foldable tree inside a drawing, use `readingTree`.
+- A folder without its own page passes its children up a level. A source awaiting its first build appears as **UNBUILT**.
+  Keep active variants in `<topic>/drafts/<variant>/<variant>.*`. They appear last as **DRAFT** rows. Avoid a `pages/` wrapper.
+- Both ends of a declared parent relationship need a page outside `main/` and `drafts/`. A missing endpoint leaves that assignment inactive.
+  A cycle or a tree over eight levels deep disables all declared parents. Check **Contents** for `INVALID_TOPIC_PARENT`.
+
+[Verify the tree](../05-check/checks.md#verify-space-and-hierarchy-in-contents) and deliver the topic folders, manifest if used,
+and a verified reopen command. See `docs/LOCAL-DOCUMENT.md` for the scanner rules and `docs/VIEWER-LAUNCH.md` for choosing a library.
 
 ## Project main page (`main/main.mjs`)
 
