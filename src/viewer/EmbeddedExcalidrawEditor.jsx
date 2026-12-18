@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import * as ExcalidrawPackage from '@excalidraw/excalidraw';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
+import { EditHandoffButton } from './SceneEditPrompt.jsx';
 import { sketchSettings } from '../bundle/sketch.js';
 import { attachWheelZoom, observeDrawingFit, OPEN_ZOOM_MARGIN } from './camera.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
@@ -28,7 +29,7 @@ function normalizeDrawing(value) {
 }
 
 /** Interactive full-stage Excalidraw host for embedded `.excalidraw` attachments. */
-export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChangeDrawing, onHydrated, onEditor, onError }) {
+export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, promptTarget, readHandoff, onChangeDrawing, onHydrated, onEditor, onError }) {
   const [api, setApi] = useState(null);
   const [sketchMode, setSketchMode] = useState('view');
   const [loading, setLoading] = useState(true);
@@ -280,6 +281,9 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, onChan
 
   return <div className="lm-viewer" data-mode={sketchMode}>
     {toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar}
+    {promptTarget && createPortal(<div className="lm-handoff-actions">
+      <EditHandoffButton readHandoff={readHandoff} disabled={loading || failed} />
+    </div>, promptTarget)}
     <div className="lm-viewer-stage" ref={stageRef} tabIndex={-1} role="region" aria-label={`${title} canvas`}
       onDropCapture={event => {
         if (!nativeEditorRef.current?.inert) return;

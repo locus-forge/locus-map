@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
 import { ViewerHeader } from './ViewerHeader.jsx';
-import { SaveStatus } from './SaveStatus.jsx';
+import { SaveStatus, UnsavedChanges } from './SaveStatus.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
 import { cameraFromAppState } from './viewChainState.js';
@@ -138,7 +138,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
 }
 
 export function SketchCanvas({
-  session, initialCamera, active, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
+  session, initialCamera, active, onDiscard, opening, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
   openFile, onFileError, route, location, compactHeader, returnTo, canBack, onBack, savedAddress, viewerSettings,
 }) {
   const host = useRef(null);
@@ -305,7 +305,10 @@ export function SketchCanvas({
     <nav className="lm-chain-breadcrumb" aria-label="Drawing title">
       <span aria-current="page" title={documentName}>{documentName}</span>
     </nav>
-    <SaveStatus message={inlineStatus} dirty={dirty} />
+    {dirty && onDiscard ? <UnsavedChanges message={inlineStatus} onDiscard={onDiscard} disabled={!active || !ready || saving || opening}>
+      <p>Download an image of this draft or export the exact edits for your agent.</p>
+      <div className="lm-handoff-actions"><EditHandoffButton disabled={!active || !ready} readHandoff={readHandoff} /></div>
+    </UnsavedChanges> : <SaveStatus message={inlineStatus} dirty={dirty} />}
     <div className="lm-viewer-toolbar" role="toolbar" aria-label="Drawing interaction">
       <div className="lm-mode" role="group" aria-label="Mode">
         <button type="button" aria-pressed={mode === 'view'} disabled={!ready} onClick={() => changeMode('view')}>View</button>
@@ -378,7 +381,7 @@ export function SketchCanvas({
         </section>
       </div>
     </div>
-    {mode === 'edit' && <div className="lm-edit-prompt"><div className="lm-edit-prompt-body">
+    {!onDiscard && mode === 'edit' && <div className="lm-edit-prompt"><div className="lm-edit-prompt-body">
       <EditHandoffButton disabled={!active || !ready} readHandoff={readHandoff} />
     </div></div>}
   </article>;

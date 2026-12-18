@@ -5,7 +5,7 @@ import { EditorialKey, hasDeclaredLegendItems } from './EditorialKey.jsx';
 import { ARCHIMATE_PROFILE } from '../contract/archimateNotation.js';
 import { diagramGuide, glyphParts } from '../adapter/presentation.js';
 import { cardTemplate, contextualCardTemplate } from '../adapter/cards/template.js';
-import { diagramLanguage, presentationLabels } from '../adapter/cards/labels.js';
+import { presentationLabels } from '../adapter/cards/labels.js';
 import './diagramGuide.css';
 
 function GlyphPart({ role, part }) {
@@ -59,27 +59,26 @@ function ArrowSample({ relation }) {
 export function diagramGuideTriggerLabel(model) {
   if (!model?.nodes?.length || typeof model.title !== 'string') return null;
   if (model.presentationProfile === ARCHIMATE_PROFILE) return 'Legend / About';
-  const language = diagramLanguage(model);
   if (hasDeclaredLegendItems(model) || supportsNodeAppearance(model.presentationProfile)) {
-    return language === 'ru' ? 'Условные обозначения' : 'Diagram key';
+    return 'Diagram key';
   }
-  return presentationLabels(language, model.presentationProfile).about;
+  return presentationLabels('en', model.presentationProfile).about;
 }
 
 /** Reading context is always model-backed, never copied from editable canvas text. */
 export function DiagramGuide({ model, elements, relationKeys, sourceDescription, template: selectedTemplate, onClose, id }) {
   if (!model?.nodes?.length || typeof model.title !== 'string') return null;
   const template = contextualCardTemplate(model, cardTemplate({ template: selectedTemplate }));
-  const guide = diagramGuide(model, { template, sourceDescription });
-  const language = diagramLanguage(model), labels = presentationLabels(language, model.presentationProfile);
+  const guide = diagramGuide(model, { template, sourceDescription, guideLanguage: 'en' });
+  const labels = presentationLabels('en', model.presentationProfile);
   const declared = hasDeclaredLegendItems(model) && Boolean(elements?.length);
   const editorial = !declared && supportsNodeAppearance(model?.presentationProfile) && Boolean(elements?.length) && relationKeys === undefined;
-  const closeLabel = language === 'ru' ? 'Закрыть условные обозначения' : 'Close legend';
-  return <section id={id} className="lm-diagram-guide" aria-label={labels.about} lang={language}>
+  const closeLabel = 'Close legend';
+  return <section id={id} className="lm-diagram-guide" aria-label={labels.about} lang="en">
     <header className="lm-diagram-guide-header">
       <div className="lm-diagram-guide-heading">
         <h2>{guide.title}</h2>
-        {template.hideComponentType && <strong className="lm-diagram-guide-badge">{language === 'ru' ? 'Компоненты' : 'Components'}</strong>}
+        {template.hideComponentType && <strong className="lm-diagram-guide-badge">Components</strong>}
       </div>
       {onClose && <button type="button" className="lm-diagram-guide-close" aria-label={closeLabel} title={closeLabel} onClick={onClose}>×</button>}
     </header>
@@ -93,7 +92,6 @@ export function DiagramGuide({ model, elements, relationKeys, sourceDescription,
             ArrowSample={ArrowSample}
             model={model}
             elements={elements}
-            language={language}
             declaredOnly={declared}
             keyAria={labels.keyAria}
           />

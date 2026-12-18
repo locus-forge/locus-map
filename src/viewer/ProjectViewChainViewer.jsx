@@ -276,7 +276,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     return () => { installation?.dispose(); };
   }, [active?.installation]);
 
-  async function transition(entry, position, { builtVersion, refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false } = {}) {
+  async function transition(entry, position, { builtVersion, discardDraft, refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false } = {}) {
     refreshRef.current?.abort();
     refreshRef.current = null;
     setRefreshing(false);
@@ -558,7 +558,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             };
           }
         }
-        const viewId = route?.view ?? installation.chain.rootViewId;
+        const viewId = route?.view ?? discardDraft?.viewId ?? installation.chain.rootViewId;
         if (!installation.scenes.has(viewId)) throw new Error('The document has no such diagram.');
         if (route?.node && !installation.projected.get(viewId)?.nodes?.some(node => node.id === route.node)) {
           missingNode = route.node;
@@ -595,7 +595,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             observedWrite = write;
           }
           departureVersion = source.session.version;
-          if (source.session.snapshot().dirty) {
+          // Discard applies only to the draft present at the click. A later
+          // edit or save must never inherit permission to replace that draft.
+          if (discardDraft && (departureVersion !== discardDraft.version || observedWrite !== startingWrite)) {
+            throw new Error('The draft changed while reopening. Review your changes and try again.');
+          }
+          if (source.session.snapshot().dirty && !discardDraft) {
             prompted = true;
             const { action, version } = await wait(new Promise((resolve, reject) => {
               setPrompt({
@@ -840,6 +845,18 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     };
   }, [projectClient, workspace, history, launchUrl]);
 
+  const discard = (slot, viewId) => {
+    if (slot !== activeRef.current || slot.session.pendingSave || pending) return;
+    if (!slot.editor.capture()) {
+      reportDocumentError(editFailure(slot.editor));
+      return;
+    }
+    return transition(slot.entry, undefined, {
+      discardDraft: { version: slot.session.version, viewId }, forceReopen: true, replaceCurrent: true,
+      refreshCatalog: Boolean(slot.entry.route && catalogRef.current?.library),
+    });
+  };
+
   const navigate = async (route, origin) => {
     const source = activeRef.current?.entry;
     const insideSubpage = sameProjectRoute(source?.route, route) && !sameProjectRoute(source.returnTo?.route, route) && !sameProjectRoute(sectionEntry(catalogRef.current, route, contents), route);
@@ -1012,7 +1029,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           if (preview?.revision && preview.revision !== current.session.savedRevision) {
             setError(attachFileErrorContext(
               Object.assign(
-                new Error('The saved file changed on disk while you have unsaved edits. Keep editing, download a copy, or reselect this page to load the replacement.'),
+                new Error('The saved file changed on disk while you have unsaved edits. Keep editing, download a copy or discard your edits to open the latest version.'),
                 { code: 'DOCUMENT_CHANGED', retryEntry: current.entry },
               ),
               slotFilePath(current, refreshed),
@@ -1217,7 +1234,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />}
           {libraryActions}
         </>} />
-      : slot.sketch ? <SketchCanvas session={slot.session} initialCamera={slot.camera} active={visible} onInstalled={editor => slot.onInstalled(editor)}
+      : slot.sketch ? <SketchCanvas session={slot.session} onDiscard={() => discard(slot)} opening={Boolean(pending)} initialCamera={slot.camera} active={visible} onInstalled={editor => slot.onInstalled(editor)}
         onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={reportDocumentError}
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
@@ -1233,7 +1250,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()}
             onOpenDocument={() => openInZed(slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />}
           {libraryActions}
-        </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session}
+        </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session} onDiscard={(_session, viewId) => discard(slot, viewId)}
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
         project={{ projectTabs, openLatest: visible ? openLatest : undefined, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,

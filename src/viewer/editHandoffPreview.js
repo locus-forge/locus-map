@@ -1,4 +1,5 @@
 import { convertToExcalidrawElements, exportToSvg, getCommonBounds, restore } from '@excalidraw/excalidraw';
+import { filterCanvasLegendElements } from './canvasLegend.js';
 
 const MAX_EDGE = 1600;
 const PADDING = 32;
@@ -144,13 +145,20 @@ async function renderPng(side, frame) {
   return png;
 }
 
+function previewSide(scene) {
+  const elements = active(scene);
+  const byId = new Map(elements.map(element => [element.id, element]));
+  return { scene, elements, byId, bounds: geometry(elements, byId) };
+}
+
+export async function renderDraftPng(scene, model) {
+  const side = previewSide(model ? { ...scene, elements: filterCanvasLegendElements(model, scene.elements) } : scene);
+  return renderPng(side, frameFor([side], { whole: true }));
+}
+
 export async function renderEditHandoffPreview({ before, after, changes }) {
   try {
-    const sides = [before, after].map(scene => {
-      const elements = active(scene);
-      const byId = new Map(elements.map(element => [element.id, element]));
-      return { scene, elements, byId, bounds: geometry(elements, byId) };
-    });
+    const sides = [before, after].map(previewSide);
     const area = previewArea(changes, before, after);
     const frame = frameFor(sides, area);
     return { ...frame, area: area.whole ? 'whole-scene' : 'changed-area',

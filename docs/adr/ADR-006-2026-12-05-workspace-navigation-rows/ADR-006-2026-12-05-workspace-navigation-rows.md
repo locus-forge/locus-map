@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-16T18:42:28Z"
-source_commit: "86086ab81a49"
+updated: "2026-12-18T01:04:17Z"
+source_commit: "5b8a338e0136"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -42,6 +42,18 @@ before **View** and **Edit**. Undo the change or save it. The reminder clears
 without moving the controls, the map or the navigation tree. On narrow
 screens a compact indicator retains the full message as accessible text.
 
+## Share a draft from its status (2026-12-18)
+
+The owner moved the separate **Prompt** action into **Unsaved changes**.
+Readers can now share the changes where they first see the reminder. Place
+**Discard** beside it and keep both actions on the existing toolbar row.
+
+For example, move a card and open **Unsaved changes**. Copy the component
+summary and attach the draft PNG. After the agent rebuilds the file,
+**Refresh library** leaves the edit visible. **Discard** opens the saved
+replacement. See [sharing a draft](../../VIEWER.md#share-or-discard-unsaved-changes)
+for scope and recovery.
+
 ## Keep the drawing still under Contents (2026-12-16)
 
 The owner found that fitting the drawing again when the sidebar changed
@@ -64,3 +76,16 @@ For example, if opening Personal fails because its project ID expired,
 choose the icon and then Personal. [Workspace home](../../VIEWER-LAUNCH.md#recover-a-running-workspace)
 opens the current server's root without carrying the old project ID or
 launch credentials. The same action works on a custom port.
+
+## Open a page or fold its branch (2026-12-18)
+
+A page can explain a topic and group its details. Select its title to read it.
+Use a separate, always visible arrow immediately to the left of the title
+to fold the branch. Reserve space for that control when a long title is cut
+short. Folding preserves the open page.
+
+For example, open Deployment under Gates, then collapse Gates. Deployment
+stays open and the closed branch marks its location. Select Gates to read
+the parent page without expanding its children. A page can have several
+incoming links, so only the [explicit parent](../../LOCAL-DOCUMENT.md#group-pages-without-moving-files)
+or the folder hierarchy determines its place in Contents.

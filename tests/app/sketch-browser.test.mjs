@@ -102,6 +102,16 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await canvas().click({ position: { x: 390, y: 240 } });
   await draw('rectangle', 290, 270, 490, 380);
   await status('Unsaved changes');
+  const modified = await canvas().elementHandle();
+  await page.locator('.lm-project-active .lm-save-status').click(wait);
+  await button('Download PNG').waitFor(wait);
+  await button('Export edits').waitFor(wait);
+  await button('Discard').click(wait);
+  await page.waitForFunction(oldCanvas => !oldCanvas.isConnected, modified);
+  await canvas().waitFor(wait);
+  await assert.rejects(fs.stat(join(home, '.locus-map')), { code: 'ENOENT' });
+  await draw('rectangle', 290, 270, 490, 380);
+  await status('Unsaved changes');
   await canvas().click({ position: { x: 290, y: 325 } });
   await page.keyboard.press('Enter');
   await page.locator('.excalidraw-wysiwyg').fill('Bound label', wait);

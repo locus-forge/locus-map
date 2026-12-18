@@ -449,7 +449,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   assert(!multiEn.includes('Additional materials'), 'vertical accordion section must not render');
   assert(!multiEn.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
-  // Multiple materials (N=4) + identical 4 bare sources (RU model): shows Russian listbox label and hides redundant Sources · 4.
+  // Multiple materials (N=4) + identical 4 bare sources (RU model): keeps English service chrome while preserving Russian authored text.
   const ruModel = fixture();
   for (const item of ruModel.nodes) item.technical = { ...(item.technical ?? {}), language: 'ru' };
   const ruNode = ruModel.nodes[0];
@@ -473,11 +473,15 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   const multiRu = render(ruModel, 'node', ruNode.id, {
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
   });
-  assert(multiRu.includes('role="listbox" aria-label="Материалы"'), 'Russian multi-material card must label its header listbox in Russian');
+  assert(multiRu.includes('role="listbox" aria-label="Materials"'), 'Russian multi-material card must keep English listbox label');
+  assert(multiRu.includes('aria-label="Choose material: experiments/assumptions/a.md"'), 'Russian multi-material card must keep English picker trigger label');
+  assert(multiRu.includes('<strong>Note</strong>'), 'Russian card must keep English Note chrome');
+  assert(multiRu.includes('Четыре гипотезы в очереди.'), 'Russian authored note content must be preserved');
+  assert(!multiRu.includes('Материалы') && !multiRu.includes('Выбрать материал') && !multiRu.includes('Заметка'));
   assert(!multiRu.includes('Дополнительные материалы'), 'vertical accordion section must not render');
   assert(!multiRu.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
-  // Partial overlap + line-range citation: keep distinct paths and line-range citations, note omitted attached files.
+  // Partial overlap + line-range citation: keep distinct paths and line-range citations, note omitted attached files in English.
   ruNode.sources = [
     ...ruNode.sources,
     'experiments/assumptions/a.md:10-40',
@@ -489,7 +493,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   assert(partialRu.includes('Sources · 2'), 'only non-duplicate sources (line range + distinct file) should be counted in Sources');
   assert(partialRu.includes('experiments/assumptions/a.md:10-40'));
   assert(partialRu.includes('src/train.py'));
-  assert(partialRu.includes('Ещё 4 указанных файла открыты выше в материалах.'));
+  assert(partialRu.includes('4 other cited files are attached in materials above.'));
 
   // Verified evidence records always stay visible even when their path matches an attached material.
   const evId = 'ev-match';
@@ -505,7 +509,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
     originalBinding: { shared: true, client: { readOriginalMarkdown: async () => '# Doc' } },
   });
   assert(withEvidence.includes('Sources · 1'), 'verified evidence must never be hidden by material deduplication');
-  assert(withEvidence.includes('Ещё 1 указанный файл открыт выше в материалах.'));
+  assert(withEvidence.includes('1 other cited file is attached in materials above.'));
 });
 
 test('primary material path bar renders before the note with structured icon actions and cited source actions without Related links', () => {

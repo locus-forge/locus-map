@@ -52,7 +52,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     const position = rect.bottom < window.innerHeight / 2 ? { top: rect.bottom + 4 } : { bottom: window.innerHeight - rect.top + 4 };
     setHint({ text: control.dataset.hint, style: { left: Math.max(4, Math.min(rect.left, innerWidth - 320)), ...position } });
   }
-  const chevron = <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2.5 3.5 3.5L4 9.5" /></svg>;
+  const chevron = <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4.25 2.5 3.5 3.5-3.5 3.5" /></svg>;
 
   function render(item, depth) {
     const key = pageKey(item);
@@ -81,6 +81,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
         <strong>{item.title}</strong>
         {item.isDraft && <span className="lm-draft-pill">DRAFT</span>}
         {item.unbuilt && <span className="lm-draft-pill lm-unbuilt-pill">UNBUILT</span>}
+        {containsCurrent && <span className="lm-active-branch-dot" aria-hidden="true" />}
       </span>
       {item.disambiguator && <small className="lm-tree-disambiguator">{item.disambiguator}</small>}
     </span>;
