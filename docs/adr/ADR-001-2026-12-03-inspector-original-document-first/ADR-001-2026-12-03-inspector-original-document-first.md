@@ -3,8 +3,8 @@ title: "Open the primary document on selection"
 type: adr
 status: active
 accepted: "2026-12-03"
-updated: "2026-12-16T19:40:16Z"
-source_commit: "f9f24b7eb332"
+updated: "2026-12-18T21:14:03Z"
+source_commit: "db4ffa4edf9a"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
 ---
 
@@ -12,7 +12,7 @@ description: "How a viewer selection opens its primary document and distinguishe
 
 ## Decision
 
-Selecting a task or selecting a node or relationship in View opens its available primary document directly. Text opens in the Inspector. See the [diagram clarification](#diagram-materials-2026-12-16) for canvas content. The [Edit selection decision](../ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) governs canvas editing. Render Markdown through its final section. Keep the raw source available for inspecting exact syntax and metadata.
+Selecting a task or selecting a node or relationship in View opens its available primary document directly. Text opens in the Inspector. See the [diagram clarification](#diagram-materials-2026-12-16) for canvas content. The [Edit selection decision](../ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) governs canvas editing. Render Markdown through its final section.
 
 For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For a diagram element, a short text field authored in PlantUML or JavaScript is an author's note. It can precede the primary document. When the reader needs a full explanation, assign a Markdown file to the element using its source format's supported route.
 
@@ -60,10 +60,21 @@ from a card that opens `docs/results.md`. The header, document and file actions
 now refer to the experiment. The card's note and the assignment order stay
 the same. A card with just one file shows it directly.
 
+## Reading Markdown and sources (2026-12-19)
+
+The owner retired the extra view of the Markdown source that previously
+exposed exact syntax and metadata. Tasks, packaged files and linked files
+now show one formatted document. The original files stay intact.
+
+For example, open a card with a guide and two citations. After the last
+section, expand **Sources · 2** to see the paths directly. The owner removed
+the second count and the status line that appeared on every citation list.
+Evidence and freshness warnings keep their own meaning.
+
 ## Reason
 
 The project owner accepted this interaction after a task preview required a second action to reach its body. Readers select a card to read its source. Reading the source directly also avoids maintaining a second account in the diagram. Revisit the rule with the owner if a new primary format requires a different reading interaction.
 
 ## Acceptance example
 
-Select a task with a short description, a Markdown list and a concluding section. Read the description and the entire formatted body in that Inspector by scrolling. Expanding the raw Markdown reveals the original frontmatter. Selecting another task opens that task's document.
+Select a task with a short description, a Markdown list and a concluding section. Read the description and the entire formatted body by scrolling. The Inspector shows no second copy of the task. Selecting another task opens that task's document.

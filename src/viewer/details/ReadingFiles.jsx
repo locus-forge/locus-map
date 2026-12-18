@@ -128,14 +128,13 @@ export function MaterialActions({ file, id, binding, selectedLine }) {
   </>;
 }
 
-function MarkdownMaterial({ file, assetUrls, linkedId, openRaw }) {
+function MarkdownMaterial({ file, assetUrls, linkedId }) {
   return <article aria-label={file.name ?? file.sourcePath} data-linked-markdown={linkedId}>
     <ReadingMarkdown file={file} assetUrls={assetUrls} />
-    <details className="lm-markdown-source" open={openRaw || undefined}><summary>View original Markdown</summary><pre tabIndex={0}>{file.text}</pre></details>
   </article>;
 }
 
-function LinkedMarkdown({ file, id, read, noSourceRoot = false, openRaw }) {
+function LinkedMarkdown({ file, id, read, noSourceRoot = false }) {
   const { sourcePath } = file;
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
@@ -159,13 +158,13 @@ function LinkedMarkdown({ file, id, read, noSourceRoot = false, openRaw }) {
     return <p className="lm-material-notice" role="status" data-markdown-pending="">Loading linked Markdown…</p>;
   }
   if (loaded.error) return <p className="lm-material-notice" role="status">{describeLinkedMarkdownError(loaded.error)}</p>;
-  return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} openRaw={openRaw} />;
+  return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} />;
 }
 
-function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview, openRaw }) {
+function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview }) {
   if (isLinkedMarkdown(file)) {
     const noSourceRoot = binding?.linkedMarkdownAvailable === false;
-    return <LinkedMarkdown file={file} id={id} read={noSourceRoot ? undefined : binding?.client?.readOriginalMarkdown} noSourceRoot={noSourceRoot} openRaw={openRaw} />;
+    return <LinkedMarkdown file={file} id={id} read={noSourceRoot ? undefined : binding?.client?.readOriginalMarkdown} noSourceRoot={noSourceRoot} />;
   }
   const href = hasHtmlOriginal(file) && htmlUrlFor(binding?.originalHtmlUrls, 'file', id);
   const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
@@ -215,11 +214,11 @@ export function materialTabLabels(ids, files) {
   return entries.map(entry => ({ id: entry.id, label: labelOf(entry), title: entry.full }));
 }
 
-export function ReadingFiles({ file, id, assetUrls, binding, openLinkedMarkdown = [], onOpenCanvas, onPreview }) {
+export function ReadingFiles({ file, id, assetUrls, binding, onOpenCanvas, onPreview }) {
   if (!file) return null;
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     <section key={id} aria-label="Primary document" data-material-id={id}>
-      <Material {...{ file, id, assetUrls, binding, onOpenCanvas, onPreview }} openRaw={openLinkedMarkdown.includes(id)} />
+      <Material {...{ file, id, assetUrls, binding, onOpenCanvas, onPreview }} />
     </section>
   </section>;
 }

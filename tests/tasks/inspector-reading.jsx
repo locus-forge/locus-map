@@ -66,7 +66,6 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   const first = await select('T-1');
   const second = await select('T-2');
   assert(first.signal.aborted && !body(), 'Task switch retained the previous read or document');
-  const exact = original.text;
   second.resolve(original);
   await until(() => body()?.querySelector('h2')?.textContent === 'Last heading', 'The full Markdown was not open inside the Inspector');
   const heading = body().querySelector('h2');
@@ -78,14 +77,17 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   reference.remove();
   assert(card().querySelector('[data-card-section="header"]').textContent === 'Second task' && !body().querySelector('h1'), 'The task title must appear once');
   assert(card().querySelector('.lm-author-note p').textContent === '**literal**' && !card().querySelector('.lm-author-note p strong'), 'The description must be a plain-text note');
-  const raw = card().querySelector('.lm-markdown-source');
-  assert(raw && !raw.open && raw.querySelector('pre').textContent === exact, 'Raw Markdown must remain accessible in a closed disclosure');
+  assert(!card().querySelector('.lm-markdown-source') && !card().textContent.includes('View original Markdown'), 'Task document must not render a raw Markdown disclosure');
+  assert(!card().textContent.includes('schema: task.v3'), 'Task metadata must not leak into the rendered body');
   assert(!card().innerText.includes('Read original') && !host.querySelector('dialog[open]'), 'Task document requires a second reader');
   first.resolve({ status: 'original', id: first.id, path: tasks[0].locator, title: tasks[0].title, body: 'Delayed first task', text: 'Delayed first task' });
   await new Promise(requestAnimationFrame);
   assert(!body().textContent.includes('Delayed first task'), 'An obsolete response replaced the current task');
 
-  raw.open = true;
+  const taskReferences = () => [...card().querySelectorAll('details')]
+    .find(details => details.querySelector('summary')?.textContent === 'Task references');
+  assert(taskReferences() && !taskReferences().open, 'Task references disclosure should start closed');
+  taskReferences().open = true;
   assert(!card().querySelector('.lm-connections') && !card().querySelector('[data-card-section="description"]'), 'Simplified Inspector must omit Connections and Diagram details');
   const sources = card().querySelector('.lm-evidence-section');
   if (sources) sources.open = true;
@@ -106,7 +108,8 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   await until(() => requests.length > beforeBack && !body(), 'Back did not wait for the original');
   requests.at(-1).resolve(original);
   await until(() => body()?.querySelector('h2'), 'Back did not reopen the original task');
-  assert(card().querySelector('.lm-markdown-source').open, 'Back lost the open raw Markdown disclosure');
+  assert(taskReferences()?.open, 'Back lost the open Task references disclosure');
+  assert(!card().querySelector('.lm-markdown-source'), 'Back must not render a raw Markdown disclosure');
   assert(card().scrollTop === previousScroll, 'Back lost the reading position');
 
   chooseEdge();

@@ -111,7 +111,7 @@ export function ReadingMarkdown({ file, assetUrls }) {
   return React.useMemo(() => {
     const parsed = kind === 'original' ? parseReadingMarkdown(text, { math: true })
       : parseStoredMarkdown({ text, images }, { math: true });
-    if (!parsed) return <p role="alert">Unable to render this Markdown. Open its original below.</p>;
+    if (!parsed) return <p role="alert">Unable to render this Markdown.</p>;
     if ('legacyBody' in parsed) return <CommonMarkOriginal body={parsed.legacyBody} lineOffset={parsed.lineOffset} images={images} assetUrls={assetUrls} />;
     return renderDocument(parsed.tokens, parsed.lineOffset, { images }, assetUrls);
   }, [kind, text, images, assetUrls]);

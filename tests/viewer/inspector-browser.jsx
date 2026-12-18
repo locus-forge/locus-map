@@ -122,7 +122,14 @@ async function checkMaterialActions(input, scene) {
     option(id).click();
   };
   selectMaterial('notes');
-  await until(() => card().querySelector('[data-linked-markdown="notes"] pre')?.textContent === notes, 'Wrong original');
+  await until(() => {
+    const article = card().querySelector('[data-linked-markdown="notes"]');
+    return article?.querySelector('h1')?.textContent === 'Guide'
+      && article.textContent.includes('Last')
+      && !article.querySelector('.lm-markdown-source');
+  }, 'Wrong original');
+  assert(!card().textContent.includes('View original Markdown') && !card().textContent.includes('title: Draft'),
+    'Linked Markdown must omit raw disclosure and hidden frontmatter');
   const zedIcon = zed().querySelector('svg');
   const zedTip = zed().querySelector('.lm-file-action-tip');
   assert(zedIcon?.getBoundingClientRect().width > 0 && zed().innerText.trim() === ''
