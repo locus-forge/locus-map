@@ -3,7 +3,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { openProjectLibrary, parseLibraryManifest } from '../../scripts/lib/project-catalog.mjs';
+import { buildProjectCatalogSnapshot, openProjectLibrary, parseLibraryManifest } from '../../scripts/lib/project-catalog.mjs';
+import { projectContents } from '../../src/viewer/projectContents.js';
+import { projectReturnTarget } from '../../src/viewer/projectNavigation.js';
 import { readProjectRegistry, readWorkspaceRegistry } from '../../scripts/lib/project-registry.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { projectView } from '../../src/adapter/chain.js';
@@ -46,6 +48,7 @@ function serializeManifest(manifest) {
   for (const [folder, section] of Object.entries(manifest.topics ?? {})) {
     lines.push(`[topics.${JSON.stringify(folder)}]`);
     if (section.title !== undefined) lines.push(`title = ${JSON.stringify(section.title)}`);
+    if (section.parent !== undefined) lines.push(`parent = ${JSON.stringify(section.parent)}`);
     if (section.entry !== undefined) lines.push(`entry = ${tomlValue(section.entry)}`);
     if (section.order !== undefined) lines.push(`order = ${tomlValue(section.order)}`);
     if (section.navigation !== undefined) lines.push(`navigation = ${tomlValue(section.navigation)}`);
@@ -109,6 +112,48 @@ async function setup(t) {
     },
   };
 }
+
+test('topic parents group pages in Contents and the author snapshot without rewriting links or addresses', async t => {
+  const fixture = await setup(t);
+  const delivery = 'delivery/delivery.locus-map.json';
+  const gates = 'gates/gates.locus-map.json';
+  for (const file of [delivery, gates]) {
+    await fs.mkdir(path.dirname(path.join(fixture.root, file)));
+    await fs.writeFile(path.join(fixture.root, file), fixture.initialText);
+  }
+  fixture.manifest.topics = {
+    delivery: { parent: 'gates', title: 'Delivery' },
+    gates: { parent: 'overview', title: 'Gates' },
+    overview: { title: 'Lifecycle', order: ['nested', 'gates'] },
+  };
+  fixture.manifest.links = [link('gate', delivery)];
+  const viewer = await fixture.start({ readOnly: true });
+  const catalog = await viewer.client.readCatalog();
+  const contents = projectContents(catalog);
+  const route = { map: delivery, view: 'overview' };
+  assert.deepEqual(contents.rows.map(row => row.map), [overviewMap]);
+  assert.deepEqual(contents.rows[0].children.map(row => row.map), [detailMap, gates]);
+  assert.equal(contents.breadcrumbs.get(delivery), 'Lifecycle › Gates › Delivery');
+  assert.equal(contents.locations.get(delivery), '.locus-map/delivery');
+  assert.equal(contents.destination(route).ancestors.length, 2);
+  assert.equal(contents.initiallyCollapsed.size, 0, 'the declared three-level branch is visible on first visit');
+  assert.deepEqual(projectReturnTarget(catalog, route, null, contents),
+    { route: { map: gates, view: 'overview' }, title: 'Gates' });
+  const origin = { route: { map: overviewMap, view: 'overview', node: 'gate' }, title: 'Source card' };
+  assert.deepEqual(projectReturnTarget(catalog, route, origin, contents), origin);
+  assert.deepEqual(catalog.links[0].to, route);
+  const snapshot = await buildProjectCatalogSnapshot(fixture.root);
+  assert.deepEqual(snapshot.topics[0].children.map(item => item.slug), ['overview/nested', 'gates']);
+  assert.equal(snapshot.topics[0].children[1].children[0].mapPath, '.locus-map/' + delivery);
+
+  // The same map can return to the top level on refresh without breaking a bookmark.
+  delete fixture.manifest.topics.delivery.parent;
+  await fs.writeFile(fixture.manifestFile, serializeManifest(fixture.manifest));
+  const refreshed = await viewer.client.readCatalog({ refresh: true });
+  const flat = projectContents(refreshed);
+  assert.deepEqual(flat.destination(route).ancestors, []);
+  assert.deepEqual(projectReturnTarget(refreshed, route, null, flat).route, origin.route);
+});
 
 test('locus-map.toml resolves card labels in links and rejects navigation key', async t => {
   const fixture = await setup(t);
@@ -444,6 +489,9 @@ test('locus-map.toml validation rejects traversal, duplicate order names, mixed 
   const fixture = await setup(t);
   assert.throws(() => parseLibraryManifest('entry = { map = "../outside.locus-map.json", view = "overview" }\n'), { code: 'INVALID_PROJECT' });
   assert.throws(() => parseLibraryManifest('order = ["a", "a"]\n'), { code: 'INVALID_PROJECT' });
+  for (const parent of ['../outside', '/absolute', '.hidden/topic', 'a/b/c/d/e/f/g/h/i', 42]) {
+    assert.throws(() => parseLibraryManifest(serializeManifest({ topics: { gate: { parent } } })), { code: 'INVALID_PROJECT' });
+  }
   assert.throws(() => parseLibraryManifest(serializeManifest({ links: Array.from({ length: 513 }, () => link('gate')) })), { code: 'INVALID_PROJECT' });
   await assert.rejects(fixture.start({ filePath: fixture.overview }), { code: 'INVALID_PATH' });
   await assert.rejects(fixture.start({ previousDocumentPath: fixture.overview }), { code: 'INVALID_PATH' });

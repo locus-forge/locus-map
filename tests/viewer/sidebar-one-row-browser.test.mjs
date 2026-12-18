@@ -249,6 +249,93 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.equal(await status.getAttribute('data-dirty'), null);
     assert.deepEqual(await geometry(), beforeSave, 'Saving moved the workspace');
   });
+
+  await t.test('narrow Contents keeps parent navigation independent of folding', async () => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.evaluate(() => window.sidebarFixture.mountTopics(true));
+    const aside = page.locator('.lm-project-active aside.lm-project-navigation');
+    const title = name => rail.locator(`[data-target-map-id="${name}/${name}.locus-map.json"]`);
+    const toggle = name => rail.locator('.lm-tree-row').filter({ has: page.locator(`[data-target-map-id^="${name}/"]`) })
+      .locator('.lm-library-group-toggle');
+    const selected = name => title(name).and(rail.locator('[aria-current="page"]')).waitFor();
+    await selected('platform');
+    await aside.getByRole('separator', { name: 'Diagram navigation width' }).press('Home');
+    await page.waitForFunction(() => document.querySelector('.lm-project-active aside.lm-project-navigation')?.offsetWidth === 160);
+    await title('tokens').waitFor();
+    const rows = await rail.evaluate(nav => [...nav.querySelectorAll('.lm-tree-row')].map(row => {
+      const label = row.querySelector('strong');
+      const button = row.querySelector('.lm-library-group-toggle');
+      const box = button?.getBoundingClientRect();
+      const icon = button?.querySelector('svg').getBoundingClientRect();
+      return {
+        x: label.getBoundingClientRect().left,
+        clipped: label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis',
+        toggle: button && {
+          visible: button.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+          width: box.width, height: box.height, iconSize: icon.width, right: box.right,
+          gap: label.getBoundingClientRect().left - icon.right,
+        },
+      };
+    }));
+    const [platform, gateway, tokens, storage, operations] = rows;
+    assert.ok(await rail.evaluate(nav => nav.scrollWidth <= nav.clientWidth));
+    assert.ok(rows.every(row => row.clipped));
+    assert.equal(platform.x, operations.x);
+    assert.equal(gateway.x, storage.x);
+    assert.ok(platform.x < gateway.x && gateway.x < tokens.x);
+    assert.ok([tokens, storage, operations].every(row => !row.toggle));
+    for (const { x, toggle: button } of [platform, gateway]) {
+      assert.ok(button.visible && button.width >= 24 && button.height >= 36);
+      assert.equal(button.iconSize, 12);
+      assert.ok(button.right <= x && button.gap <= 14);
+    }
+    await title('gateway').hover();
+    await aside.locator('.lm-tree-hint').waitFor();
+    assert.ok((await aside.locator('.lm-tree-hint').textContent()).includes(await title('gateway').getAttribute('aria-label')));
+    await title('platform').focus();
+    for (const button of [toggle('gateway'), title('gateway')]) {
+      await page.keyboard.press('Tab');
+      assert.ok(await button.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'));
+    }
+
+    await title('tokens').click();
+    await selected('tokens');
+    const address = page.url();
+    for (const parent of ['gateway', 'platform']) {
+      await toggle(parent).click();
+      await title(parent).locator('.lm-active-branch-dot').waitFor();
+      assert.equal(page.url(), address);
+      assert.equal(await toggle(parent).getAttribute('aria-expanded'), 'false');
+      assert.equal(await title('tokens').count(), 0);
+    }
+    await title('platform').click();
+    await selected('platform');
+    assert.equal(await toggle('platform').getAttribute('aria-expanded'), 'false');
+    assert.equal(await rail.locator('.lm-active-branch-dot').count(), 0);
+    await toggle('platform').click();
+    await selected('platform');
+    await title('gateway').click();
+    await selected('gateway');
+    assert.equal(await toggle('gateway').getAttribute('aria-expanded'), 'false');
+    await toggle('gateway').click();
+    await title('tokens').waitFor();
+    await selected('gateway');
+    await title('tokens').click();
+    await selected('tokens');
+    await page.locator('.lm-project-active .lm-return-source').click();
+    await selected('gateway');
+    assert.equal(await toggle('gateway').getAttribute('aria-expanded'), 'true');
+
+    // A library without groups needs no chevron column.
+    await page.evaluate(() => window.sidebarFixture.mountTopics(false));
+    await selected('platform');
+    assert.equal(await rail.locator('.lm-library-group-toggle').count(), 0);
+    assert.ok(await aside.evaluate(el => {
+      const heading = el.querySelector('h2').getBoundingClientRect().left;
+      return [...el.querySelectorAll('.lm-tree-row')].every(row =>
+        row.offsetHeight < 34 && Math.abs(row.querySelector('strong').getBoundingClientRect().left - heading) < 1);
+    }));
+  });
 });
 
 test('reloading ?project=...&map=...&view=unbuilt against a running server refreshes catalog and opens newly built map', {

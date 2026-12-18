@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
 import { loadChainBundle } from '../../src/bundle/chain.js';
+import { MAX_TOPIC_DEPTH, topicFolders } from '../../src/bundle/topicFolders.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
 import { stamp as fileStatStamp } from '../../src/bundle/stableDocumentFile.mjs';
 import { deepFreeze, isPortablePath } from '../../src/contract/safety.js';
@@ -23,7 +24,7 @@ export const RESERVED_MAIN_SKETCH_ID = 'main/main.excalidraw';
 export const RESERVED_MAIN_SOURCE_PATH = 'main/main.mjs';
 export const isReservedMainDocId = id => id === RESERVED_MAIN_DOC_ID || id === RESERVED_MAIN_SKETCH_ID;
 
-const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: 8 };
+const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: MAX_TOPIC_DEPTH };
 const linkKey = ({ map, view, trigger }) => `${map}\0${view}\0${trigger}`;
 
 const excludedLibraryDirectories = new Set([
@@ -501,6 +502,7 @@ export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthor
         sections.push({
           folder,
           ...(topicSection.title && { title: topicSection.title }),
+          ...(topicSection.parent && { parent: topicSection.parent }),
           ...(topicSection.entry && { entry: qualify(topicSection.entry) }),
           ...(topicSection.order && { order: topicSection.order }),
           identities: [...topicSection.models.entries()].map(([rel, modelId]) => [qualifyPath(rel), modelId]),
@@ -552,22 +554,12 @@ function portableTopicMapPath(docId, libraryFolder) {
  */
 export function buildProjectTopicsTree({ documents, sections = [], summaries, globalUnavailable = new Set(), libraryFolder = '.locus-map' }) {
   const sectionsByFolder = new Map(sections.map(section => [section.folder ?? '', section]));
-  const createNode = (name, fullPath) => ({ name, fullPath, docs: [], subfolders: new Map() });
-  const rootNode = createNode('', '');
-
-  for (const doc of documents ?? []) {
+  const included = (documents ?? []).filter(doc => {
     const rel = doc.relativePath ?? doc.path ?? doc.id;
-    if (!rel || isMainFolderPath(rel) || isDraftRelativePath(rel)) continue;
-    const parts = rel.split('/');
-    let cursor = rootNode;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const seg = parts[i];
-      const nextPath = cursor.fullPath ? `${cursor.fullPath}/${seg}` : seg;
-      if (!cursor.subfolders.has(seg)) cursor.subfolders.set(seg, createNode(seg, nextPath));
-      cursor = cursor.subfolders.get(seg);
-    }
-    cursor.docs.push(doc);
-  }
+    return rel && !isMainFolderPath(rel) && !isDraftRelativePath(rel);
+  });
+  const rootNode = topicFolders(included, sections, doc => !globalUnavailable.has(doc.id)
+    && (doc.unbuilt || summaries.get(doc.id)?.row.status === 'available'));
 
   function topicFromDoc(doc, folderPath, section) {
     const docId = doc.id;
@@ -605,7 +597,8 @@ export function buildProjectTopicsTree({ documents, sections = [], summaries, gl
       : (node.docs.find(doc => docStemName(doc.relativePath ?? doc.path ?? doc.id) === node.name) ?? node.docs[0] ?? null);
 
     const childEntries = [];
-    for (const [subName, subNode] of node.subfolders) {
+    for (const subNode of node.subfolders) {
+      const subName = subNode.name;
       const subEntries = buildFolder(subNode);
       subEntries.forEach((entry, idx) => {
         const liftedSortKey = entry.wasFlattened ? `${subName}/${entry.sortKey}` : subName;
@@ -1282,6 +1275,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
         ...(section.title && { title: section.title }),
         ...(section.entry && !rootUnavailable && { entry: section.entry }),
         ...(section.order && { order: section.order }),
+        ...(section.parent && { parent: section.parent }),
         ...(rootUnavailable && { rootUnavailable }),
       };
     });

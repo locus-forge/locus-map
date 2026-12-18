@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-16T19:40:16Z"
+updated: "2026-12-18T00:42:31Z"
 ---
 
 # Accepted viewer design decisions
@@ -34,6 +34,8 @@ the active file by its path and lets the reader choose another file.
 On 2026-12-16 the owner chose [different margins for initial framing and Fit](VIEWER.md#zoom-and-framing)
 to reduce overlap with the menu and minimap. One zoom step after Fit
 recovers the full fitted scale unless the lower zoom limit intervenes.
+
+The [Contents hierarchy decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#open-a-page-or-fold-its-branch-2026-12-18) keeps parent pages navigable and the fold control visible beside a truncated title.
 
 The [Contents sizing decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#keep-the-drawing-still-under-contents-2026-12-16)
 replaces automatic fitting on sidebar changes. The drawing stays at the same
