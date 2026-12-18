@@ -55,8 +55,7 @@
 .lm-inspector h2 { margin: 0 0 3px; font-size: 20px; line-height: 26px; font-weight: 600; white-space: pre-line; overflow-wrap: break-word; }
 .lm-inspector h3 { margin: 0 0 6px; font-size: 12px; line-height: 17px; text-transform: none; letter-spacing: 0; }
 .lm-card-section { margin-top: 14px; }
-.lm-citation-state { margin: 4px 0 8px; color: #80511c; font-size: 12px; }
-.lm-cited-sources ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.lm-cited-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .lm-cited-sources code { font-size: 11.5px; }
 .lm-card-description { margin-top: 12px; }
 .lm-responsibility { margin: 0 0 4px; font-size: 14px; line-height: 21px; font-weight: 600; white-space: pre-line; overflow-wrap: break-word; }
@@ -338,7 +337,6 @@
 .lm-author-note-body { margin-top: 2px; }
 .lm-author-note .lm-relationship-body, .lm-author-note p { margin: 4px 0; }
 .lm-reading-files article { min-width: 0; }
-.lm-markdown-source pre { overflow-x: auto; }
 
 .lm-reading-canvas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lm-inspector :is(.lm-preview-action, .lm-canvas-open-full) { font-size: 13px; }

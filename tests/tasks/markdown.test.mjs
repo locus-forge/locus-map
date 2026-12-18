@@ -110,3 +110,8 @@ test('the legacy display grammar retains positions and images beyond the last ta
   assert.match(html, /<img src="blob:chart" alt="Diagram"/);
   assert.match(html, /data-heading-id="start-1" data-heading-line="7"[^>]*><strong>Start<\/strong>/);
 });
+
+test('unrenderable Markdown reports an alert without referencing a removed raw disclosure', () => {
+  const oversized = render(ReadingMarkdown, { file: { kind: 'original', text: 'x'.repeat(600_000) } });
+  assert.equal(oversized, '<p role="alert">Unable to render this Markdown.</p>');
+});

@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-16T19:40:16Z"
+updated: "2026-12-18T21:14:03Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -281,8 +281,9 @@ legacy, including the separate research-packet/fromPacket route. Changing only
 the format changes meaning and requires semantic admission. CommonMark renders
 in the Inspector, not on the canvas; standalone Draw `.excalidraw` is visual-only.
 Retain the authored source and `source.map.json` to preserve details outside Map. Relation `details` and `condition` remain Inspector text; conditions
-are never automatically appended to the visible label. Cited `sources` are
-shown as “Cited, not verified”. Hidden labels keep their semantic text.
+are never automatically appended to the visible label. The Inspector lists
+citations under [Sources](VIEWER.md#inspector-reading-order). Adding a path to
+`sources` does not verify the claim. Hidden labels keep their semantic text.
 
 ### Optional local citation range checks
 

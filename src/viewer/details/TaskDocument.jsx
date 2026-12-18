@@ -48,7 +48,6 @@ export function TaskDocument({ task, document }) {
         <strong>Note</strong><p className="lm-task-description">{record.description}</p>
       </blockquote>}
       <LocalMarkdownBody body={record.body} original={record.text} title={record.title} id={record.id} />
-      <details className="lm-markdown-source"><summary>View original Markdown</summary><pre tabIndex={0}>{record.text}</pre></details>
     </article> : <p role="status">{error ?? 'Loading original task document…'}</p>}
     {(task.references.length > 0 || task.remaining > 0) && <details className="lm-card-section">
       <summary>Task references</summary>

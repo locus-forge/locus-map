@@ -18,7 +18,7 @@ export function createHeadingIndex() {
 }
 
 // Registration follows the mounted body, including late linked originals.
-// Keep notes, raw disclosures and embedded HTML outside this channel.
+// Keep notes and embedded HTML outside this channel.
 export const MarkdownReader = createContext(null);
 
 export function MarkdownDocument({ headings, children }) {

@@ -204,7 +204,10 @@ test('document snapshots keep paths and observations without displaying hashes o
   model.evidence.changed = { state: 'available', source: { type: 'document', path: 'docs/changed.md', lineRange: { start: 16, end: 126 }, contentHash: `sha256:${'b'.repeat(64)}` }, freshness: { status: 'changed', checkedContentHash: `sha256:${'c'.repeat(64)}`, reason: 'New snapshot differs.' }, url: 'https://example.com/design' };
   model.evidence.unavailable = { state: 'available', source: { type: 'document', path: 'docs/unavailable.md', contentHash: `sha256:${'d'.repeat(64)}` }, freshness: { status: 'unavailable', reason: 'Local snapshot unavailable.' } };
   node.evidence = ['document', 'changed', 'unavailable', 'design-intent'];
+  node.sources = ['docs/context.md'];
   const html = render(model);
+  assert(html.includes('Sources · 5') && html.includes('>docs/context.md</code>'));
+  assert(!html.includes('Cited, not verified'));
   assert.equal((html.match(/data-source-type="document"/g) || []).length, 1);
   assert.ok(html.includes('Document snapshots'));
   assert.equal(html.includes('Show all 4 sources'), false);
@@ -510,6 +513,20 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   });
   assert(withEvidence.includes('Sources · 1'), 'verified evidence must never be hidden by material deduplication');
   assert(withEvidence.includes('1 other cited file is attached in materials above.'));
+});
+
+test('Sources lists citations directly under a single total for nodes and relations', () => {
+  const model = fixture();
+  for (const [kind, item] of [['node', model.nodes[0]], ['edge', model.edges[0]]]) {
+    item.evidence = [];
+    for (const sources of [['src/one.js:10-20'], ['src/one.js:10-20', 'docs/two.md', 'src/three.js:4']]) {
+      item.sources = sources;
+      const html = render(model, kind, item.id);
+      assert(html.includes(`<summary>Sources · ${sources.length}</summary>`));
+      assert.doesNotMatch(html, /Cited, not verified|lm-citation-state|No source evidence was supplied/);
+      for (const source of sources) assert(html.includes(`>${source}</code>`), source);
+    }
+  }
 });
 
 test('primary material path bar renders before the note with structured icon actions and cited source actions without Related links', () => {
@@ -850,18 +867,18 @@ test('header material selector handles missing sourcePath fallbacks, initialMate
     'the body should indicate a packaged file without repeating the header name');
 });
 
-test('Markdown reading hides only the initial YAML mapping and retains tables, code and the original', () => {
+test('Markdown reading hides only the initial YAML mapping, retains tables and code, and omits raw Markdown disclosure', () => {
   const model = fixture(), node = model.nodes[0];
   node.body = '';
   const body = '# Protocol\n\n- Check rows\n\n| Field | Rule |\n| --- | --- |\n| date | **required** |\n\n---\n\n```yaml\nstatus: visible\n```\n\nFinal paragraph.';
   const file = { kind: 'markdown', name: 'protocol.md', images: {}, text: '---\r\ntitle: Hidden title\r\nstatus: ready\r\n---\r\n' + body };
   model.reading = { files: { file }, items: { [node.id]: ['file'] } };
-  const reading = () => render(model, 'node', node.id).split('class="lm-markdown-source"')[0];
+  const reading = () => render(model, 'node', node.id);
   const html = reading();
   assert.match(html, /<h1 data-heading-id="protocol" data-heading-line="5"[^>]*>Protocol<\/h1>/);
   for (const text of ['<li>Check rows</li>', '<th>Field</th>', '<strong>required</strong>', '<hr', '<code>status: visible', 'Final paragraph.']) assert(html.includes(text), text);
   assert(!html.includes('Hidden title') && !html.includes('lm-author-note'));
-  assert(render(model, 'node', node.id).includes('title: Hidden title'));
+  assert(!html.includes('lm-markdown-source') && !html.includes('View original Markdown'));
   for (const prefix of ['---\nOrdinary prose.\n---\n', '---\nstatus: unterminated\n', '---\nstatus: [bad YAML\n---\n']) {
     file.text = prefix + body;
     assert(reading().includes(prefix.split('\n')[1]), prefix);
@@ -912,7 +929,8 @@ test('Inspector renders LaTeX in notes and attached Markdown while keeping code 
   ].join('\n') };
   model.reading = { files: { file }, items: { [node.id]: ['file'] } };
 
-  const html = render(model, 'node', node.id).split('class="lm-markdown-source"')[0];
+  const html = render(model, 'node', node.id);
+  assert(!html.includes('lm-markdown-source') && !html.includes('View original Markdown'));
   assert.equal((html.match(/<math\b/gu) ?? []).length, 5);
   assert.equal((html.match(/class="katex-display"/gu) ?? []).length, 2);
   assert.match(html, /<strong>Read more<\/strong>/);
