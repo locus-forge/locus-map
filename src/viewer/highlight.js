@@ -1,5 +1,28 @@
+import { presentation } from '@locus-forge/locus-draw/scene';
 import { boundTextBox, findSemanticElement, semanticElementId } from '../adapter/index.js';
 import { rotationCenter } from './geometry.js';
+
+const visibleText = element => element?.type === 'text' && !element.isDeleted && element.text?.trim()
+  && element.opacity !== 0 && element.strokeColor !== 'transparent';
+
+function edgeLabelClip(byId, edgeId, arrow, getBounds) {
+  const mask = byId.get(semanticElementId('edge', edgeId, 'label-mask'));
+  if (mask) return { x: mask.x, y: mask.y, width: mask.width, height: mask.height };
+  const label = findSemanticElement(byId, 'edge', edgeId, 'label');
+  if (!visibleText(label) || label.containerId !== arrow.id || arrow.type !== 'arrow'
+    || !(label.width > 0 && label.height > 0) || !(arrow.points?.length >= 2)) return null;
+
+  // Only the live renderer knows the painted position of a curved label after
+  // reshaping. Supply its container map so Excalidraw ignores stale text x/y.
+  let box = boundTextBox(label, arrow);
+  if (!box && getBounds) {
+    const [x, y, right, bottom] = getBounds([label], byId);
+    box = { x, y, width: right - x, height: bottom - y };
+  }
+  const { x, y, width, height } = box ?? label;
+  if (![x, y, width, height].every(Number.isFinite)) return null;
+  return { x: x - 4, y: y - 4, width: width + 8, height: height + 8 };
+}
 
 /** Viewport rectangles only; strict comparison preserves the corner tie order. */
 export function pathPanelCorner(panelRects = {}, nodeRects = []) {
@@ -21,7 +44,7 @@ export function pathBadgeCircle(item, zoom) {
   return {
     x: center.x - center.localX * Math.cos(angle) + center.localY * Math.sin(angle),
     y: center.y - center.localX * Math.sin(angle) - center.localY * Math.cos(angle),
-    radius: Math.max(12, 5 + String(item.badge).length * 4) / zoom,
+    radius: Math.max(12, 5 + String(item.badge ?? '').length * 4) / zoom,
   };
 }
 
@@ -40,7 +63,7 @@ export function neighbourhood(indexes, focus) {
   return { nodeIds, edgeIds };
 }
 
-export function focusStrokes(elements, indexes, focus) {
+export function focusStrokes(elements, indexes, focus, getBounds) {
   if (!focus) return [];
   const { nodeIds, edgeIds } = neighbourhood(indexes, focus);
   const byId = new Map(elements.filter(element => !element.isDeleted).map(element => [element.id, element]));
@@ -80,11 +103,7 @@ export function focusStrokes(elements, indexes, focus) {
   for (const id of edgeIds) {
     const arrow = findSemanticElement(byId, 'edge', id);
     if (!arrow || arrow.type === 'text') continue;
-    const arrowId = arrow.id;
-    const label = findSemanticElement(byId, 'edge', id, 'label');
-    const mask = byId.get(semanticElementId('edge', id, 'label-mask'));
-    const clip = mask || (label?.containerId === arrowId && arrow ? boundTextBox(label, arrow) : null);
-    add(arrowId, focus.kind === 'edge' && focus.id === id, clip);
+    add(arrow.id, focus.kind === 'edge' && focus.id === id, edgeLabelClip(byId, id, arrow, getBounds));
   }
   // Paint in native order so a highlighted line never crosses a later outline.
   const order = new Map(elements.map((element, index) => [element.id, index]));
@@ -93,20 +112,20 @@ export function focusStrokes(elements, indexes, focus) {
 
 /** Path order is independent of scene paint order. Badges belong to node shapes,
  * while sequence lifelines remain highlighted without duplicate numbers. */
-export function pathPrimitives(elements, path) {
+export function pathPrimitives(elements, path, getBounds) {
   if (path?.status !== 'found') return [];
   const byId = new Map(elements.filter(element => !element.isDeleted).map(element => [element.id, element]));
   const primitives = [];
-  const add = (id, badge, labelId) => {
+  const add = (id, badge, edgeId) => {
     const element = byId.get(id);
     if (!element) return;
-    const label = byId.get(labelId);
-    const box = element.type === 'arrow' && label?.containerId === id ? boundTextBox(label, element) : null;
+    const clip = element.type === 'arrow' && edgeId !== undefined
+      ? edgeLabelClip(byId, edgeId, element, getBounds) : null;
     primitives.push({ id, type: element.type, x: element.x, y: element.y, width: element.width,
       height: element.height, angle: element.angle || 0, points: element.points?.map(point => [...point]),
       color: '#6035b5', lineWidth: 6, dashed: false, badge,
       arrowhead: element.type === 'arrow',
-      ...(element.type === 'arrow' ? { clipRects: box ? [{ x: box.x - 4, y: box.y - 4, width: box.width + 8, height: box.height + 8 }] : [] } : {}),
+      ...(element.type === 'arrow' ? { clipRects: clip ? [clip] : [] } : {}),
     });
   };
   path.nodeIds.forEach((id, index) => {
@@ -116,14 +135,37 @@ export function pathPrimitives(elements, path) {
     if (index < path.edgeIds.length) {
       const edgeId = path.edgeIds[index];
       const edgeAnchor = findSemanticElement(byId, 'edge', edgeId);
-      const edgeLabelEl = findSemanticElement(byId, 'edge', edgeId, 'label');
-      add(edgeAnchor?.id ?? semanticElementId('edge', edgeId), undefined, edgeLabelEl?.id ?? semanticElementId('edge', edgeId, 'label'));
+      add(edgeAnchor?.id ?? semanticElementId('edge', edgeId), undefined, edgeId);
     }
   });
   return primitives;
 }
 
-export function paintHighlights(context, primitives, appState, bounds, pixelRatio = 1) {
+// A fixed-width heading can span several lifelines. Only the words should
+// interrupt the highlight, including on shorter lines in the same column.
+export function clearStandaloneText(context, elements) {
+  for (const element of elements) {
+    if (element.containerId || !visibleText(element)) continue;
+    const { x, y, width, height, angle, text, textAlign, fontSize, fontFamily } = element;
+    if (angle) {
+      context.save();
+      context.translate(x + width / 2, y + height / 2);
+      context.rotate(angle);
+    }
+    const left = angle ? -width / 2 : x, top = angle ? -height / 2 : y;
+    const lines = text.split('\n'), lineHeight = height / lines.length;
+    const measure = (!element.autoResize || lines.length > 1) && Number.isFinite(fontSize) && fontSize > 0;
+    const align = textAlign === 'center' ? 0.5 : textAlign === 'right' ? 1 : 0;
+    lines.forEach((line, index) => {
+      if (!line.trim()) return;
+      const span = measure ? Math.min(width, presentation.renderedTextWidth(line, fontSize, fontFamily)) : width;
+      context.clearRect(left + (width - span) * align, top + index * lineHeight, span, lineHeight);
+    });
+    if (angle) context.restore();
+  }
+}
+
+export function paintHighlights(context, primitives, appState, bounds, pixelRatio = 1, elements = []) {
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   context.clearRect(0, 0, bounds.width, bounds.height);
   const zoom = appState.zoom?.value || 1;
@@ -168,6 +210,9 @@ export function paintHighlights(context, primitives, appState, bounds, pixelRati
       }
     }
     context.restore();
+  }
+  clearStandaloneText(context, elements);
+  for (const item of primitives) {
     if (item.badge !== undefined) {
       // Keep text upright and screen-sized, including rotated node shapes.
       context.save();

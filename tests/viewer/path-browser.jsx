@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { exportToSvg, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
-import { boundTextBox, createScene, semanticElementId } from '../../src/adapter/index.js';
+import { boundTextBox, createScene, findSemanticElement, semanticElementId } from '../../src/adapter/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
 import { pathBadgeCircle } from '../../src/viewer/highlight.js';
@@ -50,6 +50,14 @@ function painted(canvas) {
   for (let index = 3; index < pixels.length; index += 4) if (pixels[index]) return true;
   return false;
 }
+function overlayAlpha(canvas, sceneX, sceneY) {
+  const point = sceneCoordsToViewportCoords({ sceneX, sceneY }, api.getAppState());
+  const bounds = canvas.getBoundingClientRect();
+  const x = Math.floor((point.x - bounds.left) * canvas.width / bounds.width);
+  const y = Math.floor((point.y - bounds.top) * canvas.height / bounds.height);
+  assert(x >= 0 && x < canvas.width && y >= 0 && y < canvas.height, 'Sample outside the test camera');
+  return canvas.getContext('2d').getImageData(x, y, 1, 1).data[3];
+}
 const intersects = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const cameraState = () => {
   const { scrollX, scrollY, zoom } = api.getAppState();
@@ -63,7 +71,7 @@ function assertPanelInside() {
 let api, installed;
 async function install(model, scene) {
   installed = null;
-  const shape = scene.elements.find(element => element.id === semanticElementId('node', model.nodes[0].id));
+  const shape = findSemanticElement(scene.elements, 'node', model.nodes[0].id);
   const initialCamera = { zoom: { value: 0.6 }, scrollX: 100 / 0.6 - shape.x, scrollY: 100 / 0.6 - shape.y };
   root.render(<DiagramViewer model={model} scene={scene} initialCamera={initialCamera} onReady={value => { api = value; }} onSceneChange={value => { callbacks.push(value); installed = scene; }} />);
   await until(() => installed === scene && api && from() && !from().disabled, 'Viewer did not install');
@@ -137,12 +145,8 @@ try {
     scrollY: stage().clientHeight / (2 * initialCamera.zoom.value) - (labelBox.y + labelBox.height / 2) } });
   await sleep(100);
   assert(panel().dataset.corner === chosenCorner, 'Inspecting the label moved the panel');
-  const labelCentre = sceneCoordsToViewportCoords({ sceneX: labelBox.x + labelBox.width / 2, sceneY: labelBox.y + labelBox.height / 2 }, api.getAppState());
-  const canvasBounds = pathCanvas().getBoundingClientRect();
-  const pixelX = Math.floor((labelCentre.x - canvasBounds.left) * pathCanvas().width / canvasBounds.width);
-  const pixelY = Math.floor((labelCentre.y - canvasBounds.top) * pathCanvas().height / canvasBounds.height);
-  assert(pixelX >= 0 && pixelX < pathCanvas().width && pixelY >= 0 && pixelY < pathCanvas().height, 'Label centre is outside the test camera');
-  pass('labelNotStruck', painted(pathCanvas()) && pathCanvas().getContext('2d').getImageData(pixelX, pixelY, 1, 1).data[3] === 0);
+  pass('labelNotStruck', painted(pathCanvas()) && overlayAlpha(pathCanvas(),
+    labelBox.x + labelBox.width / 2, labelBox.y + labelBox.height / 2) === 0);
   api.updateScene({ appState: initialCamera }); await sleep(100);
   pass('desktopPanelBounded', assertPanelInside());
   const toggle = button(panel(), 'Hide steps'), stepsId = toggle.getAttribute('aria-controls');
@@ -246,6 +250,39 @@ try {
   await selectPath('system', 'worker');
   assert(panel().querySelector('ol > li:nth-child(2) > span')?.textContent === componentModel.edges.find(edge => edge.id === 'owns-worker').label,
     'Relation kind must not duplicate a label after trimming and ignoring case');
+
+  // The first-save example has a rounded return arrow and phase headings across the lifelines.
+  const example = await (await fetch('/.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json')).json();
+  const sequence = example.scenes[example.model.id];
+  const caption = findSemanticElement(sequence.elements, 'edge', 'build', 'label');
+  const captionCenter = caption.x + caption.width / 2;
+  caption.x = -9999; // Native bound text follows the arrow even when its stored position is stale.
+  await install(example.model, sequence);
+  await selectPath('you', 'cli');
+  keyboardSelect(document.querySelector('[aria-label="Inspect a diagram item"]'), 'edge:build');
+  await until(() => document.querySelector('.lm-inspector')?.dataset.semanticId === 'build', 'Build Inspector did not open');
+  const focusCanvas = () => document.querySelector('.lm-highlights:not(.lm-path-highlights)');
+  const build = findSemanticElement(api.getSceneElements(), 'edge', 'build');
+  const line = findSemanticElement(api.getSceneElements(), 'node', 'cli');
+  const sender = findSemanticElement(api.getSceneElements(), 'node', 'you');
+  const heading = api.getSceneElements().find(item => item.text?.includes('Build the map'));
+  const headingY = heading.y + heading.height / 2;
+  for (const layer of [focusCanvas, pathCanvas]) {
+    await until(() => layer()?.width && overlayAlpha(layer(), build.x - 16, build.y)
+      && overlayAlpha(layer(), line.x, caption.y - 7), 'Missing highlighted arrow or lifeline');
+    assert(!overlayAlpha(layer(), captionCenter, build.y), 'Highlight crosses the command');
+    assert(!overlayAlpha(layer(), line.x, headingY), 'Highlight crosses the phase heading');
+    assert(!overlayAlpha(layer(), sender.x, headingY), 'Highlight crosses the phase summary');
+  }
+  const badge = pathBadgeCircle({ ...line, badge: 2 }, api.getAppState().zoom.value);
+  assert(overlayAlpha(pathCanvas(), badge.x, badge.y + badge.radius * 0.85), 'Text gap clipped the path badge');
+  const file = findSemanticElement(api.getSceneElements(), 'node', 'file');
+  await selectPath('cli', 'file');
+  keyboardSelect(document.querySelector('[aria-label="Inspect a diagram item"]'), 'edge:publish');
+  for (const layer of [focusCanvas, pathCanvas]) {
+    await until(() => layer()?.width && overlayAlpha(layer(), file.x, caption.y - 7), 'Missing file lifeline');
+    assert(overlayAlpha(layer(), file.x, headingY), 'Blank summary margin interrupted the file lifeline');
+  }
   // Leave a valid diagram available for coordinator inspection after the run.
   await install(model, scene);
   output.textContent = JSON.stringify({ ok: true, ...flags }, null, 2);
