@@ -4,6 +4,7 @@ import { DocumentError, openStableDocumentFile } from '../../src/bundle/localDoc
 import { exactKeys } from '../../src/bundle/safety.js';
 import { isPortablePath, isReservedKey } from '../../src/contract/safety.js';
 import { isSketchPath } from '../../src/bundle/sketch.js';
+import { MAX_TOPIC_DEPTH } from '../../src/bundle/topicFolders.js';
 import { parseTaskSources } from './project-tasks.mjs';
 import { parseMapSources } from './project-map-inputs.mjs';
 
@@ -12,7 +13,7 @@ export const MANIFEST_LIMITS = Object.freeze({
   documents: 128,
   topics: 128,
   links: 512,
-  maxDepth: 8,
+  maxDepth: MAX_TOPIC_DEPTH,
 });
 
 const validId = value => typeof value === 'string' && value.length <= 128
@@ -24,7 +25,7 @@ const isChildName = value => typeof value === 'string' && value.length > 0 && va
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 const allowedRootKeys = ['version', 'title', 'entry', 'order', 'models', 'topics', 'links', 'taskSources', 'mapSources'];
-const allowedTopicKeys = ['title', 'entry', 'order', 'models'];
+const allowedTopicKeys = ['title', 'entry', 'order', 'models', 'parent'];
 
 function requireManifest(condition, message) {
   if (!condition) throw new DocumentError('INVALID_PROJECT', message);
@@ -67,11 +68,21 @@ function parseModels(value, label) {
   return models;
 }
 
+function checkTopicPath(folder, label) {
+  requireManifest(isPortablePath(folder) && folder.split('/').length <= MANIFEST_LIMITS.maxDepth
+    && folder.split('/').every(seg => !seg.startsWith('.')),
+    `${label} must use a portable relative folder path of at most ${MANIFEST_LIMITS.maxDepth} levels.`);
+}
+
 function parseTopicSection(folder, value) {
   requireManifest(isPlainObject(value), `Topic section "${folder}" must be a table.`);
   const unexpected = Object.keys(value).filter(key => !allowedTopicKeys.includes(key));
   requireManifest(!unexpected.length, `Unexpected setting in topic section "${folder}": ${unexpected.join(', ')}.`);
   const section = { folder };
+  if (Object.hasOwn(value, 'parent')) {
+    checkTopicPath(value.parent, `Parent of topic "${folder}"`);
+    section.parent = value.parent;
+  }
   if (Object.hasOwn(value, 'title')) section.title = parseTitle(value.title, `Topic "${folder}"`);
   if (Object.hasOwn(value, 'entry')) {
     checkAddress(value.entry, ['map', 'view'], `Topic "${folder}" entry`, isTopicDocPath);
@@ -108,11 +119,7 @@ export function parseLibraryManifest(text) {
     const entries = Object.entries(manifest.topics);
     requireManifest(entries.length <= MANIFEST_LIMITS.topics, `Expected at most ${MANIFEST_LIMITS.topics} topic sections.`);
     for (const [folder, sectionValue] of entries) {
-      const segments = folder.split('/');
-      requireManifest(
-        isPortablePath(folder) && segments.length <= MANIFEST_LIMITS.maxDepth && segments.every(seg => !seg.startsWith('.')),
-        `Topic section "${folder}" must use a portable relative folder path of at most ${MANIFEST_LIMITS.maxDepth} levels.`,
-      );
+      checkTopicPath(folder, `Topic section "${folder}"`);
       topics.set(folder, parseTopicSection(folder, sectionValue));
     }
   }

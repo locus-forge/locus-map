@@ -700,7 +700,7 @@ async function runStandalone() {
   await until(() => session.snapshot().dirty === true, 'Editing child locus-map via UI did not mark session dirty');
 
   // Verify SceneEditPrompt provenance contains canvasId and sourcePath.
-  const editPromptDetails = activeChildLayer().querySelector('.lm-edit-prompt');
+  const editPromptDetails = host.querySelector('.lm-chain-header .lm-edit-prompt');
   assert(editPromptDetails, 'Child SceneEditPrompt did not render in Edit mode');
   editPromptDetails.querySelector('summary').click();
   await until(() => editPromptDetails.querySelector('textarea')?.value.includes('"canvasId":"sub-flow"'), 'SceneEditPrompt missing canvasId provenance');
@@ -1141,7 +1141,7 @@ async function runProject() {
   assert(sketchToggle, 'Sketch toggle missing in Project mode child canvas');
   sketchToggle.click();
   childSettings.open = false;
-  await until(() => active().querySelector('.lm-save-status')?.textContent.includes('несохранённые'),
+  await until(() => active().querySelector('.lm-save-status')?.textContent.includes('Unsaved changes'),
     'Child canvas edit did not mark project document dirty');
 
   // Trigger same-route page navigation to `main/overview` via ProjectRail while openCanvas is open.
@@ -1160,7 +1160,7 @@ async function runProject() {
     && !host.querySelector('.lm-project-pending'),
     'Same-route navigation did not close embedded canvas and clear locatedNode');
   assert(!active().querySelector('.lm-chain-file-message'), `Unexpected error after same-route navigation: ${active().querySelector('.lm-chain-file-message')?.textContent}`);
-  assert(active().querySelector('.lm-save-status')?.textContent.includes('несохранённые'),
+  assert(active().querySelector('.lm-save-status')?.textContent.includes('Unsaved changes'),
     'Dirty status was lost after same-route navigation');
 
   // Pop out embedded canvas a third time, then trigger same-route refresh (re-navigating to current page)!
@@ -1180,7 +1180,7 @@ async function runProject() {
     && !host.querySelector('.lm-project-pending'),
     'Same-route refresh while openCanvas was active did not close embedded canvas cleanly');
   assert(!active().querySelector('.lm-chain-file-message'), `Unexpected error after refresh: ${active().querySelector('.lm-chain-file-message')?.textContent}`);
-  assert(active().querySelector('.lm-save-status')?.textContent.includes('несохранённые'),
+  assert(active().querySelector('.lm-save-status')?.textContent.includes('Unsaved changes'),
     'Dirty status was lost after same-route refresh');
 
   // Also test Refresh library button.
@@ -1194,7 +1194,7 @@ async function runProject() {
   const saveBtn = active().querySelector('button[aria-label="Save chain file"]');
   assert(saveBtn && !saveBtn.disabled, 'Save button missing in Project mode');
   saveBtn.click();
-  await until(() => saveCalls.length === 1 && active().querySelector('.lm-save-status')?.textContent.includes('Сохранено'),
+  await until(() => saveCalls.length === 1 && active().querySelector('.lm-save-status')?.textContent.includes('Saved to file'),
     'UI Save in Project mode did not write edited bundle and clear dirty');
   assert(saveCalls[0].bundle?.canvases?.['sub-flow']?.scenes?.['sub-root']?.elements?.length > 0,
     'Saved project bundle missing edited sub-flow canvas');

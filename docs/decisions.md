@@ -3,7 +3,7 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-16T19:40:16Z"
+updated: "2026-12-18T01:04:17Z"
 ---
 
 # Accepted viewer design decisions
@@ -35,6 +35,8 @@ On 2026-12-16 the owner chose [different margins for initial framing and Fit](VI
 to reduce overlap with the menu and minimap. One zoom step after Fit
 recovers the full fitted scale unless the lower zoom limit intervenes.
 
+The [Contents hierarchy decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#open-a-page-or-fold-its-branch-2026-12-18) keeps parent pages navigable and the fold control visible beside a truncated title.
+
 The [Contents sizing decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#keep-the-drawing-still-under-contents-2026-12-16)
 replaces automatic fitting on sidebar changes. The drawing stays at the same
 screen position and zoom while the left side is covered or revealed.
@@ -45,10 +47,13 @@ The [local topic build decision](VIEWER.md#local-topic-builds) covers explicit m
 
 The [fixed-row status rule](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16) keeps transient feedback beside its control so edits do not move the map or Contents.
 
+The [draft sharing decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#share-a-draft-from-its-status-2026-12-18)
+moves the prompt into **Unsaved changes** and places **Discard** beside it.
+
 The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#return-home-after-a-restart-2026-12-16) lets readers leave an expired project address from the top row.
 
 [Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
 
-[Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, visible Prompt action and template boundary.
+[Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, edit handoff and template boundary.
 
 [Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) limits new Editorial builds to the current version. Saved documents keep their profile. [Composition and named styles](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#composition-and-named-styles) puts the reader’s question first.

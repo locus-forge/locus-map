@@ -15,7 +15,8 @@ Resolve product paths below from `productRoot` in `locus-map doctor --json`. Its
 | Add a step, directed relation or note | Edit the namesake `.mjs`, Draw-authored `.puml` or admitted schema-v1 `.map.json`. Draw owns syntax and geometry. Map checks semantic bindings. |
 | Build a researched view | An author `.mjs` consumes the accepted packet projection. Use the research skill for source bindings and independent admission. |
 | Open or save a canvas | A delivered `.locus-map.json` contains the model, views and scenes. Viewer Save preserves presentation edits. Update facts in the source and rebuild. |
-| Link separate documents | Optional `locus-map.toml` adds `[[links]]`, ordering, and `[topics."..."]` over nested folders. Each file keeps its own model and save boundary. |
+| Group pages in **Contents** | Nest topic folders or set `parent` in the child’s `[topics."..."]` table in the library’s `locus-map.toml`. |
+| Link separate documents | Use `[[links]]` in `locus-map.toml` for a jump from a card or relation. Each document keeps its own model and save boundary. |
 | Group project tabs | The user registry `~/.locus-map/projects.toml` names library folders. See `docs/VIEWER-LAUNCH.md`. |
 | Select supported input and family | Read the product's `docs/capabilities.json`. It lists routes, profiles and limits. |
 
@@ -46,11 +47,10 @@ need child pages merely to fit a viewport; use links or nested pages when they s
 - **What a destination looks like.** A linked element can show ↘ on the canvas. Hover or focus it to see **Destination diagram** and the destination name.
   A topic target names the document, view and optional card, omitting repeated titles. Click ↘ or the named Inspector action to open it.
 - **Two ways back.** An authored ↘ on the child can point to one fixed parent card. The viewer's **Return to** remembers the actual source of the visit.
-  On direct entry it looks for a matching incoming link, preferring the enclosing topic entry as source for the same target. It can fall back to the topic entry.
-  For this behavior, keep parent and child in one topic folder, as in the example. A topic entry on a fresh visit has no parent to return to.
-  The viewer uses incoming links for this lookup. An outgoing reverse link on every content card is unnecessary.
-- **Topic contents.** Nested namesake folders directly build **Contents**; see `docs/LOCAL-DOCUMENT.md` for `locus-map.toml`
-  (`order`, `[topics."..."]`, `drafts/`) and `docs/VIEWER-LAUNCH.md` for launch and `:8181` reuse.
+  When a topic opens directly, **Return to** uses its declared parent page first. Otherwise the viewer can use an incoming link or the enclosing topic entry.
+- **Topic contents.** To group pages without moving files, set the child’s `parent` to the parent topic’s folder path relative to the library root.
+  For both ways to nest pages in a space, see `skills/locus-map/references/01-context/folder.md`. See `docs/LOCAL-DOCUMENT.md` for ordering and drafts.
+  Select the page title to open it. The arrow to its left folds or expands the branch. A link between pages leaves the hierarchy unchanged.
 
 ## Fold a branch on the canvas
 

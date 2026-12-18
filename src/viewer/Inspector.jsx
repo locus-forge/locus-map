@@ -1,4 +1,3 @@
-import { diagramLanguage } from '../adapter/cards/labels.js';
 import { citationFilePath } from '../contract/index.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence } from './details/SourceEvidence.jsx';
@@ -233,7 +232,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   }
   const currentOutline = outline.reader?.materialPanelId === materialPanelId && outline.reader.materialId === activeReadingId;
   const selectedLine = currentOutline ? outline.active?.line : undefined;
-  const ru = diagramLanguage(model) === 'ru';
   const captureState = () => {
     const card = cardRef.current;
     if (!card) return null;
@@ -286,7 +284,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         activeFile={activeReadingFile}
         binding={originalBinding}
         selectedLine={selectedLine}
-        ru={ru}
         cardRef={cardRef}
         headerRef={headerRef}
         onSelect={selectMaterial}
@@ -323,7 +320,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
         taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden, onToggleNotes: toggleNotes,
-        readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null, ru }} />
+        readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
     {!parked && saveMessage && <div className="lm-save-template-layer" style={handleGeometry}>
@@ -333,21 +330,14 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   </>;
 }
 
-function attachedSourcesNote(count, ru) {
-  if (!ru) {
-    return count === 1
-      ? '1 other cited file is attached in materials above.'
-      : `${count} other cited files are attached in materials above.`;
-  }
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `Ещё ${count} указанный файл открыт выше в материалах.`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `Ещё ${count} указанных файла открыты выше в материалах.`;
-  return `Ещё ${count} указанных файлов открыты выше в материалах.`;
+function attachedSourcesNote(count) {
+  return count === 1
+    ? '1 other cited file is attached in materials above.'
+    : `${count} other cited files are attached in materials above.`;
 }
 function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
   taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden = false, onToggleNotes,
-  readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial, ru }) {
+  readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
   const openDetail = () => {
@@ -392,7 +382,7 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
         onClick={onToggleNotes}
       >
         <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
-        <strong>{ru ? 'Заметка' : 'Note'}</strong>
+        <strong>Note</strong>
       </button>
       {!notesHidden && <div id={noteBodyId} className="lm-author-note-body">
         {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
@@ -416,7 +406,7 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       <summary>Sources · {sourceCount}</summary>
       <CitedSources sources={citedSources} binding={originalBinding} />
       <SourceEvidence key={`${focus.kind}:${item.id}`} ids={item.evidence} indexes={indexes} originalBinding={originalBinding} initiallyExpanded={restoreState?.sourceExpanded} showEmpty={citedSources.length === 0} />
-      {attachedCitedCount > 0 && <p className="lm-cited-attached-note">{attachedSourcesNote(attachedCitedCount, ru)}</p>}
+      {attachedCitedCount > 0 && <p className="lm-cited-attached-note">{attachedSourcesNote(attachedCitedCount)}</p>}
     </details>}
     </div>;
 }

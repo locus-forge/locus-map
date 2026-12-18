@@ -192,7 +192,7 @@ test('embedded scene and drawing edits save through one outer document lock and 
   undoneDrawing.elements[0] = { ...undoneDrawing.elements[0], version: 9, versionNonce: 999, updated: 5000 };
   session.changeCanvasDrawing('a', undoneDrawing);
   assert.equal(session.snapshot().dirty, false);
-  assert.equal(session.snapshot().saveStatus, 'Сохранено в файл');
+  assert.equal(session.snapshot().saveStatus, 'Saved to file');
 
   // Imported drawing baseline alignment keeps source provenance while allowing native Undo to clear dirty.
   const importedInput = inputWithCanvases();
@@ -264,7 +264,7 @@ test('embedded scene and drawing edits save through one outer document lock and 
   assert.deepEqual(await slowSavePromise, { confirmed: true });
   assert.equal(slowSession.snapshot().dirty, false);
   assert.equal(slowSession.version, 0);
-  assert.equal(slowSession.snapshot().saveStatus, 'Сохранено в файл');
+  assert.equal(slowSession.snapshot().saveStatus, 'Saved to file');
   assert.equal(slowSession.getCanvasDrawing('a').source, 'https://excalidraw.com');
 
   // If edited after hydrating during Save, ack still clears back to clean once undone to the hydrated baseline.
@@ -386,7 +386,7 @@ test('embedded scene and drawing edits save through one outer document lock and 
   undoneShape.updated = 9000;
   session.changeCanvasScene('z', 'overview', undoneScene);
   assert.equal(session.snapshot().dirty, false);
-  assert.equal(session.snapshot().saveStatus, 'Сохранено в файл');
+  assert.equal(session.snapshot().saveStatus, 'Saved to file');
   assert.equal(session.getCanvasScene('z', 'overview').elements.find(el => el.id === shape.id).versionNonce, 777);
   assert.equal(session.hasCanvasChanged('a'), true);
   const savedDrawing = session.getCanvasDrawing('a'), version = session.version;

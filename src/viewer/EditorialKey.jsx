@@ -56,16 +56,23 @@ function resolveRoleSampleForElement(model, node, part, resolved, extended, node
   };
 }
 
-export function EditorialKey({ model, elements, language, ArrowSample, RoleSample, template, relationKeys, declaredOnly = false, keyAria }) {
-  const ru = language === 'ru';
+export function EditorialKey({ model, elements, ArrowSample, RoleSample, template, relationKeys, declaredOnly = false, keyAria }) {
   const accent = model.layout?.presentation?.accent;
   const extended = mappingVersionForView(model) === 2;
   const owners = new Map(), samples = new Map();
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
   const unmappedAreas = new Map((model.layout?.areas ?? []).map(area => [areaElementId(model, area.id, 'shape'), area.id]));
-  const labels = ru
-    ? { negative: 'Отрицательный исход', caution: 'Требует внимания', positive: 'Положительный исход', standard: 'Обычная карточка', accent: 'Акцент автора', area: 'Область', solid: 'Сплошная связь', dashed: 'Штриховая связь', dotted: 'Пунктирная связь' }
-    : { negative: 'Negative outcome', caution: 'Caution', positive: 'Positive outcome', standard: 'Standard card', accent: 'Author’s emphasis', area: 'Area', solid: 'Solid relation', dashed: 'Dashed relation', dotted: 'Dotted relation' };
+  const labels = {
+    negative: 'Negative outcome',
+    caution: 'Caution',
+    positive: 'Positive outcome',
+    standard: 'Standard card',
+    accent: 'Author’s emphasis',
+    area: 'Area',
+    solid: 'Solid relation',
+    dashed: 'Dashed relation',
+    dotted: 'Dotted relation',
+  };
   const outlines = new Map();
   const nodeRolesById = new Map();
   for (const part of elements) {
@@ -98,11 +105,11 @@ export function EditorialKey({ model, elements, language, ArrowSample, RoleSampl
     const part = kind === 'node' ? outlines.get(refId) ?? owner : owner;
     const card = kind === 'node', arrow = kind === 'relation', emphasis = card && refId === accent;
     const node = card ? nodes.get(refId) : null;
-    const resolved = card ? resolveNativePresentation(node, { template }) : null;
+    const resolved = card ? resolveNativePresentation(node, { template, guideLanguage: 'en' }) : null;
     const roleSample = card ? resolveRoleSampleForElement(model, node, part, resolved, extended, nodeRolesById.get(refId)) : null;
 
     let label = labels.area;
-    if (extended && card) label = roleLegendLabel(node, template, resolved, language);
+    if (extended && card) label = roleLegendLabel(node, template, resolved, 'en');
     else if (card) {
       const tones = model.layout?.presentation?.nodeTones;
       const tone = tones && Object.hasOwn(tones, refId) && tones[refId];
@@ -165,8 +172,6 @@ export function EditorialKey({ model, elements, language, ArrowSample, RoleSampl
         <span className="lm-diagram-role-label">{label}</span>
       </div>)}
     </div>
-    {hatched && <p className="lm-diagram-claims">{ru
-      ? 'Диагональная штриховка — оформление заливки карточки. Тип линии связи показан отдельно на образце стрелки.'
-      : 'Diagonal hatching is the card fill. The arrow sample shows the separate relationship line style.'}</p>}
+    {hatched && <p className="lm-diagram-claims">Diagonal hatching is the card fill. The arrow sample shows the separate relationship line style.</p>}
   </>;
 }

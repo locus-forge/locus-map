@@ -61,7 +61,7 @@ async function checkViewer({ bin, document, executable, options, mapRoot, drawRo
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await page.goto(server.url);
     await page.locator('.lm-viewer[data-mode="view"] canvas').last().waitFor();
-    const dirty = page.locator('.lm-save-status').filter({ hasText: 'Есть несохранённые правки' });
+    const dirty = page.locator('.lm-save-status').filter({ hasText: 'Unsaved changes' });
     assert.equal(await dirty.count(), 0, 'Cold icon hydration must leave the document clean.');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.locator('.lm-viewer[data-mode="edit"] canvas').last().waitFor();
@@ -82,7 +82,7 @@ async function checkViewer({ bin, document, executable, options, mapRoot, drawRo
     await page.mouse.move(point.x + 30, point.y, { steps: 12 });
     await page.mouse.up();
     await page.getByRole('button', { name: 'Save chain file', exact: true }).click();
-    await page.locator('.lm-save-status').filter({ hasText: 'Сохранено в файл' }).waitFor();
+    await page.locator('.lm-save-status').filter({ hasText: 'Saved to file' }).waitFor();
     const saved = JSON.parse(await readFile(document, 'utf8'));
     assert.deepEqual(saved.model, before.model, 'Native presentation editing must preserve the semantic model.');
     const viewId = before.chain.rootViewId;

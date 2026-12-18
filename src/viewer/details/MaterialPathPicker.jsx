@@ -21,7 +21,7 @@ function revealOption(menu, option) {
   }
 }
 
-function PathMenu({ entries, active, ru, cardRef, headerRef, onSelect }) {
+function PathMenu({ entries, active, cardRef, headerRef, onSelect }) {
   const { id: activeId, displayPath: path } = active;
   const listboxId = useId();
   const pickerRef = useRef(null), triggerRef = useRef(null), menuRef = useRef(null);
@@ -107,7 +107,7 @@ function PathMenu({ entries, active, ru, cardRef, headerRef, onSelect }) {
     <button ref={triggerRef} type="button" className="lm-material-picker-trigger"
       data-material-picker="" data-material-active={activeId}
       aria-haspopup="listbox" aria-expanded={open} aria-controls={listboxId}
-      aria-label={(ru ? 'Выбрать материал: ' : 'Choose material: ') + path}
+      aria-label={'Choose material: ' + path}
       title={path} onClick={() => setOpen(!open)}>
       <PathText entry={active} />
       <svg className="lm-material-picker-chevron" viewBox="0 0 16 16" aria-hidden="true">
@@ -115,7 +115,7 @@ function PathMenu({ entries, active, ru, cardRef, headerRef, onSelect }) {
       </svg>
     </button>
     <div ref={menuRef} id={listboxId} className="lm-material-menu" tabIndex={-1} role="listbox"
-      aria-label={ru ? 'Материалы' : 'Materials'} data-no-drag="" hidden={!open}>
+      aria-label="Materials" data-no-drag="" hidden={!open}>
       {entries.map(entry => <button key={entry.id} type="button" role="option" tabIndex={-1}
         className="lm-material-option" aria-selected={entry.id === activeId} data-material-option={entry.id}
         aria-label={entry.displayPath} title={entry.displayPath} onClick={() => { close(); onSelect(entry.id); }}>
@@ -128,11 +128,11 @@ function PathMenu({ entries, active, ru, cardRef, headerRef, onSelect }) {
   </div>;
 }
 
-export function MaterialPathPicker({ entries, activeId, activeFile, binding, selectedLine, ru, cardRef, headerRef, onSelect }) {
+export function MaterialPathPicker({ entries, activeId, activeFile, binding, selectedLine, cardRef, headerRef, onSelect }) {
   const active = entries.find(entry => entry.id === activeId);
   return <div className="lm-inspector-material">
     {entries.length > 1
-      ? <PathMenu {...{ entries, active, ru, cardRef, headerRef, onSelect }} />
+      ? <PathMenu {...{ entries, active, cardRef, headerRef, onSelect }} />
       : <span className="lm-material-path-static" data-no-drag="" data-material-active={activeId} title={active.displayPath}>
         <PathText entry={active} />
       </span>}

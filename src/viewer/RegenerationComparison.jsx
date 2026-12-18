@@ -1,27 +1,27 @@
 import React, { useState } from 'react';
 
 const labels = {
-  condition: 'Условие',
-  from: 'Откуда',
-  to: 'Куда',
-  title: 'Название',
-  body: 'Описание',
-  direction: 'Направление',
-  nodeIds: 'Состав узлов',
-  edgeIds: 'Состав связей',
-  rootViewId: 'Начальный вид',
-  strokeColor: 'Цвет штриха',
-  backgroundColor: 'Цвет заливки',
-  points: 'Маршрут',
-  seed: 'Рисунок штрихов',
-  width: 'Ширина',
-  height: 'Высота',
-  angle: 'Угол',
-  layout: 'Размещение',
+  condition: 'Condition',
+  from: 'From',
+  to: 'To',
+  title: 'Title',
+  body: 'Description',
+  direction: 'Direction',
+  nodeIds: 'Nodes',
+  edgeIds: 'Relations',
+  rootViewId: 'Root view',
+  strokeColor: 'Stroke color',
+  backgroundColor: 'Fill color',
+  points: 'Route',
+  seed: 'Stroke seed',
+  width: 'Width',
+  height: 'Height',
+  angle: 'Angle',
+  layout: 'Layout',
 };
 const count = (row) => row.added.length + row.removed.length + row.changed.length;
 const text = (value) =>
-  value === undefined ? 'Отсутствует' : typeof value === 'string' ? value : JSON.stringify(value);
+  value === undefined ? 'Absent' : typeof value === 'string' ? value : JSON.stringify(value);
 
 function Expandable({ summary, children }) {
   const [expanded, setExpanded] = useState(false);
@@ -40,8 +40,8 @@ function FieldChanges({ fields }) {
         <React.Fragment key={row.field}>
           <dt>{labels[row.field] ?? row.field}</dt>
           <dd>
-            <span>Прежняя: {text(row.previous)}</span>
-            <span>Кандидат: {text(row.candidate)}</span>
+            <span>Previous: {text(row.previous)}</span>
+            <span>Candidate: {text(row.candidate)}</span>
           </dd>
         </React.Fragment>
       ))}
@@ -53,25 +53,25 @@ function ChangeGroup({ title, changes }) {
   if (!count(changes)) return null;
   return (
     <Expandable
-      summary={`${title}: +${changes.added.length}, −${changes.removed.length}, изменено ${changes.changed.length}`}
+      summary={`${title}: +${changes.added.length}, −${changes.removed.length}, changed ${changes.changed.length}`}
     >
       {() => (
         <ul>
           {changes.added.map((id) => (
             <li key={'add:' + id}>
-              Добавлено: <code>{id}</code>
+              Added: <code>{id}</code>
             </li>
           ))}
           {changes.removed.map((id) => (
             <li key={'remove:' + id}>
-              Удалено: <code>{id}</code>
+              Removed: <code>{id}</code>
             </li>
           ))}
           {changes.changed.map((row) => (
             <li key={row.id}>
               <code>{row.id}</code>
               <FieldChanges fields={row.fields ?? []} />
-              {row.bytesChanged && <p>Изменилось содержимое ресурса.</p>}
+              {row.bytesChanged && <p>Asset contents changed.</p>}
             </li>
           ))}
         </ul>
@@ -91,82 +91,82 @@ export function RegenerationComparison({ comparison, candidatePath }) {
       open={expanded}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
-      <summary>Новый кандидат и прежняя версия</summary>
+      <summary>New candidate vs. previous version</summary>
       <p>
-        Кандидат: <code>{candidatePath}</code>. Сопоставление относится к последней сохранённой версии кандидата.
+        Candidate: <code>{candidatePath}</code>. Comparison is against the latest saved candidate version.
       </p>
       {comparison.previous?.path && (
         <p>
-          Прежняя версия: <code>{comparison.previous.path}</code>
+          Previous version: <code>{comparison.previous.path}</code>
         </p>
       )}
       {comparison.status === 'unavailable' ? (
         <p role="status">
           {typeof comparison.message === 'string'
             ? comparison.message
-            : 'Сравнение недоступно. Откройте его заново.'}
+            : 'Comparison is unavailable. Open it again.'}
         </p>
       ) : (
         <>
           <p>
-            <strong>{report.semantic.equal ? 'Смысл не изменился.' : 'Есть смысловые изменения.'}</strong>{' '}
-            Расположение, стиль и аннотации прежней версии автоматически не переносились. Происхождение
-            различий не установлено.
+            <strong>{report.semantic.equal ? 'No semantic changes.' : 'Semantic changes found.'}</strong>{' '}
+            Previous layout, styling, and annotations were not transferred automatically. The origin of
+            differences is not established.
           </p>
           <div className="lm-comparison-groups">
-            <Expandable summary="Смысловые различия">
+            <Expandable summary="Semantic differences">
               {() => (
                 <>
                   <FieldChanges fields={report.semantic.model.fields} />
                   <FieldChanges fields={report.semantic.model.catalogueOrder} />
-                  <ChangeGroup title="Узлы" changes={report.semantic.model.nodes} />
-                  <ChangeGroup title="Связи" changes={report.semantic.model.edges} />
+                  <ChangeGroup title="Nodes" changes={report.semantic.model.nodes} />
+                  <ChangeGroup title="Relations" changes={report.semantic.model.edges} />
                   <FieldChanges fields={report.semantic.chain.fields} />
-                  <ChangeGroup title="Виды" changes={report.semantic.chain.views} />
-                  <ChangeGroup title="Переходы" changes={report.semantic.chain.links} />
-                  <ChangeGroup title="Ресурсы" changes={report.semantic.assets} />
+                  <ChangeGroup title="Views" changes={report.semantic.chain.views} />
+                  <ChangeGroup title="Links" changes={report.semantic.chain.links} />
+                  <ChangeGroup title="Assets" changes={report.semantic.assets} />
                   {report.semantic.equal && (
-                    <p>Изменений смысла между этими сохранёнными документами не найдено.</p>
+                    <p>No semantic changes were found between these saved documents.</p>
                   )}
                 </>
               )}
             </Expandable>
             {report.presentation.status === 'unverified' ? (
               <p role="status">
-                Представление не сопоставлено:{' '}
+                Presentation not compared:{' '}
                 {report.presentation.reason === 'different-model-identity'
-                  ? 'документы имеют разные идентичности модели.'
-                  : 'версия отображения прежнего документа не поддержана.'}
+                  ? 'the documents have different model identities.'
+                  : 'the previous document display version is not supported.'}
               </p>
             ) : (
               <Expandable
                 summary={
                   report.presentation.equal
-                    ? 'Различий представления не найдено'
-                    : 'Различия сохранённого представления'
+                    ? 'No presentation differences found'
+                    : 'Saved presentation differences'
                 }
               >
                 {() => (
                   <>
                     {report.presentation.views.added.map((id) => (
                       <p key={id}>
-                        Добавлен вид: <code>{id}</code>
+                        Added view: <code>{id}</code>
                       </p>
                     ))}
                     {report.presentation.views.removed.map((id) => (
                       <p key={id}>
-                        Прежний вид не перенесён: <code>{id}</code>
+                        Previous view not carried over: <code>{id}</code>
                       </p>
                     ))}
-                    {report.presentation.viewOrder && <p>Изменился порядок видов.</p>}
+                    {report.presentation.viewOrder && <p>View order changed.</p>}
                     {report.presentation.views.changed.map((view) => (
-                      <Expandable key={view.id} summary={`Вид ${view.id}`}>
+                      <Expandable key={view.id} summary={`View ${view.id}`}>
                         {() => (
                           <>
                             <FieldChanges fields={view.fields} />
                             <FieldChanges fields={view.layout} />
-                            {view.order && <p>Изменился порядок элементов представления.</p>}
-                            <ChangeGroup title="Элементы представления" changes={view.elements} />
+                            {view.order && <p>Presentation element order changed.</p>}
+                            <ChangeGroup title="Presentation elements" changes={view.elements} />
                           </>
                         )}
                       </Expandable>
@@ -176,14 +176,14 @@ export function RegenerationComparison({ comparison, candidatePath }) {
               </Expandable>
             )}
             {report.untransferred.elements && (
-              <Expandable summary="Прежнее представление сохранено отдельно">
+              <Expandable summary="Previous presentation saved separately">
                 {() => (
                   <ul>
                     {report.untransferred.elements.map((view) => (
                       <li key={view.viewId}>
-                        Вид <code>{view.viewId}</code>: {view.elementIds.length} элементов, в том числе{' '}
-                        {view.unmappedElementIds.length} аннотаций и элементов пояснения. Автоматического
-                        переноса нет.
+                        View <code>{view.viewId}</code>: {view.elementIds.length} elements, including{' '}
+                        {view.unmappedElementIds.length} annotations and explanatory elements. Not transferred
+                        automatically.
                       </li>
                     ))}
                   </ul>
@@ -196,11 +196,11 @@ export function RegenerationComparison({ comparison, candidatePath }) {
       <div className="lm-comparison-actions">
         {comparison.previous?.url && (
           <a href={comparison.previous.url} target="_blank" rel="noopener noreferrer">
-            Открыть прежнюю версию — только чтение
+            Open previous version — read-only
           </a>
         )}
         <button type="button" onClick={() => setExpanded(false)}>
-          Продолжить с кандидатом
+          Continue with candidate
         </button>
       </div>
     </details>

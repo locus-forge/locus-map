@@ -395,7 +395,7 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await activeStage.locator('.dropdown-menu-container .color-picker__button').nth(1).click();
   await page.keyboard.press('Escape');
   const canvas = activeStage.locator('canvas.interactive').first();
-  await activeStage.locator('.lm-save-status', { hasText: 'Есть несохранённые правки' }).waitFor();
+  await activeStage.locator('.lm-save-status', { hasText: 'Unsaved changes' }).waitFor();
 
   // Externally atomically replace target AND add a new sibling map while the editor is dirty.
   const siblingMapId = 'sibling/sibling.locus-map.json';
@@ -429,7 +429,7 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
     true,
     'Refresh library must NOT unmount or clobber a dirty editor',
   );
-  await activeStage.locator('.lm-save-status', { hasText: 'Есть несохранённые правки' }).waitFor();
+  await activeStage.locator('.lm-save-status', { hasText: 'Unsaved changes' }).waitFor();
   const warningText = await activeStage.locator('.lm-chain-file-message').textContent();
   assert.match(warningText, /DOCUMENT_CHANGED/);
 
@@ -454,7 +454,7 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   assert.equal(saveResponse.status(), 409, `Expected 409 on stale Save, got ${saveResponse.status()}`);
   const saveBody = await saveResponse.json();
   assert.equal(saveBody.code, 'DOCUMENT_CHANGED');
-  await activeStage.locator('.lm-save-status', { hasText: 'Правки остаются в окне' }).waitFor({ timeout: 5000 });
+  await activeStage.locator('.lm-save-status[data-dirty]', { hasText: 'Unsaved changes' }).waitFor({ timeout: 5000 });
   await activeStage.locator('.lm-chain-file-message', { hasText: 'DOCUMENT_CHANGED' }).waitFor({ timeout: 5000 });
   assert.equal(
     await canvasHandleBefore.evaluate(el => el.isConnected),
@@ -501,7 +501,7 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await activeStage.getByTestId('main-menu-trigger').click();
   await activeStage.locator('.dropdown-menu-container .color-picker__button').nth(2).click();
   await page.keyboard.press('Escape');
-  await activeStage.locator('.lm-save-status', { hasText: 'Есть несохранённые правки' }).waitFor();
+  await activeStage.locator('.lm-save-status', { hasText: 'Unsaved changes' }).waitFor();
   const dirtyCanvasHandle = await activeStage.locator('canvas.interactive').first().elementHandle();
 
   const targetSourceFile = path.join(lib, 'target', 'target.mjs');
@@ -537,6 +537,14 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
     `${lockBefore.dev}:${lockBefore.ino}`,
     'Restoring built JSON + Refresh must preserve the exact held write lock',
   );
+  const discard = activeStage.getByRole('button', { name: 'Discard', exact: true });
+  const addressBeforeDiscard = page.url();
+  await discard.click();
+  await discard.waitFor({ state: 'detached' });
+  assert.equal(await recovery.count(), 0, 'Discard should not need a second confirmation');
+  assert.equal(await dirtyCanvasHandle.evaluate(el => el.isConnected), false);
+  assert.equal(page.url(), addressBeforeDiscard);
+  assert.equal(await fs.readFile(targetFile, 'utf8'), targetV4.text);
   await fs.rm(targetSourceFile);
   await rwWorkspace.close();
   rwWorkspace = null;
