@@ -17,7 +17,8 @@ Follow the [checkout rules](folder.md#source-checkout) for code. The current req
   For each in-scope remark, continue or create one entry with the user's words, observed version and affected element
   when known. Code changes alone need no feedback file.
 
-For edits, read project preferences and relevant feedback. Keep the topic, map ID, title and links.
+For edits, read project preferences and relevant feedback. Keep the topic, map ID and unaffected titles and links.
+For [architecture revisions](../04-author/connected-diagram.md#technical-architecture-maps), check the affected titles, boundaries and calls.
 Test copies under `archive/` and put only requested alternatives in `drafts/`.
 Resume at the first affected stage. Layout changes stay in the build loop.
 For changed meaning, [check the affected claims](../04-author/grounding.md). For research, return to the responsible

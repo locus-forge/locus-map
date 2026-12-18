@@ -97,6 +97,10 @@ Cards add why the step exists, what it delegates, its collaborators, supported i
 sources support that explanation rather than replacing it. Explain exact unfamiliar terms in ordinary language.
 Reading groups and colors do not imply physical containment, runtime ownership or verification.
 
+Name an architecture view by system, view and subject in Contents and on the canvas. Keep the question separate.
+For C4, try initiators above the boundary, suppliers and consumers to either side and stores below, including inputs.
+Follow actual ownership and dependencies when another arrangement reads better. Never shrink text for Fit.
+
 Keep values as short as the question and verification allow; size ceilings are not targets.
 Retain every source, behavior-changing condition, requested distinction and explicit gap, with the full R6 projection.
 Correct contract or meaning errors before `finish`; sufficient wording needs no cosmetic pass.

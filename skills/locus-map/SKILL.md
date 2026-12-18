@@ -26,7 +26,8 @@ Preserve literal identifiers, spatial requirements and all repeated units. Pass 
 
 Use the working prompt and target surface. For [task maps](references/04-author/task-maps.md) start from the task data and requested composition.
 Read [installed Draw](references/02-choice/draw-skill.md). Relative to that Draw URL, use `./references/explanations/index.md` before `./references/composition-types/index.md`.
-[Compare compositions](references/02-choice/visual-composition.md) on the same question. Consult [named styles](references/02-choice/named-styles.md) for an explicit style or notation.
+[Compare compositions](references/02-choice/visual-composition.md). For an explicit style or notation use [named styles](references/02-choice/named-styles.md).
+Plan [architecture titles and C4 layout](references/04-author/connected-diagram.md#technical-architecture-maps) from the graph.
 Check `docs/capabilities.json` and [select an admitted route](references/02-choice/selection.md). Keep explicit notation.
 Explain limits and obtain agreement before substituting.
 
@@ -78,9 +79,9 @@ Or use PlantUML with its preview stub.
 "$MAP_BIN" build --source .locus-map/intake/intake.puml --out-dir .locus-map/intake/artifacts/builds/1
 ```
 
-[Inspect the PNG and check.json](references/05-check/checks.md) against the full outline, `Must show` and original request. Inspect warnings, Fit and each region at 100%.
-Use `--multi-screen` for a panning source canvas. Repair geometry in the next build. Return disputed meaning to stage 4.
-Check [publication and replacement](references/01-context/folder.md#updates) before replacing any document. Preserve manual edits and distinguish candidates from delivered files.
+[Inspect PNG and check.json](references/05-check/checks.md) against the outline, `Must show` and request. Check warnings, Fit and each region at 100%.
+For panning use `--multi-screen` with `build --source`. Repair geometry in the next build. Return disputed meaning to stage 4.
+Check [publication](references/01-context/folder.md#updates) before replacing a document. Preserve manual edits and distinguish candidates from delivered files.
 
 ## 6. Test interaction and hand off
 

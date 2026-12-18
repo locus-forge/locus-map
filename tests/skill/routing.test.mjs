@@ -93,6 +93,21 @@ test('request decisions use admitted registry families, entries and alternatives
   }
 });
 
+test('new maps, revisions and the Draw handoff lead to the same architecture example', async () => {
+  const files = await instructionFiles();
+  const guide = '04-author/connected-diagram.md';
+  for (const entry of ['SKILL.md', 'references/01-context/revise.md', 'references/02-choice/draw-skill.md']) {
+    const source = files.get(`skills/locus-map/${entry}`);
+    assert.ok(source.includes(`${guide}#technical-architecture-maps)`), entry);
+  }
+  const architecture = files.get(`skills/locus-map/references/${guide}`);
+  assert.ok(architecture.includes('(../../assets/examples/library-c4.puml)'));
+  const cards = 'skills/locus-map-primitives/references/card-presentation.md';
+  for (const step of [architecture, files.get('skills/locus-map/references/05-check/checks.md')]) {
+    assert.ok(step.includes(cards), 'Use the same C4 field guidance for authoring and inspection');
+  }
+});
+
 test('draft and research instructions lead to the same investigation section', async () => {
   const files = await instructionFiles();
   const method = 'skills/locus-map-research/references/explanation-design.md';

@@ -8,7 +8,7 @@ For research, use the [research order](../authoring-order.md) and its evidence p
 
 Read the implementation, configuration and callers, or the original records, definitions and limits for supplied data.
 For drafts, link each planned node and relation to evidence such as `path:line` in `artifacts/facts.md`.
-Include the main path, roles, exclusions and gaps. A valid citation leaves claims unverified.
+Include roles, exclusions, gaps and any main path. A valid citation leaves claims unverified.
 For read-only audits, give findings and evidence in the reply instead.
 
 For service maps, calls or branches, use `skills/locus-map-research/references/explanation-design.md` from the Map product root.
@@ -19,8 +19,8 @@ For service maps, calls or branches, use `skills/locus-map-research/references/e
 
 Check the relevant details:
 
-- **Structure.** Identify what each part owns, what it delegates, what persists and what exists only during one operation.
-  Trace a concrete change across that structure. Keep the boundary where control, data or responsibility changes hands.
+- **Structure.** Identify real modules, interfaces, contracts, data ownership, what each part delegates, what persists and what exists only during one operation.
+  Distinguish directed calls from data transfers and trace a concrete change across that structure. Keep the boundary where control, data or responsibility changes hands.
 - **Configuration and discovery.** If a setting explains the result, trace who reads it, its location, the decisive section or key, how paths resolve and which files qualify.
   Show the default or competing input when it changes the outcome. Distinguish discovering a file from executing it.
 - **Interactions.** Follow a caller to the observable result. Show helpers that explain a check, transformation or failure.

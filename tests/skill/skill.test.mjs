@@ -219,6 +219,45 @@ test('Map authors through the installed Draw skill and checks which Draw example
   }
 });
 
+test('the Library C4 example keeps type, interface and technology distinct and shows who reads the input', async t => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'map-library-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const input = path.join(cwd, 'input');
+  const prepare = path.join(skillRoot, 'assets/examples/prepare.mjs');
+  const result = spawnSync(process.execPath, [prepare, 'library-c4', input], { cwd, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const { source, diagnostics } = parsePlantumlSource(await read(path.join(input, 'library-c4.puml')));
+  assert.deepEqual(diagnostics, []);
+  const { model, chain } = compileDiagramSource(validateDiagramSource(source));
+  const [view] = chain.views;
+  assert.equal(view.title, 'Library · C4 · Lending API components');
+  assert.equal(model.title, view.title);
+  assert.match(view.question, /\?$/);
+  assert.equal(source.mainPath, undefined);
+
+  const contractText = await read(path.join(input, 'loan-contract.json'));
+  const contract = JSON.parse(contractText);
+  const intake = model.nodes.find(node => node.id === 'intake');
+  assert.equal(intake.technical.tag, '«component»');
+  assert.equal(intake.label, contract.ledger.writer);
+  assert.equal(intake.technical.technology, contract.components[intake.label].language);
+  assert.equal(intake.technical.responsibility, 'Checks reader and copy IDs to register a loan');
+  assert.notEqual(intake.body, intake.technical.responsibility);
+
+  const { positions, areas } = view.layout;
+  assert.deepEqual(areas[0].nodeIds, ['intake', 'lookup']);
+  assert.ok(positions.librarian.y < positions.intake.y);
+  assert.ok(positions.membership.x < positions.intake.x && positions.lookup.x < positions.portal.x);
+  assert.ok(positions.catalog.y > positions.intake.y && positions.records.y > positions.lookup.y);
+  assert.ok(model.edges.some(edge => edge.from === 'portal' && edge.to === 'lookup' && edge.label === 'GET /loans'));
+  const readCatalog = model.edges.find(edge => edge.from === 'intake' && edge.to === 'catalog');
+  assert.equal(readCatalog.label, `reads ${contract.catalog.file}`);
+  const [file, line] = readCatalog.sources[0].split(':');
+  assert.equal(file, 'loan-contract.json');
+  assert.ok(contractText.split('\n')[Number(line) - 1].includes(contract.catalog.file));
+});
+
 test('the four documented layout fixtures validate while missing semantic order/guards fail', async () => {
   for (const family of ['semantic', 'component', 'sequence', 'decision']) {
     const model = JSON.parse(await read(path.join(root, `tests/fixtures/layouts/${family}.json`)));

@@ -20,7 +20,7 @@ View choice:              purpose, output format, file type and composition (inc
 Component checkpoint:     pending (excerpt and omissions) | approved (<specimen>) | skipped — <reason> | n/a (Pi)
 Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
-                          or none — <reason>; reading order: <IDs/groups> for independent series or intentional non-straight order
+                          or none — <reason>; reading order: <IDs/groups> for a structure without one flow, independent series or intentional non-straight order
 Source repository and revision:
 Current route:            Draw source draft | accepted Map research route
 Draw skill:               resolved file URL and installed package version, for local use only

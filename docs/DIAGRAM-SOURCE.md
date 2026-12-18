@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-18T21:14:03Z"
+updated: "2026-12-18T23:39:37Z"
 ---
 
 # Draw sources as Locus Map documents
@@ -415,9 +415,18 @@ labels are excluded.
 
 Pass `--style handwritten` for Excalifont. To add diagonal card fills, also pass `--handwritten-card-fill hachure`. The default handwritten card face retains its profile fill. With hatching, ordinary white editorial cards use a pale gray hatch, while the accent keeps its own color. Card text and relation lines retain their independent paint. ArchiMate retains the prescribed notation fills.
 
-For a source document intended to be read across multiple screens, pass `--multi-screen` (API: `multiScreen: true`). The PNG and `fit` fields describe the whole scene at Fit. In this mode `FIT_ZOOM_MIN` and `RENDERED_TEXT_MIN` report warnings, and `TEXT_AT_100_PERCENT_MIN` enforces the same per-role thresholds on browser-measured scene font sizes at 100% zoom. The report records `readingMode` and `readingZoom`. Verify the entry and branch continuations in the interactive viewer. This option does not change its opening zoom.
+For a source canvas read by panning, pass `--multi-screen` to `build --source` (API: `multiScreen: true`).
+The PNG and `fit` fields still describe the whole scene at Fit. The report records `readingMode` and `readingZoom`.
+The option makes `FIT_ZOOM_MIN` a warning and leaves the viewer's opening zoom unchanged.
 
-The build also checks actual browser text overflow, card/label/page collisions,
+- **Card profiles** also report `RENDERED_TEXT_MIN` as a warning in this mode.
+  `TEXT_AT_100_PERCENT_MIN` enforces the same per-role thresholds at 100% zoom.
+- **Custom `draw-scene-v1` scenes** omit both per-role text checks and the card layout diagnostics.
+  Inspect the labels, arrowheads and boundary crossings at reading scale in every region.
+
+Verify the entry and branch continuations in the interactive viewer. Check any required standalone image at its delivery size.
+
+For card profiles the build also checks actual browser text overflow, card/label/page collisions,
 glyph/text overlap, area member escape, unrelated edge crossings, unsupported geometry, semantic
 admission, bundle readback, and official restore. `TITLE_WRAP_WARNING` warns when a card title
 wraps awkwardly without an explicit author line break: three or more lines (`many-lines`), a
@@ -515,7 +524,7 @@ Choose orientation by the [reader's task](DIAGRAM-COMMUNICATION.md#2-accept-a-na
 
 In an ordinary automatic LR view, hard row-placement hints can override that direction and emit `LAYOUT_DIRECTION_IGNORED`. See [placement hints](VIEW-CHAIN.md#placement-hints).
 
-Declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
+For a single straight reading path, declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
 JSON). Draw validates at least two distinct, known node IDs. In automatic layout the declaration places the
 graph: Draw lowers it to one `{mainPath}` hint, first in the view's `layout.hints`,
 makes `LR` the default direction, puts the path on one row (or one column with
@@ -548,8 +557,8 @@ Top-aligned cards of unequal height can therefore stay straight. A V with
 separated bands turns once; a V with overlapping bands has no turn. All limits
 are zero. Without a declaration, none of these four rows is emitted.
 
-A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
+A C4 or Editorial card source with relations or a declared path adds `MAIN_PATH_MISSING`
 (`warning`): `passed: true` when the path is declared, `passed: false` without it.
 The failing row is also printed to stderr and listed in the build diagnostics.
-It never fails the build, because a view without one flow must still build; the
-Map skill decides whether such a view may be delivered.
+The warning does not fail the build. For a structural view with independent callers,
+follow the [Map skill's path checks](../skills/locus-map/references/05-check/checks.md#main-reading-path-warnings).

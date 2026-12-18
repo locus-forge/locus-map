@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T20:09:26Z"
+updated: "2026-12-18T23:48:06Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -137,8 +137,10 @@ Use existing fields deliberately:
   `edge.order` is the explicit total message order in sequence views. Never infer either from layout hints.
 
 Architecture nodes should expose a short recognizable name, readable type/actual technology and a 6–12-word responsibility.
+For C4 canvas fields and examples, see
+[technical C4 cards](../skills/locus-map-primitives/references/card-presentation.md#technical-c4-cards).
 A real decision diamond instead shows a concise question/name and responsibility; it has no C4 type or icon.
-Cards start with the responsibility, then add useful behavior/limit sentences, actual directional relations and
+In the Inspector, start with the responsibility, then add useful behavior/limit sentences, actual directional relations and
 guards, an optional genuine public interface contract, and secondary evidence. Omit generic Inputs/Outputs/Result
 scaffolding and repeated canvas text. A private handler name is not a public API. Explain an interface only when
 it is a real boundary relevant to the reader's question, including its supported behavior and significant errors.

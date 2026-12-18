@@ -102,7 +102,8 @@ and `skills/locus-map-primitives/references/card-presentation.md`. Draw examples
   `horizontalTree`, `windowFrame`, `indentedTree`, `calloutRail`, `segmentBar`, custom columns/strips) directly in
   `<topic>.mjs` with `withSemanticId(...)` / `block` / `elements` bindings to produce a full clickable `.locus-map.json`
   with Inspector, materials, sources, `[[links]]`, and View/Edit/Save protection.
-- **Requested C4:** keep standard roles and palette, store cylinders, muted external systems and dashed boundaries. Avoid ad-hoc pastel color overrides.
+- **Requested C4:** preserve roles, palette, store cylinders, muted external systems and dashed boundaries. Avoid ad-hoc pastel color overrides.
+  Choose [placement by relationship](../04-author/connected-diagram.md#technical-architecture-maps) independently of the card profile.
 - **Workflows and grouped overviews:** follow [the layout choice](visual-composition.md#match-the-layout-to-the-question) first.
   Keep the canvas neutral. Reserve `accent` or `tone` for one or two genuine highlights.
   Closed research branches (`no_candidate`, `closed`) stay neutral; never invent synthetic arrows for catalogs or matrices without a real flow.

@@ -25,7 +25,8 @@ Before writing full diagram sources or `locus-map.toml`:
    each candidate shows or loses. Name its Map family (`semantic`, `component`,
    `sequence` or `decision`), authoring route (`--source`, research via
    `--single-diagram` or an explicitly agreed standalone sketch) and Draw profile.
-   Use `c4-reference-v1` by default for a **structural** architecture view. An overview
+   For a **structural** C4 view, show a representative relationship across a boundary when relevant. Default to
+   `c4-reference-v1` when using cards. An overview
    can also follow an interaction. Choose workflow geometry by handoffs, use
    `task-card-v1` for `--tasks-dir` and use `c4-modern-v2` only when explicitly chosen.
    Keep the [route limits](../02-choice/selection.md) visible. A standalone Draw `.excalidraw`
@@ -44,11 +45,11 @@ Before writing full diagram sources or `locus-map.toml`:
    result, show both outcomes. Two middle steps alone can hide the
    missing caller. The specimen count sets no limit on the full canvas.
    Compare the plan with the recorded spatial requirements before approval. Populate profile-accurate slots:
-   - **Standard C4 architecture (`c4-reference-v1`):** keep canonical C4 roles and low-chroma palette without ad-hoc pastel color overrides, decorative badges, or extra icons (`«role»` → `Title` → optional `[Technology]` → `body`).
+   - **Standard C4 architecture (`c4-reference-v1` and corresponding custom C4 cards):** keep canonical C4 roles and low-chroma palette without ad-hoc pastel color overrides, decorative badges, or extra icons. Check the type, name, technology and responsibility against “Technical C4 cards” in `skills/locus-map-primitives/references/card-presentation.md`.
    - **Workflow** — Show a representative handoff in the chosen form. For card steps only, apply Draw’s **Ordinary workflow cards**. Select a bound element and check its Inspector destination.
    - **Plain text** — Use Unicode `• ` (literal UTF-8 in PlantUML, where Unicode escapes fail with `TEXT_ESCAPE_UNSUPPORTED`, or `\u2022 ` in JSON). Leading hyphens fail Draw’s `MARKUP` check in `src/source/diagramSource.ts` with `INVALID_TEXT`. For grouped task grids, follow [task maps](../04-author/task-maps.md).
    - **Optional reading guide:** only when requested, include a small left-side or top-left card-anatomy breakdown note/block (for example `Card anatomy (how to read slots)` / localized `Разбор карточки (как читать слоты)`) via `page.notes` (`LM_Note`) on non-`readingTree` canvases — in `grid` mode via an unoccupied row cell such as `page.notes[].cell: [0, 0]` (`LM_Note(..., $place="cell:0,0")`) inside a node-occupied column `0` (dedicated note-only columns fail with `LAYOUT_COVERAGE`), or in `auto`/`explicit` mode via `below: "<leftmostNodeId>"` (`$place="below:<node>"`) or `page.footer` (since `cell` fails with `GRID_CELL_CONFLICT` and unattached `page.notes` render at the bottom) — keeping it clear of area contours (or setting matching `area`) to avoid `AREA_NOTE_BOUNDARY`, and using `• ` bullets rather than `- `. Check area clearance on the rendered specimen. On foldable `readingTree` views, put the reading guide in `page.footer` alongside `page.legend` (never `page.notes`, which disables folding). Follow `skills/locus-map-primitives/references/card-presentation.md` and [draw skill](../02-choice/draw-skill.md).
-3. **Show the specimen PNG inline and stop:** inspect the rendered specimen PNG and ask the user for explicit approval (`approve`) or adjustments before authoring full canvases.
+3. **Show the specimen PNG inline and stop:** compare the source fields with the rendered specimen at reading scale. Ask for explicit approval (`approve`) or adjustments before authoring full canvases.
    When the starting point is uncertain, include it in the same question. For example,
    “Should this start with the user's request or with a source file already on disk?”
    Record the answer separately from any preference about card appearance.
@@ -56,7 +57,7 @@ Before writing full diagram sources or `locus-map.toml`:
 ## Step 2: Full build and delivery (only after approval)
 
 1. Apply the agreed changes and [verify the whole mechanism](../04-author/grounding.md). Then author and build every planned canvas using the selected route's delivery flow (`artifacts/builds/<n>/` + `check.json` for `--source`; `build.json`, metrics, and saved-scene checks for `research`).
-2. Inspect every route report (`checks[]`, including warnings such as `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR`, and `MAIN_PATH_MISSING`; see [checks](../05-check/checks.md)) and every rendered PNG. On revisions to existing documents, follow the replacement guard in [deliverable updates](../01-context/folder.md#updates) (`cmp` against the last published build before replacing the canvas root; keep a candidate when the root differs or its origin is unknown so saved viewer edits are never overwritten) before updating `locus-map.toml`.
+2. Inspect the authored source fields, every route report (`checks[]`, including warnings such as `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR`, and `MAIN_PATH_MISSING`; see [checks](../05-check/checks.md)), and every rendered PNG at reading scale. On revisions to existing documents, follow the replacement guard in [deliverable updates](../01-context/folder.md#updates) (`cmp` against the last published build before replacing the canvas root; keep a candidate when the root differs or its origin is unknown so saved viewer edits are never overwritten) before updating `locus-map.toml`.
 3. Verify the viewer opens cleanly and offer to save reusable visual defaults into `.locus-map/preferences.md`.
 
 ## Evidence firewall

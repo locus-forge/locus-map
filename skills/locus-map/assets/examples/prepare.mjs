@@ -8,6 +8,9 @@ if (!['library-flow', 'library-c4'].includes(name) || !directory) {
 const output = resolve(directory);
 await mkdir(output); // Refuse existing inputs instead of replacing an authored example.
 await copyFile(new URL(`${name}.puml`, import.meta.url), resolve(output, `${name}.puml`));
+if (name === 'library-c4') {
+  await copyFile(new URL('loan-contract.json', import.meta.url), resolve(output, 'loan-contract.json'));
+}
 const drawSkill = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
 await copyFile(new URL('assets/locus-map.puml', drawSkill), resolve(output, 'locus-map.puml'));
 console.log(output);

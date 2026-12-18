@@ -34,7 +34,8 @@ For interactive explanations, use [element fields and reading files](references/
 ## Which navigation does the reader need?
 
 Choose navigation to match the requested spatial model. A growing continuous canvas does not
-need child pages merely to fit a viewport; use links or nested pages when they serve the request.
+need child pages merely to fit a viewport; use links or nested pages when they serve the request,
+such as linking a structural architecture view into component, workflow or sequence views.
 
 - **Within one saved document.** Each view selects existing nodes and edges from one model. A `chain.links` entry names `fromViewId`, a node/edge `trigger` there and `toViewId`.
   These links form an acyclic graph and target views. Return via the ancestor trail, sidebar or visit history.
