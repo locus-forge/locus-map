@@ -8,7 +8,6 @@ import { filterCanvasLegendElements } from '../canvasLegend.js';
 import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from '../camera.js';
 import { useInspectorPosition } from '../useInspectorPosition.js';
 import { ResizeHandles } from '../ResizeHandles.jsx';
-import { diagramLanguage } from '../../adapter/cards/labels.js';
 import { NodeNoteBody } from './MeaningFirst.jsx';
 import { RelationshipBody } from './RelationshipBody.jsx';
 
@@ -62,7 +61,7 @@ export function CanvasPreview({ attachment, target, resolveDetailPreview, title,
   const { geometry, headerRef, returnRef, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } =
     useInspectorPosition(windowRef, () => ({ centered: true }), model.id, item.id, null, windowSize, commitSize);
   const note = typeof item.body === 'string' && item.body.trim();
-  const noteLabel = diagramLanguage(model) === 'ru' ? 'Заметка' : 'Note';
+  const noteLabel = 'Note';
   useLayoutEffect(() => { closeRef.current.focus({ preventScroll: true }); }, []);
   useEffect(() => {
     if (!target) return;

@@ -177,7 +177,6 @@
 .lm-reveal-current { cursor: pointer; border: 0; background: transparent; color: #245a84; font: inherit; font-size: 11px; }
 .lm-tree-hint, .lm-editor-hint { z-index: 12; max-width: min(480px, calc(100vw - 12px)); padding: 5px 8px; white-space: pre-line; overflow-wrap: anywhere; border-radius: 4px; background: #273441; color: white; pointer-events: none; font: 12px/1.4 sans-serif; }
 .lm-tree-hint { position: fixed; }
-.lm-document-location:has(.lm-prompt-target:not(:empty)) { position: relative; z-index: 3; }
 .lm-document-location:has(.lm-library-actions) { container: location / inline-size; }
 @container location (max-width: 540px) {
   .lm-library-actions button span { display: none; }

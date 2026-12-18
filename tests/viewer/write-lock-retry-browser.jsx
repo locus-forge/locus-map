@@ -68,8 +68,8 @@ export async function checkWriteLockRetry({ catalog, bundle }) {
     // Retrying while a read-only draft is dirty and the lock is still held must
     // refresh lock metadata in place without prompting to discard the draft.
     api.updateScene({ appState: { viewBackgroundColor: '#fafafb' }, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-    await until(() => active('.lm-save-status')?.textContent.includes('несохранённые'), 'the read-only draft did not become dirty');
-    assert(!banner().textContent.includes('несохранённые') && retry(), 'the reminder displaced write recovery');
+    await until(() => active('.lm-save-status')?.textContent.includes('Unsaved changes'), 'the read-only draft did not become dirty');
+    assert(!banner().textContent.includes('Unsaved changes') && retry(), 'the reminder displaced write recovery');
     ownerPid = 51855;
     stale = false;
     retry().click();

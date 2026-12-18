@@ -71,6 +71,7 @@ function sceneDrafts(document, changed) {
     snapshotContent: () => new Map(last),
     acknowledge: snapshot => { saved = snapshot; },
     isDirty: () => differs(last, saved),
+    dirtyViews: () => [...last.keys()].filter(id => last.get(id) !== saved.get(id)),
     scenes, hasChanged: id => last.get(id) !== original.get(id), rememberGridDefaults, change,
   };
 }
@@ -91,8 +92,8 @@ export function createChainEditorSession(installation) {
   };
   const changed = () => {
     editVersion++;
-    const cleanStatus = hasConfirmedSave ? 'Сохранено в файл' : '';
-    publish({ saveStatus: isDirty() ? 'Есть несохранённые правки' : cleanStatus });
+    const cleanStatus = hasConfirmedSave ? 'Saved to file' : '';
+    publish({ saveStatus: isDirty() ? 'Unsaved changes' : cleanStatus });
   };
   const outer = sceneDrafts(installation, changed);
   const canvasScenes = new Map(), canvasDrawings = new Map();
@@ -128,6 +129,16 @@ export function createChainEditorSession(installation) {
   const session = {
     scenes: outer.scenes, change: outer.change, rememberGridDefaults: outer.rememberGridDefaults, hasChanged: outer.hasChanged,
     inspectorPositions: new Map(),
+    dirtyViews() {
+      const views = outer.dirtyViews().map(viewId => ({ viewId }));
+      for (const [canvasId, draft] of canvasScenes) {
+        for (const viewId of draft.dirtyViews()) views.push({ canvasId, viewId });
+      }
+      for (const [canvasId, content] of lastCanvasDrawings) {
+        if (content !== savedCanvasDrawings.get(canvasId)) views.push({ canvasId });
+      }
+      return views;
+    },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     snapshot: () => status,
     get version() { return editVersion; },
@@ -210,14 +221,14 @@ export function createChainEditorSession(installation) {
             const previous = status.comparison;
             const comparison = confirmed.comparison ?? (previous ? { status: 'unavailable', scope: 'saved-documents',
               previous: previous.previous ? { path: previous.previous.path, url: null } : undefined,
-              message: 'Файл сохранён; сравнение недоступно.' } : undefined);
-            const savedStatus = !isDirty() ? 'Сохранено в файл' : 'Снимок сохранён; есть новые правки';
-            publish({ comparison, saveStatus: savedStatus + (comparison?.status === 'unavailable' ? '; сравнение недоступно' : '') });
+              message: 'File saved. Comparison unavailable.' } : undefined);
+            const savedStatus = !isDirty() ? 'Saved to file' : 'Snapshot saved. New changes are unsaved';
+            publish({ comparison, saveStatus: savedStatus + (comparison?.status === 'unavailable' ? '. Comparison unavailable' : '') });
           } else downloadBlob(blob);
           operation.result = { confirmed: write };
           return operation.result;
         } catch (error) {
-          publish({ saveStatus: 'Правки остаются в окне', writeBlocked: status.writeBlocked
+          publish({ saveStatus: 'Changes kept in this tab', writeBlocked: status.writeBlocked
             || error.outcome === 'unknown' || ['DOCUMENT_CHANGED', 'SAVE_CONFLICT'].includes(error.code) });
           operation.result = { error };
           return operation.result;
