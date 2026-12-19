@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { PRESENTATION_PROFILES, STRUCTURE_PROFILE, SCENARIO_PROFILE, SCENARIO_PRESENTATION, SCENARIO_ROLES, PROCESS_KINDS } from '../../../src/contract/presentationProfile.js';
+import { ALL_PRESENTATION_PROFILES, C4_REFERENCE_PROFILE, DIAGRAM_CARD_PRESENTATION, PRESENTATION_PROFILES, RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE, SCENARIO_PROFILE, SCENARIO_PRESENTATION, SCENARIO_ROLES, PROCESS_KINDS } from '../../../src/contract/presentationProfile.js';
 import { isPlainText, parseRelationshipBody } from '@locus-forge/locus-draw/source';
 
 const root = new URL('../../../', import.meta.url);
@@ -8,10 +8,12 @@ const researchExports = ['RESEARCH_PACKET_FIELDS', 'admitPiR0', 'validateResearc
 
 export async function readResearchBody() {
   const notation = await readFile(new URL('src/contract/archimateNotation.js', root), 'utf8');
+  const c4VisualContract = await readFile(new URL('src/contract/c4VisualContract.js', root), 'utf8');
   // The single owner of the vocabulary is contract. Pi receives self-contained literals.
-  const profiles = { PRESENTATION_PROFILES, STRUCTURE_PROFILE, SCENARIO_PROFILE, SCENARIO_PRESENTATION, SCENARIO_ROLES, PROCESS_KINDS };
+  const profiles = { ALL_PRESENTATION_PROFILES, C4_REFERENCE_PROFILE, DIAGRAM_CARD_PRESENTATION, PRESENTATION_PROFILES, RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE, SCENARIO_PROFILE, SCENARIO_PRESENTATION, SCENARIO_ROLES, PROCESS_KINDS };
   return Object.entries(profiles).map(([name, value]) => `const ${name} = ${JSON.stringify(value)};`).join('\n') + '\n'
     + notation.replace(/^export /gm, '') + '\n'
+    + c4VisualContract.replace(/^export /gm, '') + '\n'
     + isPlainText.toString() + '\n' + parseRelationshipBody.toString() + '\n'
     + await readFile(new URL('src/research/admission-body.js', root), 'utf8');
 }

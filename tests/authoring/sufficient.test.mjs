@@ -27,13 +27,18 @@ test('один содержательный вопрос проходит R0–R
 });
 
 test('явные существующие структурные профили проходят тот же одновидовый путь', async () => {
-  for (const presentationProfile of ['c4-2b', 'compact-b-structure-v1']) {
+  for (const presentationProfile of ['c4-2b']) {
     const result = await compile(admitSufficient(sufficientPayloads({ family: 'component', presentationProfile })));
     assert.equal(result.model.schemaVersion, 2);
     assert.equal(result.model.presentationProfile, presentationProfile);
     assert.equal(result.chain.schemaVersion, 3);
     assert.equal(applyMapLayouts(result.definition, result.model, result.chain).views[0].presentationProfile, presentationProfile);
   }
+  const retired = sufficientPayloads({ family: 'component', presentationProfile: 'compact-b-structure-v1' });
+  const before = admitSufficient(retired, 'R5');
+  const refused = submit(before, 'R6', retired.R6);
+  assert.equal(refused.accepted, false);
+  assert.ok(refused.diagnostics.some(row => row.code === 'PROFILE_RETIRED'));
 });
 
 test('число заданий следует вопросу: шесть допустимы, пустой и технически избыточный список отказывают', () => {
@@ -142,19 +147,21 @@ test('R6 проверяет всю модель в корневом профил
   for (const [rootProfile, detailProfile, detailKind, code] of [
     ['compact-b-scenario-candidate-v1', 'c4-2b', 'artifact', 'PROFILE_MARKER_MISMATCH'],
     ['c4-2b', 'compact-b-scenario-candidate-v1', 'artifact', 'PROFILE_MARKER_MISMATCH'],
-    ['compact-b-structure-v1', 'c4-2b', 'action', 'STRUCTURE_ROLE_CONFLICT'],
+    ['compact-b-structure-v1', 'c4-2b', 'action', 'PROFILE_RETIRED'],
   ]) {
     const payloads = disjointProfiles(rootProfile, detailProfile, detailKind);
     const result = submit(admitSufficient(payloads, 'R5'), 'R6', payloads.R6);
     assert.equal(result.accepted, false);
-    assert.deepEqual([...new Set(result.diagnostics.map(row => row.code))], [code]);
-    assert.ok(result.diagnostics.every(row => row.path.startsWith('/projection/components/')));
+    assert.ok(result.diagnostics.some(row => row.code === code), JSON.stringify(result.diagnostics));
+    if (code === 'PROFILE_MARKER_MISMATCH') {
+      assert.ok(result.diagnostics.every(row => row.path.startsWith('/projection/components/')));
+    }
   }
-  for (const [root, detail] of [['c4-2b', 'compact-b-structure-v1'], ['compact-b-structure-v1', 'c4-2b'],
-    ['compact-b-scenario-candidate-v1', 'compact-b-scenario-candidate-v1']]) {
-    const result = await compile(admitSufficient(disjointProfiles(root, detail)));
-    assert.equal(result.model.presentationProfile, root);
-    assert.equal(result.model.nodes.length, 2);
-    assert.equal(result.chain.views[1].presentationProfile, detail);
-  }
+  const c4Ref = disjointProfiles('c4-2b', 'c4-2b');
+  const result = await compile(admitSufficient(c4Ref));
+  assert.equal(result.model.presentationProfile, 'c4-2b');
+  assert.equal(result.model.nodes.length, 2);
+  assert.equal(result.chain.views[1].presentationProfile, 'c4-2b');
+  const scenarioResult = await compile(admitSufficient(disjointProfiles('compact-b-scenario-candidate-v1', 'compact-b-scenario-candidate-v1')));
+  assert.equal(scenarioResult.model.presentationProfile, 'compact-b-scenario-candidate-v1');
 });

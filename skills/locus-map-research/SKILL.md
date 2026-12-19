@@ -80,7 +80,11 @@ first read "Concrete explanation of a transfer" in the explanation method.
 ## R6 — confirm the form and project one view
 
 R6 checks the selected family's applicability and chooses its composition using "Choose the form by comparison"
-in the explanation method. Keep the requested distinctions; return an incompatible family/route to `locus-map`.
+in the explanation method. Record the requested notation, reference profile, role shapes, card field order, and
+project-specific geometry (such as rounded boundaries/bends) via `visualContract` where applicable. Standard C4
+uses `c4-reference-v1`; `compact-b-structure-v1` is retired (`PROFILE_RETIRED`). Keep the requested distinctions;
+if the chosen Draw profile is source-only, report the route/profile conflict instead of substituting a different
+profile. Label any `--source` mockup as an unverified preview outside verified research output.
 Begin the view's `placementIntent` with the choice and its reason.
 
 Before producing R6 or reviewing it at R7, read [projection coverage and review](references/explanation-design.md#projection-coverage-and-independent-review).
@@ -89,6 +93,8 @@ Return one view with empty links; the packet also permits multiple views for exp
 ## R7 — independent decision
 
 An independent reviewer follows [R7 review](references/explanation-design.md#r7-review) to check the sources, original request and projection.
+Verify the rendered/reopened visual contract (actor, store, boundary, card anatomy, requested corner/connector style)
+and separate overview-image answers from answers requiring zoom or Inspector.
 Required open findings block acceptance; significant input changes require a current independent decision.
 
 The `.mjs` author receives only the admitted `packet.projection`. The builder repeats the semantic checks before geometry.

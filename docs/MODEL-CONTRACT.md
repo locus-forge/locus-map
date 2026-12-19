@@ -100,7 +100,7 @@ string remains text. Object admission performs no byte decoding or file I/O.
 Required root fields:
 
 - `schemaVersion`: `1 | 2`
-- `presentationProfile` (schema `2`): `c4-2b | compact-b-structure-v1 | compact-b-scenario-candidate-v1 | archimate-application-v1`; [ArchiMate application subset v1](#archimate-application-subset-v1) (semantic layout only); [compact-b-structure-v1](compact-component-cards.md)
+- `presentationProfile` (schema `2`): active research profiles are `c4-2b | c4-reference-v1 | compact-b-scenario-candidate-v1 | archimate-application-v1`; [ArchiMate application subset v1](#archimate-application-subset-v1) (semantic layout only). `compact-b-structure-v1` is retired for new research/authoring (`PROFILE_RETIRED`) and retained only for saved bundles; see [retired component cards](compact-component-cards.md). Standard `c4-reference-v1` supports optional `layout.presentation.boundaryCorners: "square" | "rounded"` and `layout.presentation.routing: "orthogonal" | "rounded" | "straight" | "curved"`.
 - `id`, `title`: stable diagram identity and display title
 - `nodes`: 1–500 nodes
 - `edges`: 0–2,000 directed relations

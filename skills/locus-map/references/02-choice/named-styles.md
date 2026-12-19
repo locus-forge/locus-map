@@ -6,7 +6,7 @@ Check Map admission separately.
 
 | Request | Map choice |
 | --- | --- |
-| C4 | Preserve C4 roles and boundaries. Default to `c4-reference-v1` for cards. A custom `draw-scene-v1` scene can preserve the same notation. Use a modern variant only if explicitly requested and supported. |
+| C4 | Preserve C4 roles and boundaries. Default to `c4-reference-v1` on both `--source` and the research route (never substitute `compact-b-structure-v1`, which is retired with `PROFILE_RETIRED`). A custom `draw-scene-v1` scene can import `@locus-forge/locus-map/c4-scene` (or `ctx.c4` in `.mjs`) for reusable Person, Data Store cylinder, component, external, dashed/rounded boundary, and arrow primitives. Use a modern variant only if explicitly requested and supported on the chosen route. |
 | Editorial | Use the one current Editorial style for a requested series of action cards, currently `editorial-v5`. |
 
 A process, prominent titles or a request for cards alone does not name a style.

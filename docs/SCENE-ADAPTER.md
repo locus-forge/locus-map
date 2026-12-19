@@ -15,7 +15,7 @@ scene.
 
 Model admission selects the marker by profile; every node must carry the selected marker:
 
-- Model v1 and v2 `c4-2b`, `compact-b-structure-v1` and `archimate-application-v1`
+- Model v1 and v2 `c4-2b`, `archimate-application-v1`, and saved `compact-b-structure-v1`
   use `technical.presentation: "explained-v4"`. A wholly missing roster and partial
   opt-in fail before rendering with distinct contract diagnostics.
 - `compact-b-scenario-candidate-v1` uses `scenario-candidate-v1`, explicit scenario
@@ -168,7 +168,7 @@ view. `images/<viewId>.png` is exported from P. P never re-lays out the graph; i
 graph elements must equal S, and guide text is never smaller than the node names.
 S remains the scene that is saved, restored, opened and edited, so the viewer keeps
 the HTML guide without a native duplicate. This applies to `c4-2b`,
-`compact-b-structure-v1` and `compact-b-scenario-candidate-v1`; a scene that
+saved `compact-b-structure-v1` and `compact-b-scenario-candidate-v1`; a scene that
 already carries a complete guide, such as ArchiMate, is exported without a second
 block and unchanged. English service text, the minimum font size and the static
 guide checks apply only to a guide that P adds; the authored title and question

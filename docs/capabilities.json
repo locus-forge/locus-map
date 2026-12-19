@@ -32,7 +32,7 @@
         "Handwritten text and optional hatched card fill are independent of the semantics and relationship strokes.",
         "Draw owns the source language, source profiles and examples. Resolve @locus-forge/locus-draw/skill using the linked PlantUML guide rather than copying its catalog.",
         "For new sources, editorial-v5, c4-modern-v2 and c4-modern-v1 admit decisions, catalog icons, shapes and badges. The viewer hydrates installed Draw artwork by full file ID, including the role ink of architecture icons, after v4 admission and exports standalone images.",
-        "Draw Scene relations connect native arrows to declared shape anchors and bind one associated caption. A module function receives cardText for readable card and caption sizes.",
+        "Draw Scene relations connect native arrows to declared shape anchors and bind one associated caption. A module function receives cardText and c4 (reusable Person, Data Store cylinder, component, external, dashed/rounded boundary, and arrow Scene helpers; also importable as @locus-forge/locus-map/c4-scene).",
         "Schema-v1 sources for editorial-v5, c4-modern-v2 and task-card-v1 can fit widths to titles or override individual card widths. Portable views preserve the settings.",
         "Select a composition from Draw for the reader’s question. Only explicit Editorial requests use editorial-v5. Earlier Editorial versions remain readable in saved documents and are refused for new source builds and conversions.",
         "The opt-in task-card-v1 profile displays header metadata, a complete title, description and optional expected outcome. These are authored source fields, not verified completion claims or inferred dependencies.",
