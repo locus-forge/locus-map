@@ -1,7 +1,7 @@
 // Purpose: Trace one node move from a fresh build to a confirmed write
 // Output format: Interactive Locus Map with a PNG preview
 // Composition: Five participant lifelines, time downward, dashed replies
-// Authored with: Locus Draw 0.9.3
+// Authored with: Locus Draw 0.9.4
 import { readFileSync } from 'node:fs'
 import { Scene } from '@locus-forge/locus-draw'
 
@@ -34,16 +34,38 @@ for (const { id } of trace.messages) {
 }
 text(24, 6, 1060, title, 32)
 text(24, 52, 1400, 'Save writes the new position to .locus-map.json. The model and the .mjs source stay the same.', 21, teal)
+// Each pair belongs to one exchange. Other contacts are individual events.
+const exchanges = {
+  cli: [['build', 'result'], ['view', 'print']],
+  you: [['build', 'result'], ['view', 'print'], ['open', 'show'], ['save', 'report']],
+  viewer: [['open', 'show'], ['save', 'report']],
+  server: [['start', 'address'], ['request', 'load'], ['submit', 'confirm']]
+}
+function activity(id, x) {
+  const spans = (exchanges[id] ?? []).map(([first, last]) => [rows.get(first), rows.get(last)])
+  const marks = spans.map(([top, bottom]) => scene.line([[x, top - 4], [x, bottom + 4]],
+    { color: blue, strokeWidth: 6, roughness: 0 }))
+  for (const message of trace.messages) {
+    if (message.from !== id && message.to !== id) continue
+    const row = rows.get(message.id)
+    if (spans.some(([top, bottom]) => row >= top && row <= bottom)) continue
+    const color = message.reply ? teal : blue
+    marks.push(scene.ellipse(x - 4.5, row - 4.5, 9, 9,
+      { color, backgroundColor: color, fillStyle: 'solid', strokeWidth: 1, roughness: 0 }))
+  }
+  return marks
+}
 const nodes = trace.participants.map(person => {
   const x = centers.get(person.id)
   const end = person.id === 'cli' ? rows.get('print') + 16 : y - 14
   // Leave space for the long publication caption before the first viewer message.
   const begin = person.id === 'viewer' ? rows.get('publish') + 17 : 132
-  const line = rect(x - 2, begin, 4, end - begin, '#b3c4ce', '#d3dfe6')
+  const line = rect(x - 0.5, begin, 1, end - begin, '#b3c4ce')
   const header = rect(x - 108, 87, 216, 46, '#9aafbe', '#f2f6f9', 9)
   const label = text(x - 104, 96, 208, person.label, 21, ink, 'center')
   const elements = [line, header, label]
-  if (begin > 132) elements.push(rect(x - 2, 133, 4, rows.get('publish') - 150, '#b3c4ce', '#d3dfe6'))
+  if (begin > 132) elements.push(rect(x - 0.5, 133, 1, rows.get('publish') - 150, '#b3c4ce'))
+  elements.push(...activity(person.id, x))
   scene.group(elements)
   return { ...person, elements, anchorId: line.id, detailsFormat: 'commonmark-v1' }
 })
@@ -57,8 +79,10 @@ for (const [top, heading, summary] of bands) {
 const relations = trace.messages.map(({ reply, ...message }) => {
   const a = centers.get(message.from), b = centers.get(message.to), row = rows.get(message.id)
   const direction = Math.sign(b - a), color = reply ? teal : blue
-  const arrow = scene.arrow([[a + direction * 9, row], [b - direction * 9, row]], {
-    color, strokeWidth: 2, dashed: reply, endArrowhead: 'triangle', roughness: 0
+  // Matching 32-unit end segments keep the bound caption centered and the open tip at 16.
+  const start = a + direction * 4, end = b - direction * 4
+  const arrow = scene.arrow([[start, row], [start + direction * 32, row], [end - direction * 32, row], [end, row]], {
+    color, strokeWidth: 2, dashed: reply, endArrowhead: 'arrow', roundness: null, roughness: 0
   })
   const width = Math.abs(a - b) - 48
   const caption = text((a + b - width) / 2, row - 11, width, message.label, 19, color, 'center')
@@ -75,5 +99,5 @@ function marginNote(id, x, w, heading, lines, color = ink) {
 marginNote('request', 36, 365, 'With a read-only link', ['You can inspect the map,', 'but you cannot save to this file.'])
 marginNote('move', 36, 365, 'Changed a mapped label?', ['The viewer blocks Save.', 'Update the source and rebuild.'], amber)
 marginNote('replace', 36, 365, 'Another window saved first?', ['The server blocks a stale revision.', 'Your draft stays in the window.'], amber)
-text(24, y + 2, 1400, 'Locus Map 0.6.6+local.1789b31   ·   Locus Draw 0.9.3   ·   First edit   /   Sequence', 15, '#54697c')
+text(24, y + 2, 1400, 'Locus Map   ·   First edit   /   Sequence', 15, '#54697c')
 export default { profile: 'draw-scene-v1', id: 'build-and-edit-sequence', title, question, scene, nodes, relations }

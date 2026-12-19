@@ -3,7 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-18T21:14:03Z"
+updated: "2026-12-19T00:04:53Z"
+source_commit: "6a5bc984b8f4"
+update_event: "user_request"
+context: "changes=L files=10"
 ---
 
 # Accepted viewer design decisions
@@ -18,6 +21,9 @@ updated: "2026-12-18T21:14:03Z"
 | ADR-006 | 2026-12-05 | — | active | Keep library tabs and document location on fixed rows | [Decision and rationale](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md) |
 | ADR-007 | 2026-12-05 | — | active | Keep canvas selection native in Edit | [Decision and rationale](adr/ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) |
 | ADR-008 | 2026-12-10 | — | active | Admit custom Draw Scene sources as first-class interactive maps | [Decision and rationale](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md) |
+
+The [sequence marker decision](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#sequence-markers-2026-12-19)
+keeps single events, activity spans and message targets distinct in new custom scenes.
 
 The [2026-12-12 clarification](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#card-specific-sections-2026-12-12) explains how two cards can open different sections of one primary document.
 
