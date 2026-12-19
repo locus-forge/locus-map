@@ -23,6 +23,7 @@ width or pagination rule for other diagrams; an explicit user layout takes prece
 Use Draw’s question and form guidance for general composition. For task maps check the data behind each visual cue.
 A task data source does not prescribe a shape. For each output record the question, the visible unit and the meaning of position.
 
+- **What depends on this system?** Start with [architecture roles and relationships](../04-author/connected-diagram.md#technical-architecture-maps). Choose alignment after tracing the calls and data transfers.
 - **What belongs to each group?** Read Draw's `references/diagrams-js/tree-authoring.md`. Compare `indentedTaskTree` for dense lists, `wbsTree` for short parallel groups and `horizontalTree` with `open-leaf` for branching. Start with one readable line per leaf and details on selection. Count readable leaves against the total in the delivery viewport. Preserve required titles and distinguish similar names.
 - **What changes next?** Pair each outcome with a test. Use horizons only when supported. Independent directions imply no sequence.
 - **What blocks this?** Show actual prerequisites. Neither shared stages nor adjacent rows establish dependencies.
@@ -54,7 +55,7 @@ Skip exploratory templates only after the layout fits the question, evidence and
 
 | Default track | Where to start | Delivered format in Locus Map |
 | --- | --- | --- |
-| Standard C4 architecture (Context, Container, Component) | Use [selection](selection.md) (recommended `c4-reference-v1`) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
+| Standard C4 architecture (Context, Container, Component) | Use [selection](selection.md). For cards, default to `c4-reference-v1`. | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Step-by-step code workflow or branching pipeline with real handoffs | Use [selection](selection.md) (choose by handoff and reading direction) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Agreed custom visual composition **with** clickable Inspector `details`, `materials`, `sources`, or `[[links]]` | Author `<topic>/<topic>.mjs` (`draw-scene-v1`, `Scene` + metadata) → `locus-map build --source` | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Verified claims, physical `component` containment, ordered `sequence`, guarded `decision`, or ArchiMate subset | `skills/locus-map-research/SKILL.md` | `<topic>.locus-map.json` (R0–R7 accepted build) |

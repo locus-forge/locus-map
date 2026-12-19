@@ -16,7 +16,8 @@ disappear with the worktree. Name the folder and its primary source (`<diagram>.
   drafts/                    active draft variants (<variant>/<variant>.*)
   artifacts/
     locus-map.puml           preview stub (when using PlantUML), included as artifacts/locus-map.puml
-    handoff.md, facts.md     continuation record and source facts
+    handoff.md, facts.md     plan and continuation record, source facts
+    plan.md                  optional detail linked from the handoff for a large source plan
     citations.json           optional --citation-bindings input
     builds/<n>/              one directory per build attempt, as build-map writes it
 ```
@@ -33,7 +34,7 @@ Feedback lives beside the delivered document. Follow [Revise a diagram from feed
 ## Spaces, pages and hierarchy
 
 Start with the space the reader names. Inspect its existing topic folders and `locus-map.toml` before adding pages.
-Keep existing paths when changing how readers navigate.
+Keep existing paths when changing how readers navigate. For several diagrams [choose a representative page](series.md) before repeating the layout.
 
 | Reader's term | What to use in Locus Map |
 | --- | --- |
@@ -96,14 +97,15 @@ task or a temporary directory. A preflight build goes to a temporary directory. 
 
 An update rebuilds the layout from the source; it never preserves an old arrangement by patching the saved scene.
 
-1. Edit the namesake `.mjs`, original `.puml`, authored schema-v1 `.map.json` or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
+1. Before structural edits, [review the affected plan](../04-author/diagram-plan.md). Edit the namesake `.mjs`, original `.puml`, authored schema-v1 `.map.json` or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
    first build, because the build refuses a missing parent directory. Those builds are the revision history: add no
    snapshot folders, stage dumps or second copies of the map. Never edit the saved scene or document with scripts.
 2. For card layouts apply [main-path readiness and exceptions](../05-check/checks.md#main-reading-path-warnings). For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
    entry/result rows fail), remove every `LM_Cell` and `LM_Position`, because one of them keeps the whole source in
    grid or explicit mode, where the engine does not place the path; remove the `LM_Row` that held the path too. Then
-   the engine places the path from `LM_MainPath` and the other cards by their relations. Stop on a failed
-   `MAIN_PATH_MISSING` unless the documented independent-series/non-straight-order exception applies.
+   the engine places the path from `LM_MainPath` and the other cards by their relations.
+   For an intended straight flow, check the declared path even when the profile does not warn about a missing one. For a structural graph with no single flow,
+   independent series or an intentional non-straight order, use the linked exception.
    Repair unintended folding introduced only to fit a viewport. Preserve a requested non-straight order
    or a compact snake deliberately selected for an open-layout chain, and check every transition.
    Use grid or explicit placement where alignment explains the relationships.

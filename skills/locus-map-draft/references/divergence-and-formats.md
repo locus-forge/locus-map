@@ -16,7 +16,7 @@ For neutral-base color discipline, slot limits, and engineering naming, see
 
 | Count | When to use | Typical scenario |
 | --- | --- | --- |
-| `0` (skip) | Default track with fixed visual form | Standard C4 architecture (`c4-reference-v1`), step-by-step code workflow, `--tasks-dir`, or targeted revision. Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`. |
+| `0` (skip) | Default track with fixed visual form | Standard C4 with a settled form, step-by-step code workflow, `--tasks-dir`, or targeted revision. Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`. |
 | `1` | One custom layout needs quick confirmation before full data extraction | Confirming one descriptive template and its slot provenance before reading ~200 files. |
 | `2` | Two genuinely different visual forms compete | Open-leaf hierarchy tree vs. minimalist analytical cards with `insetPanel` metric rows. |
 | `3–4` (open analytical default) | Open visual form for an experiment overview, catalog, or comparison | Contrasting Draw forms: (1) `open-leaf` horizontal tree, (2) `wbsTree` columns + status dots, (3) `windowFrame` + `indentedTree` + `calloutRail`, (4) minimalist analytical cards (`insetPanel` / `keyValueRow` / `segmentBar`). |
@@ -45,10 +45,10 @@ user explicitly supplied real slices to preview:
 4. **Clear engineering naming:** keep technical specifics (`M5/H1/D1`, `Ridge`, `CatBoost`, `Kronos`,
    `SMA`) visible, spell out ambiguous nouns (e.g., forecast target vs realized outcome), and keep
    opaque internal ticket/wave codes out of titles unless defined in context.
-5. **Preserve the spatial model:** keep requested axes, continuity and grouping. Let the canvas grow
-   at reading scale rather than shrinking everything into unreadable postage stamps.
-6. **Always declare `page` on `.locus-map.json` candidates:** include `page` (`title`, `eyebrow`) so
-   interactive `.locus-map.json` drafts open flush in the unified viewer chrome.
+5. **Preserve the spatial model.** Keep requested axes, continuity and grouping. Let the canvas grow
+   at reading scale. For architecture, see `skills/locus-map/references/04-author/connected-diagram.md`.
+6. **Check the title on both surfaces.** Set the root `title` for Contents. In a custom `draw-scene-v1`
+   scene, draw the heading directly. Only card sources accept `page` for options such as `eyebrow`.
 
 ## Visual-form divergence axes (Draw-first, not box-grid clones)
 

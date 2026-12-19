@@ -1,18 +1,67 @@
 @startuml library-c4
-!include <C4/C4_Container>
+!include <C4/C4_Component>
 !include locus-map.puml
-LM_Language("ru")
+LM_Language("en")
 LM_Profile("c4-reference-v1")
-title Библиотечное приложение
-LM_Question("Кто обращается к приложению и где хранятся выдачи?")
-Person(reader, "Читатель", "Запрашивает книгу")
-System_Boundary(library, "Библиотека") {
-  Container(desk, "Приложение выдачи", "Node.js", "Регистрирует выдачу")
-  ContainerDb(records, "Реестр выдач", "SQL", "Хранит записи выдачи")
+title Library · C4 · Lending API components
+LM_Question("Who can record a loan and who can only look one up?")
+
+Person(librarian, "Librarian", "Registers a loan")
+System_Ext(membership, "Membership", "Owns borrowing permissions")
+Boundary(api, "Lending API · Node.js") {
+  Component(intake, "LoanIntake", "JavaScript", "Checks reader and copy IDs to register a loan")
+  Component(lookup, "LoanLookup", "JavaScript", "Returns open loans matching the reader ID")
 }
-Rel(reader, desk, "запрашивает книгу", "HTTPS")
-Rel(desk, records, "записывает выдачу", "SQL")
-LM_MainPath("reader desk records")
-LAYOUT_TOP_DOWN()
-footer Ограниченный C4-профиль; семейство semantic, не component.
+System_Ext(portal, "Reader portal", "Displays active loans")
+ContainerDb_Ext(catalog, "Catalog export", "CSV", "Lists copies and book IDs")
+ContainerDb(records, "Loan ledger", "PostgreSQL", "Enforces one open loan per copy")
+
+Rel(librarian, intake, "POST /loans")
+Rel(intake, membership, "checks eligibility", "HTTPS")
+Rel(portal, lookup, "GET /loans")
+Rel(intake, catalog, "reads copies.csv")
+Rel(intake, records, "records loans", "SQL")
+Rel(lookup, records, "reads open loans", "SQL")
+
+LM_Details(librarian, "Supplies both the reader ID and the physical copy ID.")
+LM_Details(membership, "Membership only needs the reader ID to check eligibility.")
+LM_Details(intake, "Only LoanIntake may create a loan. It checks eligibility before recording the loan.")
+LM_Details(lookup, "The read operation filters out returned copies.")
+LM_Details(portal, "The portal asks the API for a reader's loans without accessing the database.")
+LM_Details(catalog, "The catalog team publishes the snapshot. It has no loan status.")
+LM_Details(records, "The library owns the ledger. Both API components use it, but only one writes.")
+LM_Details("librarian-intake", "The request identifies the reader and the copy to check out.")
+LM_Details("intake-membership", "If the reader is ineligible, LoanIntake refuses the loan.")
+LM_Details("portal-lookup", "The portal supplies a reader ID and receives the active loans.")
+LM_Details("intake-catalog", "LoanIntake looks up the book ID for the submitted copy ID in the snapshot.")
+LM_Details("intake-records", "The ledger rejects a second open loan for the same copy.")
+LM_Details("lookup-records", "LoanLookup reads active loans without changing their status.")
+
+LM_Sources(librarian, "loan-contract.json:7-9")
+LM_Sources(membership, "loan-contract.json:10")
+LM_Sources(intake, "loan-contract.json:5-13", "loan-contract.json:23")
+LM_Sources(lookup, "loan-contract.json:14-20")
+LM_Sources(portal, "loan-contract.json:16-19")
+LM_Sources(catalog, "loan-contract.json:22")
+LM_Sources(records, "loan-contract.json:23")
+LM_Sources("librarian-intake", "loan-contract.json:7-9")
+LM_Sources("intake-membership", "loan-contract.json:10")
+LM_Sources("portal-lookup", "loan-contract.json:16-19")
+LM_Sources("intake-catalog", "loan-contract.json:11", "loan-contract.json:22")
+LM_Sources("intake-records", "loan-contract.json:12", "loan-contract.json:23")
+LM_Sources("lookup-records", "loan-contract.json:18-19", "loan-contract.json:23")
+
+' One possible arrangement. Arrows follow the caller, including reads.
+LM_LineShape(rounded)
+LM_Position(librarian, 480, 0)
+LM_Position(membership, 0, 320)
+LM_Position(intake, 480, 320)
+LM_Position(lookup, 880, 320)
+LM_Position(portal, 1320, 320)
+LM_Position(catalog, 160, 640)
+LM_Position(records, 680, 640)
+LM_Ports("intake-catalog", "bottom 0.2", "top")
+LM_Ports("intake-records", "bottom 0.8", "top 0.25")
+LM_Ports("lookup-records", "bottom 0.25", "top 0.75")
+footer Arrows point from caller to dependency. This example uses an invented contract.
 @enduml

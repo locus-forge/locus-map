@@ -14,7 +14,7 @@ import { compileDiagramSource, parseDiagramSourceText } from './diagramSource.js
 import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
-import { diagramCheckReport, evaluateDiagramChecks } from './diagramChecks.js';
+import { diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
 import { checkCitationRanges } from './citationChecks.mjs';
 import { legendStyleDiagnostics } from '../adapter/page.js';
 import { runBrowserBuild, runBrowserRestore } from './browserBuild.mjs';
@@ -141,7 +141,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
@@ -151,6 +151,16 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   publishVerified = publishOutput,
   onDiagnostic = () => {},
 } = {}) {
+  let strictSingleScreen;
+  try {
+    strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
+  } catch (error) {
+    throw new MapAuthoringError([{
+      code: 'INVALID_INVOCATION',
+      path: '/singleScreen',
+      message: error.message,
+    }]);
+  }
   const sourceFile = resolve(sourcePath);
   const isMjsSource = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.mjs';
   if (isMjsSource && detailsFilesPath !== undefined) {
@@ -281,7 +291,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!checks.some(row => row.severity === 'error' && row.passed === false)) checks.push(failedCheck(diagnostics));
     if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
-      multiScreen,
+      singleScreen: strictSingleScreen,
       status: 'failed',
       render: browser ? 'failed' : 'unavailable',
       checks,
@@ -302,7 +312,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
     const row = browser.layoutDiagnostics.find(item => item.viewId === viewId);
     const evaluation = evaluateDiagramChecks({
-      multiScreen,
+      singleScreen: strictSingleScreen,
       model: viewModel,
       mainPath: source.mainPath,
       scene: browser.scenes[viewId],
@@ -382,7 +392,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     );
     await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
-      multiScreen,
+      singleScreen: strictSingleScreen,
       status: 'draft',
       render: 'passed',
       checks: evaluation.checks,

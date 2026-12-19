@@ -93,6 +93,47 @@ test('request decisions use admitted registry families, entries and alternatives
   }
 });
 
+test('a series reaches planning, evidence, preview, build and recovery from the author entry', async () => {
+  const files = await instructionFiles();
+  const main = files.get('skills/locus-map/SKILL.md');
+  const steps = new Map([...main.matchAll(/^## (\d+)\. [^\n]+\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)]
+    .map(([, number, body]) => [Number(number), body]));
+  assert.deepEqual([...steps.keys()], [1, 2, 3, 4, 5, 6, 7]);
+  for (const [step, target] of [
+    [1, 'references/01-context/series.md'],
+    [2, 'references/03-preview/component-checkpoint.md'],
+    [2, 'skills/locus-map-draft/SKILL.md'],
+    [3, 'references/04-author/grounding.md'],
+    [3, 'references/authoring-order.md'],
+    [4, 'references/04-author/diagram-plan.md'],
+    [5, 'references/05-check/checks.md'],
+    [6, 'references/01-context/series.md#continue-after-a-page'],
+    [7, 'references/05-check/checks.md#verify-space-and-hierarchy-in-contents'],
+  ]) assert.ok(steps.get(step).includes(target), 'Step ' + step + ' must reach ' + target);
+
+  const series = files.get('skills/locus-map/references/01-context/series.md');
+  const plan = files.get('skills/locus-map/references/04-author/diagram-plan.md');
+  for (const guide of [series, plan]) assert.ok(guide.includes('assets/artifact-handoff.md'));
+  assert.ok(series.includes('(revise.md)'));
+  assert.ok(files.get('skills/locus-map/references/01-context/revise.md').includes('series.md#continue-after-a-page'));
+  assert.ok(steps.get(3).includes('R7') && steps.get(3).includes('chosen-direction.md'));
+});
+
+test('new maps, revisions and the Draw handoff lead to the same architecture example', async () => {
+  const files = await instructionFiles();
+  const guide = '04-author/connected-diagram.md';
+  for (const entry of ['SKILL.md', 'references/01-context/revise.md', 'references/02-choice/draw-skill.md']) {
+    const source = files.get(`skills/locus-map/${entry}`);
+    assert.ok(source.includes(`${guide}#technical-architecture-maps)`), entry);
+  }
+  const architecture = files.get(`skills/locus-map/references/${guide}`);
+  assert.ok(architecture.includes('(../../assets/examples/library-c4.puml)'));
+  const cards = 'skills/locus-map-primitives/references/card-presentation.md';
+  for (const step of [architecture, files.get('skills/locus-map/references/05-check/checks.md')]) {
+    assert.ok(step.includes(cards), 'Use the same C4 field guidance for authoring and inspection');
+  }
+});
+
 test('draft and research instructions lead to the same investigation section', async () => {
   const files = await instructionFiles();
   const method = 'skills/locus-map-research/references/explanation-design.md';

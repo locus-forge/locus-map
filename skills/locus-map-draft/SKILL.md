@@ -8,10 +8,9 @@ description: "Explore 1–4 visual alternatives for an open diagram request. Con
 Compare Draw scenes or card profiles. Carry the chosen form into Phase 2.
 Set `MAP_BIN=locus-map` or use an absolute executable path before changing folders.
 Resolve `productRoot` and `drawSkillPath` from `"$MAP_BIN" doctor --json` even on exit 2. Check `buildReady` and `viewReady` separately.
-Resolve Draw’s `references/explanations/index.md` against the `drawSkillPath` URL. Keep the reader’s question, output format and visual forms independent.
-Before drafting, read `references/composition-types/compare-variants.md`, `references/composition-types/index.md` and `references/diagrams-js/authoring.md`.
-This skill grants no agent-launch authority. When the host permits subagents, run draft workers
-in parallel; otherwise author sequentially, guided by
+Resolve all four Draw guides against the `drawSkillPath` URL. Read `./references/explanations/index.md` first.
+Then use `./references/composition-types/compare-variants.md`, `./references/composition-types/index.md` and `./references/diagrams-js/authoring.md`.
+Only parallelize alternatives when authorized. For full pages follow the series plan in `skills/locus-map/SKILL.md`. See
 [divergence axes and dummy templates](references/divergence-and-formats.md).
 
 Viewer launch, `~/.locus-map/projects.toml`, and `:8181` reuse are owned by `docs/VIEWER-LAUNCH.md`.
@@ -19,7 +18,7 @@ Namesake topic folders, `drafts/`, excluded folders, and optional `locus-map.tom
 
 ## 0. Decide whether Phase 1 drafting applies
 
-- **Skip drafting (default tracks):** standard C4 architecture (`c4-reference-v1`), step-by-step code
+- **Skip drafting (default tracks):** standard C4 views with a settled form, step-by-step code
   workflows/pipelines with fixed card anatomy, local task lists (`--tasks-dir`), or targeted revisions.
   Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`.
 - **Use Phase 1 drafting (custom / open / analytical tracks):** experiment summaries, catalogs,
@@ -57,11 +56,11 @@ Place active drafts under `TARGET_PROJECT/.locus-map/TOPIC/drafts/VARIANT_SLUG/`
 and never using generic `draft.*` filenames):
 
 - **Interactive map (default):** author `VARIANT_SLUG.mjs`
-  returning a custom `@locus-forge/locus-draw` `Scene` (`{ profile: "draw-scene-v1", scene, nodes }`) or a
-  neutral card-profile source with `claims: "unverified"`, descriptive `model.title`, visible `DRAFT · CONCEPT`
-  marker and inline slot descriptions. For card profiles, declare `page` on-canvas.
+  returning a custom `@locus-forge/locus-draw` `Scene` (`{ profile: "draw-scene-v1", id, title, scene, nodes }`) or a
+  neutral card source. Set a descriptive `title`, mark `DRAFT · CONCEPT` and describe slots inline. Draw the title in a custom scene.
+  For card profiles, declare `page`. Source builds keep `claims: "unverified"`.
   In the variant folder create `artifacts/builds/`. Use a fresh number for each build.
-  Run `"$MAP_BIN" build --source VARIANT_SLUG.mjs --out-dir artifacts/builds/1`. Inspect the PNG and `check.json`.
+  Run `"$MAP_BIN" build --source VARIANT_SLUG.mjs --out-dir artifacts/builds/1`. For a fixed export add `--single-screen`. Inspect the PNG and `check.json`.
   For `publication: published`, copy the reported `pngPath` to `VARIANT_SLUG.png` beside the source and document.
   For a candidate, preserve the current files and compare before replacement (see `skills/locus-map/references/01-context/folder.md`).
 - **Visual-only board:** when comparing charts (`heatmap`, `waterfall`,
@@ -102,4 +101,4 @@ metrics, formulas, or sources)**:
   rewriting a chosen `locus-draw` `Scene` into card boxes.
 - **Visual-only Draw board (`.excalidraw`):** populate via `skills/locus-map/SKILL.md` (`skills/locus-map/references/02-choice/visual-composition.md`).
 - **Verified source-backed research (`skills/locus-map-research/SKILL.md`):** pass verbatim framing
-  to R0, withhold drafts from R1–R5, and supply `chosen-direction.md` only at R6 (`duties: ["authorBuild"]`).
+  to R0, withhold drafts from R1–R5, and supply `chosen-direction.md` only at R6 outside Pi. In Pi restrict layout guidance to `authorBuild` after R7.

@@ -39,6 +39,7 @@
         "An optional readingTree declares ordered ownership edges for a foldable View projection. Edit and Save retain the full admitted drawing.",
         "The compiler creates one semantic view. C4 Component notation selects vocabulary and appearance; source areas are reading areas, not canonical contains ownership.",
         "The source subset has flow/data/call/dependency relations, without canonical contains or sequence/order. Do not infer a different family from a profile name.",
+        "Source builds default to interactive reading at 100% zoom. Use --single-screen for mandatory readability at Fit. The compatible --multi-screen flag selects interactive reading. Only Editorial profiles check for a missing main path. A declared card path still receives placement and continuity checks.",
         "Successful output remains draft with unverified claims. Optional citation bindings check source identity and ranges, never meaning. A real browser is required for a complete build; no R7 packet is required."
       ],
       "docs": [

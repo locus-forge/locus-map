@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { readFile, readdir, realpath, stat, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,6 +11,10 @@ import { parseAndValidate, validateModel } from '../../src/contract/index.js';
 import { createSceneSkeleton as createSceneSkeletonRaw, createScene } from '../../src/adapter/index.js';
 import { layoutEngines } from '../setup.mjs';
 import { compileDiagramSource, parseDiagramSourceText, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
+import { compileDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
+import { inspectDiagramLayout } from '../../src/authoring/diagramLayoutChecks.js';
+import { buildProjectCatalogSnapshot } from '../../scripts/lib/project-catalog.mjs';
 import { parsePlantumlSource, printPlantumlSource } from '@locus-forge/locus-draw/source';
 
 const createSceneSkeleton = input => createSceneSkeletonRaw(input, layoutEngines);
@@ -219,6 +223,103 @@ test('Map authors through the installed Draw skill and checks which Draw example
   }
 });
 
+test('the Library C4 example keeps type, interface and technology distinct and shows who reads the input', async t => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'map-library-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const input = path.join(cwd, 'input');
+  const prepare = path.join(skillRoot, 'assets/examples/prepare.mjs');
+  const result = spawnSync(process.execPath, [prepare, 'library-c4', input], { cwd, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const { source, diagnostics } = parsePlantumlSource(await read(path.join(input, 'library-c4.puml')));
+  assert.deepEqual(diagnostics, []);
+  const { model, chain } = compileDiagramSource(validateDiagramSource(source));
+  const [view] = chain.views;
+  assert.equal(view.title, 'Library · C4 · Lending API components');
+  assert.equal(model.title, view.title);
+  assert.match(view.question, /\?$/);
+  assert.equal(source.mainPath, undefined);
+
+  const contractText = await read(path.join(input, 'loan-contract.json'));
+  const contract = JSON.parse(contractText);
+  const intake = model.nodes.find(node => node.id === 'intake');
+  assert.equal(intake.technical.tag, '«component»');
+  assert.equal(intake.label, contract.ledger.writer);
+  assert.equal(intake.technical.technology, contract.components[intake.label].language);
+  assert.equal(intake.technical.responsibility, 'Checks reader and copy IDs to register a loan');
+  assert.notEqual(intake.body, intake.technical.responsibility);
+
+  const { positions, areas } = view.layout;
+  assert.deepEqual(areas[0].nodeIds, ['intake', 'lookup']);
+  assert.ok(positions.librarian.y < positions.intake.y);
+  assert.ok(positions.membership.x < positions.intake.x && positions.lookup.x < positions.portal.x);
+  assert.ok(positions.catalog.y > positions.intake.y && positions.records.y > positions.lookup.y);
+  assert.ok(model.edges.some(edge => edge.from === 'portal' && edge.to === 'lookup' && edge.label === 'GET /loans'));
+  const readCatalog = model.edges.find(edge => edge.from === 'intake' && edge.to === 'catalog');
+  assert.equal(readCatalog.label, `reads ${contract.catalog.file}`);
+  const [file, line] = readCatalog.sources[0].split(':');
+  assert.equal(file, 'loan-contract.json');
+  assert.ok(contractText.split('\n')[Number(line) - 1].includes(contract.catalog.file));
+});
+
+test('Forecast Runner keeps the two stores below the boundary and the actual calls clear', async () => {
+  const filePath = path.join(skillRoot, 'assets/examples/c4-role-zoned/c4-role-zoned.mjs');
+  const contract = JSON.parse(await read(path.join(path.dirname(filePath), 'forecast-runner-contract.json')));
+  const cards = await read(path.join(root, 'skills/locus-map-primitives/references/card-presentation.md'));
+  const training = contract.components.training;
+  for (const field of [training.name, training.technology, training.responsibility]) {
+    assert.ok(cards.includes(field), 'The authoring reference must illustrate the shipped training component');
+  }
+  const executed = await runMjsDiagramSource({ filePath, bytes: await readFile(filePath) });
+  const { model, scene } = compileDrawSceneSource(executed.source, executed.drawBindings, { validated: true });
+  assert.equal(model.presentationProfile, 'draw-scene-v1');
+  assert.equal(model.nodes.length, 12);
+  assert.equal(model.edges.length, 14);
+  for (const item of [...model.nodes, ...model.edges]) {
+    assert.ok(item.body?.trim() && item.sources?.length, item.id);
+  }
+  const edgeEndpoints = new Map(model.edges.map(edge => [edge.id, [edge.from, edge.to]]));
+  const layout = inspectDiagramLayout(scene, { edgeEndpoints });
+  assert.ok(layout.complete);
+  for (const key of ['nodeOverlaps', 'edgeNodeIntersections', 'edgeTextIntersections', 'labelNodeOverlaps',
+    'labelLabelOverlaps', 'labelEdgeOverlaps', 'edgeCrossings']) {
+    assert.equal(layout.counts[key] ?? layout.readerCounts[key], 0, key);
+  }
+  const boundary = scene.elements.find(el => el.type === 'rectangle' && el.strokeStyle === 'dashed');
+  assert.ok(boundary);
+  const anchors = new Map();
+  for (const el of scene.elements) {
+    const ref = el.customData?.locusMap;
+    if (ref?.kind === 'node' && ref.role === 'shape') anchors.set(ref.semanticId, el);
+  }
+  const actor = anchors.get('analyst'), service = anchors.get('signal_service');
+  assert.ok(actor.y + actor.height < boundary.y);
+  assert.ok(service.x + service.width < boundary.x);
+  assert.ok(anchors.get('serving_gw').x > boundary.x + boundary.width);
+  for (const id of ['input_snapshots', 'run_artifacts']) assert.ok(anchors.get(id).y > boundary.y + boundary.height, id);
+  for (const id of ['entrypoints', 'market_prep', 'training', 'inference', 'rules_calib', 'portfolio_sim', 'artifact_pub']) {
+    const box = anchors.get(id);
+    assert.ok(box.x >= boundary.x && box.x + box.width <= boundary.x + boundary.width, id);
+    assert.ok(box.y >= boundary.y && box.y + box.height <= boundary.y + boundary.height, id);
+  }
+});
+
+test('a saved plan and working files stay outside the series in Contents', async t => {
+  const library = await realpath(await mkdtemp(path.join(os.tmpdir(), 'map-series-')));
+  t.after(() => rm(library, { recursive: true, force: true }));
+  const artifacts = path.join(library, 'loans', 'artifacts');
+  await mkdir(path.join(artifacts, 'trial'), { recursive: true });
+  await mkdir(path.join(library, 'loans', 'issue'));
+  for (const file of ['loans/loans.mjs', 'loans/issue/issue.mjs', 'loans/artifacts/trial/trial.mjs']) {
+    await writeFile(path.join(library, file), 'export default {};');
+  }
+  await writeFile(path.join(artifacts, 'handoff.md'), await read(path.join(skillRoot, 'assets/artifact-handoff.md')));
+  await writeFile(path.join(artifacts, 'plan.md'), await read(path.join(skillRoot, 'assets/examples/c4-role-zoned/artifacts/plan.md')));
+  const { topics } = await buildProjectCatalogSnapshot(library, { name: 'Library', folder: library });
+  assert.deepEqual(topics.map(topic => topic.slug), ['loans']);
+  assert.deepEqual(topics[0].children.map(topic => topic.slug), ['loans/issue']);
+});
+
 test('the four documented layout fixtures validate while missing semantic order/guards fail', async () => {
   for (const family of ['semantic', 'component', 'sequence', 'decision']) {
     const model = JSON.parse(await read(path.join(root, `tests/fixtures/layouts/${family}.json`)));
@@ -246,18 +347,18 @@ test('workflow card slot guidance matches Draw plain-text MARKUP validation and 
     assert.match(doc, /Ordinary workflow cards/);
     assert.doesNotMatch(doc, /Code: :module → File :: fn|3-slot workflow card pattern/);
   }
-  for (const doc of [cardPresentation, checkpoint]) {
-    assert.match(doc, /• /);
-    assert.match(doc, /\\u2022 /);
-    assert.match(doc, /TEXT_ESCAPE_UNSUPPORTED/);
-    assert.match(doc, /MARKUP/);
-    assert.match(doc, /src\/source\/diagramSource\.ts/);
-    assert.match(doc, /INVALID_TEXT/);
-    assert.match(doc, /LAYOUT_COVERAGE/);
-    assert.match(doc, /GRID_CELL_CONFLICT/);
-    assert.match(doc, /page\.footer/);
-    assert.match(doc, /page\.notes/);
-  }
+  assert.ok(checkpoint.includes('skills/locus-map-primitives/references/card-presentation.md'),
+    'Specimens use the same plain-text and reading guide rules as the final source');
+  assert.match(cardPresentation, /• /);
+  assert.match(cardPresentation, /\\u2022 /);
+  assert.match(cardPresentation, /TEXT_ESCAPE_UNSUPPORTED/);
+  assert.match(cardPresentation, /MARKUP/);
+  assert.match(cardPresentation, /src\/source\/diagramSource\.ts/);
+  assert.match(cardPresentation, /INVALID_TEXT/);
+  assert.match(cardPresentation, /LAYOUT_COVERAGE/);
+  assert.match(cardPresentation, /GRID_CELL_CONFLICT/);
+  assert.match(cardPresentation, /page\.footer/);
+  assert.match(cardPresentation, /page\.notes/);
   assert.match(cardPresentation, /CARD_TEXT_OVERFLOW/);
   assert.match(cardPresentation, /TEXT_PREVIEW_DIFFERS/);
   for (const doc of [cardPresentation, selection]) {

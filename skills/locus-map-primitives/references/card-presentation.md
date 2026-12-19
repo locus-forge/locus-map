@@ -9,15 +9,18 @@ Consult only the applicable Draw specimen via `drawSkillPath`, then check per-no
 
 ## Select the profile by diagram role
 
+For C4 layout and titles see `skills/locus-map/references/04-author/connected-diagram.md`.
+The card profile controls appearance. Choose positions separately.
+
 | View purpose | Default profile | Opt-in / specialized alternative |
 | --- | --- | --- |
-| Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
+| Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | Custom `draw-scene-v1` scene when cards constrain the graph. Use `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
 | Workflows and pipelines | Choose by handoffs and reading direction | Preserve an explicitly named style when supported |
 | Roadmaps, task groups and schedules | Horizon columns, compact leaves or aligned lanes, as described in `skills/locus-map/references/02-choice/visual-composition.md` | Bind Draw scene elements to Inspector details |
 | Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Keep semantic bindings on the chosen Draw scene for Inspector, `materials` and `[[links]]` |
 | Canonical local task list (`locus-map build --tasks-dir`) | `task-card-v1` (single vertical column) | Choose a separate layout for grouped overviews |
 
-- Adhere strictly to canonical **`c4-reference-v1`** for standard C4 architecture overviews: use standard C4 roles and its built-in low-chroma palette (blue owned elements, cylinders for data stores, muted grey for external participants, dashed system boundaries) without ad-hoc pastel color overrides, decorative badges, or icon clutter. Use `c4-modern-v2` only when the user explicitly opts into colored modern C4 cards.
+- For **`c4-reference-v1`** keep standard C4 roles and the built-in low-chroma palette (blue owned elements, cylinders for data stores, muted grey for external participants, dashed system boundaries) without ad-hoc pastel color overrides, decorative badges, or icon clutter.
 - **Neutral base and anti-traffic-light color discipline:** keep the canvas and cards **neutral by default** (white/light surface, thin neutral border). Color is a scarce signal: reserve `accent` and `tone` (`negative`, `caution`, `positive`) for **1–2 genuine semantic highlights per canvas** (such as an active pivot/decision or live operational blocker) or use a compact status dot/corner pill instead of flooding whole cards with color.
   - **Closed / negative research outcomes stay neutral:** a completed experiment branch with no winning candidate (`no_candidate`, `closed`, `stopped`, `rejected`) is a normal completed status — keep it neutral and state the result in text or a quiet pill, **never** paint most of the board red (`tone: "negative"`) or amber (`tone: "caution"`).
   - **Calm analytical card pattern (Draw JS):** prefer white cards with thin neutral borders (`#cbd5e1`), a compact status pill in the top-right corner, a subtle `insetPanel` with `keyValueRow` pairs separating key dimensions (e.g. Forecast vs Account), and a 1-line takeaway below — with color only on the 1–2 cards that genuinely require attention.
@@ -33,8 +36,39 @@ Do not compress titles into ambiguous telegraphic stubs or opaque internal ticke
 
 - **For requested technical comparisons, preserve specifics:** keep timeframes, models, algorithms, and mechanisms verbatim (`M5/H1/D1`, `Ridge`, `CatBoost`, `Kronos`, `SMA`) rather than replacing them with vague filler words.
 - **State role and meaning explicitly:** if a noun is ambiguous (for example, "return / доходность" — prediction target or realized PnL?), name the role clearly in the title or subline (for example, *"Forecast horizon sweep: 1–30d & H1 (`Ridge`, return target)"* instead of *"Returns 1–30d & hourly"*), and let the subtitle/slot answer *"what this does / what was tested"*.
-- **Keep opaque internal codes out of headings:** do not put raw internal task or hypothesis IDs (`T-376`, `H2`, `W4`) into diagram titles where a reader lacks context (exception: explicit task boards using `T-xxx · Title`). Put traceability codes in secondary metadata (`technology`) or Inspector `details`/`sources`.
+- **Keep opaque internal codes out of headings:** do not put raw internal task or hypothesis IDs (`T-376`, `H2`, `W4`) into diagram titles where a reader lacks context (exception: explicit task boards using `T-xxx · Title`). Put traceability codes in Inspector `details` or `sources`. Work-item profiles keep their own metadata fields.
 - Preserve meaningful titles. Use supported width settings or a balanced wrap.
+
+## Technical C4 cards
+
+[C4 notation](https://c4model.com/diagrams/notation) recommends a type and short description for each element
+and explicit technology for containers and components. A [component](https://c4model.com/abstractions/component)
+groups related functionality behind an interface inside a container. It can span classes or modules.
+
+Use this order on reference cards and on custom scenes that follow the same style.
+It is a Map authoring convention. C4 leaves the notation open and the renderer does not validate the meaning
+of each line. Other profiles such as `c4-modern-v2` keep their own order.
+
+| Field | Avoid | Prefer |
+| --- | --- | --- |
+| Type | `«component · training»` | `«component»` |
+| Name | Model training | `runner.workflows.train` |
+| Technology | `runner.data · runner.inference` | Python |
+| Responsibility | Trains the model. | Checks forecasts on held-out dates and packages the final model. |
+
+- **Type.** Keep only the element type. Leave `tag` unset in `c4-reference-v1` for the localized default.
+- **Name.** Use a stable, searchable interface, module, package or named group as `label` when it identifies
+  the responsibility. Check the implementation. Neither a folder nor a class automatically defines a component.
+  Never invent an identifier. For a person, use their role, such as Researcher.
+- **Technology.** Verify the language, runtime or framework. If unknown, flag the gap. Keep classes,
+  methods, module lists and paths out of `technology`. A person can show a useful interaction channel
+  such as CLI, Hydra or Jupyter. For stores, use the engine or format, such as PostgreSQL or Parquet.
+  Include Docker only when deployment matters to this view.
+- **Responsibility.** In the card source `body`, name the operation, data and result.
+  Put supporting identifiers and a link to the original in Inspector `details` and `sources`.
+
+For a custom `draw-scene-v1` card, apply these meanings to the text you draw. Keep the visible name
+consistent with the bound node label. Compare the source and rendered rows at reading scale before delivery.
 
 ## Map fields and Draw profiles
 
@@ -53,9 +87,9 @@ The task-list compiler supplies its own header, title, description and optional 
 
 ## Restraint with tags, folded corners, and badges
 
-- **Tags (`tag`)**: leave `tag` unset unless it carries a self-evident, uniform axis across cards (such as `STEP 1`, `STEP 2`). Avoid cryptic ALL-CAPS shorthand like `INPUT · TODAY` whose meaning cannot be inferred from the card.
+- **Tags (`tag`)**: for C4 keep the element type. On other cards leave `tag` unset unless it carries a self-evident, uniform axis across cards (such as `STEP 1`, `STEP 2`). Avoid cryptic ALL-CAPS shorthand like `INPUT · TODAY` whose meaning cannot be inferred from the card.
 - **Folded-corner document shape (`shape: "document"` / default `kind: "artifact"` styling)**: preserve source-backed semantics (`kind: "artifact"` stays `"artifact"` — never relabel an artifact as `kind: "component"` just to hide the corner). Instead, set `shape: "card"` on a profile that admits node appearance overrides, or choose a presentation that keeps a plain rectangular silhouette unless distinguishing physical documents/files from runtime components is load-bearing and explained in the legend and anatomy note.
-- **Single status slot & badge discipline**: state status/priority/progress **once** — never duplicate the same state across `badge`, `technology`, and `tag` (for example, `planned · p1` + `Plan reviewed` + `PLAN READY`). On `editorial-v5` a badge occupies its own row below the title. In equal-width `c4-modern-v2` grids, check mixed title lengths because an inline badge can wrap below a longer title.
+- **Single status slot & badge discipline**: on profiles with work-item metadata, state status/priority/progress **once** — never duplicate the same state across `badge`, `technology`, and `tag` (for example, `planned · p1` + `Plan reviewed` + `PLAN READY`). On `editorial-v5` a badge occupies its own row below the title. In equal-width `c4-modern-v2` grids, check mixed title lengths because an inline badge can wrap below a longer title.
 
 ## Declare custom notation once
 
