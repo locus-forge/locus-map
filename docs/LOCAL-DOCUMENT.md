@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-19T00:19:55Z"
+updated: "2026-12-19T17:42:58Z"
 ---
 
 # Viewing and saving the result file
@@ -14,7 +14,9 @@ For all registered projects, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer
 locus-map view --local
 ```
 
-Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as an [UNBUILT topic](#build-an-unbuilt-topic) with source details and the available actions. Folders without their own namesake primary page are flattened (lifting their real descendant pages while keeping former siblings grouped and showing visible, keyboard-accessible path disambiguators when titles collide); nesting in `Contents` appears only beneath real parent pages, and empty non-topic folders stay hidden. Competing primary files, unavailable documents, and root or manifest diagnostics (such as `SOURCE_ROOT_REQUIRED`) appear above `Contents`, including in an empty library. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
+Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as an [UNBUILT topic](#build-an-unbuilt-topic) with source details and the available actions. Folders without their own namesake primary page are flattened (lifting their real descendant pages while keeping former siblings grouped and showing visible, keyboard-accessible path disambiguators when titles collide); nesting in `Contents` appears only beneath real parent pages, and empty non-topic folders stay hidden. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
+
+Open **Library warnings** in the header to check the paths of unavailable files, competing files or configuration errors. The warning count is visible even in an empty library. If a file changed on disk, select **Refresh library** to read it again. If the viewer cannot find a file listed in `locus-map.toml`, check the relative path or restore the file.
 
 Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row, and stay hidden once moved to `<topic>/archive/drafts/`. Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
 
@@ -117,7 +119,7 @@ Choose **Refresh library**. Select a title to open the page. The small arrow on 
 
 The page takes its subtree with it. Use the parent's `order` to sort children by folder name. Document addresses, source paths, model pins and cross-map links stay unchanged. The author snapshot (`project.topics`) reflects the same grouping. Remove `parent` to restore the folder relationship.
 
-Both folders must have a page of their own outside `main/` and `drafts/`. A missing or unavailable endpoint leaves that assignment inactive. A cycle or a hierarchy deeper than eight levels disables the parent assignments as a group. **Contents** explains the problem and keeps the pages accessible.
+Both folders must have a page of their own outside `main/` and `drafts/`. A missing or unavailable endpoint leaves that assignment inactive. A cycle or a hierarchy deeper than eight levels disables the parent assignments as a group. **Library warnings** explains the problem. The available pages stay in **Contents**.
 
 ### Address a named card through a link
 

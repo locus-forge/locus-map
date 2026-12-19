@@ -1883,6 +1883,62 @@ test('standalone libraries sanitize direct HTTP requests for external unbuilt di
   assert.equal(seenHeaders.at(-1).workspace, workspaceToken, 'reloaded detached-import client must send X-Locus-Workspace');
 });
 
+test('replaced maps give one actionable warning per file until the library is refreshed', async t => {
+  const fixture = await setup(t);
+  const viewer = await fixture.start({ readOnly: true });
+  const warnings = async (refresh = false) => projectContents(await viewer.client.readCatalog({ refresh })).diagnostics;
+  assert.deepEqual(await warnings(), []);
+
+  // The same paths and model IDs still exist, but the viewer holds the original files.
+  for (const file of [fixture.overview, fixture.detail]) {
+    await fs.writeFile(file + '.tmp', fixture.initialText);
+    await fs.rename(file + '.tmp', file);
+  }
+  const changed = await warnings();
+  assert.deepEqual(changed.map(item => item.path).sort(), [detailMap, overviewMap]);
+  for (const item of changed) {
+    assert.equal(item.code, 'DOCUMENT_CHANGED');
+    assert.match(item.message, /changed on disk.*Refresh library/u);
+    assert.doesNotMatch(item.message, /missing|model/iu);
+  }
+  assert.deepEqual(await warnings(true), []);
+
+  // A deleted file first fails the read. After a scan, only the configuration still refers to it.
+  await fs.unlink(fixture.overview);
+  const [missing] = await warnings();
+  assert.equal(missing.code, 'DOCUMENT_MISSING');
+  assert.equal(missing.path, overviewMap);
+  assert.match(missing.message, /missing.*Refresh library/u);
+  const rescanned = await warnings(true);
+  assert.equal(rescanned.length, 1, 'entry and models reference the same missing map');
+  assert.ok(rescanned[0].message.includes(overviewMap));
+  assert.match(rescanned[0].message, /locus-map\.toml.*restore the file/u);
+});
+
+test('library warnings distinguish a missing map, an unbuilt source, a different model and a missing view', async t => {
+  const fixture = await setup(t);
+  const missing = 'retired/retired.locus-map.json';
+  const unbuilt = 'pending/pending.locus-map.json';
+  await fs.mkdir(path.join(fixture.root, 'pending'));
+  await fs.writeFile(path.join(fixture.root, 'pending/pending.mjs'), 'export default {};');
+  fixture.manifest.models[missing] = 'retired';
+  fixture.manifest.models[unbuilt] = 'pending';
+  fixture.manifest.models[detailMap] = 'other-model';
+  fixture.manifest.entry = { map: detailMap, view: 'retired-view' };
+  const viewer = await fixture.start({ readOnly: true });
+  const catalog = await viewer.client.readCatalog();
+  const warnings = projectContents(catalog).diagnostics;
+  assert.equal(warnings.length, 4);
+  const messageFor = map => warnings.filter(item => item.message.includes(map)).map(item => item.message).join(' ');
+  assert.match(messageFor(missing), /locus-map\.toml.*could not find.*path/u);
+  assert.match(messageFor(unbuilt), /source.*Build the map/u);
+  assert.match(messageFor(detailMap), /expects model "other-model"/u);
+  assert.ok(messageFor(detailMap).includes(documentInput().model.id));
+  assert.match(messageFor(detailMap), /no view named "retired-view".*entry.*locus-map\.toml/u);
+  assert.equal(catalog.sections[0].rootUnavailable, true);
+  assert.equal(catalog.documents.find(doc => doc.id === detailMap).pinUnavailable, true);
+});
+
 test('refresh revalidates atomically replaced maps, preserves write locks, and still rejects symlinks, hardlinks, and foreign model IDs', async t => {
   const fixture = await setup(t);
   const atomicReplace = async (targetPath, content) => {

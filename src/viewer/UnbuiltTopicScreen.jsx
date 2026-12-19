@@ -20,6 +20,7 @@ export function UnbuiltTopicScreen({
   returnTo,
   canBack = false,
   onBack,
+  libraryWarnings,
   viewerSettings,
   railToggle,
   side,
@@ -114,6 +115,7 @@ export function UnbuiltTopicScreen({
       {!showLocation && sourceBack}
       <span aria-current="page" title={title}>{title}</span>
     </nav>
+    {libraryWarnings}
     <div className="lm-chain-actions" role="group" aria-label="Topic actions">
       {canBack && <button className="lm-chain-back lm-icon-button" type="button"
         title="Back to previous diagram" aria-label="Back to previous diagram" onClick={onBack}>

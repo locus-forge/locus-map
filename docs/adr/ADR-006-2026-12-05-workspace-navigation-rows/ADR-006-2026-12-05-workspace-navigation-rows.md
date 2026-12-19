@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-18T01:04:17Z"
-source_commit: "5b8a338e0136"
+updated: "2026-12-19T17:42:58Z"
+source_commit: "b3f8fc43a11d"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -89,3 +89,14 @@ stays open and the closed branch marks its location. Select Gates to read
 the parent page without expanding its children. A page can have several
 incoming links, so only the [explicit parent](../../LOCAL-DOCUMENT.md#group-pages-without-moving-files)
 or the folder hierarchy determines its place in Contents.
+
+## Inspect library warnings in the header (2026-12-19)
+
+The owner saw three changed files in **Contents** under a message suggesting
+that pages were missing. Keep the tree for navigation. Show the count beside
+**View** and open the details on demand without moving the canvas.
+
+For example, replace three map files while the library is open. When the
+viewer detects the replacements, **Library warnings** lists the three paths
+and suggests **Refresh library**. A missing file referenced by
+`locus-map.toml` gets its own message naming the path to check.
