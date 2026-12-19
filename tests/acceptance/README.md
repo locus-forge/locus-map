@@ -9,7 +9,7 @@ npm run build
 CHROMIUM_PATH=<installed-browser-executable> npm run test:acceptance -- --out-dir <new-evidence-directory>
 ```
 
-Use the Node/npm versions documented in the repository README. Installation requires Git SSH read access to pinned Locus Draw and executes its prepare/build scripts. Install Chrome, Chromium or Edge separately on macOS/Linux. The existing browser resolver discovers supported installations; an invalid explicit `CHROMIUM_PATH` is an error. Once dependencies and browser are installed, the browser chain requires no network.
+Follow [source setup](../../CONTRIBUTING.md#source-setup). Install Chrome, Chromium or Edge separately on macOS/Linux. The existing browser resolver discovers supported installations; an invalid explicit `CHROMIUM_PATH` is an error. Once dependencies and browser are installed, the browser chain requires no network.
 
 The output directory is mandatory, must be new, and resolves relative to the selected repository root. External directories are allowed. Inside the checkout the directory must be ignored by Git. Tracked path intersections and symlink aliases are rejected before build or browser startup. Existing output is never overwritten. No Locus task context is required.
 

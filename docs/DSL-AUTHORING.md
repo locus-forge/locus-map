@@ -1,11 +1,11 @@
 ---
-updated: "2026-11-11T21:20:49Z"
-description: "Aligned Draw installation guidance with pinned GitHub default"
+updated: "2026-12-19T15:42:56Z"
+description: "Author a researched map and check the installed Draw dependency"
 ---
 
 # Code authoring for Locus Map
 
-Locus Map supports one trusted local `.mjs` author source for a new researched map. The author declares canonical nodes, relations, claims and linked views. General graphs use deferred composition; component and sequence views use their existing family layout. This guide uses the installed Locus Draw package and its `/layout` authoring API. The default installation builds Draw from the full GitHub commit pinned by Map; a sibling checkout and `LOCUS_MAP_LOCAL_DRAW=1` are only for joint development. See [installation and joint development](../README.md#run-locally). This does not imply an npm registry release. The builder—not the author—writes `model.json`, `chain.json`, official scenes, PNGs, and the portable bundle v3 file.
+Locus Map supports one trusted local `.mjs` author source for a new researched map. The author declares canonical nodes, relations, claims and linked views. General graphs use deferred composition; component and sequence views use their existing family layout. This guide uses the installed Locus Draw package and its `/layout` authoring API. Map pins the published Draw version. See [source setup](../CONTRIBUTING.md#source-setup). The builder writes `model.json`, `chain.json`, official scenes, PNGs and the portable bundle v3 file.
 
 This route does not add a textual language, a second renderer, or an application feature that executes arbitrary code. The root application only opens persisted product formats. The command-line builder executes a trusted local author module in bounded child processes.
 
@@ -215,7 +215,7 @@ After complete proof, the builder exclusively creates the new result directory. 
 A full build requires an existing Chromium for two bounded operations: a fresh scene and a restore of the file actually read. `runBrowserBuild({ model, chain?, projectRoot, chromiumPath?, browser? })` returns `mode: "build"`, scenes/PNGs, checks, and `layoutDiagnostics`; for a single model the key is `model.id`, and no second view or bundle is invented. `runBrowserRestore({ bundle, projectRoot, chromiumPath?, browser? })` returns only the restored scenes and checks with `mode: "restore"`, without `createScene` or layout. Both use the existing worker/timeout/cleanup owner. The optional internal `browser` descriptor is the already resolved `{ path, source, product, version, location }`; when supplied it takes precedence over `chromiumPath` and avoids another lookup.
 
 `--chromium` on `build-map` (API: optional `chromiumPath`) takes precedence over nonempty `CHROMIUM_PATH`, then
-[automatic discovery](../README.md#browser-discovery-for-builds). Relative overrides resolve from the current
+[automatic discovery](../CONTRIBUTING.md#browser-discovery-and-overrides). Relative overrides resolve from the current
 working directory; invalid overrides fail without fallback. A selected browser is shared by build and restore.
 `build.json.browser` records its source, product, version and portable location without a user path; schemaVersion stays 3.
 `buildMap` and `buildDiagram` also return this portable `browser` description; `build-map` includes it in stdout JSON.
@@ -338,22 +338,15 @@ actual browser, PNG or reader acceptance.
 
 `build.json.runtimeIdentity` records the actually resolved `@locus-forge/locus-draw` package name/version,
 required entry points and a fresh bounded capability probe. `library.installation` names the claim level
-as **npm record of the installed tree**: the full SHA in the installed Draw entry's `resolved` in
-`node_modules/.package-lock.json` matches the dependency declared by Map. It never uses the project
-lockfile as evidence of the installed revision.
+as **resolved package metadata** for the exact npm dependency. Map checks the
+package name, installed version, built output and required entry points.
+See [source setup](../CONTRIBUTING.md#source-setup) to restore the pinned installation.
 
-`npm test`, `npm run validate` and the build CLI check before loading Draw. A mismatching revision
-(`RUNTIME_LIBRARY_MISMATCH`), missing/unreadable record or non-full SHA
-(`RUNTIME_INSTALL_RECORD_UNAVAILABLE`), and missing or incomplete `dist/` (`RUNTIME_LIBRARY_UNBUILT`)
-refuse with an install hint. A Draw package resolved outside the recorded entry also refuses as
-`RUNTIME_LIBRARY_MISMATCH`. `npm run build` (Vite) does not check the revision.
-
-Joint development explicitly uses `LOCUS_MAP_LOCAL_DRAW=1` with a `resolved: file:…` installed entry.
-`library.paired.status` then becomes `local-override`, with Git revision/dirty observations from the
-local source, without an absolute path. Local use does not require Git history. Edits to the local
-source during a build are not an installed change; a changed installation status, version or capability
-still interrupts the build. A different Git SHA or missing record still refuses with the switch. `validate` resets the switch; `npm ci` restores the
-pinned installation. See [installation and joint development](../README.md#run-locally).
+For checkouts that declare a Git revision, Map compares the installed record in
+`node_modules/.package-lock.json` with that revision. The `LOCUS_MAP_LOCAL_DRAW=1`
+override allows a local `file:` entry for that route during
+[joint development](../CONTRIBUTING.md#joint-development-with-draw).
+`npm run validate` disables the override.
 
 The receipt explicitly leaves `installedSourceCorrespondence` and source/build correspondence
 `unverified`. These observations do not hash source trees or generated files, attest exact byte
