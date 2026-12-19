@@ -17,9 +17,12 @@ Follow the [checkout rules](folder.md#source-checkout) for code. The current req
   For each in-scope remark, continue or create one entry with the user's words, observed version and affected element
   when known. Code changes alone need no feedback file.
 
-For edits, read project preferences and relevant feedback. Keep the topic, map ID, title and links.
+For edits, read project preferences and relevant feedback. Keep the topic, map ID and unaffected titles and links.
+For [architecture revisions](../04-author/connected-diagram.md#technical-architecture-maps), check the affected titles, boundaries and calls.
 Test copies under `archive/` and put only requested alternatives in `drafts/`.
-Resume at the first affected stage. Layout changes stay in the build loop.
+Resume at the first affected step of the [authoring route](../../SKILL.md). A new goal returns to 1, a changed form to 2 and a factual change to 3.
+[Review changed structure](../04-author/diagram-plan.md) at 4 for a source draft. A layout-only correction stays in the build loop at 5.
+For a [series](series.md#continue-after-a-page), check other pages only where they depend on the change.
 For changed meaning, [check the affected claims](../04-author/grounding.md). For research, return to the responsible
 phase for fresh independent review before building a [new revision](../authoring-order.md). Preserve the edited original.
 Edit the author source, rebuild and inspect the candidate at reading size. Follow [draft replacement rules](folder.md#updates).

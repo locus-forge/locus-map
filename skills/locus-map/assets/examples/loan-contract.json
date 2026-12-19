@@ -1,0 +1,24 @@
+{
+  "container": "Lending API",
+  "runtime": "Node.js",
+  "components": {
+    "LoanIntake": {
+      "language": "JavaScript",
+      "request": "POST /loans",
+      "caller": "Librarian",
+      "inputs": ["readerId", "copyId"],
+      "eligibility": { "provider": "Membership", "protocol": "HTTPS", "input": "readerId", "onDenial": "refuse loan" },
+      "lookup": { "source": "copies.csv", "key": "copyId", "result": "bookId" },
+      "result": "Record the loan in the ledger"
+    },
+    "LoanLookup": {
+      "language": "JavaScript",
+      "request": "GET /loans",
+      "caller": "Reader portal",
+      "input": "readerId",
+      "result": "Return active loans from the ledger"
+    }
+  },
+  "catalog": { "owner": "Catalog team", "file": "copies.csv", "fields": ["copyId", "bookId"] },
+  "ledger": { "owner": "Library", "engine": "PostgreSQL", "writer": "LoanIntake", "constraint": "One open loan per copy" }
+}

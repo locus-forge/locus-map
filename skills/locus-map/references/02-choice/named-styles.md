@@ -6,7 +6,7 @@ Check Map admission separately.
 
 | Request | Map choice |
 | --- | --- |
-| C4 | Preserve C4 roles and boundaries with `c4-reference-v1`. Use a modern variant only if explicitly requested and supported. |
+| C4 | Preserve C4 roles and boundaries. Default to `c4-reference-v1` for cards. A custom `draw-scene-v1` scene can preserve the same notation. Use a modern variant only if explicitly requested and supported. |
 | Editorial | Use the one current Editorial style for a requested series of action cards, currently `editorial-v5`. |
 
 A process, prominent titles or a request for cards alone does not name a style.

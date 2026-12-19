@@ -12,15 +12,18 @@ outputLanguage:
 Orientation notes:        high-level sources consulted, likely boundaries and open questions
 Working prompt:           concrete reader task, scope and proposed form, distinct from the verbatim request
 Full outline:             planned coverage and visible result per canvas, including what the sample omits
+Series (lead page only):  page and handoff | reader task | shared inputs | links | owner
 Must show:                named content and spatial requirements (including sketch) -> where/how preserved;
                           or deviation, and who agreed to it
 View choice:              purpose, output format, file type and composition (including shared identities across views)
                           target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
                           for calls or branches, the question to check, sufficient evidence and what would change the choice
 Component checkpoint:     pending (excerpt and omissions) | approved (<specimen>) | skipped — <reason> | n/a (Pi)
+Diagram plan:             expand Full outline here or link the existing plan. Identify what belongs on the canvas, in Inspector and in linked pages.
+Plan review:              checker, sources, readiness or correction needed. For research link the R6 projection and R7 result.
 Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
-                          or none — <reason>; reading order: <IDs/groups> for independent series or intentional non-straight order
+                          or none — <reason>; reading order: <IDs/groups> for a structure without one flow, independent series or intentional non-straight order
 Source repository and revision:
 Current route:            Draw source draft | accepted Map research route
 Draw skill:               resolved file URL and installed package version, for local use only
@@ -38,6 +41,9 @@ Reader understanding:     first answers and separate assessment, or untested
 - Reopen: `locus-map view DIAGRAM_NAME` (or `npx @locus-forge/locus-map view DIAGRAM_NAME`) from the target project root when delivered under `.locus-map/`; for custom destinations outside `.locus-map/`, record the working directory and delivered file path (`locus-map view DELIVERED_FILE`). For an unpublished Map checkout, record `node <checkout>/scripts/locus-map.mjs view ...` with the same target.
 Next action:
 ```
+
+For [a series](../references/01-context/series.md), keep the common outline once. Record page-specific choices and build results on the page.
+For [source plan review](../references/04-author/diagram-plan.md), reuse the outline, view choice and evidence. A layout-only correction needs only the changed decision.
 
 Keep user remarks in the [diagram’s feedback file](../references/01-context/revise.md).
 
