@@ -1,6 +1,7 @@
 # Explore Locus Map
 
-Start with the [overview](#overview), then try [system architecture](#system-architecture), [your first edit](#build-and-edit-sequence), [saving](#saving-a-map), [finding maps](#the-workspace) or [research roles](#workflow-ownership).
+Try the [C4 map from the README](#builder-and-viewer) or start with the [overview](#overview).
+Explore [system architecture](#system-architecture), [your first edit](#build-and-edit-sequence), [saving](#saving-a-map), [finding maps](#the-workspace) or [research roles](#workflow-ownership).
 In the viewer, select a card or an arrow to read its explanation and inspect the cited code.
 
 ## Open the interactive library
@@ -23,6 +24,15 @@ Compare moving a node with renaming it, then pick a topic along the bottom.
 [Open document](main/main.locus-map.json) · [Author source](main/main.mjs) · [Library navigation](locus-map.toml) · [How the overview links to topics](../docs/LOCAL-DOCUMENT.md#reserved-project-main-page-mainmainmjs)
 
 ![An author and a viewer share one map file. Five topic cards suggest where to go next.](renders/01-overview.png)
+
+## Builder and viewer
+
+Follow the two arrows into **Map file**. Which tool creates the file and which one opens it?
+Select **Map viewer** and expand **Sources** to find the code behind the Inspector.
+
+[Open document](architecture/map/map.locus-map.json) · [PlantUML source](architecture/map/map.puml) · [Build your copy](../README.md#create-your-first-map)
+
+![The author supplies the builder with a source file. The reader uses the viewer to open the resulting map.](renders/07-map.png)
 
 ## System architecture
 

@@ -144,8 +144,18 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   await activeStage.getByRole('button', { name: 'Open latest version' }).click();
   await rail.locator(`[data-target-map-id="${targetMapId}"][aria-current="page"]`).waitFor();
   assert.match(await inspectNodeBody('core'), /Initial target body v1/);
+
+  // A replaced library entry must not make an unrelated deep link look broken.
+  await atomicWrite(path.join(lib, homeMapId), homeBuilt.text);
   await page.goto(deepLinkUrl);
   await activeStage.locator('.lm-located-node[data-node-id="core"]').waitFor();
+  const warnings = activeStage.getByRole('button', { name: 'Library warnings (1)' });
+  await warnings.click();
+  const libraryWarningText = await activeStage.getByRole('dialog', { name: 'Library warnings' }).innerText();
+  assert.ok(libraryWarningText.includes(homeMapId));
+  assert.match(libraryWarningText, /changed on disk.*Refresh library/u);
+  assert.doesNotMatch(libraryWarningText, /missing/iu);
+  await page.keyboard.press('Escape');
 
   // Control: add a new sibling map and atomically replace target (same model ID & path, new inode).
   const addedMapId = 'added/added.locus-map.json';
@@ -167,6 +177,8 @@ test('Issue #33 end-to-end: atomic rebuild refresh & reload, missing deep links 
   // Click Refresh library -> discovers added map, revalidates replaced target, updates content, keeps map/view/node.
   await clickRefreshAndWait();
   await rail.locator(`[data-target-map-id="${addedMapId}"]`).waitFor();
+  assert.equal(await activeStage.getByRole('button', { name: /Library warnings/u }).count(), 0);
+  await rail.locator(`[data-target-map-id="${homeMapId}"]`).waitFor();
   await activeStage.locator('.lm-located-node[data-node-id="core"]').waitFor();
   const afterRefreshUrl = new URL(page.url());
   assert.equal(afterRefreshUrl.searchParams.get('map'), targetMapId);

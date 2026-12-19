@@ -139,7 +139,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
 
 export function SketchCanvas({
   session, initialCamera, active, onDiscard, opening, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
-  openFile, onFileError, route, location, compactHeader, returnTo, canBack, onBack, savedAddress, viewerSettings,
+  openFile, onFileError, route, location, compactHeader, returnTo, canBack, onBack, savedAddress, libraryWarnings, viewerSettings,
 }) {
   const host = useRef(null);
   const api = useRef(null);
@@ -305,6 +305,7 @@ export function SketchCanvas({
     <nav className="lm-chain-breadcrumb" aria-label="Drawing title">
       <span aria-current="page" title={documentName}>{documentName}</span>
     </nav>
+    {libraryWarnings}
     {dirty && onDiscard ? <UnsavedChanges message={inlineStatus} onDiscard={onDiscard} disabled={!active || !ready || saving || opening}>
       <p>Download an image of this draft or export the exact edits for your agent.</p>
       <div className="lm-handoff-actions"><EditHandoffButton disabled={!active || !ready} readHandoff={readHandoff} /></div>

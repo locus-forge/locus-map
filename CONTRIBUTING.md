@@ -16,8 +16,6 @@ also need the real archive checks from a source checkout: `npm run pack:npm` bui
 with a Draw archive, and `npm run check:npm` installs both in an isolated consumer
 project; `npm run pack:npm -- --help` and `npm run check:npm -- --help` print
 their arguments.
-Source build access to private Draw is a separate prerequisite until it becomes
-publicly available; CI reports a blocked dependency instead of borrowing a token.
 
 ## Branches and pull requests
 
@@ -48,10 +46,8 @@ secret scanning, and dependency advisory reporting.
 
 ## Source setup
 
-Use Node.js 22.16 or later. The source checkout installs the revision pinned in
-its manifest and lockfile from the [Locus Draw repository](https://github.com/locus-forge/locus-draw).
-Use SSH or a Git credential helper for read access. Keep credentials out of
-Git and npm URLs.
+Use Node.js 22.16 or later and npm. The lockfile pins the published
+[Locus Draw package](https://www.npmjs.com/package/@locus-forge/locus-draw).
 
 ```sh
 npm ci --no-audit --no-fund
@@ -61,9 +57,7 @@ npm run dev
 
 The development server listens on `127.0.0.1:4180`. After a production build,
 `npm run preview` listens on `127.0.0.1:4181`. Both use local fonts and layout
-assets. The source install builds Draw through its `prepare` hook. Leave
-install scripts enabled and check `npm run validate` for the installed Draw
-revision and build output.
+assets. Validation checks the installed Draw version and build output.
 
 ### Joint development with Draw
 
@@ -122,7 +116,23 @@ git -C ../locus-map-push push origin "HEAD:refs/heads/<FEATURE_BRANCH>"
 git worktree remove ../locus-map-push
 ```
 
-## Rebuild the README diagram
+## Refresh the README screenshot
+
+Build the [C4 example](https://github.com/locus-forge/locus-map/blob/dev/.locus-map/architecture/map/map.puml)
+from the repository root. Inspect the PNG and `check.json` before updating the
+portable document and its [gallery preview](https://github.com/locus-forge/locus-map/blob/dev/.locus-map/README.md#builder-and-viewer) together.
+
+```sh
+out=$(mktemp -d)
+locus-map build --source .locus-map/architecture/map/map.puml --out-dir "$out/map"
+```
+
+Open the repository library with `locus-map view --local`. Choose **Locus Map · Builder and viewer**,
+select **Map viewer** and expand **Sources**. Keep the diagram and references
+visible side by side. Capture the application without browser chrome, local
+user paths or launch credentials. Save it as [the README screenshot](docs/assets/locus-map-viewer.png).
+
+## Rebuild the bundled walkthrough
 
 The [example source](docs/assets/locus-map-repository.mjs) imports the
 [explanations and citations](docs/assets/source/evidence.mjs) and embeds a
@@ -144,8 +154,7 @@ in `docs/assets/`. Commit them with the source files they came from.
 
 ## Install from a source checkout
 
-Use Node.js 22.16 or later, npm, Git and read access to the pinned Draw
-repository. From the Map checkout, run:
+Use Node.js 22.16 or later, npm and Git. From the Map checkout, run
 
 ```sh
 ./install.sh

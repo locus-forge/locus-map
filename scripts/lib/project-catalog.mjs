@@ -33,6 +33,7 @@ const excludedLibraryDirectories = new Set([
 ]);
 export const isIgnoredLibraryDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
 
+const missingFileMessage = 'The file or its folder is missing. Check the path, then select Refresh library.';
 const diagnostic = (code, message) => ({ code, message });
 const writeLimit = error => {
   if (error.code === 'DOCUMENT_LOCKED') {
@@ -67,12 +68,13 @@ export function projectDiagnostic(error) {
     }
     case 'PROJECT_UNAVAILABLE': case 'PROJECT_ADDRESS_NOT_FOUND': return diagnostic(error.code, error.message);
     case 'SKETCH_CREATE_UNCONFIRMED': case 'NAME_CONFLICT': case 'DOCUMENT_MISSING': return diagnostic(error.code, error.message);
-    case 'ENOENT': return diagnostic('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
-    case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The assigned document changed. Select Refresh library to load the replacement, or reopen it.');
+    case 'ENOENT': return diagnostic('DOCUMENT_MISSING', missingFileMessage);
+    case 'DOCUMENT_CHANGED': return diagnostic(error.code, 'The file or its folder changed on disk. Select Refresh library or reopen the project.');
     case 'UNSAFE_LOCAL_PATH': case 'INVALID_PATH': case 'ELOOP': case 'ENOTDIR':
       return diagnostic('INVALID_PATH', 'The assigned path must be a regular project file with no symbolic or hard links.');
-    case 'EACCES': case 'EPERM': return diagnostic('DOCUMENT_INACCESSIBLE', 'The assigned document cannot be accessed.');
-    case 'DOCUMENT_SCOPE': case 'MODEL_ID_MISMATCH': case 'BODY_LIMIT': case 'CONTENT_TYPE':
+    case 'EACCES': case 'EPERM': return diagnostic('DOCUMENT_INACCESSIBLE', 'The viewer cannot access the file or its folder. Check the permissions for both.');
+    case 'MODEL_ID_MISMATCH': return diagnostic(error.code, 'This file now contains a different model. Check that you opened the intended map, then reopen the project.');
+    case 'DOCUMENT_SCOPE': case 'BODY_LIMIT': case 'CONTENT_TYPE':
     case 'OWNER_CLOSED': case 'INVALID_DOCUMENT': return diagnostic(error.code, error.message);
     case 'SAVE_UNCONFIRMED': case 'CLEANUP_FAILED':
       return diagnostic(error.code, 'The viewer could not complete the file operation. Read the assigned document again to check its state.');
@@ -81,7 +83,7 @@ export function projectDiagnostic(error) {
     case 'SEMANTIC_DRIFT':
       return diagnostic(error.code, 'The saved scene changes the meaning or required elements of the assigned document.');
     default:
-      return writeLimit(error) ?? diagnostic('INVALID_PROJECT_DOCUMENT', 'The assigned file could not be admitted as a Locus Map document.');
+      return writeLimit(error) ?? diagnostic('INVALID_PROJECT_DOCUMENT', 'The viewer could not process this file. Check its format and contents.');
   }
 }
 
@@ -1039,7 +1041,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
       if (registered.get(map) === member) continue;
       if ((member.writer || member.pendingRelease) && member.document.kind !== 'sketch' && !registered.has(map)) {
         // Keep the original lock owner for active writes or a pending release until the topic returns.
-        member.registrationError = new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
+        member.registrationError = new DocumentError('DOCUMENT_MISSING', missingFileMessage);
         heldWriters.set(map, member);
       } else {
         retired.push([map, member]);
@@ -1189,27 +1191,42 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     }
     const sectionDiagnostics = [...diagnostics];
     const qualifiedLinks = [...links];
+    // A failed read already explains why this file is unavailable. Report only
+    // problems specific to the library configuration here.
+    function reportReference(folder, map, row, { modelId, view }) {
+      if (row?.status === 'unavailable') return;
+      let message;
+      if (!row) {
+        message = `locus-map.toml points to "${map}", but the library could not find it. Check the path or restore the file.`;
+      } else if (row.status === 'unbuilt') {
+        message = `locus-map.toml points to "${map}". Only the source is available. Build the map or update the path.`;
+      } else if (modelId) {
+        message = `locus-map.toml expects model "${modelId}" in "${map}". The file contains "${row.modelId}". Check the file and the model ID.`;
+      } else {
+        message = `"${map}" has no view named "${view}". Update the entry view in locus-map.toml.`;
+      }
+      sectionDiagnostics.push({ code: 'FOLDER_CONTENTS_INCOMPLETE', folder, message });
+    }
+
     const allPinnedIdentities = new Map();
     for (const section of sections ?? []) {
       for (const [map, modelId] of section.identities ?? []) {
-        let pins = allPinnedIdentities.get(map);
-        if (!pins) {
-          pins = new Set();
-          allPinnedIdentities.set(map, pins);
+        if (!allPinnedIdentities.has(map)) {
+          allPinnedIdentities.set(map, { folder: section.folder, pins: new Set() });
         }
-        pins.add(modelId);
+        allPinnedIdentities.get(map).pins.add(modelId);
       }
     }
     const conflictingPins = new Set();
     const globalUnavailable = new Set();
-    for (const [map, pins] of allPinnedIdentities.entries()) {
+    for (const [map, { folder, pins }] of allPinnedIdentities) {
       if (pins.size > 1) {
         conflictingPins.add(map);
         globalUnavailable.add(map);
         sectionDiagnostics.push({
           code: 'CONFLICTING_MODEL_PINS',
           folder: '',
-          message: `Conflicting model pins declared for "${map}": ${[...pins].join(', ')}.`,
+          message: `locus-map.toml lists conflicting model IDs for "${map}" (${[...pins].join(', ')}). Use the ID in the file.`,
         });
         continue;
       }
@@ -1217,6 +1234,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
       const row = summaries.get(map)?.row;
       if (!row || row.status !== 'available' || row.modelId !== modelId) {
         globalUnavailable.add(map);
+        reportReference(folder, map, row, { modelId });
       }
     }
 
@@ -1242,23 +1260,18 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     let rootEntry = null;
     const manualLinkKeys = new Set(links.map(link => linkKey(link.from)));
     const qualified = sections?.map(section => {
-      const unavailable = new Set(section.identities.filter(([map, modelId]) => {
-        if (conflictingPins.has(map)) return true;
-        const row = summaries.get(map)?.row;
-        return !row || row.status !== 'available' || row.modelId !== modelId;
-      }).map(([map]) => map));
-      const rootUnavailable = Boolean(section.entry && (
-        unavailable.has(section.entry.map)
-        || globalUnavailable.has(section.entry.map)
-        || !summaries.get(section.entry.map)?.row.views.some(view => view.id === section.entry.view)
-      ));
-      const missingFolder = Boolean(section.folder && !discoveredTopicFolders.has(section.folder));
-      if (unavailable.size || rootUnavailable || missingFolder) {
+      const entryRow = section.entry && summaries.get(section.entry.map)?.row;
+      const blockedByModel = section.entry && globalUnavailable.has(section.entry.map);
+      const missingView = section.entry && !entryRow?.views.some(view => view.id === section.entry.view);
+      const rootUnavailable = Boolean(blockedByModel || missingView);
+      // A readable file can have both the wrong model and a missing entry view.
+      if (missingView && (!blockedByModel || entryRow?.status === 'available')) {
+        reportReference(section.folder, section.entry.map, entryRow, section.entry);
+      }
+      if (section.folder && !discoveredTopicFolders.has(section.folder) && !section.identities.length && !section.entry) {
         sectionDiagnostics.push({
           code: 'FOLDER_CONTENTS_INCOMPLETE',
-          message: missingFolder && !unavailable.size && !rootUnavailable
-            ? `Declared topic folder "${section.folder}" is missing or has no discovered topics.`
-            : 'Some topic destinations are missing or no longer match their declared model.',
+          message: `The library found no pages in "${section.folder}". Check the folder name in locus-map.toml and the files inside it.`,
           folder: section.folder,
         });
       }
@@ -1500,7 +1513,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
     }),
     save: (map, input) => serial(async () => {
       if (heldWriters.has(map)) {
-        throw new DocumentError('DOCUMENT_MISSING', 'The assigned document or its directory is missing.');
+        throw new DocumentError('DOCUMENT_MISSING', missingFileMessage);
       }
       const member = memberFor(map);
       if (!member.writer) throw new DocumentError('READ_ONLY', 'Open the assigned document for writing before saving.');

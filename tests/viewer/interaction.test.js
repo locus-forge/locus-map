@@ -477,7 +477,7 @@ test('drilldownSizing scales visual badge down at overview zoom while keeping >=
   assert.ok(fallback.visual <= 14 && fallback.hit >= 22, JSON.stringify(fallback));
 });
 
-test('minimalist Inspector chrome, 1-row = 1-page Contents rail, and Edit-only area warnings', () => {
+test('minimalist Inspector chrome, 1-row = 1-page Contents rail, top-bar Library warnings, and Edit-only area warnings', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
   const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
   const rail = readFileSync(new URL('../../src/viewer/ProjectRail.jsx', import.meta.url), 'utf8');
@@ -491,9 +491,11 @@ test('minimalist Inspector chrome, 1-row = 1-page Contents rail, and Edit-only a
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);
   assert.match(rail, /aria-current=\{selected \? 'page' : undefined\}/);
   assert.match(rail, /className="lm-tree-disambiguator"/);
-  assert.match(rail, /className="lm-rail-diagnostics"/);
+  assert.doesNotMatch(rail, /lm-rail-diagnostics/);
   assert.doesNotMatch(rail, /groupFallback|data-group-entry|draftGroup|data-non-navigable/);
   assert.match(chainCss, /\.lm-tree-disambiguator\s*\{/);
-  assert.match(chainCss, /\.lm-rail-diagnostics\s*\{/);
+  assert.doesNotMatch(chainCss, /\.lm-rail-diagnostics\b/);
+  assert.match(chainCss, /\.lm-library-warnings-trigger\s*\{/);
+  assert.match(chainCss, /\.lm-library-warnings-panel\s*\{/);
   assert.match(chainCss, /\.lm-unbuilt-panel\s*\{/);
 });

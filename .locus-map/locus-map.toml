@@ -5,6 +5,7 @@ order = ["main", "architecture"]
 
 [models]
 "main/main.locus-map.json" = "main"
+"architecture/map/map.locus-map.json" = "map"
 "architecture/system-architecture/system-architecture.locus-map.json" = "system-architecture"
 "architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json" = "build-and-edit-sequence"
 "architecture/save-and-admission/save-and-admission.locus-map.json" = "save-and-admission"
@@ -14,6 +15,7 @@ order = ["main", "architecture"]
 [topics."architecture"]
 title = "Architecture Deep Dives"
 order = [
+  "map",
   "system-architecture",
   "build-and-edit-sequence",
   "save-and-admission",

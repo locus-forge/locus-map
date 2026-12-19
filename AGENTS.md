@@ -16,7 +16,7 @@ An executor changes only the paths assigned to its task. A single integration ow
 
 ## Commands
 
-- `npm ci --no-audit --no-fund`: install dependencies from the lock file and build pinned Draw from GitHub through `prepare`; requires repository read access. Runs dependency install scripts (`esbuild`, `fsevents`, and `@parcel/watcher` in Draw's prepare tree); npm 12 may warn about blocked `prepare` even though `dist/` is built. See `README.md`.
+- `npm ci --no-audit --no-fund`: install dependencies from the lockfile, including the pinned npm release of Locus Draw. See [source setup](CONTRIBUTING.md#source-setup).
 - `npm run validate`: first check the installed Draw revision, then run `check:workflow`, `npm test` and `npm run build` in order, stopping at the first failure. Revision, workflow and test stages reset `LOCUS_MAP_LOCAL_DRAW=0` to require the pinned revision. The test stage sets `LOCUS_MAP_BROWSER_TESTS=0` to exclude browser tests even with an inherited opt-in. Run this against the final code before pushing.
 - `npm test`: deterministic Node tests.
 - `npm run test:browser`: run the existing test runner with `LOCUS_MAP_BROWSER_TESTS=1`; requires a supported browser and stays outside the pre-push hook.

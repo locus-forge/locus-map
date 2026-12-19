@@ -657,6 +657,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
         ? <span aria-current="page" title={activeCanvasTitle}>{activeCanvasTitle}</span>
         : savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
     </nav>
+    {project?.libraryWarnings}
     {dirty ? <UnsavedChanges message={saveStatus} count={changedViews.length}
       disabled={saving || busy || canvasLocked || project?.opening}
       onDiscard={onDiscard && (() => onDiscard(session, viewId, canvasOpen ? canvasEditorRef.current : editor.current))}>
