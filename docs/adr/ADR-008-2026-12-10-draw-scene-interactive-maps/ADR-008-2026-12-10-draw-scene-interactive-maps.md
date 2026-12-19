@@ -3,7 +3,10 @@ title: "Admit custom Draw Scene sources as first-class interactive maps"
 type: adr
 status: active
 accepted: "2026-12-10"
-updated: "2026-12-12T20:02:06Z"
+updated: "2026-12-19T00:04:53Z"
+source_commit: "6a5bc984b8f4"
+update_event: "user_request"
+context: "changes=L files=10"
 ---
 
 # Admit custom Draw Scene sources as first-class interactive maps
@@ -31,6 +34,16 @@ A reader looking for blockers needs actual dependency links. Both views can use 
 promotes the approved variant straight into a clickable `.locus-map.json` by
 attaching semantic metadata to the scene's elements, without rewriting it into rigid
 card boxes.
+
+## Sequence markers (2026-12-19)
+
+The owner chose [compact sequence messages](../../DIAGRAM-SOURCE.md#sequence-messages-in-custom-scenes)
+for new custom interactions. Empty boxes looked like cards without content,
+and long arrowheads competed with the step markers. A single event gets a
+dot. A call and its reply can share a solid stroke where the source identifies
+one step. In the first-edit walkthrough, select the CLI stroke to inspect the
+participant or the dashed reply to inspect the result. Opening an existing
+map preserves its authored shapes.
 
 ## Reason
 
