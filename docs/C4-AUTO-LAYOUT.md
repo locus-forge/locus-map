@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-19T00:19:55Z"
+updated: "2026-12-19T15:42:55Z"
 ---
 
 # Automatic C4 layout and quality metrics
@@ -39,10 +39,11 @@ CSP deployments must allow local/blob fetches and WebAssembly compilation.
 Missing or invalid assets fail explicitly and can be retried. A different asset
 source after successful initialization requires a fresh page/process.
 
-Map installs Draw from the full GitHub commit pinned in its dependency and lockfile;
-installation builds the package through `prepare`. A sibling checkout and explicit local override
-are only for joint development; see the [installation boundary](../README.md#run-locally).
-This is not an npm release claim. Vite currently emits an additional unused 492,029-byte libavoid
+Map pins the published Draw version in its manifest and lockfile.
+See [source setup](../CONTRIBUTING.md#source-setup) for installation and
+[joint development](../CONTRIBUTING.md#joint-development-with-draw) for a sibling checkout.
+
+Vite currently emits an additional unused 492,029-byte libavoid
 WASM copy; only the prepared deployment resource is requested.
 
 Hard rows use a separate gap for each adjacent pair. A direct neighbour gap is

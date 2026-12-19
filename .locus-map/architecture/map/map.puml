@@ -1,0 +1,36 @@
+@startuml map
+!include <C4/C4_Container>
+!include locus-map.puml
+title Locus Map · Builder and viewer
+
+Person(author, "Author", "Describes the architecture")
+Person(reader, "Reader", "Explores the diagram")
+Container(builder, "Map builder", "Node.js", "Generates the diagram")
+Container(viewer, "Map viewer", "React", "Shows notes and sources")
+ContainerDb(file, "Map file", ".locus-map.json", "Stores the model and layout")
+
+Rel(author, builder, "Supplies source")
+Rel(reader, viewer, "Selects a card")
+Rel(builder, file, "Writes")
+Rel(viewer, file, "Opens")
+
+LM_Details(author, "Edit the names and relationships in this text file to describe your own system.")
+LM_Details(reader, "Select a card or an arrow to read its explanation. Switch to Edit to move a card.")
+LM_Details(builder, "The builder turns the source into a model and a drawing. It reopens the saved file to check that both survived the build.")
+LM_Details(viewer, "Click a card or arrow to see its note and source references. The viewer uses the selected item's ID to find them in the model.")
+LM_Details(file, "Send this file to another reader. It contains the drawing, the notes and references to the code. The code itself stays in the repository.")
+LM_Details("author-builder", "The author gives the builder a PlantUML file with the people, software and relationships shown here.")
+LM_Details("reader-viewer", "Selecting a card opens the Inspector. Selecting an arrow explains the relationship between two cards.")
+LM_Details("builder-file", "The builder writes the model and the Excalidraw scene to one portable file.")
+LM_Details("viewer-file", "The viewer restores the saved layout without rerunning the builder.")
+
+LM_Sources(author, "docs/PLANTUML-SOURCE.md:37-46")
+LM_Sources(reader, "src/viewer/DiagramViewer.jsx:294-313")
+LM_Sources(builder, "src/authoring/buildDiagram.mjs:226-235", "src/authoring/buildDiagram.mjs:360-375")
+LM_Sources(viewer, "src/viewer/DiagramViewer.jsx:294-313", "src/viewer/Inspector.jsx:371-384", "src/viewer/Inspector.jsx:400-405")
+LM_Sources(file, "docs/BUNDLE-FORMAT.md:7-9", "src/bundle/chain.js:176-194")
+LM_Sources("author-builder", "docs/PLANTUML-SOURCE.md:49-57")
+LM_Sources("reader-viewer", "src/viewer/DiagramViewer.jsx:294-313", "src/viewer/Inspector.jsx:370-386")
+LM_Sources("builder-file", "src/authoring/buildDiagram.mjs:360-375", "src/bundle/chain.js:176-194")
+LM_Sources("viewer-file", "src/viewer/chainInstallation.js:6-15")
+@enduml

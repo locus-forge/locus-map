@@ -5,11 +5,11 @@
 export const evidence = {
   question: {
     details: 'The reader gives a coding agent a repository and a question. Here the useful answer starts at the Save action and ends with what a reader sees after reopening the map.',
-    sources: ['README.md:3-6', 'README.md:73-82'],
+    sources: ['docs/DIAGRAM-COMMUNICATION.md:46-51', 'skills/locus-map/SKILL.md:6-24'],
   },
   author: {
     details: 'The agent follows the calls that explain the answer and decides which facts belong on the canvas. In this source route the agent writes a JavaScript module that pairs shapes and arrows with named nodes and relations. Each can carry a note and precise code references.',
-    sources: ['README.md:73-82', 'docs/DIAGRAM-COMMUNICATION.md:45-50', 'docs/DIAGRAM-SOURCE.md:132-141', 'docs/DIAGRAM-SOURCE.md:273-284'],
+    sources: ['skills/locus-map/SKILL.md:52-58', 'docs/DIAGRAM-COMMUNICATION.md:45-50', 'docs/DIAGRAM-SOURCE.md:132-141', 'docs/DIAGRAM-SOURCE.md:273-284'],
   },
   build: {
     details: 'Map runs the trusted module with its installed Draw library. The compiler checks references to scene elements, creates the model and view, and attaches the model IDs to the drawing. An unknown binding or an arrow that contradicts its declared direction can stop the build.',
@@ -22,7 +22,7 @@ export const evidence = {
   },
   viewer: {
     details: 'The local viewer loads the document and projects the model into the current view. Excalidraw displays the saved drawing in the browser. A reader can inspect an item in View or rearrange its group in Edit. Until Save succeeds, the latest positions are a draft.',
-    sources: ['README.md:79-83', 'src/viewer/chainInstallation.js:6-15', 'src/viewer/DiagramViewer.jsx:792-811', 'src/viewer/chainEditorSession.js:176-196'],
+    sources: ['docs/VIEWER.md:110-117', 'src/viewer/chainInstallation.js:6-15', 'src/viewer/DiagramViewer.jsx:792-811', 'src/viewer/chainEditorSession.js:176-196'],
   },
   inspect: {
     details: 'Inspector looks up the selected node or relation in the model, displays its explanation and lists the cited sources. On this map, try the arrow marked “Move only” to see why the writer needs the current file revision.',
@@ -50,7 +50,7 @@ export const evidence = {
   },
   brief: {
     details: 'The question tells the agent what to trace. For this example the reader needs to know which file changes, which checks run and what happens if the proposed name differs.',
-    sources: ['README.md:3-6', 'README.md:73-77'],
+    sources: ['docs/DIAGRAM-COMMUNICATION.md:46-51', 'skills/locus-map/SKILL.md:19-24'],
   },
   module: {
     details: 'The agent invokes locus-map build --source with a module named after its topic folder. The CLI routes it to the topic builder, which runs the module and reads the exported declarations. A module that fails to execute stops the build.',

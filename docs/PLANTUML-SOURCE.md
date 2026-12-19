@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T00:42:31Z"
+updated: "2026-12-19T15:42:56Z"
 ---
 
 # PlantUML input in Locus Map
@@ -57,7 +57,7 @@ node scripts/build-map.mjs --source diagram.puml --out-dir NEW-DIRECTORY
 
 Chrome, Chromium or Edge is discovered automatically on macOS/Linux. Optional `--chromium PATH`
 overrides `CHROMIUM_PATH`; invalid overrides fail without fallback, and no browser is downloaded.
-See [browser discovery](../README.md#browser-discovery-for-builds). The separate research Pi workflow
+See [browser discovery](../CONTRIBUTING.md#browser-discovery-and-overrides). The separate research Pi workflow
 still requires an explicit `chromiumPath`.
 
 This real Map command uses the Draw source API, translates the admitted source

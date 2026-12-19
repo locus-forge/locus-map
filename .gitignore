@@ -45,6 +45,7 @@
 !/.locus-map/architecture/*/
 /.locus-map/architecture/*/*
 !/.locus-map/architecture/*/*.mjs
+!/.locus-map/architecture/map/map.puml
 !/.locus-map/architecture/*/*.locus-map.json
 /.locus-map/**/.*
 /.locus-map/**/*.lock
