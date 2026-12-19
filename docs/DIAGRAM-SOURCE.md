@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-19T00:19:55Z"
+updated: "2026-12-19T01:45:15Z"
+source_commit: "7111fc6053fd"
+update_event: "user_request"
+context: "changes=XL files=47"
 ---
 
 # Draw sources as Locus Map documents
@@ -129,6 +132,33 @@ A module function receives `{ cardText }` with sizes for `title` (21), `body`
 value as Draw's `size`. Measure before placing the next row. For a wide process,
 check that about five neighboring cards remain legible together at desktop
 reading zoom. Explicit sizes in existing scenes are preserved.
+
+### Sequence messages in custom scenes
+
+Use a filled dot (9 units across) for an isolated event. When several contacts
+belong to one known step, draw a single 6-unit solid stroke on the lifeline
+from the first contact to the last. Leave a small overhang at each end.
+Keep unrelated events separate, even on the same lifeline. Use a solid call
+and a dashed return. Read down the page for message order. The distance
+between rows carries no timing information.
+
+Use short open tips by default. For a straight horizontal message, place one
+point up to 32 units in from each end. Excalidraw 0.18.1 limits the open tip to half
+the last segment. The matching point keeps a bound label centered. This example
+connects distinct coordinates `fromX` and `toX` at row `y` in a Draw `scene`.
+
+```js
+const dx = toX - fromX;
+const inset = Math.sign(dx) * Math.min(32, Math.abs(dx) / 3);
+const points = [[fromX, y], [fromX + inset, y], [toX - inset, y], [toX, y]];
+const arrow = scene.arrow(points, { endArrowhead: 'arrow', roundness: null });
+```
+
+Keep existing bends and the central caption anchor on custom routes.
+Bind each mark to the step or participant it explains. Keep the message and
+its caption on the relation. Check that a click on each opens the expected
+Inspector entry. This is an authoring default for new scenes. Map preserves
+saved geometry and never infers a call and return from adjacent rows.
 
 ### Semantic binding options
 

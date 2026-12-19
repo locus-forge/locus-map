@@ -123,10 +123,43 @@ test('focus thickens native strokes of the selected item and its direct neighbou
   assert.equal(JSON.stringify(scene), before);
 });
 
+test('the build walkthrough keeps compact messages and distinct lifeline targets', () => {
+  const example = JSON.parse(readFileSync(new URL('../../.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json', import.meta.url), 'utf8'));
+  const { model } = example, { elements } = example.scenes[model.id];
+  const hit = (x, y) => resolveHit(model, elements, { x, y }).focus;
+  for (const edge of model.edges) {
+    const arrow = findSemanticElement(elements, 'edge', edge.id);
+    const label = findSemanticElement(elements, 'edge', edge.id, 'label');
+    const [last, tip] = arrow.points.slice(-2);
+    assert.equal(arrow.endArrowhead, 'arrow');
+    assert.equal(Math.abs(tip[0] - last[0]), 32);
+    assert.ok(arrow.points.every(point => point[1] === 0));
+    const box = boundTextBox(label, arrow);
+    const middle = arrow.x + tip[0] / 2;
+    assert.equal(box.x + box.width / 2, middle, edge.id);
+    assert.deepEqual(hit(middle, arrow.y), { kind: 'edge', id: edge.id });
+    assert.deepEqual(hit(arrow.x + Math.sign(tip[0]) * 18, arrow.y), { kind: 'edge', id: edge.id });
+  }
+  const cli = findSemanticElement(elements, 'node', 'cli');
+  const file = findSemanticElement(elements, 'node', 'file');
+  const row = id => findSemanticElement(elements, 'edge', id).y;
+  const marks = elements.filter(e => e.customData?.locusMap?.kind === 'node');
+  const span = marks.find(e => e.type === 'line' && e.x === cli.x + cli.width / 2 && e.y <= row('build'));
+  assert.ok(span.strokeWidth >= 6 && span.y + span.height >= row('result') && span.y + span.height < row('view'));
+  const dot = marks.find(e => e.type === 'ellipse' && e.x + e.width / 2 === file.x + file.width / 2
+    && e.y + e.height / 2 === row('publish'));
+  assert.ok(dot && dot.backgroundColor !== 'transparent');
+  assert.deepEqual(hit(span.x, span.y + 12), { kind: 'node', id: 'cli' });
+  assert.deepEqual(hit(dot.x + dot.width / 2, row('publish')), { kind: 'node', id: 'file' });
+});
+
 test('rounded arrow highlight gaps follow the rendered label for edge, neighbor and path selection', () => {
   const example = JSON.parse(readFileSync(new URL('../../.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json', import.meta.url), 'utf8'));
   const { elements } = example.scenes[example.model.id], indexes = indexModel(example.model);
   const arrow = findSemanticElement(elements, 'edge', 'build');
+  // Reproduce the previous two-point rounded shape independently of the gallery style.
+  arrow.points = [arrow.points[0], arrow.points.at(-1)];
+  arrow.roundness = { type: 2 };
   const label = findSemanticElement(elements, 'edge', 'build', 'label');
   const { x, y, width, height } = label;
   const path = directedPath(indexes, 'you', 'cli');
