@@ -120,16 +120,6 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
         title={current.item.title}>Show current page</button>}
     </div>
-    {contents.diagnostics?.length > 0 && <div className="lm-rail-diagnostics" role="region" aria-label="Library diagnostics">
-      {contents.diagnostics.map((item, index) => (
-        <p key={`${item.code ?? 'diag'}:${item.folder ?? ''}:${index}`}
-          className="lm-rail-diagnostic" data-diagnostic-code={item.code || undefined}
-          data-diagnostic-scope={item.root ? 'root' : 'folder'}>
-          {(item.folder || item.title) && <><strong>{item.folder || item.title}</strong>{' '}</>}
-          <span>{item.message}</span>
-        </p>
-      ))}
-    </div>}
     <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents" onMouseOver={showHint} onMouseLeave={() => setHint(null)}
       onFocus={showHint} onBlur={() => setHint(null)} onClick={() => setHint(null)}
       onKeyDown={event => { if (event.key === 'Escape') setHint(null); }}

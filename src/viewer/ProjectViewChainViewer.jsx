@@ -17,6 +17,7 @@ import { ProjectRail } from './ProjectRail.jsx';
 import { SketchCanvas, createSketchSession } from './SketchCanvas.jsx';
 import { UnbuiltTopicScreen } from './UnbuiltTopicScreen.jsx';
 import { MissingMapScreen } from './MissingMapScreen.jsx';
+import { LibraryWarnings } from './LibraryWarnings.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
 import { savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { sketchView } from '../bundle/sketch.js';
@@ -1166,6 +1167,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const viewerSettings = <><ViewerSettings workspace={workspace} selectedProjectId={selectedId}
     canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
     onSelectProject={workspace ? selectProjectTab : undefined} />{versionBadge}</>;
+  const libraryWarnings = contents?.diagnostics.length
+    ? <LibraryWarnings key={selectedId} diagnostics={contents.diagnostics} />
+    : null;
   const renderSlot = (slot, visible) => {
     const slotCatalog = visible ? catalog : slot.catalog;
     const slotContents = visible ? contents : slot.contents;
@@ -1201,6 +1205,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
+        libraryWarnings={visible && !tasksOpen ? libraryWarnings : null}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
         railToggle={libraryRailToggle('lm-missing-contents-' + slot.key, slotCatalog)}
         side={libraryRailPanel('lm-missing-contents-' + slot.key, slotCatalog, null, slotContents, visible)}
@@ -1217,6 +1222,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
+        libraryWarnings={visible && !tasksOpen ? libraryWarnings : null}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
         railToggle={libraryRailToggle('lm-unbuilt-contents-' + slot.key, slotCatalog)}
         side={libraryRailPanel('lm-unbuilt-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
@@ -1239,6 +1245,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
         compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back} savedAddress={sketchSavedAddress}
+        libraryWarnings={visible && !tasksOpen ? libraryWarnings : null}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
         railToggle={libraryRailToggle('lm-sketch-contents-' + slot.key, slotCatalog)}
         side={libraryRailPanel('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
@@ -1253,7 +1260,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session} onDiscard={(_session, viewId) => discard(slot, viewId)}
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
-        project={{ projectTabs, openLatest: visible ? openLatest : undefined, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
+        project={{ projectTabs, openLatest: visible ? openLatest : undefined, libraryWarnings: visible && !tasksOpen ? libraryWarnings : null, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
           libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
           openProjectInZed: () => openInZed(), revealProjectInFileManager: () => revealInFileManager(),
           openMapInZed: () => openInZed(slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
@@ -1295,6 +1302,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     {!active && <article className="lm-view-chain">
       <ViewerHeader>
         {projectTabs}
+        {!tasksOpen && libraryWarnings}
         <div className="lm-chain-actions"><button type="button" disabled={!catalog} onClick={openFile}>Open chain file</button></div>
         {!tasksOpen && viewerSettings}
       </ViewerHeader>
@@ -1314,7 +1322,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     {[active && renderSlot(active, true), staged && staged !== active && renderSlot(staged, false)]}
     </div>
     {tasksOpen && <article className="lm-view-chain">
-      <ViewerHeader>{projectTabs}{viewerSettings}</ViewerHeader>
+      <ViewerHeader>{projectTabs}{libraryWarnings}{viewerSettings}</ViewerHeader>
       <FileMessage error={message} onOpenLatest={openLatest} onDismiss={dismissMessage} />
       {(projects || currentProject) ? <ProjectTasks key={selectedId} project={currentProject} workspace={effectiveWorkspace} />
         : !error && <p className="lm-task-message" role="status">Loading projects…</p>}

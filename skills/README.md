@@ -18,6 +18,25 @@ For an existing map, [audit against code, refresh from Git or apply feedback](lo
 `checkout.locus-map.json` keeps its own remarks in `checkout.feedback.md` beside it. Preferences that the
 user wants to reuse across this project's maps belong in `.locus-map/preferences.md`.
 
+## Install the skills
+
+```sh
+# Run in the target project with Node.js 22.20 or later. The installer reads the local package.
+npm install @locus-forge/locus-map
+npm exec --yes --package=skills@1.9.0 -- skills add \
+  ./node_modules/@locus-forge/locus-map \
+  --skill locus-map locus-map-draft locus-map-primitives locus-map-research --agent codex claude-code --yes
+```
+
+- Open a new agent session in the project.
+- Repeat the `skills add` command after a Map upgrade to refresh the copied skill files.
+
+Try a question about your repository.
+
+> Use the `locus-map` skill to trace what happens when a user saves a document.
+> Start at the user action, follow the calls to storage, and cite the code for
+> the important steps.
+
 ## From a reader question to a source check
 
 Start with the row for your role. The [investigation guide](locus-map-research/references/explanation-design.md#investigate-message-order-and-outcome-conditions)

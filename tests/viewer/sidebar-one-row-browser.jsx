@@ -223,6 +223,61 @@ async function initFixture() {
         initialUrl={window.location.href}
       />);
     },
+    mountWorkspaceWithWarnings() {
+      zedCalls.length = 0;
+      apiRef = null;
+      const extraWarnings = Array.from({ length: 9 }, (_, index) => ({
+        code: 'FOLDER_CONTENTS_INCOMPLETE',
+        folder: `extra-topic-${index + 1}`,
+        message: `Declared topic folder "extra-topic-${index + 1}" is missing from the library.`,
+      }));
+      const projects = [
+        { id: 'alpha', name: 'Alpha' },
+        { id: 'beta', name: 'Beta' },
+        { id: 'clean', name: 'Clean' },
+      ];
+      function catalog(project, page, diagnostics, extraDocuments = []) {
+        const { name } = projects.find(item => item.id === project);
+        return {
+          project, library: { ...baseCatalog.library, name, tab: name },
+          workspace: { ...baseCatalog.workspace, name },
+          entry: { map: page.id, view: page.views[0].id },
+          documents: [page, ...extraDocuments], links: [], diagnostics,
+        };
+      }
+      const catalogs = {
+        alpha: catalog('alpha', docRow('a/api/api.locus-map.json', 'API'), [
+          { code: 'SOURCE_ROOT_REQUIRED', folder: '', message: 'taskSources require a locally authorized source_root.' },
+          ...baseCatalog.diagnostics,
+          ...extraWarnings,
+        ], [{
+          id: 'broken/broken.locus-map.json', relativePath: 'broken/broken.locus-map.json',
+          status: 'unavailable', title: 'Broken Map', views: [],
+          diagnostic: { code: 'INVALID_JSON', message: 'Could not parse map JSON at line 4.' },
+        }]),
+        beta: catalog('beta', docRow('b/api/api.locus-map.json', 'API'), [
+          { code: 'FOLDER_CONTENTS_INCOMPLETE', folder: 'beta-only', message: 'Beta-only warning message.' },
+        ]),
+        clean: catalog('clean', docRow('0-intro/0-intro.locus-map.json', 'Intro'), []),
+      };
+      const clients = new Map(projects.map(({ id }) => [id, makeClient(() => catalogs[id], id)]));
+      projects[0].inputMaps = [catalogs.alpha.entry.map];
+      const inputs = Promise.withResolvers();
+      this.showInputNotice = () => inputs.resolve({ status: 'changed', inputs: ['source.mjs'], command: 'locus-map build --source source.mjs' });
+      const workspace = {
+        list: async () => projects, client: id => clients.get(id),
+        readMapInputs: () => inputs.promise,
+      };
+      window.sessionStorage.clear();
+      history.replaceState(null, '', `?project=alpha&map=${encodeURIComponent('a/api/api.locus-map.json')}&view=${apiA.rootViewId}`);
+      root.render(<ProjectViewChainViewer
+        key={Math.random()}
+        projectClient={clients.get('alpha')}
+        workspace={workspace}
+        initialUrl={window.location.href}
+        onReady={api => { apiRef = api; }}
+      />);
+    },
     async mountTopics(grouped) {
       const project = grouped ? 'tree' : 'flat';
       const specs = [

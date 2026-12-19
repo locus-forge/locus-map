@@ -24,8 +24,8 @@ Use `--style handwritten` for hand-lettered text, or `--style default` to overri
 
 ## What `build-map` needs
 
-- An installed Map with its resolved Draw dependency. For a source checkout, see the
-  Map README section “Run locally” and use the pinned dependency from its lockfile.
+- An installed Map with its resolved Draw dependency. In a source checkout,
+  follow **Source setup** in Map's `CONTRIBUTING.md` to install the pinned version.
 - An installed Chrome, Chromium or Edge. The build finds it on macOS/Linux; `--chromium`
   or `CHROMIUM_PATH` overrides the choice. The build never installs one and has no
   estimating fallback.

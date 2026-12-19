@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-19T00:04:53Z"
-source_commit: "6a5bc984b8f4"
+updated: "2026-12-19T17:42:58Z"
+source_commit: "b3f8fc43a11d"
 update_event: "user_request"
-context: "changes=L files=10"
+context: "changes=S files=3"
 ---
 
 # Accepted viewer design decisions
@@ -53,6 +53,9 @@ screen position and zoom while the left side is covered or revealed.
 For the interactive notation key, [single vertical legend](VIEWER.md#single-vertical-legend) replaces the standalone top/bottom guide rows and suppresses generated canvas legends behind the circled `ⓘ` control beside the minimap. For the task canvas, [project Tasks](VIEWER-LAUNCH.md#open-a-projects-local-tasks) defines the vertical reading order, navigation index and relationship key in the legend popover. The [default connector shape](DIAGRAM-SOURCE.md#default-connector-shape) applies to generated diagrams.
 
 The [local topic build decision](VIEWER.md#local-topic-builds) covers explicit map builds and script runs from unbuilt pages, including drafts, in a registered, writable operator session. Browsing remains passive.
+
+The [library warnings decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#inspect-library-warnings-in-the-header-2026-12-19)
+keeps the page tree clear and puts file and configuration problems beside **View**.
 
 The [fixed-row status rule](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#status-beside-the-affected-control-2026-12-16) keeps transient feedback beside its control so edits do not move the map or Contents.
 

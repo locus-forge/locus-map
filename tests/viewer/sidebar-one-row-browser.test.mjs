@@ -73,15 +73,33 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
   assert.equal(await rail.locator('p').count(), 0, 'nav must contain zero non-clickable <p> rows');
   assert.ok(rowSummary[0].ariaLabel.includes('a/') && rowSummary[3].ariaLabel.includes('b/'), 'disambiguators must be keyboard/screen-reader accessible');
 
-  // Competing primary files diagnostic appears above Contents nav
-  const railDiagnostics = page.locator('.lm-project-active .lm-rail-diagnostics');
-  await railDiagnostics.waitFor();
-  assert.match(await railDiagnostics.textContent(), /Competing primary files in "conflict"/);
+  // Competing primary files diagnostic moves out of Contents rail into the top bar beside View/Edit
+  assert.equal(await page.locator('.lm-project-active .lm-rail-diagnostics').count(), 0,
+    'Contents rail must not render .lm-rail-diagnostics');
+  const warningButton = page.locator('.lm-project-active').getByRole('button', { name: 'Library warnings (1)' });
+  await warningButton.waitFor();
+  const [warnBox, modeBox] = await Promise.all([
+    warningButton.boundingBox(),
+    page.locator('.lm-project-active .lm-mode').boundingBox(),
+  ]);
+  assert.ok(warnBox.x >= 0 && warnBox.x + warnBox.width <= modeBox.x, 'Library warnings button must sit beside View');
+  assert.ok(warnBox.y >= modeBox.y - 4 && warnBox.y + warnBox.height <= modeBox.y + modeBox.height + 4,
+    'Library warnings button must share the View/Edit header row without adding a row');
+  await warningButton.click();
+  const warningDialog = page.locator('.lm-project-active').getByRole('dialog', { name: 'Library warnings' });
+  await warningDialog.waitFor();
+  assert.match(await warningDialog.textContent(), /conflict\s+Competing primary files in "conflict"/);
+  await warningDialog.locator('.lm-library-warning-message').click();
+  await page.keyboard.press('Escape');
+  await warningDialog.waitFor({ state: 'detached' });
+  assert.ok(await warningButton.evaluate(el => el === document.activeElement),
+    'Escape must return focus to the Library warnings button');
 
   // 2. Click unbuilt .mjs row -> highlights row & opens dedicated status screen with Zed & build command
   await rail.locator('[data-target-map-id="pending/pending.locus-map.json"]').click();
   const unbuiltPanel = page.locator('.lm-project-active .lm-unbuilt-screen');
   await unbuiltPanel.waitFor();
+  await page.locator('.lm-project-active').getByRole('button', { name: 'Library warnings (1)' }).waitFor();
   await rail.locator('[data-target-map-id="pending/pending.locus-map.json"][aria-current="page"]').waitFor();
   assert.match(await unbuiltPanel.textContent(), /\.locus-map\/pending\/pending\.mjs/);
   assert.match(await unbuiltPanel.textContent(), /locus-map build --source \.locus-map\/pending\/pending\.mjs/);
@@ -161,15 +179,120 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
   assert.equal(await rail.locator('[aria-label="Expand Subtopic"]').getAttribute('aria-expanded'), 'false',
     'stable page-address collapse keys must survive prepending a sibling');
 
-  // 4. Empty library displays root + missing-folder diagnostics above Contents
+  // 4. Empty library shows root + missing-folder diagnostics in top-bar Library warnings, keeping Contents clean
   await page.evaluate(() => window.sidebarFixture.mountEmptyWithRootDiagnostics());
-  const emptyDiagnostics = page.locator('.lm-rail-diagnostics');
-  await emptyDiagnostics.waitFor();
-  const diagText = await emptyDiagnostics.textContent();
+  assert.equal(await page.locator('.lm-rail-diagnostics').count(), 0,
+    'Empty library Contents rail must not render .lm-rail-diagnostics');
+  const emptyWarningBtn = page.getByRole('button', { name: 'Library warnings (3)' });
+  await emptyWarningBtn.waitFor();
+  assert.equal(await page.locator('nav[aria-label="Contents"] .lm-tree-destination').count(), 0);
+  // Closing Contents keeps the top-bar warning control reachable on empty libraries too
+  await page.getByRole('button', { name: 'Toggle diagram navigation' }).click();
+  assert.equal(await page.locator('nav[aria-label="Contents"]').count(), 0);
+  await emptyWarningBtn.click();
+  const emptyDialog = page.getByRole('dialog', { name: 'Library warnings' });
+  await emptyDialog.waitFor();
+  const diagText = await emptyDialog.textContent();
   assert.match(diagText, /taskSources require a locally authorized source_root/);
   assert.match(diagText, /Could not parse locus-map\.toml/);
-  assert.match(diagText, /ghost-topic Declared topic folder is missing\./);
-  assert.equal(await page.locator('nav[aria-label="Contents"] .lm-tree-destination').count(), 0);
+  assert.match(diagText, /ghost-topic\s+Declared topic folder is missing\./);
+  await page.keyboard.press('Escape');
+  await emptyDialog.waitFor({ state: 'detached' });
+  assert.ok(await emptyWarningBtn.evaluate(el => el === document.activeElement),
+    'Escape on empty library must return focus to the Library warnings button');
+
+  // Empty library warnings panel must not clip at narrow 320px width
+  await page.setViewportSize({ width: 320, height: 640 });
+  await emptyWarningBtn.click();
+  await emptyDialog.waitFor();
+  const emptyNarrowBox = await emptyDialog.boundingBox();
+  assert.ok(emptyNarrowBox.x >= 0 && emptyNarrowBox.x + emptyNarrowBox.width <= 320,
+    `Empty library warnings panel clipped horizontally at 320px: ${JSON.stringify(emptyNarrowBox)}`);
+  assert.ok(emptyNarrowBox.y >= 0 && emptyNarrowBox.y + emptyNarrowBox.height <= 640,
+    `Empty library warnings panel clipped vertically at 320px: ${JSON.stringify(emptyNarrowBox)}`);
+  await page.keyboard.press('Escape');
+  await emptyDialog.waitFor({ state: 'detached' });
+  await page.setViewportSize({ width: 1360, height: 900 });
+
+  await t.test('library warnings beside View: path preference, closed Contents, scrollable narrow panel, outside close, and clean library switch', async () => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.evaluate(() => window.sidebarFixture.mountWorkspaceWithWarnings());
+    const active = page.locator('.lm-project-active > .lm-view-chain');
+    await active.locator('[data-target-map-id="a/api/api.locus-map.json"][aria-current="page"]').waitFor();
+    assert.equal(await active.locator('.lm-rail-diagnostics').count(), 0);
+
+    // Close Contents and verify warning button stays reachable beside View/Edit
+    await active.getByRole('button', { name: 'Toggle diagram navigation' }).click();
+    assert.equal(await active.locator('nav[aria-label="Contents"]').count(), 0);
+
+    const alphaTrigger = active.getByRole('button', { name: 'Library warnings (12)' });
+    await alphaTrigger.waitFor();
+    await alphaTrigger.click();
+    const dialog = active.getByRole('dialog', { name: 'Library warnings' });
+    await dialog.waitFor();
+    const panelText = await dialog.textContent();
+    assert.match(panelText, /broken\/broken\.locus-map\.json\s+Could not parse map JSON at line 4\./,
+      'Relative file path must be shown when present');
+    assert.match(panelText, /conflict\s+Competing primary files in "conflict"/,
+      'Folder must be shown when path is absent');
+    assert.match(panelText, /taskSources require a locally authorized source_root\./,
+      'Root diagnostics must be shown');
+
+    // Outside click closes the panel
+    await active.locator('.lm-chain-breadcrumb').click();
+    await dialog.waitFor({ state: 'detached' });
+
+    // Narrow viewport (320x480): no header overflow, no panel clipping, and list scrolls cleanly
+    await page.setViewportSize({ width: 320, height: 480 });
+    await active.locator('.lm-document-controls').waitFor({ state: 'visible' });
+    const narrowHeader = active.locator('.lm-chain-header:has(.lm-mode)');
+    assert.ok(await narrowHeader.evaluate(row => row.scrollWidth <= row.clientWidth),
+      'Narrow header with Library warnings must not overflow');
+    await alphaTrigger.click();
+    await dialog.waitFor();
+    const narrowBox = await dialog.boundingBox();
+    assert.ok(narrowBox.x >= 0 && narrowBox.x + narrowBox.width <= 320,
+      `Warnings panel clipped horizontally at 320px: ${JSON.stringify(narrowBox)}`);
+    assert.ok(narrowBox.y >= 0 && narrowBox.y + narrowBox.height <= 480,
+      `Warnings panel clipped vertically at 480px: ${JSON.stringify(narrowBox)}`);
+    const list = dialog.getByRole('list');
+    assert.ok(await list.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => document.activeElement.scrollTop > 0);
+
+    // A polling result can move the toolbar without resizing the window.
+    await page.evaluate(() => window.sidebarFixture.showInputNotice());
+    await page.locator('.lm-map-input-notice').waitFor();
+    await page.waitForFunction(() => document.querySelector('.lm-library-warnings-panel')?.getBoundingClientRect().bottom <= innerHeight,
+      undefined, { timeout: 2000 });
+
+    // Switching library while panel is open must close panel and never leak previous library warnings
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await active.getByRole('button', { name: 'Beta', exact: true }).click();
+    const betaTrigger = page.locator('.lm-project-active').getByRole('button', { name: 'Library warnings (1)' });
+    await betaTrigger.waitFor();
+    assert.equal(await page.getByRole('dialog', { name: 'Library warnings' }).count(), 0,
+      'Open warnings panel must not leak across library switch');
+    await betaTrigger.click();
+    const betaDialog = page.locator('.lm-project-active').getByRole('dialog', { name: 'Library warnings' });
+    await betaDialog.waitFor();
+    const betaText = await betaDialog.textContent();
+    assert.match(betaText, /beta-only\s+Beta-only warning message\./);
+    assert.doesNotMatch(betaText, /broken\/broken\.locus-map\.json|Competing primary files/);
+
+    // History navigation (without pointer click) while panel is open must also reset open state across library switch
+    await page.goBack();
+    await page.locator('.lm-project-active').getByRole('button', { name: 'Library warnings (12)' }).waitFor();
+    assert.equal(await page.getByRole('dialog', { name: 'Library warnings' }).count(), 0,
+      'History library switch must close any previously open warnings panel');
+
+    // Switching to a library with zero warnings hides the trigger completely
+    await page.locator('.lm-project-active').getByRole('button', { name: 'Clean', exact: true }).click();
+    await page.locator('.lm-project-active [data-map-id="0-intro/0-intro.locus-map.json"]').waitFor();
+    assert.equal(await page.locator('.lm-library-warnings-trigger').count(), 0,
+      'Library warnings button must hide when diagnostic count is zero');
+    assert.equal(await page.getByRole('dialog', { name: 'Library warnings' }).count(), 0);
+  });
 
   await t.test('navigation and Inspector resize targets show only the cursor under the pointer', async () => {
     await page.evaluate(() => window.sidebarFixture.mountControl());
@@ -352,9 +475,10 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await selected('gateway');
     assert.equal(await toggle('gateway').getAttribute('aria-expanded'), 'true');
 
-    // A library without groups needs no chevron column.
+    // A library without groups needs no chevron column, and zero diagnostics hides the warnings button.
     await page.evaluate(() => window.sidebarFixture.mountTopics(false));
     await selected('platform');
+    assert.equal(await page.locator('.lm-project-active .lm-library-warnings-trigger').count(), 0);
     assert.equal(await rail.locator('.lm-library-group-toggle').count(), 0);
     assert.ok(await aside.evaluate(el => {
       const heading = el.querySelector('h2').getBoundingClientRect().left;

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-19T01:45:15Z"
-source_commit: "7111fc6053fd"
+updated: "2026-12-19T15:42:56Z"
+source_commit: "1db78648c5e2"
 update_event: "user_request"
-context: "changes=XL files=47"
+context: "changes=L files=25"
 ---
 
 # Draw sources as Locus Map documents
@@ -52,7 +52,7 @@ node scripts/build-map.mjs \
 The build discovers installed Chrome, Chromium or Edge on macOS/Linux. Optional `--chromium PATH`
 (API: `chromiumPath`) overrides `CHROMIUM_PATH`, which overrides discovery. Relative paths start at the
 current working directory; use an executable file, not an `.app` directory. Invalid overrides fail without
-fallback. No browser is downloaded. See [discovery order and diagnostics](../README.md#browser-discovery-for-builds).
+fallback. No browser is downloaded. See [discovery order and diagnostics](../CONTRIBUTING.md#browser-discovery-and-overrides).
 The separate research Pi workflow still requires `chromiumPath`.
 
 Choose `c4-reference-v1` as the default for standard C4 architecture overviews (low-chroma C4 palette, cylinder stores, dashed boundaries, no decorative badges or extra icons).

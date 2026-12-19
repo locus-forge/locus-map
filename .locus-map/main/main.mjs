@@ -47,7 +47,7 @@ export default function firstTour({ cardText: f }) {
     text(42, 202, 'An agent traces the code and\nwrites main.mjs with references.'),
     text(42, 260, 'Locus Draw creates the scene.\nMap tests the saved scene.', f.body, slate),
   ], 'A useful first question has an observable outcome. Ask where a saved layout goes. The agent follows the code, chooses the relevant steps and cites them. In this map the authoring module declares the nodes, arrows and notes and uses Locus Draw to make the drawing. The reader can check the explanation against the cited code.',
-    ['README.md:3-6', 'README.md:71-82', 'README.md:151-156', 'src/authoring/buildDiagram.mjs:182-190', 'src/authoring/buildDiagram.mjs:350-370'])
+    ['docs/DIAGRAM-COMMUNICATION.md:46-51', 'docs/DIAGRAM-SOURCE.md:8-10', 'docs/C4-AUTO-LAYOUT.md:16-23', 'src/authoring/buildDiagram.mjs:182-190', 'src/authoring/buildDiagram.mjs:350-370'])
 
   node('document', 'One portable file', [
     frame(496, 104, 420, 230, true), text(518, 119, 'One portable file', 25, teal),

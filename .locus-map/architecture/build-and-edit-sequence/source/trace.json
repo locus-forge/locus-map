@@ -219,7 +219,7 @@
       "sources": [
         "src/viewer/chainInstallation.js:6-15",
         "src/viewer/ViewChainViewer.jsx:148-153",
-        "README.md:79-83"
+        "docs/VIEWER.md:375-386"
       ],
       "from": "viewer",
       "to": "you",
@@ -318,7 +318,7 @@
         "src/viewer/chainEditorSession.js:209-223",
         "src/viewer/ViewChainViewer.jsx:602-607",
         "src/viewer/chainEditorSession.js:193-197",
-        "README.md:79-83"
+        "docs/LOCAL-DOCUMENT.md:189-193"
       ],
       "from": "viewer",
       "to": "you",

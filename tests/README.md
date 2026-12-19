@@ -4,7 +4,7 @@ These guides serve a source checkout; the npm package ships no tests. Documents
 under `docs/` state behavior and contracts, and these pages say how to check
 them. `npm test` runs the deterministic Node suite, `npm run test:browser` adds
 the automated browser pages, and `npm run validate` is the pre-push gate (see
-[the README checks](../README.md#checks)).
+[contributor checks](../CONTRIBUTING.md#checks)).
 
 Report each kind of evidence separately. A Node suite or a successful build is
 never a browser pass, and the presence of a harness page is not proof it ran.
