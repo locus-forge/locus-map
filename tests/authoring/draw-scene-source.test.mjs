@@ -457,6 +457,79 @@ export default () => {
   }
 });
 
+test('buildDiagram enforces draw-scene-v1 text size at 100% in interactive mode and at Fit under singleScreen', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'locus-draw-scene-check-boundary-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sourcePath = join(root, 'micro.mjs');
+  await writeFile(sourcePath, `import { Scene, SCENE_EPOCH } from '@locus-forge/locus-draw';
+export default () => {
+  const scene = new Scene({ style: 'default', seed: 5, now: SCENE_EPOCH, background: '#ffffff' });
+  const box = scene.rect(20, 20, 320, 120, { color: '#1f4f6b', backgroundColor: '#edf4f9', roughness: 0 });
+  const tiny = scene.text(40, 50, 'Microscopic caption', { size: 6, family: 2, color: '#0f2738' });
+  return {
+    id: 'micro-boundary',
+    title: 'Microscopic boundary',
+    scene,
+    nodes: [{ id: 'n1', label: 'Node 1', elements: [box, tiny], details: 'Details', sources: ['a.js:1'] }],
+  };
+};
+`, 'utf8');
+  const makeDouble = fitZoom => async ({ chain, scenes }) => {
+    const viewId = chain.rootViewId;
+    return {
+      ok: true, mode: 'build', viewport: { width: 1600, height: 1000 }, staticDelivery: false,
+      scenes: { [viewId]: scenes[viewId] },
+      images: { [viewId]: Buffer.from('diagnostic-png').toString('base64') },
+      checks: [{ viewId, testDouble: true }],
+      layoutDiagnostics: [{ viewId, diagnostics: [] }],
+      diagramMeasurements: {
+        [viewId]: {
+          viewport: { width: 1600, height: 1000 },
+          png: { width: 1600, height: 1000 },
+          deviceScaleFactor: 1,
+          fitZoom,
+          fontsAvailable: true,
+          text: {},
+          overflows: [],
+        },
+      },
+    };
+  };
+
+  const interactiveOut = join(root, 'out-interactive');
+  await assert.rejects(
+    buildDiagram({ sourcePath, outputDir: interactiveOut, chromiumPath: '/unused' }, {
+      browserBuilder: makeDouble(1.6),
+      browserRestorer: async () => null,
+    }),
+    error => error.diagnostics?.some(row => row.code === 'TEXT_AT_100_PERCENT_MIN' && row.severity === 'error'),
+  );
+  const interactiveReport = JSON.parse(await readFile(join(interactiveOut, 'check.json'), 'utf8'));
+  assert.equal(interactiveReport.readingMode, 'interactive');
+  assert.equal(interactiveReport.readingZoom, 1);
+  assert.deepEqual(interactiveReport.fit, { zoom: 1.6, minTextPxByRole: {} });
+  assert.deepEqual(interactiveReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), {
+    code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: false, ids: [], value: 6, limit: { min: 9 },
+  });
+
+  const singleOut = join(root, 'out-single');
+  await assert.rejects(
+    buildDiagram({ sourcePath, outputDir: singleOut, singleScreen: true, chromiumPath: '/unused' }, {
+      browserBuilder: makeDouble(0.8),
+      browserRestorer: async () => null,
+    }),
+    error => error.diagnostics?.some(row => row.code === 'RENDERED_TEXT_MIN' && row.severity === 'error'),
+  );
+  const singleReport = JSON.parse(await readFile(join(singleOut, 'check.json'), 'utf8'));
+  assert.equal(singleReport.readingMode, 'single-screen');
+  assert.equal(singleReport.readingZoom, undefined);
+  assert.deepEqual(singleReport.fit, { zoom: 0.8, minTextPxByRole: {} });
+  assert.deepEqual(singleReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN'), {
+    code: 'RENDERED_TEXT_MIN', severity: 'error', passed: false, ids: [], value: 4.8, limit: { min: 9 },
+  });
+  assert.equal(singleReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+});
+
 test('real Chromium buildDiagram and namesake buildTopicModule publish, protect manual Save edits, and pass official restore', { skip: !BROWSER_TESTS }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'locus-draw-scene-e2e-'));
   try {
@@ -472,6 +545,16 @@ test('real Chromium buildDiagram and namesake buildTopicModule publish, protect 
     assert.equal(built.render, 'passed');
     const check = JSON.parse(await readFile(built.checkPath, 'utf8'));
     assert.equal(check.status, 'draft');
+    assert.equal(check.readingMode, 'interactive');
+    assert.equal(check.readingZoom, 1);
+    assert.deepEqual(check.fit.minTextPxByRole, {});
+    assert.deepEqual(check.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), {
+      code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: true, ids: [], value: 9, limit: { min: 9 },
+    });
+    const fitTextCheck = check.checks.find(row => row.code === 'RENDERED_TEXT_MIN');
+    assert.equal(fitTextCheck.severity, 'warning');
+    assert.deepEqual(fitTextCheck.ids, []);
+    assert.deepEqual(fitTextCheck.limit, { min: 9 });
     assert.ok(check.checks.some(row => row.code === 'OFFICIAL_RESTORE' && row.passed));
     const pngBytes = await readFile(built.pngPath);
     assert.ok(pngBytes.length > 5000);
@@ -503,6 +586,86 @@ test('real Chromium buildDiagram and namesake buildTopicModule publish, protect 
     assert.ok(secondPub.candidateBundlePath);
     const preserved = await loadChainBundle(await readFile(firstPub.publishedBundlePath, 'utf8'));
     assert.equal(findSemanticElement(preserved.scenes[preserved.model.id].elements, 'node', 'f1').x, f1Anchor.x);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('real Chromium draw-scene-v1 refuses microscopic text at 100% and enforces Fit text size under singleScreen', { skip: !BROWSER_TESTS }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'locus-draw-scene-text-min-'));
+  try {
+    // 1. Microscopic 6px text fails default interactive build via TEXT_AT_100_PERCENT_MIN without publishing a bundle.
+    const microPath = join(root, 'micro.mjs');
+    await writeFile(microPath, `import { Scene, SCENE_EPOCH } from '@locus-forge/locus-draw';
+export default () => {
+  const scene = new Scene({ style: 'default', seed: 7, now: SCENE_EPOCH, background: '#ffffff' });
+  const box = scene.rect(20, 20, 420, 140, { color: '#1f4f6b', backgroundColor: '#edf4f9', roughness: 0 });
+  const title = scene.text(40, 40, 'Service Node', { size: 18, family: 2, color: '#0f2738' });
+  const tiny = scene.text(40, 90, 'Microscopic footnote', { size: 6, family: 2, color: '#526b7c' });
+  return {
+    id: 'micro-scene',
+    title: 'Microscopic text check',
+    scene,
+    nodes: [{ id: 'svc', label: 'Service Node', elements: [box, title, tiny], details: 'Details', sources: ['src/app.js:1'] }],
+  };
+};
+`, 'utf8');
+    const microOut = join(root, 'out-micro');
+    await assert.rejects(
+      buildDiagram({ sourcePath: microPath, outputDir: microOut }),
+      error => error.diagnostics?.some(row => row.code === 'TEXT_AT_100_PERCENT_MIN'),
+    );
+    const microReport = JSON.parse(await readFile(join(microOut, 'check.json'), 'utf8'));
+    assert.equal(microReport.status, 'failed');
+    assert.equal(microReport.readingMode, 'interactive');
+    assert.equal(microReport.readingZoom, 1);
+    assert.deepEqual(microReport.fit.minTextPxByRole, {});
+    assert.deepEqual(microReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), {
+      code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: false, ids: [], value: 6, limit: { min: 9 },
+    });
+    await assert.rejects(readFile(join(microOut, 'micro-scene.locus-map.json')), { code: 'ENOENT' });
+
+    // 2. 10px text on a 2000px-wide canvas (~0.75 Fit zoom -> ~7.5px at Fit): passes interactive, fails singleScreen on RENDERED_TEXT_MIN while FIT_ZOOM_MIN passes.
+    const mediumPath = join(root, 'fit-text.mjs');
+    await writeFile(mediumPath, `import { Scene, SCENE_EPOCH } from '@locus-forge/locus-draw';
+export default () => {
+  const scene = new Scene({ style: 'default', seed: 9, now: SCENE_EPOCH, background: '#ffffff' });
+  const left = scene.rect(20, 20, 320, 120, { color: '#1f4f6b', backgroundColor: '#edf4f9', roughness: 0 });
+  const leftText = scene.text(40, 50, 'Left Component', { size: 10, family: 2, color: '#0f2738' });
+  const right = scene.rect(1700, 20, 320, 120, { color: '#1f4f6b', backgroundColor: '#edf4f9', roughness: 0 });
+  const rightText = scene.text(1720, 50, 'Right Component', { size: 16, family: 2, color: '#0f2738' });
+  return {
+    id: 'fit-text-scene',
+    title: 'Fit text check',
+    scene,
+    nodes: [
+      { id: 'left', label: 'Left Component', elements: [left, leftText], details: 'Left', sources: ['src/left.js:1'] },
+      { id: 'right', label: 'Right Component', elements: [right, rightText], details: 'Right', sources: ['src/right.js:1'] },
+    ],
+  };
+};
+`, 'utf8');
+    const interactiveOut = join(root, 'out-fit-interactive');
+    const interactiveBuilt = await buildDiagram({ sourcePath: mediumPath, outputDir: interactiveOut });
+    assert.equal(interactiveBuilt.render, 'passed');
+    const interactiveReport = JSON.parse(await readFile(interactiveBuilt.checkPath, 'utf8'));
+    assert.equal(interactiveReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN').passed, true);
+    assert.equal(interactiveReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').severity, 'warning');
+    assert.equal(interactiveReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').passed, false);
+
+    const singleOut = join(root, 'out-fit-single');
+    await assert.rejects(
+      buildDiagram({ sourcePath: mediumPath, outputDir: singleOut, singleScreen: true }),
+      error => error.diagnostics?.some(row => row.code === 'RENDERED_TEXT_MIN'),
+    );
+    const singleReport = JSON.parse(await readFile(join(singleOut, 'check.json'), 'utf8'));
+    assert.equal(singleReport.status, 'failed');
+    assert.equal(singleReport.readingMode, 'single-screen');
+    assert.equal(singleReport.readingZoom, undefined);
+    assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_MIN').passed, true);
+    assert.equal(singleReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').severity, 'error');
+    assert.equal(singleReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').passed, false);
+    assert.equal(singleReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

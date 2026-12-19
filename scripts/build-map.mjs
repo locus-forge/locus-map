@@ -5,14 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
 
 const HELP = `Usage:
-  locus-map build --source .locus-map/<topic>/<topic>.mjs [--source-root DIR] [--multi-screen] [--citation-bindings FILE] [--out-dir NEW-DIRECTORY] [--chromium PATH] [--timeout-ms N]
+  locus-map build --source .locus-map/<topic>/<topic>.mjs [--source-root DIR] [--single-screen] [--multi-screen] [--citation-bindings FILE] [--out-dir NEW-DIRECTORY] [--chromium PATH] [--timeout-ms N]
   locus-map build --tasks-dir DIR [--root DIR] [--map map.mjs] [--include-archived] [--out-dir NEW-DIRECTORY] [--chromium PATH] [--timeout-ms N]
-  node scripts/build-map.mjs --source diagram.map.json [--multi-screen] [--citation-bindings FILE] [--details-files FILE] --out-dir NEW-DIRECTORY [--chromium PATH] [--timeout-ms N]
-  node scripts/build-map.mjs --source diagram.puml [--multi-screen] [--citation-bindings FILE] [--details-files FILE] --out-dir NEW-DIRECTORY [--chromium PATH] [--timeout-ms N]
+  node scripts/build-map.mjs --source diagram.map.json [--single-screen] [--multi-screen] [--citation-bindings FILE] [--details-files FILE] --out-dir NEW-DIRECTORY [--chromium PATH] [--timeout-ms N]
+  node scripts/build-map.mjs --source diagram.puml [--single-screen] [--multi-screen] [--citation-bindings FILE] [--details-files FILE] --out-dir NEW-DIRECTORY [--chromium PATH] [--timeout-ms N]
   node scripts/build-map.mjs --single-diagram --author map.mjs --research accepted-packet.json --source-bindings bindings.json --out-dir NEW-DIRECTORY [--previous-document /absolute/previous.locus-map.json] [--chromium PATH] [--timeout-ms N]
 
 --record-for LIBRARY-DOCUMENT records the declared inputs of a successful ordinary build for its local project viewer.
 The packet-free --source path accepts native namesake <topic>/<topic>.mjs modules (with inline materials), schema-v1 JSON, or the documented C4-PlantUML subset.
+By default --source checks text at 100% zoom and warns about small text or scale at Fit.
+Use --single-screen to require readability at 1600x1000 Fit. The legacy --multi-screen flag selects the default interactive mode.
 Native <topic>/<topic>.mjs builds publish <topic>/<topic>.locus-map.json beside the source while protecting manual Viewer Save edits (retaining a candidate instead of overwriting); --out-dir is optional for namesake .mjs topics.
 PlantUML import never evaluates includes and writes source.map.json beside the result.
 Task-source mode builds the selected trusted project module and publishes its verified sibling .locus-map.json.
@@ -58,7 +60,7 @@ async function main() {
   const { values } = parseArgs({ options: {
     'record-for': { type: 'string' }, 'tasks-dir': { type: 'string' }, root: { type: 'string' }, map: { type: 'string' }, 'include-archived': { type: 'boolean' },
     'source-root': { type: 'string' },
-    style: { type: 'string' }, 'handwritten-card-fill': { type: 'string' }, source: { type: 'string' }, 'multi-screen': { type: 'boolean' }, author: { type: 'string' }, research: { type: 'string' }, 'source-bindings': { type: 'string' }, 'citation-bindings': { type: 'string' }, 'details-files': { type: 'string' }, 'out-dir': { type: 'string' },
+    style: { type: 'string' }, 'handwritten-card-fill': { type: 'string' }, source: { type: 'string' }, 'single-screen': { type: 'boolean' }, 'multi-screen': { type: 'boolean' }, author: { type: 'string' }, research: { type: 'string' }, 'source-bindings': { type: 'string' }, 'citation-bindings': { type: 'string' }, 'details-files': { type: 'string' }, 'out-dir': { type: 'string' },
     'previous-document': { type: 'string' }, 'single-diagram': { type: 'boolean' }, chromium: { type: 'string' }, 'timeout-ms': { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) { console.log(HELP); return 0; }
@@ -78,7 +80,7 @@ async function main() {
   }
   const sourceMode = values.source !== undefined;
   const taskMode = values['tasks-dir'] !== undefined;
-  if (taskMode && ['record-for', 'source', 'source-root', 'author', 'research', 'source-bindings', 'details-files', 'citation-bindings', 'previous-document', 'single-diagram'].some(key => values[key] !== undefined)) {
+  if (taskMode && ['record-for', 'source', 'source-root', 'single-screen', 'multi-screen', 'author', 'research', 'source-bindings', 'details-files', 'citation-bindings', 'previous-document', 'single-diagram'].some(key => values[key] !== undefined)) {
     throw Object.assign(new Error('--tasks-dir cannot be combined with source or research options.'), { code: 'INVALID_INVOCATION' });
   }
   if (!taskMode && ['root', 'map', 'include-archived'].some(key => values[key] !== undefined)) {
@@ -96,7 +98,9 @@ async function main() {
   }
   if (!sourceMode && values['details-files'] !== undefined) throw Object.assign(new Error('--details-files requires --source.'), { code: 'INVALID_INVOCATION' });
   if (!sourceMode && values['source-root'] !== undefined) throw Object.assign(new Error('--source-root requires --source.'), { code: 'INVALID_INVOCATION' });
+  if (!sourceMode && values['single-screen']) throw Object.assign(new Error('--single-screen requires --source.'), { code: 'INVALID_INVOCATION' });
   if (!sourceMode && values['multi-screen']) throw Object.assign(new Error('--multi-screen requires --source.'), { code: 'INVALID_INVOCATION' });
+  if (values['single-screen'] && values['multi-screen']) throw Object.assign(new Error('--single-screen cannot be combined with --multi-screen.'), { code: 'INVALID_INVOCATION' });
   if (!sourceMode && values['citation-bindings'] !== undefined) throw Object.assign(new Error('--citation-bindings requires --source.'), { code: 'INVALID_INVOCATION' });
   if (sourceMode && [values.author, values.research, values['source-bindings'], values['previous-document']].some(value => value !== undefined)) {
     throw Object.assign(new Error('--source is exclusive with --author, --research, --source-bindings, and --previous-document.'), { code: 'INVALID_INVOCATION' });
@@ -119,24 +123,19 @@ async function main() {
     });
   }
   const citationBindings = values['citation-bindings'] === undefined ? undefined : await readCitationBindings(values['citation-bindings']);
+  const sourceOptions = {
+    ...diagramOptions,
+    ...(values['single-screen'] ? { singleScreen: true } : {}),
+    ...(values['multi-screen'] ? { multiScreen: true } : {}),
+    sourcePath: values.source,
+    sourceRoot: values['source-root'],
+    detailsFilesPath: values['details-files'],
+    citationBindings,
+  };
   const result = nativeTopicMjs
-    ? await buildTopicModule({
-      ...diagramOptions,
-      sourcePath: values.source,
-      sourceRoot: values['source-root'],
-      detailsFilesPath: values['details-files'],
-      multiScreen: values['multi-screen'] === true,
-      citationBindings,
-    }, diagnostics)
+    ? await buildTopicModule(sourceOptions, diagnostics)
     : sourceMode
-      ? await buildDiagram({
-        ...diagramOptions,
-        sourcePath: values.source,
-        sourceRoot: values['source-root'],
-        detailsFilesPath: values['details-files'],
-        multiScreen: values['multi-screen'] === true,
-        citationBindings,
-      }, diagnostics)
+      ? await buildDiagram(sourceOptions, diagnostics)
       : await buildMap({
         authorPath: values.author, style, handwrittenCardFill, researchPath: values.research, bindingsPath: values['source-bindings'],
         outputDir: values['out-dir'], previousDocumentPath: values['previous-document'], singleDiagram: values['single-diagram'] ?? false,

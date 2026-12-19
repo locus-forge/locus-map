@@ -6,7 +6,8 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDiagram, presentationWarnings, routeDetours } from '../../src/authoring/buildDiagram.mjs';
-import { DIAGRAM_READABILITY, evaluateDiagramChecks, inspectCardSlotOverload, inspectTitleWraps, inspectToneSaturation } from '../../src/authoring/diagramChecks.js';
+import { DIAGRAM_READABILITY, diagramCheckReport, evaluateDiagramChecks, inspectCardSlotOverload, inspectTitleWraps, inspectToneSaturation } from '../../src/authoring/diagramChecks.js';
+import { recordedInvocation, rebuildCommand } from '../../scripts/lib/map-build-invocation.mjs';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { createSceneSkeleton } from '../../src/adapter/skeleton.js';
 import { textExceedsSlot } from '../../src/authoring/diagramText.js';
@@ -35,19 +36,164 @@ function passingMeasurement(overrides = {}) {
   };
 }
 
-test('fixed reader checks enforce Fit, role text, overflow, overlap and complete measurement', () => {
+test('reader checks default to zoomable interactive readiness and enforce Fit/text under singleScreen', () => {
   const scene = { elements: [shape('shape', 'n')] };
+  // Default interactive mode: low Fit zoom and Fit-scaled text warn while 100% scene text, overflow, fonts, and overlap gate the build.
   assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true }).passed, true);
+  const zoomable = evaluateDiagramChecks({
+    model,
+    scene,
+    officialBrowser: true,
+    browserMeasurement: passingMeasurement({ fitZoom: 0.4, text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 7.2 } } }),
+  });
+  assert.equal(zoomable.passed, true);
+  for (const code of ['FIT_ZOOM_MIN', 'RENDERED_TEXT_MIN']) {
+    const row = zoomable.checks.find(check => check.code === code);
+    assert.equal(row.severity, 'warning');
+    assert.equal(row.passed, false);
+  }
+  assert.equal(zoomable.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN').passed, true);
+
   for (const browserMeasurement of [
-    passingMeasurement({ fitZoom: 0.4 }),
     passingMeasurement({ text: { name: { count: 1, minSceneUnits: 12, minRenderedPx: 9.6 } } }),
     passingMeasurement({ overflows: [{ id: 'name', role: 'name', measuredWidth: 101, measuredHeight: 20, allocatedWidth: 99, allocatedHeight: 20 }] }),
     passingMeasurement({ fontsAvailable: false }),
   ]) assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true }).passed, false);
 
+  // Explicit single-screen mode (or multiScreen: false) promotes FIT_ZOOM_MIN and RENDERED_TEXT_MIN to errors and omits TEXT_AT_100_PERCENT_MIN.
+  for (const options of [{ singleScreen: true }, { multiScreen: false }]) {
+    const passing = evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true, ...options });
+    assert.equal(passing.passed, true);
+    assert.equal(passing.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+    for (const browserMeasurement of [
+      passingMeasurement({ fitZoom: 0.4 }),
+      passingMeasurement({ text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 9.6 } } }),
+    ]) assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true, ...options }).passed, false);
+  }
+
+  // diagramCheckReport records interactive + readingZoom: 1 by default and single-screen without readingZoom when requested.
+  const defaultReport = diagramCheckReport({ status: 'draft', render: 'passed', checks: zoomable.checks, outputs: {} });
+  assert.equal(defaultReport.readingMode, 'interactive');
+  assert.equal(defaultReport.readingZoom, 1);
+  const compatReport = diagramCheckReport({ multiScreen: true, status: 'draft', render: 'passed', checks: zoomable.checks, outputs: {} });
+  assert.equal(compatReport.readingMode, 'interactive');
+  assert.equal(compatReport.readingZoom, 1);
+  const singleReport = diagramCheckReport({ singleScreen: true, status: 'draft', render: 'passed', checks: zoomable.checks, outputs: {} });
+  assert.equal(singleReport.readingMode, 'single-screen');
+  assert.equal(singleReport.readingZoom, undefined);
+
   const overlapping = { elements: [shape('a', 'a'), shape('b', 'b', 100, 0)] };
   assert.equal(evaluateDiagramChecks({ model: { nodes: [{ id: 'a' }, { id: 'b' }], edges: [] }, scene: overlapping,
     browserMeasurement: passingMeasurement(), officialBrowser: true }).passed, false);
+});
+
+test('custom scenes check their smallest visible text without assigning card roles', () => {
+  const scene = { elements: [shape('shape', 'n')] };
+  const drawModel = { presentationProfile: 'draw-scene-v1', nodes: [{ id: 'n', body: 'Details', sources: ['a.js:1'] }], edges: [] };
+  const textEl = (id, text, fontSize, extra = {}) => ({
+    id, type: 'text', x: 10, y: 10, width: 100, height: 20, angle: 0, text, fontSize, isDeleted: false, ...extra,
+  });
+  const wideDraw = passingMeasurement({ fitZoom: 0.45, text: {} });
+
+  // Shapes-only draw-scene-v1 omits text checks cleanly.
+  const drawNoText = evaluateDiagramChecks({ model: drawModel, scene, browserMeasurement: wideDraw, officialBrowser: true });
+  assert.equal(drawNoText.passed, true);
+  assert.equal(drawNoText.checks.find(check => check.code === 'FIT_ZOOM_MIN').severity, 'warning');
+  assert.equal(drawNoText.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), undefined);
+  assert.equal(drawNoText.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+  const drawNoTextSingle = evaluateDiagramChecks({ model: drawModel, scene, browserMeasurement: wideDraw, officialBrowser: true, singleScreen: true });
+  assert.equal(drawNoTextSingle.passed, false);
+  assert.equal(drawNoTextSingle.checks.find(check => check.code === 'FIT_ZOOM_MIN').severity, 'error');
+
+  // Readable 15px scene text at low Fit zoom (0.45 -> 6.75px at Fit): passes interactive, fails single-screen; minTextPxByRole stays empty.
+  const readableDrawScene = {
+    elements: [
+      shape('shape', 'n'),
+      textEl('t-head', 'Heading', 24),
+      textEl('t-body', 'Readable note', 15),
+      textEl('t-deleted', 'Ignored deleted', 4, { isDeleted: true }),
+      textEl('t-blank', '   \n\t  ', 4),
+    ],
+  };
+  const drawReadableInteractive = evaluateDiagramChecks({ model: drawModel, scene: readableDrawScene, browserMeasurement: wideDraw, officialBrowser: true });
+  assert.equal(drawReadableInteractive.passed, true);
+  assert.deepEqual(drawReadableInteractive.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), {
+    code: 'RENDERED_TEXT_MIN', severity: 'warning', passed: false, ids: [], value: 6.75, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
+  });
+  assert.deepEqual(drawReadableInteractive.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), {
+    code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: true, ids: [], value: 15, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
+  });
+  const drawInteractiveReport = diagramCheckReport({ status: 'draft', render: 'passed', checks: drawReadableInteractive.checks, outputs: {} });
+  assert.deepEqual(drawInteractiveReport.fit, { zoom: 0.45, minTextPxByRole: {} });
+
+  // Boundary 9px passes interactive at 100%, while microscopic 6px fails interactive even at high zoom.
+  const boundaryDraw = evaluateDiagramChecks({
+    model: drawModel,
+    scene: { elements: [shape('shape', 'n'), textEl('t-min', 'Label', 9)] },
+    browserMeasurement: wideDraw,
+    officialBrowser: true,
+  });
+  assert.equal(boundaryDraw.passed, true);
+  assert.equal(boundaryDraw.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN').passed, true);
+
+  const microDraw = evaluateDiagramChecks({
+    model: drawModel,
+    scene: { elements: [shape('shape', 'n'), textEl('t-head', 'Heading', 20), textEl('t-micro', 'Tiny caption', 6)] },
+    browserMeasurement: passingMeasurement({ fitZoom: 1.6, text: {} }),
+    officialBrowser: true,
+  });
+  assert.equal(microDraw.passed, false);
+  assert.deepEqual(microDraw.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), {
+    code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: false, ids: [], value: 6, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
+  });
+
+  // Malformed fontSize on active text fails instead of being silently skipped.
+  const badFontDraw = evaluateDiagramChecks({
+    model: drawModel,
+    scene: { elements: [shape('shape', 'n'), textEl('t-bad', 'Broken', 0)] },
+    browserMeasurement: passingMeasurement({ fitZoom: 0.9, text: {} }),
+    officialBrowser: true,
+  });
+  assert.equal(badFontDraw.passed, false);
+  assert.equal(badFontDraw.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN').value, null);
+
+  // Single-screen draw-scene-v1 fails RENDERED_TEXT_MIN at Fit even when fitZoom itself is >= 0.55, and omits TEXT_AT_100_PERCENT_MIN.
+  const fitTextFailScene = { elements: [shape('shape', 'n'), textEl('t-ten', 'Caption', 10)] };
+  const moderateZoom = passingMeasurement({ fitZoom: 0.75, text: {} });
+  assert.equal(evaluateDiagramChecks({ model: drawModel, scene: fitTextFailScene, browserMeasurement: moderateZoom, officialBrowser: true }).passed, true);
+  for (const singleOpts of [{ singleScreen: true }, { multiScreen: false }]) {
+    const drawSingleText = evaluateDiagramChecks({ model: drawModel, scene: fitTextFailScene, browserMeasurement: moderateZoom, officialBrowser: true, ...singleOpts });
+    assert.equal(drawSingleText.passed, false);
+    assert.equal(drawSingleText.checks.find(check => check.code === 'FIT_ZOOM_MIN').passed, true);
+    assert.deepEqual(drawSingleText.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), {
+      code: 'RENDERED_TEXT_MIN', severity: 'error', passed: false, ids: [], value: 7.5, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
+    });
+    assert.equal(drawSingleText.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+  }
+
+});
+
+test('reading options must be boolean and select one mode across checks and reports', () => {
+  const scene = { elements: [shape('shape', 'n')] };
+  const browserMeasurement = passingMeasurement({ fitZoom: 0.4 });
+  for (const singleScreen of [true, false]) {
+    const options = { singleScreen, multiScreen: !singleScreen };
+    const result = evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true, ...options });
+    assert.equal(result.passed, !singleScreen);
+    const report = diagramCheckReport({ ...options, status: 'draft', render: 'passed', checks: result.checks, outputs: {} });
+    assert.equal(report.readingMode, singleScreen ? 'single-screen' : 'interactive');
+  }
+
+  for (const invalid of [
+    { singleScreen: true, multiScreen: true },
+    { singleScreen: false, multiScreen: false },
+    { singleScreen: 'true' },
+    { multiScreen: 0 },
+    { singleScreen: null },
+  ]) {
+    assert.throws(() => evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true, ...invalid }), RangeError);
+    assert.throws(() => diagramCheckReport({ status: 'draft', render: 'passed', checks: [], outputs: {}, ...invalid }), RangeError);
+  }
 });
 
 test('multi-screen keeps Fit evidence and enforces role sizes at 100% and ordinary geometry checks', () => {
@@ -438,10 +584,10 @@ test('buildDiagram surfaces EDGE_ROUTE_DETOUR warnings when a relation detours >
   const inputPath = join(directory, 'detour.map.json');
   await writeFile(inputPath, JSON.stringify(c4Source));
 
-  for (const [name, points, expectWarning, fitZoom] of [
-    ['detoured-restore-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.8],
-    ['detoured-reader-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.3],
-    ['direct', [[0, 0], [176, 0]], false, 0.8],
+  for (const [name, points, expectWarning, fitZoom, singleScreen] of [
+    ['detoured-restore-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.8, false],
+    ['detoured-reader-fail', [[0, 0], [0, -900], [440, -900], [440, 0]], true, 0.3, true],
+    ['direct', [[0, 0], [176, 0]], false, 0.8, false],
   ]) {
     const outDir = join(directory, name);
     let capturedViewId;
@@ -469,7 +615,7 @@ test('buildDiagram surfaces EDGE_ROUTE_DETOUR warnings when a relation detours >
     const emitted = [];
     let caught;
     await assert.rejects(
-      buildDiagram({ sourcePath: inputPath, outputDir: outDir, chromiumPath: '/unused' }, {
+      buildDiagram({ sourcePath: inputPath, outputDir: outDir, singleScreen, chromiumPath: '/unused' }, {
         browserBuilder,
         browserRestorer: async () => ({
           ok: false, mode: 'restore', viewport: { width: 1600, height: 1000 },
@@ -576,7 +722,7 @@ test('late restore failure after passing reader checks emits EDGE_ROUTE_DETOUR a
     id: 'detour-late-fail',
     title: 'Late restore failure check',
     question: 'Does a late restore error duplicate warnings?',
-    profile: 'c4-reference-v1',
+    profile: 'editorial-v5',
     nodes: [
       { id: 'a', kind: 'component', label: 'A', body: 'Source component.' },
       { id: 'b', kind: 'component', label: 'B', body: 'Target component.' },
@@ -946,4 +1092,61 @@ test('CARD_SLOT_OVERLOAD_WARNING catches stacked metadata and overlong ALL-CAPS 
     officialBrowser: true,
   });
   assert.equal(taskEval.checks.find(item => item.code === 'CARD_SLOT_OVERLOAD_WARNING'), undefined);
+});
+
+test('source CLI and API validate --single-screen exclusivity and map-build-invocation round-trips', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-cli-reading-mode-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const exec = promisify(execFile);
+  for (const args of [
+    ['--single-screen', '--out-dir', join(directory, 'no-source')],
+    ['--multi-screen', '--out-dir', join(directory, 'no-source-multi')],
+    ['--source', sourcePath, '--single-screen', '--multi-screen', '--out-dir', join(directory, 'both')],
+    ['--tasks-dir', directory, '--single-screen'],
+    ['--tasks-dir', directory, '--multi-screen'],
+    ['--author', sourcePath, '--research', sourcePath, '--source-bindings', sourcePath, '--single-screen', '--out-dir', join(directory, 'author-single')],
+    ['--author', sourcePath, '--research', sourcePath, '--source-bindings', sourcePath, '--multi-screen', '--out-dir', join(directory, 'author-multi')],
+  ]) {
+    await assert.rejects(
+      exec(process.execPath, ['scripts/build-map.mjs', ...args], { cwd: new URL('../../', import.meta.url).pathname }),
+      error => error.code === 2 && /INVALID_INVOCATION/.test(error.stderr),
+      args.join(' '),
+    );
+  }
+  for (const invalid of [
+    { singleScreen: true, multiScreen: true },
+    { singleScreen: false, multiScreen: false },
+    { singleScreen: 'true' },
+    { multiScreen: 0 },
+    { singleScreen: null },
+  ]) {
+    await assert.rejects(
+      buildDiagram({ sourcePath: join(directory, 'unreached.map.json'), outputDir: join(directory, 'never-created'), ...invalid }),
+      error => error.diagnostics?.some(item => item.code === 'INVALID_INVOCATION'),
+    );
+  }
+  // recordedInvocation / rebuildCommand round-trip interactive (default), --multi-screen, and --single-screen, and reject malformed combinations.
+  const repo = directory;
+  const srcRel = 'diagram.map.json';
+  const docPath = join(repo, 'diagram.locus-map.json');
+  const defaultRecipe = recordedInvocation({ source: join(repo, srcRel) }, repo, [srcRel], docPath);
+  assert.deepEqual(defaultRecipe, { source: srcRel });
+  const defaultCmd = rebuildCommand({ recipe: defaultRecipe, inputs: [srcRel], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo);
+  assert.doesNotMatch(defaultCmd, /--single-screen|--multi-screen/);
+
+  const multiRecipe = recordedInvocation({ source: join(repo, srcRel), 'multi-screen': true }, repo, [srcRel], docPath);
+  assert.deepEqual(multiRecipe, { source: srcRel, 'multi-screen': true });
+  assert.match(rebuildCommand({ recipe: multiRecipe, inputs: [srcRel], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), /--multi-screen/);
+
+  const singleRecipe = recordedInvocation({ source: join(repo, srcRel), 'single-screen': true }, repo, [srcRel], docPath);
+  assert.deepEqual(singleRecipe, { source: srcRel, 'single-screen': true });
+  assert.match(rebuildCommand({ recipe: singleRecipe, inputs: [srcRel], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), /--single-screen/);
+
+  assert.throws(() => recordedInvocation({ source: join(repo, srcRel), 'single-screen': true, 'multi-screen': true }, repo, [srcRel], docPath));
+  assert.throws(() => recordedInvocation({ source: join(repo, srcRel), 'single-diagram': true }, repo, [srcRel], docPath));
+  assert.throws(() => recordedInvocation({ author: join(repo, 'a.mjs'), research: join(repo, 'r.json'), 'source-bindings': join(repo, 'b.json'), 'single-screen': true }, repo, ['a.mjs', 'r.json', 'b.json'], docPath));
+  assert.equal(rebuildCommand({ recipe: { source: srcRel, 'single-screen': true, 'multi-screen': true }, inputs: [srcRel], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), null);
+  assert.equal(rebuildCommand({ recipe: { source: srcRel, 'single-diagram': true }, inputs: [srcRel], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), null);
+  assert.equal(rebuildCommand({ recipe: { author: 'a.mjs', research: 'r.json', 'source-bindings': 'b.json', 'single-screen': true }, inputs: ['a.mjs', 'r.json', 'b.json'], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), null);
+  assert.equal(rebuildCommand({ recipe: { author: 'a.mjs', research: 'r.json', 'source-bindings': 'b.json', 'multi-screen': true }, inputs: ['a.mjs', 'r.json', 'b.json'], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), null);
 });

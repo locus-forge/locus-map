@@ -1,0 +1,89 @@
+{
+  "note": "Invented teaching contract for the Forecast Runner C4 example.",
+  "container": {
+    "name": "forecast-runner",
+    "runtime": "Python"
+  },
+  "actor": {
+    "id": "analyst",
+    "name": "Analyst",
+    "technology": "CLI · Hydra · Jupyter",
+    "responsibility": "Launches snapshot checks, model training, rule calibration, and backtests.",
+    "commands": ["train", "calibrate", "backtest"],
+    "calls": { "target": "runner.cli", "action": "Runs CLI / Hydra" }
+  },
+  "components": {
+    "entrypoints": {
+      "name": "runner.cli",
+      "technology": "Python · Hydra",
+      "responsibility": "Validates config schemas and disk quotas, then dispatches workflow runs.",
+      "validates": { "target": "runner.data", "action": "Validates snapshots" },
+      "starts": { "target": "runner.workflows.train", "action": "Starts training" }
+    },
+    "market_prep": {
+      "name": "runner.data",
+      "technology": "Python",
+      "responsibility": "Aligns intraday bars, holiday calendars, and point-in-time cohorts.",
+      "reads": { "target": "input_snapshots", "action": "Reads snapshot v3" },
+      "supplies": { "target": "runner.rules.calibrate", "action": "Supplies selection & eval windows" }
+    },
+    "training": {
+      "name": "runner.workflows.train",
+      "technology": "Python",
+      "responsibility": "Checks forecasts on held-out dates and packages the final model.",
+      "parityCheck": { "target": "runner.inference", "action": "Builds features & checks parity" },
+      "feeds": { "target": "runner.sim", "action": "Sends forecasts" },
+      "publishes": { "target": "runner.artifacts.writer", "action": "Writes package v2" }
+    },
+    "inference": {
+      "name": "runner.inference",
+      "technology": "Python",
+      "responsibility": "Builds feature matrices and serves Predictor.score() from sealed packages.",
+      "loads": { "target": "runner.artifacts.writer", "action": "Loads package v2" }
+    },
+    "rules_calib": {
+      "name": "runner.rules.calibrate",
+      "technology": "Python",
+      "responsibility": "Tunes deterministic rule parameters on separated selection windows.",
+      "requests": { "target": "signal-core", "action": "Loads signal formulas [HTTPS]" },
+      "emits": { "target": "runner.sim", "action": "Sends rule signals" }
+    },
+    "portfolio_sim": {
+      "name": "runner.sim",
+      "technology": "Python",
+      "responsibility": "Converts signals to target weights and simulates cash, lots, and fees.",
+      "persists": { "target": "runner.artifacts.writer", "action": "Writes backtest ledger" }
+    },
+    "artifact_pub": {
+      "name": "runner.artifacts.writer",
+      "technology": "Python",
+      "responsibility": "Atomically seals run manifests, model packages, and backtest reports.",
+      "publishes": { "target": "run_artifacts", "action": "Publishes runs atomically" }
+    }
+  },
+  "externals": {
+    "signal_service": {
+      "name": "signal-core",
+      "technology": "Python · HTTPS",
+      "responsibility": "Serves versioned signal formulas over HTTPS."
+    },
+    "serving_gw": {
+      "name": "scoring-gw",
+      "technology": "Python · HTTP",
+      "responsibility": "Invokes Predictor.score() on closed bars using sealed model packages.",
+      "calls": { "target": "runner.inference", "action": "Calls score() [HTTP]" }
+    }
+  },
+  "stores": {
+    "input_snapshots": {
+      "name": "Shared Snapshot Export",
+      "technology": "Parquet",
+      "responsibility": "Immutable bar and label snapshots pinned to a shared UTC cutoff."
+    },
+    "run_artifacts": {
+      "name": "Runs & Model Registry",
+      "technology": "Parquet · JSON",
+      "responsibility": "Stores run manifests, forecasts, backtest ledgers and model packages."
+    }
+  }
+}

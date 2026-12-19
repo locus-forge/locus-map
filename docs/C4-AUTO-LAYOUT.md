@@ -1,3 +1,7 @@
+---
+updated: "2026-12-19T00:19:55Z"
+---
+
 # Automatic C4 layout and quality metrics
 
 Fresh `semantic` and `decision` scenes use one deterministic pipeline. Graphviz
@@ -46,6 +50,14 @@ large enough for the labels of relations between that pair plus clearance;
 multiple labels reserve their combined width. Each vertical rank gap likewise
 uses the labels of relations crossing that boundary. This prevents the global
 `nodesep` value from deciding whether a particular label fits.
+
+## Role-based spatial zoning for C4
+
+Start from [ownership and dependencies](../skills/locus-map/references/04-author/connected-diagram.md#technical-architecture-maps).
+An initiator above the application, dependencies beside their callers and stores below can make a view easier to scan.
+The author chooses these positions. The engine applies the supplied hints and does not infer ownership or storage from labels.
+For example, an in-process library belongs inside its runtime boundary even if another team maintains it.
+Custom `draw-scene-v1` modules place elements directly. A coordinate guide can help align them without imposing a row count.
 
 ## Acceptance canvases
 
@@ -105,8 +117,8 @@ official Excalidraw middle point. Collinear padding is capped at 17 points.
 ## Pi workflow output
 
 A model-producing workflow emits hints only. It must not compute coordinates or
-routes. Use no more than four rows and no more than four cards in each row; leave
-unconstrained nodes to `dot`. Example:
+routes. Use [placement hints](VIEW-CHAIN.md#placement-hints) only where alignment carries meaning.
+A `row` hint takes 2–6 IDs. Leave unconstrained nodes to `dot`. Example:
 
 ```json
 {

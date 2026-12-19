@@ -185,8 +185,15 @@ export default {
   assert.equal(isNamesakeMjsTopic(mjsPath), true);
   assert.equal(isNamesakeMjsTopic(join(topicDir, 'other.mjs')), false);
 
-  // 1. First build publishes <topic>/<topic>.locus-map.json beside <topic>.mjs.
-  const first = await buildTopicModule({ sourcePath: mjsPath }, { build: deterministicTopicBuild });
+  // 1. First build publishes <topic>/<topic>.locus-map.json beside <topic>.mjs and forwards reading-mode options.
+  let forwardedSingleScreen;
+  const first = await buildTopicModule({ sourcePath: mjsPath, singleScreen: true }, {
+    build: (args, deps) => {
+      forwardedSingleScreen = args.singleScreen;
+      return deterministicTopicBuild(args, deps);
+    },
+  });
+  assert.equal(forwardedSingleScreen, true);
   const dest = join(topicDir, 'prediction-strategy.locus-map.json');
   assert.equal(first.publication, 'published');
   assert.equal(first.publishedBundlePath, dest);
@@ -220,9 +227,16 @@ export default {
   assert.equal(await (await fetch(reportUrl)).text(), htmlReport);
   assert.equal(await (await fetch(origUrl)).text(), rawHtml);
 
-  // 2. Second rebuild (no manual Viewer Save) updates <topic>/<topic>.locus-map.json cleanly.
+  // 2. Second rebuild (no manual Viewer Save) updates <topic>/<topic>.locus-map.json cleanly and forwards legacy multiScreen.
   await writeTopicMjs('Execution v2');
-  const second = await buildTopicModule({ sourcePath: mjsPath }, { build: deterministicTopicBuild });
+  let forwardedMultiScreen;
+  const second = await buildTopicModule({ sourcePath: mjsPath, multiScreen: true }, {
+    build: (args, deps) => {
+      forwardedMultiScreen = args.multiScreen;
+      return deterministicTopicBuild(args, deps);
+    },
+  });
+  assert.equal(forwardedMultiScreen, true);
   assert.equal(second.publication, 'published');
   assert.equal((await loadChainBundle(await readFile(dest, 'utf8'))).model.nodes.find(n => n.id === 'exec').label, 'Execution v2');
 
