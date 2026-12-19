@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { parseAndValidate, indexModel } from '../../src/contract/index.js';
 import { boundTextBox, findSemanticElement, semanticElementId, inspectSemanticDrift, resolveSemanticSelection } from '../../src/adapter/index.js';
 import { sceneFor } from '../adapter/helpers.js';
-import { containsPoint, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
+import { containsPoint, createClickableHitCache, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
 import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
 import { currentScene, sameInstallation } from '../../src/viewer/sceneState.js';
 import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
@@ -498,4 +498,95 @@ test('minimalist Inspector chrome, 1-row = 1-page Contents rail, top-bar Library
   assert.match(chainCss, /\.lm-library-warnings-trigger\s*\{/);
   assert.match(chainCss, /\.lm-library-warnings-panel\s*\{/);
   assert.match(chainCss, /\.lm-unbuilt-panel\s*\{/);
+});
+
+test('createClickableHitCache resolves semantic items lazily, skips empty canvas and areas, uses painted bound boxes, and refuses drift', () => {
+  const raw = JSON.parse(readFileSync(new URL('../fixtures/layouts/semantic.json', import.meta.url), 'utf8'));
+  raw.layout.areas = [{ id: 'core', title: 'Core flow', nodeIds: ['api', 'worker'] }];
+  const model = parseAndValidate(raw);
+  const scene = sceneFor(model);
+  const before = JSON.stringify({ model, scene });
+  const calls = [];
+  const spyResolver = (m, els, ids) => {
+    calls.push(ids);
+    return resolveSemanticSelection(m, els, ids);
+  };
+  const isClickable = createClickableHitCache(model, scene.elements, spyResolver, boundTextBox);
+
+  // Empty canvas calls resolveSelection 0 times.
+  assert.equal(isClickable({ x: -10000, y: -10000 }, 1), false);
+  assert.equal(calls.length, 0);
+
+  // Layout area empty interior resolves to false (not clickable).
+  const area = scene.elements.find(el => el.id.startsWith('lm:area:') && el.type === 'rectangle');
+  assert.ok(area, 'expected layout area element in scene');
+  const otherElements = scene.elements.filter(el => !el.id.startsWith('lm:area:'));
+  let areaPoint = null;
+  for (let gx = area.x + 16; gx < area.x + area.width - 16 && !areaPoint; gx += 12) {
+    for (let gy = area.y + 16; gy < area.y + area.height - 16 && !areaPoint; gy += 12) {
+      if (otherElements.every(el => !containsPoint(el, { x: gx, y: gy }, 12))) {
+        areaPoint = { x: gx, y: gy };
+      }
+    }
+  }
+  assert.ok(areaPoint, 'expected empty point inside layout area');
+  assert.equal(isClickable(areaPoint, 1), false);
+
+  // Semantic node shape and text tier resolve to true and cache per element ID.
+  const apiName = scene.elements.find(el => el.id === semanticElementId('node', 'api', 'name'));
+  const apiShape = scene.elements.find(el => el.id === semanticElementId('node', 'api'));
+  const callsBeforeNode = calls.length;
+  assert.equal(isClickable({ x: apiName.x + apiName.width / 2, y: apiName.y + apiName.height / 2 }, 1), true);
+  const callsAfterFirst = calls.length;
+  assert.ok(callsAfterFirst > callsBeforeNode);
+  assert.equal(isClickable({ x: apiName.x + apiName.width / 2 + 1, y: apiName.y + apiName.height / 2 + 1 }, 1), true);
+  assert.equal(calls.length, callsAfterFirst, 'repeated hover over same element must hit cache');
+  assert.equal(isClickable({ x: apiShape.x + 8, y: apiShape.y + apiShape.height - 8 }, 1), true);
+
+  // Edge arrow resolves to true and sequence lifeline resolves to true.
+  const seqModel = modelFor('sequence'), seqScene = sceneFor(seqModel);
+  const seqCache = createClickableHitCache(seqModel, seqScene.elements, resolveSemanticSelection, boundTextBox);
+  const lifeline = seqScene.elements.find(el => el.id.endsWith(':lifeline'));
+  assert.equal(seqCache({ x: lifeline.x + lifeline.width / 2 + 2, y: lifeline.y + 15 }, 1), true);
+  const seqArrow = seqScene.elements.find(el => el.type === 'arrow' && el.customData?.locusMap?.kind === 'edge');
+  assert.equal(seqCache({ x: seqArrow.x + seqArrow.points[1][0] / 2, y: seqArrow.y + seqArrow.points[1][1] / 2 }, 1), true);
+
+  // Painted bound box override hits painted coordinates instead of stale stored text coordinates.
+  const arrow = scene.elements.find(el => el.type === 'arrow' && el.customData?.locusMap?.kind === 'edge');
+  const staleElements = scene.elements.map(el => el.type === 'text' && el.containerId === arrow.id
+    ? { ...el, x: -9999, y: -9999 } : el);
+  const painted = { x: 4000, y: 4000, width: 120, height: 30 };
+  const paintedCalls = [];
+  const paintedCache = createClickableHitCache(model, staleElements, (m, els, ids) => {
+    paintedCalls.push({ els, ids });
+    assert.equal(els, staleElements, 'resolver must receive original scene elements');
+    return { valid: true, nodeIds: [], edgeIds: [arrow.customData.locusMap.semanticId], diagnostics: [] };
+  }, el => el.containerId === arrow.id ? painted : null);
+  assert.equal(paintedCache({ x: painted.x + 20, y: painted.y + 15 }, 1), true);
+  assert.equal(paintedCalls.length, 1);
+
+  // Invalid/drift result returns false immediately and stays invalid across repeated hovers
+  // even when another clickable element overlaps underneath.
+  const overlapping = [
+    { id: 'top-invalid', type: 'rectangle', x: 10, y: 10, width: 40, height: 40 },
+    { id: 'bottom-valid', type: 'rectangle', x: 0, y: 0, width: 100, height: 100 },
+  ];
+  const invalidCalls = [];
+  const driftCache = createClickableHitCache(model, overlapping, (_m, _els, [id]) => {
+    invalidCalls.push(id);
+    return id === 'top-invalid'
+      ? { valid: false, nodeIds: [], edgeIds: [], diagnostics: [] }
+      : { valid: true, nodeIds: ['api'], edgeIds: [], diagnostics: [] };
+  });
+  assert.equal(driftCache({ x: 20, y: 20 }, 1), false);
+  assert.equal(driftCache({ x: 20, y: 20 }, 1), false);
+  assert.equal(driftCache({ x: 20, y: 20 }, 1), false);
+  assert.deepEqual(invalidCalls, ['top-invalid']);
+
+  assert.equal(JSON.stringify({ model, scene }), before);
+});
+
+test('viewer.css scopes hover pointer cursor strictly to View mode on clickable canvas', () => {
+  const css = readFileSync(new URL('../../src/viewer/viewer.css', import.meta.url), 'utf8');
+  assert.match(css, /\.lm-viewer\[data-mode="view"\]\s+\.lm-viewer-stage\[data-clickable="true"\]\s+\.lm-editor\s+canvas\.interactive\s*\{\s*cursor:\s*pointer\s*!important;\s*\}/);
 });
