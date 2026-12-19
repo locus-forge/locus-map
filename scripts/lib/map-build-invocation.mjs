@@ -3,9 +3,20 @@ import path from 'node:path';
 import { isPortablePath } from '../../src/contract/safety.js';
 
 const fileKeys = ['source', 'author', 'research', 'source-bindings', 'citation-bindings', 'details-files', 'previous-document'];
-const switches = ['single-diagram', 'multi-screen'];
+const switches = ['single-diagram', 'multi-screen', 'single-screen'];
 const scalarKeys = ['style', 'handwritten-card-fill', 'timeout-ms'];
+const sourceOnlyKeys = ['single-screen', 'multi-screen', 'citation-bindings', 'details-files'];
+const authorOnlyKeys = ['research', 'source-bindings', 'previous-document', 'single-diagram'];
 const keys = new Set([...fileKeys, ...switches, ...scalarKeys]);
+
+function isConsistentRecipe(recipe) {
+  if (Boolean(recipe.source) === Boolean(recipe.author)) return false;
+  if (recipe.author && !(recipe.research && recipe['source-bindings'])) return false;
+  if (recipe['single-screen'] && recipe['multi-screen']) return false;
+  if (recipe.source && authorOnlyKeys.some(key => Object.hasOwn(recipe, key))) return false;
+  if (recipe.author && sourceOnlyKeys.some(key => Object.hasOwn(recipe, key))) return false;
+  return true;
+}
 
 // Reconstruct a printable invocation only from the supported public CLI options.
 export function recordedInvocation(values, repository, inputs, documentPath) {
@@ -20,6 +31,7 @@ export function recordedInvocation(values, repository, inputs, documentPath) {
   }
   for (const key of switches) if (values[key]) recipe[key] = true;
   for (const key of scalarKeys) if (values[key] !== undefined) recipe[key] = String(values[key]);
+  if (!isConsistentRecipe(recipe)) throw new Error('Invalid build invocation options for the recorded recipe.');
   // Per-run executable overrides are intentionally absent from local records.
   return values.chromium === undefined ? recipe : null;
 }
@@ -28,7 +40,7 @@ const shellArg = value => /^[a-zA-Z0-9_./:=-]+$/.test(value) ? value : "'" + val
 
 export function rebuildCommand({ recipe, inputs, document }, repository, documentPath, out, registryFile, workingDirectory) {
   if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe) || Object.keys(recipe).some(key => !keys.has(key))
-    || Boolean(recipe.source) === Boolean(recipe.author) || (recipe.author && !(recipe.research && recipe['source-bindings']))) return null;
+    || !isConsistentRecipe(recipe)) return null;
   const args = [];
   for (const [key, value] of Object.entries(recipe)) {
     if (switches.includes(key)) {

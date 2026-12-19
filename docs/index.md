@@ -3,7 +3,7 @@ title: "Locus Map documentation"
 type: index
 status: active
 description: "Route a reader or agent from its current task or symptom to the one section it needs"
-updated: "2026-11-26T22:37:03Z"
+updated: "2026-12-19T00:19:55Z"
 ---
 
 # Locus Map documentation
@@ -29,7 +29,7 @@ and the rules for maintaining these documents.
 | A new model or scene, a View/Edit reset, `onSceneChange` | [Component boundary](VIEWER.md#component-boundary) |
 | A card or path behaves wrongly | [Interaction and persistence](VIEWER.md#interaction-and-persistence), [Directed path](VIEWER.md#directed-path) |
 | Plan a viewer interaction or find the reason for a design choice | [Accepted viewer design decisions](decisions.md) |
-| Connect canvases, fold a dependency tree or attach reading material | [Map primitives](../skills/locus-map-primitives/SKILL.md) |
+| Connect canvases, fold a dependency tree or attach reading material | [Map authoring reference](../skills/locus-map-primitives/SKILL.md) |
 | Choose a diagram family or authoring route | [Capabilities registry](capabilities.json) |
 | Build from `.puml`; a build check fails | [Compile the Map document](PLANTUML-SOURCE.md#compile-the-map-document), [Checks and Inspector warnings](DIAGRAM-SOURCE.md#checks-and-inspector-warnings) |
 | Build from accepted research | [Choose the authoring level](DSL-AUTHORING.md#choose-the-authoring-level) |
@@ -38,7 +38,7 @@ and the rules for maintaining these documents.
 | Change view selection or navigation | [Admission, projection and navigation](VIEW-CHAIN.md#admission-projection-and-navigation) |
 | A file is refused on open; change the portable format | [Admission order](BUNDLE-FORMAT.md#admission-order) |
 | “Scene and model are out of sync.” | [Identity and drift](SCENE-ADAPTER.md#identity-and-drift) |
-| Judge layout quality; author explicit positions | [Node-level acceptance metrics](C4-AUTO-LAYOUT.md#node-level-acceptance-metrics), [Explicit layout contract](EXPLICIT-LAYOUT.md#contract) |
+| Judge layout quality; zone a C4 map; author explicit positions | [Role-based C4 zoning](C4-AUTO-LAYOUT.md#role-based-spatial-zoning-for-c4), [Node-level acceptance metrics](C4-AUTO-LAYOUT.md#node-level-acceptance-metrics), [Explicit layout contract](EXPLICIT-LAYOUT.md#contract) |
 | Use compact component cards | [When to use](compact-component-cards.md#when-to-use) |
 | A cited source changed | [Report and result semantics](FRESHNESS.md#report-and-result-semantics) |
 | Bump a format version | [Version change rule](LANGUAGE-COMPATIBILITY.md#version-change-rule) |
