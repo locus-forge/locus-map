@@ -17,7 +17,7 @@ test('generator --check rejects deliberate output drift in an isolated copy', as
   const dir = await mkdtemp(resolve(tmpdir(), 'map-generator-'));
   try {
     await installDrawSourceFixture(dir);
-    for (const file of ['package.json', 'src/contract/archimateNotation.js', 'src/contract/presentationProfile.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'scripts/build-locus-map-workflow.mjs', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/contract.js', 'skills/locus-map-research/references/stages.json', '.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs']) { await mkdir(resolve(dir, file, '..'), { recursive: true }); await cp(new URL('../../' + file, import.meta.url), resolve(dir, file)); }
+    for (const file of ['package.json', 'src/contract/archimateNotation.js', 'src/contract/c4VisualContract.js', 'src/contract/presentationProfile.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'scripts/build-locus-map-workflow.mjs', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/contract.js', 'skills/locus-map-research/references/stages.json', '.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs']) { await mkdir(resolve(dir, file, '..'), { recursive: true }); await cp(new URL('../../' + file, import.meta.url), resolve(dir, file)); }
     await cp(new URL('../../scripts/lib/workflow', import.meta.url), resolve(dir, 'scripts/lib/workflow'), { recursive: true });
     const compactPath = resolve(dir, '.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs');
     const compactOriginal = await readFile(compactPath, 'utf8');

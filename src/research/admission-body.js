@@ -155,11 +155,43 @@ function checkStableId(value, path, owner) {
     return invalidStableIdCheck;
 }
 
+function validateVisualContractObject(vc, path, contract, owner) {
+    if (!record(vc)) return [diagnostic('INVALID_ROW', path, 'visualContract must be a closed object.', owner)];
+    const fieldChecks = checkFields(vc, path, [], C4_VISUAL_CONTRACT_FIELDS, owner);
+    const notationChecks = Object.hasOwn(vc, 'notation') ? checkText(vc.notation, `${path}/notation`, contract, owner) : [];
+    const refChecks = !Object.hasOwn(vc, 'referenceProfile') ? []
+        : checkText(vc.referenceProfile, `${path}/referenceProfile`, contract, owner).concat(
+            RETIRED_RESEARCH_PROFILES.includes(vc.referenceProfile)
+                ? [diagnostic('PROFILE_RETIRED', `${path}/referenceProfile`, `${vc.referenceProfile} is retired for new research and authoring.`, owner)]
+                : typeof vc.referenceProfile === 'string' && vc.referenceProfile.trim() && !PRESENTATION_PROFILES.includes(vc.referenceProfile)
+                    ? [ALL_PRESENTATION_PROFILES.includes(vc.referenceProfile)
+                        ? diagnostic('ROUTE_PROFILE_CONFLICT', `${path}/referenceProfile`, `Profile "${vc.referenceProfile}" is unavailable on the research route; use --source instead.`, owner)
+                        : diagnostic('PRESENTATION_PROFILE', `${path}/referenceProfile`, `Unknown presentation profile "${vc.referenceProfile}". Admitted research profiles: ${PRESENTATION_PROFILES.join(', ')}.`, owner)]
+                    : [],
+        );
+    const roleShapeChecks = !Object.hasOwn(vc, 'roleShapes') ? []
+        : checkArray(vc.roleShapes, `${path}/roleShapes`, contract, owner, 16)
+            .concat(arrayWithinLimit(vc.roleShapes, 16).flatMap((item, index) => checkText(item, `${path}/roleShapes/${index}`, contract, owner)));
+    const fieldOrderChecks = !Object.hasOwn(vc, 'cardFieldOrder') ? []
+        : checkArray(vc.cardFieldOrder, `${path}/cardFieldOrder`, contract, owner, 8)
+            .concat(arrayWithinLimit(vc.cardFieldOrder, 8).flatMap((item, index) => checkText(item, `${path}/cardFieldOrder/${index}`, contract, owner)));
+    const vcCornerChecks = Object.hasOwn(vc, 'boundaryCorners') && !['square', 'rounded'].includes(vc.boundaryCorners)
+        ? [diagnostic('INVALID_VALUE', `${path}/boundaryCorners`, 'Expected square or rounded boundaryCorners.', owner)] : [];
+    const vcRoutingChecks = Object.hasOwn(vc, 'connectorRouting') && !['orthogonal', 'rounded', 'straight', 'curved'].includes(vc.connectorRouting)
+        ? [diagnostic('INVALID_VALUE', `${path}/connectorRouting`, 'Expected orthogonal, rounded, straight, or curved connectorRouting.', owner)] : [];
+    const structural = fieldChecks.concat(notationChecks, refChecks, roleShapeChecks, fieldOrderChecks, vcCornerChecks, vcRoutingChecks);
+    if (structural.length) return structural;
+    return isVisualContractSatisfiableOnResearch(vc, PRESENTATION_PROFILES)
+        ? []
+        : [diagnostic('VISUAL_CONTRACT_MISMATCH', path, 'No admitted research profile can satisfy the declared visualContract without silent substitution; use --source / Locus Draw visual selection or align the contract.', owner)];
+}
+
 function checkComponentPresentation(component, path, owner) {
     const technical = component.technical;
-    if (!record(technical) || !['explained-v4', SCENARIO_PRESENTATION].includes(technical.presentation))
-        return [diagnostic('INVALID_COMPONENT_PRESENTATION', `${path}/technical`, 'A supported explained-v4 or scenario-candidate-v1 marker is required.', owner)];
+    if (!record(technical) || !['explained-v4', DIAGRAM_CARD_PRESENTATION, SCENARIO_PRESENTATION].includes(technical.presentation))
+        return [diagnostic('INVALID_COMPONENT_PRESENTATION', `${path}/technical`, 'A supported explained-v4, diagram-card-v1, or scenario-candidate-v1 marker is required.', owner)];
     const scenario = technical.presentation === SCENARIO_PRESENTATION;
+    const diagramCard = technical.presentation === DIAGRAM_CARD_PRESENTATION;
     const unsupported = Object.hasOwn(technical, 'executionRole') ? [diagnostic('UNSUPPORTED_EXECUTION_ROLE', `${path}/technical/executionRole`, 'Preserve the source material; express the essential meaning through the supported kind/body/condition or state a capability gap.', owner)] : [];
     const metadata = [['type', 80, !scenario && component.kind !== 'decision'], ['technology', 120, false], ['responsibility', 240, true]].flatMap(([field, maximum, required]) => {
         const value = technical[field];
@@ -167,17 +199,29 @@ function checkComponentPresentation(component, path, owner) {
             return [];
         return typeof value !== 'string' || !value.trim() || value.length > maximum ? [diagnostic('PRESENTATION_METADATA', `${path}/technical/${field}`, `Expected ${required ? 'required' : 'optional'} nonempty ${field} text of at most ${maximum} characters.`, owner)] : [];
     });
+    const tagCheck = diagramCard && Object.hasOwn(technical, 'tag') && (typeof technical.tag !== 'string' || !technical.tag.trim() || technical.tag.length > 48)
+        ? [diagnostic('PRESENTATION_METADATA', `${path}/technical/tag`, 'Diagram card tag must contain 1-48 characters.', owner)] : [];
+    const sizeCheck = diagramCard && Object.hasOwn(technical, 'size')
+        ? [diagnostic('PRESENTATION_METADATA', `${path}/technical/size`, 'Diagram card size belongs to layout.presentation.nodeSizes.', owner)] : [];
+    const techLeakCheck = diagramCard && hasTechnologyPathLeak(technical.technology)
+        ? [diagnostic('C4_TECHNOLOGY_PATH_LEAK', `${path}/technical/technology`, 'Keep module/file paths out of the C4 technology line; cite file paths in sources instead.', owner)] : [];
     const language = technical.language !== undefined && !['en', 'ru'].includes(technical.language) ? [diagnostic('PRESENTATION_LANGUAGE', `${path}/technical/language`, 'Presentation language must be en or ru.', owner)] : [];
     if (scenario) return metadata.concat(language, unsupported,
         !SCENARIO_ROLES.includes(component.kind) ? [diagnostic('SCENARIO_ROLE', `${path}/kind`, 'Choose an existing role: action, artifact, store, service, decision, or outcome.', owner)] : [],
         ['type', 'external'].filter(field => Object.hasOwn(technical, field)).map(field => diagnostic('SCENARIO_C4_CONFLICT', `${path}/technical/${field}`, 'C4 type/external are not scenario roles.', owner)));
     if (component.kind === 'decision')
-        return metadata.concat(language, unsupported, Object.hasOwn(technical, 'type') ? [diagnostic('PRESENTATION_ROLE_CONFLICT', `${path}/technical/type`, 'Decision nodes cannot declare a C4 type.', owner)] : []);
+        return metadata.concat(tagCheck, sizeCheck, techLeakCheck, language, unsupported, Object.hasOwn(technical, 'type') ? [diagnostic('PRESENTATION_ROLE_CONFLICT', `${path}/technical/type`, 'Decision nodes cannot declare a C4 type.', owner)] : []);
+    const externalConflict = diagramCard
+        ? (Object.hasOwn(technical, 'external') && typeof technical.external !== 'boolean')
+            || (component.kind === 'external-system' && technical.external !== true)
+            || (technical.external === true && !['Person', 'Software System', 'Data Store', 'Artifact'].includes(technical.type))
+        : (component.kind === 'external-system' && technical.external !== true)
+            || (component.kind !== 'external-system' && technical.type === 'Software System' && technical.external === true);
     const role = !C4_TYPES_BY_KIND[component.kind]?.includes(technical.type)
-        || (component.kind === 'external-system' && technical.external !== true)
+        || externalConflict
         || ((component.kind === 'service' || component.kind === 'worker') && technical.type === 'Container' && (typeof technical.deployment !== 'string' || !technical.deployment.trim()))
         ? [diagnostic('PRESENTATION_ROLE_CONFLICT', `${path}/technical/type`, 'The declared C4 type conflicts with the explicit component kind or required deployment evidence.', owner)] : [];
-    return metadata.concat(language, unsupported, role);
+    return metadata.concat(tagCheck, sizeCheck, techLeakCheck, language, unsupported, role);
 }
 
 function checkEvidenceIds(values, path, contract, owner, required) {
@@ -287,7 +331,8 @@ function validateSources(rows, contract, owner) {
 function validateR0Payload(contract, packet, payload, owner) {
     const invalidPayloadFieldsCheck = !exactFields(payload, ['request', 'readerTasks']) ? [diagnostic('INVALID_PAYLOAD_FIELDS', '/payload', 'R0 returns request and readerTasks exactly.', owner)] : [];
     const request = payload.request;
-    const fieldChecks = [!record(request) || !exactFields(request, ['verbatim', 'audience', 'decision', 'scopeIn', 'scopeOut', 'language', 'sourceAccess', 'delivery', 'sourceScope'])].flatMap((matches) => {
+    const requestFieldsOk = record(request) && checkFields(request, '/payload/request', ['verbatim', 'audience', 'decision', 'scopeIn', 'scopeOut', 'language', 'sourceAccess', 'delivery', 'sourceScope'], ['visualContract'], owner).length === 0;
+    const fieldChecks = [!requestFieldsOk].flatMap((matches) => {
         if (matches) {
             const invalidRequestCheck = [diagnostic('INVALID_REQUEST', '/payload/request', 'R0 request fields are closed and required.', owner)];
             return invalidRequestCheck;
@@ -308,8 +353,11 @@ function validateR0Payload(contract, packet, payload, owner) {
         });
         return fieldChecks2.concat(fieldChecks3);
     });
+    const requestVisualChecks = record(request) && Object.hasOwn(request, 'visualContract')
+        ? validateVisualContractObject(request.visualContract, '/payload/request/visualContract', contract, owner)
+        : [];
     const readerTasksCheck = validateReaderTasks(payload.readerTasks, '/payload/readerTasks', contract, owner, false);
-    return invalidPayloadFieldsCheck.concat(fieldChecks, readerTasksCheck, validateDelivery(request?.delivery, owner), validateSourceScope(request?.sourceScope, contract, owner));
+    return invalidPayloadFieldsCheck.concat(fieldChecks, requestVisualChecks, readerTasksCheck, validateDelivery(request?.delivery, owner), validateSourceScope(request?.sourceScope, contract, owner));
 }
 
 function validateR1Payload(contract, packet, payload, owner) {
@@ -486,14 +534,73 @@ function validateRelationsPayload(contract, packet, payload, owner) {
     return invalidPayloadFieldsCheck.concat(rowsCheck, rowsCheck2, idsCheck, idsCheck2, relationsChecks, sequenceRelationsChecks, claimsChecks, rowsCheck3, answerKeyCoverageCheck, answerKeyChecks);
 }
 
+function expectedComponentMarker(profile) {
+    if (profile === SCENARIO_PROFILE) return SCENARIO_PRESENTATION;
+    if (profile === C4_REFERENCE_PROFILE) return DIAGRAM_CARD_PRESENTATION;
+    return 'explained-v4';
+}
+
 function checkProfileComponents(profile, components, path, owner) {
+    const expected = expectedComponentMarker(profile);
     return (Array.isArray(components) ? components : []).filter(record).flatMap(component => {
-        if (component.technical?.presentation !== (profile === SCENARIO_PROFILE ? SCENARIO_PRESENTATION : 'explained-v4'))
+        if (component.technical?.presentation !== expected)
             return [diagnostic('PROFILE_MARKER_MISMATCH', `${path}/${component.id}/technical/presentation`, 'Each node marker must match the model profile and the profiles of its views.', owner)];
         if (profile === STRUCTURE_PROFILE && PROCESS_KINDS.includes(component.kind))
             return [diagnostic('STRUCTURE_ROLE_CONFLICT', `${path}/${component.id}/kind`, 'Actions, decisions, and outcomes require the scenario profile.', owner)];
         return [];
     });
+}
+
+function checkViewVisualContract(view, requestContract, contract, owner) {
+    const path = `/payload/views/${view.id ?? '?'}`;
+    const routingChecks = !Object.hasOwn(view, 'routing') ? []
+        : view.presentationProfile !== C4_REFERENCE_PROFILE
+            ? [diagnostic('PROFILE_KIND', `${path}/routing`, `Routing override requires ${C4_REFERENCE_PROFILE}.`, owner)]
+            : !['orthogonal', 'rounded', 'straight', 'curved'].includes(view.routing)
+                ? [diagnostic('INVALID_VALUE', `${path}/routing`, 'Expected routing to be orthogonal, rounded, straight, or curved.', owner)]
+                : ['straight', 'curved'].includes(view.routing) && view.family !== 'semantic'
+                    ? [diagnostic('UNSUPPORTED_ROUTE_STYLE', `${path}/routing`, 'Straight and curved routing require the semantic family.', owner)]
+                    : [];
+    const cornerChecks = !Object.hasOwn(view, 'boundaryCorners') ? []
+        : view.presentationProfile !== C4_REFERENCE_PROFILE
+            ? [diagnostic('PROFILE_KIND', `${path}/boundaryCorners`, `Boundary corner override requires ${C4_REFERENCE_PROFILE}.`, owner)]
+            : !['square', 'rounded'].includes(view.boundaryCorners)
+                ? [diagnostic('INVALID_VALUE', `${path}/boundaryCorners`, 'Expected boundaryCorners to be square or rounded.', owner)]
+                : [];
+    const baseChecks = routingChecks.concat(cornerChecks);
+    const hasViewContract = Object.hasOwn(view, 'visualContract');
+    const viewContractChecks = hasViewContract
+        ? validateVisualContractObject(view.visualContract, `${path}/visualContract`, contract, owner)
+        : [];
+    const requestDriftChecks = record(requestContract) && record(view.visualContract)
+        ? C4_VISUAL_CONTRACT_FIELDS.flatMap((key) => (
+            Object.hasOwn(requestContract, key) && Object.hasOwn(view.visualContract, key) && !sameValues(requestContract[key], view.visualContract[key])
+                ? [diagnostic('VISUAL_CONTRACT_MISMATCH', `${path}/visualContract/${key}`, `View visualContract.${key} contradicts the accepted R0 request visualContract.`, owner)]
+                : []
+        ))
+        : [];
+    const effective = mergeVisualContracts(requestContract, view.visualContract);
+    if (!hasVisualContractRequirement(effective)) return baseChecks.concat(viewContractChecks, requestDriftChecks);
+    const missingProfileChecks = !Object.hasOwn(view, 'presentationProfile')
+        ? [diagnostic('VISUAL_CONTRACT_MISMATCH', `${path}/presentationProfile`, 'An explicit compatible presentationProfile is required whenever a visualContract is declared.', owner)]
+        : [];
+    const cornerMismatchChecks = Object.hasOwn(view, 'boundaryCorners')
+        && effective.boundaryCorners !== undefined
+        && view.boundaryCorners !== effective.boundaryCorners
+        ? [diagnostic('VISUAL_CONTRACT_MISMATCH', `${path}/boundaryCorners`, `View boundaryCorners "${view.boundaryCorners}" contradicts visualContract.boundaryCorners "${effective.boundaryCorners}".`, owner)]
+        : [];
+    const routingMismatchChecks = Object.hasOwn(view, 'routing')
+        && effective.connectorRouting !== undefined
+        && view.routing !== effective.connectorRouting
+        ? [diagnostic('VISUAL_CONTRACT_MISMATCH', `${path}/routing`, `View routing "${view.routing}" contradicts visualContract.connectorRouting "${effective.connectorRouting}".`, owner)]
+        : [];
+    const effectiveRouteStyleChecks = ['straight', 'curved'].includes(effective.connectorRouting) && view.family !== 'semantic'
+        ? [diagnostic('UNSUPPORTED_ROUTE_STYLE', `${path}/visualContract/connectorRouting`, 'Straight and curved routing require the semantic family.', owner)]
+        : [];
+    const profileReasonChecks = typeof view.presentationProfile === 'string' && PRESENTATION_PROFILES.includes(view.presentationProfile)
+        ? visualContractProfileReasons(effective, view.presentationProfile).map(item => diagnostic(item.code, `${path}/visualContract${item.subpath}`, item.message, owner))
+        : [];
+    return baseChecks.concat(viewContractChecks, requestDriftChecks, missingProfileChecks, cornerMismatchChecks, routingMismatchChecks, effectiveRouteStyleChecks, profileReasonChecks);
 }
 
 function validateProjectedViewsPayload(contract, packet, payload, owner) {
@@ -507,12 +614,18 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
     const claimIds = idsOf(packet.claims);
     const taskIds = idsOf(packet.readerTasks);
     const profiledViews = views.some((view) => Object.hasOwn(view, 'presentationProfile'));
-    const profilesCheck = profiledViews && views.some((view) => !PRESENTATION_PROFILES.includes(view.presentationProfile))
-      ? [diagnostic('PRESENTATION_PROFILE', '/payload/views', 'Every view must explicitly choose a supported presentation profile.', owner)] : [];
+    const retiredView = views.find((view) => RETIRED_RESEARCH_PROFILES.includes(view.presentationProfile));
+    const unavailableView = profiledViews ? views.find((view) => !PRESENTATION_PROFILES.includes(view.presentationProfile) && !RETIRED_RESEARCH_PROFILES.includes(view.presentationProfile)) : undefined;
+    const profilesCheck = retiredView
+      ? [diagnostic('PROFILE_RETIRED', '/payload/views', `${retiredView.presentationProfile} is retired for new research and authoring. Use ${C4_REFERENCE_PROFILE} for standard C4 or choose a Draw composition via the Locus Draw workflow.`, owner)]
+      : unavailableView
+        ? [diagnostic('PRESENTATION_PROFILE', '/payload/views', `Profile "${String(unavailableView.presentationProfile)}" is unavailable on the research route; use --source for Draw-only profiles or choose an admitted research profile: ${PRESENTATION_PROFILES.join(', ')}.`, owner)]
+        : [];
     // The compiler creates one model from all published nodes in the profile of the first view.
     const modelProfileCheck = checkProfileComponents(views[0]?.presentationProfile, packet.components, '/projection/components', owner);
     const viewsChecks = views.flatMap((view) => {
-        const fieldsCheck = checkFields(view, `/payload/views/${view.id ?? '?'}`, ['id', 'title', 'question', 'family', 'nodeIds', 'edgeIds', 'claimIds', 'readerTaskIds', 'maxNodes', 'level', 'readingOrder', 'placementIntent'], ['presentationProfile'], owner);
+        const fieldsCheck = checkFields(view, `/payload/views/${view.id ?? '?'}`, ['id', 'title', 'question', 'family', 'nodeIds', 'edgeIds', 'claimIds', 'readerTaskIds', 'maxNodes', 'level', 'readingOrder', 'placementIntent'], ['presentationProfile', 'routing', 'boundaryCorners', 'visualContract'], owner);
+        const visualContractChecks = checkViewVisualContract(view, packet.request?.visualContract, contract, owner);
         const stableIdCheck = checkStableId(view.id, `/payload/views/${view.id ?? '?'}/id`, owner);
         const fieldChecks = ['title', 'question', 'family', 'level', 'readingOrder', 'placementIntent'].flatMap((field) => {
             const textCheck = field === 'question' ? checkQuestion(view?.[field], `/payload/views/${view?.id}/${field}`, owner)
@@ -535,7 +648,7 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
         const viewNodeLimitCheck = !nodeIds.length || nodeIds.length > contract.limits.maxViewNodes ? [diagnostic('VIEW_NODE_LIMIT', `/payload/views/${view?.id}/nodeIds`, `Each view needs 1-${contract.limits.maxViewNodes} nodes.`, owner)] : [];
         const viewBudgetCheck = !Number.isInteger(view?.maxNodes) || view.maxNodes < nodeIds.length || view.maxNodes > contract.limits.maxViewNodes ? [diagnostic('VIEW_BUDGET', `/payload/views/${view?.id}/maxNodes`, `Each view declares a budget from its node count through ${contract.limits.maxViewNodes}.`, owner)] : [];
         const unknownViewReferenceCheck = !knownValues(view?.nodeIds, componentIds) || !knownValues(view?.edgeIds, relationIds) || !knownValues(view?.claimIds, claimIds) || !knownValues(view?.readerTaskIds, taskIds) ? [diagnostic('UNKNOWN_VIEW_REFERENCE', `/payload/views/${view?.id}`, 'View references must name accepted node, edge, claim, and task IDs.', owner)] : [];
-        return fieldsCheck.concat(notationCheck, stableIdCheck, fieldChecks, unsupportedAuthoringFamilyCheck, profileChecks, idsCheck2, idsCheck3, idsCheck4, idsCheck5, viewNodeLimitCheck, viewBudgetCheck, unknownViewReferenceCheck);
+        return fieldsCheck.concat(visualContractChecks, notationCheck, stableIdCheck, fieldChecks, unsupportedAuthoringFamilyCheck, profileChecks, idsCheck2, idsCheck3, idsCheck4, idsCheck5, viewNodeLimitCheck, viewBudgetCheck, unknownViewReferenceCheck);
     });
     const viewNodeCoverageCheck = !componentIds.every((id) => views.some((view) => Array.isArray(view?.nodeIds) && view.nodeIds.includes(id))) ? [diagnostic('VIEW_NODE_COVERAGE', '/payload/views', 'Every accepted component must appear in at least one view.', owner)] : [];
     const viewEdgeCoverageCheck = !relationIds.every((id) => views.some((view) => Array.isArray(view?.edgeIds) && view.edgeIds.includes(id))) ? [diagnostic('VIEW_EDGE_COVERAGE', '/payload/views', 'Every accepted relation must appear in at least one view.', owner)] : [];

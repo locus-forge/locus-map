@@ -1,7 +1,7 @@
 // Build-time .mjs sources run as trusted code in a Node subprocess with the builder's permissions.
 import { writeSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { PlacedBlock } from '@locus-forge/locus-draw';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
 import { deepFreeze } from '../contract/safety.js';
@@ -11,6 +11,7 @@ import { sourcePrimitives } from './sourceView.js';
 const workerRequire = createRequire(import.meta.url);
 // Pre-resolve the main Draw entry before registerHooks so Node 24's CJS hook
 // pipeline never recurses back into our resolve hook via require.resolve().
+const mapC4SceneUrl = pathToFileURL(fileURLToPath(new URL('./c4ScenePrimitives.js', import.meta.url))).href;
 const resolvedDrawUrls = new Map([
   ['@locus-forge/locus-draw', pathToFileURL(workerRequire.resolve('@locus-forge/locus-draw')).href],
 ]);
@@ -46,6 +47,7 @@ process.argv = [process.execPath, filePath];
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === url) return { url, shortCircuit: true };
+    if (specifier === '@locus-forge/locus-map/c4-scene') return { url: mapC4SceneUrl, shortCircuit: true };
     if (!resolvingDraw && (specifier === '@locus-forge/locus-draw' || specifier.startsWith('@locus-forge/locus-draw/'))) {
       let resolved = resolvedDrawUrls.get(specifier);
       if (!resolved) {

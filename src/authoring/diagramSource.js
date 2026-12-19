@@ -9,17 +9,26 @@ import {
 } from '@locus-forge/locus-draw/source';
 import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
+import { C4_REFERENCE_PROFILE, RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE } from '../contract/presentationProfile.js';
 import { DIAGRAM_CARD_PRESENTATION } from '../contract/diagramPresentation.js';
 
 import { MapAuthoringError } from './mapAuthoring.js';
 
 // Draw retains its specimen and Map can reopen saved documents with their original profile.
 const retiredEditorial = profile => isEditorialPresentationProfile(profile) && profile !== EDITORIAL_V5_PROFILE;
+const isRetiredProfile = profile => retiredEditorial(profile) || RETIRED_RESEARCH_PROFILES.includes(profile);
 export const REGISTERED_SOURCE_PRESENTATION_PROFILES = Object.freeze(
-  Object.fromEntries(Object.entries(drawProfiles).filter(([id]) => !retiredEditorial(id))),
+  Object.fromEntries(Object.entries(drawProfiles).filter(([id]) => !isRetiredProfile(id))),
 );
 
 export function requireAuthoringProfile(profile) {
+  if (RETIRED_RESEARCH_PROFILES.includes(profile)) {
+    throw new MapAuthoringError([{
+      code: 'PROFILE_RETIRED',
+      path: '/profile',
+      message: `${STRUCTURE_PROFILE} is retired for new Map builds. Open the saved .locus-map.json directly, use ${C4_REFERENCE_PROFILE} for standard C4, or select a layout through the Locus Draw workflow.`,
+    }]);
+  }
   if (retiredEditorial(profile)) {
     throw new MapAuthoringError([{
       code: 'PROFILE_RETIRED',
@@ -41,13 +50,42 @@ export function withMapSourceErrors(operation) {
 }
 
 export function parseDiagramSourceText(text) {
-  const source = withMapSourceErrors(() => parseSourceText(text));
+  let source;
+  try {
+    source = withMapSourceErrors(() => parseSourceText(text));
+  } catch (error) {
+    if (
+      typeof text === 'string'
+      && error instanceof MapAuthoringError
+      && error.diagnostics?.some(item => item.code === 'PROFILE_KIND' && item.path === '/profile')
+    ) {
+      let raw;
+      try { raw = JSON.parse(text); } catch { raw = null; }
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) requireAuthoringProfile(raw.profile);
+    }
+    throw error;
+  }
   requireAuthoringProfile(source.profile);
   return source;
 }
 
 export function validateDiagramSource(input) {
-  const source = withMapSourceErrors(() => validateSource(input));
+  let source;
+  try {
+    source = withMapSourceErrors(() => validateSource(input));
+  } catch (error) {
+    if (
+      input && typeof input === 'object' && !Array.isArray(input)
+      && error instanceof MapAuthoringError
+      && error.diagnostics?.some(item => item.code === 'PROFILE_KIND' && item.path === '/profile')
+    ) {
+      const descriptor = Object.getOwnPropertyDescriptor(input, 'profile');
+      if (descriptor && Object.hasOwn(descriptor, 'value') && !descriptor.get && !descriptor.set && RETIRED_RESEARCH_PROFILES.includes(descriptor.value)) {
+        requireAuthoringProfile(descriptor.value);
+      }
+    }
+    throw error;
+  }
   requireAuthoringProfile(source.profile);
   return source;
 }

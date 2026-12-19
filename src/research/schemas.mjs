@@ -2,6 +2,21 @@
 const text = (maxLength, minLength = 1) => ({ type: 'string', minLength, maxLength });
 const list = (items, maxItems, minItems = 0) => ({ type: 'array', items, minItems, maxItems });
 const closed = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+export function visualContractSchema(contract) {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      notation: text(contract.limits.maxTextCharacters),
+      referenceProfile: text(contract.limits.maxTextCharacters),
+      roleShapes: list(text(contract.limits.maxTextCharacters), 16),
+      cardFieldOrder: list(text(contract.limits.maxTextCharacters), 8),
+      boundaryCorners: { type: 'string', enum: ['square', 'rounded'] },
+      connectorRouting: { type: 'string', enum: ['orthogonal', 'rounded', 'straight', 'curved'] },
+    },
+  };
+}
+
 export function researchFrameSchema(contract) {
   const dimension = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
   return closed({

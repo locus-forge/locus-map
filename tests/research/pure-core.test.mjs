@@ -99,7 +99,7 @@ test('research-only generator works without unrelated route policy files', async
   const dir = await mkdtemp(resolve(tmpdir(), 'map-research-only-'));
   try {
     await installDrawSourceFixture(dir);
-    for (const name of ['package.json', 'src/contract/presentationProfile.js', 'src/contract/archimateNotation.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/generate-pi-admission.mjs', 'scripts/lib/workflow/source-bodies.mjs', 'skills/locus-map-research/references/stages.json']) {
+    for (const name of ['package.json', 'src/contract/presentationProfile.js', 'src/contract/archimateNotation.js', 'src/contract/c4VisualContract.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/generate-pi-admission.mjs', 'scripts/lib/workflow/source-bodies.mjs', 'skills/locus-map-research/references/stages.json']) {
       await mkdir(resolve(dir, name, '..'), { recursive: true });
       await cp(new URL('../../' + name, import.meta.url), resolve(dir, name));
     }

@@ -51,7 +51,7 @@ export function toDrawInput(
   } = {},
 ) {
   const { edgeCues, presentation, ...layout } = model.layout;
-  const { version: presentationVersion, ...visual } = presentation ?? {};
+  const { version: presentationVersion, boundaryCorners: _boundaryCorners, ...visual } = presentation ?? {};
   const { version: pageVersion, geometry, ...page } = model.page ?? {};
   const drawPage = model.page ? (includePageLegend ? page : { ...page, legend: false }) : undefined;
   return {
@@ -127,7 +127,7 @@ export function attachDrawMetadata(model, elements, geometry) {
 export function presentationInput(model, options = {}) {
   const template = options.template ?? modelCardTemplate(model);
   const { edgeCues, presentation, ...layout } = model.layout ?? {};
-  const { version, ...visual } = presentation ?? {};
+  const { version, boundaryCorners: _boundaryCorners, ...visual } = presentation ?? {};
   const { version: pageVersion, geometry, ...page } = model.page ?? {};
   return {
     id: model.id,

@@ -27,7 +27,13 @@ Distinguish the recorded workflow, the check by the real checker, deterministic 
 
 ## Presentation and sources
 
-Read `docs/compact-component-cards.md` and the current authoring API. The `compact-b-structure-v1` profile describes components; the profile `compact-b-scenario-candidate-v1` preserves actions and conditions in `semantic`/`decision`. Views chooses the profile before Independent acceptance. The ordinary path requires exactly one view and empty links; numeric limits do not prove readability.
+Standard C4 diagrams use `c4-reference-v1` (`diagram-card-v1` nodes, `Person` actor and `Data Store` cylinder shapes, dashed boundaries, 4-slot card anatomy without module paths in `technology`, and optional `routing: "rounded"` / `boundaryCorners: "rounded"` when requested by the project). Process/scenario flows use `compact-b-scenario-candidate-v1` in `semantic`/`decision`. `compact-b-structure-v1` is retired (`PROFILE_RETIRED`; see `docs/compact-component-cards.md` for saved-bundle compatibility only) — do not select or fall back to it for C4 or non-C4 requests. Non-C4 requests select their diagram type, route (`--source` Draw composition vs admitted research profile such as scenario or ArchiMate), and style via `skills/locus-map/references/02-choice/draw-skill.md` and `selection.md`.
+
+Before R6, record the requested notation, reference profile, role shapes, card field order, and project-specific geometry (such as rounded boundaries or connector bends) in `visualContract` when applicable. Check eligibility against the delivery route before R6; if a chosen Draw profile is source-only (for example `draw-scene-v1`, `editorial-v5`, or `c4-modern-v2`), report a route/profile conflict naming the profile and route instead of silently substituting another profile. Label any `--source` mockup explicitly as an unverified preview outside verified research output.
+
+At R7 and S8, verify the selected presentation and reopened/exported image against those visual requirements (actor, store, boundary, card anatomy, requested corner/connector treatment). At S9, record what a reader can infer from the whole overview image separately from answers that required zoom or Inspector.
+
+The ordinary path requires exactly one view and empty links; numeric limits do not prove readability.
 
 The explanation method is `skills/locus-map-research/references/explanation-design.md`. The coordinator sets `delivery` and `sourceScope`; the Build executor reads the accepted `packet.projection`. Document copies are created before research through `--snapshot-documents`; the state of the original is reflected separately in `documentOrigins`.
 

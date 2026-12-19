@@ -7,9 +7,9 @@ import {
   isEditorialPresentationProfile, supportsCardWidthControl, NODE_WIDTH_MIN, NODE_WIDTH_MAX,
   FIT_TITLE_MIN_CAP, FIT_TITLE_MAX_CAP,
 } from '@locus-forge/locus-draw/source';
-export { C4_REFERENCE_PROFILE, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, TASK_CARD_PROFILE, isEditorialPresentationProfile };
+import { DIAGRAM_CARD_PRESENTATION } from './presentationProfile.js';
+export { C4_REFERENCE_PROFILE, DIAGRAM_CARD_PRESENTATION, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, TASK_CARD_PROFILE, isEditorialPresentationProfile };
 export const DIAGRAM_PRESENTATION_PROFILES = Object.freeze([C4_REFERENCE_PROFILE, EDITORIAL_PROFILE, EDITORIAL_V2_PROFILE, EDITORIAL_V3_PROFILE, EDITORIAL_V4_PROFILE, EDITORIAL_V5_PROFILE, C4_MODERN_PROFILE, C4_MODERN_V2_PROFILE, TASK_CARD_PROFILE]);
-export const DIAGRAM_CARD_PRESENTATION = 'diagram-card-v1';
 
 export const isDiagramPresentationProfile = value => DIAGRAM_PRESENTATION_PROFILES.includes(value);
 
@@ -57,10 +57,14 @@ export function validateDiagramPresentation(model, report) {
   const oneOf = (value, path, values) => {
     if (!values.includes(value)) fail('INVALID_VALUE', path, `Expected one of: ${values.join(', ')}.`);
   };
-  if (!exact(presentation, '/layout/presentation', ['version', 'nodeSizes', 'relations', 'routing'], ['accent', 'nodeTones', 'nodeAppearance', 'cardWidthPolicy', 'nodeWidths'])) return;
+  if (!exact(presentation, '/layout/presentation', ['version', 'nodeSizes', 'relations', 'routing'], ['accent', 'nodeTones', 'nodeAppearance', 'cardWidthPolicy', 'nodeWidths', 'boundaryCorners'])) return;
   if (presentation.version !== 1) fail('UNSUPPORTED_VERSION', '/layout/presentation/version', 'Only diagram presentation version 1 is supported.');
   oneOf(presentation.routing, '/layout/presentation/routing', RELATION_SHAPES);
   if (['straight', 'curved'].includes(presentation.routing) && model.layout.family !== 'semantic') fail('UNSUPPORTED_ROUTE_STYLE', '/layout/presentation/routing', 'New shapes require the semantic family.');
+  if (own(presentation, 'boundaryCorners')) {
+    if (model.presentationProfile !== C4_REFERENCE_PROFILE) fail('PROFILE_KIND', '/layout/presentation/boundaryCorners', 'Boundary corner style is supported only on c4-reference-v1.');
+    else oneOf(presentation.boundaryCorners, '/layout/presentation/boundaryCorners', ['square', 'rounded']);
+  }
 
   const nodeIds = new Set(Array.isArray(model.nodes) ? model.nodes.map(node => node?.id) : []);
   const nodes = new Map(Array.isArray(model.nodes) ? model.nodes.map(node => [node?.id, node]) : []);
