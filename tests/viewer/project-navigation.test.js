@@ -978,7 +978,7 @@ test('stale manifest entry.view falls back to valid namesake parent while keepin
       {
         code: 'FOLDER_CONTENTS_INCOMPLETE',
         folder: 'billing',
-        message: 'Some topic destinations are missing or no longer match their declared model.',
+        message: '"billing/billing.locus-map.json" has no view named "retired". Update the entry view in locus-map.toml.',
       },
     ],
   };

@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-18T21:14:03Z"
+updated: "2026-12-19T17:42:58Z"
 ---
 
 # Generic official Excalidraw viewer
@@ -219,9 +219,11 @@ notes stay primary:
   first depth-0 row using its `model.title` (never wrapping unrelated topics),
   binds unambiguous single-document `sources` cards to `↘` drilldowns and
   Inspector previews in memory, and displays a non-blocking freshness notice
-  with a copyable rebuild command whenever project topics change. Root,
-  missing-folder, competing-file, and unavailable-document diagnostics appear
-  above the `Contents` list (including in an empty library).
+  with a copyable rebuild command whenever project topics change.
+- **Library warnings** appear as a count in the header near **View**.
+  Select it to see affected files, folders or settings and how to resolve
+  each issue. The button stays available with **Contents** closed or the
+  library empty. It disappears when the library has no warnings.
 - **Clean View canvas:** keep live `Area layout` geometry warnings in **Edit**
   mode rather than overlaying them in **View**.
 

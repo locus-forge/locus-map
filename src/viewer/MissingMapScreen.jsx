@@ -76,6 +76,7 @@ export function MissingMapScreen({
   compactHeader = false,
   canBack = false,
   onBack,
+  libraryWarnings,
   viewerSettings,
   railToggle,
   side,
@@ -134,6 +135,7 @@ export function MissingMapScreen({
     <nav className="lm-chain-breadcrumb" aria-label="Document title">
       <span aria-current="page" title={breadcrumbTitle}>{breadcrumbTitle}</span>
     </nav>
+    {libraryWarnings}
     <div className="lm-chain-actions" role="group" aria-label="Missing map actions">
       {canBack && <button className="lm-chain-back lm-icon-button" type="button"
         title="Back to previous diagram" aria-label="Back to previous diagram" onClick={onBack}>
