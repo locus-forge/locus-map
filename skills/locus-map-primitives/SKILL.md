@@ -1,9 +1,9 @@
 ---
 name: locus-map-primitives
-description: "Explains Locus Map files, canvas elements, cross-canvas destinations, foldable trees and reading materials. Use to select a supported primitive or run its installed example."
+description: "Locus Map authoring reference for card fields, files, cross-map links, foldable trees and reading materials. Look up a specific operation or run a worked example."
 ---
 
-# Locus Map primitives
+# Locus Map authoring reference
 
 Start with the operation the reader needs. For the process of researching and delivering one connected diagram, use `locus-map`. For independently reviewed claims, use `locus-map-research`.
 Resolve product paths below from `productRoot` in `locus-map doctor --json`. Its `primitivesSkillPath` locates this installed entry.
@@ -34,7 +34,8 @@ For interactive explanations, use [element fields and reading files](references/
 ## Which navigation does the reader need?
 
 Choose navigation to match the requested spatial model. A growing continuous canvas does not
-need child pages merely to fit a viewport; use links or nested pages when they serve the request.
+need child pages merely to fit a viewport; use links or nested pages when they serve the request,
+such as linking a structural architecture view into component, workflow or sequence views.
 
 - **Within one saved document.** Each view selects existing nodes and edges from one model. A `chain.links` entry names `fromViewId`, a node/edge `trigger` there and `toViewId`.
   These links form an acyclic graph and target views. Return via the ancestor trail, sidebar or visit history.

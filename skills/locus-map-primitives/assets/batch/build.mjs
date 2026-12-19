@@ -33,7 +33,7 @@ for (const source of [intake, rules]) {
     sourcePath = join(folder, source.id + '.map.json');
     await writeFile(sourcePath, JSON.stringify(source, null, 2) + '\n');
   }
-  const args = ['build', '--source', sourcePath, '--out-dir', build, '--multi-screen'];
+  const args = ['build', '--source', sourcePath, '--out-dir', build];
   if (source === intake) args.push('--details-files', join(materials, 'materials.json'));
   execFileSync(process.execPath, [bin, ...args], { cwd: project, stdio: 'inherit' });
   const saved = source.id + '.locus-map.json';

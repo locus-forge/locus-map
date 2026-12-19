@@ -50,8 +50,10 @@ or closed tags. The `references/diagrams-plantuml/authoring.md` guide covers sta
 for the build and viewer checks. A PlantUML preview alone cannot establish Map admission.
 
 For a requested style use [named styles](named-styles.md). Check source admission in `docs/DIAGRAM-SOURCE.md`.
-For a C4 request, see `references/legacy/card-profiles.md`.
-For an editable C4 source, start with `assets/examples/c4.puml` in the installed Draw skill.
+For C4, check Draw's `references/composition-types/view-conventions.md` for scope and ownership,
+then [choose the layout](../04-author/connected-diagram.md#technical-architecture-maps).
+For cards, see `references/legacy/card-profiles.md` and `references/legacy/layout.md`.
+Draw's `assets/examples/c4.puml` illustrates macro syntax. Its `LM_Cell` grid belongs to that example.
 Use `assets/examples/presentation-profiles/c4-reference-v1.png` for visual comparison only.
 The standalone specimen's `$cardAnatomy` legend option is outside Map's source contract.
 The Map product's `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`.

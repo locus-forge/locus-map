@@ -47,21 +47,30 @@ test('axis tolerance includes eight units and backwards reading violates endpoin
         assert.equal(row(checks, 'RESULT_NOT_LAST').value, 1);
     }
 });
-test('absent path leaves check rows unchanged outside the C4 and editorial profiles', () => {
+test('absent path leaves check rows unchanged outside editorial flow profiles', () => {
     assert.deepEqual(evaluate([[0, 0], [100, 0]], { mainPath: null }), []);
 });
-test('C4 and editorial source builds report whether a main path is declared', () => {
+test('only editorial checks for a missing path and C4 still evaluates any declared path', () => {
     const rows = (presentationProfile, mainPath) => {
         const scene = { elements: [[0, 0], [100, 0]].map(([x, y], i) => ({ id: `card-${ids[i]}`, type: 'rectangle', x, y, width: 40, height: 40,
             angle: 0, isDeleted: false, customData: { locusMap: { kind: 'node', role: 'shape', semanticId: ids[i] } } })) };
         const model = { presentationProfile, nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ id: 'ab', from: 'a', to: 'b' }] };
         return evaluateDiagramChecks({ model, scene, mainPath }).checks.filter(c => c.code.startsWith('MAIN_PATH_'));
     };
-    for (const profile of ['c4-reference-v1', 'editorial-v1', 'editorial-v2', 'editorial-v4', 'c4-modern-v2']) {
+    for (const profile of ['editorial-v1', 'editorial-v2', 'editorial-v4', 'editorial-v5']) {
         assert.deepEqual(rows(profile, undefined), [{ code: 'MAIN_PATH_MISSING', severity: 'warning', passed: false, ids: [], value: false, limit: true }]);
         const declared = rows(profile, ['a', 'b']);
         assert.equal(declared.length, 5);
         assert.deepEqual(row(declared, 'MISSING'), { code: 'MAIN_PATH_MISSING', severity: 'warning', passed: true, ids: [], value: true, limit: true });
+    }
+    // Structural C4 views are multi-flow topology maps and omit MAIN_PATH_MISSING when undeclared,
+    // while still running the 4 path checks if mainPath is explicitly declared.
+    for (const profile of ['c4-reference-v1', 'c4-modern-v1', 'c4-modern-v2']) {
+        assert.deepEqual(rows(profile, undefined), []);
+        const declared = rows(profile, ['a', 'b']);
+        assert.equal(declared.length, 4);
+        assert.equal(row(declared, 'MISSING'), undefined);
+        assert.ok(declared.every(c => c.passed));
     }
     assert.deepEqual(rows('task-card-v1', undefined), []);
 
@@ -111,7 +120,7 @@ test('buildDiagram passes source mainPath separately and publishes its warnings 
     assert.deepEqual(row(report.checks, 'TURNS').ids, ['c', 'e']);
     assert.deepEqual(JSON.parse(await readFile(join(outputDir, 'source.map.json'), 'utf8')).mainPath, ids);
 });
-test('a source build without a declared path reports MAIN_PATH_MISSING in check.json and as a build warning', async (t) => {
+test('an editorial source build without a declared path reports MAIN_PATH_MISSING while structural C4 omits it', async (t) => {
     const { mkdtemp, readFile, writeFile, rm } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
@@ -119,9 +128,11 @@ test('a source build without a declared path reports MAIN_PATH_MISSING in check.
     const directory = await mkdtemp(join(tmpdir(), 'main-path-missing-'));
     t.after(() => rm(directory, { recursive: true, force: true }));
     const fixture = await readFile(new URL('../fixtures/authoring/main-path/folded.puml', import.meta.url), 'utf8');
-    const sourcePath = join(directory, 'folded.puml');
-    await writeFile(sourcePath, fixture.split('\n').filter(line => !line.startsWith('LM_MainPath(')).join('\n'));
-    const outputDir = join(directory, 'output');
+    const stripped = fixture.split('\n').filter(line => !line.startsWith('LM_MainPath('));
+    const editorialPath = join(directory, 'editorial-folded.puml');
+    await writeFile(editorialPath, [stripped[0], stripped[1], stripped[2], 'LM_Profile("editorial-v5")', ...stripped.slice(3)].join('\n'));
+    const c4Path = join(directory, 'c4-folded.puml');
+    await writeFile(c4Path, stripped.join('\n'));
     const browserBuilder = async ({ chain }) => {
         const viewId = chain.rootViewId;
         return { ok: true, mode: 'build', staticDelivery: false,
@@ -131,10 +142,18 @@ test('a source build without a declared path reports MAIN_PATH_MISSING in check.
             checks: [{ viewId, testDouble: true }], layoutDiagnostics: [{ viewId, diagnostics: [] }],
             diagramMeasurements: { [viewId]: { viewport: { width: 1600, height: 1000 }, png: { width: 1600, height: 1000 }, deviceScaleFactor: 1, fitZoom: 0.8, fontsAvailable: true } } };
     };
-    // The double cannot certify OFFICIAL_RENDER, so the build fails; the warning must still reach the reader.
-    await assert.rejects(buildDiagram({ sourcePath, outputDir, chromiumPath: '/unused' }, { browserBuilder, browserRestorer: async () => null }),
+    // The double cannot certify OFFICIAL_RENDER, so the build fails; editorial still surfaces MAIN_PATH_MISSING.
+    const editorialOut = join(directory, 'output-editorial');
+    await assert.rejects(buildDiagram({ sourcePath: editorialPath, outputDir: editorialOut, chromiumPath: '/unused' }, { browserBuilder, browserRestorer: async () => null }),
         error => error.diagnostics.some(item => item.code === 'MAIN_PATH_MISSING' && item.severity === 'warning'));
-    const report = JSON.parse(await readFile(join(outputDir, 'check.json'), 'utf8'));
-    assert.deepEqual(row(report.checks, 'MISSING'), { code: 'MAIN_PATH_MISSING', severity: 'warning', passed: false, ids: [], value: false, limit: true });
-    assert.equal(row(report.checks, 'TURNS'), undefined);
+    const editorialReport = JSON.parse(await readFile(join(editorialOut, 'check.json'), 'utf8'));
+    assert.deepEqual(row(editorialReport.checks, 'MISSING'), { code: 'MAIN_PATH_MISSING', severity: 'warning', passed: false, ids: [], value: false, limit: true });
+    assert.equal(row(editorialReport.checks, 'TURNS'), undefined);
+
+    // Structural C4 without LM_MainPath omits MAIN_PATH_MISSING cleanly.
+    const c4Out = join(directory, 'output-c4');
+    await assert.rejects(buildDiagram({ sourcePath: c4Path, outputDir: c4Out, chromiumPath: '/unused' }, { browserBuilder, browserRestorer: async () => null }),
+        error => !error.diagnostics.some(item => item.code === 'MAIN_PATH_MISSING'));
+    const c4Report = JSON.parse(await readFile(join(c4Out, 'check.json'), 'utf8'));
+    assert.equal(row(c4Report.checks, 'MISSING'), undefined);
 });

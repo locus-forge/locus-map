@@ -7,15 +7,13 @@ Each check has a `code`, `severity`, `passed`, the offending `ids`, its `value` 
 A failed error check means no document was published; the diagnostic PNG beside it, when the render got that
 far, shows what went wrong. Invalid source fails earlier: no directory is created and stderr names the field.
 
-Preserve the main flow and expand the canvas when the content needs more space.
-Use `--multi-screen` only with Map `build --source` for a canvas read by panning. It
-changes Fit/text-at-Fit failures to warnings and adds `TEXT_AT_100_PERCENT_MIN`;
-it neither creates pages nor relaxes schema, attachment, collision or routing limits.
-Research builds and standalone Draw do not accept this Map switch.
-Check the entry, arrows, branch continuations and outcome at 100% in the viewer.
-Use the build PNG at Fit for orientation. Font size at 100%, overflow, routing,
-collisions and semantic checks still gate the build. Check the delivered image at
-its intended size when it is itself a reading surface.
+For `build --source` the default is an interactive map. Use Fit for orientation and inspect every region at 100%.
+Expand a crowded canvas before shrinking the type. The legacy `--multi-screen` switch selects the same interactive mode.
+For a fixed preview, pass `--single-screen` and check the whole delivered image at its actual size.
+These two modes are exclusive. Neither switch applies to research or standalone Draw.
+See “Checks and Inspector warnings” in `docs/DIAGRAM-SOURCE.md` for thresholds and profile coverage.
+For custom `draw-scene-v1` scenes the minimum covers text as a whole. These scenes omit per-role and card layout checks.
+Check labels, arrowheads and boundary crossings yourself.
 
 ## Verify each requested output
 
@@ -23,12 +21,15 @@ Record technical checks, standalone image and interactive use separately. Use un
 Technical failures remain failures. A passing render or a warning-free custom scene does not establish readability.
 
 - Inspect the actual image once at delivery size. A failed `RENDERED_TEXT_MIN` there disqualifies that image. Where the route omits role measurements, inspect all required labels manually.
-- Before layout, freeze the unique in-scope leaf IDs. Count each once if the required label, parent and requested status are clear without zoom or scrolling. Keep hidden, merged and clipped items in the denominator. For an all-leaves request require N/N. For an agreed overview check its landmarks and still report visible leaves over all items.
+- **Leaf visibility.** For a fixed overview or a request to see all leaves at once, list the in-scope leaf IDs before layout.
+  Count each once if the label, parent and requested status are clear without zoom or scrolling.
+  Keep hidden, merged and clipped items in the denominator. Report the fraction visible and check the agreed landmarks.
+  Require N/N only for an all-leaves view. On a pannable map, follow the links and arrows across regions at reading scale.
 - Keep the expected first answer and a critical relation or distinction private. For an authorized independent trial, show only the image. Record the first interpretation before asking about labels or axes. Compare with the key. A false critical inference or lost requirement fails that use. Mark absent trials untested. Keep research reader checks intact.
 - **Visible path.** With Inspector closed, trace a success and each applicable early failure from the caller. Branch before effects that require success.
   Trace from each optional input too. If a file appears to bypass a required call, show who supplies it at that call. A fallback for a failed launch must leave before successful rendering.
 - **Selection.** For interactive explanations, compare the expected nodes and arrows separately with their visible labels, notes and sources.
-  At Fit with Contents open and at 100% in dense regions, select a node and a consequential arrow. Click both the line and its caption. Check that both open the same relation and the highlight leaves it legible.
+  Check orientation at Fit with Contents open. At reading scale, select a node and a consequential arrow. Click both the line and its caption. Check that both open the same relation and the highlight leaves it legible.
   On a custom sequence, check a dot and a span against their intended Inspector targets.
   Inspect a call and a return after restore. Keep tips clear of captions and unrelated steps separate.
   Expand **Note** and **Sources** when collapsed. Distinguish a missing label, an unhelpful note, a weak citation and a failed click. Report actual clicks separately from data checks.
@@ -50,6 +51,16 @@ Before accepting geometry, compare the actual composition with the verbatim requ
 Verify continuity or requested page boundaries, axes, grouping, chronology, adjacency, shared conclusions
 and click destinations. A green report with a missing spatial requirement is not ready.
 Check every reading region, including the last column and the end of long series.
+For [architecture maps](../04-author/connected-diagram.md#technical-architecture-maps), compare the title in **Contents**
+with the canvas. Trace one boundary crossing and check the arrow against the caller or data owner and the cited source.
+
+For C4 cards, compare the authored fields with `skills/locus-map-primitives/references/card-presentation.md`.
+In a compiled reference card, check `technical.tag`, `label`, `technical.technology` and `technical.responsibility`.
+For a custom `draw-scene-v1` card, inspect the actual text elements bound to its node. They can share a
+generic `part` role. A correct node label alone cannot catch a duplicated type line or a list of modules.
+Compare the fields with the PNG and reopened scene at reading scale.
+Check for a repeated function in the type and title, code lists in the technology line, clipped names and
+overlapping rows. Open the component in Inspector and follow the source to its implementation.
 
 Read the longest short titles at 100% before settling on a profile. A wide
 `c4-reference-v1` card is 320 scene units (`c4-modern-v2` wide is 360).
@@ -76,7 +87,7 @@ spacing, side ports and lanes. Inspect crossings and detours on the final scene.
 For long notes and reports with figures, see “Package reading files with the
 diagram” in `docs/DIAGRAM-SOURCE.md` at the selected Map product root.
 
-At each fork, place peer branches at a common next level along the reading axis. A subordinate step
+At each workflow fork, place peer branches at a common next level along the reading axis. A subordinate step
 can sit half a level away when the order is clearer. Leave a visible run from the card boundary to the
 arrowhead and room for its label, even on a short relation. Unconnected neighbours can sit closer
 where their boxes leave other routes and labels clear. Inspect the actual lines at reading zoom:
@@ -89,9 +100,9 @@ supporting cards beside the steps that use them.
 
 | Code | Means | Fix |
 |---|---|---|
-| `TEXT_AT_100_PERCENT_MIN` (multi-screen) | A role is too small at the declared 100% reading scale | Use a readable type size and inspect each reading region in the viewer |
-| `FIT_ZOOM_MIN` (single-screen) | The whole page is too large to read at 1600×1000 (zoom below 0.55) | Use `--multi-screen` when the format allows panning. For a fixed-size deliverable, check the requested reading scale and preserve the required content |
-| `RENDERED_TEXT_MIN` (single-screen) | Some role renders below its minimum (names 13 px, body and labels 10 px, tags and notes 9 px, title 22 px) | Check the reading scale first. Use `--multi-screen` when the format allows panning |
+| `TEXT_AT_100_PERCENT_MIN` (interactive) | Text is too small at the declared 100% reading scale | Use a readable type size and inspect each reading region in the viewer |
+| `FIT_ZOOM_MIN` (single-screen) | The whole page is too large to read at 1600×1000 (zoom below 0.55) | For an interactive map use the default reading mode. For a fixed-size deliverable, check the requested reading scale and preserve the required content |
+| `RENDERED_TEXT_MIN` (single-screen) | Text falls below its minimum at Fit (including the 9 px custom scene minimum) | Recompose for the fixed size. Switching to interactive mode requires a change to the requested output |
 | `CARD_TEXT_OVERFLOW` | Text does not fit its card | Shorten `body` or `technology` without losing requested content; in C4, `size: "wide"`. Move detail to `details` only when the agreed surface permits Inspector-only text; keep requested canvas content on the canvas. If it still cannot fit, return the surface/split choice to the user |
 | `CARD_OVERLAP` | Two cards overlap | Check explicit positions; in grid this means a bug, report it |
 | `LABEL_NO_SLOT` | A label found no free place | Widen the gap, shorten the label, or set `labelPosition` |
@@ -111,7 +122,7 @@ supporting cards beside the steps that use them.
 | `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width and engineering naming guidance above; preserve technical specifics and clarity rather than compressing titles into cryptic stubs |
 | `TONE_SATURATION_WARNING` | Editorial canvas is flooded with colored tones (`negative`/`caution` on `>= 50%` of cards or `>= 60%` colored cards across `>= 4` cards) | Return cards to neutral by default, reserve color for 1–2 genuine highlights (active pivot or live blocker), and keep closed/negative research outcomes neutral with text or a compact status pill |
 | `CARD_SLOT_OVERLOAD_WARNING` | One or more cards stack `tag`/`badge` + `technology` + dense `body` together or use an overlong ALL-CAPS `tag` | Revisit the visible fields with the installed Draw skill. Keep requested content and put supporting evidence in Inspector `details` |
-| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Verify the pannable view at 100%. For a requested screenshot, recompose until the visible labels are readable at Fit |
+| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (interactive) | Whole-map overview falls below the single-screen limits | Verify the pannable view at 100%. For a requested screenshot, recompose until the visible labels are readable at Fit |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check [Inspector coverage](../04-author/connected-diagram.md#decide-what-belongs-in-inspector) even on unflagged elements. Resolve gaps in scope and record any unavailable evidence. |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
 | `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |
@@ -185,25 +196,23 @@ A middle segment can pass every geometry check while omitting both the trigger
 and the returned files. Check each branch for an accidental shortcut, including
 the paths with and without an [optional input](../04-author/connected-diagram.md).
 
-These straight-path checks apply when one straight main flow answers the request. Independent
-series and intentional non-straight reading orders use the exception below; do not invent a common
-root or reorder the canvas to clear a warning.
+Apply the straight-path checks below only when a single straight flow answers the question.
+A structural C4 view can have several callers and no common path. Never invent one to clear a warning.
 
 Declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
 JSON) with the actual start, each connected step and the final reader-visible
 outcome. Check the direction of the drawn arrows. Start with automatic placement
 and add placement hints when they clarify a specific relationship. For a straight main path, readiness requires
-the four path rows listed below and `MAIN_PATH_MISSING` in `check.json`, each with
-`passed: true`. Missing or failed rows block a straight-path delivery.
+the four path rows listed below in `check.json`, each with `passed: true`. Missing or failed rows block a straight-path delivery.
 For a cycle, follow one observable event through the repeat condition. Keep
 independent starts separate. Neither case requires artificial start or end symbols.
-For independent series or an intentional non-straight order (requested by the user, or a compact
-snake selected for an open-layout chain), omit `LM_MainPath` and record
-`Main path and roles: none — <reason>; reading order: <ordered IDs or groups>` in `handoff.md`.
-Then `MAIN_PATH_MISSING` stays a warning: verify every transition, grouping and outcome directly
-at reading zoom instead of applying straight-axis tests. Preserve all required relations;
-this exception does not waive geometry, readability or semantic checks. Use grid/explicit placement
-for the intended non-straight layout. Warning severity is retained even when straight-path checks pass.
+For a structural graph without one flow, independent series or an intentional non-straight order
+(such as a requested path or a compact snake chosen for an open-layout chain), omit `LM_MainPath`.
+Record `Main path and roles: none — <reason>; reading order: <ordered IDs or groups>` in `handoff.md`.
+If reported, `MAIN_PATH_MISSING` remains a warning. Trace each relationship and check boundaries,
+grouping and outcomes at reading zoom. All applicable geometry, readability and semantic checks still apply.
+Use grid or explicit placement when it clarifies the intended reading order.
+
 Draw validates at least
 two distinct, known node IDs. In automatic layout the declaration places the
 graph: Draw lowers it to one `{mainPath}` hint, first in the view's `layout.hints`,
@@ -237,10 +246,5 @@ Top-aligned cards of unequal height can therefore stay straight. A V with
 separated bands turns once; a V with overlapping bands has no turn. All limits
 are zero. Without a declaration, none of these four rows is emitted.
 
-A source build of a C4 or editorial view with at least one relation adds `MAIN_PATH_MISSING`
-(`warning`): `passed: true` when the path is declared, `passed: false` without it.
-Edge-free catalogs, summaries, and comparison boards (`relations: []`) omit `MAIN_PATH_MISSING`
-so the check never pressures authors into inventing artificial arrows.
-The failing row is also printed to stderr and listed in the build diagnostics.
-It never fails the build, because a view without one flow must still build; the
-Map skill decides whether such a view may be delivered.
+`MAIN_PATH_MISSING` is an Editorial warning for a card graph with relationships but no path.
+C4 omits that row. Check the four rows above if a card path is declared. No declaration is needed for a structure without one flow.

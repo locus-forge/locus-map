@@ -15,13 +15,13 @@ const source = () => ({schemaVersion:1,id:'default-routing',title:'Delivery',que
   relations:[{id:'parcel-transfer',from:'sender',to:'receiver',label:'carries parcels',ports:{from:{side:'right'},to:{side:'right'}},route:{waypoints:[{x:1050,y:100},{x:1050,y:700}]}},
     {id:'explicit-curve',from:'a',to:'b',shape:'curved'}],
   layout:{mode:'explicit',positions:{sender:{x:0,y:0},receiver:{x:700,y:600},obstacle:{x:1100,y:160},a:{x:0,y:1100},b:{x:700,y:1200}}},page:{legend:false}});
-const simpleSource=()=>{const s=source();s.nodes=s.nodes.slice(3);s.relations=[{id:'ab',from:'a',to:'b',label:'sends'}];s.layout.positions={a:{x:0,y:0},b:{x:700,y:300}};return s;};
+const simpleSource=(profile='c4-reference-v1')=>{const s=source();s.profile=profile;s.nodes=s.nodes.slice(3);s.relations=[{id:'ab',from:'a',to:'b',label:'sends'}];s.layout.positions={a:{x:0,y:0},b:{x:700,y:300}};return s;};
 const exec = promisify(execFile);
-async function run(t, value, format='json', env={}, expectFailure=false) {
+async function run(t, value, format='json', env={}, expectFailure=false, extraArgs=[]) {
   const directory=await mkdtemp(join(tmpdir(),'map-default-routing-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const path=join(directory,`source.${format==='puml'?'puml':'map.json'}`),out=join(directory,'output');
   await writeFile(path,format==='puml'?printPlantumlSource(value):JSON.stringify(value));
-  const result=await exec(process.execPath,['--loader',new URL('../helpers/default-routing-loader.mjs',import.meta.url).pathname,'scripts/build-map.mjs','--source',path,'--out-dir',out],
+  const result=await exec(process.execPath,['--loader',new URL('../helpers/default-routing-loader.mjs',import.meta.url).pathname,'scripts/build-map.mjs','--source',path,'--out-dir',out,...extraArgs],
     {cwd:new URL('../../',import.meta.url).pathname,env:{...process.env,...env},timeout:30000,maxBuffer:2*1024*1024}).catch(error=>{if(!expectFailure)throw error;return error;});
   return { ...result,out,report:JSON.parse(await readFile(join(out,'check.json'),'utf8')),
     loaded:expectFailure?null:await loadChainBundle(await readFile(join(out,`${value.id}.locus-map.json`),'utf8')) };
@@ -47,7 +47,7 @@ test('an explicitly authored orthogonal default keeps its explicit curved overri
   assert.deepEqual(arrow('explicit-curve').roundness, {type:2});
 });
 test('a routing-dependent reader check reports the original curve failure', async t => {
-  const {report} = await run(t,simpleSource(),'json',{T15_TEST_READER_REFUSAL:'1'},true);
+  const {report} = await run(t,simpleSource(),'json',{T15_TEST_READER_REFUSAL:'1'},true,['--single-screen']);
   assert.equal(report.status,'failed');
   assert.ok(report.diagnostics.some(d=>d.code==='FIT_ZOOM_MIN'));
   assert(!report.diagnostics.some(d=>d.code==='DEFAULT_ROUTING_FALLBACK'));
@@ -67,7 +67,7 @@ test('Map publishes the original routing refusal once',async t=>{
   noPrefix(report);assert.ok(stderr.includes(report.diagnostics[0].message));
 });
 test('Map publishes the original reader refusal once',async t=>{
-  const {report,stderr}=await run(t,simpleSource(),'json',{T15_TEST_READER_REFUSAL:'both'},true);
+  const {report,stderr}=await run(t,simpleSource('editorial-v5'),'json',{T15_TEST_READER_REFUSAL:'both'},true,['--single-screen']);
   assert.equal(report.status,'failed');
   // The undeclared path is reported once at the final boundary.
   assert.deepEqual(report.diagnostics.map(d=>d.code),['DIAGRAM_CHECK_FAILED','FIT_ZOOM_MIN','MAIN_PATH_MISSING']);
@@ -75,7 +75,7 @@ test('Map publishes the original reader refusal once',async t=>{
   noPrefix(report);assert.doesNotMatch(stderr,/attempt:/);
 });
 test('card overflow refuses without a routing retry',async t=>{
-  const {report}=await run(t,simpleSource(),'json',{T15_TEST_READER_REFUSAL:'card'},true);
+  const {report}=await run(t,simpleSource('editorial-v5'),'json',{T15_TEST_READER_REFUSAL:'card'},true);
   assert.equal(report.status,'failed');
   assert.deepEqual(report.diagnostics.map(d=>d.code),['DIAGRAM_CHECK_FAILED','CARD_TEXT_OVERFLOW','MAIN_PATH_MISSING']);
   noPrefix(report);
