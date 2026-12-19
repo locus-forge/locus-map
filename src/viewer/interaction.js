@@ -65,6 +65,30 @@ export function resolveHit(model, elements, point, zoom = 1, resolveSelection = 
   return { ...result, focus: null };
 }
 
+/** Build painted hit boxes for bound text and lazily cache whether each
+ * element ID resolves to a single clickable semantic item for one scene snapshot. */
+export function createClickableHitCache(model, elements, resolveSelection = resolveSemanticSelection, paintedBox = null) {
+  const byId = paintedBox ? new Map(elements.map(element => [element.id, element])) : null;
+  const hitElements = paintedBox ? elements.map(element => {
+    const box = element.containerId ? paintedBox(element, byId.get(element.containerId)) : null;
+    return box ? { ...element, ...box } : element;
+  }) : elements;
+  const clickableById = new Map();
+  return (point, zoom = 1) => {
+    for (const id of hitCandidates(hitElements, point, zoom)) {
+      let state = clickableById.get(id);
+      if (state === undefined) {
+        const result = resolveSelection(model, elements, [id]);
+        state = !result.valid ? 'invalid' : Boolean(singleSelection(result));
+        clickableById.set(id, state);
+      }
+      if (state === 'invalid') return false;
+      if (state) return true;
+    }
+    return false;
+  };
+}
+
 /** Mutable gesture state lives outside React render state. No pointer capture,
  * cancellation, or event prevention: Excalidraw keeps native pan/zoom/edit input. */
 export function createGestureTracker(threshold = 5) {
