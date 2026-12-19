@@ -50,9 +50,10 @@ or closed tags. The `references/diagrams-plantuml/authoring.md` guide covers sta
 for the build and viewer checks. A PlantUML preview alone cannot establish Map admission.
 
 For a requested style use [named styles](named-styles.md). Check source admission in `docs/DIAGRAM-SOURCE.md`.
-For a C4 request, see `references/legacy/card-profiles.md`.
-For an editable C4 source, start with `assets/examples/c4.puml` in the installed Draw skill.
-Use `assets/examples/presentation-profiles/c4-reference-v1.png` for visual comparison only.
+For a C4 request, start from [role-based spatial zoning](../04-author/diagram-plan.md#1-classical-c4-role-based-spatial-zoning-no-forced-grids) (`docs/C4-AUTO-LAYOUT.md`) and `references/legacy/card-profiles.md`:
+- For rich multi-component C4 diagrams, prefer a custom `draw-scene-v1` `.mjs` (see the [role-zoned C4 example](../../assets/examples/c4-role-zoned/c4-role-zoned.mjs)) or `c4-reference-v1` with topology-driven/role-based placement — never force a rigid N×M grid.
+- Treat `assets/examples/c4.puml` in the installed Draw skill strictly as a minimal PlantUML macro syntax reference; its hardcoded `LM_Cell` grid cells are legacy syntax examples, **not** a layout pattern to copy for real C4 architecture maps.
+- Use `assets/examples/presentation-profiles/c4-reference-v1.png` for visual comparison only.
 The standalone specimen's `$cardAnatomy` legend option is outside Map's source contract.
 The Map product's `skills/locus-map/assets/task-map.mjs` illustrates `task-card-v1`.
 Select workflow geometry by the actual handoffs.

@@ -11,7 +11,7 @@ Consult only the applicable Draw specimen via `drawSkillPath`, then check per-no
 
 | View purpose | Default profile | Opt-in / specialized alternative |
 | --- | --- | --- |
-| Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
+| Standard C4 architecture (Context, Container, Component) | `c4-reference-v1` or custom `draw-scene-v1` C4 scene using role-based spatial zoning (no forced grids, zoomable ~5-cards-across density) | `c4-modern-v2` only when colored modern C4 cards are explicitly chosen |
 | Workflows and pipelines | Choose by handoffs and reading direction | Preserve an explicitly named style when supported |
 | Roadmaps, task groups and schedules | Horizon columns, compact leaves or aligned lanes, as described in `skills/locus-map/references/02-choice/visual-composition.md` | Bind Draw scene elements to Inspector details |
 | Analytical summaries, experiment catalogs, matrices, comparisons | Draw JS (`open-leaf`, `wbsTree`, `windowFrame`+`calloutRail`, or calm white analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`) | Keep semantic bindings on the chosen Draw scene for Inspector, `materials` and `[[links]]` |
@@ -34,6 +34,7 @@ Do not compress titles into ambiguous telegraphic stubs or opaque internal ticke
 - **For requested technical comparisons, preserve specifics:** keep timeframes, models, algorithms, and mechanisms verbatim (`M5/H1/D1`, `Ridge`, `CatBoost`, `Kronos`, `SMA`) rather than replacing them with vague filler words.
 - **State role and meaning explicitly:** if a noun is ambiguous (for example, "return / доходность" — prediction target or realized PnL?), name the role clearly in the title or subline (for example, *"Forecast horizon sweep: 1–30d & H1 (`Ridge`, return target)"* instead of *"Returns 1–30d & hourly"*), and let the subtitle/slot answer *"what this does / what was tested"*.
 - **Keep opaque internal codes out of headings:** do not put raw internal task or hypothesis IDs (`T-376`, `H2`, `W4`) into diagram titles where a reader lacks context (exception: explicit task boards using `T-xxx · Title`). Put traceability codes in secondary metadata (`technology`) or Inspector `details`/`sources`.
+- **Complete technical architecture cards:** on C4 and component views, verify four concrete fields per card — explicit role/type (`«component»`, `«external library»`, `«data store»`), a recognizable display name, real verifiable technology/package/module/CLI/contract identifiers, and a concise 6–12 word responsibility. Pair them with concrete action+object relation labels and grounded Inspector `details` + `sources`.
 - Preserve meaningful titles. Use supported width settings or a balanced wrap.
 
 ## Map fields and Draw profiles

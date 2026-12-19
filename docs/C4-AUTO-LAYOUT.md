@@ -47,6 +47,34 @@ multiple labels reserve their combined width. Each vertical rank gap likewise
 uses the labels of relations crossing that boundary. This prevents the global
 `nodesep` value from deciding whether a particular label fits.
 
+## Role-based spatial zoning for C4
+
+Standard C4 Context, Container, and Component diagrams default to **role-based
+spatial zoning** rather than forcing uniform N×M rectangular grids:
+
+- **Top:** human actors, initiators, and user entry points.
+- **Center (dashed system or container boundary):** internal components arranged
+  by actual dependency topology, data/control flow, and cohesion — never forced
+  into equal-width grid rows or columns merely to pack a neat rectangle.
+- **Sides (left and right outside the boundary):** external libraries, editable
+  packages, upstream providers, and downstream external consumers placed close
+  to the internal components they interact with.
+- **Bottom (persistence layer):** persistent data stores, databases,
+  exports/snapshots, logs, and artifact stores. Place **both** input stores (such
+  as shared datasets or exports read by the system) and output stores (runs,
+  artifacts, deliveries) in the bottom persistence tier unless an explicit user
+  layout specifies otherwise — never place an input store in the top actor row
+  just to balance an empty grid column.
+
+Structural C4 architecture views are multi-flow topology maps; they do not
+require a single straight `LM_MainPath`. Choose canvas dimensions from topology
+and readability without artificial row, column, or width caps, orienting card
+proportions around roughly **~5 cards across** as a natural visual density
+baseline on a zoomable, pannable interactive canvas rather than shrinking the
+map into oversized single-screen cards. In custom JavaScript (`draw-scene-v1`),
+any helper coordinate grid is strictly an optional fine alignment aid — never a
+coarse N×M slot matrix that dictates where architectural roles sit.
+
 ## Acceptance canvases
 
 `REFERENCE_CANVAS` (`1400 × 650`) is only a deterministic camera/test reference;
@@ -105,8 +133,9 @@ official Excalidraw middle point. Collinear padding is capped at 17 points.
 ## Pi workflow output
 
 A model-producing workflow emits hints only. It must not compute coordinates or
-routes. Use no more than four rows and no more than four cards in each row; leave
-unconstrained nodes to `dot`. Example:
+routes. Organize hints by architectural role and dependency topology without
+artificial row or column caps, and leave unconstrained nodes to `dot` (the
+schema accepts 2–6 IDs per `row` hint; see [placement hints](VIEW-CHAIN.md#placement-hints)). Example:
 
 ```json
 {

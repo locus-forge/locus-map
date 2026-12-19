@@ -40,47 +40,46 @@ Explain limits and obtain agreement before substituting.
 For calls or branches, include the question to investigate, when to stop and what would change the proposed form.
 State what the reader can explain with Inspector closed. For a space, name each page’s purpose, parent and links.
 
-## 3. Show the plan and settle the visual choice
+## 3. Plan the diagram and settle the visual choice
 
-Present the full scope before any sample. Separate what the excerpt shows from what the full map will add.
-Follow the [component checkpoint](references/03-preview/component-checkpoint.md) outside Pi.
-Run [preflight](references/05-check/build-environment.md) before the first build, including samples and delegated builds.
+Present the full scope before any sample and separate what an excerpt omits.
+Persist the [diagram plan](references/04-author/diagram-plan.md) in `artifacts/` ([plan.md](assets/artifact-plan.md)) with inventory, technical names, C4 role zoning, ASCII sketch and scale intent.
+Follow the [component checkpoint](references/03-preview/component-checkpoint.md) outside Pi. Run [preflight](references/05-check/build-environment.md) before the first build.
 
-- An established form can use one choice. A checkpoint sample shows 2–4 elements of that form. Its size never limits the full diagram.
-- For open or analytical work use `skills/locus-map-draft/SKILL.md` for 1–4 distinct templates per diagram. Honor explicit counts.
-  Reuse an approved direction and slot design without a second approval of the same choice.
+- An established form needs one choice; a 2–4 element sample never limits the full diagram.
+- For open work use `skills/locus-map-draft/SKILL.md` (1–4 templates; honor explicit counts). Reuse an approved form without re-approval.
 
-**Result** — record the selected form and approval or applicable skip reason. Wait when required. A sample leaves the full source, facts and reader understanding outstanding.
+**Result** — record the form, `Diagram plan` status and approval or skip reason. Wait when required.
 
-## 4. Trace the facts and author the complete diagram
+## 4. Verify facts, review the plan and author the source
 
-[Verify the mechanism](references/04-author/grounding.md) against the full outline, including service coverage where relevant.
-Use `facts.md` for source drafts or the independently reviewed packet for research. Revisit the form with the reader if it hides a required distinction.
+[Verify the mechanism](references/04-author/grounding.md) against the outline; record facts in `facts.md` (or the reviewed research packet).
+Before writing or editing `.mjs`, update `artifacts/plan.md` with verified technical names, relations, role-based zones and zoomable ~5-wide scale (no forced grids),
+then complete [Plan Review](references/04-author/diagram-plan.md#4-mandatory-plan-review-gate-before-writing-or-updating-mjs).
 
-Follow `docs/DIAGRAM-COMMUNICATION.md`, `docs/DIAGRAM-SOURCE.md` and [Draw authoring and versions](references/02-choice/draw-skill.md).
-Read [direction rules](references/05-check/checks.md#main-reading-path-warnings) before layout. Use Draw's **Ordinary workflow cards** only for steps chosen as cards.
-For card slots see `skills/locus-map-primitives/references/card-presentation.md`. Populate every part of the approved composition.
-Follow [connections and Inspector](references/04-author/connected-diagram.md). Give every interactive node and arrow a useful explanation and supporting sources by default.
-**Result** — a complete source with the first answer visible and the evidence attached. Preserve requested grouping, chronology, continuity and destinations.
+Follow `docs/DIAGRAM-COMMUNICATION.md`, `docs/DIAGRAM-SOURCE.md`, `docs/C4-AUTO-LAYOUT.md` and [Draw authoring](references/02-choice/draw-skill.md).
+Check [direction rules](references/05-check/checks.md#main-reading-path-warnings) (C4 views need no straight main path).
+Use Draw's **Ordinary workflow cards** only for card steps (`skills/locus-map-primitives/references/card-presentation.md`).
+Follow [connections and Inspector](references/04-author/connected-diagram.md) with concrete names, action+object labels, details and sources.
+**Result** — a complete source synced to `artifacts/plan.md` with visible first answers and attached evidence.
 
 ## 5. Build and check the result
 
-Run [preflight and delegation checks](references/05-check/build-environment.md) if still outstanding. Use one trusted input and a fresh build number under the topic's `artifacts/builds/`.
-Choose the matching source command. Never combine research flags with `--source`.
+Run [preflight](references/05-check/build-environment.md) if outstanding. Build into a fresh `artifacts/builds/<n>/`. Never combine research flags with `--source`.
 
 ```sh
 "$MAP_BIN" build --source .locus-map/intake/intake.mjs --out-dir .locus-map/intake/artifacts/builds/1
 ```
 
-Or use PlantUML with its preview stub.
+Or PlantUML with its preview stub:
 
 ```sh
 "$MAP_BIN" build --source .locus-map/intake/intake.puml --out-dir .locus-map/intake/artifacts/builds/1
 ```
 
-[Inspect the PNG and check.json](references/05-check/checks.md) against the full outline, `Must show` and original request. Inspect warnings, Fit and each region at 100%.
-Use `--multi-screen` for a panning source canvas. Repair geometry in the next build. Return disputed meaning to stage 4.
-Check [publication and replacement](references/01-context/folder.md#updates) before replacing any document. Preserve manual edits and distinguish candidates from delivered files.
+[Inspect PNG and check.json](references/05-check/checks.md) against `artifacts/plan.md`, `Must show` and the request at Fit and 100%.
+Interactive builds are zoomable by default; use `--single-screen` only for fixed single-screen static exports.
+Check [publication rules](references/01-context/folder.md#updates) before replacing any document; preserve manual edits.
 
 ## 6. Test interaction and hand off
 

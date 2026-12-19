@@ -1,10 +1,9 @@
 import { presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
-import { isModernProfile } from '@locus-forge/locus-draw/source';
 import { inspectDiagramLayout } from './diagramLayoutChecks.js';
 import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
 import { inspectPageLayout } from '../adapter/page.js';
 import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
-import { C4_REFERENCE_PROFILE, TASK_CARD_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
+import { TASK_CARD_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 
 export const DIAGRAM_READABILITY = Object.freeze({
@@ -43,8 +42,19 @@ export function containmentAncestorPairs(model) {
 
 const check = (code, severity, passed, ids, value, limit) => ({ code, severity, passed, ids, value, limit });
 
-/** C4 and editorial views tell one flow, so a source build reports whether its path is declared. */
-export const expectsMainPath = profile => profile === C4_REFERENCE_PROFILE || isModernProfile(profile) || isEditorialPresentationProfile(profile);
+/** Editorial workflow views tell one flow, so a source build reports whether its path is declared.
+ * Structural C4 views are multi-flow topology maps and omit MAIN_PATH_MISSING unless a path is explicitly declared. */
+export const expectsMainPath = profile => isEditorialPresentationProfile(profile);
+
+/** Interactive source maps default to zoomable/pannable readiness; opt into fixed single-screen framing explicitly. */
+export function isSingleScreenMode({ singleScreen, multiScreen } = {}) {
+  if (typeof singleScreen === 'boolean' && typeof multiScreen === 'boolean' && singleScreen === multiScreen) {
+    throw new RangeError('singleScreen and multiScreen contradict each other when both are set to the same boolean.');
+  }
+  if (singleScreen === true) return true;
+  if (multiScreen === false) return true;
+  return false;
+}
 
 // Authoring-only path: geometry comes from the final card shapes, never source cells.
 function mainPathChecks(model, scene, mainPath) {
@@ -294,7 +304,8 @@ export function inspectCardSlotOverload(model) {
 }
 
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
-export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen = false }) {
+export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen }) {
+  const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   if (isDrawSceneProfile(model.presentationProfile)) {
     const checks = [];
     const viewport = browserMeasurement?.viewport;
@@ -307,7 +318,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     checks.push(check('DEVICE_SCALE', 'error', browserMeasurement?.deviceScaleFactor === 1, [],
       browserMeasurement?.deviceScaleFactor ?? null, 1));
     const zoom = browserMeasurement?.fitZoom;
-    checks.push(check('FIT_ZOOM_MIN', multiScreen === true ? 'warning' : 'error', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.failBelow,
+    checks.push(check('FIT_ZOOM_MIN', strictSingleScreen ? 'error' : 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.failBelow,
       [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.failBelow }));
     checks.push(check('FIT_ZOOM_WARNING', 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.warnBelow,
       [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.warnBelow }));
@@ -332,7 +343,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     browserMeasurement?.deviceScaleFactor ?? null, 1));
 
   const zoom = browserMeasurement?.fitZoom;
-  checks.push(check('FIT_ZOOM_MIN', multiScreen === true ? 'warning' : 'error', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.failBelow,
+  checks.push(check('FIT_ZOOM_MIN', strictSingleScreen ? 'error' : 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.failBelow,
     [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.failBelow }));
   checks.push(check('FIT_ZOOM_WARNING', 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.warnBelow,
     [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.warnBelow }));
@@ -340,8 +351,8 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   for (const [role, minimum] of Object.entries(DIAGRAM_READABILITY.textPx)) {
     const metric = browserMeasurement?.text?.[role];
     if (!metric) continue; // Empty tiers are excluded.
-    checks.push(check('RENDERED_TEXT_MIN', multiScreen === true ? 'warning' : 'error', metric.minRenderedPx >= minimum, [role], metric.minRenderedPx, { min: minimum }));
-    if (multiScreen === true) {
+    checks.push(check('RENDERED_TEXT_MIN', strictSingleScreen ? 'error' : 'warning', metric.minRenderedPx >= minimum, [role], metric.minRenderedPx, { min: minimum }));
+    if (!strictSingleScreen) {
       checks.push(check('TEXT_AT_100_PERCENT_MIN', 'error', Number.isFinite(metric.minSceneUnits) && metric.minSceneUnits >= minimum,
         [role], metric.minSceneUnits, { min: minimum }));
     }
@@ -469,7 +480,8 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout };
 }
 
-export function diagramCheckReport({ multiScreen = false, status, render, checks, outputs, diagnostics = [], citationChecks = [] }) {
+export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, outputs, diagnostics = [], citationChecks = [] }) {
+  const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   const retained = diagnostics.slice(0, 100);
   return {
     schemaVersion: 1,
@@ -478,7 +490,8 @@ export function diagramCheckReport({ multiScreen = false, status, render, checks
     citationChecks,
     render,
     viewport: DIAGRAM_READABILITY.viewport,
-    ...(multiScreen === true ? { readingMode: 'multi-screen', readingZoom: 1 } : {}),
+    readingMode: strictSingleScreen ? 'single-screen' : 'interactive',
+    ...(strictSingleScreen ? {} : { readingZoom: 1 }),
     fit: {
       zoom: checks.find(row => row.code === 'FIT_ZOOM_MIN')?.value ?? null,
       minTextPxByRole: Object.fromEntries(checks.filter(row => row.code === 'RENDERED_TEXT_MIN').map(row => [row.ids[0], row.value])),

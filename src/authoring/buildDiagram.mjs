@@ -141,7 +141,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen = false, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
@@ -151,6 +151,13 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   publishVerified = publishOutput,
   onDiagnostic = () => {},
 } = {}) {
+  if (typeof singleScreen === 'boolean' && typeof multiScreen === 'boolean' && singleScreen === multiScreen) {
+    throw new MapAuthoringError([{
+      code: 'INVALID_INVOCATION',
+      path: '/singleScreen',
+      message: 'singleScreen and multiScreen cannot both be set to the same boolean on the same build.',
+    }]);
+  }
   const sourceFile = resolve(sourcePath);
   const isMjsSource = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.mjs';
   if (isMjsSource && detailsFilesPath !== undefined) {
@@ -282,6 +289,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
       multiScreen,
+      singleScreen,
       status: 'failed',
       render: browser ? 'failed' : 'unavailable',
       checks,
@@ -303,6 +311,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     const row = browser.layoutDiagnostics.find(item => item.viewId === viewId);
     const evaluation = evaluateDiagramChecks({
       multiScreen,
+      singleScreen,
       model: viewModel,
       mainPath: source.mainPath,
       scene: browser.scenes[viewId],
@@ -383,6 +392,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
       multiScreen,
+      singleScreen,
       status: 'draft',
       render: 'passed',
       checks: evaluation.checks,

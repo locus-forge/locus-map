@@ -157,7 +157,7 @@ The directory is local and ignored by Git. In a linked worktree, choose a perman
 so that the only copies of the materials do not disappear along with a temporary worktree. An explicit user path takes precedence.
 Its top level holds the delivered `<diagram>.locus-map.json`, the optional `<diagram>.feedback.md`,
 `README.md` with the question and open command, and the source `.puml` when that route uses one.
-Everything else goes under `artifacts/`: the preview stub, `handoff.md`, `facts.md`, citation bindings and
+Everything else goes under `artifacts/`: the preview stub, `handoff.md`, `plan.md` (the persisted Diagram Plan and Plan Review record created before authoring or revising `.mjs`), `facts.md`, citation bindings and
 `builds/<n>/` for the source route; `work/<run>/` (incomplete and failed materials) and `result/<revision>/`
 (the portable file, the .mjs, accepted evidence and checks) for the research route. Pi's native run directory and
 its logs stay outside the diagram folder; `handoff.md` links them. The builder keeps its usual names
@@ -183,7 +183,7 @@ The target project's permanent checkout owns two editable Markdown records:
 Use the delivered filename stem even in a custom output directory. Project preferences still come from the target
 project's permanent checkout. The feedback file and preferences remain separate from the portable document.
 Viewer Save writes the diagram only. Agents follow the [revision workflow](../skills/locus-map/references/01-context/revise.md);
-`artifacts/handoff.md` records continuation and build information, and `artifacts/facts.md` holds source facts on the draft route.
+`artifacts/handoff.md` records continuation and build information, `artifacts/plan.md` records the reviewed Diagram Plan before writing or updating `.mjs`, and `artifacts/facts.md` holds source facts on the draft route.
 
 ## What Save does
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { readFile, readdir, realpath, stat, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,6 +11,10 @@ import { parseAndValidate, validateModel } from '../../src/contract/index.js';
 import { createSceneSkeleton as createSceneSkeletonRaw, createScene } from '../../src/adapter/index.js';
 import { layoutEngines } from '../setup.mjs';
 import { compileDiagramSource, parseDiagramSourceText, validateDiagramSource } from '../../src/authoring/diagramSource.js';
+import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
+import { compileDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
+import { inspectDiagramLayout } from '../../src/authoring/diagramLayoutChecks.js';
+import { buildProjectCatalogSnapshot } from '../../scripts/lib/project-catalog.mjs';
 import { parsePlantumlSource, printPlantumlSource } from '@locus-forge/locus-draw/source';
 
 const createSceneSkeleton = input => createSceneSkeletonRaw(input, layoutEngines);
@@ -490,4 +494,94 @@ esac
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
   }
+});
+
+test('Diagram Plan, Plan Review gate, and role-zoned C4 example enforce zoning, scale, and scanner safety', async t => {
+  const planGuide = await read(path.join(skillRoot, 'references/04-author/diagram-plan.md'));
+  const planTemplate = await read(path.join(skillRoot, 'assets/artifact-plan.md'));
+  const examplePlanPath = path.join(skillRoot, 'assets/examples/c4-role-zoned/artifacts/plan.md');
+  const exampleSourcePath = path.join(skillRoot, 'assets/examples/c4-role-zoned/c4-role-zoned.mjs');
+  const examplePlan = await read(examplePlanPath);
+  const exampleSource = await read(exampleSourcePath);
+
+  for (const text of [planGuide, planTemplate]) {
+    assert.match(text, /artifacts\/plan\.md/);
+    assert.match(text, /Plan Review/i);
+    assert.match(text, /~5 cards across|five cards across/i);
+    assert.match(text, /bottom persistence/i);
+  }
+  assert.match(exampleSource, /^\/\/ Plan: artifacts\/plan\.md \(rev 1, status: self-reviewed\)$/m);
+  assert.match(examplePlan, /Plan review status:\*\* `self-reviewed \(autonomous\)`/);
+  assert.match(examplePlan, /Verdict:\*\* `approved`/);
+
+  // Compile the shipped C4 role-zoned example and verify its spatial zoning, layout hygiene, and Inspector richness.
+  const executed = await runMjsDiagramSource({
+    filePath: exampleSourcePath,
+    bytes: Buffer.from(exampleSource, 'utf8'),
+  });
+  const compiled = compileDrawSceneSource(executed.source, executed.drawBindings, { validated: true });
+  assert.equal(compiled.model.presentationProfile, 'draw-scene-v1');
+  assert.equal(compiled.model.nodes.length, 12);
+  assert.equal(compiled.model.edges.length, 14);
+  for (const item of [...compiled.model.nodes, ...compiled.model.edges]) {
+    assert.ok(String(item.body ?? '').trim().length > 0, `Missing Inspector details on ${item.id}`);
+    assert.ok(Array.isArray(item.sources) && item.sources.length > 0, `Missing sources on ${item.id}`);
+  }
+  const edgeEndpoints = new Map(compiled.model.edges.map(edge => [edge.id, [edge.from, edge.to]]));
+  const layout = inspectDiagramLayout(compiled.scene, { edgeEndpoints });
+  assert.equal(layout.complete, true, JSON.stringify(layout));
+  for (const key of ['nodeOverlaps', 'edgeNodeIntersections', 'edgeTextIntersections', 'labelNodeOverlaps', 'labelLabelOverlaps', 'labelEdgeOverlaps', 'edgeCrossings']) {
+    const value = layout.counts[key] ?? layout.readerCounts[key];
+    assert.equal(value, 0, `Expected 0 ${key}, got ${value}: ${JSON.stringify(layout.diagnostics)}`);
+  }
+
+  const anchors = new Map();
+  for (const el of compiled.scene.elements) {
+    const m = el.customData?.locusMap;
+    if (m?.kind === 'node' && m.role === 'shape') anchors.set(m.semanticId, el);
+  }
+  const boundary = compiled.scene.elements.find(el => el.type === 'rectangle' && el.strokeStyle === 'dashed');
+  assert.ok(boundary, 'Expected a dashed container boundary rectangle');
+
+  const analyst = anchors.get('analyst');
+  const signalSdk = anchors.get('signal_sdk');
+  const servingGw = anchors.get('serving_gw');
+  const inputSnapshots = anchors.get('input_snapshots');
+  const runArtifacts = anchors.get('run_artifacts');
+  const internals = ['entrypoints', 'market_prep', 'training', 'inference', 'rules_calib', 'portfolio_sim', 'artifact_pub']
+    .map(id => anchors.get(id));
+
+  // Top: actor strictly above boundary and internals.
+  assert.ok(analyst.y + analyst.height < boundary.y, 'Actor must sit above the container boundary');
+  // Sides: external library strictly left of boundary; external consumer strictly right of boundary.
+  assert.ok(signalSdk.x + signalSdk.width < boundary.x, 'External library must sit left of the boundary');
+  assert.ok(servingGw.x > boundary.x + boundary.width, 'External consumer must sit right of the boundary');
+  // Bottom: BOTH input store and output store strictly below boundary and internals.
+  for (const store of [inputSnapshots, runArtifacts]) {
+    assert.ok(store.y > boundary.y + boundary.height, 'Both input and output stores must sit below the boundary');
+  }
+  // Center: internal components inside boundary and not forced onto a uniform rectangular N×M grid.
+  for (const box of internals) {
+    assert.ok(box.x >= boundary.x && box.x + box.width <= boundary.x + boundary.width, 'Internal card must fit horizontally inside boundary');
+    assert.ok(box.y >= boundary.y && box.y + box.height <= boundary.y + boundary.height, 'Internal card must fit vertically inside boundary');
+  }
+  const uniqueInternalY = new Set(internals.map(box => Math.round(box.y)));
+  const uniqueInternalX = new Set(internals.map(box => Math.round(box.x)));
+  assert.ok(uniqueInternalY.size >= 4 && uniqueInternalX.size >= 5, 'Internal topology should not be forced into a coarse uniform grid');
+
+  // Zoomable ~5+ cards across canvas extent.
+  const xs = [...anchors.values()].flatMap(el => [el.x, el.x + el.width]);
+  const spanWidth = Math.max(...xs) - Math.min(...xs);
+  assert.ok(spanWidth >= 2400, `Expected spacious zoomable C4 canvas width >= 2400, got ${spanWidth}`);
+
+  // Verify library discovery ignores artifacts/plan.md cleanly.
+  const libDir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'locus-plan-scan-')));
+  t.after(() => rm(libDir, { recursive: true, force: true }));
+  const topicDir = path.join(libDir, 'c4-role-zoned');
+  await mkdir(path.join(topicDir, 'artifacts'), { recursive: true });
+  await writeFile(path.join(topicDir, 'c4-role-zoned.mjs'), exampleSource);
+  await writeFile(path.join(topicDir, 'artifacts', 'plan.md'), examplePlan);
+  const catalog = await buildProjectCatalogSnapshot(libDir, { name: 'Demo', folder: libDir });
+  assert.deepEqual(catalog.topics.map(topic => topic.slug), ['c4-role-zoned']);
+  assert.deepEqual(catalog.topics[0].children, []);
 });

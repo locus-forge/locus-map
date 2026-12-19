@@ -18,9 +18,10 @@ View choice:              purpose, output format, file type and composition (inc
                           target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
                           for calls or branches, the question to check, sufficient evidence and what would change the choice
 Component checkpoint:     pending (excerpt and omissions) | approved (<specimen>) | skipped — <reason> | n/a (Pi)
-Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
+Diagram plan:             artifacts/plan.md (rev N — approved (user) | reviewed (independent) | self-reviewed (autonomous) | pending)
+Orientation:              requested reading order and axes; C4 role-based zoning (Top actors, Center boundary, Side externals, Bottom stores) for architecture; TB for an open directed flow; reason
 Main path and roles:      ordered IDs; entry, steps, result, helpers, records (also in facts.md);
-                          or none — <reason>; reading order: <IDs/groups> for independent series or intentional non-straight order
+                          or none — <reason> (e.g. multi-flow C4 architecture; see artifacts/plan.md zoning); reading order: <IDs/groups>
 Source repository and revision:
 Current route:            Draw source draft | accepted Map research route
 Draw skill:               resolved file URL and installed package version, for local use only

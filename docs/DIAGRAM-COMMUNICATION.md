@@ -31,7 +31,9 @@ written directly as a semantic model; in the card source route the selected prof
 colours and shapes, and `page.legend` is the visible key. The independent acceptance
 gate of section 2, the reader check of section 6 and the R0–R7/S4–S9 order apply to the **research route**, which is
 required when the user asks for a verified diagram or for a decision, sequence or ArchiMate view. In the source
-route the author keeps the narrative (question, story roles, guards, evidence) in `facts.md`, builds and inspects
+route the author keeps the narrative (question, story roles, guards, evidence) in `facts.md`, persists and reviews the
+Diagram Plan (`artifacts/plan.md`, covering component inventory, exact technical names, role-based spatial zoning, scale
+intent, and Inspector assignments) before writing or updating `.mjs`, builds and inspects
 drafts freely, and never calls the result verified. Its `condition` field stays in the Inspector, so a
 behaviour-changing guard must also be visible on the canvas through the label wording or a page note. A split into
 an overview and a detail is proposed to the user, never made on the author's own.

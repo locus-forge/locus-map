@@ -1,6 +1,6 @@
 # Turn one question into one connected canvas
 
-For an event or process explanation, start from a real event: who calls the entry point, what data crosses the next boundary, which condition changes the path, and where the result is stored or returned. Record the source for each action and relation. Keep the direction and verb of the real handoff. Place inputs and supporting cards next to their actual consumer. If a card has no supported connection, check the source or explain the gap; an invented arrow would change the answer.
+For an event or process explanation, start from a real event: who calls the entry point, what data crosses the next boundary, which condition changes the path, and where the result is stored or returned. Record the source for each action and relation. Keep the direction and verb of the real handoff. For a structural C4 architecture map, follow [role-based spatial zoning](diagram-plan.md#1-classical-c4-role-based-spatial-zoning-no-forced-grids) (actors at top, internal components arranged by topology inside the dashed boundary, external libraries and consumers on the sides near their partners, and both input and output persistent stores in the bottom persistence layer). For a linear workflow or process, place inputs and supporting cards next to their actual consumer. If a card has no supported connection, check the source or explain the gap; an invented arrow would change the answer.
 
 A child workflow should make sense on direct entry. Show what led to this branch
 on the parent, who chose it and what reaches the caller. Give each independent
@@ -26,9 +26,9 @@ On a child canvas use one authored return, on a context card at the start of the
 For an interactive explanation, cover every semantic node and arrow unless the reader asks for a narrower scope.
 Keep the action, direction and any decisive condition visible with Inspector closed.
 
-- **Node.** Name the participant, step or decision. On selection, explain its responsibility and one useful detail, such as what it checks or changes.
-- **Arrow.** Label the handoff. On selection, explain who passes what to whom, when and with what effect. For a command, show the invocation, expected reply and a failure the caller can recognize.
-- **Evidence.** Give the reader a way to check each explanation. Cite the relevant source on that element. If evidence is missing, state the gap. Never invent a source or pad a note by repeating the label.
+- **Node.** Name the participant, step or decision with its concrete technical identity (real package, module, namespace, CLI/entrypoint, format or contract in the technology/subtitle slot, plus a concise responsibility). On selection, explain its responsibility, behavioral limits, invariants and owned contract.
+- **Arrow.** Label the handoff with a concrete **action + object** (such as `Reads export v3`, `Calls score()`, `Publishes package v6` — never vague `Uses` or `Data`). On selection, explain who passes what to whom, when, under what guard and with what effect. For a command, show the invocation, expected reply and a failure the caller can recognize.
+- **Evidence.** Give the reader a way to check each explanation. Cite the relevant source (`path` or `path:lines`) and attach primary `materials` where helpful. If evidence is missing, state the gap. Never invent a source or pad a note by repeating the label.
 
 In the batch example, select “submits rows” to learn why duplicates reach validation. Select “sends first dated row per ID” to compare the accepted rows.
 A visual-only sketch needs no Inspector content. On research maps, establish the notes and evidence before approval and preserve the accepted projection.

@@ -17,12 +17,12 @@ Follow the [checkout rules](folder.md#source-checkout) for code. The current req
   For each in-scope remark, continue or create one entry with the user's words, observed version and affected element
   when known. Code changes alone need no feedback file.
 
-For edits, read project preferences and relevant feedback. Keep the topic, map ID, title and links.
+For edits, read project preferences, `artifacts/plan.md` (when present) and relevant feedback. Keep the topic, map ID, title and links.
 Test copies under `archive/` and put only requested alternatives in `drafts/`.
-Resume at the first affected stage. Layout changes stay in the build loop.
+Resume at the first affected stage. Before modifying components, relations, boundaries, or layout in `<name>.mjs`, update `artifacts/plan.md` (rev N+1) and run its [Plan Review gate](../04-author/diagram-plan.md#4-mandatory-plan-review-gate-before-writing-or-updating-mjs). Pure cosmetic tweaks stay in the build loop.
 For changed meaning, [check the affected claims](../04-author/grounding.md). For research, return to the responsible
 phase for fresh independent review before building a [new revision](../authoring-order.md). Preserve the edited original.
-Edit the author source, rebuild and inspect the candidate at reading size. Follow [draft replacement rules](folder.md#updates).
+Edit the author source (keeping `// Plan:` in sync), rebuild and inspect the candidate at reading size. Follow [draft replacement rules](folder.md#updates).
 
 Report the revision, checks, gaps and any affected scenarios or callers. Update the feedback entry when applicable
 with the candidate revision, result and any user response. A reader's answer cannot establish user acceptance.

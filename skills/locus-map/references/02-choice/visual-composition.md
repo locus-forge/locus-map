@@ -54,7 +54,7 @@ Skip exploratory templates only after the layout fits the question, evidence and
 
 | Default track | Where to start | Delivered format in Locus Map |
 | --- | --- | --- |
-| Standard C4 architecture (Context, Container, Component) | Use [selection](selection.md) (recommended `c4-reference-v1`) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
+| Standard C4 architecture (Context, Container, Component) | Use [selection](selection.md) and [diagram plan](../04-author/diagram-plan.md) (role-based spatial zoning, zoomable ~5-wide density, `draw-scene-v1` `.mjs` or `c4-reference-v1` — no forced grids) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Step-by-step code workflow or branching pipeline with real handoffs | Use [selection](selection.md) (choose by handoff and reading direction) | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Agreed custom visual composition **with** clickable Inspector `details`, `materials`, `sources`, or `[[links]]` | Author `<topic>/<topic>.mjs` (`draw-scene-v1`, `Scene` + metadata) → `locus-map build --source` | `<topic>.locus-map.json` (`source`, `claims: "unverified"`) |
 | Verified claims, physical `component` containment, ordered `sequence`, guarded `decision`, or ArchiMate subset | `skills/locus-map-research/SKILL.md` | `<topic>.locus-map.json` (R0–R7 accepted build) |
@@ -107,19 +107,20 @@ instead needs the actual controls, the file to share and a way to check the resu
 
 ## Deliver a custom Draw `Scene` into `.locus-map.json` (`draw-scene-v1`)
 
-1. Resolve `@locus-forge/locus-draw/skill` using [installed Draw authoring](draw-skill.md). Read its
+1. Persist and review `<topic>/artifacts/plan.md` first using [diagram plan and review](../04-author/diagram-plan.md) (inventory with exact technical names, role-based spatial zoning, ASCII sketch, zoomable ~5-wide scale intent, and Inspector assignments).
+2. Resolve `@locus-forge/locus-draw/skill` using [installed Draw authoring](draw-skill.md). Read its
    `SKILL.md`, `references/composition-types/index.md`, `references/diagrams-js/authoring.md`, and
    `references/diagrams-js/layout.md`.
-2. Author `<topic>/<topic>.mjs` using `@locus-forge/locus-draw` (`Scene`, `layout.*`, `segmentBar`,
-   `calloutRail`, etc.). Bind every clickable region/block with `block.withSemanticId(id)`,
+3. Author `<topic>/<topic>.mjs` (with `// Plan: artifacts/plan.md (...)` header) using `@locus-forge/locus-draw` (`Scene`, `layout.*`, `segmentBar`,
+   `calloutRail`, etc.). Let topology and readability choose canvas dimensions on a zoomable canvas (orienting card density around ~5 cards across at reading zoom, without artificial width caps); treat any helper coordinate grid strictly as an optional fine alignment aid, never a rigid N×M slot matrix dictating role placement. Bind every clickable region/block with `block.withSemanticId(id)`,
    `customData: { locusSemanticId: id }`, top-level `bindings`, or inline `block`/`elements`/`elementIds`
    on `nodes` and `relations`. Wrap multi-element visual units in `scene.group([...])` so clicking any
    child element opens the same Inspector card. For a real transfer, declare the directed relation,
    bind its arrow to the matching endpoints and give it the relevant explanation. A visual arrow alone
    does not create a model edge. Keep decorative leaders out of the model.
-3. Attach `details` (CommonMark/LaTeX), inline `materials`, and `sources` in
+4. Attach `details` (CommonMark/LaTeX), inline `materials`, and `sources` in
    the same `<topic>.mjs` export (`{ profile: "draw-scene-v1", id, title, question, scene, nodes, relations }`).
-4. Build via [the source command](../../SKILL.md#5-build-and-check-the-result) to retain the preview and checks. This runs
+5. Build via [the source command](../../SKILL.md#5-build-and-check-the-result) to retain the preview and checks. Interactive source builds are zoomable by default (`--single-screen` is only for fixed 1600×1000 static deliverables). This runs
    the official Chromium `restore()` + PNG check pipeline and publishes `<topic>/<topic>.locus-map.json`
    with Edit/Save protection and `[[links]]` support (`from` + `node`) when safe to publish.
    Check [the publication result](../01-context/folder.md#updates). On a copy, inspect both a node and a real edge.

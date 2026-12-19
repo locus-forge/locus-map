@@ -185,8 +185,15 @@ export default {
   assert.equal(isNamesakeMjsTopic(mjsPath), true);
   assert.equal(isNamesakeMjsTopic(join(topicDir, 'other.mjs')), false);
 
-  // 1. First build publishes <topic>/<topic>.locus-map.json beside <topic>.mjs.
-  const first = await buildTopicModule({ sourcePath: mjsPath }, { build: deterministicTopicBuild });
+  // 1. First build publishes <topic>/<topic>.locus-map.json beside <topic>.mjs and forwards reading-mode options.
+  let forwardedSingleScreen;
+  const first = await buildTopicModule({ sourcePath: mjsPath, singleScreen: true }, {
+    build: (args, deps) => {
+      forwardedSingleScreen = args.singleScreen;
+      return deterministicTopicBuild(args, deps);
+    },
+  });
+  assert.equal(forwardedSingleScreen, true);
   const dest = join(topicDir, 'prediction-strategy.locus-map.json');
   assert.equal(first.publication, 'published');
   assert.equal(first.publishedBundlePath, dest);

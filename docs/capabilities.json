@@ -39,6 +39,7 @@
         "An optional readingTree declares ordered ownership edges for a foldable View projection. Edit and Save retain the full admitted drawing.",
         "The compiler creates one semantic view. C4 Component notation selects vocabulary and appearance; source areas are reading areas, not canonical contains ownership.",
         "The source subset has flow/data/call/dependency relations, without canonical contains or sequence/order. Do not infer a different family from a profile name.",
+        "Interactive --source builds default to zoomable/pannable readiness (readingMode interactive, readingZoom 1): FIT_ZOOM_MIN and RENDERED_TEXT_MIN at 1600x1000 Fit report warnings while TEXT_AT_100_PERCENT_MIN enforces readable font sizes at 100% zoom alongside overflow, collision, routing, and semantic admission errors. Pass --single-screen (API singleScreen: true) for fixed single-screen deliverables where Fit zoom and Fit text sizes must fail the build (--multi-screen remains a compatible alias for interactive mode). Structural C4 views omit MAIN_PATH_MISSING unless mainPath / LM_MainPath is explicitly declared; editorial flow views with edges still report it.",
         "Successful output remains draft with unverified claims. Optional citation bindings check source identity and ranges, never meaning. A real browser is required for a complete build; no R7 packet is required."
       ],
       "docs": [

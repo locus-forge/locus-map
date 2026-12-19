@@ -16,7 +16,7 @@ disappear with the worktree. Name the folder and its primary source (`<diagram>.
   drafts/                    active draft variants (<variant>/<variant>.*)
   artifacts/
     locus-map.puml           preview stub (when using PlantUML), included as artifacts/locus-map.puml
-    handoff.md, facts.md     continuation record and source facts
+    handoff.md, plan.md, facts.md   continuation record, reviewed Diagram Plan and source facts
     citations.json           optional --citation-bindings input
     builds/<n>/              one directory per build attempt, as build-map writes it
 ```
@@ -96,17 +96,17 @@ task or a temporary directory. A preflight build goes to a temporary directory. 
 
 An update rebuilds the layout from the source; it never preserves an old arrangement by patching the saved scene.
 
-1. Edit the namesake `.mjs`, original `.puml`, authored schema-v1 `.map.json` or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
+1. For structural, component, relation, or layout changes, update `artifacts/plan.md` to the next revision and complete its [Plan Review gate](../04-author/diagram-plan.md#4-mandatory-plan-review-gate-before-writing-or-updating-mjs) before editing the source. Then edit the namesake `.mjs` (updating its `// Plan:` header comment), original `.puml`, authored schema-v1 `.map.json` or its retained generator. Regenerate its input if needed and build into the next `artifacts/builds/<n+1>/`; create `artifacts/builds/` before the
    first build, because the build refuses a missing parent directory. Those builds are the revision history: add no
    snapshot folders, stage dumps or second copies of the map. Never edit the saved scene or document with scripts.
-2. For card layouts apply [main-path readiness and exceptions](../05-check/checks.md#main-reading-path-warnings). For a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
+2. For card layouts apply [main-path readiness and exceptions](../05-check/checks.md#main-reading-path-warnings). Structural C4 architecture maps are multi-flow topologies and do **not** require `LM_MainPath` (use [role-based spatial zoning](../04-author/diagram-plan.md#1-classical-c4-role-based-spatial-zoning-no-forced-grids) instead of forced grids or a single straight spine). For a single-flow editorial or process view with a straight reading path, when the declaration is missing or the old cells or coordinates fold it (`MAIN_PATH_TURNS` or the
    entry/result rows fail), remove every `LM_Cell` and `LM_Position`, because one of them keeps the whole source in
    grid or explicit mode, where the engine does not place the path; remove the `LM_Row` that held the path too. Then
    the engine places the path from `LM_MainPath` and the other cards by their relations. Stop on a failed
-   `MAIN_PATH_MISSING` unless the documented independent-series/non-straight-order exception applies.
+   `MAIN_PATH_MISSING` on a single-flow editorial view unless the documented independent-series/non-straight-order exception applies.
    Repair unintended folding introduced only to fit a viewport. Preserve a requested non-straight order
    or a compact snake deliberately selected for an open-layout chain, and check every transition.
-   Use grid or explicit placement where alignment explains the relationships.
+   Use explicit or role-zoned placement where spatial position explains roles and relationships — never force a coarse rectangular N×M grid onto C4 components.
    Inspect actual forks at reading zoom. Automatic placement can put a side branch beside its parent even when both
    children represent the next stage. When that hides the fork, compare the automatic result with one sibling
    alignment (a row for top-down reading, a column for left-to-right). Keep the same nodes, directed

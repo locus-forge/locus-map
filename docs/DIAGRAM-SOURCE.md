@@ -19,10 +19,22 @@ never converts its profile.
 
 ## Choosing a source layout
 
-Start with the reader's question and the target size. Check the installed Draw type descriptions, examples
-and limits. [Compare layouts](../skills/locus-map/references/02-choice/visual-composition.md#match-the-layout-to-the-question)
-on the same facts. Keep the chosen Draw scene, bind its selectable elements and build it as
-`draw-scene-v1`. A request for steps or a task hierarchy does not prescribe a card style.
+Start with the reader's question and the delivery surface. Standard interactive
+Locus Map diagrams are meant to be **zoomed and panned** in the viewer rather
+than squeezed into one unzoomed `1600×1000` screen. Let topology and readability
+choose canvas dimensions without artificial width or column caps, orienting card
+proportions around roughly **~5 cards across** at desktop reading zoom (avoiding
+giant 4-across cards that dominate the viewport). Check the installed Draw type
+descriptions, examples and limits, and [compare layouts](../skills/locus-map/references/02-choice/visual-composition.md#match-the-layout-to-the-question)
+on the same facts. For standard C4 Context, Container, and Component views,
+default to [role-based spatial zoning](C4-AUTO-LAYOUT.md#role-based-spatial-zoning-for-c4)
+(actors at top, internal components arranged by dependency topology inside the
+dashed boundary, external libraries/consumers on the left/right sides, and both
+input and output persistent stores at the bottom) rather than forced N×M grids.
+Keep the chosen Draw scene, bind its selectable elements and build it as
+`draw-scene-v1` (any helper coordinate grid in custom JS is strictly a fine
+alignment aid, never a rigid slot matrix dictating role placement). A request
+for steps or a task hierarchy does not prescribe a card style.
 For an explicit notation or style, see the [named styles](../skills/locus-map/references/02-choice/named-styles.md)
 and [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md).
 
@@ -125,9 +137,11 @@ do not identify a unique native arrow caption.
 
 A module function receives `{ cardText }` with sizes for `title` (21), `body`
 (18), `metadata` (14) and `caption` (16) in scene units. Pass the corresponding
-value as Draw's `size`. Measure before placing the next row. For a wide process,
-check that about five neighboring cards remain legible together at desktop
-reading zoom. Explicit sizes in existing scenes are preserved.
+value as Draw's `size`. Measure before placing the next row. For both wide
+processes and architectural maps, orient card proportions around roughly five
+cards across at desktop reading zoom (without imposing a hard width or column
+cap) so cards stay balanced rather than dominating a single screen. Explicit
+sizes in existing scenes are preserved.
 
 ### Semantic binding options
 
@@ -408,14 +422,32 @@ refused.
 
 ## Checks and Inspector warnings
 
-The fixed thresholds remain in `src/authoring/diagramChecks.js`: Fit warns below
-0.70 and fails below 0.55; rendered names fail below 13 px; body, technology,
-and visible relation labels below 10 px; tags below 9 px. Empty tiers and hidden
-labels are excluded.
+The fixed readability thresholds live in `src/authoring/diagramChecks.js`: Fit
+overview thresholds at `1600×1000` warn below `0.70` (`FIT_ZOOM_WARNING`) and
+flag below `0.55` (`FIT_ZOOM_MIN`); per-role text minimums are `13 px` for
+names, `10 px` for body, technology, and visible relation labels, `9 px` for
+tags, notes, legend, and footer, and `22 px` for page titles. Empty tiers and
+hidden labels are excluded.
+
+Interactive `--source` builds default to **zoomable/pannable readiness**
+(`readingMode: "interactive"`, `readingZoom: 1`): the diagnostic PNG and `fit`
+fields still measure the whole scene at Fit in `1600×1000`, `FIT_ZOOM_MIN` and
+`RENDERED_TEXT_MIN` (at Fit) report **warnings**, and `TEXT_AT_100_PERCENT_MIN`
+enforces the per-role text thresholds as build **errors** on browser-measured
+scene font sizes at 100% reading zoom (alongside overflow, collision, routing,
+area, and semantic admission errors). Verify orientation at Fit and inspect the
+entry, branches, and labels at 100% in the interactive viewer.
+
+For a fixed single-screen static deliverable (such as a slide or handout PNG
+that must stay legible unzoomed at `1600×1000`), pass **`--single-screen`**
+(API: `singleScreen: true`). That mode records `readingMode: "single-screen"`
+and promotes `FIT_ZOOM_MIN` and `RENDERED_TEXT_MIN` to build-blocking errors.
+`--multi-screen` (API: `multiScreen: true`) remains accepted as a
+backwards-compatible alias for the default interactive mode and cannot be
+combined with `--single-screen`. Neither switch changes the viewer's opening
+zoom.
 
 Pass `--style handwritten` for Excalifont. To add diagonal card fills, also pass `--handwritten-card-fill hachure`. The default handwritten card face retains its profile fill. With hatching, ordinary white editorial cards use a pale gray hatch, while the accent keeps its own color. Card text and relation lines retain their independent paint. ArchiMate retains the prescribed notation fills.
-
-For a source document intended to be read across multiple screens, pass `--multi-screen` (API: `multiScreen: true`). The PNG and `fit` fields describe the whole scene at Fit. In this mode `FIT_ZOOM_MIN` and `RENDERED_TEXT_MIN` report warnings, and `TEXT_AT_100_PERCENT_MIN` enforces the same per-role thresholds on browser-measured scene font sizes at 100% zoom. The report records `readingMode` and `readingZoom`. Verify the entry and branch continuations in the interactive viewer. This option does not change its opening zoom.
 
 The build also checks actual browser text overflow, card/label/page collisions,
 glyph/text overlap, area member escape, unrelated edge crossings, unsupported geometry, semantic
@@ -481,7 +513,7 @@ open with their authored layout. Authors can generate the declaration from
 nested JavaScript data without computing coordinates.
 
 In a source checkout, run `node examples/compact-tree/map.mjs > garden.map.json`,
-then `node scripts/locus-map.mjs build --source garden.map.json --out-dir garden-build --multi-screen`.
+then `node scripts/locus-map.mjs build --source garden.map.json --out-dir garden-build`.
 Open the resulting document and use the small round controls beside branch
 cards at reading zoom (50% or above). At overview zoom, use Inspector to
 fold a branch. The reading view retains authored card widths and wraps a
@@ -548,8 +580,14 @@ Top-aligned cards of unequal height can therefore stay straight. A V with
 separated bands turns once; a V with overlapping bands has no turn. All limits
 are zero. Without a declaration, none of these four rows is emitted.
 
-A source build of a C4 or editorial view always adds `MAIN_PATH_MISSING`
-(`warning`): `passed: true` when the path is declared, `passed: false` without it.
-The failing row is also printed to stderr and listed in the build diagnostics.
-It never fails the build, because a view without one flow must still build; the
-Map skill decides whether such a view may be delivered.
+A source build of an editorial view with at least one relation adds
+`MAIN_PATH_MISSING` (`warning`): `passed: true` when the path is declared,
+`passed: false` without it. Structural C4 views (`c4-reference-v1`,
+`c4-modern-v1`, `c4-modern-v2`) are multi-flow architecture maps and omit
+`MAIN_PATH_MISSING` when no main path is declared; if a C4 source explicitly
+declares `mainPath` / `LM_MainPath`, the four straight-path warning checks still
+run. Edge-free catalogs, summaries, and comparison boards (`relations: []`) omit
+`MAIN_PATH_MISSING` in every profile. A failing `MAIN_PATH_MISSING` row is also
+printed to stderr and listed in the build diagnostics. It never fails the build,
+because a view without one flow must still build; the Map skill decides whether
+such a view may be delivered.

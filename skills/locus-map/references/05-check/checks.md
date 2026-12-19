@@ -7,11 +7,9 @@ Each check has a `code`, `severity`, `passed`, the offending `ids`, its `value` 
 A failed error check means no document was published; the diagnostic PNG beside it, when the render got that
 far, shows what went wrong. Invalid source fails earlier: no directory is created and stderr names the field.
 
-Preserve the main flow and expand the canvas when the content needs more space.
-Use `--multi-screen` only with Map `build --source` for a canvas read by panning. It
-changes Fit/text-at-Fit failures to warnings and adds `TEXT_AT_100_PERCENT_MIN`;
-it neither creates pages nor relaxes schema, attachment, collision or routing limits.
-Research builds and standalone Draw do not accept this Map switch.
+Preserve the topology and expand the canvas when the content needs more space — standard interactive Locus Map diagrams are **zoomable and pannable by default** (`readingMode: "interactive"`, `readingZoom: 1`).
+In the default interactive mode, `FIT_ZOOM_MIN` and `RENDERED_TEXT_MIN` at 1600×1000 Fit report **warnings** (overview diagnostics), while `TEXT_AT_100_PERCENT_MIN` enforces readable role font sizes at 100% zoom alongside overflow, collision, routing, area, and semantic checks.
+Pass `--single-screen` with Map `build --source` **only** when delivering a fixed single-screen image (slide or handout) that must remain readable unzoomed at 1600×1000 — it promotes `FIT_ZOOM_MIN` and `RENDERED_TEXT_MIN` to build errors. (`--multi-screen` remains accepted as a backwards-compatible alias for the default interactive mode; research builds and standalone Draw do not accept either switch.)
 Check the entry, arrows, branch continuations and outcome at 100% in the viewer.
 Use the build PNG at Fit for orientation. Font size at 100%, overflow, routing,
 collisions and semantic checks still gate the build. Check the delivered image at
@@ -44,9 +42,9 @@ Technical failures remain failures. A passing render or a warning-free custom sc
 
 ## Check geometry and titles
 
-Before accepting geometry, compare the actual composition with the verbatim request and sketch.
+Before accepting geometry, compare the actual composition with `artifacts/plan.md`, the verbatim request and any sketch.
 Verify continuity or requested page boundaries, axes, grouping, chronology, adjacency, shared conclusions
-and click destinations. A green report with a missing spatial requirement is not ready.
+and click destinations. For structural C4 views, verify [role-based spatial zoning](../04-author/diagram-plan.md#1-classical-c4-role-based-spatial-zoning-no-forced-grids) (actors at top, internal components arranged by dependency topology inside the dashed boundary with no forced N×M grid, externals on the sides near their partners, both input and output stores in the bottom persistence layer, and balanced ~5-cards-across proportions rather than giant screen-filling cards). A green report with a missing spatial requirement is not ready.
 Check every reading region, including the last column and the end of long series.
 
 Read the longest short titles at 100% before settling on a profile. A wide
@@ -87,9 +85,9 @@ supporting cards beside the steps that use them.
 
 | Code | Means | Fix |
 |---|---|---|
-| `TEXT_AT_100_PERCENT_MIN` (multi-screen) | A role is too small at the declared 100% reading scale | Use a readable type size and inspect each reading region in the viewer |
-| `FIT_ZOOM_MIN` (single-screen) | The whole page is too large to read at 1600×1000 (zoom below 0.55) | Use `--multi-screen` when the format allows panning. For a fixed-size deliverable, check the requested reading scale and preserve the required content |
-| `RENDERED_TEXT_MIN` (single-screen) | Some role renders below its minimum (names 13 px, body and labels 10 px, tags and notes 9 px, title 22 px) | Check the reading scale first. Use `--multi-screen` when the format allows panning |
+| `TEXT_AT_100_PERCENT_MIN` (interactive default) | A role is too small at the declared 100% reading scale | Use a readable type size (`cardText` / profile sizes) and inspect each reading region in the viewer |
+| `FIT_ZOOM_MIN` (`--single-screen` only) | The whole page is too large to read unzoomed at 1600×1000 (zoom below 0.55) | Omit `--single-screen` for a standard zoomable interactive map. For a fixed-size deliverable, check the requested reading scale and preserve the required content |
+| `RENDERED_TEXT_MIN` (`--single-screen` only) | Some role renders below its minimum at Fit (names 13 px, body and labels 10 px, tags and notes 9 px, title 22 px) | Omit `--single-screen` for a standard zoomable interactive map, or adjust fixed-page typography/scope for a static image |
 | `CARD_TEXT_OVERFLOW` | Text does not fit its card | Shorten `body` or `technology` without losing requested content; in C4, `size: "wide"`. Move detail to `details` only when the agreed surface permits Inspector-only text; keep requested canvas content on the canvas. If it still cannot fit, return the surface/split choice to the user |
 | `CARD_OVERLAP` | Two cards overlap | Check explicit positions; in grid this means a bug, report it |
 | `LABEL_NO_SLOT` | A label found no free place | Widen the gap, shorten the label, or set `labelPosition` |
@@ -109,7 +107,7 @@ supporting cards beside the steps that use them.
 | `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width and engineering naming guidance above; preserve technical specifics and clarity rather than compressing titles into cryptic stubs |
 | `TONE_SATURATION_WARNING` | Editorial canvas is flooded with colored tones (`negative`/`caution` on `>= 50%` of cards or `>= 60%` colored cards across `>= 4` cards) | Return cards to neutral by default, reserve color for 1–2 genuine highlights (active pivot or live blocker), and keep closed/negative research outcomes neutral with text or a compact status pill |
 | `CARD_SLOT_OVERLOAD_WARNING` | One or more cards stack `tag`/`badge` + `technology` + dense `body` together or use an overlong ALL-CAPS `tag` | Revisit the visible fields with the installed Draw skill. Keep requested content and put supporting evidence in Inspector `details` |
-| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (multi-screen) | Whole-map overview falls below the single-screen limits | Verify the pannable view at 100%. For a requested screenshot, recompose until the visible labels are readable at Fit |
+| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (interactive default) | Whole-map overview at 1600×1000 falls below the single-screen thresholds | Normal for rich zoomable interactive maps (~5+ cards wide); verify the pannable view at 100%. For a fixed static screenshot, pass `--single-screen` and recompose until visible labels are readable at Fit |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check [Inspector coverage](../04-author/connected-diagram.md#decide-what-belongs-in-inspector) even on unflagged elements. Resolve gaps in scope and record any unavailable evidence. |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
 | `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |
@@ -191,7 +189,7 @@ Declare `LM_MainPath("entry process result")` in PlantUML (or root `mainPath` in
 JSON) with the actual start, each connected step and the final reader-visible
 outcome. Check the direction of the drawn arrows. Start with automatic placement
 and add placement hints when they clarify a specific relationship. For a straight main path, readiness requires
-the four path rows listed below and `MAIN_PATH_MISSING` in `check.json`, each with
+the four path rows listed below in `check.json` (plus `MAIN_PATH_MISSING` with `passed: true` on editorial flow views; C4 views with an explicit `LM_MainPath` emit only the four path rows), each with
 `passed: true`. Missing or failed rows block a straight-path delivery.
 For a cycle, follow one observable event through the repeat condition. Keep
 independent starts separate. Neither case requires artificial start or end symbols.
@@ -235,10 +233,14 @@ Top-aligned cards of unequal height can therefore stay straight. A V with
 separated bands turns once; a V with overlapping bands has no turn. All limits
 are zero. Without a declaration, none of these four rows is emitted.
 
-A source build of a C4 or editorial view with at least one relation adds `MAIN_PATH_MISSING`
+A source build of an editorial view with at least one relation adds `MAIN_PATH_MISSING`
 (`warning`): `passed: true` when the path is declared, `passed: false` without it.
-Edge-free catalogs, summaries, and comparison boards (`relations: []`) omit `MAIN_PATH_MISSING`
-so the check never pressures authors into inventing artificial arrows.
-The failing row is also printed to stderr and listed in the build diagnostics.
+Structural C4 views (`c4-reference-v1`, `c4-modern-v1`, `c4-modern-v2`) are multi-flow
+architecture maps and omit `MAIN_PATH_MISSING` when no main path is declared (if a C4
+source explicitly declares `mainPath` / `LM_MainPath`, the four straight-path warning
+checks still run). Edge-free catalogs, summaries, and comparison boards (`relations: []`)
+omit `MAIN_PATH_MISSING` in every profile so the check never pressures authors into
+inventing artificial arrows or forcing a multi-flow C4 diagram onto a single straight spine.
+A failing `MAIN_PATH_MISSING` row is also printed to stderr and listed in the build diagnostics.
 It never fails the build, because a view without one flow must still build; the
 Map skill decides whether such a view may be delivered.

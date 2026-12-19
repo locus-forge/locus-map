@@ -34,6 +34,6 @@ Make key names easy to find through hierarchy, placement and restrained emphasis
 Use [Inspector notes and sources](connected-diagram.md#decide-what-belongs-in-inspector) for supporting detail.
 Do not use an interaction, a fixed item count or generic step names to hide a required part of the explanation.
 
-Before building, follow one example with Inspector closed. Can a reader tell which input controlled the result, where it changed hands and what would change a different outcome?
+Before writing or updating `<topic>.mjs`, carry the verified component inventory, exact technical names, action+object relations, role-based spatial zoning, zoomable scale intent and Inspector assignments into `artifacts/plan.md` and pass the [Plan Review gate](diagram-plan.md#4-mandatory-plan-review-gate-before-writing-or-updating-mjs). Follow one example with Inspector closed: can a reader tell which input controlled the result, where it changed hands and what would change a different outcome?
 Compare the answer with the original question and each explicit requirement. Replace placeholders with supported facts.
-If evidence changes the plan, correct the brief and affected source. If it forces a different form or less coverage, explain the loss and resolve that choice before continuing.
+If evidence changes the plan, correct `artifacts/plan.md`, the brief and affected source. If it forces a different form or less coverage, explain the loss and resolve that choice before continuing.

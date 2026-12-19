@@ -21,19 +21,19 @@ The 2–4 components below illustrate one form. An approved template covering th
 
 Before writing full diagram sources or `locus-map.toml`:
 
-1. **Present the diagram plan.** Give each canvas its own reader question and say what
+1. **Persist and present the Diagram Plan.** Save the full plan in `<diagram>/artifacts/plan.md` using [artifact-plan.md](../../assets/artifact-plan.md) and [diagram plan and review](../04-author/diagram-plan.md). Give each canvas its own reader question and say what
    each candidate shows or loses. Name its Map family (`semantic`, `component`,
    `sequence` or `decision`), authoring route (`--source`, research via
-   `--single-diagram` or an explicitly agreed standalone sketch) and Draw profile.
-   Use `c4-reference-v1` by default for a **structural** architecture view. An overview
+   `--single-diagram` or an explicitly agreed standalone sketch) and Draw profile
+   (`draw-scene-v1` or `c4-reference-v1` by default for a **structural** C4 architecture view with role-based spatial zoning — Top actors, Center boundary by topology without forced grids, Side externals, Bottom input/output stores, and zoomable ~5-cards-across density). An overview
    can also follow an interaction. Choose workflow geometry by handoffs, use
    `task-card-v1` for `--tasks-dir` and use `c4-modern-v2` only when explicitly chosen.
    Keep the [route limits](../02-choice/selection.md) visible. A standalone Draw `.excalidraw`
    sketch can be a `[[links]].to` target (`view = "sketch"`, without `node`).
    It cannot trigger outgoing links or be pinned in `[models]` and has no semantic
    Inspector `details`, `materials` or `sources`.
-   Show the planned explanation first. For several maps, use one expandable summary per question when supported, or a compact outline in plain text.
-   State what begins and ends the full explanation, who or what participates and which files, decisions and outcomes the reader will see.
+   Show the planned explanation and ASCII zone sketch first. For several maps, use one expandable summary per question when supported, or a compact outline in plain text.
+   State what begins and ends the full explanation, who or what participates (with exact technical names) and which files, decisions and outcomes the reader will see.
    Distinguish likely roles from facts still to check. Identify what the excerpt leaves out and where the complete canvas will reconnect.
 2. **Build 2–4 real specimen cards/components.** Author a minimal specimen source file at `<diagram>/artifacts/checkpoint/specimen.puml` (or `.map.json`, or `specimen.mjs` for a custom Draw scene) and build it to a separate build subdirectory `--out-dir <diagram>/artifacts/checkpoint/builds/1` (never put the specimen source inside `--out-dir` or the published project root so output checks and project discovery stay clean). Show the part that could change the choice.
    Use a visible “Sample” label and descriptive slots such as `[setting that selects the input]` when content is provisional.
@@ -55,7 +55,7 @@ Before writing full diagram sources or `locus-map.toml`:
 
 ## Step 2: Full build and delivery (only after approval)
 
-1. Apply the agreed changes and [verify the whole mechanism](../04-author/grounding.md). Then author and build every planned canvas using the selected route's delivery flow (`artifacts/builds/<n>/` + `check.json` for `--source`; `build.json`, metrics, and saved-scene checks for `research`).
+1. Apply the agreed changes, [verify the whole mechanism](../04-author/grounding.md), update `artifacts/plan.md` with verified technical names/citations, and complete its [Plan Review gate](../04-author/diagram-plan.md#4-mandatory-plan-review-gate-before-writing-or-updating-mjs) before writing `<diagram>.mjs`. Then author and build every planned canvas using the selected route's delivery flow (`artifacts/builds/<n>/` + `check.json` for `--source`; `build.json`, metrics, and saved-scene checks for `research`).
 2. Inspect every route report (`checks[]`, including warnings such as `EDGE_ROUTE_DETOUR`, `ADJACENT_EDGE_DETOUR`, and `MAIN_PATH_MISSING`; see [checks](../05-check/checks.md)) and every rendered PNG. On revisions to existing documents, follow the replacement guard in [deliverable updates](../01-context/folder.md#updates) (`cmp` against the last published build before replacing the canvas root; keep a candidate when the root differs or its origin is unknown so saved viewer edits are never overwritten) before updating `locus-map.toml`.
 3. Verify the viewer opens cleanly and offer to save reusable visual defaults into `.locus-map/preferences.md`.
 
