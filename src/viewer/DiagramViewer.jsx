@@ -10,7 +10,7 @@ import { CaptureUpdateAction, Excalidraw, newElementWith, viewportCoordsToSceneC
 import '@excalidraw/excalidraw/index.css';
 import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
-import { createGestureTracker, resolveHit, singleSelection } from './interaction.js';
+import { createClickableHitCache, createGestureTracker, resolveHit, singleSelection } from './interaction.js';
 import { currentScene, documentDraftElements, sameInstallation } from './sceneState.js';
 import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, observeCanvasResize, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
@@ -150,9 +150,25 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [drawingStyle, setDrawingStyle] = useState(() => sketchState(scene?.elements, legendNodes));
   const [theme, setTheme] = useState('light');
   const [zoom, setZoom] = useState(1);
+  const stageRef = useRef(null), returnFocusRef = useRef(null), legendAnchorRef = useRef(null), legendToggleRef = useRef(null);
+  const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
+  const retainedLegendRef = useRef(null), retainedFilesRef = useRef({});
+  const spaceRef = useRef(false), gestureRef = useRef(createGestureTracker()), hoverCacheRef = useRef(null);
+  const clearHoverCursor = useCallback(() => {
+    if (stageRef.current?.dataset.clickable) delete stageRef.current.dataset.clickable;
+  }, []);
+  const setHoverCursor = useCallback(clickable => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (clickable) stage.dataset.clickable = 'true';
+    else delete stage.dataset.clickable;
+  }, []);
   // Keep the memoized editor independent of Inspector renders. A fresh callback
   // can trigger another native onChange while React is replaying a selection.
-  const onScrollChange = useCallback((_x, _y, value) => setZoom(value.value), []);
+  const onScrollChange = useCallback((_x, _y, value) => {
+    clearHoverCursor();
+    setZoom(value.value);
+  }, [clearHoverCursor]);
   const [api, setApi] = useState(null), [mode, setMode] = useState('view');
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
@@ -164,10 +180,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [legendOpen, setLegendOpen] = useState(false);
   const [legendMaxHeight, setLegendMaxHeight] = useState(null);
   const legendPanelId = useId();
-  const stageRef = useRef(null), returnFocusRef = useRef(null), legendAnchorRef = useRef(null), legendToggleRef = useRef(null);
-  const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
-  const retainedLegendRef = useRef(null), retainedFilesRef = useRef({});
-  const spaceRef = useRef(false), gestureRef = useRef(createGestureTracker());
   const suspendedRef = useRef(suspended);
   suspendedRef.current = suspended;
   const transitioningRef = useRef(transitioning);
@@ -193,6 +205,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     treeRef.current = current;
     setTree(current);
     api.updateScene({ elements: state.elements.map(el => newElementWith(el, {}, true)), captureUpdate: CaptureUpdateAction.NEVER });
+    hoverCacheRef.current = null;
   }, [api]);
   const startTree = useCallback((elements) => {
     const prepared = prepareReadingTree(model, readingTree, elements);
@@ -349,6 +362,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       api?.updateScene({ elements: filterCanvasLegendElements(latest.model, pageNotes), captureUpdate: CaptureUpdateAction.NEVER });
       elements = pageNotes;
     } else nativeElementsRef.current = structuredClone(elements);
+    hoverCacheRef.current = null;
     setDrawingStyle(sketchState(elements, legendNodes));
     setTheme(appState.theme === 'dark' ? 'dark' : 'light');
     setZoom(appState.zoom.value);
@@ -362,6 +376,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
 
   useEffect(() => {
     installedRef.current = null;
+    hoverCacheRef.current = null;
+    clearHoverCursor();
     lastEmissionRef.current = ''; driftKeyRef.current = '';
     // A replacement hides the old inspector during render, before this effect.
     // A focused removed control leaves body active; return to its opener then.
@@ -489,6 +505,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
           gridModeEnabled: input.appState?.gridModeEnabled ?? false, gridSize: input.appState?.gridSize ?? null,
         }, captureUpdate: CaptureUpdateAction.NEVER });
         if (Object.keys(input.files || {}).length) installCatalogFiles(api, input);
+        hoverCacheRef.current = null;
         api.history.clear();
         const inspectLocated = id => {
           if (treeRef.current && !treeRef.current.state.boxes.has(id)) prepareLocation(id)();
@@ -543,8 +560,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       } catch (failure) { fail(failure); }
     };
     frame = requestAnimationFrame(install);
-    return () => { cancelled = true; resizePage.disconnect(); cancelAnimationFrame(frame); installedRef.current = null; };
-  }, [api, model, scene, initialCamera, initialFraming, inspectScene, draftDrift, indexed, emitScene, setInspection, clearInspection, clearPathState, restoreOpener, startTree, choose, showTree]);
+    return () => { cancelled = true; resizePage.disconnect(); cancelAnimationFrame(frame); installedRef.current = null; hoverCacheRef.current = null; clearHoverCursor(); };
+  }, [api, model, scene, initialCamera, initialFraming, inspectScene, draftDrift, indexed, emitScene, setInspection, clearInspection, clearPathState, clearHoverCursor, restoreOpener, startTree, choose, showTree]);
 
   useEffect(() => {
     const tracker = gestureRef.current;
@@ -552,7 +569,10 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const finish = event => tracker.cancel(event);
     const keyboard = event => {
       if (suspendedRef.current || transitioningRef.current) return;
-      if (event.code === 'Space') spaceRef.current = event.type === 'keydown';
+      if (event.code === 'Space') {
+        spaceRef.current = event.type === 'keydown';
+        if (event.type === 'keydown') clearHoverCursor();
+      }
       if (event.type === 'keydown' && event.key === 'Escape') {
         if (event.defaultPrevented || event.target?.closest?.(LOCAL_ESCAPE) || document.activeElement?.closest?.(LOCAL_ESCAPE)) return;
         const inLegend = Boolean(legendAnchorRef.current?.contains(document.activeElement)
@@ -565,7 +585,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         }
       }
     };
-    const blur = () => { tracker.reset(); spaceRef.current = false; };
+    const blur = () => { tracker.reset(); spaceRef.current = false; clearHoverCursor(); };
     window.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', finish); window.addEventListener('pointercancel', finish);
     window.addEventListener('keydown', keyboard, true); window.addEventListener('keyup', keyboard, true); window.addEventListener('blur', blur);
@@ -574,7 +594,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       window.removeEventListener('pointerup', finish); window.removeEventListener('pointercancel', finish);
       window.removeEventListener('keydown', keyboard, true); window.removeEventListener('keyup', keyboard, true); window.removeEventListener('blur', blur);
     };
-  }, [focus, close, legendOpen, closeLegend]);
+  }, [focus, close, legendOpen, closeLegend, clearHoverCursor]);
 
   useEffect(() => attachWheelZoom(stageRef.current, {
     getApi: () => api,
@@ -627,6 +647,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       }
     }
     if (stageRef.current?.querySelector(FOCUSED_READER)) restoreOpener();
+    hoverCacheRef.current = null; clearHoverCursor();
     clearInspection(); clearPathState(); setMode(next); gestureRef.current.reset();
     api?.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, viewModeEnabled: next === 'view', zenModeEnabled: next === 'view' }, captureUpdate: CaptureUpdateAction.NEVER });
   };
@@ -645,6 +666,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     if (transitioning) return;
     if (event.target?.closest?.(READER_SURFACE)) return;
     if (event.target.tagName !== 'CANVAS') return;
+    clearHoverCursor();
     if (mode === 'edit') {
       if (focus) clearInspection();
       return;
@@ -666,12 +688,45 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     );
     return resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
   };
+  const updateHoverCursor = (event, { allowButtons = false } = {}) => {
+    if (mode !== 'view' || !inspectionEnabled || !api || spaceRef.current
+      || event.pointerType === 'touch' || (!allowButtons && event.buttons !== 0)
+      || event.target?.closest?.(READER_SURFACE)
+      || event.target?.tagName !== 'CANVAS') {
+      clearHoverCursor();
+      return;
+    }
+    let cache = hoverCacheRef.current;
+    if (!cache || cache.model !== model || cache.resolveSelection !== resolveSelection || cache.tree !== treeRef.current) {
+      const resolver = (m, _els, ids) => latestRef.current.resolveSelection(
+        m,
+        treeRef.current ? nativeElementsRef.current : mergeRetainedLegend(m, api.getSceneElementsIncludingDeleted(), retainedLegendRef.current),
+        ids,
+      );
+      cache = {
+        model,
+        resolveSelection,
+        tree: treeRef.current,
+        isClickable: createClickableHitCache(model, api.getSceneElements(), resolver, boundTextBox),
+      };
+      hoverCacheRef.current = cache;
+    }
+    const appState = api.getAppState();
+    const point = viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState);
+    setHoverCursor(cache.isClickable(point, appState.zoom?.value));
+  };
   const pointerUp = event => {
     if (transitioning) return;
     if (event.target?.closest?.(READER_SURFACE)) return;
     if (mode === 'edit') return;
     const clicked = gestureRef.current.up(event);
-    if (!clicked || event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
+    if (!clicked) {
+      if (mode === 'view' && inspectionEnabled && !spaceRef.current && event.pointerType !== 'touch' && event.target?.tagName === 'CANVAS') {
+        updateHoverCursor(event, { allowButtons: true });
+      } else clearHoverCursor();
+      return;
+    }
+    if (event.target.tagName !== 'CANVAS' || !api || loading || replacementError || spaceRef.current) return;
     const result = hitAt(event);
     setInspection(result);
     if (!result.focus) return clearInspection();
@@ -701,6 +756,9 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   };
   const controlsDisabled = loading || transitioning;
   const inspectionEnabled = !controlsDisabled && !drift && !replacementError && !indexed.error && sameInstallation(installedRef.current, model, scene);
+  useEffect(() => {
+    if (mode !== 'view' || !inspectionEnabled) clearHoverCursor();
+  }, [mode, inspectionEnabled, clearHoverCursor]);
   const validFocus = inspectionEnabled ? focus : null;
   const selectedItem = validFocus && (validFocus.kind === 'node' ? indexed.indexes.nodesById : indexed.indexes.edgesById).get(validFocus.id);
   const showInspector = validFocus && !menu && (!preview || Boolean(preview.opener));
@@ -841,7 +899,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
     {!suspended && (statusTarget ? createPortal(warnings, statusTarget) : warnings)}
     {!suspended && (toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar)}
-    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.(READER_SURFACE)) gestureRef.current.cancel(event); }}>
+    <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerMove={updateHoverCursor} onPointerLeave={clearHoverCursor} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.(READER_SURFACE)) { gestureRef.current.cancel(event); clearHoverCursor(); } }}>
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
       {mode === 'view' && navigationControls}
 
