@@ -251,9 +251,12 @@ try {
   assert(panel().querySelector('ol > li:nth-child(2) > span')?.textContent === componentModel.edges.find(edge => edge.id === 'owns-worker').label,
     'Relation kind must not duplicate a label after trimming and ignoring case');
 
-  // The first-save example has a rounded return arrow and phase headings across the lifelines.
+  // Reproduce a rounded two-point arrow from earlier editions alongside the new compact messages.
   const example = await (await fetch('/.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json')).json();
   const sequence = example.scenes[example.model.id];
+  const originalBuild = findSemanticElement(sequence.elements, 'edge', 'build');
+  originalBuild.points = [originalBuild.points[0], originalBuild.points.at(-1)];
+  originalBuild.roundness = { type: 2 };
   const caption = findSemanticElement(sequence.elements, 'edge', 'build', 'label');
   const captionCenter = caption.x + caption.width / 2;
   caption.x = -9999; // Native bound text follows the arrow even when its stored position is stale.

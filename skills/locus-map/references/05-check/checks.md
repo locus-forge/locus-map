@@ -29,6 +29,8 @@ Technical failures remain failures. A passing render or a warning-free custom sc
   Trace from each optional input too. If a file appears to bypass a required call, show who supplies it at that call. A fallback for a failed launch must leave before successful rendering.
 - **Selection.** For interactive explanations, compare the expected nodes and arrows separately with their visible labels, notes and sources.
   At Fit with Contents open and at 100% in dense regions, select a node and a consequential arrow. Click both the line and its caption. Check that both open the same relation and the highlight leaves it legible.
+  On a custom sequence, check a dot and a span against their intended Inspector targets.
+  Inspect a call and a return after restore. Keep tips clear of captions and unrelated steps separate.
   Expand **Note** and **Sources** when collapsed. Distinguish a missing label, an unhelpful note, a weak citation and a failed click. Report actual clicks separately from data checks.
 - **Editing.** Test Save and reopen on a disposable copy.
 - If position or length conveys facts, move or resize a mark on that copy. Verify the visual against the bound facts after reopening. A conflicting lane or duration fails visual acceptance even if saving succeeds. Restore and recheck the intended geometry.

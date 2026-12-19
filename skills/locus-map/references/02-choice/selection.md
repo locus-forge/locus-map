@@ -32,7 +32,10 @@ Resolve product paths in `docs/capabilities.json` and backticked Map paths from 
    A broad system question needs structure and a trace of change. It does not by itself require verified claims.
    The `source` route produces a `semantic` draft from a namesake `.mjs`, `.puml` or admitted schema-v1 `.map.json`.
    Use cards for a supported simple graph or a custom `draw-scene-v1` module for a composite. A custom scene
-   can depict an interaction with Inspector bindings. The visual order has no canonical message-order checks.
+   can depict an interaction with Inspector bindings. For a new custom sequence, read
+   “Sequence messages in custom scenes” in `docs/DIAGRAM-SOURCE.md`.
+   Use filled dots for isolated events, solid strokes for known spans and short open tips.
+   The visual order has no canonical message-order checks.
    For canonical `sequence` use `research` via `--single-diagram`. For an agreed visual-only sketch,
    [standalone Draw](visual-composition.md#current-viewer-boundaries) has no semantic Inspector or outgoing map links.
    Explain any loss and obtain agreement before switching. C4 Component vocabulary and reading areas are not canonical `contains`
