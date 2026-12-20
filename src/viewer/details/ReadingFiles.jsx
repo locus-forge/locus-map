@@ -134,18 +134,21 @@ function MarkdownMaterial({ file, assetUrls, linkedId }) {
   </article>;
 }
 
-function LinkedMarkdown({ file, id, read, noSourceRoot = false }) {
+function LinkedMarkdown({ file, id, read, noSourceRoot = false, onStatus }) {
   const { sourcePath } = file;
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {
     if (!read) return;
     const request = new AbortController();
     const publish = result => {
-      if (!request.signal.aborted) setLoaded({ read, id, sourcePath, ...result });
+      if (!request.signal.aborted) {
+        setLoaded({ read, id, sourcePath, ...result });
+        onStatus?.(id, result.error ? 'error' : 'loaded');
+      }
     };
     read(id, sourcePath, request.signal).then(text => publish({ text }), error => publish({ error }));
     return () => request.abort();
-  }, [read, id, sourcePath]);
+  }, [read, id, sourcePath, onStatus]);
 
   if (!read) {
     return <p className="lm-material-notice">
@@ -161,10 +164,10 @@ function LinkedMarkdown({ file, id, read, noSourceRoot = false }) {
   return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} />;
 }
 
-function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview }) {
+function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLinkedMarkdownStatus }) {
   if (isLinkedMarkdown(file)) {
     const noSourceRoot = binding?.linkedMarkdownAvailable === false;
-    return <LinkedMarkdown file={file} id={id} read={noSourceRoot ? undefined : binding?.client?.readOriginalMarkdown} noSourceRoot={noSourceRoot} />;
+    return <LinkedMarkdown file={file} id={id} read={noSourceRoot ? undefined : binding?.client?.readOriginalMarkdown} noSourceRoot={noSourceRoot} onStatus={onLinkedMarkdownStatus} />;
   }
   const href = hasHtmlOriginal(file) && htmlUrlFor(binding?.originalHtmlUrls, 'file', id);
   const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
@@ -214,11 +217,11 @@ export function materialTabLabels(ids, files) {
   return entries.map(entry => ({ id: entry.id, label: labelOf(entry), title: entry.full }));
 }
 
-export function ReadingFiles({ file, id, assetUrls, binding, onOpenCanvas, onPreview }) {
+export function ReadingFiles({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLinkedMarkdownStatus }) {
   if (!file) return null;
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     <section key={id} aria-label="Primary document" data-material-id={id}>
-      <Material {...{ file, id, assetUrls, binding, onOpenCanvas, onPreview }} />
+      <Material {...{ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLinkedMarkdownStatus }} />
     </section>
   </section>;
 }

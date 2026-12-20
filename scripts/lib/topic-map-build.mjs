@@ -19,6 +19,7 @@ import {
 } from './project-catalog.mjs';
 import { primaryNames, unconfirmedBuild } from './unbuilt-topic.mjs';
 import { recordMainCatalogSnapshot } from './project-map-inputs.mjs';
+import { resolveInspectorSettingsForSource, toPortableInspectorPolicy } from './map-settings.mjs';
 
 const generatedHeader = 'locus-map.topic-generated.v1';
 const generatedHeaderLimit = 128;
@@ -293,6 +294,9 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
         folder: libraryContext.folder,
       })
       : undefined;
+    const inspectorPolicy = (!unbuilt && options.inspectorPolicy === undefined)
+      ? toPortableInspectorPolicy(await resolveInspectorSettingsForSource(authorPath))
+      : options.inspectorPolicy;
 
     if (outputDir === undefined) scratch = await mkdtemp(join(tmpdir(), 'locus-topic-build-'));
     if (unbuilt) {
@@ -304,6 +308,7 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
       sourcePath: authorPath,
       sourceRoot,
       ...(projectSnapshot !== undefined && { project: projectSnapshot }),
+      ...(inspectorPolicy !== undefined && { inspectorPolicy }),
       outputDir: outputDir ?? join(scratch, 'build'),
     }, {
       ...dependencies,
