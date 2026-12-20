@@ -7,6 +7,7 @@ Start with the [library and existing page addresses](folder.md#spaces-pages-and-
 
 1. **Outline the set.** In the lead page's [handoff](../../assets/artifact-handoff.md), keep one row per page.
    List the destination, reader task, inputs shared with other pages, links and owner. Link to each page's own handoff for current progress.
+   Name the system once on the parent overview; omit that repeated system prefix from nested child titles in **Contents** ([technical titles](../04-author/connected-diagram.md#technical-architecture-maps)).
    Choose a lead page to hold this outline. If none is specified, use the first representative one. Do not create a cover page solely to store the outline.
 2. **Choose by risk and dependency.** Start with a page that can settle a shared decision on real data.
    If the difficult part is a return call, start with that exchange even when an overview will come first in Contents.
