@@ -281,6 +281,14 @@ files. Home and End reach the first and last entries. Press Enter to select a
 file or Escape to dismiss the list and keep reading the same file.
 
 The author's note belongs to the card and stays the same when you switch files.
+On diagram card profiles, when a node has no `bodyFormat` and its `body` simply
+repeats `technical.responsibility`, the Inspector and floating canvas preview
+hide that redundant `Note` above readable non-canvas documentation (packaged
+Markdown, packaged HTML report, or linked Markdown readable by the current
+binding). Switching between assigned materials keeps `Note` visibility invariant.
+If linked Markdown is offline or fails to load, the fallback `Note` remains
+visible so the card is never blank. Explicit `details` and `commonmark-v1`
+notes always stay visible.
 Collapse or expand it from **Note** / **Заметка**. This preference persists
 across cards.
 

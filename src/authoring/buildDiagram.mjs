@@ -17,6 +17,7 @@ import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } fr
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
 import { diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
+import { captureAuthoredNoteNodeIds, inspectorPolicyWarnings } from './inspectorPolicy.js';
 import { checkCitationRanges } from './citationChecks.mjs';
 import { legendStyleDiagnostics } from '../adapter/page.js';
 import { runBrowserBuild, runBrowserRestore } from './browserBuild.mjs';
@@ -143,7 +144,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, citationBindings, detailsFilesPath, sourceRoot, project, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
@@ -235,6 +236,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     throw error;
   }
   let { model, chain } = compiled;
+  const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene });
   const authoredScene = compiled.scene ?? null;
   const tools = await resolveToolVersions(projectRoot);
   let browserResolution, selectedBrowser;
@@ -302,6 +304,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       outputs: imageBuffer ? { png: pngName } : {},
       diagnostics: [...sourceDiagnostics, ...diagnostics],
       citationChecks,
+      ...(inspectorPolicy ? { inspectorPolicy } : {}),
     }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
     await publishOutput(stage, out, { last: 'check.json' });
     published = true;
@@ -323,6 +326,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       browserMeasurement: browser.diagramMeasurements[viewId],
       layoutDiagnostics: row.diagnostics,
       officialBrowser,
+      authoredNoteNodeIds,
+      inspectorPolicy,
     });
     const legendDiagnostics = legendStyleDiagnostics(viewModel);
     evaluation.checks.push(...legendDiagnostics.map(diagnosticCheck));
@@ -348,6 +353,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       ...mainPathMissing(evaluation.checks),
       ...routeDetours(evaluation.checks),
       ...presentationWarnings(evaluation.checks),
+      ...inspectorPolicyWarnings(evaluation.checks),
     ];
 
     if (materials) {
@@ -408,6 +414,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       outputs: { bundle: bundleName, png: pngName, ...(emitSource ? { source: 'source.map.json' } : {}) },
       diagnostics: sourceDiagnostics,
       citationChecks,
+      ...(inspectorPolicy ? { inspectorPolicy } : {}),
     }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
     publishing = true;
     await publishVerified(stage, out, { last: 'check.json', bundleName });
@@ -431,7 +438,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!published && missing.length && Array.isArray(error?.diagnostics)
       && !hasDiagnostic(sourceDiagnostics, 'MAIN_PATH_MISSING')
       && !hasDiagnostic(error.diagnostics, 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
-    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows)]) {
+    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows), ...inspectorPolicyWarnings(checkRows)]) {
       if (!published && Array.isArray(error?.diagnostics)
         && !hasDiagnostic(sourceDiagnostics, warning.code, warning.ids)
         && !hasDiagnostic(error.diagnostics, warning.code, warning.ids)) {

@@ -471,9 +471,10 @@ two-line wrap on a standard rectangular card that would fit on one line at the p
 card size (`wider-size-fits`), or a trailing short or unbalanced single-word orphan line (`orphan-wrap`),
 reporting each flagged node's `extraWidthPx` deficit and `suggestedSize` when available.
 `DETAILS_MISSING` warns for internal nodes and
-visible labelled relations without Inspector details. `SOURCES_MISSING` warns
+visible labelled relations without Inspector details (packaged `markdown`, `report`, `canvas`, or path-only linked `.md`/`.markdown` originals satisfy the check; path-only `.html` originals and empty elements still warn). `SOURCES_MISSING` warns
 for nodes and relations without cited sources. These warnings do not verify or
 reject the diagram; they identify missing explanatory evidence.
+When building from CLI sources, Locus Map resolves optional `~/.locus-map/settings.toml` and `<library>/settings.toml` `[inspector]` rules and emits non-blocking `severity: "warning"` checks for internal semantic nodes (excluding relations, external nodes, and task cards) in stderr, returned diagnostics, and `check.json` (with portable `inspectorPolicy` provenance and no host paths): `INSPECTOR_NOTE_DISALLOWED`, `INSPECTOR_MARKDOWN_MISSING` (checking `materials[0]`), and `INSPECTOR_MARKDOWN_LOCATION` (requiring packaged topic-local `.md` under `<markdown_dir>/` in `"dedicated"` mode). Viewer-initiated builds of unbuilt topics skip `settings.toml` resolution.
 `CONDITION_NOT_VISIBLE` warns when a nonblank semantic `condition` does not occur
 in the relation's visible `label`. Matching uses the complete condition, Unicode
 NFC normalization, lowercase text and collapsed whitespace (including line breaks),

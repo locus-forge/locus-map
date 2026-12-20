@@ -123,6 +123,11 @@ async function main() {
     });
   }
   const citationBindings = values['citation-bindings'] === undefined ? undefined : await readCitationBindings(values['citation-bindings']);
+  let inspectorPolicy;
+  if (sourceMode) {
+    const { resolveInspectorSettingsForSource, toPortableInspectorPolicy } = await import('./lib/map-settings.mjs');
+    inspectorPolicy = toPortableInspectorPolicy(await resolveInspectorSettingsForSource(values.source));
+  }
   const sourceOptions = {
     ...diagramOptions,
     ...(values['single-screen'] ? { singleScreen: true } : {}),
@@ -131,6 +136,7 @@ async function main() {
     sourceRoot: values['source-root'],
     detailsFilesPath: values['details-files'],
     citationBindings,
+    ...(inspectorPolicy ? { inspectorPolicy } : {}),
   };
   const result = nativeTopicMjs
     ? await buildTopicModule(sourceOptions, diagnostics)

@@ -932,7 +932,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         onDismiss={clearInspection} onSelect={opening => choose(validFocus, undefined, stageRef.current, opening)} />}
       {preview && <CanvasPreview key={JSON.stringify([validFocus.kind, validFocus.id, preview.file?.canvasId, preview.target?.viewId, preview.target?.destination?.to])}
         title={preview.file?.title || preview.file?.name || preview.target?.title} item={selectedItem} kind={validFocus.kind}
-        model={visibleModel} attachment={canvasAttachments?.get(preview.file?.canvasId)} target={preview.target}
+        model={visibleModel} originalBinding={originalBinding} attachment={canvasAttachments?.get(preview.file?.canvasId)} target={preview.target}
         resolveDetailPreview={resolveDetailPreview} onClose={closePreview} />}
       {showInspector && <Inspector initialMaterialId={inspection.initialMaterialId} showSources={inspection.showSources}
         onPreview={previewFromInspector}

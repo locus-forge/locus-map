@@ -36,7 +36,7 @@ const view = { id: name, title: data.title, question: data.question, family: dat
     ? 'Read down to pickup. Alternate stops to either side of their checks. Show both pickup options at equal depth.'
     : 'Use the selected family to preserve the declared distinction. This is a constructed example.' };
 accept('R0', { request: { verbatim: data.question, audience: 'Example reader', decision: 'Reproduce one family.',
-  scopeIn: ['constructed library'], scopeOut: ['real source claims'], language: data.family === 'decision' ? 'English' : 'Russian', sourceAccess: ['generated local document'],
+  scopeIn: ['constructed library'], scopeOut: ['real source claims'], language: 'English', sourceAccess: ['generated local document'],
   delivery: { surfaces: ['static-images'], viewport: { width: 1600, height: 1000 }, cards: false, navigation: false, assistance: 'none' },
   sourceScope: sources.map(s => ({ type: 'document', identity: s.path, revision: s.revision, path: '' })) }, readerTasks: tasks });
 accept('R1', { project: { purpose: 'Constructed family example', repositoryType: 'document', entrypoints: ['story.txt'],
