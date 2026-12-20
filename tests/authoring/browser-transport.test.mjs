@@ -4,9 +4,22 @@ import { mkdtemp, readFile, rm, writeFile, stat, mkdir, symlink } from 'node:fs/
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { runBrowserBuild, admitBrowserWorkerReply } from '../../src/authoring/browserBuild.mjs';
+import { runBrowserBuild, admitBrowserWorkerInput, admitBrowserWorkerReply } from '../../src/authoring/browserBuild.mjs';
+import { createBuildProvenance } from '../../src/contract/provenance.js';
 import { execFileBounded } from '../../src/authoring/boundedProcess.mjs';
 import { root, has, alive, result, fakeBrowser, cleaned } from '../helpers/fake-browser-transport.mjs';
+
+test('a browser worker only captions builds with valid versions and matching chain views', () => {
+  const input = { mode: 'build', projectRoot: root, chromiumPath: 'chrome', viewport: { width: 800, height: 500 },
+    timeoutMs: 10000, ownerToken: randomUUID(), model: {} };
+  const chain = { views: [{ id: 'overview' }] };
+  const provenance = createBuildProvenance('source', { locusMap: '0.7.7', locusDraw: '0.9.6' }, chain);
+  const admit = fields => admitBrowserWorkerInput({ ...input, ...fields }, '--run');
+  assert.equal(admit({ chain, provenance }).provenance, provenance);
+  assert.throws(() => admit({ provenance }), has('BROWSER_PROTOCOL'));
+  assert.throws(() => admit({ chain, provenance: { ...provenance, tools: { ...provenance.tools, locusMap: 'bad' } } }), has('BROWSER_PROTOCOL'));
+  assert.throws(() => admit({ chain: { views: [{ id: 'other' }] }, provenance }), has('BROWSER_PROTOCOL'));
+});
 
 test('штатное ожидание принимает полный ответ страницы и закрывает процесс, потомка, сервер и профиль', async t => {
   const x = await fakeBrowser(t, "process.stderr.write('SUCCESS_TEARDOWN_STDERR'); await fetch(endpoint, { method: 'POST', body: payload });");

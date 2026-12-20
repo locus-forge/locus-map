@@ -11,6 +11,7 @@ import { projectView } from '../../src/adapter/chain.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { loadSketch } from '../../src/bundle/sketch.js';
 import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
+import { createBuildProvenance } from '../../src/contract/provenance.js';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { originalMaterials } from '../../scripts/lib/original-materials.mjs';
 import { createChainEditorSession } from '../../src/viewer/chainEditorSession.js';
@@ -156,6 +157,41 @@ test('local save derives embedded page geometry and below-note offsets from the 
     await assert.rejects(owner.save({ revision: saved.revision, text: canonicalJson(invalid) }),
       error => ['DOCUMENT_SCOPE', 'SEMANTIC_DRIFT', 'PAGE_PART_POSITION_CHANGED'].includes(error.code));
     assert.equal(await readFile(filePath, 'utf8'), persisted);
+  }
+});
+
+test('layout saves cannot remove, replace or invent the build versions of a map or its child', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'map-build-versions-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const input = inputWithCanvases();
+  const child = input.canvases.get('z');
+  const tools = { locusMap: '0.7.7', locusDraw: '0.9.6' };
+  input.provenance = createBuildProvenance('source', tools, input.chain);
+  child.provenance = createBuildProvenance('research', tools, child.chain);
+  for (const [name, target] of [['parent', input], ['child', child]]) {
+    const filePath = join(root, name + '.locus-map.json');
+    const original = await saveChainBundle(input);
+    await writeFile(filePath, original);
+    const owner = await openLocalDocument({ filePath });
+    const { revision } = await owner.read();
+    const saved = target.provenance;
+    delete target.provenance;
+    const legacy = await saveChainBundle(input);
+    target.provenance = createBuildProvenance(saved.route, { ...tools, locusDraw: '0.9.5' }, target.chain);
+    const modified = await saveChainBundle(input);
+    target.provenance = saved;
+    try {
+      for (const text of [legacy, modified]) await assert.rejects(owner.save({ revision, text }), { code: 'DOCUMENT_SCOPE' });
+      assert.equal(await readFile(filePath, 'utf8'), original);
+      assert.equal((await owner.save({ revision, text: original })).outcome, 'confirmed');
+    } finally { await owner.close(); }
+    await writeFile(filePath, legacy);
+    const older = await openLocalDocument({ filePath });
+    try {
+      const { revision } = await older.read();
+      await assert.rejects(older.save({ revision, text: original }), { code: 'DOCUMENT_SCOPE' });
+      assert.equal(await readFile(filePath, 'utf8'), legacy);
+    } finally { await older.close(); }
   }
 });
 

@@ -432,8 +432,11 @@ test('journal mode writes the first build event before any layout runs, and noth
   await assert.rejects(readFile(journal), { code: 'ENOENT' }, 'a refused run leaves no build event');
 
   await writeFile(tasks, JSON.stringify({ schemaVersion: 1, tasks: [{ id: 'one', kind: 'trace', question: 'q', views: [semantic.id], edges: [semantic.edges[0].id] }] }));
+  // A just-written mtime can round up past the current millisecond on some filesystems.
+  const ready = new Date('2025-01-01T00:00:00Z');
+  for (const file of [tasks, thresholds]) await utimes(file, ready, ready);
   const seen = [];
-  const result = await runMeasure({ model, tasks, thresholds, journal, shortestPaths: false }, {
+  const result = await runMeasure({ model, tasks, thresholds, journal, shortestPaths: false, now: new Date('2025-01-01T00:01:00Z') }, {
     measureViews: async () => {
       // The build step: by now the journal must already hold the first build event.
       seen.push(...(await readFile(journal, 'utf8')).trim().split('\n').map(line => JSON.parse(line).event));

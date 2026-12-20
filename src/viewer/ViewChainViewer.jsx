@@ -755,7 +755,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
           <div className={canvasOpen ? 'lm-canvas-layer lm-canvas-suspended' : 'lm-canvas-layer'}
             aria-hidden={canvasOpen || undefined} inert={canvasOpen ? '' : undefined}>
             <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
-              <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
+              <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} buildProvenance={installation.provenance} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
                 suspended={canvasOpen} onInspectedNode={project?.route ? setInspectedNode : undefined}
                 toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} promptTarget={promptTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
                 canvasAttachments={canvasAttachments} onOpenCanvas={openCanvasAttachment} resolveDetailPreview={resolveDetailPreview}
@@ -827,6 +827,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
                     editSource={canvasEditSource}
                     promptTarget={promptTarget}
                     sourceDescription={activeCanvas.model.description}
+                    buildProvenance={activeCanvas.provenance}
                     model={activeCanvas.projected.get(openCanvas.viewId)}
                     scene={openCanvas.scene}
                     readingTree={activeCanvasView?.readingTree}

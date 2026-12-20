@@ -91,7 +91,7 @@ export function measureBuiltScenes({ model, chain, scenes, layoutDiagnostics, re
 function inputStaticMeasurement(input, projected, viewId) {
   if (!input.staticDelivery) return null;
   return measureStaticDelivery(projected, input.scenes[viewId], input.staticDelivery.exportScenes[viewId],
-    input.staticDelivery.images[viewId], input.viewport, { sourceDescription: input.model.description });
+    input.staticDelivery.images[viewId], input.viewport, { sourceDescription: input.model.description, captioned: input.staticDelivery.captioned });
 }
 
 function firstDifference(left, right, path = '') {
@@ -159,7 +159,9 @@ export function inspectBuiltOutput(input, loaded, restoredScenes) {
   const observed = { model: loaded.model, chain: loaded.chain, assets: loaded.bundle.assets };
   const difference = firstDifference(expected, observed);
   if (difference) fail('BUILT_DOCUMENT_CHANGED', difference.field, JSON.stringify(difference));
-  const measurement = measureBuiltScenes(input);
+  const measurement = measureBuiltScenes(input.staticDelivery
+    ? { ...input, staticDelivery: { ...input.staticDelivery, captioned: Boolean(loaded.provenance) } }
+    : input);
   const file = inspectPreservation(input, measurement, loaded.scenes, 'file');
   const restored = inspectPreservation(input, measurement, restoredScenes, 'official-restore');
   return { measurement, comparison: { tool: 'measure-traceability', schemaVersion: 2, basis: 'built-official-scene',
@@ -194,15 +196,17 @@ export async function readBuiltInput(directory, viewport) {
 // acceptance on its own: buildMap/verifier check the actual artifacts.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [phase, directory, viewportText, bundleName] = process.argv.slice(2);
+    const [phase, directory, viewportText, argument] = process.argv.slice(2);
+    const captioned = phase === 'measure' && argument === '--captioned';
     if (!['measure', 'compare'].includes(phase) || !directory || !viewportText
-      || process.argv.length !== (phase === 'measure' ? 5 : 6)) fail('BUILD_PROOF_INVOCATION', '/', 'Invalid internal measurement operation.');
+      || process.argv.length !== (phase === 'measure' && !captioned ? 5 : 6)) fail('BUILD_PROOF_INVOCATION', '/', 'Invalid internal measurement operation.');
     const input = await readBuiltInput(resolve(directory), JSON.parse(viewportText));
+    if (captioned && input.staticDelivery) input.staticDelivery.captioned = true;
     const journal = await openJournal('handoff.jsonl', { tasks: 'reader-tasks.json', thresholds: 'thresholds.json', builds: false });
     let result;
     if (phase === 'measure') result = measureBuiltScenes(input);
     else {
-      const loaded = await loadChainBundle(await readFile(resolve(directory, bundleName), 'utf8'));
+      const loaded = await loadChainBundle(await readFile(resolve(directory, argument), 'utf8'));
       const restored = await readBuiltScenes(resolve(directory, 'restored-scenes'), input.chain.views.map(view => view.id));
       result = inspectBuiltOutput(input, loaded, restored).comparison;
     }

@@ -1,5 +1,6 @@
 import { CHAIN_BUNDLE_FORMAT, isChainBundleVersion, versionsForDocument } from '../contract/documentVersions.js';
 import { isDrawSceneProfile } from '../contract/presentationProfile.js';
+import { validateBundleProvenanceAgainstChain, validateBundleProvenanceShape } from '../contract/provenance.js';
 import { admitCueModel } from '../adapter/edgeCues.js';
 import { inspectSavedSemanticScene, normalizeSavedAuthoredText } from '../adapter/semanticAdmission.js';
 import { projectView } from '../adapter/chain.js';
@@ -101,8 +102,11 @@ async function packCanvases(model, input = {}, baselines) {
         typeof raw === 'string' ? raw : canonicalJson(copyJson(raw)), { nested: true });
       // A loaded bundle carries decoded asset bytes and cold-admitted scenes.
       if (raw === undefined) refuseNested(parts);
-      const { model, chain, scenes, assets } = parts;
-      payload = await createChainBundle({ model, chain, scenes, assets }, {
+      const { model, chain, scenes, assets, provenance } = parts;
+      payload = await createChainBundle({
+        model, chain, scenes, assets,
+        ...(provenance !== undefined ? { provenance } : {}),
+      }, {
         nested: true, baselineScenes: baseline?.scenes ?? baseline,
       });
     }
@@ -157,11 +161,13 @@ export async function deriveSavedChain(model, chain, scenes, baselines, { normal
 export async function createChainBundle(input, options = {}) {
   if (options.nested) refuseNested(input);
   const { model: modelInput, chain: chainInput, scenes: sceneInput, assets = {}, canvases, baselineCanvases,
-    baselineScenes: baselineInput = options.baselineScenes } = input;
+    baselineScenes: baselineInput = options.baselineScenes, provenance: provenanceInput } = input;
   // Detach every caller-owned input before the first asynchronous hash. The
   // editor may keep changing its live scene map while this save is in flight.
   const parsedModel = validatedModel(modelInput);
   const chain = validatedChain(chainInput, parsedModel);
+  const provenance = provenanceInput === undefined ? undefined : copyJson(provenanceInput);
+  if (provenance !== undefined) validateBundleProvenanceAgainstChain(provenance, chain);
   const viewIds = chain.views.map(view => view.id);
   const suppliedScenes = inputScenes(sceneInput, viewIds);
   const scenes = {};
@@ -184,6 +190,7 @@ export async function createChainBundle(input, options = {}) {
       chain: descriptor('chain.json', await jsonHash(persistedChain)),
       scenes: sceneManifest,
       ...(canvasRows.length && { canvases: canvasRows.map(row => row.descriptor) }),
+      ...(provenance !== undefined && { provenance }),
       assets: [...checkedAssets].map(([key, asset]) => assetDescriptor(key, asset)),
     },
     model,
@@ -215,8 +222,10 @@ function validateEnvelope(bundle) {
   const entries = readingCanvasEntries(bundle.model);
   requireBundle(entries.length <= readingLimits.canvases, 'LIMIT_EXCEEDED', 'The document declares too many canvas attachments.');
   const extra = entries.length ? ['canvases'] : [];
+  const manifestExtra = [...extra, ...(Object.hasOwn(bundle.manifest, 'provenance') ? ['provenance'] : [])];
   exactKeys(bundle, [...extra, 'manifest', 'model', 'chain', 'scenes', 'assets'], 'Chain file');
-  exactKeys(bundle.manifest, [...extra, 'format', 'version', 'semanticMappingVersion', 'model', 'chain', 'scenes', 'assets'], 'Manifest');
+  exactKeys(bundle.manifest, [...manifestExtra, 'format', 'version', 'semanticMappingVersion', 'model', 'chain', 'scenes', 'assets'], 'Manifest');
+  if (Object.hasOwn(bundle.manifest, 'provenance')) validateBundleProvenanceShape(bundle.manifest.provenance);
   if (entries.length) {
     const payloads = record(bundle.canvases, 'Canvas payloads');
     requireBundle(Object.keys(payloads).length === entries.length && Array.isArray(bundle.manifest.canvases)
@@ -325,6 +334,7 @@ async function loadChainBundleInternal(input, rebuildOnly, { nested = false } = 
   requireBundle(canonicalJson(model) === canonicalJson(bundle.model), 'NONCANONICAL_MODEL', 'The persisted semantic model is not canonical.');
   const chain = validatedChain(bundle.chain, model);
   requireBundle(canonicalJson(chain) === canonicalJson(bundle.chain), 'NONCANONICAL_CHAIN', 'The persisted view chain is not canonical.');
+  if (Object.hasOwn(bundle.manifest, 'provenance')) validateBundleProvenanceAgainstChain(bundle.manifest.provenance, chain);
   const viewIds = chain.views.map(view => view.id);
   requireBundle(bundle.manifest.scenes.length === viewIds.length
     && viewIds.every((id, index) => bundle.manifest.scenes[index].viewId === id)
@@ -366,7 +376,10 @@ async function loadChainBundleInternal(input, rebuildOnly, { nested = false } = 
     if (!rebuildOnly) throw unsupportedMapping(mappingVersion, { rebuildAvailable: !hasDrawScene });
     if (hasDrawScene) throw unsupportedMapping(mappingVersion, { rebuildAvailable: false });
     freezeJson(bundle);
-    return { bundle, model, chain, assets, canvases, semanticMappingVersion: mappingVersion };
+    return {
+      bundle, model, chain, assets, canvases, semanticMappingVersion: mappingVersion,
+      ...(Object.hasOwn(bundle.manifest, 'provenance') ? { provenance: bundle.manifest.provenance } : {}),
+    };
   }
   if (rebuildOnly) throw new BundleError('REBUILD_NOT_REQUIRED', 'This chain file already uses the supported semantic-mapping version.');
   const scenes = {};
@@ -378,7 +391,10 @@ async function loadChainBundleInternal(input, rebuildOnly, { nested = false } = 
     scenes[view.id] = freezeJson(scene);
   }
   freezeJson(bundle);
-  return { bundle, model, chain, scenes: freezeJson(scenes), assets, canvases, semanticMappingVersion: mappingVersion };
+  return {
+    bundle, model, chain, scenes: freezeJson(scenes), assets, canvases, semanticMappingVersion: mappingVersion,
+    ...(Object.hasOwn(bundle.manifest, 'provenance') ? { provenance: bundle.manifest.provenance } : {}),
+  };
 }
 
 /** Full chain admission; nothing installable is returned on failure. */

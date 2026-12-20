@@ -1,7 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, basename, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadChainBundle } from '../bundle/chain.js';
+import { createBuildProvenance } from '../contract/provenance.js';
 import { openLocalDocumentForComparison } from '../bundle/localDocument.mjs';
 import { writeRegenerationArtifacts } from './regenerationArtifacts.mjs';
 import { MapAuthoringError, assertSingleDiagram } from './mapAuthoring.js';
@@ -31,9 +33,9 @@ async function runMeasure(args, cwd = projectRoot, viewport) {
   }
 }
 
-async function runBuiltCheck(phase, stage, viewport, bundleName) {
+async function runBuiltCheck(phase, stage, viewport, argument) {
   try {
-    const { stdout } = await execFileBounded(process.execPath, [builtMeasureScript, phase, '.', JSON.stringify(viewport), ...(bundleName ? [bundleName] : [])], {
+    const { stdout } = await execFileBounded(process.execPath, [builtMeasureScript, phase, '.', JSON.stringify(viewport), ...(argument ? [argument] : [])], {
       cwd: stage, timeoutMs: 120000, maxBuffer: 32 * 1024 * 1024,
     });
     return JSON.parse(stdout);
@@ -97,7 +99,10 @@ export async function buildMap({ authorPath, researchPath, bindingsPath, outputD
     await writeFile(chainPath, json(laidOut.chain));
     if (laidOut.layoutSelections?.length) await writeFile(resolve(stage, 'layout-selection.json'), json({ schemaVersion: 1, views: laidOut.layoutSelections }));
     const selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
-    const browser = structuredClone(await browserBuilder({ projectRoot, model: laidOut.model, chain: laidOut.chain,
+    const provenance = createBuildProvenance('research', {
+      locusMap: runtimeIdentity.map.version, locusDraw: runtimeIdentity.library.version,
+    }, laidOut.chain);
+    const browser = structuredClone(await browserBuilder({ projectRoot, model: laidOut.model, chain: laidOut.chain, provenance,
       staticDelivery, style, handwrittenCardFill, browser: selectedBrowser, chromiumPath, viewport, timeoutMs: Math.max(timeoutMs, 90000) }));
     if (browser?.viewport?.width !== viewport.width || browser?.viewport?.height !== viewport.height) throw new MapAuthoringError([{ code: 'BROWSER_VIEWPORT_MISMATCH', path: '/browser/viewport', message: 'Browser receipt does not match the admitted CSS viewport.' }]);
     const viewIds = laidOut.chain.views.map(view => view.id);
@@ -109,6 +114,10 @@ export async function buildMap({ authorPath, researchPath, bindingsPath, outputD
     const builtScenes = structuredClone(browser.scenes), exportScenes = staticDelivery ? structuredClone(browser.exportScenes) : undefined;
     const layoutDiagnostics = structuredClone(browser.layoutDiagnostics);
     const initialBundle = await loadChainBundle(browser.bundle);
+    if (officialBrowser && !isDeepStrictEqual(initialBundle.provenance, provenance)) {
+      throw new MapAuthoringError([{ code: 'PROVENANCE_MISMATCH', path: '/manifest/provenance',
+        message: 'The saved document must identify the same tools as the rendered build.' }]);
+    }
     for (const id of viewIds) {
       await writeFile(resolve(stage, 'scenes', `${id}.excalidraw`), json(builtScenes[id]));
       if (staticDelivery) await writeFile(resolve(stage, 'export-scenes', `${id}.excalidraw`), json(exportScenes[id]));
@@ -116,7 +125,7 @@ export async function buildMap({ authorPath, researchPath, bindingsPath, outputD
     }
     await writeFile(resolve(stage, 'layout-diagnostics.json'), json(layoutDiagnostics));
     await writeFile(resolve(stage, 'built-assets.json'), json(initialBundle.bundle.assets));
-    const measurement = await runBuiltCheck('measure', stage, viewport);
+    const measurement = await runBuiltCheck('measure', stage, viewport, staticDelivery && initialBundle.provenance ? '--captioned' : undefined);
     await writeFile(resolve(stage, 'metrics.json'), json(measurement));
     const bundlePath = resolve(stage, `${laidOut.model.id}.locus-map.json`);
     await writeFile(bundlePath, `${browser.bundle}\n`);

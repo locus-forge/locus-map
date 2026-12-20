@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-19T00:19:55Z"
+updated: "2026-12-20T01:12:58Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -69,7 +69,11 @@ of the second question. An ordinary run selects one question and one diagram; do
 
 Honor the requested reading direction and the view family's convention. Prefer left-to-right for dependency trees when that makes parent-to-child paths easy to trace. For an ordinary directed flow with orientation open, begin top-down. Check the actual fork at reading zoom before keeping the direction.
 
-For an ordered chain of wide cards, prefer a single top-to-bottom column. When the Inspector opens beside a card, this leaves the canvas height available for neighboring steps. Open the built view at reading zoom and check that the selected step and its continuation are visible together with the Inspector open.
+For an ordered chain of wide cards, prefer a single top-to-bottom column. A wrapped path that reverses direction on each row
+is an option only for a single unbranched chain. Use the relationships and available reading space to decide whether to wrap.
+For successive decisions, keep the continuation moving down and separate each exit beside its own decision.
+Prefer a direct diagonal for an offset outcome with a clear path. Preserve the conditions, priority and any return paths.
+Check that the selected step and its continuation are visible together at reading zoom with the Inspector open.
 
 For local task maps, keep all selected records on one pannable canvas. Put an epic above its subtasks, keep a prerequisite above its dependent where the source graph permits, and stack unrelated wide cards vertically. Status belongs on the card. Use gently curved connectors: offset the attachment points or control points of aligned steps, and separate branches at a shared parent. Check the painted curve, arrowhead and its clearance from neighboring cards. Include selected archived endpoints with their real links. Check a branch, the final archived card and the initial reading zoom. See [local task sources](VIEWER-LAUNCH.md#open-a-projects-local-tasks) for viewer behavior.
 
@@ -96,8 +100,10 @@ in a flat graph. A spatial boundary expresses ownership; it is not an interactio
 
 The ASCII artifact is review evidence, not a persisted product DSL, semantic source or renderer input. In the full
 research-to-build route, `.mjs` is the authored source and generated `model.json` is the canonical persisted
-semantic projection. If the first-screen story fails, return to the accepted sketch or abstraction before
-trying more routes, camera anchors, cue mechanics or native-edit compatibility work.
+semantic projection. A complete view can extend beyond the viewport. At Fit, locate the entry, main direction
+and exits. At reading zoom, follow the conditions through the whole canvas, scrolling as needed.
+When the requested output has fixed dimensions, check the full explanation at that size.
+If the reading order is unclear, revisit the sketch or grouping before adjusting individual arrows.
 
 The step order around this decision — reader tasks before nodes, placement hints and thresholds before the first
 build, measurement, the reader check and each return point — lives only in

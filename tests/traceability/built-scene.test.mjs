@@ -14,6 +14,7 @@ import { layoutEngines } from '../setup.mjs';
 import { measureBuiltScenes, compareBuiltScenes, inspectBuiltOutput, readBuiltScenes } from '../../scripts/traceability/built-scene.mjs';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { sanitizeChainScene } from '../../src/bundle/scene.js';
+import { captionFrame } from '../../src/authoring/staticExport.js';
 import { createStaticDeliveryScene } from '../../src/adapter/staticDelivery.js';
 import { convertElements, pngFixture, pngFixtureForScene, withoutGuide } from '../adapter/static-delivery-helpers.js';
 
@@ -120,6 +121,16 @@ test('статическое измерение относится к P и PNG, 
   assert.equal(stat.wholeImagePlacement.scale, Number(Math.min(1440 / stat.image.widthPx, 900 / stat.image.heightPx).toFixed(3)));
   assert(stat.text.title.cssPx > stat.text.nodeNames.cssPx);
   assert(stat.text.question.cssPx >= stat.text.nodeNames.cssPx);
+
+  const withCaption = structuredClone(value);
+  withCaption.staticDelivery.captioned = true;
+  assert.throws(() => measureBuiltScenes(withCaption), error => error.code === 'STATIC_PNG_EXPORT_GEOMETRY');
+  const frame = captionFrame(stat.image.widthPx, stat.image.heightPx);
+  withCaption.staticDelivery.images.overview = pngFixture(frame.widthPx, frame.heightPx);
+  const framed = measureBuiltScenes(withCaption).views[0].staticDelivery;
+  assert.equal(framed.image.heightPx, stat.image.heightPx + framed.caption.heightPx);
+  assert.equal(framed.wholeImagePlacement.scale, Number(Math.min(1440 / frame.widthPx, 900 / frame.heightPx).toFixed(3)));
+  assert.equal(stat.caption, undefined);
 
   const changed = structuredClone(exported);
   const nodeId = changed.elements.find(row => row.customData?.locusMap?.role === 'shape').customData.locusMap.semanticId;

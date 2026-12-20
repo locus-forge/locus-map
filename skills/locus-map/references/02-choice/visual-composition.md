@@ -13,10 +13,25 @@ For namesake topic folders, `drafts/`, excluded folders, and optional `locus-map
 `docs/LOCAL-DOCUMENT.md`.
 For the `draw-scene-v1` `.mjs` contract and binding rules, see `docs/DIAGRAM-SOURCE.md`.
 
-For one long sequential chain with layout left open (for example ten events), compare a
-top-down path with a clearly ordered wrapped/snake layout when the delivery benefits from compactness.
-Keep each transition unambiguous at reading scale. This is a chain-specific choice, not a column,
-width or pagination rule for other diagrams; an explicit user layout takes precedence.
+## Sequential chains and decision branches
+
+Start with the relationships. One complete diagram may extend beyond the window. Seven cards down a
+scrollable canvas are fine. Use Fit to orient the reader, then inspect the paths at reading scale.
+Honor an explicitly requested fixed size and test at that size.
+
+- **One unbranched chain.** Start top-down. Consider wrapping rows in a snake only for a single
+  ordered path with no forks, merges or cycles. Choose by readability, without a step-count threshold.
+  A snake describes the order of rows. A zigzag on one arrow is a separate routing problem.
+- **Successive decisions.** Start with a vertical path. Continue downward and send each early exit
+  diagonally left or right from its own check. Use either side or both as space and meaning suggest.
+  Two equal outcomes can fan out at the same depth. Preserve additional alternatives, priorities,
+  merges and returns. Use an ordinary title and description for a step. Reserve C4 types for architecture.
+- **Connections.** Prefer clear direct diagonals or supported smooth curves for offset exits.
+  Allow bends for obstacles, returns or an explicit notation. Never force a branching flow into
+  wrapped rows or a grid to fill empty space or fit a single screen.
+
+For example, check eligibility, then availability. An expired membership exits to the left, a missing
+copy to the right. For an available copy both pickup methods can branch out below the final check.
 
 ## Match the layout to the question
 
@@ -32,7 +47,7 @@ A task data source does not prescribe a shape. For each output record the questi
 - **When and for how long?** Use supported intervals on a common time scale. Keep undated work unscheduled. Check two different lengths, overlap and a milestone when present. Map has no validated calendar or quantitative scale. Disclose this limit. Use a manually checked visual only by agreement. Keep dates, priority, stage and progress grounded in bound text and sources independently of position or length.
 - **What moves between steps?** Follow actual handoffs. Use cards when a distinct action or responsibility needs the space. An Inspector or a source link also works on an unboxed Draw scene.
 
-Test the densest group and longest distinguishing label at the target size. Use representative lengths in a preliminary sketch and retest real data.
+Test the densest group and longest distinguishing label at the target size. Test real text in the content pass. Use empty field roles in the design sketch.
 Apply [the output checks](../05-check/checks.md#verify-each-requested-output). Obtain agreement before changing scope or replacing a full image with an overview.
 
 ## Decide whether to explore alternatives
@@ -41,10 +56,10 @@ Use the working prompt to choose between an established form and exploratory tem
 Never force a catalog, experiment summary, comparison matrix, or taxonomy into a boxed flow with
 invented arrows.
 
-Preserve explicit spatial requirements before choosing an archetype: a continuous canvas may grow in
-width and height and be read by panning. A slide, fixed-size image or independent pages is a different
-delivery contract. Examples, profile defaults and sample column counts fill open choices only; they do
-not authorize pagination, a new root/main path, or moving requested canvas content into Inspector.
+Preserve explicit spatial requirements before choosing an archetype: choosing a family or profile
+does not replace the composition decision. A continuous canvas may grow in width and height and be
+read by panning. A slide, fixed-size image or independent pages is a different delivery contract.
+Preserve the selected field columns and reading direction. A row of sample cards sets no item count.
 Use nested pages when requested or when they serve an open navigation choice without losing required
 adjacency. At a real conflict, name the route, diagnostic/limit and affected requirement, then offer
 options with their losses before changing the agreed surface.
@@ -67,24 +82,15 @@ Skip exploratory templates only after the layout fits the question, evidence and
 For experiment summaries, catalogs, comparison matrices, research overviews, multi-stream inventories,
 or any topic where the best visual form is not obvious, use the mandatory **two-phase contract**:
 
-1. **Phase 1 — Lightweight descriptive templates (`skills/locus-map-draft/SKILL.md`, no deep repo scan):**
-   - Do **not** read hundreds of source files up front.
-   - Build 1–4 genuinely distinct visual forms through **Locus Draw** `Scene` (`draw-scene-v1` `.mjs` →
-     interactive `.locus-map.json` + `.png`, or `.excalidraw` when visual-only, using Draw's full repertoire:
-     `horizontalTree` `open-leaf`, `wbsTree`, `windowFrame` + `indentedTree` + `calloutRail`, minimalist
-     analytical cards with `insetPanel`/`keyValueRow`/`segmentBar`, matrices, or charts).
-   - Keep Phase 1 at descriptive slot level: *where the title sits, which slots/metrics appear, how status is
-     marked cleanly (dot/pill on neutral base), and connections only where a real dependency exists*.
-   - Lock the chosen form and slot contract in `chosen-direction.md`.
-2. **Phase 2 — Grounded population without losing important data:**
-   - Only after the user approves the visual template, perform full repository/source reading and populate
-     the chosen `locus-draw` `Scene` directly in `<topic>/<topic>.mjs` (`draw-scene-v1`) with real data
-     and attached semantic metadata (`details`, `materials`, `sources`, `[[links]]`) —
-     without rewriting the approved composition into boxed card profiles.
-   - **No-data-loss contract:** moving from a clean Phase 1 template to the final map MUST NOT drop
-     important facts, metrics, comparators, formulas, constraints, technical identifiers (`M5/H1/D1`,
-     `Ridge`, `CatBoost`, `Kronos`, `SMA`), or source links. Keep concise high-signal values on the canvas
-     and place complete tables, protocols, proofs, and links in Inspector `details` / `materials` / `sources`.
+1. **Phase 1 — choose the form.** Use the sketch brief in `skills/locus-map-draft/SKILL.md`.
+   You may inspect sources to choose forms. Render only field roles and repeat markers in the reader's
+   language. Record the selected visual choices in `chosen-direction.md`.
+2. **Phase 2 — no-data-loss contract.** Show the [full breakdown](../04-author/grounding.md#show-the-full-breakdown).
+   Build from that list and the selected route. On a custom Draw board, keep the approved visual language
+   and attach `details`, `materials`, `sources` and links to the real items. Repeat and rearrange units freely
+   within explicit constraints. Preserve the requested metrics, comparators, formulas, identifiers and sources.
+   Extend the canvas for more items. Compare the selected sketch with the populated map. Keep the
+   grouping, field order and relationships. Show a changed form for agreement before replacing the original.
 
 ## Check the interactive surface
 

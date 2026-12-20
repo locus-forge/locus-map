@@ -14,7 +14,7 @@ function installationFromPrepared(prepared) {
   return { ...prepared, projected, canvases: prepared.canvases ?? new Map(), scenes: new Map(Object.entries(prepared.scenes)) };
 }
 
-export async function generateInstallation(modelInput, chainInput, assets, canvases) {
+export async function generateInstallation(modelInput, chainInput, assets, canvases, { provenance } = {}) {
   const model = parseAndValidate(modelInput);
   const chain = parseAndValidateChain(chainInput, model);
   const projected = new Map(chain.views.map(view => [view.id, projectView(model, chain, view.id)]));
@@ -23,6 +23,10 @@ export async function generateInstallation(modelInput, chainInput, assets, canva
     sourceDescription: model.description,
     onLayoutDiagnostics: diagnostics => layoutDiagnostics.set(view.id, diagnostics),
   })])));
-  const blob = await exportChainBundleBlob({ model, chain, scenes, assets, ...(canvases?.size && { canvases }) });
+  const blob = await exportChainBundleBlob({
+    model, chain, scenes, assets,
+    ...(canvases?.size && { canvases }),
+    ...(provenance !== undefined ? { provenance } : {}),
+  });
   return { ...await openChainBundle(blob), layoutDiagnostics };
 }

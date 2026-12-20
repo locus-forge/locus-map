@@ -95,6 +95,7 @@ async function bundleClientWithStubs() {
     plugins: [{
       name: 'browser-client-boundary-stubs',
       resolveId(source, importer) {
+        if (source === '../contract/provenance.js') return { id: new URL('../../src/contract/provenance.js', import.meta.url).href, external: true };
         if (source === '@locus-forge/locus-draw/scene') return fileURLToPath(import.meta.resolve(source));
         // A data: module has no package-resolution base; retain the real Node dependency.
         if (source === 'roughjs' || source === 'd3-color') return { id: import.meta.resolve(source), external: true };

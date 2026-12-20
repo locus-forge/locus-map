@@ -152,6 +152,7 @@ function TaskDiagram({ slot, readOriginal, onInstalled, onError }) {
   const relationKeys = useMemo(() => model && taskRelationKey(model), [model]);
   if (!scene) return null;
   return <DiagramViewer viewOnly initialFraming="readable" model={model} scene={scene}
+    buildProvenance={installation.provenance}
     assetUrls={installation.assetUrls} sourceDescription={sourceDescription} readingTree={view?.readingTree}
     inspectScene={inspectScene} resolveSelection={resolveSelection} onInstalled={onInstalled} onInstallError={onError}
     originalBinding={{ previews, readOriginal, relationKeys, compactLinks: !model.edges.length }} />;

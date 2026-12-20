@@ -8,7 +8,8 @@ import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
 import { sanitizeChainScene } from '../bundle/scene.js';
 import { exportToBlob, exportToCanvas, getCommonBounds, restore } from '@excalidraw/excalidraw';
 import { createStaticDeliveryScene, STATIC_EXPORT } from '../adapter/staticDelivery.js';
-import { selectDeliveryScene, staticExportGeometry } from './staticExport.js';
+import { captionFrame, selectDeliveryScene, staticExportGeometry } from './staticExport.js';
+import { buildCaption } from '../contract/provenance.js';
 import { fitZoomForBounds } from '../viewer/fit.js';
 import { textExceedsSlot } from './diagramText.js';
 import { settledViewport } from './viewportSettle.js';
@@ -138,12 +139,51 @@ function measureDiagramText(elements, fitZoom, textSlots) {
   };
 }
 
-async function viewportPng(scene, viewport, textSlots) {
+function pngBlob(canvas) {
+  return new Promise((resolve, reject) => canvas.toBlob(value =>
+    value ? resolve(value) : reject(new Error('PNG encoding failed.')), 'image/png'));
+}
+
+// Only the delivery frame carries the caption. It is never a selectable element in the graph.
+function paintCaption(canvas, caption, footerHeight, fontSize) {
+  const context = canvas.getContext('2d');
+  const top = canvas.height - footerHeight, available = canvas.width - 24;
+  context.fillStyle = '#f5f7fa';
+  context.fillRect(0, top, canvas.width, footerHeight);
+  context.fillStyle = '#46566b';
+  context.textAlign = 'right';
+  context.textBaseline = 'middle';
+  context.font = `500 ${fontSize}px Arial, sans-serif`;
+  const lines = context.measureText(caption).width > available && footerHeight > 2 * fontSize
+    ? caption.split(' · ') : [caption];
+  lines.forEach((line, i) => context.fillText(line, canvas.width - 12, top + (i + 0.5) * footerHeight / lines.length, available));
+}
+
+async function unframedPng(options, caption) {
+  if (!caption) return exportToBlob(options);
+  const raster = await exportToCanvas(options);
+  const { widthPx, heightPx, footerHeight, fontSize } = captionFrame(raster.width, raster.height);
+  rasterDimensions(widthPx, heightPx);
+  const page = document.createElement('canvas');
+  page.width = widthPx;
+  page.height = heightPx;
+  const context = page.getContext('2d');
+  context.fillStyle = options.appState?.viewBackgroundColor ?? '#ffffff';
+  context.fillRect(0, 0, page.width, page.height);
+  context.drawImage(raster, Math.floor((widthPx - raster.width) / 2), 0);
+  paintCaption(page, caption, footerHeight, fontSize);
+  return pngBlob(page);
+}
+
+async function viewportPng(scene, viewport, textSlots, caption) {
   const active = scene.elements.filter(element => !element.isDeleted);
   const [minX, minY, maxX, maxY] = getCommonBounds(active);
   const bounds = { minX, minY, maxX, maxY };
   // A PNG can show the whole scene even below the interactive camera's minimum zoom.
-  const fitZoom = fitZoomForBounds(bounds, viewport, 0);
+  // A 1600 × 1000 source preview already has a 30 px lower margin at Fit.
+  const footer = caption ? 28 : 0;
+  const fitZoom = Math.min(fitZoomForBounds(bounds, viewport, 0),
+    (viewport.height - 2 * footer) / Math.max(1, maxY - minY));
   const rasterScale = Math.min(1, fitZoom);
   const raster = await exportToCanvas({
     elements: active,
@@ -161,7 +201,8 @@ async function viewportPng(scene, viewport, textSlots) {
   context.fillRect(0, 0, framed.width, framed.height);
   const width = raster.width * fitZoom / rasterScale, height = raster.height * fitZoom / rasterScale;
   context.drawImage(raster, (framed.width - width) / 2, (framed.height - height) / 2, width, height);
-  const blob = await new Promise((resolve, reject) => framed.toBlob(value => value ? resolve(value) : reject(new Error('PNG encoding failed.')), 'image/png'));
+  if (caption) paintCaption(framed, caption, footer, 16);
+  const blob = await pngBlob(framed);
   return { blob, fitZoom, measurement: measureDiagramText(active, fitZoom, textSlots) };
 }
 
@@ -182,7 +223,9 @@ try {
     }
     output.textContent = encodeResult({ ok: true, mode, viewport: observedViewport, scenes, checks });
   } else {
-    const { model, chain, scenes: suppliedScenes } = input;
+    const { model, chain, scenes: suppliedScenes, provenance } = input;
+    const caption = provenance === undefined ? undefined : buildCaption(provenance?.tools);
+    if (caption === null) throw new Error('Invalid build versions for PNG export.');
     const images = {}, exportScenes = {}, layoutDiagnostics = [], diagramMeasurements = {};
     for (const view of chain?.views ?? [{ id: model.id }]) {
       const projection = chain ? projectedModel(model, view) : model;
@@ -217,15 +260,15 @@ try {
         const activeElements = exportScene.elements.filter(element => !element.isDeleted);
         staticExportGeometry(activeElements, STATIC_EXPORT, getCommonBounds(activeElements));
       }
-      const framed = frameToViewport ? await viewportPng(exportScene, viewport, textSlots) : null;
-      const png = framed?.blob ?? await exportToBlob({
+      const framed = frameToViewport ? await viewportPng(exportScene, viewport, textSlots, caption) : null;
+      const png = framed?.blob ?? await unframedPng({
           elements: exportScene.elements,
           appState: staticDelivery ? { ...exportScene.appState, exportScale: STATIC_EXPORT.scale } : exportScene.appState,
           files: exportScene.files,
           mimeType: 'image/png',
           getDimensions: (width, height) => rasterDimensions(Math.trunc(width), Math.trunc(height), 1),
           ...(staticDelivery ? { exportPadding: STATIC_EXPORT.padding } : {}),
-        });
+        }, caption);
       scenes[view.id] = scene;
       if (staticDelivery) exportScenes[view.id] = staticScene;
       images[view.id] = await base64(png);
@@ -241,7 +284,7 @@ try {
         ...(staticDelivery ? { officialStaticDelivery: true } : {}),
         ...(framed ? { viewportFramed: true } : {}) });
     }
-    const bundle = chain ? await saveChainBundle({ model, chain, scenes }) : undefined;
+    const bundle = chain ? await saveChainBundle({ model, chain, scenes, provenance }) : undefined;
     output.textContent = encodeResult({ ok: true, mode, viewport: observedViewport, staticDelivery,
       ...(chain ? { bundle } : {}), scenes, images, ...(staticDelivery ? { exportScenes } : {}),
       ...(frameToViewport ? { diagramMeasurements } : {}), checks, layoutDiagnostics });

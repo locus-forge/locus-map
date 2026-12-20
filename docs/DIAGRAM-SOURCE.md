@@ -1,13 +1,17 @@
 ---
-updated: "2026-12-19T15:42:56Z"
-source_commit: "1db78648c5e2"
+updated: "2026-12-20T01:12:58Z"
+source_commit: "ed39455bfff9"
 update_event: "user_request"
-context: "changes=L files=25"
+context: "changes=XL files=57"
 ---
 
 # Draw sources as Locus Map documents
 
 Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` with the installed Locus Forge Locus Draw skill, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
+
+A source build prints both producing package versions in the lower margin of the 1600 × 1000 PNG.
+The reopened document displays the same caption from `manifest.provenance.tools` outside the drawing.
+The running viewer can be newer. Documents with no recorded versions stay unlabelled.
 
 ## Retired source profiles
 

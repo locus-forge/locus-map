@@ -65,10 +65,11 @@ async function prepareLoadedChainBundle(loaded) {
       }
       const child = await prepareLoadedChainBundle(entry.loaded);
       leases.push(child);
-      const { bundle, model, chain, assetUrls, assets } = child;
+      const { bundle, model, chain, assetUrls, assets, provenance } = child;
       const projected = new Map(chain.views.map(view => [view.id, projectView(model, chain, view.id)]));
       canvases.set(id, { id, format: entry.format, bundle, model, chain, projected,
-        scenes: new Map(Object.entries(child.scenes)), assetUrls, assets });
+        scenes: new Map(Object.entries(child.scenes)), assetUrls, assets,
+        ...(provenance !== undefined ? { provenance } : {}) });
     }
     return { ...loaded, scenes, canvases, assetUrls: lease.urls, dispose };
   } catch (error) {

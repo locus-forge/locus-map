@@ -120,7 +120,10 @@ export function createChainEditorSession(installation) {
     const canvases = new Map(), baselineCanvases = new Map();
     for (const [id, entry] of installation.canvases) {
       if (entry.format === 'locus-map') {
-        canvases.set(id, { model: entry.model, chain: entry.chain, scenes: new Map(canvasScenes.get(id).scenes), assets: entry.assets });
+        canvases.set(id, {
+          model: entry.model, chain: entry.chain, scenes: new Map(canvasScenes.get(id).scenes), assets: entry.assets,
+          ...(entry.provenance !== undefined ? { provenance: entry.provenance } : {}),
+        });
         baselineCanvases.set(id, entry.scenes);
       } else canvases.set(id, { drawing: canvasDrawings.get(id) });
     }
@@ -199,7 +202,9 @@ export function createChainEditorSession(installation) {
         try {
           const blob = await exportChainBundleBlob({
             model: installation.model, chain: installation.chain, scenes: snapshotScenes,
-            baselineScenes: installation.scenes, assets: installation.assets, ...canvases,
+            baselineScenes: installation.scenes, assets: installation.assets,
+            ...(installation.provenance !== undefined ? { provenance: installation.provenance } : {}),
+            ...canvases,
           });
           if (write) {
             const confirmed = await binding.client.save({ revision, text: await blob.text() });

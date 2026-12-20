@@ -1,99 +1,88 @@
-# Divergence axes and descriptive templates (Phase 1)
+# Choose contrasting forms and assign a design sketch
 
-Use this reference during `locus-map-draft` to produce genuinely contrasting visual forms via
-`@locus-forge/locus-draw` (aligned with Draw's `references/composition-types/compare-variants.md`), keep Phase 1 fast
-and lightweight (no deep repo scan), and establish a clear slot contract for Phase 2 grounding.
+Use this brief whether you draw the sketch yourself or assign it to an authorized worker.
+The owner chooses the visual form. The final author establishes the content from the request and sources.
 
-For viewer launch and `projects.toml`, see `docs/VIEWER-LAUNCH.md`.
-For namesake topic folders, `drafts/`, excluded directories, and optional `locus-map.toml`, see
-`docs/LOCAL-DOCUMENT.md`.
-For routing between default tracks and custom/analytical tracks, see
-`skills/locus-map/references/02-choice/visual-composition.md`.
-For neutral-base color discipline, slot limits, and engineering naming, see
-`skills/locus-map-primitives/references/card-presentation.md`.
-
-## Choose the number of Phase 1 templates
+## Choose the variants
 
 | Count | When to use | Typical scenario |
 | --- | --- | --- |
 | `0` (skip) | Default track with fixed visual form | Standard C4 with a settled form, step-by-step code workflow, `--tasks-dir`, or targeted revision. Route directly to `skills/locus-map/SKILL.md` or `skills/locus-map-research/SKILL.md`. |
-| `1` | One custom layout needs quick confirmation before full data extraction | Confirming one descriptive template and its slot provenance before reading ~200 files. |
-| `2` | Two genuinely different visual forms compete | Open-leaf hierarchy tree vs. minimalist analytical cards with `insetPanel` metric rows. |
-| `3–4` (open analytical default) | Open visual form for an experiment overview, catalog, or comparison | Contrasting Draw forms: (1) `open-leaf` horizontal tree, (2) `wbsTree` columns + status dots, (3) `windowFrame` + `indentedTree` + `calloutRail`, (4) minimalist analytical cards (`insetPanel` / `keyValueRow` / `segmentBar`). |
+| `1` | One custom form needs confirmation before full research | Confirming one empty layout grammar before reading a large source set. |
+| `2` | Two genuinely different visual forms compete | Open-leaf hierarchy tree vs. minimalist analytical cards with `insetPanel` rows. |
+| `3–4` (open default) | Open visual form for an overview, catalog, or comparison | Contrasting Draw forms: (1) `open-leaf` horizontal tree, (2) `wbsTree` columns, (3) `windowFrame` + `indentedTree` + `calloutRail`, (4) minimalist analytical cards (`insetPanel` / `keyValueRow` / `segmentBar`). |
 | Explicit count | The user requests a specific number | Honor it; group comparisons clearly. |
 
-**Single-agent fallback:** when subagents are unavailable or disallowed, author the chosen candidates
-sequentially in isolated subfolders under `TOPIC/drafts/VARIANT_SLUG/`, varying real visual form
-rather than swapping colors or reordering identical cards.
+Follow the original constraints across variants. Vary how the reader follows groups, compares
+values or finds a parallel track. Color or column count alone makes a poor comparison.
+Keep a neutral background and use accents for visual structure.
 
-## Descriptive template rule (save tokens, lock structure before data)
+- For hierarchies compare `horizontalTree` with `open-leaf` nodes and `wbsTree` columns.
+- For an inventory try `windowFrame`, `indentedTree` and `calloutRail`.
+- For repeated measures try `insetPanel`, `keyValueRow` or an empty matrix. In a chart sketch,
+  show field positions without plotting values or suggesting a ranking.
+- For standard C4 use `c4-reference-v1`, with `c4-modern-v2` opt-in only.
+- When a preset requires data or adds sample facts, draw its empty structure in a custom
+  `draw-scene-v1` scene. Tell the reader which final profile is planned and which limits remain untested.
 
-During Phase 1, do **not** read hundreds of source files or dump finished dense dashboards unless the
-user explicitly supplied real slices to preview:
+## Show what the reader will get
 
-1. **Label every slot with its contract:** show where the title, technical scope, structured metric
-   rows, status marker, and real connections (if any) belong, using `[What goes here ← source path or
-   field · who/how populates it]` (plus at most one short format example).
-2. **Neutral canvas and calm color:** default to a clean white/neutral surface with thin neutral
-   borders (`#cbd5e1` / `#e2e8f0`). Use color sparingly on at most 1–2 real semantic highlights (for
-   example, active pivot or open blocker) or tiny status dots/pills — never flood a draft with red
-   (`negative`) or amber (`caution`) cards. Closed research branches (`no_candidate`, `closed`) stay
-   neutral.
-3. **No invented arrows:** if the topic is a catalog, taxonomy, or comparison matrix, do NOT connect
-   every card to a summary block with synthetic arrows (`"36 cards -> Verdict"`). Draw arrows only for
-   real causal dependencies, pivots, or handoffs.
-4. **Clear engineering naming:** keep technical specifics (`M5/H1/D1`, `Ridge`, `CatBoost`, `Kronos`,
-   `SMA`) visible, spell out ambiguous nouns (e.g., forecast target vs realized outcome), and keep
-   opaque internal ticket/wave codes out of titles unless defined in context.
-5. **Preserve the spatial model.** Keep requested axes, continuity and grouping. Let the canvas grow
-   at reading scale. For architecture, see `skills/locus-map/references/04-author/connected-diagram.md`.
-6. **Check the title on both surfaces.** Set the root `title` for Contents. In a custom `draw-scene-v1`
-   scene, draw the heading directly. Only card sources accept `page` for options such as `eyebrow`.
+Name the specific layout and what it reveals. A request for a file tree leaves several choices open.
+For the same scope, an indented file list lets a reader scan names and purposes down two aligned columns.
+A left-to-right tree shows containment through connectors from the root to directories and files.
+Use the same neutral roles in both, such as `[Directory name]`, `[File name]` and `[What the file does]`.
+Indent the children in the first option and draw the actual fork in the second. Add a short explanation
+beside each preview of what readers follow and where the next sibling or deeper level will go.
 
-## Visual-form divergence axes (Draw-first, not box-grid clones)
+For a work plan, a row with the headers **Stage**, **What to check**, **Result** repeats down the page.
+Show `[Action at this stage]`, `[Question this check answers]` and `[What this stage produces]` in that order
+in every sample row. A separate parallel band can repeat the same fields. An arrow with a condition
+would promise a different diagram. Show it only if the final map uses that relationship.
 
-Vary unresolved **visual form** while keeping fixed requirements unchanged. Do not generate 3 copies
-of the same card grid with different column counts.
+## Reusable design-sketch executor brief
 
-| Axis | Contrasting choices |
-| --- | --- |
-| 1. Visual form (primary) | **Open-leaf tree** (`layout.horizontalTree`, `nodeStyle: "open-leaf"`, borderless leaves) vs. **WBS columns** (`layout.wbsTree`, vertical spines + status dots + bottom-corridor cross-links) vs. **Windowed registry + walkthrough rail** (`layout.windowFrame` + `layout.indentedTree` + `layout.calloutRail`) vs. **Minimalist analytical cards** (white cards, thin border, corner status chip, `insetPanel` + `keyValueRow` + `segmentBar`, 1–2 accents) vs. **Chart / matrix board** (`heatmap`, `bar`, `line`, `waterfall`, `quadrant`, table) vs. requested C4 conventions (`c4-reference-v1`, `c4-modern-v2` opt-in only) |
-| 2. Visual weight & density | Borderless single-line tree leaves + subtle branch tint vs. compact dot-status WBS items vs. structured 2–3 slot analytical cards (`Title + meta`, `insetPanel` metric split, 1-line takeaway) |
-| 3. Detail & click contract | Interactive `draw-scene-v1` `.locus-map.json` (custom Draw `Scene` + bound clickable blocks, inline `materials`, `sources`, `[[links]]`) vs. card-profile `.locus-map.json` (foldable `readingTree`, `[[links]]`) vs. purely visual-only Draw board (`.excalidraw`) |
+Fill in the language, form, explicit visual constraints, format and destination. Keep the verbatim
+request and content inventory with the coordinator. Supply the worker only what it needs to draw the form.
+For multiple options, assign a distinct folder per option. When working alone, build them in sequence.
 
-Any draft built on `locus-draw` `Scene` primitives (`draw-scene-v1`) compiles into an interactive `.locus-map.json` immediately and carries forward to Phase 2 by attaching real metadata/details to its bound elements — without rewriting into boxed cards.
+```markdown
+Build one empty design sketch for style selection.
+Reader language: OUTPUT_LANGUAGE
+Specific layout, reading direction and relationship convention: FORM_AND_CONSTRAINTS
+Repeating unit, field meanings and parallel or nested groups: UNIT_AND_FIELDS
+Deliverable and destination: FORMAT_AND_FOLDER
 
-## Draft worker brief and budget
+Put “Design sketch” visibly on the canvas in the reader's language.
+Draw the same header, groups, field order and connections that the finished map will use.
+Name what each field will contain in the reader's language. Identify the entity and purpose,
+for example [Directory name] and [What this directory contains], or [Stage name],
+[What to check at this stage] and [Result of this stage]. Avoid bare [Title],
+[Description] or [Repeatable item]. Keep stable field headings visible.
+Repeat the same empty unit and place the ellipsis along its actual growth axis.
+Show the parallel band or nested level if it is part of the selected design.
+Only put [Condition for this outcome] beside a connector that will carry a condition.
+Do not add real or invented tasks, names, values, metrics, statuses, relationships,
+sources, item numbers or step counts. Lines may demonstrate alignment or branching
+without asserting dependencies. Check the title, legend and clickable details too.
+Do not collect data, fill the sketch or decide the final number, order or depth of items.
 
-- Put each candidate in `TOPIC/drafts/VARIANT_SLUG/` with zero shared mutable files:
-  - **For Draw `.excalidraw` candidates (primary Phase 1 route):**
-    - `VARIANT_SLUG.mjs` — Draw JS authoring script (`@locus-forge/locus-draw`, `inspectSceneQuality`)
-    - `VARIANT_SLUG.excalidraw` — published via `locus-map sketch publish` (natively viewable in `:8181`)
-    - `VARIANT_SLUG.png` — inspected render
-    - `artifacts/builds/1/` — raw Draw export + `diagnostics.json` (skipped by library scan)
-  - **For `.locus-map.json` candidates (when testing interactive Inspector / `readingTree` / `[[links]]`):**
-    - `VARIANT_SLUG.mjs` (or `.puml` / `.map.json`) — authored source (auto-bound to **Source** in Zed)
-    - `VARIANT_SLUG.locus-map.json` — built interactive map with descriptive `model.title` (never `draft.*`)
-    - `VARIANT_SLUG.png` — inspected render
-    - `materials/` — dummy Markdown slot contracts referenced inline by `VARIANT_SLUG.mjs`
-    - `artifacts/builds/1/` — build output + `check.json` (skipped by library scan)
-- Pass the shared Framing Packet (verbatim request, audience, `outputLanguage`, `Must show`,
-  `provided-facts`, `missing-or-unverified`), the assigned visual form, and an anti-clone note.
-- Keep drafts lean: 1–2 render passes, calm neutral palette, visible `DRAFT · CONCEPT` marker where
-  helpful, and `[slot ← source]` / `[TBD]` tags. Never use angle-bracket markup tokens, which trigger
-  Draw `INVALID_TEXT` and R5–R7 HTML-tag checks.
-- Omit `citations.json`, `--record-for`, and move/save/reopen checks during Phase 1 drafting.
-- Inspect every `VARIANT_SLUG.png` directly before presenting the side-by-side comparison.
+Build and inspect the PNG. Return the editable sketch, PNG, checks and any visual limits.
+Describe what one unit represents, how to read it and how the form grows. Stop before authoring content.
+```
 
-## Evidence firewall and Phase 2 no-data-loss handoff
+The requester can explicitly ask to see named content. Preserve that request separately and
+identify it as a content preview. A style choice alone cannot authorize invented facts.
 
-1. Never cite any file under `drafts/` or `archive/` inside `facts.md`, `citations.json`,
-   `sourceBindings`, or R4 `sources`, and never pass draft files or `chosen-direction.md` through
-   `--snapshot-documents` or final inline `materials`.
-2. Never rename or copy a Phase 1 draft file into the topic root as a finished deliverable.
-3. In `chosen-direction.md`, list every required data dimension (metrics, formulas, comparators,
-   constraints, technical identifiers, source paths, and click-detail destinations) so Phase 2
-   populates the approved visual form with complete, grounded substance and zero silent omissions.
-4. On `skills/locus-map-research/SKILL.md`, keep draft artifacts out of R1–R5 source investigation;
-   only R0 receives the verbatim request framing and R6 receives `chosen-direction.md`. In native
-   Pi runs (`locus-map-compact`), restrict draft layout guidance to `duties: ["authorBuild"]`.
+## Deliver and hand off
+
+Use the [draft build and review steps](../SKILL.md).
+Inspect the PNG and reject any unintended content, including automatic numbering or chart legends.
+Show the proposed scope outside the sketch. Record only the [approved visual choices](../assets/chosen-direction.md)
+and explicit requirements. Keep the number of variants separate from the number of empty units.
+
+For the full author, use “Show the full breakdown” in `skills/locus-map/references/04-author/grounding.md`.
+A small sketch can lead to many heterogeneous items. For example, a selected parallel band stays
+parallel while the main work expands to include a search with alternative sources, acquisition,
+preparation, and evaluation. Give each item its own output. Repeat the chosen unit and extend the canvas.
+Compare both images side by side. Verify the same fields, groups, visual relationships and direction.
+If the content needs a different form, show a revised sketch and get agreement before substituting it.

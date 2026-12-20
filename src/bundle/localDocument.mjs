@@ -22,6 +22,9 @@ function authoredChain(chain) {
 }
 
 async function requireSameDocument(original, candidate) {
+  if (canonicalJson(original.provenance ?? null) !== canonicalJson(candidate.provenance ?? null)) {
+    fail('DOCUMENT_SCOPE', 'A layout save cannot change the recorded build versions or their source.');
+  }
   if (canonicalJson(original.model) !== canonicalJson(candidate.model)
     || canonicalJson(authoredChain(original.chain)) !== canonicalJson(authoredChain(candidate.chain))
     || original.canvases.size !== candidate.canvases.size
