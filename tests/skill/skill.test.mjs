@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { intake } from '../../skills/locus-map-primitives/assets/batch/sources.mjs';
+import { cases as researchExamples } from '../../skills/locus-map-research/assets/examples/cases.mjs';
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { parseAndValidate, validateModel } from '../../src/contract/index.js';
 import { createSceneSkeleton as createSceneSkeletonRaw, createScene } from '../../src/adapter/index.js';
@@ -220,6 +221,22 @@ test('Map authors through the installed Draw skill and checks which Draw example
       assert.ok(compiled.model.nodes.length >= 5 && compiled.model.edges.length >= 4, name);
       assert.equal(source.areas.length, 1, name);
     }
+  }
+});
+
+test('shipped library research examples request English and keep Russian text out of the diagram and its source', async t => {
+  const cwd = await realpath(await mkdtemp(path.join(os.tmpdir(), 'map-research-examples-')));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const prepare = path.join(root, 'skills/locus-map-research/assets/examples/prepare.mjs');
+  for (const name of Object.keys(researchExamples)) {
+    const input = path.join(cwd, name);
+    const result = spawnSync(process.execPath, [prepare, name, input], { cwd, encoding: 'utf8' });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    const packet = JSON.parse(await read(path.join(input, 'packet.json')));
+    assert.equal(packet.request.language, 'English', name);
+    assert.doesNotMatch(JSON.stringify(packet.projection), /\p{Script=Cyrillic}/u, name);
+    assert.doesNotMatch(await read(path.join(input, 'story.txt')), /\p{Script=Cyrillic}/u, name);
   }
 });
 
