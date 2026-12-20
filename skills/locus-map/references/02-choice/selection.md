@@ -10,7 +10,9 @@ Resolve product paths in `docs/capabilities.json` and backticked Map paths from 
    Preserve requested stages, roles, branches, human participation, stores and distinctions on their agreed surface,
    including spatial requirements recorded in `Must show`; defaults below apply only to open choices.
    On research, retain the same content in the existing R0 frame and reader tasks; do not add another requirements schema.
-   At the first choice, use [installed Draw guidance](draw-skill.md) and check [the delivery surface](visual-composition.md#match-the-layout-to-the-question).
+   At the first choice, use [installed Draw guidance](draw-skill.md) and check [the delivery surface](visual-composition.md#match-the-layout-to-the-question)
+   and [sequential chains and decision branches](visual-composition.md#sequential-chains-and-decision-branches).
+   Choose the layout within the family. One complete view may extend beyond the viewport.
    For each view, finish “The reader can now explain …” in the existing `View choice`.
    A first tour might follow one request back to its caller. A second view might compare
    output options. A sequence can serve the first even when a branching workflow serves
@@ -23,8 +25,10 @@ Resolve product paths in `docs/capabilities.json` and backticked Map paths from 
    `sequence` for an actual common ordered message/reply list across participant lifelines, and `decision` for
    choices, guards and outcomes. `semantic` explains structure, step-by-step workflows, branching pipelines,
    qualitative data flow and independent parallel steps. Keep **Sequence vs Workflow** explicit: a step-by-step
-   processing pipeline with branching decisions and stage areas is a workflow graph (`semantic` on `--source`
-   with the agreed composition), not a UML sequence diagram. "Boundaries" need not mean physical containment;
+   processing pipeline or a chain of sequential decision points with guards, priority, multiple alternatives, or
+   returns is a workflow (`semantic` on `--source`) or `decision` graph with the agreed composition, not a UML
+   sequence diagram. Preserve real conditions, priority, any number of alternatives, and returns without forcing
+   a binary tree onto arbitrary graphs. "Boundaries" need not mean physical containment;
    "step by step" need not mean a total message order. Do not invent order between independent branches. A
    barrier can be explained in text and conditions, but this gives no typed concurrency or checked full-barrier
    guarantee, in any family.
@@ -49,7 +53,9 @@ Resolve product paths in `docs/capabilities.json` and backticked Map paths from 
 5. When several admitted forms or compositions could answer, use "Choose the form by comparison" in
    `skills/locus-map-research/references/explanation-design.md`. Consider only useful real alternatives:
    what the reader sees, what moves to an available card, and what is hidden or lost. No quota or render is required.
-   An obvious choice needs one sentence. Fit, card budgets or the response method cannot remove required meaning.
+   An obvious choice needs one sentence. Fit, a grid, a single screen, minimal whitespace, card budgets,
+   or the response method cannot remove required meaning; honor an explicitly requested fixed size and
+   inspect at that size.
    Compare candidates on the same facts, viewport and allowed actions. Reject lost requirements first.
    For simultaneous task lookup, maximize readable items with the right parent and status. For an overview, rank by recovery of the intended answer.
    Report visible leaves in both cases. Break ties by fewer errors, then fewer actions.

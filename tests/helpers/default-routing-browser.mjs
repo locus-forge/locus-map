@@ -6,7 +6,7 @@ import { projectedModel } from '../../src/chain/projection.js';
 import { buildSceneSkeleton } from '../../src/adapter/skeleton.js';
 import { layoutEngines } from '../setup.mjs';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
-export async function runBrowserBuild({ model, chain, viewport }) {
+export async function runBrowserBuild({ model, chain, viewport, provenance }) {
   const id = chain.rootViewId, projection = projectedModel(model, chain.views[0]);
   const built = buildSceneSkeleton(projection, layoutEngines);
   const scene = withoutGuide(projection, sceneFor(projection));
@@ -17,7 +17,7 @@ export async function runBrowserBuild({ model, chain, viewport }) {
   return {
     ok: true, mode: 'build', staticDelivery: false, viewport,
     scenes: { [id]: scene }, images: { [id]: png.toString('base64') },
-    bundle: await saveChainBundle({ model, chain, scenes: { [id]: scene } }),
+    bundle: await saveChainBundle({ model, chain, scenes: { [id]: scene }, provenance }),
     checks: [{ viewId: id, officialScene: true, officialRestore: true, pngBytes: png.length, viewportFramed: true }],
     layoutDiagnostics: [{ viewId: id, diagnostics: built.layout.diagnostics }],
     diagramMeasurements: { [id]: { viewport, png: viewport, deviceScaleFactor: 1, fitZoom: readerRefusal ? 0.4 : 0.8,

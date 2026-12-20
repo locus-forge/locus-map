@@ -11,14 +11,15 @@ audience:
 outputLanguage:
 Orientation notes:        high-level sources consulted, likely boundaries and open questions
 Working prompt:           concrete reader task, scope and proposed form, distinct from the verbatim request
-Full outline:             planned coverage and visible result per canvas, including what the sample omits
+Full outline:             expanded items and subitems, outputs, alternatives, dependencies, parallel work, gaps and exclusions per page
 Series (lead page only):  page and handoff | reader task | shared inputs | links | owner
 Must show:                named content and spatial requirements (including sketch) -> where/how preserved;
                           or deviation, and who agreed to it
 View choice:              purpose, output format, file type and composition (including shared identities across views)
                           target size, allowed actions, unit, spatial meaning, family, route and profile per view, reason and relevant alternatives
                           for calls or branches, the question to check, sufficient evidence and what would change the choice
-Component checkpoint:     pending (excerpt and omissions) | approved (<specimen>) | skipped — <reason> | n/a (Pi)
+Component checkpoint:     pending | approved form, direction, fields and grouping | skipped with reason | n/a (Pi)
+Sketch comparison:        sketch field → populated field, repeating unit, connections and parallel tracks. Record agreed changes.
 Diagram plan:             expand Full outline here or link the existing plan. Identify what belongs on the canvas, in Inspector and in linked pages.
 Plan review:              checker, sources, readiness or correction needed. For research link the R6 projection and R7 result.
 Orientation:              requested reading order and axes; otherwise TB for a directed flow; reason
@@ -33,6 +34,7 @@ Latest build:             artifacts/builds/<n>/ and root copy status. Record act
                           Keep provenance for the delivered build when a later candidate exists. Keep file format and viewer versions distinct.
                           Record check.json result, Fit, image and interaction verdicts separately. Include readable leaves / all requested leaves when relevant.
 Evidence/review:           artifacts/facts.md; accepted research packet/review when applicable
+Coverage check:           full outline item → final location or unresolved gap. Recompose to recover omitted detail.
 Open problems:             observed issue and affected IDs
 Unknowns kept visible:
 Claims:                   unverified | accepted research evidence: <link>

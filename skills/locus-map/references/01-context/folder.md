@@ -109,7 +109,7 @@ An update rebuilds the layout from the source; it never preserves an old arrange
    For an intended straight flow, check the declared path even when the profile does not warn about a missing one. For a structural graph with no single flow,
    independent series or an intentional non-straight order, use the linked exception.
    Repair unintended folding introduced only to fit a viewport. Preserve a requested non-straight order
-   or a compact snake deliberately selected for an open-layout chain, and check every transition.
+   or a compact snake selected for a single unbranched chain, and check every transition.
    Use grid or explicit placement where alignment explains the relationships.
    Inspect actual forks at reading zoom. Automatic placement can put a side branch beside its parent even when both
    children represent the next stage. When that hides the fork, compare the automatic result with one sibling

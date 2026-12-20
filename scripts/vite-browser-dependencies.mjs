@@ -2,6 +2,7 @@ export const BROWSER_DEPENDENCIES = [
   '@excalidraw/excalidraw',
   '@locus-forge/locus-draw/assets/browser',
   '@locus-forge/locus-draw/geometry',
+  '@locus-forge/locus-draw/graph-layout',
   '@locus-forge/locus-draw/graph-layout/engines',
   '@locus-forge/locus-draw/layout',
   '@locus-forge/locus-draw/markdown',

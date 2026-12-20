@@ -64,4 +64,43 @@
 }
 
 /* Reserve space below the native editor controls while editing. */
-.lm-edit-navigation { position: relative; z-index: 4; flex: none; padding: 2px 3px; background: var(--lm-surface); }
+.lm-edit-navigation { position: relative; z-index: 4; flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; padding: 2px 3px; background: var(--lm-surface); }
+.lm-viewer[data-theme="dark"] .lm-edit-navigation { background: #232329; border-top: 1px solid #50505d; }
+
+/* Quiet build-version caption in the bottom frame outside the diagram stage. */
+.lm-build-provenance {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 2px 10px 3px;
+  border-top: 1px solid var(--lm-border);
+  background: var(--lm-surface);
+  color: var(--lm-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+.lm-build-provenance-inline {
+  flex: 0 1 auto;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-top: 0;
+  background: transparent;
+}
+.lm-build-provenance-text {
+  min-width: 0;
+  max-width: 100%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.lm-viewer[data-theme="dark"] .lm-build-provenance {
+  background: #232329;
+  border-top-color: #50505d;
+  color: #94a3b8;
+}
+.lm-viewer[data-theme="dark"] .lm-build-provenance-inline {
+  background: transparent;
+}

@@ -105,10 +105,7 @@ export async function checkInstalledDraw(projectRoot, { localDraw = false } = {}
   };
 }
 
-/** Observe the package actually resolved by Map; capability checks do not attest source/build correspondence. */
-export async function captureRuntimeIdentity(projectRoot, { localDraw = process.env.LOCUS_MAP_LOCAL_DRAW === '1' } = {}) {
-  const root = await realpath(projectRoot);
-  const { paired, ...installation } = await checkInstalledDraw(root, { localDraw });
+async function resolveBuildPackages(root) {
   const mapPackage = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
   const require = createRequire(pathToFileURL(resolve(root, 'package.json')));
   let installedRoot, installedPackage;
@@ -119,6 +116,20 @@ export async function captureRuntimeIdentity(projectRoot, { localDraw = process.
   } catch {
     throw fail('RUNTIME_LIBRARY_UNAVAILABLE', `The installed Draw package is unavailable. ${installHint}`);
   }
+  return { mapPackage, installedPackage, installedRoot, require };
+}
+
+/** The source and research builders must resolve Draw relative to the same Map installation. */
+export async function resolveToolVersions(projectRoot) {
+  const { mapPackage, installedPackage } = await resolveBuildPackages(await realpath(projectRoot));
+  return { locusMap: mapPackage.version, locusDraw: installedPackage.version };
+}
+
+/** Observe the package actually resolved by Map; capability checks do not attest source/build correspondence. */
+export async function captureRuntimeIdentity(projectRoot, { localDraw = process.env.LOCUS_MAP_LOCAL_DRAW === '1' } = {}) {
+  const root = await realpath(projectRoot);
+  const { paired, ...installation } = await checkInstalledDraw(root, { localDraw });
+  const { mapPackage, installedPackage, installedRoot, require } = await resolveBuildPackages(root);
   const entries = [], probes = [];
   for (const [subpath, functions] of Object.entries(requiredApi)) {
     let path;

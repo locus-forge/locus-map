@@ -6,6 +6,8 @@ import { parseAndValidate } from '../contract/index.js';
 import { extractInlineMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from './readDetailsFiles.mjs';
 import { runMjsDiagramSource } from './canvasSource.mjs';
 import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
+import { createBuildProvenance } from '../contract/provenance.js';
+import { resolveToolVersions } from './runtimeIdentity.mjs';
 import { projectedModel } from '../chain/projection.js';
 import { compareBuiltScenes } from '../../scripts/traceability/built-scene.mjs';
 import { MapAuthoringError } from './mapAuthoring.js';
@@ -234,13 +236,15 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   }
   let { model, chain } = compiled;
   const authoredScene = compiled.scene ?? null;
+  const tools = await resolveToolVersions(projectRoot);
   let browserResolution, selectedBrowser;
   const ensureBrowser = () => browserResolution ??= Promise.resolve().then(async () => {
     selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
     return selectedBrowser;
   });
   const buildInBrowser = async (model, chain, scenes) => browserBuilder({
-    projectRoot, model, chain, ...(scenes ? { scenes } : {}), staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
+    projectRoot, model, chain, provenance: createBuildProvenance('source', tools, chain),
+    ...(scenes ? { scenes } : {}), staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
     browser: await ensureBrowser(), chromiumPath, viewport: { width: 1600, height: 1000 }, timeoutMs,
   });
   const buildCanvas = async ({ name, model, chain, scene }) => {
@@ -353,7 +357,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       }]);
       model = withReadingFiles(model);
       browser.bundle = await saveChainBundle({
-        model, chain: original.chain, scenes: original.scenes, assets: new Map([...original.assets, ...materials.assets]),
+        model, chain: original.chain, scenes: original.scenes, provenance: original.provenance,
+        assets: new Map([...original.assets, ...materials.assets]),
         ...(materials.canvases.size && { canvases: materials.canvases }),
       });
     }
@@ -361,6 +366,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     await writeFile(stagedBundlePath, `${browser.bundle}\n`);
     const savedBundle = await readFile(stagedBundlePath, 'utf8');
     const loaded = await loadChainBundle(savedBundle);
+    if (officialBrowser && !isDeepStrictEqual(loaded.provenance, createBuildProvenance('source', tools, chain))) {
+      throw new MapAuthoringError([{ code: 'PROVENANCE_MISMATCH', path: '/manifest/provenance',
+        message: 'The saved document must identify the same tools as the rendered build.' }]);
+    }
     if (!isDeepStrictEqual({ model: loaded.model, chain: withoutProtectedGeometry(loaded.chain) },
       { model, chain: withoutProtectedGeometry(chain) })) throw new MapAuthoringError([{
       code: 'BUNDLE_READBACK_CHANGED', path: '/bundle', message: 'Bundle readback changed the compiled model or chain.',

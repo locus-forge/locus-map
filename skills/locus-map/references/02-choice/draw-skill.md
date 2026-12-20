@@ -36,10 +36,10 @@ Follow Draw's source comment guidance on new or substantially revised author sou
 version unchanged on rebuild. Keep JSON strict. Resolve the Map version from `productRoot/package.json`.
 For the Draw version, read `new URL('../../package.json', doctor.drawSkillPath)` and confirm its package name
 is `@locus-forge/locus-draw`. Record both versions for the delivered build, separately from viewer and file versions.
-On new Map examples use the actual producing version in a small caption, such as
-`Locus Map [build version] · [purpose] · [composition]`. Use unbound text or a supported footer, preserve any
-revision note, and check the rendered caption after rebuilding. If the composition is fixed, place it beside
-the export. Omit unknown versions and record the gap. Never invent a semantic node for a caption.
+Map adds the producing Map and Draw versions in the PNG footer. Reopen the saved map and check both
+against `manifest.provenance.tools`. The viewer's own badge identifies the running app. An older document
+may have no recorded build. Report unknowns instead of assigning the current versions. Do not duplicate
+the caption in a card, title or diagram element. Keep any separate revision note.
 
 ## Choose the source
 

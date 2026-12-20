@@ -592,3 +592,15 @@ esac
     assert.equal(result.stdout, '');
   }
 });
+
+test('the composition choice reaches both source planning and the decision author', async () => {
+  const reference = 'visual-composition.md#sequential-chains-and-decision-branches';
+  for (const file of ['02-choice/selection.md', '04-author/diagram-plan.md', 'authoring-order.md', '05-check/checks.md']) {
+    assert.ok((await read(path.join(skillRoot, 'references', file))).includes(reference), file);
+  }
+  const choice = await read(path.join(skillRoot, 'references/02-choice/visual-composition.md'));
+  assert.match(choice, /snake only for a single\s+ordered path with no forks, merges or cycles/i);
+  assert.match(choice, /step-count threshold/);
+  const order = await read(path.join(skillRoot, 'references/authoring-order.md'));
+  assert.match(order, /### S5\. Placement[\s\S]*?layout\.directBranch\(edgeId\)/);
+});
