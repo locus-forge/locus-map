@@ -71,6 +71,24 @@ section, expand **Sources · 2** to see the paths directly. The owner removed
 the second count and the status line that appeared on every citation list.
 Evidence and freshness warnings keep their own meaning.
 
+## Redundant card-face Note suppression (2026-12-20)
+
+On diagram card presentation profiles, omitting inline `details` compiles the
+card face text (`technical.responsibility`) into `node.body`. When the element
+also carries readable non-canvas documentation (a packaged Markdown file, a
+packaged HTML report, or linked Markdown that the current binding can read),
+repeating that card-face sentence as a `Note` blockquote above the document adds
+no new information.
+
+Suppress that fallback `Note` in both the Inspector and floating canvas preview
+when all of the following hold: the selection is a node (never an edge), the
+model uses a diagram card presentation profile, `bodyFormat` is absent, trimmed
+`body` equals trimmed `technical.responsibility`, and at least one assigned
+material is readable non-canvas documentation. Evaluating across all assigned
+materials keeps the `Note` visibility invariant when switching files in the
+header picker. When linked Markdown cannot be read offline or fails to load,
+keep the fallback `Note` visible so the panel is never blank.
+
 ## Reason
 
 The project owner accepted this interaction after a task preview required a second action to reach its body. Readers select a card to read its source. Reading the source directly also avoids maintaining a second account in the diagram. Revisit the rule with the owner if a new primary format requires a different reading interaction.

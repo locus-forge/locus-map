@@ -32,4 +32,5 @@ Show which part decides whether to accept the input and where the operator can s
 If the reader is instead choosing where to change an importer, show ownership and dependencies first.
 
 Do not force an interview. Ask only when the answer changes the result and the available sources cannot settle it.
+Run `"$MAP_BIN" settings --json` at intake. If all Inspector keys report `source: "defaults"` and the request did not state description preferences, ask the single concise question in [inspector descriptions](../04-author/inspector-descriptions.md#when-settings-are-unconfigured) (defaulting to short inline notes if unanswered).
 For a revision, reuse the settled frame and revisit the part affected by feedback.

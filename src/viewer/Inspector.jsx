@@ -12,7 +12,7 @@ import { RelationshipBody } from './details/RelationshipBody.jsx';
 import { MarkdownReader } from './details/MarkdownDocument.jsx';
 import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
-import { itemMaterials, itemSources } from './itemReading.js';
+import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, itemMaterials, itemSources } from './itemReading.js';
 import { ResizeHandles } from './ResizeHandles.jsx';
 import { useInspectorPosition } from './useInspectorPosition.js';
 
@@ -360,6 +360,32 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
   }), [register, materialPanelId, activeReadingId, initialFragment, restore]);
   const current = reader?.materialPanelId === materialPanelId && reader.materialId === activeReadingId;
   const missing = current && initialFragment && !reader.target;
+  const canReadLinkedMarkdown = canReadLinkedMarkdownBinding(originalBinding);
+  const [failedState, setFailedState] = useState(() => ({ binding: originalBinding, ids: new Set() }));
+  const failedLinkedMarkdownIds = failedState.binding === originalBinding ? failedState.ids : null;
+  const handleLinkedMarkdownStatus = useCallback((materialId, status) => {
+    setFailedState(prev => {
+      const currentFailed = prev.binding === originalBinding ? prev.ids : new Set();
+      if (status === 'error') {
+        if (currentFailed.has(materialId)) return prev.binding === originalBinding ? prev : { binding: originalBinding, ids: currentFailed };
+        const next = new Set(currentFailed);
+        next.add(materialId);
+        return { binding: originalBinding, ids: next };
+      }
+      if (!currentFailed.has(materialId)) return prev.binding === originalBinding ? prev : { binding: originalBinding, ids: currentFailed };
+      const next = new Set(currentFailed);
+      next.delete(materialId);
+      return { binding: originalBinding, ids: next };
+    });
+  }, [originalBinding]);
+  const showNote = !taskPreview && Boolean(textField(item.body)) && !hasRedundantCardFaceNote({
+    model,
+    focusKind: focus.kind,
+    item,
+    readingIds,
+    canReadLinkedMarkdown,
+    failedLinkedMarkdownIds,
+  });
   const { citedSources, attachedCitedCount, sourceCount } = itemSources(model.reading, readingIds, item);
   return <div className="lm-inspector-content">
     {activeReadingFile && <MaterialProvenance
@@ -369,7 +395,7 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       binding={originalBinding}
     />}
     {missing && <p className="lm-material-notice" role="status">Section “{initialFragment}” was not found in this document.</p>}
-    {!taskPreview && textField(item.body) && <blockquote className="lm-author-note" data-card-section="note" data-collapsed={notesHidden ? 'true' : undefined}>
+    {showNote && <blockquote className="lm-author-note" data-card-section="note" data-collapsed={notesHidden ? 'true' : undefined}>
       <button
         type="button"
         className="lm-author-note-toggle"
@@ -389,6 +415,7 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
         <TaskDocument task={taskPreview} document={taskDocument} />
       </section> : <ReadingFiles file={activeReadingFile} id={activeReadingId}
         binding={originalBinding} assetUrls={assetUrls}
+        onLinkedMarkdownStatus={handleLinkedMarkdownStatus}
         onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} onPreview={onPreview}
       />}
     </MarkdownReader.Provider>

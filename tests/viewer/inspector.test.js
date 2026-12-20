@@ -185,3 +185,74 @@ test('CQ-F-003: admitted decision without technical.type has no empty technical-
   assert.doesNotMatch(html, /Technical context:/);
   assert.match(nodeMarkup(model, 'reader'), /Technical context: Component/);
 });
+
+const inspectorBuild = await build({
+  entryPoints: [new URL('../../src/viewer/Inspector.jsx', import.meta.url).pathname],
+  bundle: true,
+  write: false,
+  platform: 'node',
+  format: 'esm',
+  external: ['react', 'react-dom'],
+  plugins: [{
+    name: 'stub-css',
+    setup(pluginBuild) {
+      pluginBuild.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' }));
+    },
+  }],
+});
+const inspectorCode = inspectorBuild.outputFiles[0].text
+  .replaceAll('from "react"', `from '${pathToFileURL(require.resolve('react')).href}'`)
+  .replaceAll('from "react-dom"', `from '${pathToFileURL(require.resolve('react-dom')).href}'`);
+const { Inspector } = await import(`data:text/javascript;base64,${Buffer.from(inspectorCode).toString('base64')}`);
+
+test('Inspector SSR suppresses redundant fallback Note for packaged docs and keeps it for offline linked Markdown, distinct details, and commonmark-v1', async () => {
+  const { compileDiagramSource } = await import('../../src/authoring/diagramSource.js');
+  const { model: compiled } = compileDiagramSource({
+    schemaVersion: 1,
+    id: 'ssr-note-test',
+    title: 'SSR Note Test',
+    profile: 'editorial-v5',
+    layout: { mode: 'auto' },
+    nodes: [
+      { id: 'pkg', label: 'Packaged', kind: 'component', body: 'Validates input' },
+      { id: 'linked', label: 'Linked', kind: 'component', body: 'Validates input' },
+      { id: 'distinct', label: 'Distinct', kind: 'component', body: 'Validates input', details: 'Extra author note' },
+      { id: 'cm', label: 'CommonMark', kind: 'component', body: 'Validates input', details: 'Validates input', detailsFormat: 'commonmark-v1' },
+    ],
+    relations: [],
+  });
+  const base = parseAndValidate({
+    ...compiled,
+    reading: {
+      files: {
+        fPkg: { kind: 'markdown', name: 'materials/pkg.md', text: '# Packaged doc\n', images: {} },
+        fLinked: { kind: 'original', sourcePath: 'docs/linked.md' },
+      },
+      items: {
+        pkg: ['fPkg'],
+        linked: ['fLinked'],
+        distinct: ['fPkg'],
+        cm: ['fPkg'],
+      },
+    },
+  });
+  const indexes = indexModel(base);
+  const renderNode = (id, originalBinding) => renderToStaticMarkup(React.createElement(Inspector, {
+    model: base,
+    indexes,
+    focus: { kind: 'node', id },
+    originalBinding,
+    assetUrls: {},
+    getPlacement: () => ({ width: 760, height: 720, x: 12, y: 12 }),
+    positions: new Map(),
+    historyLength: 0,
+    onClose() {},
+    onBack() {},
+  }));
+
+  assert.doesNotMatch(renderNode('pkg', undefined), /data-card-section="note"/);
+  assert.match(renderNode('linked', undefined), /data-card-section="note"/);
+  assert.match(renderNode('linked', { linkedMarkdownAvailable: false, client: { readOriginalMarkdown: async () => '# Hi' } }), /data-card-section="note"/);
+  assert.match(renderNode('distinct', undefined), /data-card-section="note"/);
+  assert.match(renderNode('cm', undefined), /data-card-section="note"/);
+});

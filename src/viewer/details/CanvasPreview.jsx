@@ -7,6 +7,7 @@ import { isGuideElement } from '../../adapter/index.js';
 import { filterCanvasLegendElements } from '../canvasLegend.js';
 import { fitCamera, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, zoomAtCenter } from '../camera.js';
 import { useInspectorPosition } from '../useInspectorPosition.js';
+import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, itemMaterials } from '../itemReading.js';
 import { ResizeHandles } from '../ResizeHandles.jsx';
 import { NodeNoteBody } from './MeaningFirst.jsx';
 import { RelationshipBody } from './RelationshipBody.jsx';
@@ -49,7 +50,7 @@ function sameCamera(a, b) {
 }
 
 /** Own the read-only installation only for the lifetime of this popup. */
-export function CanvasPreview({ attachment, target, resolveDetailPreview, title, item, kind, model, onClose }) {
+export function CanvasPreview({ attachment, target, resolveDetailPreview, title, item, kind, model, originalBinding, onClose }) {
   const [linked, setLinked] = useState(undefined);
   const [expanded, setExpanded] = useState(false);
   const noteId = useId();
@@ -60,7 +61,15 @@ export function CanvasPreview({ attachment, target, resolveDetailPreview, title,
   const commitSize = useCallback(size => setWindowSize(previous => ({ ...previous, ...size })), []);
   const { geometry, headerRef, returnRef, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover } =
     useInspectorPosition(windowRef, () => ({ centered: true }), model.id, item.id, null, windowSize, commitSize);
-  const note = typeof item.body === 'string' && item.body.trim();
+  const readingIds = itemMaterials(model.reading, item.id);
+  const canReadLinkedMarkdown = canReadLinkedMarkdownBinding(originalBinding);
+  const note = typeof item.body === 'string' && item.body.trim() && !hasRedundantCardFaceNote({
+    model,
+    focusKind: kind,
+    item,
+    readingIds,
+    canReadLinkedMarkdown,
+  });
   const noteLabel = 'Note';
   useLayoutEffect(() => { closeRef.current.focus({ preventScroll: true }); }, []);
   useEffect(() => {

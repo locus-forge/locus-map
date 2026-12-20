@@ -5,6 +5,13 @@ import { inspectPageLayout } from '../adapter/page.js';
 import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
 import { TASK_CARD_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 import { isDrawSceneProfile } from '../contract/presentationProfile.js';
+import { isLinkedMarkdown } from '../contract/readingMaterials.js';
+import { evaluateInspectorPolicy } from './inspectorPolicy.js';
+
+const hasInspectorReadingMaterial = (model, id) => Boolean(model.reading?.items[id]?.some(ref => {
+  const file = model.reading.files[ref];
+  return file && (file.kind !== 'original' || isLinkedMarkdown(file));
+}));
 
 const TEXT_PX = Object.freeze({
   name: 13,
@@ -360,7 +367,7 @@ function inspectDrawSceneText(scene, zoom) {
 }
 
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
-export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen }) {
+export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen, authoredNoteNodeIds, inspectorPolicy }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   const renderChecks = viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingleScreen });
   if (isDrawSceneProfile(model.presentationProfile)) {
@@ -377,10 +384,11 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     const missingDetails = [
       ...model.nodes.filter(node => !String(node.body ?? '').trim()).map(node => node.id),
       ...model.edges.filter(edge => !String(edge.body ?? '').trim()).map(edge => edge.id),
-    ].filter(id => !model.reading?.items[id]?.some(ref => model.reading.files[ref].kind !== 'original'));
+    ].filter(id => !hasInspectorReadingMaterial(model, id));
     const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
     checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
+    checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy }));
     return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null };
   }
   const checks = [...mainPathChecks(model, scene, mainPath), ...renderChecks];
@@ -421,7 +429,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     const missingDetails = [
       ...model.nodes.filter(node => node.technical?.external !== true && node.body === (node.technical?.responsibility ?? '')).map(node => node.id),
       ...model.edges.filter(edge => relationPresentation(model, edge.id).display && (edge.label || edge.technology) && edge.body === undefined).map(edge => edge.id),
-    ].filter(id => !model.reading?.items[id]?.some(ref => model.reading.files[ref].kind !== 'original'));
+    ].filter(id => !hasInspectorReadingMaterial(model, id));
     const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     const hiddenConditions = model.edges.filter(edge => typeof edge.condition === 'string' && edge.condition.trim()
       && (!relationPresentation(model, edge.id).display || !conditionInLabel(edge))).map(edge => edge.id);
@@ -516,10 +524,11 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   checks.push(check('MEASUREMENT_COMPLETE', 'error', layout.complete === true && supplementaryComplete, layout.unsupported,
     { complete: layout.complete && supplementaryComplete, limited: layout.limited || !supplementaryComplete, unsupported: layout.unsupported.length },
     { complete: true, limited: false, unsupported: 0 }));
+  checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy }));
   return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout };
 }
 
-export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, outputs, diagnostics = [], citationChecks = [] }) {
+export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, outputs, diagnostics = [], citationChecks = [], inspectorPolicy }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   const retained = diagnostics.slice(0, 100);
   return {
@@ -527,6 +536,7 @@ export function diagramCheckReport({ multiScreen, singleScreen, status, render, 
     status,
     claims: 'unverified',
     citationChecks,
+    ...(inspectorPolicy ? { inspectorPolicy } : {}),
     render,
     viewport: DIAGRAM_READABILITY.viewport,
     readingMode: strictSingleScreen ? 'single-screen' : 'interactive',
