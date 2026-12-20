@@ -75,6 +75,8 @@ Remove `parent` to restore the folder hierarchy. Use the parent's `order` to sor
 
 - Use `parent` for placement in **Contents**. Use `[[links]]` for [card destinations](../04-author/connected-diagram.md#choose-what-a-card-opens).
   A link does not set a page's parent. For a foldable tree inside a drawing, use `readingTree`.
+- Keep nested child titles in **Contents** free of a repeated parent system prefix (for example, `Loan request sequence` or `C4 · Lending storage` under `Library · C4 · Lending API components`).
+  Author the unprefixed child title directly, or set `title` in the child's `[topics."..."]` table in `locus-map.toml` when the canvas keeps a standalone system prefix ([technical titles](../04-author/connected-diagram.md#technical-architecture-maps)).
 - A folder without its own page passes its children up a level. A source awaiting its first build appears as **UNBUILT**.
   Keep active variants in `<topic>/drafts/<variant>/<variant>.*`. They appear last as **DRAFT** rows. Avoid a `pages/` wrapper.
 - Both ends of a declared parent relationship need a page outside `main/` and `drafts/`. A missing endpoint leaves that assignment inactive.

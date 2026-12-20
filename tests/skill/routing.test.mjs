@@ -132,6 +132,19 @@ test('new maps, revisions and the Draw handoff lead to the same architecture exa
   for (const step of [architecture, files.get('skills/locus-map/references/05-check/checks.md')]) {
     assert.ok(step.includes(cards), 'Use the same C4 field guidance for authoring and inspection');
   }
+  const omitNestedPrefix = /(?:not repeat|omit|free of|without repeating)[^\n]*system prefix/i;
+  for (const [label, text] of [
+    ['connected-diagram', architecture],
+    ['folder', files.get('skills/locus-map/references/01-context/folder.md')],
+    ['series', files.get('skills/locus-map/references/01-context/series.md')],
+    ['checks', files.get('skills/locus-map/references/05-check/checks.md')],
+    ['explanation-design', files.get('skills/locus-map-research/references/explanation-design.md')],
+    ['primitives', files.get('skills/locus-map-primitives/SKILL.md')],
+  ]) {
+    assert.match(text, omitNestedPrefix, `${label} must instruct nested Contents rows to omit repeated parent system prefixes`);
+  }
+  assert.match(architecture, /\[topics\."\.\.\."\]\.title/);
+  assert.match(architecture, /different system/i);
 });
 
 test('draft and research instructions lead to the same investigation section', async () => {

@@ -97,7 +97,10 @@ Cards add why the step exists, what it delegates, its collaborators, supported i
 sources support that explanation rather than replacing it. Explain exact unfamiliar terms in ordinary language.
 Reading groups and colors do not imply physical containment, runtime ownership or verification.
 
-Name an architecture view by system, view and subject in Contents and on the canvas. Keep the question separate.
+Name a top-level or standalone architecture view by system, view and subject in Contents and on the canvas.
+When a view sits under a parent in Contents that already names the same system, omit that repeated system prefix in Contents
+(name the view and subject directly, or set `[topics."..."].title` in `locus-map.toml` when the canvas keeps a standalone system prefix).
+Keep the question separate.
 For C4, try initiators above the boundary, suppliers and consumers to either side and stores below, including inputs.
 Follow actual ownership and dependencies when another arrangement reads better. Never shrink text for Fit.
 
