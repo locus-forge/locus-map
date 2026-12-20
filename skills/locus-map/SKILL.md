@@ -12,13 +12,14 @@ You are the map author. Give the reader a visible answer and a way to inspect it
 - **One operation** — for files, links, trees or reading material consult the authoring reference at `skills/locus-map-primitives/SKILL.md`. A how-to question can end there.
 - **Pi** — see [Pi handoff](references/04-author/pi-handoff.md). Inside Pi follow only assigned duties. This skill grants no agent-launch authority.
 
-From the target project set `MAP_BIN=locus-map` or [select the CLI](references/05-check/build-environment.md#select-the-cli).
-Run `"$MAP_BIN" doctor --json`. Check `buildReady` and `viewReady` separately even on exit 2.
-Resolve Map `docs/` and `skills/` paths from `productRoot` and Draw guides from the `drawSkillPath` URL.
+From the project set `MAP_BIN=locus-map` or [select the CLI](references/05-check/build-environment.md#select-the-cli).
+Run `"$MAP_BIN" doctor --json` and `"$MAP_BIN" settings --json`; check `buildReady` and `viewReady` even on exit 2.
+Resolve `docs/`/`skills/` from `productRoot` and Draw guides from `drawSkillPath`.
 
 ## 1. Define the request and the pages
 
-1. **Frame** — [orient yourself](references/01-context/orientation.md). The request takes priority over `.locus-map/preferences.md`. Ask only about gaps that change the answer.
+1. **Frame** — [orient yourself](references/01-context/orientation.md). The request overrides `.locus-map/preferences.md`.
+   Check [inspector descriptions](references/04-author/inspector-descriptions.md); ask only about gaps that change the answer.
 2. **Record** — in the [handoff](assets/artifact-handoff.md) in the [diagram folder](references/01-context/folder.md), keep the verbatim request, `reader-question`, `audience` and `outputLanguage`.
    Preserve identifiers, repeated units and spatial constraints in `Must show`. Keep the unchanged frame with the author.
 3. **Series** — [plan the pages together](references/01-context/series.md). Name each page’s purpose, parent, dependencies and links. Choose one full page to test the shared decisions first.
@@ -57,7 +58,8 @@ Record the decision in the handoff. Return a missing distinction to 2 and a disp
 
 1. **Author** — follow `docs/DIAGRAM-COMMUNICATION.md` and `docs/DIAGRAM-SOURCE.md`. Use [direction rules](references/05-check/checks.md#main-reading-path-warnings) before placement.
    For card steps only use Draw’s **Ordinary workflow cards**. Look up card fields in `skills/locus-map-primitives/references/card-presentation.md`.
-   Keep the approved composition. Bind [explanations and sources](references/04-author/connected-diagram.md) to interactive nodes and arrows. For research use S4–S8.
+   Keep the approved composition. Bind [descriptions](references/04-author/inspector-descriptions.md)
+   and [sources](references/04-author/connected-diagram.md) to nodes and arrows. For research use S4–S8.
 2. **Build** — for a source draft use one trusted input. Create `artifacts/builds/` first and choose a fresh build number. Never combine `--source` with research flags.
    Use a namesake `.mjs` (custom `draw-scene-v1` or schema-v1), an admitted `.map.json` or PlantUML with its preview stub.
 
@@ -91,9 +93,9 @@ For a series, check the first full page before repeating shared choices. [Resume
 
 ## 7. Deliver the requested set
 
-Check `Must show`, [Contents, links and return paths](references/05-check/checks.md#verify-space-and-hierarchy-in-contents). Repair broken navigation and repeat the affected checks.
-Return the source, document, inspected PNG, report and README with a verified reopen command. Show the PNG inline where supported.
-Give the revision, warnings, omissions and separate results for rendering, image, interaction and comprehension. Mark untested checks. Source builds retain `claims: "unverified"`.
+Check `Must show`, [Contents and links](references/05-check/checks.md#verify-space-and-hierarchy-in-contents). Fix broken navigation and repeat checks.
+Return source, document, PNG, report and README with reopen command. Show the PNG inline where supported.
+List revision, warnings, gaps and separate render/image/interaction/comprehension results; source builds stay `claims: "unverified"`.
 Human acceptance is separate.
 
 ## Example

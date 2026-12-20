@@ -32,6 +32,7 @@
 !/.locus-map/
 /.locus-map/*
 !/.locus-map/locus-map.toml
+!/.locus-map/settings.toml
 !/.locus-map/README.md
 !/.locus-map/renders/
 /.locus-map/renders/*

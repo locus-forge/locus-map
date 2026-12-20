@@ -26,6 +26,7 @@ For a [series](series.md#continue-after-a-page), check other pages only where th
 For changed meaning, [check the affected claims](../04-author/grounding.md). For research, return to the responsible
 phase for fresh independent review before building a [new revision](../authoring-order.md). Preserve the edited original.
 Edit the author source, rebuild and inspect the candidate at reading size. Follow [draft replacement rules](folder.md#updates).
+When updating element descriptions, follow [inspector descriptions](../04-author/inspector-descriptions.md): edit bound files in `<topic>/materials/` in place, update `<topic>/materials/README.md`, and clean up map-owned orphans explicitly.
 
 Report the revision, checks, gaps and any affected scenarios or callers. Update the feedback entry when applicable
 with the candidate revision, result and any user response. A reader's answer cannot establish user acceptance.
@@ -47,7 +48,7 @@ leave remarks with unclear ownership in place.
 
 ### Keep, forget or share a choice
 
-- A correction or approval applies to this map. When the user asks to reuse a drawing choice, record its scope
+- A correction or approval applies to this map. Structured Inspector description rules (`allow_note`, `markdown`, `markdown_dir`) belong in `~/.locus-map/settings.toml` or `<library>/settings.toml` (read via `locus-map settings --json`), not in `preferences.md`. When the user asks to reuse a drawing choice, record its scope
   and action as one bullet in the target project's optional `.locus-map/preferences.md`. Update a matching bullet
   in place. For example, “move this retry branch below the decision” becomes “On incident maps, place retry
   branches below their decisions” only when the user wants that default.

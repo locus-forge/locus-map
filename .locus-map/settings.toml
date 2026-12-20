@@ -1,0 +1,6 @@
+version = 1
+
+[inspector]
+allow_note = true
+markdown = "optional"
+markdown_dir = "materials"

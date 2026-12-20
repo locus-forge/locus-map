@@ -173,6 +173,15 @@ install the viewer: an available product with dist is needed. An old localhost U
 issues a new address and loads the ready scene without layout. Project mode lists the members of the supplied catalog.
 A new generation creates a sibling revision without replacing the previous file with user edits.
 
+### Inspector description settings
+
+| Tier | Record | What belongs there |
+| --- | --- | --- |
+| User defaults | `~/.locus-map/settings.toml` | Optional personal `[inspector]` description defaults (`allow_note`, `markdown`, `markdown_dir` under `materials/`). Disabled with `LOCUS_MAP_USER_SETTINGS=0`. |
+| Library overrides | `<library>/settings.toml` | Optional per-library `[inspector]` overrides (identical schema to `~/.locus-map/settings.toml`; overrides personal defaults per key). In Git-tracked libraries, whitelist `!/.locus-map/settings.toml` in `.gitignore`. |
+
+Read resolved settings via `locus-map settings [--dir DIR] [--json]` (read-only). Keep `<library>/locus-map.toml` Viewer-only (catalog, navigation, links, and sources) and `~/.locus-map/projects.toml` registry-only.
+
 ### Diagram feedback and project drawing preferences
 
 The target project's permanent checkout owns two editable Markdown records:

@@ -7,6 +7,7 @@ import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
 const root = resolve(import.meta.dirname, '..');
 const usage = `Usage:
   locus-map doctor [--json]
+  locus-map settings [--dir DIR] [--json]
   locus-map init [main] [--dir DIR] [--force]
   locus-map build [build-map options]
   locus-map sketch --help
@@ -130,6 +131,11 @@ async function main([command, ...args]) {
   }
   if (command === 'doctor' && (args.length === 0 || (args.length === 1 && args[0] === '--json'))) {
     return doctor(args.length === 1);
+  }
+  if (command === 'settings') {
+    const { settingsCommand } = await import('./lib/map-settings.mjs');
+    console.log(await settingsCommand(args));
+    return 0;
   }
   if (command === 'view' && args.length === 1 && ['--help', '-h'].includes(args[0])) {
     console.log(viewHelp);

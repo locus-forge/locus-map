@@ -19,6 +19,7 @@ Resolve product paths below from `productRoot` in `locus-map doctor --json`. Its
 | Link separate documents | Use `[[links]]` in `locus-map.toml` for a jump from a card or relation. Each document keeps its own model and save boundary. |
 | Group project tabs | The user registry `~/.locus-map/projects.toml` names library folders. See `docs/VIEWER-LAUNCH.md`. |
 | Select supported input and family | Read the product's `docs/capabilities.json`. It lists routes, profiles and limits. |
+| Set Inspector description policy | Optional `settings.toml` (`locus-map settings --json`). See `skills/locus-map/references/04-author/inspector-descriptions.md`. |
 
 Use the library selected by the reader for delivery. The conventional project folder is `.locus-map/DIAGRAM/`.
 Keep its named source, delivered `DIAGRAM.locus-map.json` and reopen instructions there.
@@ -29,7 +30,8 @@ For updates to a file a reader may already have saved, follow `skills/locus-map/
 ## Nodes, arrows and reading material
 
 A node has a stable ID and a visible label. A relation names its source and target and gives the connection a meaning. Placement, reading areas and proximity do not add relations.
-For interactive explanations, use [element fields and reading files](references/reading-files.md) for a useful note and supporting sources on every node and arrow unless the reader narrows the scope.
+For interactive explanations, use [element fields and reading files](references/reading-files.md) for a useful note and supporting sources on every node and arrow unless narrowed.
+See `skills/locus-map/references/04-author/inspector-descriptions.md` for policy, relevance gating, and organized `materials/`.
 
 ## Which navigation does the reader need?
 

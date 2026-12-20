@@ -325,3 +325,189 @@ console.log(JSON.stringify({
   assert.equal(cliResult.source.id, 'cli-map');
   assert.deepEqual({ ...cliResult.materials.items }, { a: ['materials/a.html'] });
 });
+
+test('inspector policy warnings surface on success and failure catch paths, without --out-dir, and skip unbuilt Viewer builds', async t => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'locus-policy-topic-')));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  const lib = join(repo, '.locus-map');
+  const topicDir = join(lib, 'svc');
+  await mkdir(join(topicDir, 'materials'), { recursive: true });
+  await writeFile(join(lib, 'settings.toml'), 'version = 1\n[inspector]\nallow_note = false\nmarkdown = "dedicated"\nmarkdown_dir = "materials"\n');
+  const mjsPath = join(topicDir, 'svc.mjs');
+  await writeFile(mjsPath, `
+export default {
+  schemaVersion: 1,
+  id: 'svc',
+  title: 'Service',
+  profile: 'editorial-v5',
+  layout: { mode: 'auto' },
+  nodes: [{ id: 'api', label: 'API', kind: 'component', body: 'Serves traffic', details: 'Serves traffic' }],
+  relations: [],
+};
+`);
+  const prevUserFlag = process.env.LOCUS_MAP_USER_SETTINGS;
+  process.env.LOCUS_MAP_USER_SETTINGS = '0';
+  t.after(() => {
+    if (prevUserFlag === undefined) delete process.env.LOCUS_MAP_USER_SETTINGS;
+    else process.env.LOCUS_MAP_USER_SETTINGS = prevUserFlag;
+  });
+
+  const measurement = {
+    fontsAvailable: true,
+    overflows: [],
+    fitZoom: 1,
+    deviceScaleFactor: 1,
+    viewport: { width: 1600, height: 1000 },
+    png: { width: 1600, height: 1000 },
+    text: { name: { minRenderedPx: 14, minSceneUnits: 14 }, body: { minRenderedPx: 11, minSceneUnits: 11 } },
+  };
+  const makeStubDeps = (emitted) => {
+    const fakeBuild = async ({ model, chain }) => {
+      const viewId = chain.rootViewId;
+      const scene = sceneFor(projectView(model, chain, viewId));
+      const bundle = await saveChainBundle({ model, chain, scenes: { [viewId]: scene }, assets: new Map() });
+      const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+      return {
+        ok: true,
+        mode: 'build',
+        staticDelivery: false,
+        bundle,
+        scenes: { [viewId]: scene },
+        images: { [viewId]: png.toString('base64') },
+        checks: [{ viewId, testDouble: true }],
+        layoutDiagnostics: [{ viewId, diagnostics: [] }],
+        diagramMeasurements: { [viewId]: measurement },
+      };
+    };
+    const fakeRestore = async ({ bundle }) => {
+      const loaded = await loadChainBundle(bundle);
+      const viewId = loaded.chain.rootViewId;
+      return {
+        ok: true,
+        mode: 'restore',
+        viewport: { width: 1600, height: 1000 },
+        scenes: loaded.scenes,
+        checks: [{ viewId, officialRestore: true }],
+      };
+    };
+    return {
+      browserBuilder: fakeBuild,
+      browserRestorer: fakeRestore,
+      browserResolver: async () => ({ source: 'test', product: 'test', version: '1' }),
+      onDiagnostic: item => emitted.push(item),
+    };
+  };
+
+  // 1. Native topic build WITHOUT --out-dir forwards portable inspectorPolicy (no host paths),
+  //    returns policy warnings, and invokes onDiagnostic.
+  let forwardedPolicy;
+  const emittedSuccess = [];
+  const res = await buildTopicModule(
+    { sourcePath: mjsPath },
+    {
+      onDiagnostic: item => emittedSuccess.push(item),
+      build: async (args, deps) => {
+        forwardedPolicy = args.inspectorPolicy;
+        const warnings = [
+          { code: 'INSPECTOR_NOTE_DISALLOWED', severity: 'warning', path: '/nodes/api', ids: ['api'], message: 'note disallowed' },
+          { code: 'INSPECTOR_MARKDOWN_MISSING', severity: 'warning', path: '/nodes/api', ids: ['api'], message: 'md missing' },
+        ];
+        warnings.forEach(w => deps.onDiagnostic?.(w));
+        const built = await deterministicTopicBuild(args, deps);
+        return { ...built, diagnostics: warnings };
+      },
+    },
+  );
+  assert.deepEqual(forwardedPolicy, {
+    allow_note: false,
+    markdown: 'dedicated',
+    markdown_dir: 'materials',
+    effectiveMarkdown: 'dedicated',
+    sources: { allow_note: 'library', markdown: 'library', markdown_dir: 'library' },
+  });
+  assert.ok(!JSON.stringify(forwardedPolicy).includes(repo));
+  assert.deepEqual(res.diagnostics.map(d => d.code).sort(), ['INSPECTOR_MARKDOWN_MISSING', 'INSPECTOR_NOTE_DISALLOWED']);
+  assert.ok(res.diagnostics.every(d => d.severity === 'warning'));
+  assert.deepEqual(emittedSuccess.map(d => d.code).sort(), ['INSPECTOR_MARKDOWN_MISSING', 'INSPECTOR_NOTE_DISALLOWED']);
+
+  // 2. Failure catch path in buildDiagram promotes policy warnings into error.diagnostics and check.json
+  //    (stub browserBuilder is non-official, triggering OFFICIAL_RENDER after evaluateDiagramChecks runs).
+  const failDir = join(repo, 'out-fail');
+  await assert.rejects(
+    () => buildTopicModule(
+      { sourcePath: mjsPath, outputDir: failDir },
+      { build: (args, deps) => buildDiagram(args, { ...deps, ...makeStubDeps([]) }) },
+    ),
+    error => {
+      const failCodes = (error.diagnostics ?? []).map(d => d.code);
+      return failCodes.includes('INSPECTOR_NOTE_DISALLOWED') && failCodes.includes('INSPECTOR_MARKDOWN_MISSING');
+    },
+  );
+  const failCheck = JSON.parse(await readFile(join(failDir, 'check.json'), 'utf8'));
+  assert.deepEqual(failCheck.inspectorPolicy, {
+    allow_note: false,
+    markdown: 'dedicated',
+    markdown_dir: 'materials',
+    effectiveMarkdown: 'dedicated',
+    sources: { allow_note: 'library', markdown: 'library', markdown_dir: 'library' },
+  });
+  assert.ok(!JSON.stringify(failCheck.inspectorPolicy).includes(repo));
+  assert.ok(failCheck.diagnostics.some(d => d.code === 'INSPECTOR_NOTE_DISALLOWED'));
+  assert.ok(failCheck.diagnostics.some(d => d.code === 'INSPECTOR_MARKDOWN_MISSING'));
+
+  // 3. LOCUS_MAP_USER_SETTINGS=0 isolates user settings.toml even when it sets strict rules.
+  const customUserSettings = join(repo, 'user-settings.toml');
+  await writeFile(customUserSettings, 'version = 1\n[inspector]\nallow_note = false\nmarkdown = "dedicated"\n');
+  await writeFile(join(lib, 'settings.toml'), 'version = 1\n[inspector]\n');
+  const prevOverride = process.env.LOCUS_MAP_USER_SETTINGS_FILE;
+  process.env.LOCUS_MAP_USER_SETTINGS_FILE = customUserSettings;
+  t.after(() => {
+    if (prevOverride === undefined) delete process.env.LOCUS_MAP_USER_SETTINGS_FILE;
+    else process.env.LOCUS_MAP_USER_SETTINGS_FILE = prevOverride;
+  });
+  let isolatedPolicy;
+  await buildTopicModule(
+    { sourcePath: mjsPath },
+    {
+      build: async (args, deps) => {
+        isolatedPolicy = args.inspectorPolicy;
+        return deterministicTopicBuild(args, deps);
+      },
+    },
+  );
+  assert.equal(isolatedPolicy.allow_note, true);
+  assert.equal(isolatedPolicy.sources.allow_note, 'defaults');
+
+  // 4. Viewer unbuilt builds skip settings.toml resolution even when settings.toml is broken.
+  await writeFile(join(lib, 'settings.toml'), '[broken\n');
+  const unbuiltDir = join(lib, 'svc-unbuilt');
+  await mkdir(unbuiltDir, { recursive: true });
+  const unbuiltSource = join(unbuiltDir, 'svc-unbuilt.mjs');
+  await writeFile(unbuiltSource, `
+export default {
+  schemaVersion: 1,
+  id: 'svc-unbuilt',
+  title: 'Unbuilt Service',
+  profile: 'editorial-v5',
+  layout: { mode: 'auto' },
+  nodes: [{ id: 'api', label: 'API', kind: 'component' }],
+  relations: [],
+};
+`);
+  const unbuilt = {
+    version: await localFileVersion(lib, 'svc-unbuilt/svc-unbuilt.mjs'),
+    library: { path: lib, name: 'Repo', folder: '.locus-map' },
+    check: async () => {},
+  };
+  let seenPolicy = 'UNSET';
+  await buildTopicModule(
+    { sourcePath: unbuiltSource, unbuilt },
+    {
+      build: async (args, deps) => {
+        seenPolicy = args.inspectorPolicy;
+        return deterministicTopicBuild(args, deps);
+      },
+    },
+  );
+  assert.equal(seenPolicy, undefined);
+});

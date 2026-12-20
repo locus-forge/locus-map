@@ -1,9 +1,46 @@
+import { isDiagramPresentationProfile } from '../contract/diagramPresentation.js';
+import { isLinkedMarkdown } from '../contract/readingMaterials.js';
+
 function own(record, id) {
   return record && Object.hasOwn(record, id) ? record[id] : undefined;
 }
 
+const trimmed = value => (typeof value === 'string' ? value.trim() : '');
+
 export function itemMaterials(reading, id) {
   return own(reading?.items, id) ?? [];
+}
+
+export function canReadLinkedMarkdownBinding(binding) {
+  return Boolean(
+    binding?.linkedMarkdownAvailable !== false
+    && typeof binding?.client?.readOriginalMarkdown === 'function',
+  );
+}
+
+/**
+ * Suppress fallback card-face Note text only when it merely repeats responsibility
+ * above readable non-canvas documentation on a diagram card profile.
+ */
+export function hasRedundantCardFaceNote({
+  model,
+  focusKind,
+  item,
+  readingIds = itemMaterials(model?.reading, item?.id),
+  canReadLinkedMarkdown = false,
+  failedLinkedMarkdownIds = null,
+}) {
+  if (focusKind !== 'node' || !model || !item) return false;
+  if (!isDiagramPresentationProfile(model.presentationProfile)) return false;
+  if (item.bodyFormat) return false;
+  const body = trimmed(item.body);
+  if (!body || body !== trimmed(item.technical?.responsibility)) return false;
+  return readingIds.some(id => {
+    const file = own(model.reading?.files, id);
+    if (!file) return false;
+    if (file.kind === 'markdown' || file.kind === 'report') return true;
+    return Boolean(isLinkedMarkdown(file) && canReadLinkedMarkdown && !failedLinkedMarkdownIds?.has(id));
+  });
 }
 
 /** Direct selection respects author order. Explicit Inspect always opens the reader. */
