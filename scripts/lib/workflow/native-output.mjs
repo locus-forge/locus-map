@@ -82,6 +82,15 @@ export async function verifyMapOutput(input, state) {
     { timeoutMs: 120000 },
   );
   const bundle = await loadChainBundle(await readFile(state.build.bundlePath, 'utf8'));
+  // A historical proof can lack both records. New builds must agree on the producing packages.
+  if (report.runtimeIdentity !== undefined || bundle.provenance !== undefined) {
+    const versions = {
+      locusMap: report.runtimeIdentity?.map?.version,
+      locusDraw: report.runtimeIdentity?.library?.version,
+    };
+    if (bundle.provenance?.route !== 'research' || !isDeepStrictEqual(bundle.provenance.tools, versions))
+      fail('PROVENANCE_MISMATCH', 'The saved map must identify the research build and its producing versions.');
+  }
   if (report.regeneration !== undefined) await verifyRegenerationArtifacts({ directory: buildDir, metadata: report.regeneration, candidate: bundle });
   if (!isDeepStrictEqual(compiled.model, bundle.model))
     fail(

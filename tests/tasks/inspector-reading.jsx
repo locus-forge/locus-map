@@ -31,6 +31,9 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   const card = () => host.querySelector('.lm-inspector');
   const body = () => card()?.querySelector('.lm-commonmark-body');
   await until(() => button('T-1') && !button('T-1').disabled, 'Task viewer did not install');
+  const { locusMap, locusDraw } = canvas.bundle.manifest.provenance.tools;
+  assert(host.querySelector('.lm-build-provenance')?.innerText === `Locus Map ${locusMap} · Locus Draw ${locusDraw}`,
+    'The Tasks tab must display the producing versions from its saved map');
   assert(JSON.stringify(geometry(api.getSceneElements())) === expected, 'Tasks regenerated saved card or arrow geometry');
   const initialEditor = api;
   const sameCamera = () => {

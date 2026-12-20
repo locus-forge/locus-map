@@ -1,5 +1,12 @@
 const active = element => element && !element.isDeleted;
 
+/** Reserve a separate strip below an unframed Excalidraw export, also for offline measurement. */
+export function captionFrame(widthPx, heightPx) {
+  const fontSize = Math.max(16, Math.min(32, Math.ceil(Math.max(widthPx, heightPx) / 96)));
+  const footerHeight = 2 * fontSize + 12;
+  return { widthPx: Math.max(widthPx, 26 * fontSize), heightPx: heightPx + footerHeight, footerHeight, fontSize };
+}
+
 /** Keep the delivery choice explicit in the production client. */
 export function selectDeliveryScene(sourceScene, exportScene, staticDelivery) {
   if (!staticDelivery) return sourceScene;

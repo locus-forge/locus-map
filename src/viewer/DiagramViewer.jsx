@@ -2,6 +2,7 @@ import { installCatalogFiles } from '../bundle/catalogFiles.js';
 import { ControlIcon } from './ControlIcon.jsx';
 import { cameraFromAppState } from './viewChainState.js';
 import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
+import { buildCaption } from '../contract/provenance.js';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { sceneCardTemplate } from '../adapter/cards/template.js';
 import { createPortal, flushSync } from 'react-dom';
@@ -102,7 +103,7 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
 
 /** Generic official editor host. Scene is an installation input, NOT a controlled
  * onChange value. Keep its reference stable until deliberately installing again. */
-export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
+export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, buildProvenance, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
@@ -118,7 +119,7 @@ export function DiagramViewer({ model, scene, viewOnly = false, suspended = fals
         const result = inspectScene(admitted, stagedScene);
         if (!result.valid && !restoreDraft) throw Object.assign(new Error('The incoming scene differs from its model.'), { diagnostics: result.diagnostics });
         await loadSceneFonts(stagedScene.elements);
-        if (!cancelled) { setInstalled({ inputModel: model, inputScene: scene, inputCamera: initialCamera, readingTree, sourceDescription, inspectScene, resolveSelection, restoreDraft, draftDrift: !result.valid, model: admitted, scene: stagedScene, initialCamera, callbacks: callbacks.current }); setError(null); }
+        if (!cancelled) { setInstalled({ inputModel: model, inputScene: scene, inputCamera: initialCamera, readingTree, sourceDescription, buildProvenance, inspectScene, resolveSelection, restoreDraft, draftDrift: !result.valid, model: admitted, scene: stagedScene, initialCamera, callbacks: callbacks.current }); setError(null); }
       } catch (failure) {
         if (!cancelled) {
           setError(failure);
@@ -133,16 +134,16 @@ export function DiagramViewer({ model, scene, viewOnly = false, suspended = fals
   // and callback-only changes on the same document do not reinstall the editor.
   const sameInput = installed?.inputModel === model && installed?.inputScene === scene && installed?.readingTree === readingTree && installed?.inputCamera === initialCamera && installed?.sourceDescription === sourceDescription
     && installed?.inspectScene === inspectScene && installed?.resolveSelection === resolveSelection && installed?.restoreDraft === restoreDraft;
-  if (sameInput) retained.current = { ...installed, editSource, originalBinding, assetUrls, callbacks: callbacks.current };
+  if (sameInput) retained.current = { ...installed, editSource, originalBinding, assetUrls, buildProvenance, callbacks: callbacks.current };
   const current = sameInput ? retained.current : retained.current ?? installed;
   return <div style={{ height: '100%', width: '100%', position: 'relative' }}>
     {error && !current && <div className="lm-open-error" role="alert" style={{ position: 'absolute', top: 0, right: 0, zIndex: 6, maxWidth: '30rem', padding: 8, background: '#fff', border: '1px solid #b42318' }}>Open failed. {error.code || error.diagnostics?.[0]?.code}: {error.message} <button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
-    {current ? <InstalledViewer viewOnly={viewOnly} initialFraming={initialFraming} editSource={current.editSource} originalBinding={current.originalBinding} sourceDescription={current.sourceDescription} model={current.model} scene={current.scene} readingTree={current.readingTree} initialCamera={current.initialCamera} assetUrls={current.assetUrls ?? EMPTY_URLS}
+    {current ? <InstalledViewer viewOnly={viewOnly} initialFraming={initialFraming} editSource={current.editSource} originalBinding={current.originalBinding} sourceDescription={current.sourceDescription} buildProvenance={current.buildProvenance} model={current.model} scene={current.scene} readingTree={current.readingTree} initialCamera={current.initialCamera} assetUrls={current.assetUrls ?? EMPTY_URLS}
       inspectScene={current.inspectScene} draftDrift={current.draftDrift} resolveSelection={current.resolveSelection} replacementError={!sameInput ? error : null} onDismissReplacementError={() => setError(null)} {...current.callbacks} suspended={suspended} transitioning={transitioning} /> : <div className="lm-empty">Preparing diagram…</div>}
   </div>;
 }
 
-function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
+function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, buildProvenance, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
@@ -869,6 +870,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     () => (model.presentationProfile === DRAW_SCENE_PROFILE ? null : diagramGuideTriggerLabel(model)),
     [model],
   );
+  const provenanceCaption = useMemo(() => buildCaption(buildProvenance?.tools), [buildProvenance]);
+  const provenanceNote = provenanceCaption && <div
+    className={mode === 'edit' ? 'lm-build-provenance lm-build-provenance-inline' : 'lm-build-provenance'}
+    role="note"
+    aria-label="Document build versions"
+    title={`Built with ${provenanceCaption}`}
+  >
+    <span className="lm-build-provenance-text">{provenanceCaption}</span>
+  </div>;
   const guideElements = tree
     ? nativeElementsRef.current
     : (api ? fullSceneElements(api.getSceneElementsIncludingDeleted()) : scene.elements);
@@ -929,7 +939,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
         originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
-    {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
+    {mode === 'view' && provenanceNote}
+    {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}{provenanceNote}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) &&
       (promptTarget === undefined ? mode === 'edit' || drift : promptTarget) &&
       <SceneEditPrompt key={editTarget.viewId} promptTarget={promptTarget} api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}

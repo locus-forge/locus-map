@@ -1,6 +1,6 @@
 import { inspectStaticDeliveryScene, STATIC_EXPORT } from '../../src/adapter/staticDelivery.js';
 import { guideElementId, isGuideElement } from '../../src/adapter/presentation.js';
-import { staticExportGeometry } from '../../src/authoring/staticExport.js';
+import { captionFrame, staticExportGeometry } from '../../src/authoring/staticExport.js';
 
 const PNG_SIGNATURE = Object.freeze([137, 80, 78, 71, 13, 10, 26, 10]);
 const mapping = element => element?.customData?.locusMap;
@@ -27,10 +27,11 @@ function textMeasure(elements, predicate, imageScale) {
 }
 
 /** Metrics of the actual delivered raster and its verifiable export snapshot P. */
-export function measureStaticDelivery(model, sourceScene, exportScene, png, viewport, { sourceDescription } = {}) {
+export function measureStaticDelivery(model, sourceScene, exportScene, png, viewport, { sourceDescription, captioned = false } = {}) {
   const inspected = inspectStaticDeliveryScene(model, sourceScene, exportScene, { sourceDescription });
   const image = pngDimensions(png);
-  const geometry = staticExportGeometry(exportScene.elements, STATIC_EXPORT);
+  const drawing = staticExportGeometry(exportScene.elements, STATIC_EXPORT);
+  const geometry = captioned ? captionFrame(drawing.widthPx, drawing.heightPx) : drawing;
   if (image.width !== geometry.widthPx || image.height !== geometry.heightPx) {
     throw Object.assign(new Error('Static delivery PNG dimensions differ from the official export geometry of P.'), {
       code: 'STATIC_PNG_EXPORT_GEOMETRY',
@@ -46,6 +47,7 @@ export function measureStaticDelivery(model, sourceScene, exportScene, png, view
     guideAdded: inspected.guideAdded,
     image: { widthPx: image.width, heightPx: image.height },
     export: { scale: STATIC_EXPORT.scale, padding: STATIC_EXPORT.padding, widthPx: geometry.widthPx, heightPx: geometry.heightPx },
+    ...(captioned ? { caption: { heightPx: geometry.footerHeight, fontSizePx: geometry.fontSize } } : {}),
     window: { widthCssPx: viewport.width, heightCssPx: viewport.height },
     wholeImagePlacement: { mode: 'fit', upscale: true, scale: rounded(imageScale) },
     text: {

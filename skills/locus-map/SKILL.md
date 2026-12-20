@@ -20,27 +20,31 @@ Resolve Map `docs/` and `skills/` paths from `productRoot` and Draw guides from 
 
 1. **Frame** — [orient yourself](references/01-context/orientation.md). The request takes priority over `.locus-map/preferences.md`. Ask only about gaps that change the answer.
 2. **Record** — in the [handoff](assets/artifact-handoff.md) in the [diagram folder](references/01-context/folder.md), keep the verbatim request, `reader-question`, `audience` and `outputLanguage`.
-   Preserve identifiers, repeated units and spatial constraints in `Must show`. Give authorized delegates the unchanged frame.
+   Preserve identifiers, repeated units and spatial constraints in `Must show`. Keep the unchanged frame with the author.
 3. **Series** — [plan the pages together](references/01-context/series.md). Name each page’s purpose, parent, dependencies and links. Choose one full page to test the shared decisions first.
 
 ## 2. Choose what the full diagram will explain
 
 1. **Choose the form** — read [installed Draw](references/02-choice/draw-skill.md), then `./references/explanations/index.md` before `./references/composition-types/index.md`.
-   [Compare compositions](references/02-choice/visual-composition.md). Preserve [named styles](references/02-choice/named-styles.md) and explicit notation. Get agreement before substitution.
+   [Choose a composition](references/02-choice/visual-composition.md) within the selected family.
+   Preserve [named styles](references/02-choice/named-styles.md) and explicit notation. Get agreement before substitution.
    For [technical titles and C4 layout](references/04-author/connected-diagram.md#technical-architecture-maps), start with the relationships.
-2. **Select the route** — check `docs/capabilities.json` and [selection](references/02-choice/selection.md). Record `View choice` and the full outline for each canvas.
+2. **Select the route** — check `docs/capabilities.json` and [selection](references/02-choice/selection.md). Record `View choice` and proposed coverage.
    State what the reader can explain with Inspector closed. For calls or branches, name the question, stopping condition and evidence that would change the form.
-3. **Check the sample requirement** — show the full plan before an excerpt. Run [preflight](references/05-check/build-environment.md) before any build, including delegated samples.
-   Follow the [component checkpoint](references/03-preview/component-checkpoint.md) even for a known style. Wait when required. Record approval or a valid skip reason.
-   A sample shows 2–4 elements. For open choices use `skills/locus-map-draft/SKILL.md` for 1–4 alternatives per diagram. Honor explicit counts. Reuse an approved choice.
+3. **Check the sample requirement** — run [preflight](references/05-check/build-environment.md) before any build.
+   Follow the [component checkpoint](references/03-preview/component-checkpoint.md). Record approval or a valid skip reason.
+   For open choices use `skills/locus-map-draft/SKILL.md`. Give sketch workers its field-only brief. Approval selects the design.
 
 For an agreed visual-only `.excalidraw` without Inspector or map links, [finish through Draw](references/02-choice/visual-composition.md#deliver-a-visual-only-board).
 
 ## 3. Check the facts
 
+Before layout, show the [full breakdown](references/04-author/grounding.md#show-the-full-breakdown) separately from the sketch.
+Derive it from the request and sources. Give the full author this coverage, independent of sample counts.
+
 - **Source** — for a `semantic` draft, [trace the mechanism](references/04-author/grounding.md) against the full outline. Record sources and gaps in `facts.md`. Continue to 4.
 - **Research** — for verified claims, canonical component, sequence or decision families, the supported ArchiMate subset or independent review, use `skills/locus-map-research/SKILL.md`.
-  Follow the [research order](references/authoring-order.md) from R0–R7 through S4–S9. Keep drafts out of R1–R5.
+  Follow the [research order](references/authoring-order.md) from R0–R7 through S4–S9. Settle composition at R6 without rendering before R7; keep drafts out of R1–R5.
   Outside Pi, supply `chosen-direction.md` only at R6. In Pi restrict layout guidance to `authorBuild` after R7.
   A rejection returns to its cause. After independent R7 acceptance go directly to 5 using the accepted projection.
 
@@ -67,7 +71,9 @@ Alternatively, run the PlantUML build.
 "$MAP_BIN" build --source .locus-map/intake/intake.puml --out-dir .locus-map/intake/artifacts/builds/1
 ```
 
-3. **Inspect** — [read the PNG and report](references/05-check/checks.md). Check Fit and each region at 100%. Use `--single-screen` for a fixed source export. Fix geometry here.
+3. **Inspect** — [read the PNG and report](references/05-check/checks.md). Check Fit and 100% reading scale. Trace each fork by line and label.
+   Compare the built map with the full breakdown.
+   Use `--single-screen` for an explicit fixed export. Fix geometry here.
    Protect manual edits under the [replacement rules](references/01-context/folder.md#updates). A candidate is separate from the delivered document.
 
 ## 6. Test the complete page

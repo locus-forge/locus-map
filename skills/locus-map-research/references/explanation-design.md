@@ -122,16 +122,17 @@ A request with one obvious form needs one sentence naming it and why; do not inv
 1. Start from what must be seen: the verbatim request and its included items (`Must show` in a source draft's
    handoff; the verbatim frame and reader tasks on the research route), on the surface the reader will use.
    A static image shows only the canvas; a card counts only where the delivery makes cards available.
-2. Name the real candidates within `docs/capabilities.json` family/route limits. A candidate is a different supported form — a Draw view type and profile on the source
-   route, a family and profile on the research route — or a different composition of one form: what is a node, what
-   is grouped, what moves to a note or card, which path leads the reader through the graph. Use the orientation guidance in “2. Accept a Narrative Decision before graph generation” in `docs/DIAGRAM-COMMUNICATION.md`. Keep a specific reading convention, such as an editorial story strip or sequence lifelines, when it answers the reader’s question. Two candidates differ only if the reader
-   would see different things. A form the route cannot build is not a candidate; name it as a limit.
+2. Compare supported alternatives within `docs/capabilities.json`. Changing a family or profile alone
+   does not test a layout. Compare what the reader can follow in each grouping, direction or arrangement.
+   Treat unavailable forms as limits. Keep sequence lifelines for ordered messages. See “2. Accept a Narrative
+   Decision before graph generation” in `docs/DIAGRAM-COMMUNICATION.md`.
 3. For each candidate note which required dimensions it shows on the canvas, which it moves to a card or note, and
    which it loses. A distinction requested on the canvas — separate stages, a branch, an order, who acts — stays distinct
    there. Details requested in available cards stay in cards; preserve the agreed surface for each item.
 4. Choose the candidate that keeps every required dimension and requested distinction on its agreed delivery surface,
-   including the canvas where requested. Let the semantic flow occupy the space it needs.
-   Apply a Fit limit when the delivery specifies a bounded surface.
+   including the canvas where requested. Let the canvas grow vertically. Reserve wrapping in a snake for
+   a single unbranched path. For successive decisions, try checks down the center with diagonal exits at
+   each check. Preserve priorities, all alternatives and returns. Verify a fixed size when explicitly required.
 5. Keep an explicitly requested type and compare compositions inside it. If that type cannot show a required dimension,
    or the route cannot build it, report the conflict and the nearest supported options instead of imitating the type.
 6. If every candidate loses a required dimension or merges a requested distinction, do not pick the least bad one
@@ -139,7 +140,7 @@ A request with one obvious form needs one sentence naming it and why; do not inv
    another route is the user's choice.
 
 No number of candidates is required, and none has to be built or rendered for the comparison; on the research route
-nothing is built before R7 acceptance. Record the result where the route already keeps decisions: `View choice` in a
+nothing is built or rendered before independent R7 acceptance. Record the result where the route already keeps decisions: `View choice` in a
 source draft's `handoff.md`; on the research route the Narrative Decision and, in the packet, the view's family,
 profile and `placementIntent`, which begins with the choice and its reason, before the role mapping. Name each
 rejected real candidate with what it would hide.
@@ -162,8 +163,10 @@ composition, alignment and spacing to the observed failure. Revisit abstraction 
 accepted question; do not split the explanation into more views. Do not remove meaning, relax thresholds after seeing a failure, or patch hand coordinates,
 corridors or waypoints. A changed view plan or claim returns to research; geometry returns to placement.
 
-Inspect the delivered canvas, cards, transitions and images at their intended viewing scale. Fit alone is not
-readability. Check that title, question, arrow convention and key reach each requested delivery surface, and that
+Inspect the delivered canvas, cards, transitions and images at both Fit and reading scale (or at the explicitly
+requested fixed size). Fit alone is not readability. On branching or decision views, trace each problematic fork
+by both its label and its line, verify every outgoing and return direction on the real rendered output, and do
+not excuse an unnecessary zigzag because crossings are zero. Check that title, question, arrow convention and key reach each requested delivery surface, and that
 each included item of the request is visible there, not only the IDs the projection selected.
 If the current exporter omits context, retain it in the supported viewer or companion handoff and disclose
 the export limitation. A companion does not satisfy a requested standalone-image requirement; leave that
@@ -173,7 +176,10 @@ requirement unmet unless the supported output actually meets it. Do not introduc
 
 At S9 give an independent reader the delivered map and the declared access to cards and images, without the
 author's tour or private answer key. Ask them to reconstruct the main path and explain what changes when a
-material condition changes. Preserve the first answers before hints; record available sources, tools and help.
+material condition changes. On branching or decision views, verify on the real delivered output at Fit and
+reading scale (or the explicitly requested fixed size) that the reader traces each problematic fork by both
+label and line and follows every outgoing and return direction; zero crossings cannot excuse an unnecessary
+zigzag. Preserve the first answers before hints; record available sources, tools and help.
 Compare those answers with the private key afterwards. Report source review, deterministic checks, official
 browser output, reader results and human acceptance separately.
 
@@ -242,6 +248,9 @@ this reference explains the visible coverage and review obligations. It adds no 
 
 Before producing R6, record the requested notation, reference profile, role shapes, card field order, and
 project-specific geometry (such as rounded boundaries or connector bends) in `visualContract` when applicable.
+Record the layout and its reason in `placementIntent`. For a roadmap, show the complete outline from
+the sources before placement. Include substeps, outputs, dependencies, alternatives, independent work,
+gaps and exclusions. The number of slots in a design sample cannot constrain this coverage.
 Check eligibility against the delivery route before R6. Standard C4 uses `c4-reference-v1`; `compact-b-structure-v1`
 is retired (`PROFILE_RETIRED`) and must never be chosen as a fallback for C4 or non-C4 requests. If a chosen Draw
 profile is source-only (for example `draw-scene-v1`, `editorial-v5`, or `c4-modern-v2`), report a route/profile
@@ -274,8 +283,9 @@ Thresholds and the closed exception list are fixed before placement. Unrepresent
 R7 reopens the same sources and checks the facts, the original question, and the sufficiency of the projection.
 For a service overview, check the projection and exclusions against the in-scope entry points and effects.
 Start from the verbatim request, declared scope and reader tasks, not the projection inventory: required
-dimensions must be on the declared delivery surface. Compare the proposed grouping, reading order, chronology, adjacency and canvas/page boundaries with
-the original text or sketch as well as content coverage. R7 and S8 verify the selected presentation and reopened/exported
+dimensions must be on the declared delivery surface. Before any build or render, compare the proposed
+composition in `placementIntent` — grouping, reading order, decision stems and returns, chronology, adjacency,
+and canvas/page boundaries — with the original text or sketch as well as content coverage. R7 checks the plan. S8 verifies the reopened and exported
 image against the recorded visual contract (actor silhouette, Data Store cylinder, dashed boundary, 4-slot C4 card
 anatomy without leaked module paths in `technology`, and requested corner/connector treatment). At S9, record what a
 reader can infer from the whole overview image separately from answers that required zoom or Inspector. Geometry success

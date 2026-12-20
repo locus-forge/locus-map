@@ -273,7 +273,7 @@ test('buildMap shares one browser between build and file restore and records por
       }));
       const png = Buffer.from([137,80,78,71,13,10,26,10]);
       return { ok: true, mode: 'build', staticDelivery: false, viewport, scenes,
-        bundle: await saveChainBundle({ model, chain, scenes }),
+        bundle: await saveChainBundle({ model, chain, scenes, provenance: options.provenance }),
         images: Object.fromEntries(chain.views.map(view => [view.id, png.toString('base64')])),
         layoutDiagnostics: chain.views.map(view => ({ viewId: view.id, diagnostics: [] })),
         checks: chain.views.map(view => ({ viewId: view.id, officialScene: true, officialRestore: true, pngBytes: png.length })) };

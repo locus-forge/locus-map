@@ -9,6 +9,7 @@ import { accepted, inputFixture } from './fixtures.mjs';
 import { outputFixture } from './output-fixture.mjs';
 import { compactAttemptDirectory } from '../../scripts/lib/workflow/compact-route.mjs';
 import { verifyMapOutput } from '../../scripts/lib/workflow/native-output.mjs';
+import { createBuildProvenance } from '../../src/contract/provenance.js';
 import { researchStageInputs } from '../../src/research/contract.js';
 
 for (const version of [3, 4, 5])
@@ -50,6 +51,19 @@ for (const version of [3, 4, 5])
       await assert.rejects(verifyMapOutput(input, wrong), { code: 'AUTHOR_PATH' });
     }
     const receipt = JSON.parse(await readFile(state.build.buildPath, 'utf8'));
+    if (version === 5) {
+      const bundle = JSON.parse(await readFile(state.build.bundlePath, 'utf8'));
+      receipt.runtimeIdentity = { map: { version: '0.7.7' }, library: { version: '0.9.6' } };
+      await writeFile(state.build.buildPath, JSON.stringify(receipt));
+      await assert.rejects(verifyMapOutput(input, state), { code: 'PROVENANCE_MISMATCH' });
+      bundle.manifest.provenance = createBuildProvenance('research', { locusMap: '0.7.7', locusDraw: '0.9.6' }, bundle.chain);
+      await writeFile(state.build.bundlePath, JSON.stringify(bundle));
+      assert.ok(await verifyMapOutput(input, state));
+      receipt.runtimeIdentity.library.version = '0.9.5';
+      await writeFile(state.build.buildPath, JSON.stringify(receipt));
+      await assert.rejects(verifyMapOutput(input, state), { code: 'PROVENANCE_MISMATCH' });
+      receipt.runtimeIdentity.library.version = '0.9.6';
+    }
     receipt.regeneration = {
       schemaVersion: 1,
       previousSnapshot: '../private/key.json',

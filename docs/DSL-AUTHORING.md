@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-19T15:42:56Z"
+updated: "2026-12-20T01:12:58Z"
 description: "Author a researched map and check the installed Draw dependency"
 ---
 
@@ -166,6 +166,23 @@ The current persisted Map edge has no separate `data`, `alternative`, or write `
 
 `row`, `column`, and `group` are the installed package's real `PlacedBlock` operations. `layout.area({id,title}, block)` adds a reading boundary without inventing a semantic node or `contains` relation. Every supplied node appears exactly once in its view, retains its Draw-measured dimensions, and may only move. Callbacks are synchronous and cannot add arbitrary shapes, labels, arrows, or icons.
 
+### Direct decision branches
+
+In an explained or compact scenario `decision` view, call `layout.directBranch(edgeId)` inside the ordinary
+`arrange` callback for a guarded side exit. The edge must already belong to the view and have kind `decision`.
+Offset the exit below its decision to make the connector diagonal. In the
+[prepared library case](../skills/locus-map-research/assets/examples/README.md) the availability check
+continues downward and the missing-copy exit goes down and right. Both final pickup methods leave
+their check diagonally at the same depth. The author calls `layout.directBranch('missing')` for the
+first exit and uses the same operation for each other side branch.
+
+After placement, the helper uses the facing left and right side midpoints of the final boxes via
+[explicit routes](EXPLICIT-LAYOUT.md). It rejects an existing route on the same edge, overlapping horizontal
+extents or a segment through another card. Move the exit to clear the path. Check the rendered label, tips,
+other connectors and selection after reopening. This is a placement instruction for a named edge, with no
+change to the accepted condition or the automatic routing of unmarked branches. Fresh-seed selection
+does not accept explicit routes.
+
 ## Optional fresh-seed comparison
 
 Normal `arrange` callbacks keep their existing behavior. For a fresh build only, an author may wrap the same native composition callback:
@@ -202,11 +219,17 @@ For a measured view without selected numeric checks, the threshold state is `not
 
 The result directory contains `reader-tasks.json`, `thresholds.json`, `model.json`, `chain.json`, `metrics.json`, `saved-vs-built.json`, `layout-diagnostics.json`, `built-assets.json`, `handoff.jsonl`, `scenes/`, `restored-scenes/`, `images/`, `private/research-packet.json`, `private/answer-key.json`, `build.json`, and `<model-id>.locus-map.json`, plus `export-scenes/` for static delivery. The full packet and answer key remain sealed; they are not part of the cold reader's materials.
 
+New builds display the producing Locus Map and Locus Draw package versions in a strip below
+the exported drawing. Map stores these versions in `manifest.provenance.tools` for display on reopen.
+The strip belongs to the PNG frame. It adds no graph element, guide node, editable label or semantic fact.
+For static delivery, the final image dimensions and whole-image fit include the strip. The measurement
+records its height and font size under `staticDelivery.caption`. Older exports keep their original geometry.
+
 For static delivery, `export-scenes/<viewId>.excalidraw` keeps P as build evidence. `metrics.json` adds a per-view `staticDelivery` section measured on P and the actual PNG: image size, export scale and padding, the declared window, the whole-image fit scale, and CSS-pixel sizes of the title, question, legend, node names, and edge labels. Its values are informational: `staticDelivery` metrics do not accept numeric thresholds yet, so the section never reports a pass. Text sizes are computed from P and the PNG scale, not measured on raster glyphs. The section does not change the meaning of the graph metrics or `c4.fit`. `build.json` adds a `staticDelivery` section, required for a static build and rejected otherwise, that names the export scenes and images.
 
 `build.json` version 3 states `measurementBasis: "built-official-scene"` and the exact paths. The `verified` status refers to automatic build checks: every view has an official scene/PNG and a repeated file restore. It does not accept readability or research truth. Any injected browser, restore, or author-module handler receives only `test-double`, even if it claims official origin itself. `verified` is available only to the built-in owners.
 
-`verifyMapOutput` rereads the separate original scenes/diagnostics, the actual bundle, and the restored scenes, and for static delivery also P and the PNG: P's graph must equal the built scene, an added guide must be complete and visible, and the PNG dimensions must match P's export geometry (dimensions do not prove raster content; the PNG is not re-rendered). It checks reader tasks/thresholds against the accepted projection, recomputes the shared metrics and the full scene comparison, then compares the reports. A boolean field is not proof. `verifyMapOutput` accepts only the current confirmation format (`schemaVersion: 3`) and rejects other versions explicitly.
+`verifyMapOutput` rereads the separate original scenes/diagnostics, the actual bundle, and the restored scenes, and for static delivery also P and the PNG: P's graph must equal the built scene, an added guide must be complete and visible, and the PNG dimensions must match P's export geometry including the applicable delivery strip (dimensions do not prove raster content; the PNG is not re-rendered). It checks reader tasks/thresholds against the accepted projection, recomputes the shared metrics and the full scene comparison, then compares the reports. A boolean field is not proof. `verifyMapOutput` accepts only the current confirmation format (`schemaVersion: 3`) and rejects other versions explicitly.
 
 After complete proof, the builder exclusively creates the new result directory. If another owner has already created this path, the build fails and leaves it in place. Files are moved into the directory owned by the build, and `build.json` appears last; the presence of the directory alone does not yet mean completion. On failure, the temporary directory and the build's own incomplete publication are deleted. The protocol does not isolate against a process that replaces parent paths or interferes with a directory already owned by the build. Before an attempt, the coordinator assigns local stdout/stderr files; the CLI returns the stage, view, metric, its value, and the threshold, or the differing fields. There is no automatic rebuild for the sake of collecting evidence.
 

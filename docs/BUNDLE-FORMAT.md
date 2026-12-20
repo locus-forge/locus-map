@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-12T04:49:13Z"
+updated: "2026-12-20T01:12:58Z"
 ---
 
 # Chain bundle formats 3 and 4
@@ -97,9 +97,11 @@ in ascending `canvasId` order (up to 16 entries, paths
 attached map cannot embed further canvases and fails with
 `NESTED_CANVAS_UNSUPPORTED`, and native drawings stripped to canonical settings).
 Documents without canvas attachments omit both `canvases` keys completely to
-keep their existing wire format. Writer creation (`createChainBundle`) applies
-the same aggregate JSON depth, value-count, key-uniqueness, and UTF-8 size
-budgets enforced on load.
+keep their existing wire format. Built documents may also carry an optional
+closed `manifest.provenance` record (see [build provenance](#build-provenance));
+older documents without it omit the key and preserve their wire format. Writer
+creation (`createChainBundle`) applies the same aggregate JSON depth,
+value-count, key-uniqueness, and UTF-8 size budgets enforced on load.
 
 ## Admission order
 
@@ -143,9 +145,9 @@ to impersonate model relations or evidence.
 
 Core APIs are exported from `src/bundle/index.js`:
 
-- `createChainBundle({ model, chain, scenes, assets, baselineScenes? })`
-- `saveChainBundle({ model, chain, scenes, assets, baselineScenes? })`
-- `loadChainBundle(string | Blob | File | Uint8Array)`
+- `createChainBundle({ model, chain, scenes, assets, baselineScenes?, provenance? })`
+- `saveChainBundle({ model, chain, scenes, assets, baselineScenes?, provenance? })`
+- `loadChainBundle(string | Blob | File | Uint8Array)` (returns `provenance` when `manifest.provenance` is present)
 - `loadChainBundleForRebuild(input)`, restricted to an otherwise valid file
   whose semantic-mapping version is unsupported
 
@@ -217,6 +219,48 @@ Run `node --test tests/bundle/*.test.js tests/chain/*.test.*` for deterministic 
 editor edits, save/reopen, card availability, atomic rollback, readable errors,
 console cleanliness, asset-URL lease replacement, and cleanup of an unfinished
 open when the viewer unmounts.
+
+### Build provenance
+
+`manifest.provenance` is an optional closed record (`schemaVersion: 1`) that
+records the producing tool versions separately from format versions
+(`manifest.version`, `manifest.semanticMappingVersion`, `model.schemaVersion`,
+`chain.schemaVersion`), semantic facts, and canonical model/chain digests:
+
+```json
+{
+  "schemaVersion": 1,
+  "route": "source",
+  "tools": {
+    "locusMap": "0.7.7",
+    "locusDraw": "0.9.6"
+  },
+  "views": [
+    {
+      "viewId": "overview",
+      "presentationProfile": "c4-reference-v1"
+    }
+  ]
+}
+```
+
+- `route` is `source` or `research`.
+- `tools.locusMap` and `tools.locusDraw` are exact semver package versions
+  (at most 64 characters, without range prefixes or leading `v`).
+- `views` lists every declared chain view once in chain order; each entry
+  includes `presentationProfile` if and only if the matching chain view
+  declares one, with the exact same value.
+- `src/contract/provenance.js` exports `createBuildProvenance(route, tools, chain)`
+  and `buildCaption(tools)` (formatting `Locus Map <locusMap> · Locus Draw <locusDraw>`).
+- Older bundles without `manifest.provenance` load, display, and save without
+  synthesizing provenance. Existing outer and embedded-canvas provenance is
+  preserved across Viewer layout saves and nested canvas repackaging. An
+  explicit outer rebuild omits stale outer provenance instead of substituting
+  current viewer versions, while carrying untouched embedded child provenance
+  forward.
+- Readers predating this field enforce a closed manifest and reject new
+  captioned files with `INVALID_SHAPE`. Use a viewer that supports build
+  provenance to open those files. The exported PNG works independently.
 
 ### Application-subset compatibility
 

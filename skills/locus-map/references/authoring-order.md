@@ -148,11 +148,14 @@ Neither the five phases nor several check questions permit building several diag
 - **Check:** `src/research/cli.mjs` admits every actual handoff. R7 separately accepts truth, the unchanged R0 frame,
   and the semantic sketch. The answer key remains separate from cold-reader tasks.
   Before the key is fixed, confirm that the chosen profile can express the required meaning and that it is
-  enough for the question. The research catalog does not set the canvas composition: the canvas keeps all requested visible content;
+  enough for the question. The research catalog does not set the canvas composition, and selecting a family and profile
+  does not replace the composition decision: R6 decides the composition in `placementIntent` (using
+  [sequential chains and decision branches](02-choice/visual-composition.md#sequential-chains-and-decision-branches)
+  where applicable) without rendering anything before independent R7 acceptance. The canvas keeps all requested visible content;
   only supporting details go to cards; a static image needs short atoms, and any rewording goes back through research
   and a new R7. Every material causal claim of the expected answer needs an explicit carrier on the canvas;
-  checking the listed IDs alone is not enough. R7 also checks node count, label length and the
-  sufficiency of the whole answer; it does not accept a Fit forecast.
+  checking the listed IDs alone is not enough. R7 also checks node count, label length, the recorded
+  composition intent, and the sufficiency of the whole answer; it does not accept a Fit forecast.
   For a view with one main flow, R6 gives every canvas node one primary reading role by its purpose in the answer: entry (the source-backed user
   and the origin of the request; they may be one node), core (what the question is about), path (steps and
   integrations the main story passes through), result (what the story produces) or record (logs, journals and
@@ -198,7 +201,11 @@ Neither the five phases nor several check questions permit building several diag
   in `docs/C4-AUTO-LAYOUT.md`: a drop above 20% requires owner acceptance, and an
   unavailable baseline leaves the comparison unverified.
 
-  Preserve R6 spatial intent, including independent series without a common spine. The following
+  Preserve R6 spatial intent, including independent series without a common spine. For a guarded
+  side exit in an explained or compact scenario decision, call `layout.directBranch(edgeId)` inside
+  `arrange`. See “Direct decision branches” in `docs/DSL-AUTHORING.md`. Place the exit lower and to
+  either side of its check. A blocked diagonal returns to placement. Leave a downward continuation
+  on the spine. Equal options can fan out left and right at the same depth. The following
   role arrangement applies to a view with one main flow; it must not replace requested axes or grouping.
   Map the R6 reading roles to regions. The entry comes first in the reading direction (left column or top row);
   the core takes the center; path nodes sit between the entry and the core or around the core in story order;
@@ -230,7 +237,8 @@ The current composition contract is in `src/authoring/excalidrawDsl.js` and `src
 
 - **Result:** the official `createScene` and the first `restore` produce one normalized snapshot S. From it come `scenes/`, the PNG, and `metrics.json`; for static delivery the PNG comes instead from the export snapshot P (S plus the reading guide), and the static text sizes are computed from P and the PNG scale; `layout-diagnostics.json` keeps the diagnostics of the same computation. There is no regeneration to measure an already built document.
 - **Check:** semantic/decision/component metrics use the real text, points, bindings, and delivery window. The accepted numeric thresholds and exceptions are met. Sequence explicitly gets `not-applicable` for C4/graph metrics; it remains in the full semantic and file comparison. A threshold on an inapplicable metric fails. Measured views without configured thresholds explicitly show `not-configured` and `passed:null`; their metrics and the full comparison are required. Missing data is not replaced by zero or an empty success. Fit is measured here on the actual scene; a Fit forecast from R6/R7 is not evidence. For static delivery, the `staticDelivery` section of `metrics.json` measures the actual PNG, including the guide text size; graph metrics still measure the built scene.
-- **Return:** scale/text → R6; a path or composition error → S5. A new computation may have different geometry; that is a separate candidate, not a loss on Save.
+  Inspect the [branch checks](05-check/checks.md) on the actual PNG at the requested size.
+- **Return:** scale/text → R6; a path, fork, zigzag, or composition error → S5. A new computation may have different geometry; that is a separate candidate, not a loss on Save.
 
 The ordinary `measure-traceability` remains a separate diagnostic CLI. Its `--compare-fresh` still rebuilds the same model/chain and strictly reports a difference, including the absence of comparable views. It does not serve as grounds for a new production confirmation of saving. A fresh component in this CLI discovers installed Chrome/Chromium/Edge (optional `CHROMIUM_PATH` override; invalid overrides fail without fallback); the Node skeleton for semantic/decision remains an estimate, not an image. The variant matrix is run separately when variants are requested.
 
@@ -240,7 +248,8 @@ The ordinary `measure-traceability` remains a separate diagnostic CLI. Its `--co
 - **Read:** `docs/SCENE-ADAPTER.md`, `docs/BUNDLE-FORMAT.md`, `docs/DSL-AUTHORING.md`.
 - **Check:** the full admissible image of each written/restored scene matches the separately saved source snapshot; the applicable metrics/trace are also checked. Numeric counters, semantic admission, or `passed:true` alone are not enough. `verifyMapOutput` rereads the actual artifacts, reconciles tasks/thresholds with the accepted packet, and recomputes the result with the shared measurer without a new layout. The old receipt2 is available for manual historical reading and does not receive a new confirmation.
 - **Failure:** no successful directory appears, and staging is cleaned up. Before the run, the coordinator assigns local stdout/stderr files; they retain the stage, view, and values of the failed threshold or the differing fields. Do not repeat the same build to recover vanished diagnostics. The next fix works from the same actual scene and conflict pairs; saved negative material is never called a verified result.
-- **Return:** geometry → S5; an author module error → S4; meaning → R2–R7. Separate Fit/Readable and interactive captures confirm the reader's surface.
+- **Return:** geometry → S5; an author module error → S4; meaning → R2–R7. Check Fit and reading zoom separately. On each troublesome fork, selecting
+  the line and the caption must open the same transition after restore.
 
 To check a document that was already edited by hand, assess its current scene and the actual Save/Open. Do not attribute to it equality with a historical build or a new confirmation of build provenance. A full production build discovers installed Chrome/Chromium/Edge; `--chromium` (API: `chromiumPath`) overrides nonempty `CHROMIUM_PATH`, then discovery. Relative overrides start at the current working directory; invalid overrides fail without fallback. No browser is downloaded and no estimate replaces it. `build.json.browser` records source/product/version/portable location without a user path; schemaVersion stays 3. The separate research Pi workflow still requires explicit `chromiumPath`.
 
@@ -248,7 +257,8 @@ To check a document that was already edited by hand, assess its current scene an
 
 - **Leaves:** `qa/reader-check.md`. An independent reader answers the reader tasks on the delivered image at the
   delivered scale, without the author's tour; then the owner gate.
-- **Check:** first answers identify the current built document and observed delivery surface, actual canvas dimensions and zoom. Use enlarged images only afterward for diagnosis. Missing delivered-scale evidence remains unverified. A separate assessor compares those immutable answers with the private R5 answer key; the reader never receives that key. Passing numeric budgets or a verified build cannot override unresolved readability or ambiguous-crossing findings. Count the reader's
+- **Check:** first answers identify the current built document and observed delivery surface, actual canvas dimensions and zoom. Use enlarged images only afterward for diagnosis. Missing delivered-scale evidence remains unverified. A separate assessor compares those immutable answers with the private R5 answer key; the reader never receives that key. For a disputed fork, ask the reader to identify the source, condition and destination before giving hints.
+  Count the reader's
   incorrect extra claims separately from the key score; each one is a failure routed below. For static delivery,
   the title and reader question are visible on the delivery surface: with `static-images` in the delivery contract,
   the builder adds them and the legend to the PNG; check them on the real image at the delivered scale.
