@@ -9,7 +9,7 @@ independent factual evidence. The [preparer](prepare.mjs) uses the existing Map 
 | --- | --- | --- |
 | `component` | component | Reader outside; library physically contains catalog and loans. `contains` is parent → child. |
 | `sequence` | sequence | Three participants; messages ordered 1, 2, 3. Participant placement never defines message order. |
-| `decision` | decision | Book request, check, issue/refuse; both decision relations retain their explicit Russian condition. |
+| `decision` | decision | Follow the checks down the center. Each stop leaves its check diagonally. The two pickup methods share the last level. |
 | `archimate` | semantic | Application Process → Application Component flow; write Access from component to Data Object with that component as owner. |
 
 Run from the selected Map product root after installing its pinned dependencies. Read `skills/locus-map/references/05-check/build-environment.md` from that product root and run its
@@ -23,12 +23,16 @@ node scripts/build-map.mjs --single-diagram --author .local/library-component-in
 
 Replace `component` in the case argument and directory names with `sequence`, `decision` or `archimate`.
 The preparer creates `story.txt`, its frozen `snapshots/` copy, `author.mjs`, `packet.json` and `bindings.json`.
-The builder receives that packet through `map.fromPacket`; semantic/decision use deferred composition (decision outcomes share a row), while
+The builder receives that packet through `map.fromPacket`; semantic/decision use deferred composition, while
 component/sequence omit `arrange` and retain family geometry. Do not reuse the prepared bindings after moving the inputs;
 rerun preparation in a new directory. This example helper relies on the Map product layout, not a standalone copied SKILL.md.
 
+The decision example uses ordinary compact scenario cards. In the [generated author](prepare.mjs),
+`layout.directBranch` marks only the side exits. Trace each condition and inspect both pickup outcomes
+after reopening. Keep the full height when the reader can scroll.
+
 Inspect `build.json`, its `outputs.images` PNG and `outputs.bundle` editable document, `metrics.json` and
-`saved-vs-built.json`. Expect one view, no links, declared nodes/relations, Russian title/question and official Excalidraw
+`saved-vs-built.json`. Expect one view, no links, declared nodes/relations, the requested language for the title and question and official Excalidraw
 render/restore. Unconfigured metrics are not passed thresholds; browser verification is not acceptance of source truth.
 No viewer move/Save/reopen or independent diagram understanding is claimed by these commands.
 

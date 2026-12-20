@@ -99,12 +99,17 @@
       ],
       "implementation": [
         { "path": "src/contract/index.js" },
-        { "path": "src/authoring/excalidrawDsl.js", "line": 28 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 31 },
         { "path": "src/authoring/viewTree.js" }
       ]
     }
   ],
   "sharedLimits": [
+    {
+      "text": "Source and research builds print the producing Map and Draw versions on the PNG. The viewer reads these versions from the document, including after a layout save. Older documents without recorded versions have no caption. Readers with the earlier closed manifest reject files containing the new field.",
+      "implementation": [{ "path": "src/contract/provenance.js" }, { "path": "src/authoring/browserBuildClient.js" }, { "path": "src/viewer/DiagramViewer.jsx" }],
+      "docs": [{ "path": "docs/BUNDLE-FORMAT.md" }, { "path": "docs/DIAGRAM-SOURCE.md" }, { "path": "docs/DSL-AUTHORING.md" }]
+    },
     {
       "text": "The Inspector header shows the active material by source-relative path when available, along with the Save layout to library icon button for nodes in View. For multiple materials, a dropdown lists them in assignment order. The visible body stays focused on Note, assigned documents, cross-diagram drill-downs, and Sources, auto-fitting short notes without empty whitespace and reserving scrollbar space to prevent line reflow. The Inspector renders task and material Markdown once, with a collapsible left outline. Sources lists citations directly under the section total. It tracks scrolling and supports pointer and keyboard jumps to headings, the document start, and Note. Card-specific section targets use the same heading index. Back restores the previous material and reading position.",
       "implementation": [{ "path": "src/viewer/Inspector.jsx" }, { "path": "src/viewer/details/MaterialPathPicker.jsx" }, { "path": "src/viewer/details/MarkdownOutline.jsx" }, { "path": "src/viewer/details/ReadingMarkdown.jsx" }],
@@ -212,7 +217,7 @@
       "text": "Explicit positions and routes are admitted only for semantic/decision. component/sequence retain family placement; presentation areas do not create contains relations.",
       "implementation": [
         { "path": "src/contract/validation.js", "line": 204 },
-        { "path": "src/authoring/excalidrawDsl.js", "line": 19 }
+        { "path": "src/authoring/excalidrawDsl.js", "line": 22 }
       ],
       "docs": [
         { "path": "docs/EXPLICIT-LAYOUT.md" }
@@ -277,7 +282,7 @@
       "implementation": [
         { "path": "src/contract/validation.js", "line": 23 },
         { "path": "src/authoring/diagramSource.js", "line": 98 },
-        { "path": "src/authoring/excalidrawDsl.js", "line": 28 }
+        { "path": "src/authoring/excalidrawDsl.js", "line": 31 }
       ],
       "evidence": {
         "nodeTests": [
@@ -363,7 +368,7 @@
       ],
       "implementation": [
         { "path": "src/contract/validation.js", "line": 423 },
-        { "path": "src/authoring/excalidrawDsl.js", "line": 19 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 22 },
         { "path": "src/adapter/layout.js", "line": 10 }
       ],
       "evidence": {
@@ -463,7 +468,7 @@
       "implementation": [
         { "path": "src/contract/validation.js", "line": 193 },
         { "path": "src/contract/validation.js", "line": 418 },
-        { "path": "src/authoring/excalidrawDsl.js", "line": 19 },
+        { "path": "src/authoring/excalidrawDsl.js", "line": 22 },
         { "path": "src/adapter/layout.js", "line": 10 }
       ],
       "evidence": {
@@ -552,7 +557,7 @@
       "routes": ["research", "canonical-model"],
       "limits": [
         "The required condition belongs to kind decision, not to every relation merely because the family is decision.",
-        "Research/composition requires synchronous arrange with every supplied node exactly once. Explicit positions/routes are supported.",
+        "Research/composition requires synchronous arrange with every supplied node exactly once. Explicit positions/routes are supported. In explained and compact scenario decision views, layout.directBranch(edgeId) connects a guarded side exit directly after placement.",
         "Conditions are explanatory semantic data; no token-based gateway execution, exhaustive choice proof or formal process engine is provided."
       ],
       "contractFixture": { "path": "tests/fixtures/contract/decision.json" },
@@ -563,10 +568,20 @@
       ],
       "implementation": [
         { "path": "src/contract/validation.js", "line": 192 },
-        { "path": "src/authoring/excalidrawDsl.js", "line": 28 }
+        { "path": "src/authoring/excalidrawDsl.js", "line": 31 }
       ],
       "evidence": {
         "nodeTests": [
+          {
+            "path": "tests/authoring/excalidraw-dsl.test.js",
+            "cases": [
+              "a compact decision can send an offset exit directly left or right and keep its continuation below",
+              "direct branches refuse a foreign or unguarded edge, an existing route and an obstructed exit"
+            ],
+            "proves": "Checks selected lateral decision exits, obstructed paths and preservation of an explicit route.",
+            "execution": "not-recorded",
+            "fixtures": [{ "path": "tests/fixtures/scenario.json" }]
+          },
           {
             "path": "tests/contract/model.test.mjs",
             "cases": [
@@ -599,6 +614,13 @@
           }
         ],
         "browser": [
+          {
+            "path": "tests/authoring/skill-examples-browser.test.mjs",
+            "cases": ["a prepared decision keeps its diagonal, guard and hit targets through export and official restore"],
+            "proves": "Checks the prepared library decision on export and restore, including line and label selection on the restored scene.",
+            "execution": "not-recorded",
+            "fixtures": [{ "path": "skills/locus-map-research/assets/examples/cases.mjs" }]
+          },
           {
             "path": "tests/acceptance/families.test.mjs",
             "cases": [

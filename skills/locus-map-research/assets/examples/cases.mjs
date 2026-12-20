@@ -7,6 +7,12 @@ const node = (id, label, kind, type, responsibility, notation) => ({
 const edge = (id, from, to, action, kind, extra = {}) => ({
   id, from, to, action, kind, status: 'current', sourceIds: ['story'], ...extra,
 });
+const step = (id, kind, label, body) => ({
+  id, label, kind, body, status: 'current', sourceIds: ['story'],
+  technical: { presentation: 'scenario-candidate-v1', language: 'en', responsibility: body },
+});
+const branch = (id, from, to, action, condition) => edge(id, from, to, action, 'decision', { condition });
+
 export const cases = {
   component: {
     family: 'component', title: 'Состав библиотеки', question: 'Какие части принадлежат библиотеке?',
@@ -32,16 +38,35 @@ export const cases = {
       edge('reply', 'catalog', 'desk', 'книга доступна', 'sequence', { order: 3 })],
   },
   decision: {
-    family: 'decision', title: 'Решение о выдаче', question: 'Что меняется при отсутствии книги?',
+    family: 'decision', profile: 'compact-b-scenario-candidate-v1',
+    title: 'Library checkout', question: 'What stops a loan and where can the reader collect the book?',
     nodes: [
-      node('request', 'Запрос книги', 'component', 'Component', 'Поступает на проверку.'),
-      node('check', 'Проверка', 'component', 'Component', 'Различает наличие и отсутствие книги.'),
-      node('issue', 'Выдать книгу', 'artifact', 'Artifact', 'Завершает запрос выдачей.'),
-      node('decline', 'Отказать', 'artifact', 'Artifact', 'Завершает запрос отказом.'),
+      step('request', 'action', 'Book request', 'The reader chooses a copy.'),
+      step('member', 'decision', 'Library card', 'Is the membership active?'),
+      step('renew', 'outcome', 'Renew membership', 'Ask the reader to renew before borrowing.'),
+      step('check', 'decision', 'Availability', 'Is the copy on the shelf?'),
+      step('decline', 'outcome', 'Offer a hold', 'Notify the reader when the copy returns.'),
+      step('reservation', 'decision', 'Reservation', 'Is the copy held for another reader?'),
+      step('other', 'outcome', 'Keep the reservation', 'Suggest a different copy.'),
+      step('limit', 'decision', 'Loan limit', 'Can the reader borrow another book?'),
+      step('return', 'outcome', 'Return a book', 'Free a loan slot before checkout.'),
+      step('pickup', 'decision', 'Pickup method', 'Where will the reader collect the book?'),
+      step('desk', 'outcome', 'Service desk', 'Keep the copy at the desk under the reader’s name.'),
+      step('locker', 'outcome', 'Pickup locker', 'Send the reader a locker code.'),
     ],
-    edges: [edge('inspect', 'request', 'check', 'проверить наличие', 'flow'),
-      edge('available', 'check', 'issue', 'выдать книгу', 'decision', { condition: 'книга есть' }),
-      edge('missing', 'check', 'decline', 'отказать', 'decision', { condition: 'книги нет' })],
+    edges: [
+      edge('inspect', 'request', 'member', 'Check eligibility', 'flow'),
+      branch('expired', 'member', 'renew', 'Renew', 'Expired'),
+      branch('active', 'member', 'check', 'Find copy', 'Active'),
+      branch('missing', 'check', 'decline', 'Offer hold', 'On loan'),
+      branch('available', 'check', 'reservation', 'Check holds', 'On shelf'),
+      branch('held', 'reservation', 'other', 'Keep hold', 'Reserved'),
+      branch('free', 'reservation', 'limit', 'Check limit', 'Free'),
+      branch('full', 'limit', 'return', 'Free a slot', 'Limit reached'),
+      branch('eligible', 'limit', 'pickup', 'Choose pickup', 'Slot available'),
+      branch('staffed', 'pickup', 'desk', 'Use desk', 'In person'),
+      branch('self', 'pickup', 'locker', 'Use code', 'Self-service'),
+    ],
   },
   archimate: {
     family: 'semantic', profile: 'archimate-application-v1', title: 'Учёт выдачи',

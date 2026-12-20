@@ -87,14 +87,11 @@ spacing, side ports and lanes. Inspect crossings and detours on the final scene.
 For long notes and reports with figures, see “Package reading files with the
 diagram” in `docs/DIAGRAM-SOURCE.md` at the selected Map product root.
 
-At each workflow fork, place peer branches at a common next level along the reading axis. A subordinate step
-can sit half a level away when the order is clearer. Leave a visible run from the card boundary to the
-arrowhead and room for its label, even on a short relation. Unconnected neighbours can sit closer
-where their boxes leave other routes and labels clear. Inspect the actual lines at reading zoom:
-a count of zero crossings does not measure usable space. Keep the reading path
-moving in its chosen direction even when it extends beyond the viewport. Place
-supporting cards beside the steps that use them.
-
+At each [fork](../02-choice/visual-composition.md#sequential-chains-and-decision-branches), inspect the actual
+output at Fit and reading zoom, or at the required fixed size. Follow each condition from the decision to its
+outcome and any return. Leave visible line on both sides of the label and room for the tip. Zero crossings can
+still hide an ambiguous zigzag. Reposition a confusing exit and recheck the whole fork. In the reopened map
+select the line and the label separately. Both should identify the same transition.
 
 ## Errors
 
@@ -149,11 +146,17 @@ same top edge near its centre, matching the left-to-right positions of their sou
 corresponding right exit and left entry. Preserve other directions for feedback and
 side dependencies when they convey the actual relation.
 
-For a top-down graph with offset branches, start with a smooth approach.
-Use `curved` on offset branches. When soft lines are requested for a serial task chain, give even a short step a gentle bend and move its label clear of the arrowhead. A diagonal can work when it keeps the label and
-arrowhead clear. Compare an all-curved route or soft bends (`rounded`) with
-the same ports when the graph has a different shape. Inspect the arrowhead,
-label and neighbouring lines in the built scene at reading zoom.
+For offset exits in a researched decision, use `layout.directBranch(edgeId)` where the segment is clear
+(see “Direct decision branches” in `docs/DSL-AUTHORING.md`). On card sources use `curved` for soft lines.
+For a serial task chain with requested soft lines, give even a short step a gentle bend and move its label
+clear of the arrowhead. Compare a direct diagonal or soft bends (`rounded`) where supported.
+
+## Build caption
+
+Read both producing package versions on the exported PNG and in the reopened Map document.
+Check the versions against `manifest.provenance.tools` and confirm the caption clears all labels.
+Record a missing or stale caption as a delivery issue. A filename, sidecar or running app badge
+alone cannot identify the build.
 
 ## Default routing and fallback
 
@@ -207,7 +210,7 @@ the four path rows listed below in `check.json`, each with `passed: true`. Missi
 For a cycle, follow one observable event through the repeat condition. Keep
 independent starts separate. Neither case requires artificial start or end symbols.
 For a structural graph without one flow, independent series or an intentional non-straight order
-(such as a requested path or a compact snake chosen for an open-layout chain), omit `LM_MainPath`.
+(such as a requested path or a wrapped/snake layout chosen for an unbranched open-layout chain), omit `LM_MainPath`.
 Record `Main path and roles: none — <reason>; reading order: <ordered IDs or groups>` in `handoff.md`.
 If reported, `MAIN_PATH_MISSING` remains a warning. Trace each relationship and check boundaries,
 grouping and outcomes at reading zoom. All applicable geometry, readability and semantic checks still apply.

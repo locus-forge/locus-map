@@ -2,6 +2,7 @@ import { isDiagramPresentationProfile, C4_REFERENCE_PROFILE } from '../contract/
 import { RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE } from '../contract/presentationProfile.js';
 import { modelCardTemplate } from '../adapter/cards/template.js';
 import { Bounds, PlacedBlock, column, group, row } from '@locus-forge/locus-draw/layout';
+import { segmentEntersOpenBox } from '@locus-forge/locus-draw/graph-layout';
 import { parseAndValidate } from '../contract/index.js';
 import { ineffectiveLayoutDiagnostics } from '../contract/layoutHints.js';
 import { nodeSize } from '../adapter/layout.js';
@@ -59,7 +60,21 @@ export function composeDslModel(input, arrange, { allowRetiredProfile = false } 
     areas.push(record); areaFrames.set(record, frame);
     return new PlacedBlock([frame, ...children.elements], new Bounds(box.x, box.y, box.width, box.height));
   };
-  const composition = arrange({ nodes, layout: Object.freeze({ row, column, group, area }) });
+  // Only record intent here. A containing row or column may still move either endpoint.
+  const branches = new Set();
+  const directBranch = id => {
+    if (model.layout.family !== 'decision' || isDiagramPresentationProfile(model.presentationProfile)
+      || !model.edges.some(edge => edge.id === id && edge.kind === 'decision')) {
+      throw new DslCompositionError([{ code: 'DSL_BRANCH_EDGE', path: '/arrange',
+        message: 'Pass a decision edge ID from an explained or compact decision view to layout.directBranch().' }]);
+    }
+    if (Object.hasOwn(model.layout.routes ?? {}, id)) {
+      throw new DslCompositionError([{ code: 'DSL_BRANCH_CONFLICT', path: `/layout/routes/${id}`,
+        message: 'Keep the existing explicit route or request a direct branch, not both.' }]);
+    }
+    branches.add(id);
+  };
+  const composition = arrange({ nodes, layout: Object.freeze({ row, column, group, area, directBranch }) });
   if (!(composition instanceof PlacedBlock)) {
     throw new DslCompositionError([{ code: 'DSL_GROUP_REQUIRED', path: '/arrange', message: 'Return a DSL row, column or group that contains every supplied node exactly once. Scenes and async functions are not supported.' }]);
   }
@@ -100,5 +115,33 @@ export function composeDslModel(input, arrange, { allowRetiredProfile = false } 
       } : {}),
     }
     : { ...model.layout, positions, ...(areas.length ? { areas: areas.map(({ allNodeIds, ...record }) => record) } : {}) };
+  if (branches.size) {
+    nextLayout.routes = { ...model.layout.routes };
+    for (const edge of model.edges) {
+      if (branches.has(edge.id)) nextLayout.routes[edge.id] = sideRoute(edge, frames);
+    }
+  }
   return parseAndValidate({ ...model, layout: nextLayout });
+}
+
+// Draw's explicit routes connect side midpoints. Leave the spine and all unmarked edges to Draw.
+function sideRoute({ id, from, to }, frames) {
+  const source = frames.get(from), target = frames.get(to);
+  const left = target.x + target.width < source.x;
+  const refuse = message => {
+    throw new DslCompositionError([{ code: 'DSL_BRANCH_BLOCKED', path: `/layout/routes/${id}`, message }]);
+  };
+  if (!left && source.x + source.width >= target.x) {
+    refuse(`Place ${to} to the left or right of ${from} with room for the branch label.`);
+  }
+  const segment = [
+    [left ? source.x : source.x + source.width, source.y + source.height / 2],
+    [left ? target.x + target.width : target.x, target.y + target.height / 2],
+  ];
+  for (const [other, { x, y, width, height }] of frames) {
+    if (other !== from && other !== to && segmentEntersOpenBox(segment, { left: x, top: y, right: x + width, bottom: y + height })) {
+      refuse(`Branch ${id} would cross ${other}. Move the exit or clear its path.`);
+    }
+  }
+  return left ? { sourceSide: 'left', targetSide: 'right' } : { sourceSide: 'right', targetSide: 'left' };
 }

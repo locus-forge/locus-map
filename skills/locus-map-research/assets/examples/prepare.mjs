@@ -32,9 +32,11 @@ const tasks = [{ id: 'explain', kind: 'distinction', question: data.question }];
 const view = { id: name, title: data.title, question: data.question, family: data.family,
   ...(data.profile ? { presentationProfile: data.profile } : {}), nodeIds: ids, edgeIds: edges, claimIds: [],
   readerTaskIds: ['explain'], maxNodes: ids.length, level: 'overview', readingOrder: 'Follow named relations.',
-  placementIntent: 'Use the selected family to preserve the declared distinction. This is a constructed example.' };
+  placementIntent: data.family === 'decision'
+    ? 'Read down to pickup. Alternate stops to either side of their checks. Show both pickup options at equal depth.'
+    : 'Use the selected family to preserve the declared distinction. This is a constructed example.' };
 accept('R0', { request: { verbatim: data.question, audience: 'Example reader', decision: 'Reproduce one family.',
-  scopeIn: ['constructed library'], scopeOut: ['real source claims'], language: 'Russian', sourceAccess: ['generated local document'],
+  scopeIn: ['constructed library'], scopeOut: ['real source claims'], language: data.family === 'decision' ? 'English' : 'Russian', sourceAccess: ['generated local document'],
   delivery: { surfaces: ['static-images'], viewport: { width: 1600, height: 1000 }, cards: false, navigation: false, assistance: 'none' },
   sourceScope: sources.map(s => ({ type: 'document', identity: s.path, revision: s.revision, path: '' })) }, readerTasks: tasks });
 accept('R1', { project: { purpose: 'Constructed family example', repositoryType: 'document', entrypoints: ['story.txt'],
@@ -56,11 +58,32 @@ accept('R7', { review: { reviewerId: 'prepared-example-reviewer', authorIds: ['e
   frameAccepted: true, sketchAccepted: true, status: 'accepted', findings: [], checkedSourceIds: ['story'] } });
 assert.equal(validateAcceptedResearchPacket(contract, packet).valid, true);
 if (data.family === 'sequence') assert.deepEqual(packet.projection.relations.map(e => e.order), [1, 2, 3]);
-if (data.family === 'decision') assert.equal(packet.projection.relations.filter(e => e.kind === 'decision' && e.condition).length, 2);
+if (data.family === 'decision') assert.ok(packet.projection.relations.every(e => e.kind !== 'decision' || e.condition));
 await write('packet.json', packet);
 await write('bindings.json', bindings);
+function arrangeDecision({ nodes, layout }) {
+  const { request, member, check, reservation, limit, pickup } = nodes;
+  const gap = 104;
+  const spine = layout.column({ request, member, check, reservation, limit, pickup }, { gap, align: 'center' });
+  const left = spine.bounds.left - nodes.renew.bounds.width - 240;
+  const right = spine.bounds.right + 240;
+  function exit(id, card, x, after) {
+    layout.directBranch(id);
+    return layout.column({ card }, { x, y: after.bounds.bottom + gap });
+  }
+  return layout.group({
+    spine,
+    expired: exit('expired', nodes.renew, left, member),
+    missing: exit('missing', nodes.decline, right, check),
+    held: exit('held', nodes.other, left, reservation),
+    full: exit('full', nodes.return, right, limit),
+    staffed: exit('staffed', nodes.desk, left, pickup),
+    self: exit('self', nodes.locker, right, pickup),
+  });
+}
+
 const arrange = data.family === 'decision'
-  ? ', arrange: ({nodes, layout}) => layout.column({request: nodes.request, check: nodes.check, outcomes: layout.row({issue: nodes.issue, decline: nodes.decline}, {gap: 160})}, {gap: 120})'
+  ? `, arrange: ${arrangeDecision}`
   : data.family === 'semantic' ? ', arrange: ({nodes, layout}) => layout.column(nodes, {gap: 120})' : '';
 await writeFile(resolve(out, 'author.mjs'), `export default function author(map) {\n  map.fromPacket({diagram: ${JSON.stringify({ id: `library-${name}`, title: data.title })}${arrange}});\n}\n`);
 console.log(JSON.stringify({ name, output: out, evidence: 'deterministic-prepared-packet; no actual R7 source review' }));
