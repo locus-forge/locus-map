@@ -47,7 +47,10 @@ test('v2 имеет один закрытый договор и сохраняе
   assert.equal(contract.methodVersion, 'question-map-authoring-v2');
   assert.deepEqual(contract.stages.map(row => row.id), ['R0','R1','R2','R3','R4','R5','R6','R7']);
   for (const family of ['semantic','decision','component','sequence']) assert.equal(validateAcceptedResearchPacket(contract, buildAcceptedPacket(contract, revision, { family })).valid, true);
-  for (const profile of ['c4-2b','compact-b-structure-v1']) assert.equal(validateAcceptedResearchPacket(contract, buildAcceptedPacket(contract, revision, { presentationProfile: profile })).valid, true);
+  for (const profile of ['c4-2b']) assert.equal(validateAcceptedResearchPacket(contract, buildAcceptedPacket(contract, revision, { presentationProfile: profile })).valid, true);
+  const retired = structuredClone(full().projection);
+  retired.views.forEach(view => { view.presentationProfile = 'compact-b-structure-v1'; });
+  assert.equal(has(admit(before('R6'), 'R6', { projection: retired }), 'PROFILE_RETIRED'), true);
 });
 test('узкий и обзорный запросы сохраняют собственные границы; исследование не требует финальной карточки', () => {
   const overview = full(), narrow = buildAcceptedPacket(contract, revision, { overview: false });

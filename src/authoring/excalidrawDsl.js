@@ -1,3 +1,5 @@
+import { isDiagramPresentationProfile, C4_REFERENCE_PROFILE } from '../contract/diagramPresentation.js';
+import { RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE } from '../contract/presentationProfile.js';
 import { modelCardTemplate } from '../adapter/cards/template.js';
 import { Bounds, PlacedBlock, column, group, row } from '@locus-forge/locus-draw/layout';
 import { parseAndValidate } from '../contract/index.js';
@@ -25,8 +27,15 @@ export function dslArrangeDiagnostics(family, arrange, path = '/arrange') {
 }
 
 /** Compose general graphs; preserve family-owned component/sequence placement. */
-export function composeDslModel(input, arrange) {
+export function composeDslModel(input, arrange, { allowRetiredProfile = false } = {}) {
   const model = parseAndValidate(input);
+  if (!allowRetiredProfile && RETIRED_RESEARCH_PROFILES.includes(model.presentationProfile)) {
+    throw new DslCompositionError([{
+      code: 'PROFILE_RETIRED',
+      path: '/presentationProfile',
+      message: `${STRUCTURE_PROFILE} is retired for new authoring. Use ${C4_REFERENCE_PROFILE} for standard C4 or select a Draw composition through the Locus Draw workflow.`,
+    }]);
+  }
   const diagnostics = [...presentationDiagnostics(model), ...dslArrangeDiagnostics(model.layout.family, arrange),
     ...ineffectiveLayoutDiagnostics(model.layout)];
   if (diagnostics.length) throw new DslCompositionError(diagnostics);
@@ -77,7 +86,19 @@ export function composeDslModel(input, arrange) {
   if (diagnostics.length) throw new DslCompositionError(diagnostics);
   // The existing contract checks the coordinates and every semantic field.
   // Explicit routes and other authored layout fields are kept.
-  return parseAndValidate({ ...model, layout: { ...model.layout, positions,
-    ...(areas.length ? { areas: areas.map(({ allNodeIds, ...record }) => record) } : {}),
-  } });
+  const diagramCard = isDiagramPresentationProfile(model.presentationProfile);
+  const { direction: _direction, hints: _hints, ...baseLayout } = model.layout;
+  const nextLayout = diagramCard
+    ? {
+      ...baseLayout,
+      mode: 'explicit',
+      positions,
+      ...(areas.length ? {
+        areas: areas.map(({ allNodeIds, ...record }) => (
+          model.presentationProfile === C4_REFERENCE_PROFILE ? { ...record, style: 'dashed' } : record
+        )),
+      } : {}),
+    }
+    : { ...model.layout, positions, ...(areas.length ? { areas: areas.map(({ allNodeIds, ...record }) => record) } : {}) };
+  return parseAndValidate({ ...model, layout: nextLayout });
 }

@@ -10,7 +10,7 @@ import { sceneFor } from '../adapter/helpers.js';
 import { inspectSavedSemanticScene } from '../../src/adapter/semanticAdmission.js';
 const contract = JSON.parse(await readFile(new URL('../../skills/locus-map-research/references/stages.json', import.meta.url)));
 const revision = fixtureRevision;
-const profile = 'compact-b-structure-v1';
+const profile = 'c4-2b';
 const packetFor = () => structuredClone(buildAcceptedPacket(contract, revision, { presentationProfile: profile }));
 const author = value => collectMapAuthoring(map => overviewAuthor({ ...map, view(view) { map.view({ ...view, presentationProfile: value }); } }));
 
@@ -27,17 +27,23 @@ test('accepted research -> author -> model2/chain3 -> DSL projection retains cho
     assert.equal(model.presentationProfile, profile);
     assert(inspectSavedSemanticScene(model, sceneFor(model)).valid);
   }
-  assert.throws(() => compileMapSemantics(author('c4-2b'), packet, contract, evidence), error => error.diagnostics.some(d => d.code === 'VIEW_PACKET_DRIFT'));
-  assert.throws(() => assertSameAuthoringSnapshot(authoringSnapshot(definition), authoringSnapshot(author('c4-2b'))));
+  assert.throws(() => compileMapSemantics(author('c4-reference-v1'), packet, contract, evidence), error => error.diagnostics.some(d => d.code === 'VIEW_PACKET_DRIFT'));
+  assert.throws(() => assertSameAuthoringSnapshot(authoringSnapshot(definition), authoringSnapshot(author('c4-reference-v1'))));
+  assert.throws(() => author('compact-b-structure-v1'), error => error.diagnostics.some(d => d.code === 'PROFILE_RETIRED'));
 });
 
-test('research refuses omitted, unknown and deferred process profiles once any view opts in', () => {
-  for (const value of [undefined, 'compact-b-process-v1', 'other']) {
+test('research refuses omitted, unknown, retired and deferred process profiles once any view opts in', () => {
+  for (const [value, expectedCode] of [
+    [undefined, 'PRESENTATION_PROFILE'],
+    ['compact-b-process-v1', 'PRESENTATION_PROFILE'],
+    ['other', 'PRESENTATION_PROFILE'],
+    ['compact-b-structure-v1', 'PROFILE_RETIRED'],
+  ]) {
     const packet = packetFor();
     if (value === undefined) delete packet.projection.views[1].presentationProfile; else packet.projection.views[1].presentationProfile = value;
     const result = validateAcceptedResearchPacket(contract, packet);
     assert.equal(result.valid, false);
-    assert(result.diagnostics.some(d => d.code === 'PRESENTATION_PROFILE'));
+    assert(result.diagnostics.some(d => d.code === expectedCode), JSON.stringify(result.diagnostics));
   }
   assert(validateAcceptedResearchPacket(contract, buildAcceptedPacket(contract, revision)).valid);
 });

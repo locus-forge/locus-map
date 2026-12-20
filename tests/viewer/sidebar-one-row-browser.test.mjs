@@ -418,6 +418,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
       const icon = button?.querySelector('svg').getBoundingClientRect();
       return {
         x: label.getBoundingClientRect().left,
+        height: row.getBoundingClientRect().height,
         clipped: label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis',
         toggle: button && {
           visible: button.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
@@ -428,15 +429,15 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     }));
     const [platform, gateway, tokens, storage, operations] = rows;
     assert.ok(await rail.evaluate(nav => nav.scrollWidth <= nav.clientWidth));
-    assert.ok(rows.every(row => row.clipped));
+    assert.ok(rows.every(row => row.clipped && row.height >= 28 && row.height <= 30), JSON.stringify(rows));
     assert.equal(platform.x, operations.x);
     assert.equal(gateway.x, storage.x);
-    assert.ok(platform.x < gateway.x && gateway.x < tokens.x);
+    assert.ok(platform.x < gateway.x && gateway.x < tokens.x && gateway.x - platform.x <= 14, JSON.stringify(rows));
     assert.ok([tokens, storage, operations].every(row => !row.toggle));
     for (const { x, toggle: button } of [platform, gateway]) {
-      assert.ok(button.visible && button.width >= 24 && button.height >= 36);
+      assert.ok(button.visible && button.width >= 18 && button.width <= 20 && button.height >= 28 && button.height <= 30, JSON.stringify(button));
       assert.equal(button.iconSize, 12);
-      assert.ok(button.right <= x && button.gap <= 14);
+      assert.ok(button.right <= x && button.gap <= 6, JSON.stringify({ x, button }));
     }
     await title('gateway').hover();
     await aside.locator('.lm-tree-hint').waitFor();
@@ -483,7 +484,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.ok(await aside.evaluate(el => {
       const heading = el.querySelector('h2').getBoundingClientRect().left;
       return [...el.querySelectorAll('.lm-tree-row')].every(row =>
-        row.offsetHeight < 34 && Math.abs(row.querySelector('strong').getBoundingClientRect().left - heading) < 1);
+        row.offsetHeight >= 28 && row.offsetHeight <= 30 && Math.abs(row.querySelector('strong').getBoundingClientRect().left - heading) < 1);
     }));
   });
 });

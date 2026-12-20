@@ -97,7 +97,10 @@ Cards add why the step exists, what it delegates, its collaborators, supported i
 sources support that explanation rather than replacing it. Explain exact unfamiliar terms in ordinary language.
 Reading groups and colors do not imply physical containment, runtime ownership or verification.
 
-Name an architecture view by system, view and subject in Contents and on the canvas. Keep the question separate.
+Name a top-level or standalone architecture view by system, view and subject in Contents and on the canvas.
+When a view sits under a parent in Contents that already names the same system, omit that repeated system prefix in Contents
+(name the view and subject directly, or set `[topics."..."].title` in `locus-map.toml` when the canvas keeps a standalone system prefix).
+Keep the question separate.
 For C4, try initiators above the boundary, suppliers and consumers to either side and stores below, including inputs.
 Follow actual ownership and dependencies when another arrangement reads better. Never shrink text for Fit.
 
@@ -237,6 +240,14 @@ this reference explains the visible coverage and review obligations. It adds no 
 
 ### R6 coverage
 
+Before producing R6, record the requested notation, reference profile, role shapes, card field order, and
+project-specific geometry (such as rounded boundaries or connector bends) in `visualContract` when applicable.
+Check eligibility against the delivery route before R6. Standard C4 uses `c4-reference-v1`; `compact-b-structure-v1`
+is retired (`PROFILE_RETIRED`) and must never be chosen as a fallback for C4 or non-C4 requests. If a chosen Draw
+profile is source-only (for example `draw-scene-v1`, `editorial-v5`, or `c4-modern-v2`), report a route/profile
+conflict naming both the profile and the route instead of silently substituting another profile. Label any `--source`
+mockup explicitly as an unverified preview outside verified research output.
+
 R6 returns a single `projection` with `coverage` and `dispositions`, as the contract lists.
 Each researched object gets a decision with a reason: `include` shows it on the root view's canvas;
 `disclose` hides it from the root canvas and reveals it in an available card of the single view;
@@ -264,8 +275,11 @@ R7 reopens the same sources and checks the facts, the original question, and the
 For a service overview, check the projection and exclusions against the in-scope entry points and effects.
 Start from the verbatim request, declared scope and reader tasks, not the projection inventory: required
 dimensions must be on the declared delivery surface. Compare the proposed grouping, reading order, chronology, adjacency and canvas/page boundaries with
-the original text or sketch as well as content coverage. R7 checks the intent; Build/Reading must verify
-it on the actual output. Geometry success cannot accept a lost spatial requirement.
+the original text or sketch as well as content coverage. R7 and S8 verify the selected presentation and reopened/exported
+image against the recorded visual contract (actor silhouette, Data Store cylinder, dashed boundary, 4-slot C4 card
+anatomy without leaked module paths in `technology`, and requested corner/connector treatment). At S9, record what a
+reader can infer from the whole overview image separately from answers that required zoom or Inspector. Geometry success
+cannot accept a lost spatial or visual requirement.
 A missing item or a merged distinction returns to R6 when another supported form
 or composition would keep it; otherwise the narrowing is the user's decision.
 The reviewer differs from the authors. A finding contains an ID, objects, obligation, significance, the fix owner,

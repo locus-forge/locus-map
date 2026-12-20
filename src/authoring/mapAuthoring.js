@@ -1,3 +1,4 @@
+import { toDrawing } from '@locus-forge/locus-draw/source';
 import { ModelValidationError, parseAndValidate } from '../contract/index.js';
 import { copyJson } from '../contract/safety.js';
 import { parseAndValidateChain } from '../chain/index.js';
@@ -5,7 +6,86 @@ import { projectedModel } from '../chain/projection.js';
 import { canonicalJson } from '../bundle/safety.js';
 import { composeDslModel, DslCompositionError, dslArrangeDiagnostics } from './excalidrawDsl.js';
 import { automaticLayoutOptions, automaticLayoutSeed } from './automaticLayout.js';
+import { C4_REFERENCE_PROFILE, RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE } from '../contract/presentationProfile.js';
+import { isDiagramPresentationProfile } from '../contract/diagramPresentation.js';
+import { hasVisualContractRequirement, mergeVisualContracts } from '../contract/c4VisualContract.js';
 import { validateAcceptedResearchPacket } from '../research/contract.js';
+import { evaluateVisualContractEligibility } from '../research/visualContract.js';
+
+const DRAW_C4_KIND_BY_TYPE = {
+  Person: 'person',
+  'Software System': 'system',
+  Container: 'container',
+  Component: 'component',
+  'Data Store': 'store',
+  Artifact: 'artifact',
+};
+const C4_TAG_CACHE = new Map();
+
+function defaultC4ReferenceTag(node) {
+  const type = node?.technical?.type;
+  if (!type) return undefined;
+  const external = Boolean(node?.technical?.external);
+  const language = node?.technical?.language ?? 'en';
+  const cacheKey = `${type}\0${external}\0${language}`;
+  if (C4_TAG_CACHE.has(cacheKey)) return C4_TAG_CACHE.get(cacheKey);
+  const mappedKind = type === 'Software System' && external ? 'external' : DRAW_C4_KIND_BY_TYPE[type];
+  const tag = mappedKind
+    ? toDrawing({
+      schemaVersion: 1,
+      profile: C4_REFERENCE_PROFILE,
+      id: 'tag',
+      title: 'Tag',
+      language,
+      layout: { mode: 'auto' },
+      nodes: [{ id: 'n', label: 'N', kind: mappedKind, ...(external && mappedKind !== 'external' ? { external: true } : {}) }],
+      relations: [],
+    }).nodes[0].technical.tag
+    : `«${type.toLocaleLowerCase('en-US')}»`;
+  C4_TAG_CACHE.set(cacheKey, tag);
+  return tag;
+}
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function buildDiagramViewLayout(rawView, nodeIds, edgeList, requestContract) {
+  const existing = rawView.layout;
+  if (existing !== undefined && !isPlainObject(existing)) return existing;
+  const existingPres = existing?.presentation;
+  if (existingPres !== undefined && !isPlainObject(existingPres)) return { ...existing };
+  const effective = mergeVisualContracts(requestContract, rawView.visualContract);
+  const declaredRouting = rawView.routing ?? effective?.connectorRouting;
+  const declaredCorners = rawView.boundaryCorners ?? effective?.boundaryCorners;
+  const routing = declaredRouting ?? 'orthogonal';
+  const boundaryCorners = declaredCorners;
+  const defaultNodeSizes = Object.fromEntries(nodeIds.map(id => [id, 'normal']));
+  const defaultRelations = Object.fromEntries(edgeList.map(edge => [edge.id, {
+    display: edge.kind === 'contains' ? false : Boolean(edge.label || edge.technology),
+    line: edge.status === 'proposed' ? 'dashed' : 'solid',
+    colour: 'default',
+  }]));
+  const nodeSizes = existingPres?.nodeSizes !== undefined && !isPlainObject(existingPres.nodeSizes)
+    ? existingPres.nodeSizes
+    : { ...defaultNodeSizes, ...(existingPres?.nodeSizes ?? {}) };
+  const relations = existingPres?.relations !== undefined && !isPlainObject(existingPres.relations)
+    ? existingPres.relations
+    : { ...defaultRelations, ...(existingPres?.relations ?? {}) };
+  return {
+    ...(existing ?? {}),
+    mode: existing && Object.hasOwn(existing, 'mode') ? existing.mode : 'auto',
+    presentation: {
+      version: 1,
+      routing,
+      ...(boundaryCorners !== undefined ? { boundaryCorners } : {}),
+      ...(existingPres ?? {}),
+      nodeSizes,
+      relations,
+    },
+  };
+}
+function stripResearchViewFields(view) {
+  const { routing: _routing, boundaryCorners: _boundaryCorners, visualContract: _visualContract, ...chainView } = view;
+  return chainView;
+}
 
 export class MapAuthoringError extends Error {
   constructor(diagnostics) {
@@ -76,6 +156,10 @@ export function collectMapAuthoring(author, { packet, contract } = {}) {
     const diagnostics = dslArrangeDiagnostics(record.family, arrange, `${path}/arrange`);
     if (diagnostics.length) throw new MapAuthoringError(diagnostics.map(item => ({ ...item,
       code: item.code === 'DSL_CALLBACK_REQUIRED' ? 'ARRANGE_REQUIRED' : item.code })));
+    if (RETIRED_RESEARCH_PROFILES.includes(record.presentationProfile)) {
+      throw new MapAuthoringError([diagnostic('PROFILE_RETIRED', `${path}/presentationProfile`,
+        `${STRUCTURE_PROFILE} is retired for new authoring. Use ${C4_REFERENCE_PROFILE} for standard C4 or select a Draw composition through the Locus Draw workflow.`)]);
+    }
     state.views.push({ ...record, arrange });
   };
   const api = Object.freeze({
@@ -168,25 +252,88 @@ export function compileMapSemantics(definition, packet, contract, evidence) {
   if (diagram?.rootViewId !== projection.views[0]?.id) diagnostics.push(diagnostic('ROOT_VIEW_DRIFT', '/diagram/rootViewId', 'The first accepted R6 view is the root view.'));
   const referencedSources = new Set([...definition.nodes, ...definition.edges].flatMap(item => item.evidence ?? []));
   if ([...referencedSources].some(id => !Object.hasOwn(evidence, id))) diagnostics.push(diagnostic('MISSING_MATERIALIZED_SOURCE', '/evidence', 'Every author source ID must have a builder-materialized source identity.'));
+  const requestContract = packet.request?.visualContract;
+  for (const [index, view] of definition.views.entries()) {
+    const effective = mergeVisualContracts(requestContract, view.visualContract);
+    if (hasVisualContractRequirement(effective) && !view.presentationProfile) {
+      diagnostics.push(diagnostic('VISUAL_CONTRACT_MISMATCH', `/views/${index}/presentationProfile`,
+        'An explicit compatible presentationProfile is required whenever a visualContract is declared.'));
+    }
+    const eligibility = evaluateVisualContractEligibility({
+      route: 'research',
+      requestedNotation: effective?.notation,
+      referenceProfile: effective?.referenceProfile,
+      roleShapes: effective?.roleShapes,
+      cardFieldOrder: effective?.cardFieldOrder,
+      boundaryCorners: effective?.boundaryCorners,
+      connectorRouting: effective?.connectorRouting,
+      viewBoundaryCorners: view.boundaryCorners,
+      viewRouting: view.routing,
+      candidateProfile: view.presentationProfile,
+    });
+    for (const issue of eligibility.diagnostics) {
+      diagnostics.push(diagnostic(issue.code, `/views/${index}${issue.path}`, issue.message));
+    }
+    const layoutPres = isPlainObject(view.layout?.presentation) ? view.layout.presentation : null;
+    const expectedRouting = view.routing ?? effective?.connectorRouting;
+    if (layoutPres && Object.hasOwn(layoutPres, 'routing') && expectedRouting !== undefined && layoutPres.routing !== expectedRouting) {
+      diagnostics.push(diagnostic('VISUAL_CONTRACT_MISMATCH', `/views/${index}/layout/presentation/routing`,
+        `Authored layout routing "${String(layoutPres.routing)}" contradicts visual contract routing "${expectedRouting}".`));
+    }
+    if (layoutPres && isPlainObject(layoutPres.relations) && expectedRouting !== undefined) {
+      for (const [edgeId, relChoice] of Object.entries(layoutPres.relations)) {
+        if (isPlainObject(relChoice) && Object.hasOwn(relChoice, 'shape') && relChoice.shape !== expectedRouting) {
+          diagnostics.push(diagnostic('VISUAL_CONTRACT_MISMATCH', `/views/${index}/layout/presentation/relations/${edgeId}/shape`,
+            `Authored relation shape "${String(relChoice.shape)}" contradicts visual contract routing "${expectedRouting}".`));
+        }
+      }
+    }
+    const expectedCorners = view.boundaryCorners ?? effective?.boundaryCorners;
+    if (layoutPres && Object.hasOwn(layoutPres, 'boundaryCorners') && expectedCorners !== undefined && layoutPres.boundaryCorners !== expectedCorners) {
+      diagnostics.push(diagnostic('VISUAL_CONTRACT_MISMATCH', `/views/${index}/layout/presentation/boundaryCorners`,
+        `Authored layout boundaryCorners "${String(layoutPres.boundaryCorners)}" contradicts visual contract boundaryCorners "${expectedCorners}".`));
+    }
+  }
   if (diagnostics.length) throw new MapAuthoringError(diagnostics);
   const profiled = projection.views.some(view => Object.hasOwn(view, 'presentationProfile'));
+  const rootProfile = projection.views[0].presentationProfile;
+  const rootIsDiagramCard = profiled && isDiagramPresentationProfile(rootProfile);
+  const modelNodes = rootIsDiagramCard
+    ? definition.nodes.map(node => {
+      if (node.technical?.tag !== undefined) return node;
+      const tag = defaultC4ReferenceTag(node);
+      return tag ? { ...node, technical: { ...node.technical, tag } } : node;
+    })
+    : definition.nodes;
+  const rootDiagramLayout = rootIsDiagramCard
+    ? buildDiagramViewLayout(definition.views[0], modelNodes.map(node => node.id), definition.edges, requestContract)
+    : null;
+  const modelLayout = rootIsDiagramCard
+    ? (isPlainObject(rootDiagramLayout) ? { family: projection.views[0].family, ...rootDiagramLayout } : rootDiagramLayout)
+    : { family: projection.views[0].family };
   let model;
   try {
     model = parseAndValidate({
       schemaVersion: profiled ? 2 : 1,
-      ...(profiled ? { presentationProfile: projection.views[0].presentationProfile } : {}), id: diagram.id, title: diagram.title,
+      ...(profiled ? { presentationProfile: rootProfile } : {}), id: diagram.id, title: diagram.title,
       ...(diagram.description ? { description: diagram.description } : {}),
-      nodes: definition.nodes, edges: definition.edges,
-      layout: { family: projection.views[0].family }, assets: {}, evidence,
+      nodes: modelNodes, edges: definition.edges,
+      layout: modelLayout, assets: {}, evidence,
     });
   } catch (error) {
     throw new MapAuthoringError((error.diagnostics ?? [diagnostic('INVALID_MODEL', '/model', error.message)]).map(item => diagnostic(item.code, `/model${item.path ?? ''}`, item.message)));
   }
+  const edgesById = new Map(definition.edges.map(edge => [edge.id, edge]));
   let chain;
   try {
     chain = parseAndValidateChain({
       schemaVersion: profiled ? 3 : 2, question: packet.request.verbatim, rootViewId: diagram.rootViewId,
-      views: definition.views.map(({ arrange, claimIds, readerTaskIds, ...view }) => view),
+      views: definition.views.map(({ arrange, claimIds, readerTaskIds, ...rawView }) => {
+        const view = stripResearchViewFields(rawView);
+        if (!profiled || !isDiagramPresentationProfile(view.presentationProfile)) return view;
+        const viewEdges = view.edgeIds.map(id => edgesById.get(id)).filter(Boolean);
+        return { ...view, layout: buildDiagramViewLayout(rawView, view.nodeIds, viewEdges, requestContract) };
+      }),
       links: definition.links,
     }, model);
   } catch (error) {

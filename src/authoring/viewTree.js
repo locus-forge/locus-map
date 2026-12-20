@@ -1,11 +1,17 @@
 import { ModelValidationError, parseAndValidate } from '../contract/index.js';
+import { C4_REFERENCE_PROFILE, RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE } from '../contract/presentationProfile.js';
 import { parseAndValidateChain, STRUCTURED_CHAIN_LIMITS } from '../chain/index.js';
 import { projectedModel } from '../chain/projection.js';
 import { composeDslModel, DslCompositionError } from './excalidrawDsl.js';
 
+const retiredProfileMessage = `${STRUCTURE_PROFILE} is retired for new authoring. Use ${C4_REFERENCE_PROFILE} for standard C4 or select a Draw composition through the Locus Draw workflow.`;
+
 /** Author declarations as a tree, with explicit links to already declared views. */
 export function composeDslChain(input, { question, root }) {
   const model = parseAndValidate(input), views = [], links = [], seen = new Set(), arrangements = new Map();
+  if (RETIRED_RESEARCH_PROFILES.includes(model.presentationProfile)) {
+    throw new DslCompositionError([{ code: 'PROFILE_RETIRED', path: '/presentationProfile', message: retiredProfileMessage }]);
+  }
   const visit = definition => {
     if (!definition || seen.has(definition.id) || views.length >= STRUCTURED_CHAIN_LIMITS.views) throw new DslCompositionError([{ code: 'DSL_VIEW_TREE', path: '/root', message: `Declare each view once, with at most ${STRUCTURED_CHAIN_LIMITS.views} views; use viewId for additional links.` }]);
     seen.add(definition.id);
@@ -14,6 +20,9 @@ export function composeDslChain(input, { question, root }) {
     if (!Number.isInteger(maxNodes) || maxNodes < 1 || maxNodes > STRUCTURED_CHAIN_LIMITS.nodes) throw new DslCompositionError([{ code: 'VIEW_BUDGET', path: `/views/${id}/maxNodes`, message: `Declare an integer budget from 1 to ${STRUCTURED_CHAIN_LIMITS.nodes}.` }]);
     if (nodeIds.length > maxNodes) throw new DslCompositionError([{ code: 'VIEW_BUDGET_EXCEEDED', path: `/views/${id}/nodeIds`, message: `The number of selected nodes exceeds the declared maxNodes=${maxNodes}.` }]);
     if (model.schemaVersion !== 2 && definition.presentationProfile !== undefined) throw new DslCompositionError([{ code: 'MODEL_CHAIN_VERSION', path: `/views/${id}/presentationProfile`, message: 'An explicit view profile requires model v2.' }]);
+    if (RETIRED_RESEARCH_PROFILES.includes(definition.presentationProfile)) {
+      throw new DslCompositionError([{ code: 'PROFILE_RETIRED', path: `/views/${id}/presentationProfile`, message: retiredProfileMessage }]);
+    }
     const ids = new Set(nodeIds), edgeIds = definition.edgeIds ?? model.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to)).map(edge => edge.id);
     const view = { id, title, question: readerQuestion, family, nodeIds, edgeIds, maxNodes,
       ...(model.schemaVersion === 2 ? { presentationProfile: definition.presentationProfile ?? model.presentationProfile } : {}),

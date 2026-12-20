@@ -1,6 +1,6 @@
 {
   "name": "@locus-forge/locus-map",
-  "version": "0.7.7",
+  "version": "0.7.8",
   "license": "MIT",
   "author": "Locus Forge contributors",
   "private": true,
@@ -58,6 +58,7 @@
   },
   "exports": {
     "./package.json": "./package.json",
+    "./c4-scene": "./src/authoring/c4ScenePrimitives.js",
     "./skill": "./skills/locus-map/SKILL.md",
     "./draft-skill": "./skills/locus-map-draft/SKILL.md",
     "./primitives-skill": "./skills/locus-map-primitives/SKILL.md",
