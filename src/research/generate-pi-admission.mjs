@@ -4,17 +4,23 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readResearchBody } from '../../scripts/lib/workflow/source-bodies.mjs';
-import { researchFrameSchema } from './schemas.mjs';
+import { researchFrameSchema, visualContractSchema } from './schemas.mjs';
 
 const contractPath = new URL('../../skills/locus-map-research/references/stages.json', import.meta.url);
-const closed = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const closed = (properties, optional = {}) => ({
+  type: 'object',
+  additionalProperties: false,
+  required: Object.keys(properties),
+  properties: { ...properties, ...optional },
+});
 function admissionSchemas(contract) {
   const frame = researchFrameSchema(contract).properties;
   const text = frame.verbatim;
-  return { frame: closed(frame), result: closed({
+  const optional = { visualContract: visualContractSchema(contract) };
+  return { frame: closed(frame, optional), result: closed({
     schemaVersion: { type: 'integer', enum: [2] }, contractVersion: { type: 'integer', enum: [2] }, stageId: { type: 'string', enum: ['R0'] }, attempt: { type: 'integer', enum: [1] },
     inputs: closed({ stageId: { type: 'string', enum: ['R0'] }, revision: { type: 'integer', enum: [1] } }), status: { type: 'string', enum: ['accepted'] },
-    payload: closed({ request: closed({ ...frame, decision: text, sourceAccess: { type: 'array', maxItems: contract.limits.maxArrayItems, items: text } }),
+    payload: closed({ request: closed({ ...frame, decision: text, sourceAccess: { type: 'array', maxItems: contract.limits.maxArrayItems, items: text } }, optional),
       readerTasks: { type: 'array', minItems: contract.limits.minReaderTasks, maxItems: contract.limits.maxReaderTasks, items: closed({ id: text, kind: { type: 'string', enum: ['trace', 'distinction'] }, question: text }) } }),
     gaps: { type: 'array', maxItems: 0, items: { type: 'object' } },
   }) };
@@ -32,7 +38,7 @@ export async function renderPiAdmissionWorkflow() {
   const result = await agent('Preserve the coordinator request and surfaces unchanged: ' + JSON.stringify(input), { label: 'research-r0', schema: R0_RESULT_SCHEMA });
   const admitted = admitPiR0(RESEARCH_CONTRACT, result, 1, input.verbatim);
   if (!admitted.accepted) throw new Error(JSON.stringify(admitted.diagnostics));
-  if (!['verbatim', 'audience', 'language', 'scopeIn', 'scopeOut', 'delivery', 'sourceScope'].every(field => sameValues(admitted.packet.request[field], input[field]))) throw new Error('R0_FRAME_MISMATCH');
+  if (!['verbatim', 'audience', 'language', 'scopeIn', 'scopeOut', 'delivery', 'sourceScope', 'visualContract'].every(field => sameValues(admitted.packet.request[field], input[field]))) throw new Error('R0_FRAME_MISMATCH');
   return JSON.stringify(admitted.packet);
 }
 `;

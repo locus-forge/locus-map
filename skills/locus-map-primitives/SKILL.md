@@ -50,6 +50,7 @@ such as linking a structural architecture view into component, workflow or seque
 - **Two ways back.** An authored ↘ on the child can point to one fixed parent card. The viewer's **Return to** remembers the actual source of the visit.
   When a topic opens directly, **Return to** uses its declared parent page first. Otherwise the viewer can use an incoming link or the enclosing topic entry.
 - **Topic contents.** To group pages without moving files, set the child’s `parent` to the parent topic’s folder path relative to the library root.
+  Set `title` in `[topics."..."]` when a nested page keeps a standalone system prefix on its canvas and needs a concise **Contents** label without repeating its parent’s system prefix.
   For both ways to nest pages in a space, see `skills/locus-map/references/01-context/folder.md`. See `docs/LOCAL-DOCUMENT.md` for ordering and drafts.
   Select the page title to open it. The arrow to its left folds or expands the branch. A link between pages leaves the hierarchy unchanged.
 

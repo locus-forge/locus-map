@@ -290,8 +290,10 @@ Every smaller declared `maxNodes` is preserved. There is no quota of 8 and no ro
 The compiler creates one canonical model in the first view's profile. Therefore R6
 checks all published nodes against this profile, including nodes present only in
 details, then checks each projection. Separate scenario/C4 views do not make
-a mixed model admissible. The compatible `c4-2b` and `compact-b-structure-v1`
-keep their role restrictions. An unrepresentable combination is rejected before placement.
+a mixed model admissible. Standard C4 views use `c4-reference-v1` (with `diagram-card-v1`
+node metadata and optional `routing` / `boundaryCorners`). `compact-b-structure-v1` is
+retired for new authoring and research (`PROFILE_RETIRED`); saved bundles continue to
+open and save layout edits. An unrepresentable combination is rejected before placement.
 
 See [the research contract](../skills/locus-map-research/references/stages.json), [the model contract](MODEL-CONTRACT.md), [view chains](VIEW-CHAIN.md), and [bundle v3](BUNDLE-FORMAT.md).
 

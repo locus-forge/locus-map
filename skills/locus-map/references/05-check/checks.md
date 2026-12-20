@@ -40,7 +40,7 @@ Technical failures remain failures. A passing render or a warning-free custom sc
 ### Verify space and hierarchy in Contents
 
 1. Open the intended library and select **Refresh library**. Check for diagnostics, missing pages and unexpected **UNBUILT** rows.
-2. Check the indentation and order in **Contents**. Select a parent title to open it. Open a child, then fold the parent with its left arrow.
+2. Check the indentation, order and nested titles in **Contents** (child rows should not repeat their parent's system prefix). Select a parent title to open it. Open a child, then fold the parent with its left arrow.
    The child stays open and the folded branch marks its location. Expand it again.
 3. When `parent` is set, open the child directly and check that **Return to** opens that page’s declared parent. Follow a card's ↘ link and check the return to the originating card.
    Verify existing links and bookmarks still reach the same pages after regrouping.
@@ -51,8 +51,8 @@ Before accepting geometry, compare the actual composition with the verbatim requ
 Verify continuity or requested page boundaries, axes, grouping, chronology, adjacency, shared conclusions
 and click destinations. A green report with a missing spatial requirement is not ready.
 Check every reading region, including the last column and the end of long series.
-For [architecture maps](../04-author/connected-diagram.md#technical-architecture-maps), compare the title in **Contents**
-with the canvas. Trace one boundary crossing and check the arrow against the caller or data owner and the cited source.
+For [architecture maps](../04-author/connected-diagram.md#technical-architecture-maps), check that the title in **Contents**
+matches the canvas subject and that nested child rows do not repeat their parent's system prefix. Trace one boundary crossing and check the arrow against the caller or data owner and the cited source.
 
 For C4 cards, compare the authored fields with `skills/locus-map-primitives/references/card-presentation.md`.
 In a compiled reference card, check `technical.tag`, `label`, `technical.technology` and `technical.responsibility`.

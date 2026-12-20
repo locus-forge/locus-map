@@ -1,11 +1,12 @@
 import { reversedDrawArrow } from './drawArrow.js';
+import { boxContainsBox, routeEntersBoxInterior } from './orthogonalRoute.js';
 import { isModernProfile, isTitleFirstProfile } from '@locus-forge/locus-draw/source';
 import { mappingVersionForView } from '../contract/documentVersions.js';
 import { handwrittenElement, hasHandwrittenText, presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
 import { inspectPresentation } from '@locus-forge/locus-draw/geometry';
 import { toDrawInput, decodeDrawSnapshot } from './drawProjection.js';
 import { ARCHIMATE_PROFILE, archimateModelDiagnostics } from '../contract/archimateNotation.js';
-import { STRUCTURE_PROFILE, SCENARIO_PROFILE, isDrawSceneProfile, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
+import { C4_REFERENCE_PROFILE, STRUCTURE_PROFILE, SCENARIO_PROFILE, isDrawSceneProfile, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
 import { isDiagramPresentationProfile, relationPresentation, usesSequenceCards } from '../contract/diagramPresentation.js';
 import { sceneCardTemplate, contextualCardTemplate } from './cards/template.js';
 import { edgeLabel, semanticElementId } from './identity.js';
@@ -543,19 +544,65 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   };
   const decoded = decodeDrawSnapshot(model,elements,protectedParts);
   const baseline = baselineScene ? decodeDrawSnapshot(model,elementsOf(baselineScene),protectedParts) : null;
-  const geometryInspection = inspectPresentation(toDrawInput(model,{template,sourceDescription,includePageLegend:hasPageLegend}),decoded.snapshot,{
-    ...(baseline ? {baseline:baseline.snapshot} : {}),
-    ...(model.page?.geometry?.version === 1 ? {persistedGroups:model.page.geometry.parts} : {}),
-  });
+  const roundedC4Boundaries = model.presentationProfile === C4_REFERENCE_PROFILE
+    && model.layout?.presentation?.boundaryCorners === 'rounded';
+  const normalizeRoundedBoundaries = (snapshot, check) => {
+    if (!roundedC4Boundaries || !snapshot) return snapshot;
+    const areaShapeIds = new Set([...areaParts].filter(([, part]) => part.mapped && part.role === 'area-shape').map(([id]) => id));
+    const normalized = snapshot.elements.map(element => {
+      if (!areaShapeIds.has(element.id) || element.isDeleted) return element;
+      if (check && (element.roundness?.type !== 3 || !Number.isFinite(element.roundness?.value) || element.roundness.value <= 0)) {
+        diagnostics.push({ code: 'AREA_STYLE_CHANGED', path: `$.elements[${JSON.stringify(element.id)}]`, message: 'Rounded C4 boundaries must retain rounded corners.' });
+      }
+      return { ...element, roundness: null };
+    });
+    return { ...snapshot, elements: normalized };
+  };
+  const geometryInspection = inspectPresentation(
+    toDrawInput(model,{template,sourceDescription,includePageLegend:hasPageLegend}),
+    normalizeRoundedBoundaries(decoded.snapshot, true),
+    {
+      ...(baseline ? {baseline:normalizeRoundedBoundaries(baseline.snapshot, false)} : {}),
+      ...(model.page?.geometry?.version === 1 ? {persistedGroups:model.page.geometry.parts} : {}),
+    },
+  );
   const sequenceCards = usesSequenceCards(model);
+  const componentDiagramCards = model.layout?.family === 'component' && isDiagramPresentationProfile(model.presentationProfile);
+  const activeShapesByNode = componentDiagramCards
+    ? new Map(
+      elements
+        .filter(element => active(element) && element.customData?.locusMap?.kind === 'node' && element.customData.locusMap.role === 'shape')
+        .map(element => [element.customData.locusMap.semanticId, element]),
+    )
+    : null;
+  const componentContains = componentDiagramCards
+    ? new Set(model.edges.filter(edge => edge.kind === 'contains').map(edge => edge.id))
+    : null;
+  const componentContainsPaths = componentContains && componentContains.size > 0
+    ? new Set([...componentContains].map(id => `$.elements[${JSON.stringify(semanticElementId('edge', id))}]`))
+    : null;
+  const nestedComponentEdges = componentDiagramCards
+    ? new Set(model.edges.filter(edge => {
+      if (edge.kind === 'contains') return false;
+      const sourceShape = activeShapesByNode.get(edge.from);
+      const targetShape = activeShapesByNode.get(edge.to);
+      return sourceShape && targetShape && validGeometry(sourceShape) && validGeometry(targetShape)
+        && (boxContainsBox(sourceShape, targetShape) || boxContainsBox(targetShape, sourceShape));
+    }).map(edge => edge.id))
+    : null;
+  const nestedComponentPaths = nestedComponentEdges && nestedComponentEdges.size > 0
+    ? new Set([...nestedComponentEdges].map(id => `$.elements[${JSON.stringify(semanticElementId('edge', id))}]`))
+    : null;
   // Draw's diagram-card direction test targets the header rectangles. Sequence
-  // messages have different endpoints. Validate every painted end on its actual
-  // lifeline below, independently of bindings and independently of Draw's result.
+  // messages have different endpoints, and component containment/nested edges
+  // share container space. Validate all three explicitly below.
   const messagePaths = sequenceCards && new Set(model.edges.map(edge =>
     `$.elements[${JSON.stringify(semanticElementId('edge', edge.id))}]`));
   diagnostics.push(...decoded.diagnostics);
   for (const issue of geometryInspection.diagnostics) {
     if (messagePaths && issue.code === 'EDGE_DIRECTION_CHANGED' && messagePaths.has(issue.path)) continue;
+    if (componentContainsPaths && ['EDGE_DIRECTION_CHANGED', 'ENDPOINT_CARD_CROSSING'].includes(issue.code) && componentContainsPaths.has(issue.path)) continue;
+    if (nestedComponentPaths && issue.code === 'ENDPOINT_CARD_CROSSING' && nestedComponentPaths.has(issue.path)) continue;
     diagnostics.push(issue);
   }
   if (baselineScene) {
@@ -1063,6 +1110,36 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
         if (arrow.points.length !== 2 || arrow.points[0][1] !== arrow.points[1][1]
           || !onLifeline(edge.from, arrow.points[0]) || !onLifeline(edge.to, arrow.points.at(-1))) {
           report('EDGE_DIRECTION_CHANGED', arrow, 'The message must start and end on its declared participant lifelines.');
+        }
+      }
+      if ((componentContains?.has(edge.id) || nestedComponentEdges?.has(edge.id)) && hasFiniteRoute(arrow)) {
+        const sourceShape = mapped('node', edge.from, 'shape');
+        const targetShape = mapped('node', edge.to, 'shape');
+        const absPoints = arrow.points.map(([px, py]) => [arrow.x + px, arrow.y + py]);
+        const [startX, startY] = absPoints[0];
+        const [endX, endY] = absPoints.at(-1);
+        const inBox = (x, y, box) => active(box) && validGeometry(box)
+          && x >= box.x - 1 && x <= box.x + box.width + 1
+          && y >= box.y - 1 && y <= box.y + box.height + 1;
+        const onBoxBoundary = (x, y, box) => active(box) && validGeometry(box) && (
+          ((Math.abs(x - box.x) <= 1 || Math.abs(x - (box.x + box.width)) <= 1) && y >= box.y - 1 && y <= box.y + box.height + 1)
+          || ((Math.abs(y - box.y) <= 1 || Math.abs(y - (box.y + box.height)) <= 1) && x >= box.x - 1 && x <= box.x + box.width + 1)
+        );
+        if (componentContains?.has(edge.id)) {
+          if (!inBox(startX, startY, sourceShape) || inBox(startX, startY, targetShape) || !onBoxBoundary(endX, endY, targetShape) || Math.hypot(endX - startX, endY - startY) < 1) {
+            report('EDGE_DIRECTION_CHANGED', arrow, 'A containment relation must start inside its owner container outside the child and end on its child boundary.');
+          }
+          if (active(targetShape) && routeEntersBoxInterior(absPoints, targetShape, 1)) {
+            report('ENDPOINT_CARD_CROSSING', arrow, 'A containment relation cannot enter the interior of its child card.');
+          }
+        } else {
+          if (!onBoxBoundary(startX, startY, sourceShape) || !onBoxBoundary(endX, endY, targetShape)) {
+            report('EDGE_DIRECTION_CHANGED', arrow, 'The painted ends must remain on the canonical source and target boundaries.');
+          }
+          const innerShape = boxContainsBox(targetShape, sourceShape) ? sourceShape : targetShape;
+          if (active(innerShape) && routeEntersBoxInterior(absPoints, innerShape, 1)) {
+            report('ENDPOINT_CARD_CROSSING', arrow, 'A nested component relation cannot enter the interior of its inner card.');
+          }
         }
       }
       const groupId = edgeGroupId(edge), expected = relationLabelText(model, edge), visible = Boolean(expected);

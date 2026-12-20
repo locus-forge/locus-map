@@ -138,20 +138,19 @@
 .lm-saved-link button { margin-inline-start: .7em; }
 
 .lm-project-navigation { box-sizing: border-box; position: relative; width: var(--rail-width, 284px); max-width: 100%; }
-.lm-project-navigation .lm-rail-heading { align-items: center; flex-wrap: wrap; min-height: 36px; gap: 3px; padding: 4px 12px; }
+.lm-project-navigation .lm-rail-heading { align-items: center; flex-wrap: wrap; min-height: 36px; gap: 3px; padding: 4px 8px; }
 .lm-bookmark button:hover { background: var(--lm-accent-soft); }
-.lm-project-navigation nav { --tree-gutter: 5px; padding-inline: 4px; overflow-anchor: none; }
+.lm-project-navigation nav { --tree-gutter: 4px; padding-inline: 2px 4px; overflow-anchor: none; }
 /* Align siblings, reserving a disclosure column only in trees with groups. */
-.lm-project-navigation nav:has(> .lm-library-group) { --tree-gutter: 24px; }
+.lm-project-navigation nav:has(> .lm-library-group) { --tree-gutter: 19px; }
 .lm-library-group, .lm-library-leaf { min-width: 0; }
 .lm-library-group:has(> .lm-tree-row[data-root]) + :is(.lm-library-group, .lm-library-leaf),
-.lm-library-leaf:has(> .lm-tree-row[data-root]) + .lm-library-group { border-top: 1px solid var(--lm-border); margin-top: 5px; padding-top: 5px; }
-.lm-tree-row { box-sizing: border-box; display: grid; grid-template-columns: var(--tree-gutter) minmax(0, 1fr); align-items: stretch; padding-inline: calc(var(--tree-depth) * min(16px, max(0px, (100% - var(--tree-gutter) - 60px) / var(--tree-max-depth)))) 6px; border-radius: 6px; }
-.lm-project-navigation nav:has(> .lm-library-group) .lm-tree-row { min-height: 36px; }
+.lm-library-leaf:has(> .lm-tree-row[data-root]) + .lm-library-group { border-top: 1px solid var(--lm-border); margin-top: 4px; padding-top: 4px; }
+.lm-tree-row { box-sizing: border-box; display: grid; grid-template-columns: var(--tree-gutter) minmax(0, 1fr); align-items: stretch; min-height: 28px; padding-inline: calc(var(--tree-depth) * min(12px, max(0px, (100% - var(--tree-gutter) - 60px) / var(--tree-max-depth)))) 4px; border-radius: 6px; }
 .lm-tree-row:hover { background: #f2f4f6; }
 .lm-project-navigation nav .lm-tree-row button { box-sizing: border-box; gap: 0; min-width: 0; width: 100%; border-radius: 4px; color: inherit; background: transparent; }
 .lm-project-navigation .lm-tree-row button:focus-visible { outline: 2px solid #2868a5; outline-offset: -2px; }
-.lm-project-navigation .lm-tree-row .lm-library-group-toggle { grid-column: 1; display: grid; place-items: center; min-width: 24px; min-height: 36px; padding: 0; color: var(--lm-muted); }
+.lm-project-navigation .lm-tree-row .lm-library-group-toggle { grid-column: 1; display: grid; place-items: center; min-width: 19px; min-height: 28px; padding: 0 0 0 2px; color: var(--lm-muted); }
 .lm-project-navigation .lm-tree-row .lm-library-group-toggle:hover { color: var(--lm-text); background: rgb(29 31 32 / 8%); }
 .lm-project-navigation .lm-tree-row[data-selected] .lm-library-group-toggle,
 .lm-project-navigation .lm-tree-row[data-active-branch] .lm-library-group-toggle { color: inherit; }
@@ -159,8 +158,7 @@
 .lm-project-navigation .lm-tree-row[data-active-branch] .lm-library-group-toggle:hover { background: rgb(23 67 107 / 12%); }
 .lm-project-navigation .lm-tree-row .lm-library-group-toggle svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .lm-tree-row [aria-expanded="true"] svg { transform: rotate(90deg); }
-.lm-project-navigation .lm-tree-row .lm-tree-destination { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; padding: 4px 4px 4px 3px; color: inherit; background: transparent; }
-.lm-project-navigation nav:has(> .lm-library-group) .lm-tree-row .lm-tree-destination { min-height: 36px; padding: 6px 4px 6px 3px; }
+.lm-project-navigation .lm-tree-row .lm-tree-destination { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; min-height: 28px; padding: 4px 4px 4px 2px; color: inherit; background: transparent; }
 .lm-tree-label { display: block; min-width: 0; width: 100%; }
 .lm-tree-label strong, .lm-tree-label small { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lm-tree-row strong { font-size: 13px; font-weight: 400; line-height: 20px; }

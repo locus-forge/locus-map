@@ -2,8 +2,12 @@
 
 ## Technical architecture maps
 
-Give each page a title that identifies the system, view and subject in **Contents** and on the canvas.
-For example, use **Library · C4 · Lending API components** or **Library · Loan request sequence**.
+Give a top-level or standalone page a title that identifies the system, view and subject in **Contents** and on the canvas,
+such as **Library · C4 · Lending API components**.
+When a page is nested under a parent in **Contents** that already names that system, do not repeat the system prefix in **Contents**:
+name the view and subject directly (for example, **C4 · Lending storage** or **Loan request sequence** under **Library · C4 · Lending API components**).
+Keep a system prefix on a child page only when that child covers a different system.
+If a nested canvas must stand alone (such as an exported image or direct link), keep the full system name in the diagram's `title` and set the concise unprefixed label in the child's `[topics."..."].title` entry in `locus-map.toml`.
 Keep “Who can record a loan?” in the working question (`question` or `LM_Question`).
 For a source map, set the root `title`. Card profiles display it. In a custom `draw-scene-v1` scene,
 draw the same title yourself.

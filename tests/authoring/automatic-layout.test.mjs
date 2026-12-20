@@ -100,7 +100,7 @@ const sourceSceneSeed = ({nodes:n,layout:l}) => {
 };
 
 test('same semantic source/scene case improves two crossings to one from a freshly generated seed', () => {
-  const m=composeDslModel(sourceScene,sourceSceneSeed),before=structuredClone(m);
+  const m=composeDslModel(sourceScene,sourceSceneSeed,{allowRetiredProfile:true}),before=structuredClone(m);
   const accepted={...context(5000),thresholds:{schemaVersion:1,views:{overview:{crossingPairs:2,labelOnCard:0,labelOnLabel:0,labelOnForeignEdge:0,labelNoSlot:0,edgeForeignCard:0,cardOverlaps:0}},exceptions:[]}};
   const result=selectAutomaticLayout(m,{movableIds:['model','file']},layoutEngines,accepted);
   const selected=result.report.candidates.find(c=>c.id===result.report.selected);
@@ -114,7 +114,7 @@ test('same semantic source/scene case improves two crossings to one from a fresh
 });
 
 test('accepted cap rejects the feasible two-crossing seed and selects the one-crossing candidate', () => {
-  const m=composeDslModel(sourceScene,sourceSceneSeed),accepted={...context(5000),thresholds:{schemaVersion:1,views:{overview:{crossingPairs:1}},exceptions:[]}},before=structuredClone(accepted);
+  const m=composeDslModel(sourceScene,sourceSceneSeed,{allowRetiredProfile:true}),accepted={...context(5000),thresholds:{schemaVersion:1,views:{overview:{crossingPairs:1}},exceptions:[]}},before=structuredClone(accepted);
   const result=selectAutomaticLayout(m,{movableIds:['model','file']},layoutEngines,accepted);
   const seedRecord=result.report.candidates.find(c=>c.id==='seed');assert.equal(seedRecord.code,'AUTOMATIC_LAYOUT_TASK_BUDGET');assert.equal(seedRecord.taskEvaluation.failed[0].value,2);
   assert.equal(result.report.candidates.find(c=>c.id===result.report.selected).metrics.crossings,1);assert.deepEqual(accepted,before);
