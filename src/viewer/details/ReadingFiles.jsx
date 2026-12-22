@@ -27,35 +27,79 @@ function reportElement(node, key, assetUrls) {
   return React.createElement(node.tag, props, node.children.map((child, i) => reportElement(child, i, assetUrls)));
 }
 
-const RAW_HTML_URL = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})(\/[^\s?#\\]+)\?t=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43})$/u;
+const RAW_HTML_URL = /^\/html\/([a-z0-9][a-z0-9_-]*)\/([^\s?#\\]+)\?t=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43})$/u;
+const RAW_HTML_FRAME_URL = /^\/html-frame\/([a-z0-9][a-z0-9_-]*)\/([^\s?#\\]+)\?t=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43})$/u;
 
-// A bound viewer can advertise only its separate loopback original-HTML listener.
-export function htmlUrl(value) {
+function validateHtmlRouteUrl(value, prefix) {
   if (typeof value !== 'string') return;
-  const match = RAW_HTML_URL.exec(value);
+  const pattern = prefix === '/html-frame' ? RAW_HTML_FRAME_URL : RAW_HTML_URL;
+  const match = pattern.exec(value);
   if (!match) return;
-  const [, rawPort, rawPath, rawToken] = match;
-  const portNumber = Number(rawPort);
-  if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return;
+  const [, slug, relPath, rawToken] = match;
+  const rawPath = `${prefix}/${slug}/${relPath}`;
+  const rawQuery = `t=${rawToken}`;
   if (/%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('//')) return;
-  const segments = rawPath.slice(1).split('/');
-  if (segments.length < 2 || !/^[a-z0-9][a-z0-9_-]*$/u.test(segments[0])
-    || segments.some(segment => !segment || segment === '.' || segment === '..')) return;
+  const segments = relPath.split('/');
+  if (segments.some(segment => {
+    if (!segment || segment === '.' || segment === '..') return true;
+    let decoded;
+    try { decoded = decodeURIComponent(segment); } catch { return true; }
+    return !decoded || decoded === '.' || decoded === '..'
+      || /[\u0000-\u001f\u007f/\\]/u.test(decoded)
+      || encodeURIComponent(decoded) !== segment;
+  })) return;
   let url;
-  try { url = new URL(value); } catch { return; }
-  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.port !== rawPort
-    || url.origin === globalThis.location?.origin
-    || url.username || url.password || url.hash
-    || url.pathname !== rawPath || url.search !== `?t=${rawToken}`
+  try { url = new URL(value, 'http://127.0.0.1'); } catch { return; }
+  if (url.origin !== 'http://127.0.0.1' || url.username || url.password || url.hash
+    || url.pathname !== rawPath || url.search !== `?${rawQuery}`
     || url.searchParams.size !== 1 || url.searchParams.get('t') !== rawToken
-    || url.href !== value) return;
-  return url.href;
+    || url.pathname + url.search !== value) return;
+  return value;
+}
+
+// A bound viewer advertises canonical same-origin /html/<slug>/<path>?t=... standalone tab URLs
+// and /html-frame/<slug>/<path>?t=... iframe-only payload URLs.
+export function htmlUrl(value) {
+  return validateHtmlRouteUrl(value, '/html');
+}
+
+export function htmlFrameUrl(value) {
+  return validateHtmlRouteUrl(value, '/html-frame');
 }
 
 export function htmlUrlFor(originalHtmlUrls, kind, id) {
   if (!originalHtmlUrls || typeof originalHtmlUrls !== 'object' || typeof id !== 'string' || !id) return;
   const key = `${kind}:${id}`;
   return Object.hasOwn(originalHtmlUrls, key) ? htmlUrl(originalHtmlUrls[key]) : undefined;
+}
+
+export function htmlFrameUrlFor(originalHtmlFrameUrls, kind, id) {
+  if (!originalHtmlFrameUrls || typeof originalHtmlFrameUrls !== 'object' || typeof id !== 'string' || !id) return;
+  const key = `${kind}:${id}`;
+  return Object.hasOwn(originalHtmlFrameUrls, key) ? htmlFrameUrl(originalHtmlFrameUrls[key]) : undefined;
+}
+
+export function htmlMetaFor(originalHtmlMeta, kind, id) {
+  if (!originalHtmlMeta || typeof originalHtmlMeta !== 'object' || typeof id !== 'string' || !id) return;
+  const key = `${kind}:${id}`;
+  if (!Object.hasOwn(originalHtmlMeta, key)) return;
+  const entry = originalHtmlMeta[key];
+  if (!entry || typeof entry !== 'object') return;
+  const size = typeof entry.size === 'number' && Number.isFinite(entry.size) && entry.size >= 0 ? entry.size : undefined;
+  const reason = typeof entry.reason === 'string' && entry.reason.trim() ? entry.reason.trim() : undefined;
+  if (size === undefined && reason === undefined) return;
+  return { ...(size !== undefined && { size }), ...(reason !== undefined && { reason }) };
+}
+
+export function formatByteSize(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb < 10 ? kb.toFixed(1).replace(/\.0$/u, '') : Math.round(kb)} KB`;
+  }
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 100 ? mb.toFixed(1).replace(/\.0$/u, '') : Math.round(mb)} MB`;
 }
 
 const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
@@ -91,6 +135,7 @@ export function MaterialActions({ file, id, binding, selectedLine }) {
     ? 'Folder access is unavailable in this viewer.' : (revealAvailability || 'Open this saved document with --source-root to open the folder.');
   const isHtml = hasHtmlOriginal(file);
   const href = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'file', id) : undefined;
+  const meta = isHtml ? htmlMetaFor(binding?.originalHtmlMeta, 'file', id) : undefined;
 
   useEffect(() => {
     if (message !== 'Path copied.') return;
@@ -121,7 +166,7 @@ export function MaterialActions({ file, id, binding, selectedLine }) {
       browserHref={href}
       browserLabel="Open full original HTML in browser"
       browserTooltip="Open in browser"
-      browserReason={isHtml && !href ? 'Open the bound viewer with the original available under its source root.' : undefined}
+      browserReason={isHtml && !href ? (meta?.reason || 'Open the bound viewer with the original available under its source root.') : undefined}
       onStatus={setMessage}
     />
     {message && <span className={message === 'Path copied.' ? 'lm-sr-only' : 'lm-source-action-status lm-material-header-status'} role="status">{message}</span>}
@@ -164,14 +209,45 @@ function LinkedMarkdown({ file, id, read, noSourceRoot = false, onStatus }) {
   return <MarkdownMaterial file={{ ...file, text: loaded.text }} linkedId={id} />;
 }
 
-function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLinkedMarkdownStatus }) {
+function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onPreviewHtml, onLinkedMarkdownStatus }) {
   if (isLinkedMarkdown(file)) {
     const noSourceRoot = binding?.linkedMarkdownAvailable === false;
     return <LinkedMarkdown file={file} id={id} read={noSourceRoot ? undefined : binding?.client?.readOriginalMarkdown} noSourceRoot={noSourceRoot} onStatus={onLinkedMarkdownStatus} />;
   }
-  const href = hasHtmlOriginal(file) && htmlUrlFor(binding?.originalHtmlUrls, 'file', id);
-  const unavailable = hasHtmlOriginal(file) && !href && ' Open the bound viewer with the original available under its source root.';
-  if (file.kind === 'original') return <p className="lm-material-notice">This document is available as a separate original.{unavailable}</p>;
+  const isHtml = hasHtmlOriginal(file);
+  const href = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'file', id) : undefined;
+  const frameHref = isHtml ? htmlFrameUrlFor(binding?.originalHtmlFrameUrls, 'file', id) : undefined;
+  const meta = isHtml ? htmlMetaFor(binding?.originalHtmlMeta, 'file', id) : undefined;
+  const unavailableReason = isHtml && !href
+    ? (meta?.reason || 'Open the bound viewer with the original available under its source root.')
+    : undefined;
+  const previewLabel = Number.isFinite(meta?.size) ? `Preview HTML · ${formatByteSize(meta.size)}` : 'Preview HTML';
+  const htmlActions = isHtml && (href || frameHref) && <div className="lm-reading-html-actions">
+    {frameHref && <button
+      type="button"
+      className="lm-preview-action"
+      data-html-preview-action=""
+      onClick={event => onPreviewHtml?.(file, frameHref, href, event.currentTarget)}
+    >
+      {previewLabel}
+    </button>}
+    {href && <a
+      className="lm-html-open-browser"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Open in browser ↗
+    </a>}
+  </div>;
+  if (file.kind === 'original') {
+    return <>
+      <p className="lm-material-notice">
+        This document is available as a separate original.{unavailableReason ? ` ${unavailableReason}` : ''}
+      </p>
+      {htmlActions}
+    </>;
+  }
   if (file.kind === 'canvas') {
     const canvasTitle = file.title || file.name;
     return <article className="lm-reading-canvas" aria-label={canvasTitle}>
@@ -183,7 +259,10 @@ function Material({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLin
   }
   if (file.kind === 'markdown') return <MarkdownMaterial file={file} assetUrls={assetUrls} />;
   return <article aria-label={file.name}>
-    <p className="lm-material-notice">Static HTML view. Interactive content and the original layout are omitted.{unavailable}</p>
+    <p className="lm-material-notice">
+      Static HTML view. Interactive content and the original layout are omitted.{unavailableReason ? ` ${unavailableReason}` : ''}
+    </p>
+    {htmlActions}
     <div className="lm-reading-report" tabIndex={0}>{file.content.map((node, i) => reportElement(node, i, assetUrls))}</div>
   </article>;
 }
@@ -217,11 +296,11 @@ export function materialTabLabels(ids, files) {
   return entries.map(entry => ({ id: entry.id, label: labelOf(entry), title: entry.full }));
 }
 
-export function ReadingFiles({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLinkedMarkdownStatus }) {
+export function ReadingFiles({ file, id, assetUrls, binding, onOpenCanvas, onPreview, onPreviewHtml, onLinkedMarkdownStatus }) {
   if (!file) return null;
   return <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
     <section key={id} aria-label="Primary document" data-material-id={id}>
-      <Material {...{ file, id, assetUrls, binding, onOpenCanvas, onPreview, onLinkedMarkdownStatus }} />
+      <Material {...{ file, id, assetUrls, binding, onOpenCanvas, onPreview, onPreviewHtml, onLinkedMarkdownStatus }} />
     </section>
   </section>;
 }

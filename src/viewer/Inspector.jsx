@@ -1,7 +1,7 @@
 import { citationFilePath } from '../contract/index.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence } from './details/SourceEvidence.jsx';
-import { htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
+import { htmlMetaFor, htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
 import { MaterialPathPicker } from './details/MaterialPathPicker.jsx';
 import { PathActionButtons } from './PathActions.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
@@ -45,6 +45,7 @@ function CitedSourceRow({ source, binding }) {
   const revealAvailable = hasHost && info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';
   const isHtml = Boolean(filePath && isHtmlPath(filePath));
   const reportHref = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'source', filePath) : undefined;
+  const htmlMeta = isHtml ? htmlMetaFor(binding?.originalHtmlMeta, 'source', filePath) : undefined;
   const showBrowser = Boolean(reportHref || (!isShared && isHtml));
 
   return <li>
@@ -64,7 +65,7 @@ function CitedSourceRow({ source, binding }) {
         browserHref={reportHref}
         browserLabel={`Open ${source} in browser`}
         browserTooltip="Open in browser"
-        browserReason={showBrowser && !reportHref ? 'Original HTML unavailable under source root.' : undefined}
+        browserReason={showBrowser && !reportHref ? (htmlMeta?.reason || 'Original HTML unavailable under source root.') : undefined}
         onStatus={setMessage}
       />
     </div>
@@ -124,7 +125,7 @@ function SaveCardTemplateButton({ onSave, saved }) {
 
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, onSetPathEndpoint, onOpenDetails, onBack, onClose, onOpenCanvas, onPreview, initialMaterialId, showSources }) {
+export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, onSetPathEndpoint, onOpenDetails, onBack, onClose, onOpenCanvas, onPreview, onPreviewHtml, initialMaterialId, showSources }) {
   const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
@@ -315,7 +316,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden, onToggleNotes: toggleNotes,
+        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
         readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
@@ -332,7 +333,7 @@ function attachedSourcesNote(count) {
     : `${count} other cited files are attached in materials above.`;
 }
 function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-  taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, notesHidden = false, onToggleNotes,
+  taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden = false, onToggleNotes,
   readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
@@ -416,7 +417,8 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       </section> : <ReadingFiles file={activeReadingFile} id={activeReadingId}
         binding={originalBinding} assetUrls={assetUrls}
         onLinkedMarkdownStatus={handleLinkedMarkdownStatus}
-        onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined} onPreview={onPreview}
+        onOpenCanvas={onOpenCanvas ? (canvasId, file) => onOpenCanvas(canvasId, { file, focus }) : undefined}
+        onPreview={onPreview} onPreviewHtml={onPreviewHtml}
       />}
     </MarkdownReader.Provider>
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {

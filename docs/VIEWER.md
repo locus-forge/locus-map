@@ -266,9 +266,13 @@ including read-only loopback links (`/?tab=...`, `/?cwd=...`, `/?project=...`,
 and browser reloads). Opening a link keeps disk writes disabled.
 Offline/imported portable files have no local source binding and show a notice
 until opened from the local workspace; use packaged Markdown when readers need
-the document in a portable copy. Static HTML opens inline. A path-only HTML
-document offers **Open full original HTML** when a bound viewer can reach the
-original.
+the document in a portable copy. Static HTML opens inline. Assigned HTML
+materials (both packaged reports with a `sourcePath` and path-only HTML
+originals) offer **Preview HTML** (opening a lazy floating sandboxed `<iframe>`
+over the canvas on click and unmounting on close; while keyboard focus sits
+inside the opaque iframe, use the visible **×** button to close, or `Escape`
+when focus is on the preview chrome) and **Open in browser ↗** when a bound
+viewer can reach the original under `source_root`.
 
 The Inspector header shows the active file's path relative to the source root,
 including its folders. If no source path is available, the file name or

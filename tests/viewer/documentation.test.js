@@ -20,6 +20,8 @@ async function loadJsxModule(relPath) {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
 const { Inspector } = await loadJsxModule('../../src/viewer/Inspector.jsx');
+const { HtmlPreview } = await loadJsxModule('../../src/viewer/details/HtmlPreview.jsx');
+const { htmlUrl, htmlFrameUrl, htmlMetaFor, formatByteSize } = await loadJsxModule('../../src/viewer/details/ReadingFiles.jsx');
 const { ProjectLocation, updateLocationHint } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
 const { UnbuiltTopicScreen } = await loadJsxModule('../../src/viewer/UnbuiltTopicScreen.jsx');
 const { copyableLocationPath, projectRelativePath } = await loadJsxModule('../../src/viewer/PathActions.jsx');
@@ -327,17 +329,27 @@ test('the note precedes the first assigned document for both nodes and edges; su
 test('an original-only primary report has a visible full-original action and keeps secondary materials behind the header path menu', () => {
   const model = fixture(), node = model.nodes[0];
   const token = 'Y29udGV4dA.' + 'a'.repeat(43);
-  const href = `http://127.0.0.1:1234/prediction/reports/full.html?t=${token}`;
+  const href = `/html/prediction/reports/full.html?t=${token}`;
+  const frameHref = `/html-frame/prediction/reports/full.html?t=${token}`;
   model.reading = { files: { report: { kind: 'original', sourcePath: 'reports/full.html' },
     guide: { kind: 'markdown', name: 'guide.md', text: '# Supporting material', images: {} } }, items: { [node.id]: ['report', 'guide'] } };
-  const html = render(model, 'node', node.id, { originalBinding: { originalHtmlUrls: { 'file:report': href } } });
+  const html = render(model, 'node', node.id, {
+    originalBinding: {
+      originalHtmlUrls: { 'file:report': href },
+      originalHtmlFrameUrls: { 'file:report': frameHref },
+      originalHtmlMeta: { 'file:report': { size: 59392 } },
+    },
+  });
   assert(html.includes('available as a separate original') && html.includes(`href="${href}"`));
+  assert(html.includes('lm-reading-html-actions') && html.includes('data-html-preview-action=""')
+    && html.includes('Preview HTML · 58 KB') && html.includes('lm-html-open-browser')
+    && html.includes('Open in browser ↗'));
   assert(html.includes('Open full original HTML') && html.includes('data-material-picker=""') && html.includes('aria-expanded="false"')
     && html.includes('data-material-option="guide"') && !html.includes('Supporting material'));
   assert(!html.includes('lm-material-tabs') && !html.includes('lm-material-source-top'));
 
   // Cited HTML sources and evidence records open through the same validated HTML URL allowlist,
-  // and raw URL serialization (dot segments, backslashes, encoded traversal, legacy paths) is rejected before URL normalization.
+  // and raw URL serialization (dot segments, backslashes, encoded traversal, absolute/legacy URLs) is rejected before URL normalization.
   node.sources = ['reports/cited.html'];
   const evId = 'html-ev';
   const digest = `sha256:${'b'.repeat(64)}`;
@@ -357,17 +369,42 @@ test('an original-only primary report has a visible full-original action and kee
       },
     },
   });
-  assert.equal(validAll.split(`href="${href}"`).length - 1, 3, 'all three Inspector link surfaces accept canonical HTML URLs');
+  // file:report renders in header action + body "Open in browser ↗", plus cited source + evidence.
+  assert.equal(validAll.split(`href="${href}"`).length - 1, 4, 'all Inspector HTML link surfaces accept canonical relative HTML URLs');
+
+  // Encoded non-ASCII filenames (e.g. UTF-8 bytes) remain valid while non-canonical/malformed encodings stay rejected.
+  const utf8Href = `/html/prediction/reports/%D0%BE%D1%82%D1%87%D0%B5%D1%82.html?t=${token}`;
+  const utf8FrameHref = `/html-frame/prediction/reports/%D0%BE%D1%82%D1%87%D0%B5%D1%82.html?t=${token}`;
+  assert.equal(htmlUrl(utf8Href), utf8Href);
+  assert.equal(htmlFrameUrl(utf8FrameHref), utf8FrameHref);
+  assert.equal(htmlUrl(utf8FrameHref), undefined, 'htmlUrl must reject /html-frame/ paths');
+  assert.equal(htmlFrameUrl(utf8Href), undefined, 'htmlFrameUrl must reject /html/ paths');
 
   const malformedUrls = [
+    `http://127.0.0.1:1234/prediction/reports/full.html?t=${token}`,
+    `http://127.0.0.1:1234/html/prediction/reports/full.html?t=${token}`,
     `http://127.0.0.1:1234/report/report.${'a'.repeat(43)}`,
-    `http://127.0.0.1:1234/prediction/a/../reports/full.html?t=${token}`,
-    `http://127.0.0.1:1234/prediction/./reports/full.html?t=${token}`,
-    `http://127.0.0.1:1234/prediction\\reports\\full.html?t=${token}`,
-    `http://127.0.0.1:1234/prediction/reports//full.html?t=${token}`,
-    `http://127.0.0.1:1234/prediction/%2e%2e/reports/full.html?t=${token}`,
+    `/html/prediction/a/../reports/full.html?t=${token}`,
+    `/html/prediction/./reports/full.html?t=${token}`,
+    `/html/prediction\\reports\\full.html?t=${token}`,
+    `/html/prediction/reports//full.html?t=${token}`,
+    `/html/prediction/%2e%2e/reports/full.html?t=${token}`,
+    `/html/prediction/%2E%2E/reports/full.html?t=${token}`,
+    `/html/prediction/%25/reports/full.html?t=${token}`,
+    `/html/prediction/%252e%252e/reports/full.html?t=${token}`,
+    `/html/prediction/%2f/reports/full.html?t=${token}`,
+    `/html/prediction/%5c/reports/full.html?t=${token}`,
+    `/html/prediction/reports/%61.html?t=${token}`,
+    `/html/prediction/reports/%ZZ.html?t=${token}`,
+    `/html/prediction/reports/%00.html?t=${token}`,
+    `/html/prediction/reports/full.html?t=${token}#frag`,
+    `/html/prediction/reports/full.html?t=${token}&extra=1`,
+    `//127.0.0.1/html/prediction/reports/full.html?t=${token}`,
+    'javascript:alert(1)',
   ];
   for (const badHref of malformedUrls) {
+    assert.equal(htmlUrl(badHref), undefined, `expected htmlUrl to reject ${badHref}`);
+    assert.equal(htmlFrameUrl(badHref.replace('/html/', '/html-frame/')), undefined, `expected htmlFrameUrl to reject ${badHref}`);
     const rendered = render(model, 'node', node.id, {
       originalBinding: {
         originalHtmlUrls: {
@@ -375,10 +412,149 @@ test('an original-only primary report has a visible full-original action and kee
           'source:reports/cited.html': badHref,
           [`evidence:${evId}`]: badHref,
         },
+        originalHtmlFrameUrls: {
+          'file:report': badHref.replace('/html/', '/html-frame/'),
+        },
       },
     });
-    assert(!rendered.includes('127.0.0.1:1234'), `expected all three surfaces to reject ${badHref}`);
+    assert(!rendered.includes(`href="${badHref}"`), `expected all surfaces to reject ${badHref}`);
+    assert(!rendered.includes('data-html-preview-action'), `expected Preview HTML button omitted for ${badHref}`);
   }
+});
+
+test('originalHtmlMeta renders byte sizes and unavailable reasons across original, report, cited source, and evidence surfaces', () => {
+  assert.equal(formatByteSize(0), '0 B');
+  assert.equal(formatByteSize(512), '512 B');
+  assert.equal(formatByteSize(1024), '1 KB');
+  assert.equal(formatByteSize(1536), '1.5 KB');
+  assert.equal(formatByteSize(59392), '58 KB');
+  assert.equal(formatByteSize(5_347_738), '5.1 MB');
+  assert.equal(htmlMetaFor({}, 'file', 'toString'), undefined);
+  assert.equal(htmlMetaFor({ 'file:r': { size: 2048 } }, 'file', 'r').size, 2048);
+
+  const model = fixture(), node = model.nodes[0];
+  const token = 'Y29udGV4dA.' + 'a'.repeat(43);
+  const reportHref = `/html/demo/reports/summary.html?t=${token}`;
+  const reportFrameHref = `/html-frame/demo/reports/summary.html?t=${token}`;
+  const oversizeReason = 'This HTML file exceeds the 24 MiB viewer limit.';
+  node.sources = ['reports/cited.html'];
+  const evId = 'ev-html';
+  const digest = `sha256:${'d'.repeat(64)}`;
+  model.evidence[evId] = {
+    state: 'available',
+    source: { type: 'document', path: 'reports/evidence.html', contentHash: digest },
+    freshness: { status: 'unchanged', checkedContentHash: digest },
+  };
+  node.evidence = [evId];
+
+  // 1. Static report with available canonical URL and byte size renders action bar above static content.
+  model.reading = {
+    files: {
+      rep: { kind: 'report', name: 'summary.html', sourcePath: 'reports/summary.html', content: ['Static snapshot paragraph'] },
+    },
+    items: { [node.id]: ['rep'] },
+  };
+  const availableReport = render(model, 'node', node.id, {
+    originalBinding: {
+      originalHtmlUrls: { 'file:rep': reportHref },
+      originalHtmlFrameUrls: { 'file:rep': reportFrameHref },
+      originalHtmlMeta: { 'file:rep': { size: 5_347_738 } },
+    },
+  });
+  assert(availableReport.includes('Static HTML view. Interactive content and the original layout are omitted.'));
+  assert(availableReport.includes('Preview HTML · 5.1 MB'));
+  assert(availableReport.includes(`class="lm-html-open-browser" href="${reportHref}"`));
+  assert(availableReport.indexOf('lm-reading-html-actions') < availableReport.indexOf('Static snapshot paragraph'));
+
+  // 2. Unavailable HTML surfaces display custom originalHtmlMeta reasons and omit Preview HTML / Open in browser links.
+  const unavailableReport = render(model, 'node', node.id, {
+    originalBinding: {
+      sourceFiles: {
+        'reports/cited.html': { zed: 'available', reveal: 'available' },
+        'reports/evidence.html': { zed: 'available', reveal: 'available' },
+      },
+      originalHtmlMeta: {
+        'file:rep': { reason: oversizeReason, size: 30_000_000 },
+        'source:reports/cited.html': { reason: 'Cited HTML exceeds limit.' },
+        [`evidence:${evId}`]: { reason: 'Evidence HTML exceeds limit.' },
+      },
+      client: { openSourceFile() {}, revealSourceFile() {} },
+    },
+  });
+  assert(!unavailableReport.includes('lm-reading-html-actions'));
+  assert(unavailableReport.includes(oversizeReason));
+  assert(unavailableReport.includes('aria-description="Cited HTML exceeds limit."'));
+  assert(unavailableReport.includes('aria-description="Evidence HTML exceeds limit."'));
+  assert(unavailableReport.includes('Static snapshot paragraph'));
+
+  // 3. Original-only unavailable HTML shows custom reason in both body notice and header browser action.
+  model.reading.files.rep = { kind: 'original', sourcePath: 'reports/summary.html' };
+  const unavailableOriginal = render(model, 'node', node.id, {
+    originalBinding: {
+      originalHtmlMeta: { 'file:rep': { reason: oversizeReason, size: 30_000_000 } },
+    },
+  });
+  assert(!unavailableOriginal.includes('lm-reading-html-actions'));
+  assert(unavailableOriginal.includes(`This document is available as a separate original. ${oversizeReason}`));
+  assert(unavailableOriginal.includes(`aria-description="${oversizeReason}"`));
+});
+
+test('HtmlPreview renders a strictly sandboxed iframe with safe chrome and rejects non-canonical URLs', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.body = 'Distinct author note for the report.';
+  const token = 'Y29udGV4dA.' + 'a'.repeat(43);
+  const href = `/html/demo/reports/interactive.html?t=${token}`;
+  const frameHref = `/html-frame/demo/reports/interactive.html?t=${token}`;
+  const file = { kind: 'original', sourcePath: 'reports/interactive.html' };
+
+  const html = renderToStaticMarkup(React.createElement(HtmlPreview, {
+    file,
+    frameHref,
+    href,
+    title: 'interactive.html',
+    item: node,
+    kind: 'node',
+    model,
+    onClose() {},
+  }));
+  assert(html.includes('class="lm-html-preview"'));
+  assert(html.includes('aria-label="HTML preview: interactive.html"'));
+  assert(html.includes('Return HTML</button>'));
+  assert(html.includes('Loading interactive HTML…'));
+  assert(html.includes(`src="${frameHref}"`));
+  assert(html.includes('sandbox="allow-scripts"'));
+  assert(html.includes('referrerPolicy="no-referrer"') || html.includes('referrerpolicy="no-referrer"'));
+  for (const forbidden of ['allow-same-origin', 'allow-top-navigation', 'allow-popups', 'allow-modals', 'allow-forms']) {
+    assert(!html.includes(forbidden), `HtmlPreview iframe must never include ${forbidden}`);
+  }
+  assert(html.includes(`class="lm-html-preview-open" href="${href}" target="_blank" rel="noopener noreferrer"`));
+  assert(html.includes('Open in browser ↗'));
+  assert(html.includes('Note</button>'));
+
+  const rejected = renderToStaticMarkup(React.createElement(HtmlPreview, {
+    file,
+    frameHref: `http://127.0.0.1:4321/demo/reports/interactive.html?t=${token}`,
+    href: `http://127.0.0.1:4321/demo/reports/interactive.html?t=${token}`,
+    title: 'interactive.html',
+    item: node,
+    kind: 'node',
+    model,
+    onClose() {},
+  }));
+  assert(!rejected.includes('<iframe'), 'HtmlPreview must not mount iframe for non-canonical URLs');
+  assert(rejected.includes('HTML preview is unavailable.'));
+
+  const shellAsFrame = renderToStaticMarkup(React.createElement(HtmlPreview, {
+    file,
+    frameHref: href,
+    href,
+    title: 'interactive.html',
+    item: node,
+    kind: 'node',
+    model,
+    onClose() {},
+  }));
+  assert(!shellAsFrame.includes('<iframe'), 'HtmlPreview must reject /html/ shell URLs in frameHref');
 });
 
 test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare sources against materials, and reads linked Markdown on shared loopback bindings', () => {
@@ -535,8 +711,8 @@ test('primary material path bar renders before the note with structured icon act
   node.sources = ['docs/overview.md', 'reports/summary.html'];
   node.links = [{ label: 'Architecture spec', href: 'https://example.test/spec' }];
   const token = 'Y29udGV4dA.' + 'a'.repeat(43);
-  const reportHref = `http://127.0.0.1:4321/demo/.locus-map/materials/goal.html?t=${token}`;
-  const sourceHtmlHref = `http://127.0.0.1:4321/demo/reports/summary.html?t=${token}`;
+  const reportHref = `/html/demo/.locus-map/materials/goal.html?t=${token}`;
+  const sourceHtmlHref = `/html/demo/reports/summary.html?t=${token}`;
   model.reading = {
     files: {
       primary: { kind: 'report', name: 'materials/goal.html', sourcePath: '.locus-map/materials/goal.html', content: ['Goal report body'] },
@@ -648,7 +824,7 @@ test('path resolution keeps display relative, copies real paths for external lib
   const model = fixture(), node = model.nodes[0];
   node.sources = ['toString', 'constructor', 'reports/summary.html'];
   const token = 'Y29udGV4dA.' + 'a'.repeat(43);
-  const htmlHref = `http://127.0.0.1:4321/demo/reports/summary.html?t=${token}`;
+  const htmlHref = `/html/demo/reports/summary.html?t=${token}`;
   model.reading = {
     files: {
       toString: { kind: 'original', sourcePath: 'reports/summary.html' },
@@ -754,7 +930,7 @@ test('path resolution keeps display relative, copies real paths for external lib
   }
   const rangeModel = fixture(), rangeNode = rangeModel.nodes[0];
   rangeNode.sources = ['docs/plain.md', 'src/authoring/buildDiagram.mjs:60-82', 'reports/summary.html:10-20'];
-  const rangeHtmlHref = `http://127.0.0.1:4321/demo/reports/summary.html?t=${token}`;
+  const rangeHtmlHref = `/html/demo/reports/summary.html?t=${token}`;
   const rangeHtml = render(rangeModel, 'node', rangeNode.id, {
     originalBinding: {
       sourceFiles: {

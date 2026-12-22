@@ -50,7 +50,7 @@ These links work again on this computer after restart on the same port while the
 
 The bare address opens the entry project. Use `/?cwd=DIR` or `/?tab=NAME` to select another. Tab selectors without `exact=1` still allow a case-insensitive match. The viewer shows all projects configured on the receiving server, even when a named tab is missing. A link carries no launch credentials. Anyone who can reach this local viewer can browse those libraries and use available local file controls. Use an isolated launch with `--local` to expose just one library.
 
-Use `--port N` to override the configured port and `--html-port N` to override the dedicated second-port HTML listener (priority: `--html-port` → `html_port` in `projects.toml` → `boundPort + 1`, falling back to `0` on `EADDRINUSE` or when `--port 0` is used). Explicit launch options, different project bindings or an unrelated listener prevent automatic reuse of a busy port. Use `--read-only` to disable file saves and write locks process-wide (both `.locus-map.json` maps and `.excalidraw` drawings already open in **View** mode by default on a writable server, so `--read-only` is not required for clickable Inspector cards). Stop the foreground process with Ctrl+C or send SIGTERM to the process you started. Stopping releases document locks and ends the current launch links.
+Use `--port N` to override the configured port. Sandboxed HTML originals are served on the main viewer port under `/html/` (`--html-port` and `html_port` in `projects.toml` remain accepted for backwards compatibility). Explicit launch options, different project bindings or an unrelated listener prevent automatic reuse of a busy port. Use `--read-only` to disable file saves and write locks process-wide (both `.locus-map.json` maps and `.excalidraw` drawings already open in **View** mode by default on a writable server, so `--read-only` is not required for clickable Inspector cards). Stop the foreground process with Ctrl+C or send SIGTERM to the process you started. Stopping releases document locks and ends the current launch links.
 
 ## Register project tabs
 
@@ -62,7 +62,6 @@ The tabs stay in the top row alongside **Viewer settings**. Use the next row to 
 
 ```toml
 port = 8181
-html_port = 8182
 
 [[projects]]
 name = "Personal"
@@ -143,7 +142,7 @@ locus-map view .locus-map/billing/billing.locus-map.json
 locus-map view --local
 ```
 
-Isolated launches skip `~/.locus-map/projects.toml` and automatically bind a free port (`127.0.0.1:<port>`, and an ephemeral HTML listener port unless `--html-port` is passed). When an explicit `--source-root DIR` is supplied, `[[taskSources]]` and `[[mapSources]]` from `.locus-map/locus-map.toml` activate and the launch URL includes an operator `#workspace=` fragment (even with `--read-only`) that authorizes `/api/project/map-inputs` and `/api/project/tasks`; the private token stays out of copied links. Use isolated launches for an unregistered repository, a single-file diff (`--previous-document`), or a standalone `--read-only` demo. Options such as `--read-only`, `--port N`, `--html-port N` and `--source-root DIR` may appear in any order.
+Isolated launches skip `~/.locus-map/projects.toml` and automatically bind a free port (`127.0.0.1:<port>`, serving sandboxed HTML originals on the same port under `/html/`). When an explicit `--source-root DIR` is supplied, `[[taskSources]]` and `[[mapSources]]` from `.locus-map/locus-map.toml` activate and the launch URL includes an operator `#workspace=` fragment (even with `--read-only`) that authorizes `/api/project/map-inputs` and `/api/project/tasks`; the private token stays out of copied links. Use isolated launches for an unregistered repository, a single-file diff (`--previous-document`), or a standalone `--read-only` demo. Options such as `--read-only`, `--port N`, `--html-port N` and `--source-root DIR` may appear in any order.
 
 When an isolated launch targets a file or directory under `.locus-map/` or inside the launch directory without `--source-root`, the CLI infers the enclosing project directory so **Open in Zed** and original HTML files work without extra flags, while keeping `taskSources` and `mapSources` inactive until you pass an explicit `--source-root DIR` (or register `source_root` in `~/.locus-map/projects.toml`). Pass `--source-root DIR` to authorize repository task/map-input reads or point at a different checkout, or `--no-source-root` to disable inferred original-file links as well. The viewer prints a canonical `http://127.0.0.1:<port>/...` URL and also accepts same-origin requests on `http://localhost:<port>` for local previews. See [viewing and saving documents](LOCAL-DOCUMENT.md) for nested topics, `drafts/`, `locus-map.toml`, comparison and saving.
 
