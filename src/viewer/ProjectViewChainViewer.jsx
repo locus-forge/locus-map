@@ -441,6 +441,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           source.installation.binding.sourceActions = refreshed.sourceActions;
           source.installation.binding.fileManagerName = refreshed.fileManagerName;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
+          source.installation.binding.originalHtmlFrameUrls = refreshed.originalHtmlFrameUrls;
+          source.installation.binding.originalHtmlMeta = refreshed.originalHtmlMeta;
           source.installation.binding.shared = refreshed.shared === true;
           source.installation.binding.linkedMarkdownAvailable = refreshed.linkedMarkdownAvailable;
           const nextReason = typeof refreshed.readOnlyReason === 'string'
@@ -546,7 +548,8 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
               originals: saved.originals, originalReveals: saved.originalReveals,
               sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
-              originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
+              originalHtmlUrls: saved.originalHtmlUrls, originalHtmlFrameUrls: saved.originalHtmlFrameUrls,
+              originalHtmlMeta: saved.originalHtmlMeta, shared: saved.shared === true,
               linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
               writable: targetClient.canWrite && !saved.readOnly,
               readOnlyReason: typeof saved.readOnlyReason === 'string'

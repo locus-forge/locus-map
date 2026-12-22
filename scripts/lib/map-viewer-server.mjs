@@ -12,7 +12,7 @@ import { validProjectRouteMap } from '../../src/bundle/projectClient.js';
 import { isReservedKey } from '../../src/contract/safety.js';
 import { openProjectLibrary, projectDiagnostic, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
 import { serveWorkspaceResume } from './workspace-resume.mjs';
-import { startOriginalHtmlServer } from './original-html-server.mjs';
+import { createOriginalHtmlHandler, ORIGINAL_HTML_FRAME_PREFIX } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
 import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
 
@@ -97,7 +97,6 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     throw new DocumentError('INVALID_PATH', 'HTML port must be an integer from 0 to 65535.');
   }
   const singleOriginals = await originalMaterials(sourceRoot);
-  let htmlServer;
   let closeResume;
   const assets = await staticFiles(distDir);
   const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sourceRootAuthorized, sketches: true })
@@ -115,6 +114,25 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       }
     }
   } catch (error) { await document?.close(); await previous?.close(); throw error; }
+  const htmlHandler = (singleOriginals || registry?.hasOriginals)
+    ? createOriginalHtmlHandler(async (map, kind, id, sourcePath, projectId) => {
+      if (registry) {
+        if (!projectId || !map) return null;
+        const { project, originals } = await registry.get(projectId);
+        if (!originals || !project.includes(map)) return null;
+        const snapshot = await project.read(map);
+        return originals.readHtml(snapshot, kind, id, sourcePath);
+      }
+      if (singleProject) {
+        if (projectId !== singleProject.id || !map || !singleProject.includes(map)) return null;
+        const snapshot = await singleProject.read(map);
+        return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
+      }
+      if (projectId !== null || map !== null) return null;
+      const snapshot = await document.read();
+      return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
+    })
+    : null;
   const previousRevision = randomBytes(16).toString('hex');
   const capability = randomBytes(32).toString('hex');
   const hasSingleOperatorSources = Boolean(singleProject?.mapInputs || singleProject?.readTasks || singleProject?.hasMainSource?.());
@@ -153,7 +171,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   const describe = async (snapshot, originals, projectName, { includeHostActions = false } = {}) => {
     const baseSnapshot = sanitizeHostSnapshot(snapshot, includeHostActions);
     const described = originals && baseSnapshot.kind !== 'sketch'
-      ? await originals.describe(baseSnapshot, htmlServer, projectName, { includeHostActions })
+      ? await originals.describe(baseSnapshot, htmlHandler, projectName, { includeHostActions })
       : baseSnapshot;
     const withLinkedMarkdownFlag = !originals && baseSnapshot.kind !== 'sketch'
       ? { ...described, linkedMarkdownAvailable: false }
@@ -180,7 +198,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       ...(appVersion ? { appVersion } : {}),
       host: '127.0.0.1',
       port: boundPort,
-      htmlPort: htmlServer?.port ?? null,
+      htmlPort: htmlHandler ? boundPort : null,
       requestedPort: port,
       pid: process.pid,
       serverReadOnly: readOnly,
@@ -261,12 +279,18 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     try {
       const requestHost = typeof request.headers.host === 'string' ? request.headers.host.toLowerCase() : '';
       const requestOrigin = `http://${requestHost}`;
-      if (!allowedHosts.has(requestHost)
-        || (request.headers.origin && request.headers.origin !== requestOrigin)) {
+      if (!allowedHosts.has(requestHost)) {
+        return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
+      }
+      const rawPath = typeof request.url === 'string' ? request.url.split('?')[0] : '';
+      if (htmlHandler?.matchesPath(rawPath)) {
+        await htmlHandler.handle(request, response, { allowedHosts });
+        return;
+      }
+      if (request.headers.origin && request.headers.origin !== requestOrigin) {
         return json(403, { code: 'ORIGIN_REFUSED', message: 'The request must come from this local viewer.', outcome: 'rejected' });
       }
       const url = new URL(request.url, requestOrigin);
-      const rawPath = request.url.split('?')[0];
       if (!rawPath.startsWith('/') || rawPath !== url.pathname || /%(?:2f|5c|2e|25)/i.test(rawPath) || rawPath.includes('\\')) {
         return json(404, { code: 'PATH_REFUSED', message: 'Unknown asset path.', outcome: 'rejected' });
       }
@@ -709,7 +733,13 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         return;
       }
       if (!asset) return json(404, { code: 'NOT_FOUND', message: 'The asset is not assigned to the viewer.' });
-      response.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.bytes.length });
+      const headers = { 'Content-Type': asset.type, 'Content-Length': asset.bytes.length };
+      if (asset.type.startsWith('text/html')) {
+        headers['Content-Security-Policy'] = htmlHandler
+          ? `frame-src ${requestOrigin}${ORIGINAL_HTML_FRAME_PREFIX}/;`
+          : "frame-src 'none';";
+      }
+      response.writeHead(200, headers);
       response.end(request.method === 'HEAD' ? undefined : asset.bytes);
     } catch (error) {
       const problem = (singleProject || registry) ? projectDiagnostic(error) : { code: error.code ?? 'DOCUMENT_ERROR', message: error.message };
@@ -739,32 +769,9 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
     boundPort = server.address().port;
     origin = `http://127.0.0.1:${boundPort}`;
     allowedHosts = new Set([`127.0.0.1:${boundPort}`, `localhost:${boundPort}`]);
-    if (singleOriginals || registry?.hasOriginals) {
-      const configuredHtmlPort = htmlPort ?? registry?.htmlPort;
-      const desiredHtmlPort = configuredHtmlPort !== undefined
-        ? configuredHtmlPort
-        : (port === 0 || boundPort >= 65535 ? 0 : boundPort + 1);
-      htmlServer = await startOriginalHtmlServer(async (map, kind, id, sourcePath, projectId) => {
-        if (registry) {
-          if (!projectId || !map) return null;
-          const { project, originals } = await registry.get(projectId);
-          if (!originals || !project.includes(map)) return null;
-          const snapshot = await project.read(map);
-          return originals.readHtml(snapshot, kind, id, sourcePath);
-        }
-        if (singleProject) {
-          if (projectId !== singleProject.id || !map || !singleProject.includes(map)) return null;
-          const snapshot = await singleProject.read(map);
-          return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
-        }
-        if (projectId !== null || map !== null) return null;
-        const snapshot = await document.read();
-        return singleOriginals.readHtml(snapshot, kind, id, sourcePath);
-      }, { port: desiredHtmlPort });
-    }
   } catch (error) {
     if (server.listening) await new Promise(resolve => server.close(() => resolve()));
-    await htmlServer?.close(); await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close();
+    await document?.close(); await previous?.close(); await singleProject?.close(); await registry?.close();
     throw error;
   }
   if (registry && typeof process.getuid === 'function') {
@@ -786,7 +793,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   };
   return {
     url,
-    htmlPort: htmlServer?.port ?? null,
+    htmlPort: htmlHandler ? boundPort : null,
     documentPath: document?.path,
     previousDocumentPath: previous?.path,
     close: ({ force = false } = {}) => {
@@ -796,7 +803,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           server.closeIdleConnections?.();
           for (const socket of sockets) if (socket.bytesRead === 0 && !socket._httpMessage) socket.destroy();
           if (force) destroyConnections();
-          try { await Promise.all([closed, htmlServer?.close(), closeResume?.()]); }
+          try { await Promise.all([closed, closeResume?.()]); }
           finally {
             serverClosed = true;
             if (registry) await registry.close();

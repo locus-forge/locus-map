@@ -159,7 +159,13 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       if (await fs.realpath(candidate) !== candidate) return { reason: unavailable };
       await fs.access(candidate, constants.R_OK);
       if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
-      return { path: candidate, browserReadable: info.size <= BUNDLE_LIMITS.bundleBytes };
+      const browserReadable = info.size <= BUNDLE_LIMITS.bundleBytes;
+      return {
+        path: candidate,
+        size: info.size,
+        browserReadable,
+        ...(!browserReadable ? { htmlUnavailableReason: 'This HTML file exceeds the 24 MiB viewer limit.' } : {}),
+      };
     } catch (error) {
       if (!await verifyRootIdentity(projectRoot)) return { code: 'SOURCE_ROOT_UNAVAILABLE', reason: noSourceRoot };
       if ((error?.code === 'ENOENT' || error?.code === 'ENOTDIR') && await isInsideRegularParents(projectRoot, candidate)) {
@@ -224,9 +230,21 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
     async describe(snapshot, htmlServer, projectName, { includeHostActions = true } = {}) {
       const files = Object.entries(snapshot.bundle.model.reading?.files ?? {}).filter(([, file]) => file.sourcePath);
       const located = await Promise.all(files.map(async ([id, file]) => ({ id, file, target: await locate(file) })));
-      const htmlEntries = located
-        .filter(({ file, target }) => target.browserReadable && hasHtmlOriginal(file))
-        .map(({ id, file }) => ['file', id, file.sourcePath]);
+      const htmlEntries = [];
+      const htmlMetaEntries = [];
+      const htmlMetaFor = target => {
+        if (target.browserReadable) return { size: target.size };
+        if (!includeHostActions) return { reason: unavailable };
+        if (target.htmlUnavailableReason) return { size: target.size, reason: target.htmlUnavailableReason };
+        return { reason: target.reason || unavailable };
+      };
+      if (htmlServer) {
+        for (const { id, file, target } of located) {
+          if (!hasHtmlOriginal(file)) continue;
+          if (target.browserReadable) htmlEntries.push(['file', id, file.sourcePath]);
+          htmlMetaEntries.push([`file:${id}`, htmlMetaFor(target)]);
+        }
+      }
       const sourceLocateCache = new Map();
       const cachedLocatePath = sourcePath => {
         if (!sourceLocateCache.has(sourcePath)) {
@@ -238,10 +256,19 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
         for (const [kind, id, sourcePath] of declaredHtmlCitations(snapshot.bundle.model)) {
           const target = await cachedLocatePath(sourcePath);
           if (target.browserReadable) htmlEntries.push([kind, id, sourcePath]);
+          htmlMetaEntries.push([`${kind}:${id}`, htmlMetaFor(target)]);
         }
       }
+      const originalHtmlMeta = Object.fromEntries(htmlMetaEntries);
+      const originalHtmlFrameUrls = typeof htmlServer?.frameLinks === 'function'
+        ? htmlServer.frameLinks(snapshot.map, htmlEntries, snapshot.project, projectName)
+        : undefined;
       const htmlFields = htmlServer
-        ? { originalHtmlUrls: htmlServer.links(snapshot.map, htmlEntries, snapshot.project, projectName) }
+        ? {
+          originalHtmlUrls: htmlServer.links(snapshot.map, htmlEntries, snapshot.project, projectName),
+          ...(originalHtmlFrameUrls ? { originalHtmlFrameUrls } : {}),
+          ...(htmlMetaEntries.length ? { originalHtmlMeta } : {}),
+        }
         : {};
       if (!includeHostActions) {
         return { ...snapshot, ...htmlFields };
