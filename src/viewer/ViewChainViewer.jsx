@@ -110,7 +110,8 @@ async function openBoundDocument(documentClient, saved) {
     client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
     originals: saved.originals, originalReveals: saved.originalReveals,
     sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
-    originalHtmlUrls: saved.originalHtmlUrls, shared: saved.shared === true,
+    originalHtmlUrls: saved.originalHtmlUrls, originalHtmlFrameUrls: saved.originalHtmlFrameUrls,
+    originalHtmlMeta: saved.originalHtmlMeta, shared: saved.shared === true,
     linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
     writable: documentClient.canWrite && !saved.readOnly, comparison: saved.comparison,
   } };

@@ -36,7 +36,7 @@ with all configured project tabs and local file actions, including Open in Zed.
 --resume URL prints a private workspace address for the same OS user on a running local viewer.
 Only the original writable launch can save.
 --port N overrides the configured port. Isolated launches choose a free port automatically.
---html-port N overrides the separate original-HTML listener port (default: viewer port + 1, falling back to a free port).
+--html-port N is accepted for configuration compatibility (sandboxed HTML originals serve on the viewer port under /html/).
 --read-only disables file saves and write locks process-wide.
 Launch and configuration guide: ${join(root, 'docs', 'VIEWER-LAUNCH.md')}`;
 

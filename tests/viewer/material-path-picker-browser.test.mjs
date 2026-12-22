@@ -174,14 +174,24 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   assert.equal(await headerMaterial.locator('[data-path-action]').count(), 0);
   assert.equal(await card.locator('.lm-material-provenance').textContent(), 'Packaged file');
 
-  // Unavailable Zed/Reveal + Browser link on HTML original, then shared mode hiding host controls.
+  // Unavailable Zed/Reveal + Browser link and body HTML preview controls, then shared mode hiding host controls.
   await trigger.click();
   await card.locator('[data-material-option="htmlReport"]').click();
+  const expectedHtmlHref = '/html/demo/reports/release-summary.html?t=Y29udGV4dA.' + 'a'.repeat(43);
+  const expectedHtmlFrameHref = '/html-frame/demo/reports/release-summary.html?t=Y29udGV4dA.' + 'a'.repeat(43);
   assert.equal(await headerMaterial.locator('[data-path-action="zed"]').getAttribute('aria-disabled'), 'true');
   assert.equal(await headerMaterial.locator('[data-path-action="zed"]').getAttribute('aria-description'), 'Zed unavailable for HTML.');
   assert.equal(await headerMaterial.locator('[data-path-action="reveal"]').getAttribute('aria-disabled'), 'true');
-  assert.equal(await headerMaterial.locator('[data-path-action="browser"]').getAttribute('href'),
-    'http://127.0.0.1:4321/demo/reports/release-summary.html?t=Y29udGV4dA.' + 'a'.repeat(43));
+  assert.equal(await headerMaterial.locator('[data-path-action="browser"]').getAttribute('href'), expectedHtmlHref);
+  const previewBtn = card.locator('[data-html-preview-action]');
+  assert.equal(await previewBtn.textContent(), 'Preview HTML · 58 KB');
+  const openBrowserLink = card.locator('.lm-html-open-browser');
+  assert.equal(await openBrowserLink.textContent(), 'Open in browser ↗');
+  assert.equal(await openBrowserLink.getAttribute('href'), expectedHtmlHref);
+  await previewBtn.click();
+  assert.deepEqual(await page.evaluate(() => structuredClone(window.pickerFixture.calls.previewHtml)), [
+    { sourcePath: 'reports/release-summary.html', frameHref: expectedHtmlFrameHref, href: expectedHtmlHref },
+  ]);
   assert.ok((await card.innerText()).includes('Zed unavailable for HTML.'));
   await headerMaterial.locator('[data-path-action="zed"]').click({ force: true });
   assert.equal(await page.evaluate(() => window.pickerFixture.calls.zed.length), 1, 'disabled Zed must not invoke openOriginal');
@@ -191,6 +201,8 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   assert.equal(await headerMaterial.locator('[data-path-action="reveal"]').count(), 0);
   assert.equal(await headerMaterial.locator('[data-path-action="copy"]').count(), 1);
   assert.equal(await headerMaterial.locator('[data-path-action="browser"]').count(), 1);
+  assert.equal(await card.locator('[data-html-preview-action]').textContent(), 'Preview HTML · 58 KB');
+  assert.equal(await card.locator('.lm-html-open-browser').getAttribute('href'), expectedHtmlHref);
   assert.equal((await card.innerText()).includes('Zed unavailable'), false);
 
   // Single attachment shows full path in header without menu; text pointerdown does not drag the card.

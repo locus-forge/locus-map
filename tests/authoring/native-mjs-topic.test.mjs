@@ -144,7 +144,7 @@ test('source edits at the install boundary preserve the installed file and repor
   await assert.rejects(readFile(join(topic, '.ledger.locus-map.json.locus-map.lock')), { code: 'ENOENT' });
 });
 
-test('native <topic>/<topic>.mjs builds inline materials with auto sourcePath, serves 2nd-port HTML, and protects Viewer Save edits', async t => {
+test('native <topic>/<topic>.mjs builds inline materials with auto sourcePath, serves single-port HTML, and protects Viewer Save edits', async t => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'locus-native-mjs-')));
   t.after(() => rm(repo, { recursive: true, force: true }));
   const distDir = join(repo, 'dist');
@@ -208,9 +208,11 @@ export default {
   assert.equal(mdEntry.sourcePath, '.locus-map/prediction-strategy/materials/notes.md');
   assert.equal(origEntry.sourcePath, '.locus-map/prediction-strategy/materials/raw-original.html');
 
-  // Verify the built map serves its inline HTML materials on the 2nd-port HTML server with readable URLs.
+  // Verify the built map serves its inline HTML materials on the single viewer port with readable /html/ URLs.
   const viewer = await startMapViewer({ libraryRoot: repo, sourceRoot: repo, distDir, readOnly: true });
   t.after(() => viewer.close({ force: true }));
+  const viewerUrl = new URL(viewer.url);
+  assert.equal(viewer.htmlPort, Number(viewerUrl.port));
   const client = createProjectClient({ url: viewer.url });
   const catalog = await client.readCatalog();
   const mapId = 'prediction-strategy/prediction-strategy.locus-map.json';
@@ -221,11 +223,22 @@ export default {
   const docPacket = await client.document(mapId).read();
   const reportId = Object.entries(loaded.model.reading.files).find(([, f]) => f.kind === 'report')[0];
   const origId = Object.entries(loaded.model.reading.files).find(([, f]) => f.kind === 'original')[0];
-  const reportUrl = new URL(docPacket.originalHtmlUrls[`file:${reportId}`]);
-  const origUrl = new URL(docPacket.originalHtmlUrls[`file:${origId}`]);
-  assert.equal(reportUrl.pathname, `/${repo.split('/').at(-1).toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}/.locus-map/prediction-strategy/materials/plan-h1-exec-5d.html`);
-  assert.equal(await (await fetch(reportUrl)).text(), htmlReport);
-  assert.equal(await (await fetch(origUrl)).text(), rawHtml);
+  const reportHref = docPacket.originalHtmlUrls[`file:${reportId}`];
+  const origHref = docPacket.originalHtmlUrls[`file:${origId}`];
+  const reportFrameHref = docPacket.originalHtmlFrameUrls[`file:${reportId}`];
+  const origFrameHref = docPacket.originalHtmlFrameUrls[`file:${origId}`];
+  assert.ok(reportHref.startsWith('/html/'));
+  assert.ok(origHref.startsWith('/html/'));
+  assert.ok(reportFrameHref.startsWith('/html-frame/'));
+  assert.ok(origFrameHref.startsWith('/html-frame/'));
+  const reportUrl = new URL(reportHref, viewerUrl.origin);
+  const reportFrameUrl = new URL(reportFrameHref, viewerUrl.origin);
+  const origFrameUrl = new URL(origFrameHref, viewerUrl.origin);
+  assert.equal(reportUrl.pathname, `/html/${repo.split('/').at(-1).toLowerCase().replace(/[^a-z0-9_-]+/g, '-')}/.locus-map/prediction-strategy/materials/plan-h1-exec-5d.html`);
+  const frameHeaders = { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-origin' };
+  assert.ok((await (await fetch(reportUrl)).text()).includes(`src="${reportFrameHref}"`));
+  assert.equal(await (await fetch(reportFrameUrl, { headers: frameHeaders })).text(), htmlReport);
+  assert.equal(await (await fetch(origFrameUrl, { headers: frameHeaders })).text(), rawHtml);
 
   // 2. Second rebuild (no manual Viewer Save) updates <topic>/<topic>.locus-map.json cleanly and forwards legacy multiScreen.
   await writeTopicMjs('Execution v2');

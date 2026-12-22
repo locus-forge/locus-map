@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Model Evaluation Dashboard — Interactive HTML Example</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #dbe3ec;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --accent-soft: #e7efff;
+      --good: #15803d;
+      --good-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 24px 32px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px 16px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+    .sandbox-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--good-bg);
+      color: var(--good);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .kpi-value { margin-top: 4px; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpi-delta { margin-top: 2px; font-size: 12px; color: var(--good); font-weight: 600; }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .tab {
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 12px;
+      font: 600 13.5px/1.2 inherit;
+      cursor: pointer;
+    }
+    .tab:hover { color: var(--text); }
+    .tab[aria-selected="true"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .panel[hidden] { display: none; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .metric-buttons { display: inline-flex; gap: 4px; background: #eef2f7; padding: 3px; border-radius: 8px; }
+    .metric-btn {
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 10px;
+      font: 600 12.5px/1.2 inherit;
+      cursor: pointer;
+    }
+    .metric-btn[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgb(15 23 42 / 12%);
+    }
+    .chart-wrap { position: relative; width: 100%; }
+    canvas { display: block; width: 100%; height: 280px; border-radius: 6px; }
+    .tooltip {
+      position: absolute;
+      pointer-events: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #fff;
+      font-size: 12px;
+      line-height: 1.4;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgb(15 23 42 / 24%);
+      opacity: 0;
+      transition: opacity 80ms ease;
+    }
+    .filter-input {
+      min-width: 220px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font: inherit;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+    th:hover { color: var(--text); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .badge-pass { background: var(--good-bg); color: var(--good); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .note { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>Model Evaluation Dashboard</h1>
+      <p class="subtitle">Self-contained interactive HTML report (inline CSS + Canvas + JS, zero network requests)</p>
+    </div>
+    <span class="sandbox-pill" id="sandbox-status">Checking sandbox…</span>
+  </header>
+
+  <section class="kpi-grid" aria-label="Key metrics">
+    <div class="kpi">
+      <div class="kpi-label">Best Macro F1</div>
+      <div class="kpi-value">0.891</div>
+      <div class="kpi-delta">+0.049 vs Baseline v3</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Precision @ 90% Recall</div>
+      <div class="kpi-value">0.854</div>
+      <div class="kpi-delta">+0.069 vs Baseline v3</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">p95 Latency</div>
+      <div class="kpi-value">38.7 ms</div>
+      <div class="kpi-delta">-7.5 ms faster</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Evaluated Runs</div>
+      <div class="kpi-value">6</div>
+      <div class="kpi-delta">All slices deterministic</div>
+    </div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Report views">
+    <button type="button" class="tab" role="tab" id="tab-chart" aria-selected="true" aria-controls="panel-chart">Interactive Chart</button>
+    <button type="button" class="tab" role="tab" id="tab-runs" aria-selected="false" aria-controls="panel-runs">Experiment Runs</button>
+  </div>
+
+  <section id="panel-chart" class="panel card" role="tabpanel" aria-labelledby="tab-chart">
+    <div class="toolbar">
+      <strong>Validation Trajectory by Experiment Revision</strong>
+      <div class="metric-buttons" role="group" aria-label="Choose metric">
+        <button type="button" class="metric-btn" data-metric="f1" aria-pressed="true">Macro F1</button>
+        <button type="button" class="metric-btn" data-metric="precision" aria-pressed="false">Precision @ 90%</button>
+        <button type="button" class="metric-btn" data-metric="latency" aria-pressed="false">p95 Latency (ms)</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="metric-chart" aria-label="Interactive metric chart"></canvas>
+      <div id="chart-tooltip" class="tooltip" role="status"></div>
+    </div>
+    <p class="note">Switch metrics above or hover points on the canvas to inspect individual experiment runs.</p>
+  </section>
+
+  <section id="panel-runs" class="panel card" role="tabpanel" aria-labelledby="tab-runs" hidden>
+    <div class="toolbar">
+      <strong>All Experiment Runs</strong>
+      <input id="run-filter" class="filter-input" type="search" placeholder="Filter by run or feature set…" aria-label="Filter experiment runs" />
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th data-sort="run">Run</th>
+          <th data-sort="features">Feature Set</th>
+          <th class="num" data-sort="f1">Macro F1</th>
+          <th class="num" data-sort="precision">Precision @ 90%</th>
+          <th class="num" data-sort="latency">p95 Latency (ms)</th>
+          <th data-sort="status">Gate</th>
+        </tr>
+      </thead>
+      <tbody id="runs-body"></tbody>
+    </table>
+    <p class="note">Click any column header to sort; type in the search box to filter rows locally.</p>
+  </section>
+
+  <script>
+    const RUNS = [
+      { run: 'exp-01', label: 'v1 Baseline', features: 'core-ohlcv', f1: 0.794, precision: 0.731, latency: 52.4, status: 'Watch' },
+      { run: 'exp-02', label: 'v2 Seasonality', features: 'core + calendar', f1: 0.819, precision: 0.758, latency: 49.1, status: 'Watch' },
+      { run: 'exp-03', label: 'v3 Baseline', features: 'core + rolling-z', f1: 0.842, precision: 0.785, latency: 46.2, status: 'Pass' },
+      { run: 'exp-04', label: 'v3.5 Regime', features: 'rolling-z + regime', f1: 0.867, precision: 0.819, latency: 43.0, status: 'Pass' },
+      { run: 'exp-05', label: 'v4 Quantized', features: 'regime + int8', f1: 0.883, precision: 0.841, latency: 36.9, status: 'Pass' },
+      { run: 'exp-06', label: 'v4 Candidate', features: 'regime + calibrated', f1: 0.891, precision: 0.854, latency: 38.7, status: 'Pass' },
+    ];
+
+    const METRICS = {
+      f1: { label: 'Macro F1', min: 0.76, max: 0.92, format: v => v.toFixed(3), color: '#2563eb' },
+      precision: { label: 'Precision @ 90%', min: 0.70, max: 0.90, format: v => v.toFixed(3), color: '#0d9488' },
+      latency: { label: 'p95 Latency (ms)', min: 30, max: 58, format: v => `${v.toFixed(1)} ms`, color: '#d97706' },
+    };
+
+    // Report runtime sandbox status (opaque origin === 'null' inside Locus Map).
+    const statusBadge = document.getElementById('sandbox-status');
+    statusBadge.textContent = window.origin === 'null'
+      ? 'Sandboxed · opaque origin'
+      : `Origin: ${window.origin}`;
+
+    // Tab switching.
+    const tabs = [...document.querySelectorAll('.tab')];
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        for (const candidate of tabs) {
+          const selected = candidate === tab;
+          candidate.setAttribute('aria-selected', String(selected));
+          document.getElementById(candidate.getAttribute('aria-controls')).hidden = !selected;
+        }
+        if (tab.id === 'tab-chart') drawChart();
+      });
+    });
+
+    // Interactive Canvas 2D chart with hover tooltips.
+    const canvas = document.getElementById('metric-chart');
+    const tooltip = document.getElementById('chart-tooltip');
+    let activeMetric = 'f1';
+    let hoveredIndex = -1;
+    let plottedPoints = [];
+
+    function drawChart() {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const width = rect.width;
+      const height = rect.height;
+      const pad = { top: 20, right: 44, bottom: 38, left: 56 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+      const spec = METRICS[activeMetric];
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.font = '11.5px system-ui, sans-serif';
+
+      // Horizontal grid lines and Y labels.
+      const ticks = 4;
+      for (let i = 0; i <= ticks; i++) {
+        const ratio = i / ticks;
+        const y = pad.top + plotH * (1 - ratio);
+        const value = spec.min + (spec.max - spec.min) * ratio;
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(spec.format(value), pad.left - 8, y);
+      }
+
+      // Compute point positions.
+      plottedPoints = RUNS.map((item, idx) => {
+        const x = pad.left + (plotW * idx) / (RUNS.length - 1);
+        const y = pad.top + plotH * (1 - (item[activeMetric] - spec.min) / (spec.max - spec.min));
+        return { x, y, item };
+      });
+
+      // Area fill under curve.
+      ctx.beginPath();
+      ctx.moveTo(plottedPoints[0].x, pad.top + plotH);
+      for (const p of plottedPoints) ctx.lineTo(p.x, p.y);
+      ctx.lineTo(plottedPoints.at(-1).x, pad.top + plotH);
+      ctx.closePath();
+      ctx.fillStyle = `${spec.color}18`;
+      ctx.fill();
+
+      // Polyline.
+      ctx.beginPath();
+      plottedPoints.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = spec.color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Points and X labels.
+      plottedPoints.forEach((p, idx) => {
+        const active = idx === hoveredIndex;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, active ? 6.5 : 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = active ? spec.color : '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = spec.color;
+        ctx.stroke();
+
+        ctx.fillStyle = active ? '#0f172a' : '#475569';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(p.item.label, p.x, pad.top + plotH + 10);
+      });
+    }
+
+    document.querySelectorAll('.metric-btn').forEach(button => {
+      button.addEventListener('click', () => {
+        activeMetric = button.dataset.metric;
+        document.querySelectorAll('.metric-btn').forEach(btn => btn.setAttribute('aria-pressed', String(btn === button)));
+        hoveredIndex = -1;
+        tooltip.style.opacity = '0';
+        drawChart();
+      });
+    });
+
+    canvas.addEventListener('pointermove', event => {
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      let nearest = -1;
+      let bestDist = 28;
+      plottedPoints.forEach((p, idx) => {
+        const dist = Math.hypot(p.x - x, p.y - y);
+        if (dist < bestDist) { bestDist = dist; nearest = idx; }
+      });
+      if (nearest !== hoveredIndex) {
+        hoveredIndex = nearest;
+        drawChart();
+      }
+      if (nearest >= 0) {
+        const p = plottedPoints[nearest];
+        const spec = METRICS[activeMetric];
+        tooltip.innerHTML = `<strong>${p.item.run} · ${p.item.label}</strong><br>${spec.label}: ${spec.format(p.item[activeMetric])}`;
+        tooltip.style.left = `${Math.min(rect.width - 170, Math.max(8, p.x + 12))}px`;
+        tooltip.style.top = `${Math.max(8, p.y - 44)}px`;
+        tooltip.style.opacity = '1';
+      } else {
+        tooltip.style.opacity = '0';
+      }
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+      hoveredIndex = -1;
+      tooltip.style.opacity = '0';
+      drawChart();
+    });
+
+    // Filterable and sortable table.
+    const runsBody = document.getElementById('runs-body');
+    const filterInput = document.getElementById('run-filter');
+    let sortKey = 'run';
+    let sortDir = 1;
+
+    function renderTable() {
+      const query = filterInput.value.trim().toLowerCase();
+      const rows = RUNS
+        .filter(row => !query || `${row.run} ${row.label} ${row.features} ${row.status}`.toLowerCase().includes(query))
+        .sort((a, b) => {
+          const av = a[sortKey], bv = b[sortKey];
+          return (typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv))) * sortDir;
+        });
+      runsBody.innerHTML = rows.map(row => `
+        <tr>
+          <td><strong>${row.run}</strong> · ${row.label}</td>
+          <td><code>${row.features}</code></td>
+          <td class="num">${row.f1.toFixed(3)}</td>
+          <td class="num">${row.precision.toFixed(3)}</td>
+          <td class="num">${row.latency.toFixed(1)}</td>
+          <td><span class="badge ${row.status === 'Pass' ? 'badge-pass' : 'badge-warn'}">${row.status}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    filterInput.addEventListener('input', renderTable);
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDir *= -1;
+        else { sortKey = key; sortDir = 1; }
+        renderTable();
+      });
+    });
+
+    window.addEventListener('resize', drawChart);
+    drawChart();
+    renderTable();
+  </script>
+</body>
+</html>

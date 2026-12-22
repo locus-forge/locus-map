@@ -13,6 +13,7 @@ import { BUNDLE_LIMITS } from '../bundle/safety.js';
 import { localRoot, readLocalBytes } from '../freshness/local.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 
+const PACKAGED_HTML_LIMIT = 4 * 1024 * 1024;
 const mimeTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const blockContainers = new Set(['div', 'section', 'article', 'main', 'aside', 'header', 'footer', 'nav']);
 const blockContent = new Set('div p h1 h2 h3 h4 h5 h6 blockquote pre ul ol dl table figure hr'.split(' '));
@@ -146,7 +147,7 @@ export function extractInlineMaterials(rawSource, exportedMaterials) {
   };
 }
 
-async function importReport(html, name, image) {
+async function importReport(html, name, image, { originalHint }) {
   const document = parse(html);
   let count = 0;
   const content = [];
@@ -200,15 +201,28 @@ async function importReport(html, name, image) {
   await walk(document, content, 0);
   const readable = node => typeof node === 'string' ? Boolean(node.trim())
     : node.tag === 'img' || node.children.some(readable);
-  if (!content.some(readable)) fail(name, 'The report has no static reading content.');
+  if (!content.some(readable)) {
+    fail(
+      name,
+      `The report has no static reading content. For script-rendered or interactive HTML reports, link the original instead using ${originalHint}.`,
+    );
+  }
   return content;
 }
 
 async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePaths = {}, sourceRoot, model, buildCanvas, deferCanvasBuilds = false, initialRemaining = 32 * 1024 * 1024 }) {
   let remaining = initialRemaining;
-  async function read(name, limit) {
-    const bytes = await readLocalBytes(root, name, Math.min(remaining, limit), { singleLink: true })
-      .catch(error => fail(name, error.message));
+  async function read(name, limit, { onSizeLimit } = {}) {
+    let observedSize;
+    const bytes = await readLocalBytes(root, name, Math.min(remaining, limit), {
+      singleLink: true,
+      onStat: stat => { observedSize = stat.size; },
+    }).catch(error => {
+      if (error?.code === 'SOURCE_SIZE_LIMIT' && onSizeLimit && (limit <= remaining || observedSize > limit)) {
+        fail(name, onSizeLimit());
+      }
+      fail(name, error.message);
+    });
     if (!bytes) fail(name, 'Referenced file does not exist.');
     remaining -= bytes.length;
     return bytes;
@@ -320,7 +334,21 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
       }
     } else {
       if (!['.md', '.html', '.htm'].includes(ext)) fail(name, 'Unsupported reading file extension.');
-      const source = decodeText(await read(name, ext === '.md' ? readingLimits.text * 4 : 4 * 1024 * 1024), name);
+      const originalHint = canonicalSourceRoot
+        ? `{ original: '${name}' } or { sourcePath: '...' }`
+        : '{"sourcePath":"..."}';
+      const source = decodeText(
+        await read(
+          name,
+          ext === '.md' ? readingLimits.text * 4 : PACKAGED_HTML_LIMIT,
+          ext === '.md'
+            ? undefined
+            : {
+              onSizeLimit: () => `HTML report exceeds the 4 MiB packaged HTML limit. For large or interactive HTML reports, link the original instead using ${originalHint}.`,
+            },
+        ),
+        name,
+      );
       if (ext === '.md') {
         const parsed = parseReadingMarkdown(source);
         if (!parsed || !source.trim()) fail(name, 'Invalid or oversized Markdown document.');
@@ -333,7 +361,7 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
         textSize += source.length;
         files[id] = { kind: 'markdown', name, text: source, images };
       } else {
-        const content = await importReport(source, name, image);
+        const content = await importReport(source, name, image, { originalHint });
         const count = n => { ++reportNodes; if (typeof n === 'string') textSize += n.length; else n.children?.forEach(count); };
         content.forEach(count);
         files[id] = { kind: 'report', name, content };
