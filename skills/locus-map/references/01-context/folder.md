@@ -11,6 +11,7 @@ disappear with the worktree. Name the folder and its primary source (`<diagram>.
   <diagram>.locus-map.json   viewer document built from it; viewer Save writes here
   <diagram>.feedback.md      optional user remarks on this map and outcomes
   source/                    optional helper JS modules / data imported by <diagram>.mjs (ignored by scanner)
+  data/                      optional topic/instance state such as state.json (ignored by scanner)
   materials/                 self-contained HTML / MD materials for this topic (ignored by scanner)
   <subtopic>/                optional nested subtopic directly (no pages/ wrapper)
   drafts/                    active draft variants (<variant>/<variant>.*)
@@ -75,6 +76,8 @@ Remove `parent` to restore the folder hierarchy. Use the parent's `order` to sor
 
 - Use `parent` for placement in **Contents**. Use `[[links]]` for [card destinations](../04-author/connected-diagram.md#choose-what-a-card-opens).
   A link does not set a page's parent. For a foldable tree inside a drawing, use `readingTree`.
+- Put shared renderers in `.locus-map/helpers/` and run data in `<topic>/<instance>/data/state.json`.
+  See the [shared workflow pattern](../02-choice/visual-composition.md#shared-workflow-spec-renderer-and-nested-instances).
 - Keep nested child titles in **Contents** free of a repeated parent system prefix (for example, `Loan request sequence` or `C4 · Lending storage` under `Library · C4 · Lending API components`).
   Author the unprefixed child title directly, or set `title` in the child's `[topics."..."]` table in `locus-map.toml` when the canvas keeps a standalone system prefix ([technical titles](../04-author/connected-diagram.md#technical-architecture-maps)).
 - A folder without its own page passes its children up a level. A source awaiting its first build appears as **UNBUILT**.

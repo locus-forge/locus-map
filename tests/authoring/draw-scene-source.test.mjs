@@ -508,6 +508,9 @@ export default () => {
   assert.equal(interactiveReport.readingMode, 'interactive');
   assert.equal(interactiveReport.readingZoom, 1);
   assert.deepEqual(interactiveReport.fit, { zoom: 1.6, minTextPxByRole: {} });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(interactiveReport.checks.find(row => row.code === code), undefined);
+  }
   assert.deepEqual(interactiveReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), {
     code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: false, ids: [], value: 6, limit: { min: 9 },
   });
@@ -524,6 +527,10 @@ export default () => {
   assert.equal(singleReport.readingMode, 'single-screen');
   assert.equal(singleReport.readingZoom, undefined);
   assert.deepEqual(singleReport.fit, { zoom: 0.8, minTextPxByRole: {} });
+  assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_MIN').severity, 'error');
+  assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_MIN').passed, true);
+  assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_WARNING').severity, 'warning');
+  assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_WARNING').passed, true);
   assert.deepEqual(singleReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN'), {
     code: 'RENDERED_TEXT_MIN', severity: 'error', passed: false, ids: [], value: 4.8, limit: { min: 9 },
   });
@@ -547,14 +554,15 @@ test('real Chromium buildDiagram and namesake buildTopicModule publish, protect 
     assert.equal(check.status, 'draft');
     assert.equal(check.readingMode, 'interactive');
     assert.equal(check.readingZoom, 1);
+    assert.equal(typeof check.fit.zoom, 'number');
+    assert.ok(check.fit.zoom > 0);
     assert.deepEqual(check.fit.minTextPxByRole, {});
     assert.deepEqual(check.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), {
       code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: true, ids: [], value: 9, limit: { min: 9 },
     });
-    const fitTextCheck = check.checks.find(row => row.code === 'RENDERED_TEXT_MIN');
-    assert.equal(fitTextCheck.severity, 'warning');
-    assert.deepEqual(fitTextCheck.ids, []);
-    assert.deepEqual(fitTextCheck.limit, { min: 9 });
+    for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+      assert.equal(check.checks.find(row => row.code === code), undefined);
+    }
     assert.ok(check.checks.some(row => row.code === 'OFFICIAL_RESTORE' && row.passed));
     const pngBytes = await readFile(built.pngPath);
     assert.ok(pngBytes.length > 5000);
@@ -612,20 +620,27 @@ export default () => {
 `, 'utf8');
     const microOut = join(root, 'out-micro');
     await assert.rejects(
-      buildDiagram({ sourcePath: microPath, outputDir: microOut }),
+      buildDiagram({ sourcePath: microPath, outputDir: microOut, readingPng: true }),
       error => error.diagnostics?.some(row => row.code === 'TEXT_AT_100_PERCENT_MIN'),
     );
     const microReport = JSON.parse(await readFile(join(microOut, 'check.json'), 'utf8'));
     assert.equal(microReport.status, 'failed');
     assert.equal(microReport.readingMode, 'interactive');
     assert.equal(microReport.readingZoom, 1);
+    assert.equal(typeof microReport.fit.zoom, 'number');
+    assert.ok(microReport.fit.zoom > 0);
     assert.deepEqual(microReport.fit.minTextPxByRole, {});
+    for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+      assert.equal(microReport.checks.find(row => row.code === code), undefined);
+    }
     assert.deepEqual(microReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), {
       code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: false, ids: [], value: 6, limit: { min: 9 },
     });
+    assert.ok(!('readingPng' in microReport.outputs));
+    await assert.rejects(readFile(join(microOut, 'micro-scene.reading.png')), { code: 'ENOENT' });
     await assert.rejects(readFile(join(microOut, 'micro-scene.locus-map.json')), { code: 'ENOENT' });
 
-    // 2. 10px text on a 2000px-wide canvas (~0.75 Fit zoom -> ~7.5px at Fit): passes interactive, fails singleScreen on RENDERED_TEXT_MIN while FIT_ZOOM_MIN passes.
+    // 2. 10px text on a 2000px-wide canvas (~0.75 Fit zoom -> ~7.5px at Fit): passes interactive without Fit rows, fails singleScreen on RENDERED_TEXT_MIN while FIT_ZOOM_MIN passes.
     const mediumPath = join(root, 'fit-text.mjs');
     await writeFile(mediumPath, `import { Scene, SCENE_EPOCH } from '@locus-forge/locus-draw';
 export default () => {
@@ -650,8 +665,12 @@ export default () => {
     assert.equal(interactiveBuilt.render, 'passed');
     const interactiveReport = JSON.parse(await readFile(interactiveBuilt.checkPath, 'utf8'));
     assert.equal(interactiveReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN').passed, true);
-    assert.equal(interactiveReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').severity, 'warning');
-    assert.equal(interactiveReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').passed, false);
+    for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+      assert.equal(interactiveReport.checks.find(row => row.code === code), undefined);
+    }
+    assert.equal(typeof interactiveReport.fit.zoom, 'number');
+    assert.ok(interactiveReport.fit.zoom > 0);
+    assert.deepEqual(interactiveReport.fit.minTextPxByRole, {});
 
     const singleOut = join(root, 'out-fit-single');
     await assert.rejects(
@@ -663,6 +682,7 @@ export default () => {
     assert.equal(singleReport.readingMode, 'single-screen');
     assert.equal(singleReport.readingZoom, undefined);
     assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_MIN').passed, true);
+    assert.equal(singleReport.checks.find(row => row.code === 'FIT_ZOOM_WARNING').severity, 'warning');
     assert.equal(singleReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').severity, 'error');
     assert.equal(singleReport.checks.find(row => row.code === 'RENDERED_TEXT_MIN').passed, false);
     assert.equal(singleReport.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
@@ -717,7 +737,10 @@ test('native Draw arrows bind both ways, preserve author choices and keep one ed
   const packet = await createChainBundle({ model, chain, scenes: { connected: baseline } });
   const reopened = (await loadChainBundle(JSON.stringify(packet))).scenes.connected;
   const find = (el, source = reopened) => source.elements.find(part => part.id === el.id);
-  assert.equal(find(forward).startBinding.focus, 0.2);
+  assert.deepEqual(find(forward).startBinding, { elementId: a.id, focus: 0.2, gap: 3 });
+  assert.deepEqual(find(forward).endBinding, { elementId: b.id, fixedPoint: [0, 0.5001], mode: 'inside' });
+  assert.deepEqual(find(down).startBinding, { elementId: b.id, fixedPoint: [0.5001, 1], mode: 'inside' });
+  assert.deepEqual(find(down).endBinding, { elementId: c.id, fixedPoint: [0.5001, 0], mode: 'inside' });
   assert.equal(find(b).boundElements.length, 2);
   for (const [arrow, start, end, caption] of [[forward, a, b, label], [down, b, c, note]]) {
     assert.equal(find(arrow).startBinding.elementId, start.id);

@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-19T17:42:58Z"
+updated: "2026-12-22T19:22:57Z"
+source_commit: "053f628ac9a0"
+update_event: "user_request"
+context: "changes=L files=27"
 ---
 
 # Viewing and saving the result file
@@ -19,6 +22,35 @@ Open the address printed by the launcher. The library uses a **namesake topic wh
 Open **Library warnings** in the header to check the paths of unavailable files, competing files or configuration errors. The warning count is visible even in an empty library. If a file changed on disk, select **Refresh library** to read it again. If the viewer cannot find a file listed in `locus-map.toml`, check the relative path or restore the file.
 
 Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row, and stay hidden once moved to `<topic>/archive/drafts/`. Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
+
+### Shared workflows and run data
+
+A workflow and each of its runs can have separate pages in **Contents** while sharing
+[one Draw renderer](DIAGRAM-SOURCE.md#processes-and-repeated-runs). For example, in a document review library,
+put the step definitions in `.locus-map/helpers/review-spec.mjs`. Have `helpers/review-renderer.mjs`
+import the spec and export `render(id, state = {})`. Keep all coordinates and measurements there.
+The two entry modules below are relative to `.locus-map/`.
+
+```js
+// review/review.mjs
+import { render } from '../helpers/review-renderer.mjs';
+export default () => render('review');
+```
+
+```js
+// review/batch/batch.mjs
+import { render } from '../../helpers/review-renderer.mjs';
+import state from './data/state.json' with { type: 'json' };
+export default () => render('batch', state);
+```
+
+For a status change, edit only `review/batch/data/state.json` and rebuild `batch.mjs`.
+For example, changing `{"item-0":"Pending"}` to `{"item-0":"Approved"}` updates that badge
+in the run when the renderer reads `state[step.id]`. The template stays neutral.
+Rebuild all affected pages after changing the shared spec or renderer. The library skips
+`helpers/` and `data/` during page discovery. To observe changes, explicitly
+[declare each page's inputs](VIEWER-LAUNCH.md#observe-inputs-for-an-ordinary-map), including its
+helpers and any state file. Refreshing the library does not execute the modules.
 
 ### Build an unbuilt topic
 

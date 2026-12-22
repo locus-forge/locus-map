@@ -11,6 +11,7 @@ import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { projectedModel } from '../../src/chain/projection.js';
 import { resolveHit } from '../../src/viewer/interaction.js';
 
+import { captionFrame } from '../../src/authoring/staticExport.js';
 import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const drawRoot = dirname(fileURLToPath(import.meta.resolve('@locus-forge/locus-draw/package.json')));
@@ -200,9 +201,12 @@ test('shipped role-zoned C4 draw-scene-v1 example builds in default interactive 
   assert.equal(interactiveCheck.readingMode, 'interactive');
   assert.equal(interactiveCheck.readingZoom, 1);
   assert.equal(interactiveCheck.checks.some(row => row.severity === 'error' && !row.passed), false);
-  const fitRow = interactiveCheck.checks.find(row => row.code === 'FIT_ZOOM_MIN');
-  assert.equal(fitRow.severity, 'warning');
-  assert.equal(fitRow.passed, false);
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(interactiveCheck.checks.find(row => row.code === code), undefined);
+  }
+  assert.equal(typeof interactiveCheck.fit.zoom, 'number');
+  assert.ok(interactiveCheck.fit.zoom > 0 && interactiveCheck.fit.zoom < 0.55);
+  assert.deepEqual(interactiveCheck.fit.minTextPxByRole, {});
   const loaded = await loadChainBundle(await readFile(join(interactiveOut, 'c4-role-zoned.locus-map.json'), 'utf8'));
   const saved = await saveChainBundle({ model: loaded.model, chain: loaded.chain, scenes: loaded.scenes, baselineScenes: loaded.scenes });
   const reopened = await loadChainBundle(saved);
@@ -257,13 +261,18 @@ test('shipped role-zoned C4 draw-scene-v1 example builds in default interactive 
   }
 
   const compatibilityOut = join(directory, 'output-multi');
-  await promisify(execFile)(process.execPath, ['scripts/build-map.mjs', '--source', source, '--multi-screen', '--out-dir', compatibilityOut], {
+  await promisify(execFile)(process.execPath, ['scripts/build-map.mjs', '--source', source, '--multi-screen', '--reading-png', '--out-dir', compatibilityOut], {
     cwd: root, timeout: 210_000, maxBuffer: 8 * 1024 * 1024,
   });
   const compatibility = JSON.parse(await readFile(join(compatibilityOut, 'check.json'), 'utf8'));
   assert.equal(compatibility.readingMode, interactiveCheck.readingMode);
   assert.equal(compatibility.readingZoom, interactiveCheck.readingZoom);
+  assert.deepEqual(compatibility.fit, interactiveCheck.fit);
   assert.deepEqual(compatibility.checks, interactiveCheck.checks);
+  const readingPath = join(compatibilityOut, compatibility.outputs.readingPng);
+  const png = await readFile(readingPath);
+  const { footerHeight, fontSize } = captionFrame(png.readUInt32BE(16), 0);
+  await checkBuildCaption(readingPath, loaded.provenance, 'source', { heightPx: footerHeight, fontSizePx: fontSize });
 
   const singleOut = join(directory, 'output-single');
   await assert.rejects(
@@ -275,5 +284,12 @@ test('shipped role-zoned C4 draw-scene-v1 example builds in default interactive 
   const singleCheck = JSON.parse(await readFile(join(singleOut, 'check.json'), 'utf8'));
   assert.equal(singleCheck.status, 'failed');
   assert.equal(singleCheck.readingMode, 'single-screen');
+  assert.equal(singleCheck.readingZoom, undefined);
+  assert.deepEqual(singleCheck.fit, interactiveCheck.fit);
   assert.equal(singleCheck.checks.find(row => row.code === 'FIT_ZOOM_MIN').severity, 'error');
+  assert.equal(singleCheck.checks.find(row => row.code === 'FIT_ZOOM_MIN').passed, false);
+  assert.equal(singleCheck.checks.find(row => row.code === 'FIT_ZOOM_WARNING').severity, 'warning');
+  assert.equal(singleCheck.checks.find(row => row.code === 'FIT_ZOOM_WARNING').passed, false);
+  assert.equal(singleCheck.checks.find(row => row.code === 'RENDERED_TEXT_MIN').severity, 'error');
+  assert.equal(singleCheck.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
 });

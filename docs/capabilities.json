@@ -32,14 +32,15 @@
         "Handwritten text and optional hatched card fill are independent of the semantics and relationship strokes.",
         "Draw owns the source language, source profiles and examples. Resolve @locus-forge/locus-draw/skill using the linked PlantUML guide rather than copying its catalog.",
         "For new sources, editorial-v5, c4-modern-v2 and c4-modern-v1 admit decisions, catalog icons, shapes and badges. The viewer hydrates installed Draw artwork by full file ID, including the role ink of architecture icons, after v4 admission and exports standalone images.",
-        "Draw Scene relations connect native arrows to declared shape anchors and bind one associated caption. A module function receives cardText and c4 (reusable Person, Data Store cylinder, component, external, dashed/rounded boundary, and arrow Scene helpers; also importable as @locus-forge/locus-map/c4-scene).",
+        "Draw Scene relations preserve fixed-point arrow bindings and bind one associated caption. Map supplies missing ports at declared shape anchors and can still open older focus/gap bindings. A module function receives cardText and c4 (reusable Person, Data Store cylinder, component, external, dashed/rounded boundary, and arrow Scene helpers; also importable as @locus-forge/locus-map/c4-scene).",
         "Schema-v1 sources for editorial-v5, c4-modern-v2 and task-card-v1 can fit widths to titles or override individual card widths. Portable views preserve the settings.",
         "Select a composition from Draw for the reader’s question. Only explicit Editorial requests use editorial-v5. Earlier Editorial versions remain readable in saved documents and are refused for new source builds and conversions.",
         "The opt-in task-card-v1 profile displays header metadata, a complete title, description and optional expected outcome. These are authored source fields, not verified completion claims or inferred dependencies.",
         "An optional readingTree declares ordered ownership edges for a foldable View projection. Edit and Save retain the full admitted drawing.",
         "The compiler creates one semantic view. C4 Component notation selects vocabulary and appearance; source areas are reading areas, not canonical contains ownership.",
         "The source subset has flow/data/call/dependency relations, without canonical contains or sequence/order. Do not infer a different family from a profile name.",
-        "Source builds default to interactive reading at 100% zoom. Use --single-screen for mandatory readability at Fit. The compatible --multi-screen flag selects interactive reading. Only Editorial profiles check for a missing main path. A declared card path still receives placement and continuity checks.",
+        "Interactive source builds (default or --multi-screen) check text at 100% and record Fit measurements without Fit thresholds. Use --reading-png with --out-dir for a second full-scale PNG alongside the overview. Only --single-screen enforces readability at Fit.",
+        "Only Editorial profiles check for a missing main path. A declared card path still receives placement and continuity checks.",
         "Successful output remains draft with unverified claims. Optional citation bindings check source identity and ranges, never meaning. A real browser is required for a complete build; no R7 packet is required."
       ],
       "docs": [
