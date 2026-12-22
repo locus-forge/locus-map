@@ -316,10 +316,12 @@ export function inspectCardSlotOverload(model) {
   return findings;
 }
 
+const positiveFinite = value => (Number.isFinite(value) && value > 0 ? value : null);
+
 function viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingleScreen }) {
   const viewport = browserMeasurement?.viewport;
-  const zoom = browserMeasurement?.fitZoom;
-  return [
+  const zoom = positiveFinite(browserMeasurement?.fitZoom);
+  const rows = [
     check('OFFICIAL_RENDER', 'error', officialBrowser === true, [], officialBrowser === true, true),
     check('PNG_VIEWPORT', 'error', viewport?.width === DIAGRAM_READABILITY.viewport.width
       && viewport?.height === DIAGRAM_READABILITY.viewport.height
@@ -328,53 +330,54 @@ function viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingl
     browserMeasurement?.png ?? null, DIAGRAM_READABILITY.viewport),
     check('DEVICE_SCALE', 'error', browserMeasurement?.deviceScaleFactor === 1, [],
       browserMeasurement?.deviceScaleFactor ?? null, 1),
-    check('FIT_ZOOM_MIN', strictSingleScreen ? 'error' : 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.failBelow,
-      [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.failBelow }),
-    check('FIT_ZOOM_WARNING', 'warning', Number.isFinite(zoom) && zoom >= DIAGRAM_READABILITY.fit.warnBelow,
-      [], Number.isFinite(zoom) ? zoom : null, { min: DIAGRAM_READABILITY.fit.warnBelow }),
   ];
-}
-
-function textReadabilityChecks({ ids, minRenderedPx, minSceneUnits, minimum, strictSingleScreen }) {
-  const rendered = Number.isFinite(minRenderedPx) ? minRenderedPx : null;
-  const sceneUnits = Number.isFinite(minSceneUnits) ? minSceneUnits : null;
-  const rows = [
-    check('RENDERED_TEXT_MIN', strictSingleScreen ? 'error' : 'warning', rendered !== null && rendered >= minimum,
-      ids, rendered, { min: minimum }),
-  ];
-  if (!strictSingleScreen) {
-    rows.push(check('TEXT_AT_100_PERCENT_MIN', 'error', sceneUnits !== null && sceneUnits >= minimum,
-      ids, sceneUnits, { min: minimum }));
+  if (strictSingleScreen) {
+    rows.push(
+      check('FIT_ZOOM_MIN', 'error', zoom !== null && zoom >= DIAGRAM_READABILITY.fit.failBelow,
+        [], zoom, { min: DIAGRAM_READABILITY.fit.failBelow }),
+      check('FIT_ZOOM_WARNING', 'warning', zoom !== null && zoom >= DIAGRAM_READABILITY.fit.warnBelow,
+        [], zoom, { min: DIAGRAM_READABILITY.fit.warnBelow }),
+    );
   }
   return rows;
+}
+
+function textReadabilityCheck({ ids, minRenderedPx, minSceneUnits, minimum, strictSingleScreen }) {
+  const value = positiveFinite(strictSingleScreen ? minRenderedPx : minSceneUnits);
+  return check(strictSingleScreen ? 'RENDERED_TEXT_MIN' : 'TEXT_AT_100_PERCENT_MIN', 'error',
+    value !== null && value >= minimum, ids, value, { min: minimum });
 }
 
 /** Measure used (non-deleted, non-blank) text on a custom draw-scene-v1 scene without inventing card roles. */
 function inspectDrawSceneText(scene, zoom) {
   let minimum = Infinity;
   for (const element of scene.elements) {
-    if (element.type !== 'text' || element.isDeleted || !element.text?.trim()) continue;
-    if (!Number.isFinite(element.fontSize) || element.fontSize <= 0) {
+    if (element.type !== 'text' || element.isDeleted || typeof element.text !== 'string' || !element.text.trim()) continue;
+    const fontSize = positiveFinite(element.fontSize);
+    if (fontSize === null) {
       return { minSceneUnits: null, minRenderedPx: null };
     }
-    minimum = Math.min(minimum, element.fontSize);
+    minimum = Math.min(minimum, fontSize);
   }
   if (minimum === Infinity) return null;
+  const validZoom = positiveFinite(zoom);
   return {
     minSceneUnits: minimum,
-    minRenderedPx: Number.isFinite(zoom) && zoom > 0 ? Number((minimum * zoom).toFixed(3)) : null,
+    minRenderedPx: validZoom !== null ? Number((minimum * validZoom).toFixed(3)) : null,
   };
 }
 
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
 export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen, authoredNoteNodeIds, inspectorPolicy }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
+  // The overview is measured in both modes, independently of which thresholds apply.
+  const fit = { zoom: positiveFinite(browserMeasurement?.fitZoom), minTextPxByRole: {} };
   const renderChecks = viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingleScreen });
   if (isDrawSceneProfile(model.presentationProfile)) {
     const checks = renderChecks;
     const sceneText = inspectDrawSceneText(scene, browserMeasurement?.fitZoom);
     if (sceneText) {
-      checks.push(...textReadabilityChecks({
+      checks.push(textReadabilityCheck({
         ids: [],
         ...sceneText,
         minimum: DIAGRAM_READABILITY.sceneTextMinPx,
@@ -389,14 +392,15 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
     checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
     checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy }));
-    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null };
+    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null, fit };
   }
   const checks = [...mainPathChecks(model, scene, mainPath), ...renderChecks];
 
   for (const [role, minimum] of Object.entries(DIAGRAM_READABILITY.textPx)) {
     const metric = browserMeasurement?.text?.[role];
     if (!metric) continue; // Empty tiers are excluded.
-    checks.push(...textReadabilityChecks({
+    fit.minTextPxByRole[role] = positiveFinite(metric.minRenderedPx);
+    checks.push(textReadabilityCheck({
       ids: [role],
       minRenderedPx: metric.minRenderedPx,
       minSceneUnits: metric.minSceneUnits,
@@ -525,10 +529,10 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     { complete: layout.complete && supplementaryComplete, limited: layout.limited || !supplementaryComplete, unsupported: layout.unsupported.length },
     { complete: true, limited: false, unsupported: 0 }));
   checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy }));
-  return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout };
+  return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit };
 }
 
-export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, outputs, diagnostics = [], citationChecks = [], inspectorPolicy }) {
+export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, fit, outputs, diagnostics = [], citationChecks = [], inspectorPolicy }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   const retained = diagnostics.slice(0, 100);
   return {
@@ -541,14 +545,7 @@ export function diagramCheckReport({ multiScreen, singleScreen, status, render, 
     viewport: DIAGRAM_READABILITY.viewport,
     readingMode: strictSingleScreen ? 'single-screen' : 'interactive',
     ...(strictSingleScreen ? {} : { readingZoom: 1 }),
-    fit: {
-      zoom: checks.find(row => row.code === 'FIT_ZOOM_MIN')?.value ?? null,
-      minTextPxByRole: Object.fromEntries(
-        checks
-          .filter(row => row.code === 'RENDERED_TEXT_MIN' && row.ids.length === 1 && Object.hasOwn(TEXT_PX, row.ids[0]))
-          .map(row => [row.ids[0], row.value]),
-      ),
-    },
+    fit: fit ?? { zoom: null, minTextPxByRole: {} },
     checks,
     outputs,
     diagnostics: retained,

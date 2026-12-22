@@ -144,7 +144,7 @@ const hasDiagnostic = (list, code, ids) => list.some(item =>
   item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, readingPng = false, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
@@ -162,6 +162,12 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       code: 'INVALID_INVOCATION',
       path: '/singleScreen',
       message: error.message,
+    }]);
+  }
+  if (typeof readingPng !== 'boolean' || (readingPng && (strictSingleScreen || !outputDir))) {
+    throw new MapAuthoringError([{
+      code: 'INVALID_INVOCATION', path: '/readingPng',
+      message: 'readingPng must be a boolean and requires interactive mode with an output directory when enabled.',
     }]);
   }
   const sourceFile = resolve(sourcePath);
@@ -244,7 +250,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
     return selectedBrowser;
   });
-  const buildInBrowser = async (model, chain, scenes) => browserBuilder({
+  const buildInBrowser = async (model, chain, scenes, exportReadingPng = false) => browserBuilder({
+    ...(exportReadingPng && { readingPng: true }),
     projectRoot, model, chain, provenance: createBuildProvenance('source', tools, chain),
     ...(scenes ? { scenes } : {}), staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
     browser: await ensureBrowser(), chromiumPath, viewport: { width: 1600, height: 1000 }, timeoutMs,
@@ -284,12 +291,14 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   const citationChecks = await checkCitationRanges([...(source.nodes ?? []), ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);
   const stage = await createOutputStage(out);
 
+  const readingName = `${source.id}.reading.png`;
   const pngName = `${source.id}.png`, bundleName = `${source.id}.locus-map.json`;
-  let browser, imageBuffer, published = false, publishing = false, checkRows = [];
+  let browser, imageBuffer, fit, published = false, publishing = false, checkRows = [];
 
   const publishFailure = async (error, existingChecks = []) => {
     if (published) return;
     await rm(resolve(stage, bundleName), { force: true });
+    if (readingPng) await rm(resolve(stage, readingName), { force: true });
     const diagnostics = diagnosticsOf(error);
     const checks = [...(existingChecks.length ? existingChecks : checkRows)];
     for (const diagnostic of diagnostics) if (diagnostic.ids && !checks.some(row =>
@@ -298,6 +307,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
       singleScreen: strictSingleScreen,
+      fit,
       status: 'failed',
       render: browser ? 'failed' : 'unavailable',
       checks,
@@ -313,8 +323,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   try {
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
     if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
-    browser = structuredClone(await buildInBrowser(model, chain, authoredScene ? { [viewId]: authoredScene } : undefined));
-    const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true });
+    browser = structuredClone(await buildInBrowser(model, chain, authoredScene ? { [viewId]: authoredScene } : undefined, readingPng));
+    const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true, readingPng });
     imageBuffer = delivery.imageBuffers[viewId];
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
     const row = browser.layoutDiagnostics.find(item => item.viewId === viewId);
@@ -329,6 +339,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       authoredNoteNodeIds,
       inspectorPolicy,
     });
+    fit = evaluation.fit;
     const legendDiagnostics = legendStyleDiagnostics(viewModel);
     evaluation.checks.push(...legendDiagnostics.map(diagnosticCheck));
     const unexpectedLayout = row.diagnostics.filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning');
@@ -406,12 +417,14 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       { code: 'OFFICIAL_RESTORE', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
     );
     await writeFile(resolve(stage, pngName), imageBuffer);
+    if (readingPng) await writeFile(resolve(stage, readingName), delivery.readingBuffers[viewId]);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
       singleScreen: strictSingleScreen,
       status: 'draft',
       render: 'passed',
+      fit,
       checks: evaluation.checks,
-      outputs: { bundle: bundleName, png: pngName, ...(emitSource ? { source: 'source.map.json' } : {}) },
+      outputs: { bundle: bundleName, png: pngName, ...(readingPng && { readingPng: readingName }), ...(emitSource ? { source: 'source.map.json' } : {}) },
       diagnostics: sourceDiagnostics,
       citationChecks,
       ...(inspectorPolicy ? { inspectorPolicy } : {}),
@@ -423,6 +436,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       outputDir: out,
       bundlePath: resolve(out, bundleName),
       pngPath: resolve(out, pngName),
+      ...(readingPng && { readingPngPath: resolve(out, readingName) }),
       checkPath: resolve(out, 'check.json'),
       ...(emitSource ? { sourcePath: resolve(out, 'source.map.json') } : {}),
       status: 'draft',

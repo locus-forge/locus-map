@@ -52,6 +52,17 @@ test('a routing-dependent reader check reports the original curve failure', asyn
   assert.ok(report.diagnostics.some(d=>d.code==='FIT_ZOOM_MIN'));
   assert(!report.diagnostics.some(d=>d.code==='DEFAULT_ROUTING_FALLBACK'));
 });
+for (const extraArgs of [[], ['--multi-screen']]) test(`interactive mode omits Fit check rows at low Fit zoom (${extraArgs.join(' ') || 'default'})`, async t => {
+  const {report} = await run(t,simpleSource(),'json',{T15_TEST_READER_REFUSAL:'1'},false,extraArgs);
+  assert.equal(report.status,'draft');
+  assert.equal(report.render,'passed');
+  assert.equal(report.readingMode,'interactive');
+  assert.equal(report.readingZoom,1);
+  for (const code of ['FIT_ZOOM_MIN','FIT_ZOOM_WARNING','RENDERED_TEXT_MIN']) {
+    assert.equal(report.checks.find(row=>row.code===code),undefined);
+  }
+  assert.deepEqual(report.fit,{zoom:0.4,minTextPxByRole:{}});
+});
 test('explicit curves retain their original refusal',async()=>{
   const s=source();s.layout.routing='curved';
   await assert.rejects(buildInstalledScene(compileDiagramSource(s)),error=>error.diagnostics?.[0]?.code==='CURVE_UNREADABLE');
