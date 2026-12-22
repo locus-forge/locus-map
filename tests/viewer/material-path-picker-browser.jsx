@@ -54,7 +54,8 @@ const docs = {
 };
 
 const htmlToken = 'Y29udGV4dA.' + 'a'.repeat(43);
-const htmlHref = `http://127.0.0.1:4321/demo/reports/release-summary.html?t=${htmlToken}`;
+const htmlHref = `/html/demo/reports/release-summary.html?t=${htmlToken}`;
+const htmlFrameHref = `/html-frame/demo/reports/release-summary.html?t=${htmlToken}`;
 
 model.reading = {
   files: {
@@ -85,7 +86,7 @@ model.reading.items.many = Array.from({ length: readingLimits.perItem }, (_, ind
 });
 
 const indexes = indexModel(model);
-const calls = { copy: [], zed: [], reveal: [] };
+const calls = { copy: [], zed: [], reveal: [], previewHtml: [] };
 
 Object.defineProperty(navigator, 'clipboard', {
   configurable: true,
@@ -115,6 +116,12 @@ const localBinding = {
   originalHtmlUrls: {
     'file:htmlReport': htmlHref,
   },
+  originalHtmlFrameUrls: {
+    'file:htmlReport': htmlFrameHref,
+  },
+  originalHtmlMeta: {
+    'file:htmlReport': { size: 59392 },
+  },
   client: {
     async readOriginalMarkdown(id) {
       if (id === 'runbook') return docs.runbook;
@@ -136,6 +143,12 @@ const sharedBinding = {
   shared: true,
   originalHtmlUrls: {
     'file:htmlReport': htmlHref,
+  },
+  originalHtmlFrameUrls: {
+    'file:htmlReport': htmlFrameHref,
+  },
+  originalHtmlMeta: {
+    'file:htmlReport': { size: 59392 },
   },
   client: {
     readOriginalMarkdown: localBinding.client.readOriginalMarkdown,
@@ -176,6 +189,7 @@ function Harness() {
         captureStateRef={captureStateRef}
         onSaveTemplate={() => 'added'}
         onSetPathEndpoint={() => {}}
+        onPreviewHtml={(file, frameHref, href) => calls.previewHtml.push({ sourcePath: file.sourcePath, frameHref, href })}
         onBack={() => setEntries(prev => prev.length > 1 ? prev.slice(0, -1) : prev)}
       />
     </div>

@@ -1,8 +1,9 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { materialTabLabels } from './details/ReadingFiles.jsx';
+import { hasHtmlOriginal } from '../contract/readingMaterials.js';
+import { htmlFrameUrlFor, htmlUrlFor, materialTabLabels } from './details/ReadingFiles.jsx';
 import { itemMaterials, itemSources } from './itemReading.js';
 
-export function ItemMenu({ point, reading, focus, item, target, onSelect, onOpenCanvas, onOpenDetails, onDismiss }) {
+export function ItemMenu({ point, reading, focus, item, target, originalBinding, onSelect, onOpenCanvas, onOpenDetails, onDismiss }) {
   const ref = useRef(null);
   const ids = itemMaterials(reading, item.id);
   const { sourceCount } = itemSources(reading, ids, item);
@@ -32,15 +33,25 @@ export function ItemMenu({ point, reading, focus, item, target, onSelect, onOpen
     <button type="button" onClick={() => onSelect({})}>Inspect</button>
     {materialTabLabels(ids, reading?.files).map(({ id, label, title }) => {
       const file = reading.files[id];
-      if (file.kind !== 'canvas') return <button type="button" key={id} title={title}
+      if (file.kind === 'canvas') {
+        return <React.Fragment key={id}>
+          <button type="button" onClick={() => onSelect({ preview: { file } })}>Preview: {label}</button>
+          {onOpenCanvas && <button type="button" onClick={() => {
+            onDismiss();
+            onOpenCanvas(file.canvasId, { file, focus });
+          }}>Open full canvas: {label}</button>}
+        </React.Fragment>;
+      }
+      const htmlFrameHref = hasHtmlOriginal(file) ? htmlFrameUrlFor(originalBinding?.originalHtmlFrameUrls, 'file', id) : undefined;
+      const htmlOpenHref = hasHtmlOriginal(file) ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'file', id) : undefined;
+      if (htmlFrameHref) {
+        return <React.Fragment key={id}>
+          <button type="button" title={title} onClick={() => onSelect({ htmlPreview: { file, frameHref: htmlFrameHref, href: htmlOpenHref } })}>Preview HTML: {label}</button>
+          <button type="button" title={title} onClick={() => onSelect({ initialMaterialId: id })}>{label}</button>
+        </React.Fragment>;
+      }
+      return <button type="button" key={id} title={title}
         onClick={() => onSelect({ initialMaterialId: id })}>{label}</button>;
-      return <React.Fragment key={id}>
-        <button type="button" onClick={() => onSelect({ preview: { file } })}>Preview: {label}</button>
-        {onOpenCanvas && <button type="button" onClick={() => {
-          onDismiss();
-          onOpenCanvas(file.canvasId, { file, focus });
-        }}>Open full canvas: {label}</button>}
-      </React.Fragment>;
     })}
     {target && !target.disabled && <button type="button" onClick={() => onSelect({ preview: { target } })}>Preview: {target.title}</button>}
     {target && !target.disabled && onOpenDetails && <button type="button" onClick={() => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { citationFilePath, isSafeUrl } from '../../contract/index.js';
 import { ActionIcon, PathActionButtons } from '../PathActions.jsx';
-import { htmlUrlFor } from './ReadingFiles.jsx';
+import { htmlMetaFor, htmlUrlFor } from './ReadingFiles.jsx';
 
 const SOURCE_PREVIEW_LIMIT = 4;
 const isHtmlPath = value => typeof value === 'string' && /\.html?$/iu.test(value);
@@ -70,7 +70,9 @@ function SourceReference({ id, item, originalBinding }) {
   const zedAvailable = hasSourceActions && sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
   const revealAvailable = hasSourceActions && sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';
   const externalHref = isSafeUrl(item.url) ? item.url : undefined;
-  const reportHref = !externalHref && filePath && isHtmlPath(filePath) ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'evidence', id) : undefined;
+  const isHtml = Boolean(!externalHref && filePath && isHtmlPath(filePath));
+  const reportHref = isHtml ? htmlUrlFor(originalBinding?.originalHtmlUrls, 'evidence', id) : undefined;
+  const htmlMeta = isHtml ? htmlMetaFor(originalBinding?.originalHtmlMeta, 'evidence', id) : undefined;
   const browserHref = externalHref || reportHref;
   const showBrowser = Boolean(browserHref || (hasSourceActions && filePath && isHtmlPath(filePath)));
 
@@ -92,7 +94,7 @@ function SourceReference({ id, item, originalBinding }) {
         browserHref={browserHref}
         browserLabel={`Open ${location} in browser`}
         browserTooltip="Open in browser"
-        browserReason={showBrowser && !browserHref ? 'Original HTML unavailable under source root.' : undefined}
+        browserReason={showBrowser && !browserHref ? (htmlMeta?.reason || 'Original HTML unavailable under source root.') : undefined}
         onStatus={setMessage}
       />
     </div>
