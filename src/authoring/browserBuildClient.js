@@ -3,6 +3,7 @@ import { rasterDimensions } from '@locus-forge/locus-draw/scene';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { createScene, inspectSavedSemanticScene } from '../adapter/index.js';
 import { normalizeSavedAuthoredText } from '../adapter/semanticAdmission.js';
+import { applyEditorBindings, createPortableBindingMapper } from '../adapter/nativeArrowBindings.js';
 import { projectedModel } from '../chain/projection.js';
 import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
 import { sanitizeChainScene } from '../bundle/scene.js';
@@ -43,10 +44,13 @@ function stripUndefinedElementFields(elements) {
 
 async function restoredScene(projection, scene, viewId, sourceDescription) {
   await loadSceneFonts(scene.elements);
-  const restored = restore(structuredClone(await hydrateScene(scene)), null, null, { repairBindings: true, refreshDimensions: true });
+  const input = structuredClone(await hydrateScene(scene));
+  applyEditorBindings(input.elements);
+  const restored = restore(input, null, null, { repairBindings: true, refreshDimensions: true });
+  const toPortable = createPortableBindingMapper(scene.elements);
   const reopened = sanitizeChainScene({
     ...scene,
-    elements: stripUndefinedElementFields(restored.elements),
+    elements: toPortable(stripUndefinedElementFields(restored.elements)),
     appState: restored.appState,
     files: restored.files,
   }, projection);

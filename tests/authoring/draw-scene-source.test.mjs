@@ -737,7 +737,10 @@ test('native Draw arrows bind both ways, preserve author choices and keep one ed
   const packet = await createChainBundle({ model, chain, scenes: { connected: baseline } });
   const reopened = (await loadChainBundle(JSON.stringify(packet))).scenes.connected;
   const find = (el, source = reopened) => source.elements.find(part => part.id === el.id);
-  assert.equal(find(forward).startBinding.focus, 0.2);
+  assert.deepEqual(find(forward).startBinding, { elementId: a.id, focus: 0.2, gap: 3 });
+  assert.deepEqual(find(forward).endBinding, { elementId: b.id, fixedPoint: [0, 0.5001], mode: 'inside' });
+  assert.deepEqual(find(down).startBinding, { elementId: b.id, fixedPoint: [0.5001, 1], mode: 'inside' });
+  assert.deepEqual(find(down).endBinding, { elementId: c.id, fixedPoint: [0.5001, 0], mode: 'inside' });
   assert.equal(find(b).boundElements.length, 2);
   for (const [arrow, start, end, caption] of [[forward, a, b, label], [down, b, c, note]]) {
     assert.equal(find(arrow).startBinding.elementId, start.id);

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-22T19:22:57Z"
-source_commit: "053f628ac9a0"
+updated: "2026-12-22T19:59:24Z"
+source_commit: "3294f40aa735"
 update_event: "user_request"
-context: "changes=L files=27"
+context: "changes=L files=12"
 ---
 
 # Draw sources as Locus Map documents
@@ -151,6 +151,22 @@ existing caption to the arrow. Leave room for the caption at the midpoint.
 A caption may abbreviate the semantic label. Avoid a separate mask or copy of
 the text. A line, a decoration outside the relation, or multiple text parts
 do not identify a unique native arrow caption.
+
+For two Draw `nodeCard` results, ask Draw to bind the route to their frames.
+Declare the same source and target in the Map relation.
+
+```js
+const { arrow } = layout.connectRouted(scene, input.block, review.block, {
+  from: 'right', to: 'left', bindings: true,
+});
+const relation = { id: 'send', from: 'input', to: 'review', label: 'Send request', elements: [arrow] };
+```
+
+Map keeps the ports supplied by Draw. For a manually routed arrow without bindings,
+Map derives each missing port from the drawn endpoint and its declared shape.
+Dragging a card in **Edit** moves the connected end. Save and reopen the map to
+check the route and caption. A changed target or detached end still fails the
+[document checks](BUNDLE-FORMAT.md#native-arrow-bindings).
 
 A module function receives `{ cardText }` with sizes for `title` (21), `body`
 (18), `metadata` (14) and `caption` (16) in scene units. Pass the corresponding
