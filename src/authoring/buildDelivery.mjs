@@ -77,8 +77,10 @@ export async function publishOutput(stage, out, { last, prepareCommit } = {}) {
 }
 
 /** Validate the closed official-build response shared by both public build routes. */
-export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, viewportFramed = false } = {}) {
+export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, viewportFramed = false, readingPng = false } = {}) {
   if (!browser?.ok || browser.mode !== 'build' || browser.staticDelivery !== staticDelivery
+      || readingPng !== Object.hasOwn(browser, 'readingImages')
+      || (readingPng && (!viewportFramed || staticDelivery || !viewIds.every(id => typeof browser.readingImages?.[id] === 'string')))
       || !viewIds.every(id => browser.scenes?.[id] && typeof browser.images?.[id] === 'string'
         && (!staticDelivery || browser.exportScenes?.[id]))) throw new MapAuthoringError([{
     code: 'BROWSER_OUTPUT_INCOMPLETE', path: '/browser',
@@ -86,6 +88,7 @@ export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, v
   }]);
   requireViewSet(browser.scenes, viewIds, '/browser/scenes');
   requireViewSet(browser.images, viewIds, '/browser/images');
+  if (readingPng) requireViewSet(browser.readingImages, viewIds, '/browser/readingImages');
   if (staticDelivery) requireViewSet(browser.exportScenes, viewIds, '/browser/exportScenes');
   if (viewportFramed) requireViewSet(browser.diagramMeasurements, viewIds, '/browser/diagramMeasurements');
   requireLayoutDiagnostics(browser.layoutDiagnostics, viewIds);
@@ -95,13 +98,16 @@ export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, v
     code: 'BROWSER_PROOF_INCOMPLETE', path: '/browser/checks',
     message: 'Checks must name every declared view exactly once.',
   }]);
-  const imageBuffers = Object.fromEntries(viewIds.map(id => [id, Buffer.from(browser.images[id], 'base64')]));
+  const decodeImages = images => Object.fromEntries(viewIds.map(id => [id, Buffer.from(images[id], 'base64')]));
+  const imageBuffers = decodeImages(browser.images);
+  const readingBuffers = readingPng && decodeImages(browser.readingImages);
+  const matchesPng = (bytes, size) => bytes.length === size && bytes.subarray(0, pngSignature.length).equals(pngSignature);
   const hasTestDouble = browser.checks.some(check => check.testDouble === true);
   const explicitTestDouble = browser.checks.length === viewIds.length && browser.checks.every(check => check.testDouble === true);
   const reportedOfficial = !hasTestDouble && viewIds.every(id => {
     const check = browser.checks.find(item => item.viewId === id), bytes = imageBuffers[id];
-    return check?.officialScene === true && check?.officialRestore === true && check?.pngBytes === bytes.length
-      && bytes.subarray(0, pngSignature.length).equals(pngSignature)
+    return check?.officialScene === true && check?.officialRestore === true && matchesPng(bytes, check.pngBytes)
+      && (!readingPng || matchesPng(readingBuffers[id], check.readingPngBytes))
       && (!staticDelivery || check.officialStaticDelivery === true)
       && (!viewportFramed || check.viewportFramed === true);
   });
@@ -109,7 +115,7 @@ export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, v
     code: 'BROWSER_PROOF_INCOMPLETE', path: '/browser/checks',
     message: 'Browser evidence must be complete official scene/restore/PNG proof or an explicitly labelled test double.',
   }]);
-  return { imageBuffers, reportedOfficial, explicitTestDouble };
+  return { imageBuffers, ...(readingPng && { readingBuffers }), reportedOfficial, explicitTestDouble };
 }
 
 export function admitRestoredDelivery(restored, viewIds, viewport, { explicitTestDouble = false } = {}) {

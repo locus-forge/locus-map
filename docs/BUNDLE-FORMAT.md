@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-20T01:12:58Z"
+updated: "2026-12-22T19:59:24Z"
+source_commit: "3294f40aa735"
+update_event: "user_request"
+context: "changes=L files=12"
 ---
 
 # Chain bundle formats 3 and 4
@@ -140,6 +143,27 @@ Recognized `lm:guide:*` elements must remain unbound from the semantic graph.
 Reader annotations are limited to unbound text, line and free-draw elements;
 unmapped shapes, arrows and bound labels are refused instead of being allowed
 to impersonate model relations or evidence.
+
+### Native arrow bindings
+
+An attached arrow end in a new custom Draw scene uses `elementId`, a relative
+`fixedPoint` pair and a `mode` of `inside`, `orbit` or `skip`. Draw normalizes
+midpoint ratios to `0.5001`. Both coordinates must be finite and within
+`[-10, 10]`. The shape references the arrow once in `boundElements`.
+
+Existing documents may use `elementId`, `focus` and `gap`, including an optional
+`fixedPoint` for elbow arrows. Map reads either format per end and preserves
+legacy bindings on ordinary round trips. Mixing `mode` with `focus` or `gap`
+in one binding is invalid. Older readers that require `focus` and `gap` cannot
+read new fixed-point bindings.
+
+The bundled Excalidraw 0.18.1 editor uses a temporary copy with distance and
+focus values for ordinary arrows. When a card is dragged, Map keeps the
+`inside` ports of ordinary unrotated arrows at the same positions relative to
+their cards. Native elbows use the editor's fixed points. Map keeps the declared
+mode on save and updates a manually moved endpoint on its original shape.
+The conversion never restores a lost link or changes the identity of a target.
+The same direction and reciprocal-link checks apply after editing.
 
 ## Core and browser APIs
 

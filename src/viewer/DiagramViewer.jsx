@@ -27,7 +27,8 @@ import { sketchState, setSketch } from '../adapter/drawingStyle.js';
 import { legendReferencedNodeIds } from '../adapter/page.js';
 import { personPickerLabel } from '../adapter/nativePresentation.js';
 import { inspectAreaLayout } from '../adapter/areas.js';
-import { reconcileMapPresentation } from '../adapter/editGeometry.js';
+import { followDrawPorts, reconcileMapPresentation } from '../adapter/editGeometry.js';
+import { applyEditorBindings, createPortableBindingMapper } from '../adapter/nativeArrowBindings.js';
 import { sceneWarningMessages } from './sceneWarnings.js';
 import { directedPath } from './directedPath.js';
 import { pathBadgeCircle, pathPanelCorner, pathPrimitives } from './highlight.js';
@@ -193,7 +194,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     ? { ...scene, elements: editSource.elements } : scene), [editSource, scene]);
   const openedElements = openedScene.elements;
   const openedIds = useMemo(() => new Set(openedElements.map(element => element.id)), [openedElements]);
-  const draftElements = useCallback(elements => documentDraftElements(elements, openedIds), [openedIds]);
+  const toPortable = useMemo(() => createPortableBindingMapper(scene.elements), [scene]);
+  const draftElements = useCallback(elements => toPortable(documentDraftElements(elements, openedIds)), [openedIds, toPortable]);
   const fullSceneElements = useCallback(elements => mergeRetainedLegend(latestRef.current?.model ?? model, elements, retainedLegendRef.current), [model]);
   const readDraft = useCallback(() => {
     if (!sameInstallation(installedRef.current, model, scene) || !api) return null;
@@ -353,10 +355,12 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const incoming = latest.inspectScene(latest.model, latest.draftElements(elements));
     const restoreBoundEndpoints = !appState.selectedLinearElement && !appState.editingLinearElement
       && !elements.some(element => element.type === 'arrow' && appState.selectedElementIds?.[element.id]);
-    const pageNotes = reconcileMapPresentation(latest.model,nativeElementsRef.current,elements,newElementWith,{
-      restoreBoundEndpoints,routeHistory:routeHistoryRef.current,
-      gestureActive:Boolean(appState.selectedElementsAreBeingDragged || appState.resizingElement),
-    });
+    const pageNotes = latest.model.presentationProfile === DRAW_SCENE_PROFILE && restoreBoundEndpoints && appState.selectedElementsAreBeingDragged
+      ? followDrawPorts(latest.scene.elements, nativeElementsRef.current, elements, newElementWith)
+      : reconcileMapPresentation(latest.model, nativeElementsRef.current, elements, newElementWith, {
+        restoreBoundEndpoints, routeHistory: routeHistoryRef.current,
+        gestureActive: Boolean(appState.selectedElementsAreBeingDragged || appState.resizingElement),
+      });
     const repaired = pageNotes !== elements;
     if (repaired) {
       nativeElementsRef.current = structuredClone(pageNotes);
@@ -491,6 +495,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
           throw indexed.error ?? new Error('Expected a validated Excalidraw version 2 scene.');
         }
         const input = structuredClone(scene);
+        applyEditorBindings(input.elements);
         // The admitted scene is renderer-ready. Re-conversion can alter IDs and geometry.
         // Retained generated canvas legends stay out of display while round-tripping intact.
         const retainedLegend = extractRetainedLegend(model, input.elements);
@@ -520,7 +525,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         };
         installedRef.current = { model, scene, flush, inspectLocated, fitVisit };
         const elements = mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegend);
-        const result = inspectScene(model, elements);
+        const result = inspectScene(model, draftElements(elements));
         if (!result.valid && !draftDrift && latestRef.current.onInstalled) {
           throw Object.assign(new Error('The editor could not install the admitted scene.'), { diagnostics: result.diagnostics });
         }

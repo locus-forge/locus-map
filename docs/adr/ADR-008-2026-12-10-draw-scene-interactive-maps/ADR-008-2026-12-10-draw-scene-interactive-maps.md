@@ -3,10 +3,10 @@ title: "Admit custom Draw Scene sources as first-class interactive maps"
 type: adr
 status: active
 accepted: "2026-12-10"
-updated: "2026-12-19T00:04:53Z"
-source_commit: "6a5bc984b8f4"
+updated: "2026-12-22T19:22:57Z"
+source_commit: "053f628ac9a0"
 update_event: "user_request"
-context: "changes=L files=10"
+context: "changes=L files=27"
 ---
 
 # Admit custom Draw Scene sources as first-class interactive maps
@@ -18,6 +18,15 @@ admitted directly through `locus-map build --source <topic>/<topic>.mjs` and com
 into standard `.locus-map.json` documents with full clickable Inspector (`details`,
 inline `materials`, `sources`, and `[[links]]`), official Chromium
 restore/PNG verification, and safe View/Edit/Save persistence.
+
+## Interactive reading scale (2026-12-22)
+
+The owner reported that failing overview warnings encouraged authors to compress branching
+processes into one screen. Keep the full path scrollable and check its text at 100%.
+A long process with 12 px labels can be readable even when its overview uses a quarter of
+the original size. Reserve Fit thresholds for explicit fixed output. The
+[source reading modes](../../DIAGRAM-SOURCE.md#checks-and-inspector-warnings) apply to
+custom scenes and standard card profiles alike. Viewer zoom controls are unchanged.
 
 ## Composition and named styles
 
