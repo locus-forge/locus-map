@@ -1,4 +1,5 @@
 import {
+  boundTextBox,
   edgeGroupId,
   reconcilePresentation,
   inspectRepairDirection,
@@ -125,4 +126,51 @@ export function reconcileMapPresentation(model, previous, elements, update, opti
     options,
   );
   return applyDrawGeometry(elements, result, update);
+}
+
+// The editor slides ordinary arrow ends along the outline when either card moves.
+// For Draw's fixed inside ports, translate the previous tips with their own cards.
+// Keep the editor's intermediate points, manual edits and native elbow routing.
+export function followDrawPorts(source, previous, elements, update) {
+  const ends = ['startBinding', 'endBinding'];
+  const before = new Map(previous.map(element => [element.id, element]));
+  const current = new Map(elements.map(element => [element.id, element]));
+  const changes = new Map();
+  for (const binding of source) {
+    if (binding.type !== 'arrow' || !ends.some(field => binding[field]?.mode === 'inside')) continue;
+    const arrow = current.get(binding.id), old = before.get(binding.id);
+    if (!arrow || !old || arrow.isDeleted || old.isDeleted || arrow.elbowed || arrow.angle || old.angle
+      || arrow.type !== 'arrow' || old.type !== 'arrow'
+      || !(arrow.points?.length >= 2 && old.points?.length >= 2)) continue;
+    let moved = false;
+    const tips = ends.map((field, end) => {
+      const id = binding[field]?.elementId;
+      if (!id || arrow[field]?.elementId !== id || old[field]?.elementId !== id) return null;
+      const card = current.get(id), prior = before.get(id);
+      if (!card || !prior || card.isDeleted || prior.isDeleted || card.angle !== prior.angle
+        || card.width !== prior.width || card.height !== prior.height) return null;
+      const dx = card.x - prior.x, dy = card.y - prior.y;
+      // The opposite card can make a stationary inside port slide even
+      // when the moving end uses orbit, skip or a legacy binding.
+      if (dx || dy) moved = true;
+      if (binding[field].mode !== 'inside') return null;
+      const [x, y] = end ? old.points.at(-1) : old.points[0];
+      return [old.x + x + dx, old.y + y + dy];
+    });
+    if (!moved || !tips.some(Boolean)) continue;
+    const points = arrow.points.map(([x, y]) => [arrow.x + x, arrow.y + y]);
+    if (tips[0]) points[0] = tips[0];
+    if (tips[1]) points[points.length - 1] = tips[1];
+    const [x, y] = points[0];
+    const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
+    const next = update(arrow, {
+      x, y, points: points.map(([px, py]) => [px - x, py - y]),
+      width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys),
+    });
+    changes.set(arrow.id, next);
+    const label = current.get(arrow.boundElements?.find(ref => ref.type === 'text')?.id);
+    const box = !label?.isDeleted && label?.containerId === arrow.id && boundTextBox(label, next);
+    if (box) changes.set(label.id, update(label, box));
+  }
+  return changes.size ? elements.map(element => changes.get(element.id) ?? element) : elements;
 }

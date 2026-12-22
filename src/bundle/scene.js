@@ -2,6 +2,7 @@ import { catalogIconForFile } from '@locus-forge/locus-draw/assets/browser';
 import { checkEditorFiles } from './catalogFiles.js';
 import { mappingVersionForView } from '../contract/documentVersions.js';
 import { BUNDLE_LIMITS, BundleError, copyJson, record, requireBundle } from './safety.js';
+import { normalizePortRatio } from '../adapter/drawArrow.js';
 import { supportedCardPresentation } from '../adapter/cards/template.js';
 
 const safeId = value => typeof value === 'string' && value.length > 0 && value.length <= 512
@@ -16,6 +17,9 @@ const choice = values => value => values.includes(value);
 const point = value => Array.isArray(value) && value.length === 2 && value.every(coordinate => number(coordinate));
 const points = value => Array.isArray(value) && value.length <= BUNDLE_LIMITS.points && value.every(point);
 const arrowhead = choice([null, 'arrow', 'bar', 'dot', 'circle', 'circle_outline', 'triangle', 'triangle_outline', 'diamond', 'diamond_outline', 'crowfoot_one', 'crowfoot_many', 'crowfoot_one_or_many']);
+const bindingMode = choice(['inside', 'orbit', 'skip']);
+const normalizedFixedPoint = value => point(value)
+  && value.every(coordinate => number(coordinate, -10, 10) && coordinate === normalizePortRatio(coordinate));
 
 function fields(source, validators, label) {
   record(source, label);
@@ -30,6 +34,15 @@ function fields(source, validators, label) {
 
 function binding(value) {
   if (value === null) return null;
+  record(value, 'Binding');
+  const hasMode = Object.hasOwn(value, 'mode');
+  const hasLegacy = Object.hasOwn(value, 'focus') || Object.hasOwn(value, 'gap');
+  requireBundle(!(hasMode && hasLegacy), 'INVALID_SCENE', 'A scene binding cannot mix legacy focus/gap fields with modern mode.');
+  if (hasMode) {
+    const result = fields(value, { elementId: safeId, fixedPoint: normalizedFixedPoint, mode: bindingMode }, 'Binding');
+    requireBundle(['elementId', 'fixedPoint', 'mode'].every(key => Object.hasOwn(result, key)), 'INVALID_SCENE', 'A modern scene binding requires elementId, fixedPoint, and mode.');
+    return result;
+  }
   // Excalidraw 0.18.1 stores an unclamped signed-distance ratio (binding.ts),
   // and restore.ts preserves it. Keep exact finite values under our numeric
   // safety ceiling; official conversion can produce 1.0000000000000007.

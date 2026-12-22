@@ -1,5 +1,5 @@
 import { boundTextBox } from '@locus-forge/locus-draw/geometry';
-import { reversedDrawArrow } from '../adapter/drawArrow.js';
+import { drawArrowPoint, reversedDrawArrow } from '../adapter/drawArrow.js';
 import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
 import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
@@ -446,8 +446,14 @@ function bindDrawArrows(edges, bindings, elementsById) {
     for (const [field, id] of [['startBinding', edge.from], ['endBinding', edge.to]]) {
       const card = elementsById.get(nodes.get(id).anchorId);
       if (!CONTAINER_SHAPES.has(card.type)) continue;
-      if (arrow[field] && arrow[field].elementId !== card.id) reject(`${field} must point to the card for "${id}".`);
-      arrow[field] ??= { elementId: card.id, focus: 0, gap: 3 };
+      if (arrow[field] != null && (!isRecord(arrow[field]) || arrow[field].elementId !== card.id)) {
+        reject(`${field} must point to the card for "${id}".`);
+      }
+      if (arrow[field] == null) {
+        const fixedPoint = drawArrowPoint(arrow, field, card);
+        if (!fixedPoint) reject(`Cannot compute native ${field} for "${id}".`);
+        arrow[field] = { elementId: card.id, fixedPoint, mode: 'inside' };
+      }
       card.boundElements ??= [];
       if (!Array.isArray(card.boundElements)) reject('Invalid card bindings.');
       if (!card.boundElements.some(item => item?.type === 'arrow' && item.id === arrow.id)) {
