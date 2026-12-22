@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-20T01:12:58Z"
-source_commit: "ed39455bfff9"
+updated: "2026-12-22T19:22:57Z"
+source_commit: "053f628ac9a0"
 update_event: "user_request"
-context: "changes=XL files=57"
+context: "changes=L files=27"
 ---
 
 # Draw sources as Locus Map documents
@@ -120,6 +120,27 @@ export default {
 ```
 
 Both ESM (`import ... from '@locus-forge/locus-draw'`) and CommonJS (`createRequire(import.meta.url)('@locus-forge/locus-draw')`) resolve automatically to the builder's pinned `@locus-forge/locus-draw` package even when `<topic>.mjs` lives outside the Map checkout.
+
+### Processes and repeated runs
+
+Before writing or revising a custom workflow or pipeline module, read
+[Sequential chains and decision branches](../skills/locus-map/references/02-choice/visual-composition.md#sequential-chains-and-decision-branches).
+Open the Draw skill identified by `locus-map doctor --json` (`drawSkillPath`). In its
+`references/diagrams-js/authoring.md`, read **Measured cards and text** and
+**Separate data, rendering, and HTML chrome**. Check the relationships before borrowing a layout from an older map.
+
+For successive decisions, start down the page. Put each decision on the path and draw each
+labelled exit from its own decision. Keep the canvas open. Group stages with headings and space
+instead of enclosing every zone in a heavy frame. Measure each card with its actual title,
+status and wrapped body. For example, advance by the height returned by Draw's `nodeCard` plus
+the gap to the next step. Equalizing heights across a row can bury a short decision in empty space.
+
+For a [template and its runs](LOCAL-DOCUMENT.md#shared-workflows-and-run-data), keep the steps,
+decisions and outcomes in one specification. A step can carry `id`, `title`, `role`, `bullets`
+and `artifacts`. Resolve status and selected exits by stable ID from the run data.
+Use one renderer for the neutral template and the populated run. Show the recorded status in words,
+accent the taken branch and keep the other labels legible. A missing result can be unknown.
+A retry or a join need not follow the preceding row. These are module conventions, not extra Map fields.
 
 ### Editable connections and type
 
@@ -282,6 +303,25 @@ build contains `<id>.locus-map.json`, `<id>.png` and `check.json`; PlantUML inpu
 also writes the admitted `source.map.json`. The PNG is a 1600×1000 light canvas
 at device scale 1. It fits the entire official scene, including maps that extend
 beyond the interactive camera's minimum zoom.
+
+To inspect the full drawing at one pixel per scene unit, retain a second PNG with an interactive source build.
+Run from the project root and choose a new output directory with an existing parent.
+
+```sh
+locus-map build --source .locus-map/review/review.mjs --out-dir review-build --reading-png
+```
+
+`--reading-png` (API `readingPng: true`) renders `<id>.reading.png` from the same restored scene.
+It keeps the overview intact. Both images include the Map and Draw versions below the drawing.
+`check.json.outputs.readingPng` names the extra file. The CLI returns `readingPngPath` relative
+to the working directory. Without the flag both fields are absent. An explicit `--out-dir` retains
+the file even for a namesake module. The flag accepts `--multi-screen` and excludes
+`--single-screen`, `--tasks-dir` and `--author`.
+
+The extra export costs memory. Draw's raster limits include padding and the version strip.
+If the full image exceeds them, the build fails with `RASTER_LIMIT` and publishes no document or
+reading PNG. Rebuild without the flag in a fresh directory and inspect each region in the viewer at 100%.
+
 The bundle uses the [feature-selected version](BUNDLE-FORMAT.md) and is reopened through a separate official restore
 before publication. Besides the new output directory, a build writes only its own
 temporary directories (browser profile, Vite dependency cache and prepared public
@@ -443,7 +483,7 @@ refused.
 
 ## Checks and Inspector warnings
 
-Choose a reading mode for `build --source`. The PNG and `fit` measurements always show the whole scene in a 1600×1000 preview.
+Choose a reading mode for `build --source`. The overview PNG and `fit` measurements always refer to the whole scene in a 1600×1000 preview.
 The mode changes the acceptance checks. It does not set the viewer's opening zoom.
 
 | Output | Invocation | Required reading size |
@@ -454,8 +494,14 @@ The mode changes the acceptance checks. It does not set the viewer's opening zoo
 The flags are mutually exclusive and apply only to `--source`. In the JavaScript API, `singleScreen: true` or legacy `multiScreen: false`
 selects fixed output. If both are provided they must describe the same mode. To keep a formerly implicit fixed-size check, opt in explicitly.
 
-At Fit, `FIT_ZOOM_WARNING` warns below 0.70. Below 0.55, `FIT_ZOOM_MIN` warns for interactive maps and fails fixed output.
-`RENDERED_TEXT_MIN` applies the same severity split to text at Fit. In interactive mode `TEXT_AT_100_PERCENT_MIN` checks the reading size.
+In interactive mode, `TEXT_AT_100_PERCENT_MIN` checks the reading size. The report keeps
+`fit.zoom` and `fit.minTextPxByRole` for orientation and omits all three Fit threshold checks.
+Inspect every region at 100%, including exits and the final step. Use the viewer or the
+[reading PNG](#output-and-failure-behavior). A small overview alone gives no reason to compress a process.
+
+Only `--single-screen` applies the three Fit thresholds. `FIT_ZOOM_WARNING` warns below 0.70,
+`FIT_ZOOM_MIN` fails below 0.55 and `RENDERED_TEXT_MIN` fails when text is too small at Fit.
+
 For cards, names require 13 px, body, technology and visible relation labels 10 px, tags, notes, legend and footer 9 px, and page titles 22 px.
 Empty tiers and hidden labels are excluded. Custom `draw-scene-v1` scenes have no card slots.
 The smallest nonblank, non-deleted text in the scene must reach 9 px at the chosen reading scale.

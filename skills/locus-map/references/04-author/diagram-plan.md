@@ -19,8 +19,10 @@ Record the decision in one place. A source comment, a second template and anothe
    Match the chosen visual form, including the heading, fields in one unit, direction of repetition and branch meanings.
    Extend the layout for more items without merging fields or dropping a parallel track.
    For [chains and decisions](../02-choice/visual-composition.md#sequential-chains-and-decision-branches) show the main direction and exits.
+   For custom `draw-scene-v1` workflows, complete the required Draw reading there before writing code.
+   Check each decision and its exits against the actual flow before reusing an old single-screen grid.
    For a matrix, retain the axes that make the comparison meaningful.
-3. **Reading.** Choose interactive inspection or a fixed export. Mark the first answer the reader must find without Inspector.
+3. **Reading.** Choose interactive inspection at 100% (optionally adding `--reading-png` with `--out-dir`) or a fixed `--single-screen` export. Mark the first answer the reader must find without Inspector.
    Identify what a click should explain, which original it opens and where a link leads. Check the [delivery surface](../05-check/checks.md#verify-each-requested-output).
 4. **Decision.** Record who checked the plan, which inputs were used, and either the correction needed or why it is ready.
    An author check does not count as independent review. If a new choice needs the reader, use the [existing checkpoint](../03-preview/component-checkpoint.md).

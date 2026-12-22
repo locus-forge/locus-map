@@ -92,6 +92,9 @@ async function linkNewFile(from, to) {
  */
 export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbuilt, ...options },
   { build = buildDiagram, ...dependencies } = {}) {
+  if (options.readingPng && outputDir === undefined) {
+    throw new DocumentError('INVALID_INVOCATION', 'A reading PNG requires a retained output directory.');
+  }
   const authorPath = await realpath(resolve(sourcePath)).catch(error => {
     throw new DocumentError('SOURCE_UNREADABLE', error.message);
   });

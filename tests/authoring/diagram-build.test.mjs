@@ -36,10 +36,15 @@ function passingMeasurement(overrides = {}) {
   };
 }
 
-test('reader checks default to zoomable interactive readiness and enforce Fit/text under singleScreen', () => {
+test('interactive reading checks text at 100% and only single-screen enforces Fit', () => {
   const scene = { elements: [shape('shape', 'n')] };
-  // Default interactive mode: low Fit zoom and Fit-scaled text warn while 100% scene text, overflow, fonts, and overlap gate the build.
-  assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true }).passed, true);
+  const baseline = evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true });
+  assert.equal(baseline.passed, true);
+  assert.deepEqual(baseline.fit, { zoom: 0.8, minTextPxByRole: { name: 14.4 } });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(baseline.checks.find(check => check.code === code), undefined);
+  }
+
   const zoomable = evaluateDiagramChecks({
     model,
     scene,
@@ -47,41 +52,67 @@ test('reader checks default to zoomable interactive readiness and enforce Fit/te
     browserMeasurement: passingMeasurement({ fitZoom: 0.4, text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 7.2 } } }),
   });
   assert.equal(zoomable.passed, true);
-  for (const code of ['FIT_ZOOM_MIN', 'RENDERED_TEXT_MIN']) {
-    const row = zoomable.checks.find(check => check.code === code);
-    assert.equal(row.severity, 'warning');
-    assert.equal(row.passed, false);
+  assert.deepEqual(zoomable.fit, { zoom: 0.4, minTextPxByRole: { name: 7.2 } });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(zoomable.checks.find(check => check.code === code), undefined);
   }
   assert.equal(zoomable.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN').passed, true);
 
   for (const browserMeasurement of [
-    passingMeasurement({ text: { name: { count: 1, minSceneUnits: 12, minRenderedPx: 9.6 } } }),
+    passingMeasurement({ fitZoom: 1.5, text: { name: { count: 1, minSceneUnits: 12, minRenderedPx: 18 } } }),
+    passingMeasurement({ text: { name: { count: 1, minSceneUnits: 0, minRenderedPx: 14.4 } } }),
     passingMeasurement({ overflows: [{ id: 'name', role: 'name', measuredWidth: 101, measuredHeight: 20, allocatedWidth: 99, allocatedHeight: 20 }] }),
     passingMeasurement({ fontsAvailable: false }),
+    passingMeasurement({ png: { width: 800, height: 500 } }),
+    passingMeasurement({ deviceScaleFactor: 2 }),
   ]) assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true }).passed, false);
 
-  // Explicit single-screen mode (or multiScreen: false) promotes FIT_ZOOM_MIN and RENDERED_TEXT_MIN to errors and omits TEXT_AT_100_PERCENT_MIN.
   for (const options of [{ singleScreen: true }, { multiScreen: false }]) {
     const passing = evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true, ...options });
     assert.equal(passing.passed, true);
+    assert.deepEqual(passing.fit, { zoom: 0.8, minTextPxByRole: { name: 14.4 } });
+    assert.equal(passing.checks.find(check => check.code === 'FIT_ZOOM_MIN').severity, 'error');
+    assert.equal(passing.checks.find(check => check.code === 'FIT_ZOOM_MIN').passed, true);
+    assert.equal(passing.checks.find(check => check.code === 'FIT_ZOOM_WARNING').severity, 'warning');
+    assert.equal(passing.checks.find(check => check.code === 'FIT_ZOOM_WARNING').passed, true);
+    assert.equal(passing.checks.find(check => check.code === 'RENDERED_TEXT_MIN').severity, 'error');
+    assert.equal(passing.checks.find(check => check.code === 'RENDERED_TEXT_MIN').passed, true);
     assert.equal(passing.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+
+    const warnZoom = evaluateDiagramChecks({
+      model, scene, officialBrowser: true, ...options,
+      browserMeasurement: passingMeasurement({ fitZoom: 0.62, text: { name: { count: 1, minSceneUnits: 22, minRenderedPx: 13.64 } } }),
+    });
+    assert.equal(warnZoom.passed, true);
+    assert.equal(warnZoom.checks.find(check => check.code === 'FIT_ZOOM_MIN').passed, true);
+    assert.equal(warnZoom.checks.find(check => check.code === 'FIT_ZOOM_WARNING').passed, false);
+
     for (const browserMeasurement of [
       passingMeasurement({ fitZoom: 0.4 }),
       passingMeasurement({ text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 9.6 } } }),
     ]) assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true, ...options }).passed, false);
   }
 
-  // diagramCheckReport records interactive + readingZoom: 1 by default and single-screen without readingZoom when requested.
-  const defaultReport = diagramCheckReport({ status: 'draft', render: 'passed', checks: zoomable.checks, outputs: {} });
+  const defaultReport = diagramCheckReport({ status: 'draft', render: 'passed', checks: zoomable.checks, fit: zoomable.fit, outputs: {} });
   assert.equal(defaultReport.readingMode, 'interactive');
   assert.equal(defaultReport.readingZoom, 1);
-  const compatReport = diagramCheckReport({ multiScreen: true, status: 'draft', render: 'passed', checks: zoomable.checks, outputs: {} });
+  assert.deepEqual(defaultReport.fit, { zoom: 0.4, minTextPxByRole: { name: 7.2 } });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(defaultReport.checks.find(check => check.code === code), undefined);
+  }
+  const compatReport = diagramCheckReport({ multiScreen: true, status: 'draft', render: 'passed', checks: zoomable.checks, fit: zoomable.fit, outputs: {} });
   assert.equal(compatReport.readingMode, 'interactive');
   assert.equal(compatReport.readingZoom, 1);
-  const singleReport = diagramCheckReport({ singleScreen: true, status: 'draft', render: 'passed', checks: zoomable.checks, outputs: {} });
+  assert.deepEqual(compatReport.fit, { zoom: 0.4, minTextPxByRole: { name: 7.2 } });
+
+  const singleEval = evaluateDiagramChecks({
+    model, scene, singleScreen: true, officialBrowser: true,
+    browserMeasurement: passingMeasurement({ fitZoom: 0.4, text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 7.2 } } }),
+  });
+  const singleReport = diagramCheckReport({ singleScreen: true, status: 'failed', render: 'failed', checks: singleEval.checks, fit: singleEval.fit, outputs: {} });
   assert.equal(singleReport.readingMode, 'single-screen');
   assert.equal(singleReport.readingZoom, undefined);
-
+  assert.deepEqual(singleReport.fit, { zoom: 0.4, minTextPxByRole: { name: 7.2 } });
   const overlapping = { elements: [shape('a', 'a'), shape('b', 'b', 100, 0)] };
   assert.equal(evaluateDiagramChecks({ model: { nodes: [{ id: 'a' }, { id: 'b' }], edges: [] }, scene: overlapping,
     browserMeasurement: passingMeasurement(), officialBrowser: true }).passed, false);
@@ -95,17 +126,20 @@ test('custom scenes check their smallest visible text without assigning card rol
   });
   const wideDraw = passingMeasurement({ fitZoom: 0.45, text: {} });
 
-  // Shapes-only draw-scene-v1 omits text checks cleanly.
   const drawNoText = evaluateDiagramChecks({ model: drawModel, scene, browserMeasurement: wideDraw, officialBrowser: true });
   assert.equal(drawNoText.passed, true);
-  assert.equal(drawNoText.checks.find(check => check.code === 'FIT_ZOOM_MIN').severity, 'warning');
-  assert.equal(drawNoText.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), undefined);
-  assert.equal(drawNoText.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+  assert.deepEqual(drawNoText.fit, { zoom: 0.45, minTextPxByRole: {} });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN', 'TEXT_AT_100_PERCENT_MIN']) {
+    assert.equal(drawNoText.checks.find(check => check.code === code), undefined);
+  }
   const drawNoTextSingle = evaluateDiagramChecks({ model: drawModel, scene, browserMeasurement: wideDraw, officialBrowser: true, singleScreen: true });
   assert.equal(drawNoTextSingle.passed, false);
+  assert.deepEqual(drawNoTextSingle.fit, { zoom: 0.45, minTextPxByRole: {} });
   assert.equal(drawNoTextSingle.checks.find(check => check.code === 'FIT_ZOOM_MIN').severity, 'error');
+  assert.equal(drawNoTextSingle.checks.find(check => check.code === 'FIT_ZOOM_WARNING').severity, 'warning');
+  assert.equal(drawNoTextSingle.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), undefined);
+  assert.equal(drawNoTextSingle.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
 
-  // Readable 15px scene text at low Fit zoom (0.45 -> 6.75px at Fit): passes interactive, fails single-screen; minTextPxByRole stays empty.
   const readableDrawScene = {
     elements: [
       shape('shape', 'n'),
@@ -117,13 +151,16 @@ test('custom scenes check their smallest visible text without assigning card rol
   };
   const drawReadableInteractive = evaluateDiagramChecks({ model: drawModel, scene: readableDrawScene, browserMeasurement: wideDraw, officialBrowser: true });
   assert.equal(drawReadableInteractive.passed, true);
-  assert.deepEqual(drawReadableInteractive.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), {
-    code: 'RENDERED_TEXT_MIN', severity: 'warning', passed: false, ids: [], value: 6.75, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
-  });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(drawReadableInteractive.checks.find(check => check.code === code), undefined);
+  }
   assert.deepEqual(drawReadableInteractive.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), {
     code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: true, ids: [], value: 15, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
   });
-  const drawInteractiveReport = diagramCheckReport({ status: 'draft', render: 'passed', checks: drawReadableInteractive.checks, outputs: {} });
+  assert.deepEqual(drawReadableInteractive.fit, { zoom: 0.45, minTextPxByRole: {} });
+  const drawInteractiveReport = diagramCheckReport({
+    status: 'draft', render: 'passed', checks: drawReadableInteractive.checks, fit: drawReadableInteractive.fit, outputs: {},
+  });
   assert.deepEqual(drawInteractiveReport.fit, { zoom: 0.45, minTextPxByRole: {} });
 
   // Boundary 9px passes interactive at 100%, while microscopic 6px fails interactive even at high zoom.
@@ -143,34 +180,42 @@ test('custom scenes check their smallest visible text without assigning card rol
     officialBrowser: true,
   });
   assert.equal(microDraw.passed, false);
+  assert.deepEqual(microDraw.fit, { zoom: 1.6, minTextPxByRole: {} });
+  for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+    assert.equal(microDraw.checks.find(check => check.code === code), undefined);
+  }
   assert.deepEqual(microDraw.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), {
     code: 'TEXT_AT_100_PERCENT_MIN', severity: 'error', passed: false, ids: [], value: 6, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
   });
 
   // Malformed fontSize on active text fails instead of being silently skipped.
-  const badFontDraw = evaluateDiagramChecks({
-    model: drawModel,
-    scene: { elements: [shape('shape', 'n'), textEl('t-bad', 'Broken', 0)] },
-    browserMeasurement: passingMeasurement({ fitZoom: 0.9, text: {} }),
-    officialBrowser: true,
-  });
-  assert.equal(badFontDraw.passed, false);
-  assert.equal(badFontDraw.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN').value, null);
+  for (const invalidSize of [0, -8, Number.NaN, '12', null]) {
+    const badFontDraw = evaluateDiagramChecks({
+      model: drawModel,
+      scene: { elements: [shape('shape', 'n'), textEl('t-bad', 'Broken', invalidSize)] },
+      browserMeasurement: passingMeasurement({ fitZoom: 0.9, text: {} }),
+      officialBrowser: true,
+    });
+    assert.equal(badFontDraw.passed, false);
+    assert.equal(badFontDraw.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN').value, null);
+  }
 
   // Single-screen draw-scene-v1 fails RENDERED_TEXT_MIN at Fit even when fitZoom itself is >= 0.55, and omits TEXT_AT_100_PERCENT_MIN.
   const fitTextFailScene = { elements: [shape('shape', 'n'), textEl('t-ten', 'Caption', 10)] };
   const moderateZoom = passingMeasurement({ fitZoom: 0.75, text: {} });
-  assert.equal(evaluateDiagramChecks({ model: drawModel, scene: fitTextFailScene, browserMeasurement: moderateZoom, officialBrowser: true }).passed, true);
+  const interactiveModerate = evaluateDiagramChecks({ model: drawModel, scene: fitTextFailScene, browserMeasurement: moderateZoom, officialBrowser: true });
+  assert.equal(interactiveModerate.passed, true);
+  assert.equal(interactiveModerate.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), undefined);
   for (const singleOpts of [{ singleScreen: true }, { multiScreen: false }]) {
     const drawSingleText = evaluateDiagramChecks({ model: drawModel, scene: fitTextFailScene, browserMeasurement: moderateZoom, officialBrowser: true, ...singleOpts });
     assert.equal(drawSingleText.passed, false);
     assert.equal(drawSingleText.checks.find(check => check.code === 'FIT_ZOOM_MIN').passed, true);
+    assert.equal(drawSingleText.checks.find(check => check.code === 'FIT_ZOOM_WARNING').passed, true);
     assert.deepEqual(drawSingleText.checks.find(check => check.code === 'RENDERED_TEXT_MIN'), {
       code: 'RENDERED_TEXT_MIN', severity: 'error', passed: false, ids: [], value: 7.5, limit: { min: DIAGRAM_READABILITY.sceneTextMinPx },
     });
     assert.equal(drawSingleText.checks.find(check => check.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
   }
-
 });
 
 test('reading options must be boolean and select one mode across checks and reports', () => {
@@ -180,8 +225,13 @@ test('reading options must be boolean and select one mode across checks and repo
     const options = { singleScreen, multiScreen: !singleScreen };
     const result = evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true, ...options });
     assert.equal(result.passed, !singleScreen);
-    const report = diagramCheckReport({ ...options, status: 'draft', render: 'passed', checks: result.checks, outputs: {} });
+    assert.equal(Boolean(result.checks.find(row => row.code === 'FIT_ZOOM_MIN')), singleScreen);
+    assert.equal(Boolean(result.checks.find(row => row.code === 'FIT_ZOOM_WARNING')), singleScreen);
+    assert.equal(Boolean(result.checks.find(row => row.code === 'RENDERED_TEXT_MIN')), singleScreen);
+    assert.equal(Boolean(result.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN')), !singleScreen);
+    const report = diagramCheckReport({ ...options, status: 'draft', render: 'passed', checks: result.checks, fit: result.fit, outputs: {} });
     assert.equal(report.readingMode, singleScreen ? 'single-screen' : 'interactive');
+    assert.deepEqual(report.fit, { zoom: 0.4, minTextPxByRole: { name: 14.4 } });
   }
 
   for (const invalid of [
@@ -196,19 +246,101 @@ test('reading options must be boolean and select one mode across checks and repo
   }
 });
 
-test('multi-screen keeps Fit evidence and enforces role sizes at 100% and ordinary geometry checks', () => {
-  const scene = { elements: [shape('shape', 'n')] };
-  const evaluate = (size, overflows = []) => evaluateDiagramChecks({ model, scene, officialBrowser: true, multiScreen: true,
-    browserMeasurement: passingMeasurement({ fitZoom: 0.4, text: { name: { count: 1, minSceneUnits: size, minRenderedPx: size * 0.4 } }, overflows }) });
-  const result = evaluate(18);
-  assert.equal(result.passed, true);
-  for (const code of ['FIT_ZOOM_MIN', 'RENDERED_TEXT_MIN']) {
-    const row = result.checks.find(check => check.code === code);
-    assert.equal(row.severity, 'warning');
-    assert.equal(row.passed, false);
+test('tall canvas with normal cards passes interactive without Fit rows and fails manual single-screen delivery', () => {
+  const tallModel = {
+    nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+    edges: [{ id: 'e1', from: 'a', to: 'b' }, { id: 'e2', from: 'b', to: 'c' }],
+  };
+  const tallScene = {
+    elements: [
+      shape('shape-a', 'a', 80, 80),
+      shape('shape-b', 'b', 80, 1400),
+      shape('shape-c', 'c', 80, 2800),
+    ],
+  };
+  const tallMeasurement = passingMeasurement({
+    fitZoom: 0.28,
+    text: {
+      title: { count: 1, minSceneUnits: 28, minRenderedPx: 7.84 },
+      name: { count: 3, minSceneUnits: 18, minRenderedPx: 5.04 },
+      body: { count: 3, minSceneUnits: 12, minRenderedPx: 3.36 },
+      relation: { count: 2, minSceneUnits: 12, minRenderedPx: 3.36 },
+      tag: { count: 3, minSceneUnits: 11, minRenderedPx: 3.08 },
+    },
+  });
+  const expectedFit = {
+    zoom: 0.28,
+    minTextPxByRole: { name: 5.04, body: 3.36, relation: 3.36, tag: 3.08, title: 7.84 },
+  };
+
+  for (const interactiveOpts of [{}, { multiScreen: true }]) {
+    const result = evaluateDiagramChecks({
+      model: tallModel, scene: tallScene, browserMeasurement: tallMeasurement, officialBrowser: true, ...interactiveOpts,
+    });
+    assert.equal(result.passed, true);
+    assert.deepEqual(result.fit, expectedFit);
+    for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+      assert.equal(result.checks.find(row => row.code === code), undefined);
+    }
+    const textRows = result.checks.filter(row => row.code === 'TEXT_AT_100_PERCENT_MIN');
+    assert.deepEqual(textRows.map(row => row.ids[0]), ['name', 'body', 'relation', 'tag', 'title']);
+    assert.ok(textRows.every(row => row.severity === 'error' && row.passed === true));
+    const report = diagramCheckReport({
+      ...interactiveOpts, status: 'draft', render: 'passed', checks: result.checks, fit: result.fit, outputs: {},
+    });
+    assert.equal(report.readingMode, 'interactive');
+    assert.equal(report.readingZoom, 1);
+    assert.deepEqual(report.fit, expectedFit);
   }
-  assert.equal(evaluate(12).passed, false);
-  assert.equal(evaluate(18, [{ id: 'name' }]).passed, false);
+
+  const shortBodyInteractive = evaluateDiagramChecks({
+    model: tallModel,
+    scene: tallScene,
+    officialBrowser: true,
+    browserMeasurement: passingMeasurement({
+      fitZoom: 1.4,
+      text: {
+        name: { count: 3, minSceneUnits: 18, minRenderedPx: 25.2 },
+        body: { count: 3, minSceneUnits: 9, minRenderedPx: 12.6 },
+        tag: { count: 3, minSceneUnits: 8, minRenderedPx: 11.2 },
+      },
+    }),
+  });
+  assert.equal(shortBodyInteractive.passed, false);
+  assert.deepEqual(
+    shortBodyInteractive.checks.filter(row => row.code === 'TEXT_AT_100_PERCENT_MIN' && !row.passed).map(row => row.ids[0]),
+    ['body', 'tag'],
+  );
+
+  const single = evaluateDiagramChecks({
+    model: tallModel, scene: tallScene, browserMeasurement: tallMeasurement, officialBrowser: true, singleScreen: true,
+  });
+  assert.equal(single.passed, false);
+  assert.deepEqual(single.fit, expectedFit);
+  assert.equal(single.checks.find(row => row.code === 'FIT_ZOOM_MIN').severity, 'error');
+  assert.equal(single.checks.find(row => row.code === 'FIT_ZOOM_MIN').passed, false);
+  assert.equal(single.checks.find(row => row.code === 'FIT_ZOOM_WARNING').severity, 'warning');
+  assert.equal(single.checks.find(row => row.code === 'FIT_ZOOM_WARNING').passed, false);
+  const renderedRows = single.checks.filter(row => row.code === 'RENDERED_TEXT_MIN');
+  assert.deepEqual(renderedRows.map(row => row.ids[0]), ['name', 'body', 'relation', 'tag', 'title']);
+  assert.ok(renderedRows.every(row => row.severity === 'error' && row.passed === false));
+  assert.equal(single.checks.find(row => row.code === 'TEXT_AT_100_PERCENT_MIN'), undefined);
+});
+
+test('invalid Fit measurements cannot pass fixed size checks or invent overview statistics', () => {
+  const scene = { elements: [shape('shape', 'n')] };
+  for (const invalid of [0, -0.5, NaN, Infinity, '0.8', null, undefined]) {
+    const browserMeasurement = passingMeasurement({
+      fitZoom: invalid, text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: invalid } },
+    });
+    const fixed = evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true, singleScreen: true });
+    assert.deepEqual(fixed.fit, { zoom: null, minTextPxByRole: { name: null } });
+    for (const code of ['FIT_ZOOM_MIN', 'FIT_ZOOM_WARNING', 'RENDERED_TEXT_MIN']) {
+      const row = fixed.checks.find(item => item.code === code);
+      assert.equal(row.passed, false);
+      assert.equal(row.value, null);
+    }
+  }
 });
 
 for (const { name, condition = 'only after approval', label, display = true, hidden, ...extra } of [

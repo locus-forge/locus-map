@@ -19,6 +19,9 @@ Follow the [checkout rules](folder.md#source-checkout) for code. The current req
 
 For edits, read project preferences and relevant feedback. Keep the topic, map ID and unaffected titles and links.
 For [architecture revisions](../04-author/connected-diagram.md#technical-architecture-maps), check the affected titles, boundaries and calls.
+Before revising a custom `draw-scene-v1` workflow, follow the
+[composition and Draw reading steps](../02-choice/visual-composition.md#sequential-chains-and-decision-branches).
+Recheck the flow before carrying over an old single-screen grid.
 Test copies under `archive/` and put only requested alternatives in `drafts/`.
 Resume at the first affected step of the [authoring route](../../SKILL.md). A new goal returns to 1, a changed form to 2 and a factual change to 3.
 [Review changed structure](../04-author/diagram-plan.md) at 4 for a source draft. A layout-only correction stays in the build loop at 5.

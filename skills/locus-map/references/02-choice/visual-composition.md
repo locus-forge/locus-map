@@ -19,13 +19,30 @@ Start with the relationships. One complete diagram may extend beyond the window.
 scrollable canvas are fine. Use Fit to orient the reader, then inspect the paths at reading scale.
 Honor an explicitly requested fixed size and test at that size.
 
+Before writing or revising a `.mjs` custom `draw-scene-v1` workflow or pipeline, read this section
+and the installed Draw skill’s `references/diagrams-js/authoring.md` sections **Measured cards and text**
+(`#measured-cards-and-text`) and **Separate data, rendering, and HTML chrome**
+(`#separate-data-rendering-and-html-chrome`). An old single-screen grid is a local example.
+Choose the layout from the current relationships and any explicit constraints.
+
 - **One unbranched chain.** Start top-down. Consider wrapping rows in a snake only for a single
   ordered path with no forks, merges or cycles. Choose by readability, without a step-count threshold.
   A snake describes the order of rows. A zigzag on one arrow is a separate routing problem.
 - **Successive decisions.** Start with a vertical path. Continue downward and send each early exit
   diagonally left or right from its own check. Use either side or both as space and meaning suggest.
-  Two equal outcomes can fan out at the same depth. Preserve additional alternatives, priorities,
-  merges and returns. Use an ordinary title and description for a step. Reserve C4 types for architecture.
+  Put real decision points on the main axis and label each exit. Two equal outcomes can fan out
+  at the same depth. Preserve additional
+  alternatives, priorities, merges and returns. Use an ordinary title and description for a step.
+  Reserve C4 types for architecture.
+- **Measured cards and open canvas.** Size each card strictly to its own measured content (using
+  Draw’s measured primitives such as `nodeCard`, `fitCard`, `textBox`, or `measureText`), never
+  stretching shorter cards to a uniform row or canvas maximum height. Group phases on an open canvas
+  with headings and whitespace. Omit heavy enclosing frames.
+- **Run instances and status.** When rendering a specific instance over a shared workflow, highlight
+  the taken path while keeping alternative or untaken branches legible in a muted style. Keep statuses in the instance data and render them in visible text alongside color
+  cues. A join, retry or skipped step can break a linear order. Never infer or require completion
+  of the previous row. See
+  [shared workflow spec, renderer and nested instances](visual-composition.md#shared-workflow-spec-renderer-and-nested-instances).
 - **Connections.** Prefer clear direct diagonals or supported smooth curves for offset exits.
   Allow bends for obstacles, returns or an explicit notation. Never force a branching flow into
   wrapped rows or a grid to fill empty space or fit a single screen.
@@ -115,10 +132,12 @@ instead needs the actual controls, the file to share and a way to check the resu
 ## Deliver a custom Draw `Scene` into `.locus-map.json` (`draw-scene-v1`)
 
 1. Resolve `@locus-forge/locus-draw/skill` using [installed Draw authoring](draw-skill.md). Read its
-   `SKILL.md`, `references/composition-types/index.md`, `references/diagrams-js/authoring.md`, and
-   `references/diagrams-js/layout.md`.
-2. Author `<topic>/<topic>.mjs` using `@locus-forge/locus-draw` (`Scene`, `layout.*`, `segmentBar`,
-   `calloutRail`, etc.). Bind every clickable region/block with `block.withSemanticId(id)`,
+   `SKILL.md`, `references/composition-types/index.md`, `references/diagrams-js/authoring.md`
+   (including **Measured cards and text** and **Separate data, rendering, and HTML chrome**), and
+   `references/diagrams-js/layout.md`. For workflows and pipelines, read
+   [sequential chains and decision branches](visual-composition.md#sequential-chains-and-decision-branches) first.
+2. Author `<topic>/<topic>.mjs` using `@locus-forge/locus-draw` (`Scene`, `nodeCard`, `fitCard`,
+   `textBox`, `layout.*`, `segmentBar`, `calloutRail`, etc.). Bind every clickable region/block with `block.withSemanticId(id)`,
    `customData: { locusSemanticId: id }`, top-level `bindings`, or inline `block`/`elements`/`elementIds`
    on `nodes` and `relations`. Wrap multi-element visual units in `scene.group([...])` so clicking any
    child element opens the same Inspector card. For a real transfer, declare the directed relation,
@@ -131,6 +150,30 @@ instead needs the actual controls, the file to share and a way to check the resu
    with Edit/Save protection and `[[links]]` support (`from` + `node`) when safe to publish.
    Check [the publication result](../01-context/folder.md#updates). On a copy, inspect both a node and a real edge.
    Move a bound unit, save and reopen it. Check that a mapped rename and a reversed relation are rejected.
+
+### Shared workflow spec, renderer and nested instances
+
+When one workflow or pipeline serves both a canonical overview and individual runs or instances,
+share one renderer and keep run data separate.
+
+```text
+.locus-map/
+  helpers/
+    <workflow>-spec.mjs        # shared steps, real decision points, branch labels and metadata
+    <workflow>-renderer.mjs    # shared draw-scene-v1 Scene renderer (measured per-card heights)
+  <topic>/
+    <topic>.mjs                # thin entrypoint rendering the canonical workflow from helpers
+    <instance>/
+      <instance>.mjs           # thin entrypoint reading data/state.json and calling the shared renderer
+      data/
+        state.json             # recorded path and step/branch statuses (data only)
+```
+
+Keep coordinates in the renderer. Use stable step and exit IDs to apply the recorded state.
+When only the state changes, rebuild the affected instance. A shared spec or renderer change
+requires rebuilding all consumers. Page discovery skips `helpers/` and `data/`. For a working
+pair of entry modules and how to declare inputs, see
+`docs/LOCAL-DOCUMENT.md#shared-workflows-and-run-data` under the Map product root.
 
 ## Deliver a visual-only board
 

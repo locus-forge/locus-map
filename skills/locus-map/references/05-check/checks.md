@@ -1,18 +1,37 @@
 # Reading `check.json`
 
 A build that reaches rendering writes `check.json`: `status` (`draft` or `failed`), `claims` (always `unverified` for a source build),
-`render`, `fit` (the zoom a reader gets at 1600×1000 and the smallest rendered text per role) and `checks`.
+`render`, `fit` (overview zoom at 1600×1000 and minimum rendered text per measured card role) and `checks`.
 Each check has a `code`, `severity`, `passed`, the offending `ids`, its `value` and `limit`.
 `render: "passed"` and `diagnostics: []` are NOT sufficient for readiness: inspect every row in `checks[]` with `passed: false`, including warnings.
 A failed error check means no document was published; the diagnostic PNG beside it, when the render got that
 far, shows what went wrong. Invalid source fails earlier: no directory is created and stderr names the field.
 
-For `build --source` the default is an interactive map. Use Fit for orientation and inspect every region at 100%.
-Expand a crowded canvas before shrinking the type. The legacy `--multi-screen` switch selects the same interactive mode.
-For a fixed preview, pass `--single-screen` and check the whole delivered image at its actual size.
-These two modes are exclusive. Neither switch applies to research or standalone Draw.
+For `build --source` the default is an interactive map (the legacy `--multi-screen` switch selects the same mode).
+Interactive builds keep `fit` summary statistics (`fit.zoom` and smallest rendered text at 1600×1000) in `check.json`
+without emitting `FIT_ZOOM_MIN`, `FIT_ZOOM_WARNING` or `RENDERED_TEXT_MIN` rows in `checks[]`.
+For visible text, `TEXT_AT_100_PERCENT_MIN` (`severity: "error"`) applies at 100% reading scale (minimum **9 px** for
+custom `draw-scene-v1` scenes). Expand a crowded canvas before shrinking type, and visually trace every region at
+100% reading scale, including the end of the flow or series.
+
+For interactive `--source` builds with an explicit `--out-dir`, pass `--reading-png` to also render
+`<id>.reading.png` at 100% reading scale with the producing Map and Draw versions alongside the regular
+1600×1000 `<id>.png` overview.
+
+```sh
+"$MAP_BIN" build --source .locus-map/intake/intake.mjs --out-dir .locus-map/intake/artifacts/builds/1 --reading-png
+```
+
+`--reading-png` records `outputs.readingPng` in `check.json` and `readingPngPath` in the CLI JSON output.
+It is valid only for interactive `--source` builds with an explicit `--out-dir` (not with `--single-screen`,
+research builds or `--tasks-dir`). On `RASTER_LIMIT`, omit the extra PNG, rebuild in a fresh directory
+and inspect every region at 100% in the viewer. Keep the full diagram and readable type.
+
+For an explicitly requested fixed preview, pass `--single-screen`. Fixed mode keeps the legacy Fit checks
+(`FIT_ZOOM_MIN`, `FIT_ZOOM_WARNING`, `RENDERED_TEXT_MIN`) and checks the whole delivered image at its actual size.
+`--single-screen` and `--multi-screen` are mutually exclusive; neither switch applies to research or standalone Draw.
 See “Checks and Inspector warnings” in `docs/DIAGRAM-SOURCE.md` for thresholds and profile coverage.
-For custom `draw-scene-v1` scenes the minimum covers text as a whole. These scenes omit per-role and card layout checks.
+For custom `draw-scene-v1` scenes the 9 px minimum covers text as a whole. These scenes omit per-role and card layout checks.
 Check labels, arrowheads and boundary crossings yourself.
 
 ## Verify each requested output
@@ -20,7 +39,7 @@ Check labels, arrowheads and boundary crossings yourself.
 Record technical checks, standalone image and interactive use separately. Use untested for missing evidence and N/A for an unrequested surface.
 Technical failures remain failures. A passing render or a warning-free custom scene does not establish readability.
 
-- Inspect the actual image once at delivery size. A failed `RENDERED_TEXT_MIN` there disqualifies that image. Where the route omits role measurements, inspect all required labels manually.
+- Inspect the actual image at its reading surface: for an interactive map, require `TEXT_AT_100_PERCENT_MIN` (9 px minimum on `draw-scene-v1`) and visually trace every region at 100%, including the end (using `<id>.reading.png` from `--reading-png` and/or the viewer at 100%). For a fixed `--single-screen` deliverable, inspect the whole image at delivery size; a failed `RENDERED_TEXT_MIN` there disqualifies that image. Where the route omits role measurements, inspect all required labels manually.
 - **Leaf visibility.** For a fixed overview or a request to see all leaves at once, list the in-scope leaf IDs before layout.
   Count each once if the label, parent and requested status are clear without zoom or scrolling.
   Keep hidden, merged and clipped items in the denominator. Report the fraction visible and check the agreed landmarks.
@@ -97,7 +116,7 @@ select the line and the label separately. Both should identify the same transiti
 
 | Code | Means | Fix |
 |---|---|---|
-| `TEXT_AT_100_PERCENT_MIN` (interactive) | Text is too small at the declared 100% reading scale | Use a readable type size and inspect each reading region in the viewer |
+| `TEXT_AT_100_PERCENT_MIN` (interactive) | Text is too small at the declared 100% reading scale (minimum 9 px on custom `draw-scene-v1` scenes) | Use a readable type size and visually trace every 100% region, including the end (in `<id>.reading.png` or the viewer) |
 | `FIT_ZOOM_MIN` (single-screen) | The whole page is too large to read at 1600×1000 (zoom below 0.55) | For an interactive map use the default reading mode. For a fixed-size deliverable, check the requested reading scale and preserve the required content |
 | `RENDERED_TEXT_MIN` (single-screen) | Text falls below its minimum at Fit (including the 9 px custom scene minimum) | Recompose for the fixed size. Switching to interactive mode requires a change to the requested output |
 | `CARD_TEXT_OVERFLOW` | Text does not fit its card | Shorten `body` or `technology` without losing requested content; in C4, `size: "wide"`. Move detail to `details` only when the agreed surface permits Inspector-only text; keep requested canvas content on the canvas. If it still cannot fit, return the surface/split choice to the user |
@@ -115,11 +134,10 @@ select the line and the label separately. Both should identify the same transiti
 
 | Code | Means | What to do |
 |---|---|---|
-| `FIT_ZOOM_WARNING` | Overview zoom below 0.70 | Inspect the overview and the intended reading region |
+| `FIT_ZOOM_WARNING` (single-screen) | Overview zoom below 0.70 on a fixed `--single-screen` build | Inspect the fixed overview and the intended reading region |
 | `TITLE_WRAP_WARNING` | A title wraps awkwardly; `details[]` reports the reason, width deficit and suggested size | Follow the title-width and engineering naming guidance above; preserve technical specifics and clarity rather than compressing titles into cryptic stubs |
 | `TONE_SATURATION_WARNING` | Editorial canvas is flooded with colored tones (`negative`/`caution` on `>= 50%` of cards or `>= 60%` colored cards across `>= 4` cards) | Return cards to neutral by default, reserve color for 1–2 genuine highlights (active pivot or live blocker), and keep closed/negative research outcomes neutral with text or a compact status pill |
 | `CARD_SLOT_OVERLOAD_WARNING` | One or more cards stack `tag`/`badge` + `technology` + dense `body` together or use an overlong ALL-CAPS `tag` | Revisit the visible fields with the installed Draw skill. Keep requested content and put supporting evidence in Inspector `details` |
-| `FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` (interactive) | Whole-map overview falls below the single-screen limits | Verify the pannable view at 100%. For a requested screenshot, recompose until the visible labels are readable at Fit |
 | `DETAILS_MISSING`, `SOURCES_MISSING` | Inspector text or citations are missing | Check [Inspector coverage](../04-author/connected-diagram.md#decide-what-belongs-in-inspector) even on unflagged elements. Resolve gaps in scope and record any unavailable evidence. |
 | `CONDITION_NOT_VISIBLE` | A reminder for every relation with a `condition`: the field shows only in the Inspector | Check that the label words or a note show the guard; then the warning may stay |
 | `LEGEND_STYLE_MISSING` | A declared legend leaves out a style that is used | Add the item, or accept it for card kinds the tags already explain |
@@ -153,7 +171,7 @@ clear of the arrowhead. Compare a direct diagonal or soft bends (`rounded`) wher
 
 ## Build caption
 
-Read both producing package versions on the exported PNG and in the reopened Map document.
+Read both producing package versions on the exported PNG (including `<id>.reading.png` when `--reading-png` is passed) and in the reopened Map document.
 Check the versions against `manifest.provenance.tools` and confirm the caption clears all labels.
 Record a missing or stale caption as a delivery issue. A filename, sidecar or running app badge
 alone cannot identify the build.

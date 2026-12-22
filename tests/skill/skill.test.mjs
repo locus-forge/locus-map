@@ -621,3 +621,50 @@ test('the composition choice reaches both source planning and the decision autho
   const order = await read(path.join(skillRoot, 'references/authoring-order.md'));
   assert.match(order, /### S5\. Placement[\s\S]*?layout\.directBranch\(edgeId\)/);
 });
+
+test('workflow custom draw-scene-v1 route enforces pre-code Draw reads, instance separation and 100% reading checks', async () => {
+  const drawAuthoring = await read(new URL('references/diagrams-js/authoring.md', drawSkill));
+  assert.match(drawAuthoring, /^## Measured cards and text$/m);
+  assert.match(drawAuthoring, /^## Separate data, rendering, and HTML chrome$/m);
+
+  const main = await read(mainPath);
+  const plan = await read(path.join(skillRoot, 'references/04-author/diagram-plan.md'));
+  const revise = await read(path.join(skillRoot, 'references/01-context/revise.md'));
+  const composition = await read(path.join(skillRoot, 'references/02-choice/visual-composition.md'));
+  const checks = await read(path.join(skillRoot, 'references/05-check/checks.md'));
+
+  for (const [label, doc] of [['SKILL.md', main], ['diagram-plan.md', plan], ['revise.md', revise]]) {
+    assert.ok(doc.includes('visual-composition.md#sequential-chains-and-decision-branches'), label);
+  }
+  for (const doc of [main, composition]) {
+    assert.ok(doc.includes('references/diagrams-js/authoring.md'));
+    assert.ok(doc.includes('Measured cards and text'));
+    assert.ok(doc.includes('Separate data, rendering, and HTML chrome'));
+  }
+  assert.match(main, /## 5\. Build and check the result[\s\S]*?Before writing or revising a custom `draw-scene-v1` workflow\/pipeline `\.mjs`[\s\S]*?visual-composition\.md#sequential-chains-and-decision-branches/);
+  assert.match(plan, /single-screen grid/i);
+  assert.match(revise, /single-screen grid/i);
+
+  assert.match(composition, /#measured-cards-and-text/);
+  assert.match(composition, /#separate-data-rendering-and-html-chrome/);
+  assert.match(composition, /size each card strictly to its own measured content/i);
+  assert.match(composition, /open canvas/i);
+  assert.match(composition, /real decision points/i);
+  assert.match(composition, /muted style/i);
+  assert.match(composition, /visible text alongside color/i);
+  assert.match(composition, /never infer or require completion/i);
+  assert.match(composition, /\.locus-map\/[\s\S]*?helpers\/[\s\S]*?-spec\.mjs[\s\S]*?-renderer\.mjs/);
+  assert.match(composition, /<instance>\/[\s\S]*?<instance>\.mjs[\s\S]*?data\/[\s\S]*?state\.json/);
+  assert.ok(composition.includes('LOCAL-DOCUMENT.md#shared-workflows-and-run-data'));
+
+  assert.match(checks, /without emitting `FIT_ZOOM_MIN`, `FIT_ZOOM_WARNING` or `RENDERED_TEXT_MIN`/);
+  assert.doesNotMatch(checks, /`FIT_ZOOM_MIN`, `RENDERED_TEXT_MIN` \(interactive\)/);
+  assert.match(checks, /`FIT_ZOOM_WARNING` \(single-screen\)/);
+  assert.match(checks, /`TEXT_AT_100_PERCENT_MIN`[\s\S]*?9 px/);
+  assert.match(checks, /--reading-png/);
+  assert.match(checks, /<id>\.reading\.png/);
+  assert.match(checks, /outputs\.readingPng/);
+  assert.match(checks, /readingPngPath/);
+  assert.match(checks, /not with `--single-screen`/);
+  assert.match(checks, /--tasks-dir/);
+});

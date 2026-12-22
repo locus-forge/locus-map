@@ -226,7 +226,7 @@ try {
     const { model, chain, scenes: suppliedScenes, provenance } = input;
     const caption = provenance === undefined ? undefined : buildCaption(provenance?.tools);
     if (caption === null) throw new Error('Invalid build versions for PNG export.');
-    const images = {}, exportScenes = {}, layoutDiagnostics = [], diagramMeasurements = {};
+    const images = {}, readingImages = {}, exportScenes = {}, layoutDiagnostics = [], diagramMeasurements = {};
     for (const view of chain?.views ?? [{ id: model.id }]) {
       const projection = chain ? projectedModel(model, view) : model;
       const sourceDescription = chain ? model.description : undefined;
@@ -261,6 +261,14 @@ try {
         staticExportGeometry(activeElements, STATIC_EXPORT, getCommonBounds(activeElements));
       }
       const framed = frameToViewport ? await viewportPng(exportScene, viewport, textSlots, caption) : null;
+      // Both rasters use the same hydrated scene. Never enlarge a downsampled overview.
+      const reading = input.readingPng ? await unframedPng({
+        elements: exportScene.elements.filter(element => !element.isDeleted),
+        appState: { ...exportScene.appState, exportScale: 1, exportBackground: true },
+        files: exportScene.files,
+        exportPadding: 16,
+        getDimensions: (width, height) => rasterDimensions(width, height, 1),
+      }, caption) : null;
       const png = framed?.blob ?? await unframedPng({
           elements: exportScene.elements,
           appState: staticDelivery ? { ...exportScene.appState, exportScale: STATIC_EXPORT.scale } : exportScene.appState,
@@ -272,6 +280,7 @@ try {
       scenes[view.id] = scene;
       if (staticDelivery) exportScenes[view.id] = staticScene;
       images[view.id] = await base64(png);
+      if (reading) readingImages[view.id] = await base64(reading);
       if (framed) diagramMeasurements[view.id] = {
         viewport: observedViewport,
         deviceScaleFactor: devicePixelRatio,
@@ -282,11 +291,13 @@ try {
       layoutDiagnostics.push({ viewId: view.id, diagnostics });
       checks.push({ viewId: view.id, officialScene: true, officialRestore: true, pngBytes: png.size,
         ...(staticDelivery ? { officialStaticDelivery: true } : {}),
+        ...(reading && { readingPngBytes: reading.size }),
         ...(framed ? { viewportFramed: true } : {}) });
     }
     const bundle = chain ? await saveChainBundle({ model, chain, scenes, provenance }) : undefined;
     output.textContent = encodeResult({ ok: true, mode, viewport: observedViewport, staticDelivery,
       ...(chain ? { bundle } : {}), scenes, images, ...(staticDelivery ? { exportScenes } : {}),
+      ...(input.readingPng && { readingImages }),
       ...(frameToViewport ? { diagramMeasurements } : {}), checks, layoutDiagnostics });
   }
 } catch (error) {

@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-19T17:42:58Z"
-source_commit: "b3f8fc43a11d"
+updated: "2026-12-22T19:22:57Z"
+source_commit: "053f628ac9a0"
 update_event: "user_request"
-context: "changes=S files=3"
+context: "changes=L files=27"
 ---
 
 # Accepted viewer design decisions
@@ -21,6 +21,9 @@ context: "changes=S files=3"
 | ADR-006 | 2026-12-05 | — | active | Keep library tabs and document location on fixed rows | [Decision and rationale](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md) |
 | ADR-007 | 2026-12-05 | — | active | Keep canvas selection native in Edit | [Decision and rationale](adr/ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) |
 | ADR-008 | 2026-12-10 | — | active | Admit custom Draw Scene sources as first-class interactive maps | [Decision and rationale](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md) |
+
+The [interactive reading decision](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#interactive-reading-scale-2026-12-22)
+separates a whole-map overview from the scale used to check process labels.
 
 The [sequence marker decision](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#sequence-markers-2026-12-19)
 keeps single events, activity spans and message targets distinct in new custom scenes.
