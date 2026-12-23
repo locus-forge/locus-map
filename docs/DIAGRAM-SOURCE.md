@@ -582,12 +582,15 @@ Open, Save and regeneration are documented in [local documents](LOCAL-DOCUMENT.m
 
 ## Fold an authored tree
 
-In a schema-v1 JSON source, set `readingTree.rootId` to the root node ID and
+In a schema-v1 JSON source or a `draw-scene-v1` module (such as a two-sided
+`layout.roadmapTree` scene), set `readingTree.rootId` to the root node ID and
 `readingTree.edgeIds` to the existing relation IDs in sibling reading order.
 The declaration covers a single rooted tree in a semantic view. A node with two parents, a cycle
 or an additional cross-link requires an ordinary diagram. Existing sources
 open with their authored layout. Authors can generate the declaration from
-nested JavaScript data without computing coordinates.
+nested JavaScript data without computing coordinates. For `draw-scene-v1` trees,
+folding keeps the authored styling, side split and smooth branch curves while
+showing a hidden-item count pill on collapsed branches.
 
 In a source checkout, run `node examples/compact-tree/map.mjs > garden.map.json`,
 then `node scripts/locus-map.mjs build --source garden.map.json --out-dir garden-build`.

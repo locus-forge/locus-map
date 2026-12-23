@@ -1,7 +1,7 @@
 # Explore Locus Map
 
 Try the [C4 map from the README](#builder-and-viewer) or start with the [overview](#overview).
-Explore [system architecture](#system-architecture), [your first edit](#build-and-edit-sequence), [saving](#saving-a-map), [finding maps](#the-workspace) or [research roles](#workflow-ownership).
+Explore [system architecture](#system-architecture), [your first edit](#build-and-edit-sequence), [saving](#saving-a-map), [finding maps](#the-workspace), [research roles](#workflow-ownership) or the [foldable capabilities roadmap](#capabilities-roadmap).
 In the viewer, select a card or an arrow to read its explanation and inspect the cited code.
 
 ## Open the interactive library
@@ -78,6 +78,15 @@ Then follow **Fresh reader** to see when the assessor can use the answer key.
 [Open document](architecture/workflow-ownership/workflow-ownership.locus-map.json) · [Author source](architecture/workflow-ownership/workflow-ownership.mjs) · [Research phases](../docs/PI-WORKFLOW.md#phases) · [Run verification](../docs/PI-WORKFLOW.md#post-launch-check-and-acceptance)
 
 ![The research team gathers evidence, reviews a proposed view and checks what an independent reader understood.](renders/06-workflow-ownership.png)
+
+## Capabilities roadmap
+
+Start at **Locus Map** in the center and fold or expand any branch with the markers beside each heading.
+**Author & Build** fans left through sources, layouts, verification and bundles. **Explore & Edit** fans right through workspace browsing, the Inspector, canvas controls and safe edits.
+
+[Open document](architecture/capabilities-roadmap/capabilities-roadmap.locus-map.json) · [Author source](architecture/capabilities-roadmap/capabilities-roadmap.mjs) · [Foldable reading trees](../docs/DIAGRAM-SOURCE.md#fold-an-authored-tree)
+
+![A two-sided roadmap tree centered on Locus Map, with Author & Build branches extending left in purple and Explore & Edit branches extending right in teal.](renders/08-capabilities-roadmap.png)
 
 ## Refresh an example
 
