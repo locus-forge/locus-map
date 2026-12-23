@@ -18,6 +18,7 @@ const ROOT_KEYS = new Set([
   'nodes',
   'relations',
   'bindings',
+  'readingTree',
 ]);
 
 const NODE_KEYS = new Set([
@@ -393,6 +394,16 @@ export function validateDrawSceneSource(input, drawBindings = null) {
     }
   }
   if (Object.hasOwn(copy, 'bindings')) validateBindingsList(copy.bindings, '/bindings', report);
+  if (Object.hasOwn(copy, 'readingTree')) {
+    if (!isRecord(copy.readingTree)
+      || Object.keys(copy.readingTree).some(key => key !== 'rootId' && key !== 'edgeIds')
+      || typeof copy.readingTree.rootId !== 'string'
+      || !copy.readingTree.rootId.trim()
+      || !Array.isArray(copy.readingTree.edgeIds)
+      || copy.readingTree.edgeIds.some(id => typeof id !== 'string' || !id)) {
+      report('INVALID_READING_TREE', '/readingTree', 'Expected readingTree with only non-empty string rootId and string array edgeIds.');
+    }
+  }
   // Note: passive `drawBindings.autoBindings` (from Draw layout helpers like `indentedTree`
   // whose automatic IDs may contain `/`) are filtered safely during compilation rather than
   // rejected up front; explicit `blockBindings` from `withSemanticId` are strictly validated.
@@ -866,6 +877,7 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
             maxNodes: modelNodes.length,
             nodeIds: modelNodes.map(node => node.id),
             edgeIds: modelEdges.map(edge => edge.id),
+            ...(source.readingTree !== undefined ? { readingTree: source.readingTree } : {}),
           },
         ],
         links: [],

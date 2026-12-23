@@ -123,7 +123,25 @@ try {
   await wait(() => !item(api, leafId) && !document.querySelector('.lm-highlights'), 'A folded leaf kept its neighbours highlighted');
   inspectLeaf().click();
   await wait(() => item(api, leafId) && document.querySelector('.lm-inspector')?.dataset.semanticId === 'herbs', 'Explicit inspection did not reveal the folded leaf');
-  output.textContent = JSON.stringify({ok: true, markerSizing: true, anchorStable: true, fullSave: true, editOfHiddenLeaf: true, copiedDraftDelta: true});
+  // Verify two-sided draw-scene-v1 roadmap tree folding, directional handles, count pills, and opposite-side stability.
+  const roadmapBundle = await (await fetch('/__roadmap-bundle')).json();
+  let roadmapApi;
+  const roadmapClient = { canWrite: false, read: async () => ({ bundle: roadmapBundle, revision: '1', path: 'capabilities-roadmap.locus-map.json' }) };
+  root.render(<ViewChainViewer documentClient={roadmapClient} onReady={editor => { roadmapApi = editor; }} />);
+  const verifyBtn = () => document.querySelector('button[aria-label="Collapse Verification"], button[aria-label="Expand Verification"]');
+  const inspectBtn = () => document.querySelector('button[aria-label="Collapse Inspector"]');
+  const rootBtn = () => document.querySelector('button[aria-label="Collapse Locus Map"]');
+  const bySemantic = id => roadmapApi?.getSceneElements().find(el => el.customData?.locusMap?.kind === 'node' && el.customData.locusMap.semanticId === id && el.customData.locusMap.role === 'shape');
+  await wait(() => roadmapApi && verifyBtn() && inspectBtn() && rootBtn() && bySemantic('route-detours'), 'Roadmap tree fold controls did not render');
+  assert(verifyBtn().dataset.side === 'left' && inspectBtn().dataset.side === 'right' && rootBtn().dataset.side === 'bottom', 'Unexpected roadmap handle sides');
+  const beforeVerify = JSON.stringify([bySemantic('verification').x, bySemantic('verification').y, bySemantic('inspector').x, bySemantic('inspector').y]);
+  verifyBtn().click();
+  await wait(() => !bySemantic('route-detours') && verifyBtn().getAttribute('aria-expanded') === 'false', 'Roadmap branch did not collapse');
+  assert(verifyBtn().querySelector('.lm-tree-fold-count')?.textContent === '6', 'Collapsed roadmap pill did not report hidden descendant count');
+  assert(JSON.stringify([bySemantic('verification').x, bySemantic('verification').y, bySemantic('inspector').x, bySemantic('inspector').y]) === beforeVerify, 'Roadmap anchor or opposite side moved on fold');
+  verifyBtn().click();
+  await wait(() => bySemantic('route-detours') && verifyBtn().getAttribute('aria-expanded') === 'true', 'Roadmap branch did not re-expand');
+  output.textContent = JSON.stringify({ok: true, markerSizing: true, anchorStable: true, fullSave: true, editOfHiddenLeaf: true, copiedDraftDelta: true, roadmapTwoSided: true});
 } catch (error) {
   output.textContent = JSON.stringify({ok: false, error: error.stack ?? String(error)});
 }
