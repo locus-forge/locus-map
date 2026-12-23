@@ -7,7 +7,7 @@ import { boundTextBox, findSemanticElement, semanticElementId, inspectSemanticDr
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, createClickableHitCache, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
 import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
-import { currentScene, sameInstallation } from '../../src/viewer/sceneState.js';
+import { captureSceneIdentity, currentScene, sameInstallation, samePersistedScene } from '../../src/viewer/sceneState.js';
 import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
 import { directedPath } from '../../src/viewer/directedPath.js';
 import { layoutEngines } from '../setup.mjs';
@@ -589,4 +589,55 @@ test('createClickableHitCache resolves semantic items lazily, skips empty canvas
 test('viewer.css scopes hover pointer cursor strictly to View mode on clickable canvas', () => {
   const css = readFileSync(new URL('../../src/viewer/viewer.css', import.meta.url), 'utf8');
   assert.match(css, /\.lm-viewer\[data-mode="view"\]\s+\.lm-viewer-stage\[data-clickable="true"\]\s+\.lm-editor\s+canvas\.interactive\s*\{\s*cursor:\s*pointer\s*!important;\s*\}/);
+});
+
+test('samePersistedScene ignores camera and UI state while detecting every persisted element, file, and canvas setting change', () => {
+  const baseElements = [
+    { id: 'a', type: 'rectangle', x: 10, y: 20, width: 100, height: 60, version: 1, versionNonce: 111, isDeleted: false, updated: 1000, roughness: 0 },
+    { id: 'b', type: 'text', x: 30, y: 40, width: 50, height: 20, version: 2, versionNonce: 222, isDeleted: false, updated: 1001, text: 'Alpha', originalText: 'Alpha' },
+  ];
+  const baseState = { viewBackgroundColor: '#ffffff', gridSize: null, gridStep: 5, gridModeEnabled: false, zoom: { value: 1 }, scrollX: 0, scrollY: 0, shouldCacheIgnoreZoom: false, theme: 'light' };
+  const svgA = `data:image/svg+xml;base64,${'A'.repeat(200)}X${'A'.repeat(200)}`;
+  const svgB = `data:image/svg+xml;base64,${'A'.repeat(200)}Y${'A'.repeat(200)}`;
+  const baseFiles = { f1: { id: 'f1', version: 1, mimeType: 'image/svg+xml', dataURL: svgA } };
+  const snap = captureSceneIdentity(baseElements, baseState, baseFiles);
+
+  // Camera, theme, hover, and cache-flag updates keep persisted identity identical.
+  assert.equal(samePersistedScene(snap, baseElements, {
+    ...baseState, zoom: { value: 0.42 }, scrollX: -320, scrollY: 185, shouldCacheIgnoreZoom: true, theme: 'dark', selectedElementIds: { a: true },
+  }, baseFiles), true);
+
+  // Persisted canvas settings invalidate identity.
+  assert.equal(samePersistedScene(snap, baseElements, { ...baseState, viewBackgroundColor: '#f8fafc' }, baseFiles), false);
+  assert.equal(samePersistedScene(snap, baseElements, { ...baseState, gridModeEnabled: true }, baseFiles), false);
+  assert.equal(samePersistedScene(snap, baseElements, { ...baseState, gridSize: 20 }, baseFiles), false);
+  assert.equal(samePersistedScene(snap, baseElements, { ...baseState, gridStep: 10 }, baseFiles), false);
+
+  // Unversioned cloned/replaced element edits (text, roughness, reorder) invalidate identity immediately.
+  assert.equal(samePersistedScene(snap, [baseElements[0], { ...baseElements[1], text: 'Edited', originalText: 'Edited' }], baseState, baseFiles), false);
+  assert.equal(samePersistedScene(snap, [{ ...baseElements[0], roughness: 1 }, baseElements[1]], baseState, baseFiles), false);
+  assert.equal(samePersistedScene(snap, [baseElements[1], baseElements[0]], baseState, baseFiles), false);
+
+  // Native in-place Excalidraw mutations bump version/versionNonce/isDeleted/updated and invalidate identity.
+  const mutated = baseElements.map(el => ({ ...el }));
+  const mutatedSnap = captureSceneIdentity(mutated, baseState, baseFiles);
+  mutated[0].version = 2;
+  assert.equal(samePersistedScene(mutatedSnap, mutated, baseState, baseFiles), false);
+  mutated[0].version = 1;
+  mutated[0].versionNonce = 999;
+  assert.equal(samePersistedScene(mutatedSnap, mutated, baseState, baseFiles), false);
+  mutated[0].versionNonce = 111;
+  mutated[0].isDeleted = true;
+  assert.equal(samePersistedScene(mutatedSnap, mutated, baseState, baseFiles), false);
+  mutated[0].isDeleted = false;
+  mutated[0].updated = 2000;
+  assert.equal(samePersistedScene(mutatedSnap, mutated, baseState, baseFiles), false);
+
+  // Attached file changes — including same-length middle-byte SVG replacement in place or by copy — invalidate identity.
+  assert.equal(samePersistedScene(snap, baseElements, baseState, {}), false);
+  assert.equal(samePersistedScene(snap, baseElements, baseState, { f1: { ...baseFiles.f1, dataURL: svgB } }), false);
+  const inPlaceFiles = { f1: { ...baseFiles.f1 } };
+  const fileSnap = captureSceneIdentity(baseElements, baseState, inPlaceFiles);
+  inPlaceFiles.f1.dataURL = svgB;
+  assert.equal(samePersistedScene(fileSnap, baseElements, baseState, inPlaceFiles), false);
 });

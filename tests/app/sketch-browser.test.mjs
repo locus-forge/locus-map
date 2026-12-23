@@ -225,6 +225,20 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await button('Zoom in').click(wait);
   assert.notEqual(await zoomStatus.textContent(), beforeZoom);
   await button('Fit').click(wait);
+  const fittedZoom = await zoomStatus.textContent();
+  // Queued Ctrl+wheel on SketchCanvas must not override an immediately following Fit click.
+  await page.evaluate(() => {
+    const active = document.querySelector('.lm-project-active');
+    const c = active.querySelector('.lm-sketch-canvas canvas.interactive');
+    const rect = c.getBoundingClientRect();
+    c.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120,
+      clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+    }));
+    active.querySelector('.lm-camera button[title^="Fit"]').click();
+  });
+  await page.waitForTimeout(80);
+  assert.equal(await zoomStatus.textContent(), fittedZoom);
   await button('Edit').click(wait);
   assert.equal(await button('Edit').getAttribute('aria-pressed'), 'true');
   await page.locator('.lm-project-active [data-testid="toolbar-rectangle"]').waitFor(wait);

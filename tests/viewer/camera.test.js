@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
+import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, WHEEL_ZOOM_SETTLE_MS, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
 
 test('step zoom preserves the viewport centre in scene coordinates and returns camera state only', () => {
   for (const zoom of [0.1, 0.67, 1, 4, 29.9]) {
@@ -225,12 +225,148 @@ test('attachWheelZoom filters non-canvas targets and excluded containers while p
     enabled = false;
     assert.deepEqual(dispatch(), { prevented: false, stopped: false });
     enabled = true;
-    // Active canvas Cmd+wheel applies ~5% zoom and cancels Excalidraw's handler.
+    // Active canvas Cmd+wheel applies ~5% zoom, enables zoom cache reuse, and cancels Excalidraw's handler.
     assert.deepEqual(dispatch(), { prevented: true, stopped: true });
     assert.equal(applied.length, 1);
     assert.equal(applied[0].zoom.value, 1.05);
+    assert.equal(applied[0].shouldCacheIgnoreZoom, true);
     detach();
     assert.equal(listener, null);
+  } finally {
+    if (prevCanvas === undefined) delete globalThis.HTMLCanvasElement;
+    else globalThis.HTMLCanvasElement = prevCanvas;
+  }
+});
+
+test('attachWheelZoom coalesces intra-frame wheel bursts, reuses element cache during scroll, and settles cleanly', async () => {
+  class FakeCanvas {
+    closest() { return null; }
+  }
+  const prevCanvas = globalThis.HTMLCanvasElement;
+  globalThis.HTMLCanvasElement = FakeCanvas;
+  try {
+    let listener = null;
+    const container = {
+      addEventListener(_type, fn) { listener = fn; },
+      removeEventListener(_type, fn) { if (listener === fn) listener = null; },
+    };
+    const state = { width: 800, height: 600, offsetLeft: 0, offsetTop: 0, scrollX: 0, scrollY: 0, zoom: { value: 1 }, shouldCacheIgnoreZoom: false };
+    const applied = [];
+    const frames = new Map();
+    let nextFrameId = 1;
+    const flushFrames = () => {
+      const batch = [...frames.values()];
+      frames.clear();
+      for (const fn of batch) fn();
+    };
+    assert.equal(WHEEL_ZOOM_SETTLE_MS, 300);
+    const detach = attachWheelZoom(container, {
+      getApi: () => ({ getAppState: () => state }),
+      applyCamera: (_api, next) => {
+        applied.push(next);
+        Object.assign(state, next);
+      },
+      scheduleFrame: fn => {
+        const id = nextFrameId++;
+        frames.set(id, fn);
+        return id;
+      },
+      cancelFrame: id => frames.delete(id),
+      settleMs: 25,
+    });
+    const fire = (deltaY, clientX = 400, clientY = 300) => {
+      let prevented = false, stopped = false;
+      listener({
+        ctrlKey: true, metaKey: false, deltaY, deltaMode: 0, clientX, clientY,
+        target: new FakeCanvas(),
+        preventDefault() { prevented = true; },
+        stopPropagation() { stopped = true; },
+      });
+      return { prevented, stopped };
+    };
+
+    // Six intra-frame smooth-scroll events collapse into one camera update anchored on the latest cursor.
+    for (let i = 0; i < 6; i++) {
+      assert.deepEqual(fire(-16, 300 + i * 20, 250), { prevented: true, stopped: true });
+    }
+    assert.equal(frames.size, 1);
+    assert.equal(applied.length, 0);
+    flushFrames();
+    assert.equal(applied.length, 1);
+    assert.equal(applied[0].shouldCacheIgnoreZoom, true);
+    assert.ok(applied[0].zoom.value > 1.045 && applied[0].zoom.value < 1.055);
+    assert.equal(state.shouldCacheIgnoreZoom, true);
+
+    // Waiting past settleMs restores crisp rendering once without touching camera coordinates.
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(applied.length, 2);
+    assert.deepEqual(applied[1], { shouldCacheIgnoreZoom: false });
+    assert.equal(state.shouldCacheIgnoreZoom, false);
+
+    // Scrolling beyond MIN_ZOOM still prevents browser zoom without applying redundant updates.
+    state.zoom = { value: MIN_ZOOM };
+    assert.deepEqual(fire(100), { prevented: true, stopped: true });
+    assert.equal(frames.size, 0);
+    flushFrames();
+    assert.equal(applied.length, 2);
+
+    // Direction reversals at MIN_ZOOM and MAX_ZOOM within one frame preserve bounded sequential steps.
+    state.zoom = { value: MIN_ZOOM };
+    state.scrollX = 0; state.scrollY = 0;
+    assert.deepEqual(fire(100, 400, 300), { prevented: true, stopped: true });
+    assert.deepEqual(fire(-100, 400, 300), { prevented: true, stopped: true });
+    flushFrames();
+    assert.equal(applied.at(-1).zoom.value, 0.105);
+
+    state.zoom = { value: MAX_ZOOM };
+    state.scrollX = 0; state.scrollY = 0;
+    assert.deepEqual(fire(-100, 400, 300), { prevented: true, stopped: true });
+    assert.deepEqual(fire(100, 400, 300), { prevented: true, stopped: true });
+    flushFrames();
+    assert.equal(applied.at(-1).zoom.value, 28.5);
+
+    // Multiple anchors in one frame match sequential zoomAtViewportPoint exactly.
+    state.zoom = { value: 1 };
+    state.scrollX = -120; state.scrollY = 45;
+    const seq1 = zoomAtViewportPoint(state, wheelZoomTarget(1, -100), 100, 200);
+    const seq2 = zoomAtViewportPoint({ ...state, ...seq1 }, wheelZoomTarget(seq1.zoom.value, -100), 600, 400);
+    fire(-100, 100, 200);
+    fire(-100, 600, 400);
+    flushFrames();
+    assert.equal(applied.at(-1).zoom.value, seq2.zoom.value);
+    assert.ok(Math.abs(applied.at(-1).scrollX - seq2.scrollX) < 1e-9);
+    assert.ok(Math.abs(applied.at(-1).scrollY - seq2.scrollY) < 1e-9);
+
+    // Explicit cancel() drops queued wheel input before commands like Fit.
+    const countBeforeCancel = applied.length;
+    fire(-100, 400, 300);
+    assert.equal(frames.size, 1);
+    detach.cancel();
+    assert.equal(frames.size, 0);
+    flushFrames();
+    assert.equal(applied.length, countBeforeCancel);
+
+    // An external camera change before rAF also discards stale queued wheel input.
+    fire(-100, 400, 300);
+    assert.equal(frames.size, 1);
+    state.zoom = { value: 0.75 };
+    state.scrollX = 12; state.scrollY = -34;
+    flushFrames();
+    assert.equal(applied.length, countBeforeCancel);
+    assert.equal(state.zoom.value, 0.75);
+
+    // Detaching mid-zoom cancels pending frames and clears active shouldCacheIgnoreZoom.
+    state.zoom = { value: 1 };
+    state.shouldCacheIgnoreZoom = false;
+    fire(-100);
+    flushFrames();
+    assert.equal(state.shouldCacheIgnoreZoom, true);
+    fire(-100);
+    assert.equal(frames.size, 1);
+    detach();
+    assert.equal(frames.size, 0);
+    assert.equal(state.shouldCacheIgnoreZoom, false);
+    assert.deepEqual(applied.at(-1), { shouldCacheIgnoreZoom: false });
   } finally {
     if (prevCanvas === undefined) delete globalThis.HTMLCanvasElement;
     else globalThis.HTMLCanvasElement = prevCanvas;

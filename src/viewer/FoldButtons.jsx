@@ -5,10 +5,13 @@ export function FoldButtons({ api, stageRef, tree, indexes, detailTargets, onTog
   const [points, setPoints] = useState([]);
   useLayoutEffect(() => {
     const stage = stageRef.current;
+    let frame;
     function refresh() {
+      frame = undefined;
+      if (!stage.isConnected) return;
       const bounds = stage.getBoundingClientRect(), camera = api.getAppState();
       const zoom = camera.zoom.value;
-      if (zoom < 0.5) { setPoints([]); return; }
+      if (zoom < 0.5) { setPoints(previous => previous.length ? [] : previous); return; }
       const size = Math.min(16, Math.round(8 + 8 * zoom));
       const result = [];
       for (const id of tree.prepared.owners) {
@@ -23,11 +26,15 @@ export function FoldButtons({ api, stageRef, tree, indexes, detailTargets, onTog
       }
       setPoints(result);
     }
+    const schedule = () => { if (frame === undefined) frame = requestAnimationFrame(refresh); };
     refresh();
-    const stop = api.onScrollChange(refresh), observer = new ResizeObserver(refresh);
+    const stop = api.onScrollChange(schedule), observer = new ResizeObserver(schedule);
     observer.observe(stage);
-    window.addEventListener('scroll', refresh, true);
-    return () => { stop(); observer.disconnect(); window.removeEventListener('scroll', refresh, true); };
+    window.addEventListener('scroll', schedule, true);
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      stop(); observer.disconnect(); window.removeEventListener('scroll', schedule, true);
+    };
   }, [api, stageRef, tree, detailTargets]);
   return <div className="lm-drilldowns">{points.map(({ id, x, y, size }) => {
     const expanded = !tree.state.collapsed.has(id);
