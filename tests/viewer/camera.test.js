@@ -306,11 +306,58 @@ test('attachWheelZoom coalesces intra-frame wheel bursts, reuses element cache d
     // Scrolling beyond MIN_ZOOM still prevents browser zoom without applying redundant updates.
     state.zoom = { value: MIN_ZOOM };
     assert.deepEqual(fire(100), { prevented: true, stopped: true });
+    assert.equal(frames.size, 0);
     flushFrames();
     assert.equal(applied.length, 2);
 
+    // Direction reversals at MIN_ZOOM and MAX_ZOOM within one frame preserve bounded sequential steps.
+    state.zoom = { value: MIN_ZOOM };
+    state.scrollX = 0; state.scrollY = 0;
+    assert.deepEqual(fire(100, 400, 300), { prevented: true, stopped: true });
+    assert.deepEqual(fire(-100, 400, 300), { prevented: true, stopped: true });
+    flushFrames();
+    assert.equal(applied.at(-1).zoom.value, 0.105);
+
+    state.zoom = { value: MAX_ZOOM };
+    state.scrollX = 0; state.scrollY = 0;
+    assert.deepEqual(fire(-100, 400, 300), { prevented: true, stopped: true });
+    assert.deepEqual(fire(100, 400, 300), { prevented: true, stopped: true });
+    flushFrames();
+    assert.equal(applied.at(-1).zoom.value, 28.5);
+
+    // Multiple anchors in one frame match sequential zoomAtViewportPoint exactly.
+    state.zoom = { value: 1 };
+    state.scrollX = -120; state.scrollY = 45;
+    const seq1 = zoomAtViewportPoint(state, wheelZoomTarget(1, -100), 100, 200);
+    const seq2 = zoomAtViewportPoint({ ...state, ...seq1 }, wheelZoomTarget(seq1.zoom.value, -100), 600, 400);
+    fire(-100, 100, 200);
+    fire(-100, 600, 400);
+    flushFrames();
+    assert.equal(applied.at(-1).zoom.value, seq2.zoom.value);
+    assert.ok(Math.abs(applied.at(-1).scrollX - seq2.scrollX) < 1e-9);
+    assert.ok(Math.abs(applied.at(-1).scrollY - seq2.scrollY) < 1e-9);
+
+    // Explicit cancel() drops queued wheel input before commands like Fit.
+    const countBeforeCancel = applied.length;
+    fire(-100, 400, 300);
+    assert.equal(frames.size, 1);
+    detach.cancel();
+    assert.equal(frames.size, 0);
+    flushFrames();
+    assert.equal(applied.length, countBeforeCancel);
+
+    // An external camera change before rAF also discards stale queued wheel input.
+    fire(-100, 400, 300);
+    assert.equal(frames.size, 1);
+    state.zoom = { value: 0.75 };
+    state.scrollX = 12; state.scrollY = -34;
+    flushFrames();
+    assert.equal(applied.length, countBeforeCancel);
+    assert.equal(state.zoom.value, 0.75);
+
     // Detaching mid-zoom cancels pending frames and clears active shouldCacheIgnoreZoom.
     state.zoom = { value: 1 };
+    state.shouldCacheIgnoreZoom = false;
     fire(-100);
     flushFrames();
     assert.equal(state.shouldCacheIgnoreZoom, true);

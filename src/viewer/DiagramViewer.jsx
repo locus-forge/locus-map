@@ -12,7 +12,7 @@ import '@excalidraw/excalidraw/index.css';
 import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createClickableHitCache, createGestureTracker, resolveHit, singleSelection } from './interaction.js';
-import { currentScene, documentDraftElements, sameInstallation, sceneVersionKey } from './sceneState.js';
+import { captureSceneIdentity, currentScene, documentDraftElements, sameInstallation, samePersistedScene } from './sceneState.js';
 import { OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, observeCanvasResize, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
 import { ZoomButtons } from './ZoomButtons.jsx';
 import { hasHtmlOriginal } from '../contract/readingMaterials.js';
@@ -155,8 +155,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const legendNodes = useMemo(() => legendReferencedNodeIds(model), [model]);
   const [drawingStyle, setDrawingStyle] = useState(() => sketchState(scene?.elements, legendNodes));
   const [theme, setTheme] = useState('light');
-  const stageRef = useRef(null), returnFocusRef = useRef(null), legendAnchorRef = useRef(null), legendToggleRef = useRef(null);
-  const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), lastChangeKeyRef = useRef(''), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
+  const stageRef = useRef(null), returnFocusRef = useRef(null), legendAnchorRef = useRef(null), legendToggleRef = useRef(null), wheelZoomRef = useRef(null);
+  const installedRef = useRef(null), latestRef = useRef(null), lastEmissionRef = useRef(''), lastSceneRef = useRef(null), nativeElementsRef = useRef(structuredClone(scene?.elements ?? []));
   const retainedLegendRef = useRef(null), retainedFilesRef = useRef({});
   const spaceRef = useRef(false), gestureRef = useRef(createGestureTracker()), hoverCacheRef = useRef(null);
   const clearHoverCursor = useCallback(() => {
@@ -361,8 +361,11 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const restoreBoundEndpoints = !appState.selectedLinearElement && !appState.editingLinearElement
       && (!hasSelectedIds || !visibleElements.some(element => element.type === 'arrow' && appState.selectedElementIds[element.id]));
     const gestureActive = Boolean(appState.selectedElementsAreBeingDragged || appState.resizingElement);
-    const changeKey = `${sceneVersionKey(visibleElements, appState, files)}|${restoreBoundEndpoints ? 1 : 0}|${gestureActive ? 1 : 0}`;
-    if (changeKey === lastChangeKeyRef.current) return;
+    const previous = lastSceneRef.current;
+    if (previous && previous.restoreBoundEndpoints === restoreBoundEndpoints && previous.gestureActive === gestureActive
+      && samePersistedScene(previous.scene, visibleElements, appState, files)) {
+      return;
+    }
     let elements = mergeRetainedLegend(latest.model, visibleElements, retainedLegendRef.current);
     const incoming = latest.inspectScene(latest.model, latest.draftElements(elements));
     const pageNotes = latest.model.presentationProfile === DRAW_SCENE_PROFILE && restoreBoundEndpoints && appState.selectedElementsAreBeingDragged
@@ -377,7 +380,11 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       api?.updateScene({ elements: filterCanvasLegendElements(latest.model, pageNotes), captureUpdate: CaptureUpdateAction.NEVER });
       elements = pageNotes;
     } else nativeElementsRef.current = structuredClone(elements);
-    lastChangeKeyRef.current = repaired ? '' : changeKey;
+    lastSceneRef.current = repaired ? null : {
+      scene: captureSceneIdentity(visibleElements, appState, files),
+      restoreBoundEndpoints,
+      gestureActive,
+    };
     hoverCacheRef.current = null;
     setDrawingStyle(sketchState(elements, legendNodes));
     const result = repaired ? latest.inspectScene(latest.model, latest.draftElements(elements)) : incoming;
@@ -391,7 +398,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     installedRef.current = null;
     hoverCacheRef.current = null;
     clearHoverCursor();
-    lastEmissionRef.current = ''; lastChangeKeyRef.current = ''; driftKeyRef.current = '';
+    lastEmissionRef.current = ''; lastSceneRef.current = null; driftKeyRef.current = '';
     // A replacement hides the old inspector during render, before this effect.
     // A focused removed control leaves body active; return to its opener then.
     const shouldRestoreFocus = stageRef.current?.querySelector(FOCUSED_READER)
@@ -454,6 +461,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       return fitMargin !== null && matchesCamera(state, entryCamera) ? null : cameraFromAppState(state);
     };
     const fitVisit = () => {
+      wheelZoomRef.current?.cancel();
       entryNode = null;
       fitMargin = ZOOM_STEP;
       entryCamera = frameVisit();
@@ -461,6 +469,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     };
     const resizePage = observeCanvasResize(api, stageRef.current, shifted => {
       if (cancelled) return;
+      wheelZoomRef.current?.cancel();
       const state = api.getAppState();
       if (!matchesCamera(state, entryCamera)) entryCamera = null;
       const next = shifted ?? (entryCamera && frameVisit(entryCamera));
@@ -483,6 +492,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       }
       // The history owner can refuse a visit. Keep all editor changes behind its commit.
       return () => {
+        wheelZoomRef.current?.cancel();
         if (revealed) showTree(tree.prepared, revealed);
         clearInspection();
         setLocatedNode(id || null);
@@ -610,13 +620,20 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     };
   }, [focus, close, legendOpen, closeLegend, clearHoverCursor]);
 
-  useEffect(() => attachWheelZoom(stageRef.current, {
-    getApi: () => api,
-    isEnabled: () => !suspendedRef.current && !transitioningRef.current && !loading,
-    applyCamera: (editorApi, next) => {
-      editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
-    },
-  }), [api, loading]);
+  useEffect(() => {
+    const wheel = attachWheelZoom(stageRef.current, {
+      getApi: () => api,
+      isEnabled: () => !suspendedRef.current && !transitioningRef.current && !loading,
+      applyCamera: (editorApi, next) => {
+        editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+      },
+    });
+    wheelZoomRef.current = wheel;
+    return () => {
+      wheelZoomRef.current = null;
+      wheel();
+    };
+  }, [api, loading]);
 
   const toggleSketch = () => {
     if (!api || loading || !sameInstallation(installedRef.current, model, scene)) return;
@@ -647,7 +664,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     if (next === mode) return;
     if (treeRef.current) {
       treeRef.current = null; setTree(null);
-      lastChangeKeyRef.current = '';
+      lastSceneRef.current = null;
       api.updateScene({ elements: filterCanvasLegendElements(model, structuredClone(nativeElementsRef.current)), captureUpdate: CaptureUpdateAction.NEVER });
     } else if (next === 'view' && readingTree && !replacementError) {
       const installation = installedRef.current;
@@ -667,12 +684,14 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   };
   const frameDiagram = readable => {
     if (!api || loading) return;
+    wheelZoomRef.current?.cancel();
     const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
     if (readable) frameReadableGraph(api, graph, initialFraming === 'readable' ? model.nodes[0]?.id : undefined);
     else installedRef.current?.fitVisit();
   };
   const stepZoom = direction => {
     if (!api || loading) return;
+    wheelZoomRef.current?.cancel();
     const state = api.getAppState();
     api.updateScene({ appState: zoomAtCenter(state, state.zoom.value + direction * ZOOM_STEP), captureUpdate: CaptureUpdateAction.NEVER });
   };

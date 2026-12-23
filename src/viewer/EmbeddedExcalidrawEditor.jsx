@@ -5,7 +5,7 @@ import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { EditHandoffButton } from './SceneEditPrompt.jsx';
 import { sketchSettings } from '../bundle/sketch.js';
 import { attachWheelZoom, observeDrawingFit, OPEN_ZOOM_MARGIN } from './camera.js';
-import { sceneVersionKey } from './sceneState.js';
+import { captureSceneIdentity, samePersistedScene } from './sceneState.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 
 const { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } = ExcalidrawPackage;
@@ -37,9 +37,10 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
   const [failed, setFailed] = useState(false);
   const stageRef = useRef(null);
   const nativeEditorRef = useRef(null);
+  const wheelZoomRef = useRef(null);
   const installedRef = useRef(false);
   const lastSerializedRef = useRef('');
-  const lastCapturedKeyRef = useRef('');
+  const lastCapturedSceneRef = useRef(null);
   const lastRejectedSerializedRef = useRef('');
   const captureErrorRef = useRef(null);
   const insertingRef = useRef(new Map());
@@ -49,12 +50,11 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
   const callbacksRef = useRef({ onChangeDrawing, onHydrated, onEditor, onError });
   callbacksRef.current = { onChangeDrawing, onHydrated, onEditor, onError };
 
-  const commitSnapshot = useCallback((elements, appState, files, { retryRejected = false } = {}) => {
+  const commitSnapshot = useCallback((elements, appState, files, { retryRejected = false, passive = false } = {}) => {
     if (!installedRef.current || !stageRef.current || !api) return false;
     const busy = imageToolBusy(stageRef.current);
-    const versionKey = sceneVersionKey(elements, appState, files);
-    if (!retryRejected && !captureErrorRef.current && insertingRef.current.size === 0 && !busy
-      && drawingSettled(appState) && lastCapturedKeyRef.current !== '' && versionKey === lastCapturedKeyRef.current) {
+    if (passive && !retryRejected && !captureErrorRef.current && insertingRef.current.size === 0 && !busy
+      && drawingSettled(appState) && samePersistedScene(lastCapturedSceneRef.current, elements, appState, files)) {
       return true;
     }
     if (!imagesSettledRef.current
@@ -64,7 +64,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
     }
     const json = serializeAsJSON(elements, appState, files, 'local');
     if (json === lastSerializedRef.current) {
-      lastCapturedKeyRef.current = versionKey;
+      lastCapturedSceneRef.current = captureSceneIdentity(elements, appState, files);
       captureErrorRef.current = null;
       lastRejectedSerializedRef.current = '';
       return true;
@@ -75,7 +75,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
     try {
       callbacksRef.current.onChangeDrawing?.(json);
       lastSerializedRef.current = json;
-      lastCapturedKeyRef.current = versionKey;
+      lastCapturedSceneRef.current = captureSceneIdentity(elements, appState, files);
       captureErrorRef.current = null;
       lastRejectedSerializedRef.current = '';
       return true;
@@ -136,7 +136,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
     let frame = null;
     let framing;
     installedRef.current = false;
-    lastCapturedKeyRef.current = '';
+    lastCapturedSceneRef.current = null;
     captureErrorRef.current = null;
     lastRejectedSerializedRef.current = '';
     insertingRef.current = new Map();
@@ -207,6 +207,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
               if (cancelled || !stageRef.current) return;
               try {
                 framing = observeDrawingFit(api, stageRef.current, camera => {
+                  wheelZoomRef.current?.cancel();
                   flushSync(() => api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER }));
                 });
                 framing.fit(OPEN_ZOOM_MARGIN);
@@ -218,7 +219,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
                 const initialAppState = api.getAppState();
                 const initialFiles = api.getFiles();
                 lastSerializedRef.current = serializeAsJSON(initialElements, initialAppState, initialFiles, 'local');
-                lastCapturedKeyRef.current = sceneVersionKey(initialElements, initialAppState, initialFiles);
+                lastCapturedSceneRef.current = captureSceneIdentity(initialElements, initialAppState, initialFiles);
                 installedRef.current = true;
                 ensureCursorObserver();
                 setLoading(false);
@@ -259,13 +260,20 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
     };
   }, [api, drawing, capture, flush, ensureCursorObserver]);
 
-  useEffect(() => attachWheelZoom(stageRef.current, {
-    getApi: () => api,
-    isEnabled: () => !loading && installedRef.current,
-    applyCamera: (editorApi, next) => {
-      editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
-    },
-  }), [api, loading]);
+  useEffect(() => {
+    const wheel = attachWheelZoom(stageRef.current, {
+      getApi: () => api,
+      isEnabled: () => !loading && installedRef.current,
+      applyCamera: (editorApi, next) => {
+        editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+      },
+    });
+    wheelZoomRef.current = wheel;
+    return () => {
+      wheelZoomRef.current = null;
+      wheel();
+    };
+  }, [api, loading]);
 
   const changeSketchMode = async next => {
     if (next === sketchMode) return;
@@ -284,7 +292,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
 
   const onChange = useCallback((elements, appState, files) => {
     ensureCursorObserver();
-    commitSnapshot(elements, appState, files);
+    commitSnapshot(elements, appState, files, { passive: true });
   }, [ensureCursorObserver, commitSnapshot]);
 
   const toolbar = <div className="lm-viewer-toolbar" role="toolbar" aria-label="Drawing interaction">
