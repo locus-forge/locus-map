@@ -11,6 +11,7 @@ order = ["main", "architecture"]
 "architecture/save-and-admission/save-and-admission.locus-map.json" = "save-and-admission"
 "architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json" = "workspace-and-surfaces"
 "architecture/workflow-ownership/workflow-ownership.locus-map.json" = "workflow-ownership"
+"architecture/capabilities-roadmap/capabilities-roadmap.locus-map.json" = "capabilities-roadmap"
 
 [topics."architecture"]
 title = "Architecture Deep Dives"
@@ -21,4 +22,5 @@ order = [
   "save-and-admission",
   "workspace-and-surfaces",
   "workflow-ownership",
+  "capabilities-roadmap",
 ]
