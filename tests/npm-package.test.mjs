@@ -104,4 +104,14 @@ test('npm pack admits a Draw archive with no postinstall hook or with the exact 
 test('npm pack requires an explicit exact Draw version before reading inputs', async () => {
   await assert.rejects(exec(process.execPath, [script, '--draw-tarball', 'absent.tgz', '--draw-version', '^0.1.0', '--out-dir', 'unused-output']),
     error => error.code === 1 && error.stderr.includes('Usage:'));
+  await assert.rejects(exec(process.execPath, [script, '--draw-tarball', 'absent.tgz', '--draw-version', '~0.1.0', '--out-dir', 'unused-output']),
+    error => error.code === 1 && error.stderr.includes('Usage:'));
+});
+
+test('drawDependencyRangeForVersion widens stable Draw releases to patch ranges and keeps prereleases exact', async () => {
+  const { drawDependencyRangeForVersion } = await import('../src/authoring/runtimeIdentity.mjs');
+  assert.equal(drawDependencyRangeForVersion('0.9.8'), '~0.9.8');
+  assert.equal(drawDependencyRangeForVersion('1.2.3'), '~1.2.3');
+  assert.equal(drawDependencyRangeForVersion('0.9.8-dev.20261223.g1234567'), '0.9.8-dev.20261223.g1234567');
+  assert.throws(() => drawDependencyRangeForVersion('~0.9.8'));
 });

@@ -159,23 +159,50 @@ jobs:
           fi
 
           if [[ -n "$DRAW_OVERRIDE" ]]; then
-            npm install --save-exact --package-lock-only --no-audit --no-fund "@locus-forge/locus-draw@${DRAW_OVERRIDE}"
+            npm install --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund "@locus-forge/locus-draw@${DRAW_OVERRIDE}"
+            node --input-type=module - "$DRAW_OVERRIDE" <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { drawDependencyRangeForVersion } from './src/authoring/runtimeIdentity.mjs';
+
+          const targetDep = drawDependencyRangeForVersion(process.argv[2]);
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          pkg.dependencies['@locus-forge/locus-draw'] = targetDep;
+          writeFileSync('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          if (lock.packages?.['']?.dependencies) {
+            lock.packages[''].dependencies['@locus-forge/locus-draw'] = targetDep;
+            writeFileSync('package-lock.json', `${JSON.stringify(lock, null, 2)}\n`);
+          }
+          NODE
           fi
 
+          DRAW_LOCKED=$(node --input-type=module - <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { isSupportedDrawSpec, parseExactSemver, satisfiesDeclaredDrawVersion } from './src/authoring/runtimeIdentity.mjs';
+
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const dep = pkg.dependencies?.['@locus-forge/locus-draw'] || '';
+          if (!isSupportedDrawSpec(dep)) {
+            throw new Error(`@locus-forge/locus-draw must declare an exact published npm version or patch range (~X.Y.Z) before release, found: ${dep}`);
+          }
+          const locked = lock.packages?.['node_modules/@locus-forge/locus-draw']?.version || '';
+          if (!parseExactSemver(locked) || !satisfiesDeclaredDrawVersion(dep, locked)) {
+            throw new Error(`package-lock.json Draw version (${locked}) does not satisfy package.json (${dep}).`);
+          }
+          process.stdout.write(locked);
+          NODE
+          )
           DRAW_DEP=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
-          if [[ ! "$DRAW_DEP" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
-            echo "::error::@locus-forge/locus-draw must be pinned to an exact published npm version before release, found: ${DRAW_DEP}"
-            exit 1
-          fi
-          if ! npm view "@locus-forge/locus-draw@${DRAW_DEP}" version >/dev/null 2>&1; then
-            echo "::error::Pinned @locus-forge/locus-draw@${DRAW_DEP} is not published on npm."
+          if ! npm view "@locus-forge/locus-draw@${DRAW_LOCKED}" version >/dev/null 2>&1; then
+            echo "::error::Locked @locus-forge/locus-draw@${DRAW_LOCKED} is not published on npm."
             exit 1
           fi
 
           npm version "$TARGET_VERSION" --no-git-tag-version --allow-same-version
           git add package.json package-lock.json
           git commit -m "chore(release): prepare Locus Map ${TARGET_VERSION}"
-          echo "draw_version=${DRAW_DEP}" >> "$GITHUB_OUTPUT"
+          echo "draw_version=${DRAW_DEP} (locked ${DRAW_LOCKED})" >> "$GITHUB_OUTPUT"
       - name: Run deterministic pre-PR validation
         run: |
           set -euo pipefail
