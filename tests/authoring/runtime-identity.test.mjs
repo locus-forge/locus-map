@@ -126,9 +126,49 @@ test('an exact npm dependency admits the actual hoisted package without a privat
   assert.equal(JSON.stringify(identity).includes(directory), false);
 }));
 
-test('npm ranges and the wrong resolved version refuse even with the local switch', async () => usingFixture(async ({ root }) => {
+test('a patch-compatible tilde Draw range admits newer patches in the same minor and rejects older patches, prereleases, and minor/major jumps', async () => usingFixture(async ({ directory, root, installed }) => {
+  const mapPkgPath = join(root, 'package.json');
+  const mapPkg = JSON.parse(await readFile(mapPkgPath, 'utf8'));
+  mapPkg.dependencies['@locus-forge/locus-draw'] = '~0.9.7';
+  await writeFile(mapPkgPath, JSON.stringify(mapPkg));
+  await rm(join(root, 'node_modules/.package-lock.json'));
+  const hoisted = join(directory, 'node_modules/@locus-forge/locus-draw');
+  await mkdir(join(directory, 'node_modules/@locus-forge'), { recursive: true });
+  await rename(installed, hoisted);
+
+  const setInstalledVersion = async version => {
+    const drawPkgPath = join(hoisted, 'package.json');
+    const drawPkg = JSON.parse(await readFile(drawPkgPath, 'utf8'));
+    drawPkg.version = version;
+    await writeFile(drawPkgPath, JSON.stringify(drawPkg));
+  };
+
+  for (const allowed of ['0.9.7', '0.9.8', '0.9.15']) {
+    await setInstalledVersion(allowed);
+    const identity = await captureRuntimeIdentity(root);
+    assert.deepEqual(identity.library.installation, {
+      claimLevel: 'resolved package metadata',
+      status: 'npm-version',
+      declaredVersion: '~0.9.7',
+      installedVersion: allowed,
+    });
+  }
+
+  for (const rejected of ['0.9.6', '0.10.0', '1.0.0', '0.9.8-dev.1']) {
+    await setInstalledVersion(rejected);
+    await assert.rejects(captureRuntimeIdentity(root, { localDraw: true }), { code: 'RUNTIME_LIBRARY_MISMATCH' });
+  }
+}));
+
+test('unsupported npm ranges and the wrong resolved version refuse even with the local switch', async () => usingFixture(async ({ root }) => {
   const path = join(root, 'package.json'), metadata = JSON.parse(await readFile(path, 'utf8'));
-  for (const [version, code] of [['^0.1.0', 'RUNTIME_INSTALL_RECORD_UNAVAILABLE'], ['0.2.0', 'RUNTIME_LIBRARY_MISMATCH']]) {
+  for (const [version, code] of [
+    ['^0.1.0', 'RUNTIME_INSTALL_RECORD_UNAVAILABLE'],
+    ['>=0.1.0', 'RUNTIME_INSTALL_RECORD_UNAVAILABLE'],
+    ['~0.1.0-dev.1', 'RUNTIME_INSTALL_RECORD_UNAVAILABLE'],
+    ['~01.2.3', 'RUNTIME_INSTALL_RECORD_UNAVAILABLE'],
+    ['0.2.0', 'RUNTIME_LIBRARY_MISMATCH'],
+  ]) {
     metadata.dependencies['@locus-forge/locus-draw'] = version;
     await writeFile(path, JSON.stringify(metadata));
     await assert.rejects(captureRuntimeIdentity(root, { localDraw: true }), { code });

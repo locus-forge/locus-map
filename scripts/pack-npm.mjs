@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { drawDependencyRangeForVersion, parseExactSemver } from '../src/authoring/runtimeIdentity.mjs';
 
 const exec = promisify(execFile);
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
@@ -60,7 +61,7 @@ async function main() {
   } });
   if (values.help) { console.log(usage); return; }
   if (!values['draw-tarball'] || !values['out-dir']
-    || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(values['draw-version'] ?? '')) throw new Error(usage);
+    || !parseExactSemver(values['draw-version'] ?? '')) throw new Error(usage);
   const archive = await realpath(resolve(values['draw-tarball']));
   const out = resolve(values['out-dir']);
   try { await lstat(out); throw new Error('The output directory must be new.'); }
@@ -85,7 +86,8 @@ async function main() {
       await copyFile(from, join(stage, name));
     }
     metadata.private = false;
-    metadata.dependencies['@locus-forge/locus-draw'] = draw.version;
+    const drawDependency = drawDependencyRangeForVersion(draw.version);
+    metadata.dependencies['@locus-forge/locus-draw'] = drawDependency;
     await writeFile(join(stage, 'package.json'), JSON.stringify(metadata, null, 2) + '\n');
     // Install the very same Draw archive that the consumer will receive without running install hooks in staging; never reuse checkout dist/.
     await run('npm', [...STAGING_NPM_INSTALL_ARGS, archive], stage);
@@ -95,7 +97,7 @@ async function main() {
     await mkdir(dirname(out), { recursive: true });
     await mkdir(out);
     const packed = JSON.parse((await exec('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', out], { cwd: stage, maxBuffer: 8 * 1024 * 1024 })).stdout)[0];
-    const report = { name: packed.name, version: packed.version, drawVersion: draw.version,
+    const report = { name: packed.name, version: packed.version, drawVersion: draw.version, drawDependency,
       archive: join(out, packed.filename), files: packed.files, unpackedSize: packed.unpackedSize };
     await writeFile(join(out, 'pack-report.json'), JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify({ ...report, files: report.files.length }, null, 2));

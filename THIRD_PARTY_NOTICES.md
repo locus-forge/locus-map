@@ -1,13 +1,13 @@
 # Third-party notices
 
-## `@locus-forge/locus-draw` 0.4.0
+## `@locus-forge/locus-draw`
 
 Used as a production dependency for presentation, shared automatic geometry,
 cards, routes and the source route in Node and the browser. Map imports its
 `scene`, `geometry`, `source`, `layout` and `graph-layout` subpaths; engine
-loading is opt-in through `graph-layout/engines`. This checkout installs the
-Locus Draw GitHub repository at the full commit SHA pinned in `package.json`.
-The npm archive declares the exact Draw version it was built against.
+loading is opt-in through `graph-layout/engines`. Both the source manifest and
+the published npm archive declare a patch-compatible Draw range (`~X.Y.Z`) for
+stable releases, while `package-lock.json` locks the tested exact version.
 The package is distributed under the MIT License. Its complete
 license text is retained at `licenses/locus-draw-MIT.txt` and copied to
 `dist/licenses/locus-draw-MIT.txt`. The compiled viewer includes the Draw SVG icon catalog

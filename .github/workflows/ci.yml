@@ -81,16 +81,28 @@ jobs:
           LOCUS_MAP_LOCAL_DRAW=0 node scripts/check-installed-draw.mjs
           LOCUS_MAP_LOCAL_DRAW=0 npm run check:workflow
           npm run build
-      - name: Fetch pinned registry Draw archive
+      - name: Fetch locked registry Draw archive
         id: draw
         if: steps.mode.outputs.full == 'true'
         run: |
           set -euo pipefail
-          DRAW_VERSION=$(node -p 'require("./package.json").dependencies["@locus-forge/locus-draw"] || ""')
-          if [[ ! "$DRAW_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
-            echo "::error::@locus-forge/locus-draw must be pinned to an exact published npm version, found: ${DRAW_VERSION}"
-            exit 1
-          fi
+          DRAW_VERSION=$(node --input-type=module - <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { isSupportedDrawSpec, parseExactSemver, satisfiesDeclaredDrawVersion } from './src/authoring/runtimeIdentity.mjs';
+
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const dep = pkg.dependencies?.['@locus-forge/locus-draw'] || '';
+          if (!isSupportedDrawSpec(dep)) {
+            throw new Error(`@locus-forge/locus-draw must declare an exact published npm version or patch range (~X.Y.Z), found: ${dep}`);
+          }
+          const locked = lock.packages?.['node_modules/@locus-forge/locus-draw']?.version || '';
+          if (!parseExactSemver(locked) || !satisfiesDeclaredDrawVersion(dep, locked)) {
+            throw new Error(`package-lock.json Draw version (${locked}) does not satisfy package.json (${dep}).`);
+          }
+          process.stdout.write(locked);
+          NODE
+          )
           mkdir -p "$RUNNER_TEMP/draw-archive"
           npm pack "@locus-forge/locus-draw@${DRAW_VERSION}" --pack-destination "$RUNNER_TEMP/draw-archive"
           shopt -s nullglob
