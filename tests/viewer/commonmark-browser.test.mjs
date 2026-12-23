@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +28,13 @@ test('CommonMark, legacy Inspectors and reading trees work in the official brows
         if (request.url === '/__garden-tree' && request.method === 'GET') {
           response.setHeader('content-type', 'application/json');
           response.end(JSON.stringify(compileDiagramSource(gardenSource())));
+          return;
+        }
+        if (request.url === '/__roadmap-bundle' && request.method === 'GET') {
+          response.setHeader('content-type', 'application/json');
+          readFile(new URL('../../.locus-map/architecture/capabilities-roadmap/capabilities-roadmap.locus-map.json', import.meta.url), 'utf8')
+            .then(body => response.end(body))
+            .catch(err => { response.statusCode = 500; response.end(String(err)); });
           return;
         }
         if (request.url !== '/__commonmark-result' || request.method !== 'POST') return next();

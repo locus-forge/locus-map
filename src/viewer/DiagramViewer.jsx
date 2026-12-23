@@ -192,6 +192,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const routeHistoryRef = useRef(new Map());
   const localInspectorPositions = useMemo(() => new Map(), [model.id]);
   const treeRef = useRef(null), [tree, setTree] = useState(null);
+  const foldAnimRef = useRef(null), animatedBoxesRef = useRef(null), foldRefreshRef = useRef(null);
+  const cancelTreeAnimation = useCallback(() => {
+    if (foldAnimRef.current !== null) {
+      cancelAnimationFrame(foldAnimRef.current);
+      foldAnimRef.current = null;
+    }
+    animatedBoxesRef.current = null;
+    hoverCacheRef.current = null;
+  }, []);
   const openedScene = useMemo(() => editSource?.scene ?? (editSource?.elements
     ? { ...scene, elements: editSource.elements } : scene), [editSource, scene]);
   const openedElements = openedScene.elements;
@@ -206,12 +215,57 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     return currentScene(draftElements(fullSceneElements(api.getSceneElementsIncludingDeleted())), api.getAppState(), api.getFiles());
   }, [model, scene, api, editSource, draftElements, fullSceneElements]);
   const showTree = useCallback((prepared, state) => {
+    cancelTreeAnimation();
     const current = { prepared, state };
     treeRef.current = current;
     setTree(current);
     api.updateScene({ elements: state.elements.map(el => newElementWith(el, {}, true)), captureUpdate: CaptureUpdateAction.NEVER });
     hoverCacheRef.current = null;
-  }, [api]);
+  }, [api, cancelTreeAnimation]);
+  const animateTree = useCallback((prepared, fromState, toState, anchorId) => {
+    cancelTreeAnimation();
+    const current = { prepared, state: toState };
+    treeRef.current = current;
+    hoverCacheRef.current = null;
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || typeof prepared.interpolate !== 'function') {
+      setTree(current);
+      api.updateScene({ elements: toState.elements.map(el => newElementWith(el, {}, true)), captureUpdate: CaptureUpdateAction.NEVER });
+      return;
+    }
+    // Seed surviving sibling coordinates before React commits setTree so FoldButtons
+    // stay anchored at fromState on frame 0 instead of flashing to toState for 1 frame.
+    const initialBoxes = new Map();
+    for (const id of toState.boxes.keys()) {
+      const box = fromState.boxes.get(id);
+      if (box) initialBoxes.set(id, box);
+    }
+    animatedBoxesRef.current = initialBoxes;
+    setTree(current);
+    clearHoverCursor();
+    const duration = 175;
+    let start = null;
+    const step = now => {
+      if (treeRef.current !== current) return;
+      if (start === null) start = now;
+      const linear = Math.max(0, Math.min(1, (now - start) / duration));
+      if (linear >= 1) {
+        foldAnimRef.current = null;
+        animatedBoxesRef.current = null;
+        hoverCacheRef.current = null;
+        api.updateScene({ elements: toState.elements.map(el => newElementWith(el, {}, true)), captureUpdate: CaptureUpdateAction.NEVER });
+        foldRefreshRef.current?.();
+        return;
+      }
+      const eased = 1 - Math.pow(1 - linear, 3);
+      const frame = prepared.interpolate(fromState, toState, anchorId, eased);
+      animatedBoxesRef.current = frame.boxes;
+      api.updateScene({ elements: frame.elements.map(el => newElementWith(el, {}, true)), captureUpdate: CaptureUpdateAction.NEVER });
+      foldRefreshRef.current?.();
+      foldAnimRef.current = requestAnimationFrame(step);
+    };
+    foldAnimRef.current = requestAnimationFrame(step);
+  }, [api, cancelTreeAnimation, clearHoverCursor]);
   const startTree = useCallback((elements) => {
     const prepared = prepareReadingTree(model, readingTree, elements);
     if (prepared) showTree(prepared, prepared.project());
@@ -403,6 +457,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     // A focused removed control leaves body active; return to its opener then.
     const shouldRestoreFocus = stageRef.current?.querySelector(FOCUSED_READER)
       || (latestRef.current.focus && document.activeElement === document.body);
+    cancelTreeAnimation();
     treeRef.current = null; setTree(null);
     clearInspection(); setLegendOpen(false); setLocatedNode(null); clearPathState(); setDrift(null); setSceneWarnings([]); setLoading(true); setMode('view'); gestureRef.current.reset();
     if (!api) return;
@@ -584,8 +639,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       } catch (failure) { fail(failure); }
     };
     frame = requestAnimationFrame(install);
-    return () => { cancelled = true; resizePage.disconnect(); cancelAnimationFrame(frame); installedRef.current = null; hoverCacheRef.current = null; clearHoverCursor(); };
-  }, [api, model, scene, initialCamera, initialFraming, inspectScene, draftDrift, indexed, emitScene, setInspection, clearInspection, clearPathState, clearHoverCursor, restoreOpener, startTree, choose, showTree]);
+    return () => { cancelled = true; cancelTreeAnimation(); resizePage.disconnect(); cancelAnimationFrame(frame); installedRef.current = null; hoverCacheRef.current = null; clearHoverCursor(); };
+  }, [api, model, scene, initialCamera, initialFraming, inspectScene, draftDrift, indexed, emitScene, setInspection, clearInspection, clearPathState, clearHoverCursor, restoreOpener, startTree, choose, showTree, cancelTreeAnimation]);
 
   useEffect(() => {
     const tracker = gestureRef.current;
@@ -663,6 +718,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const changeMode = async next => {
     if (next === mode) return;
     if (treeRef.current) {
+      cancelTreeAnimation();
       treeRef.current = null; setTree(null);
       lastSceneRef.current = null;
       api.updateScene({ elements: filterCanvasLegendElements(model, structuredClone(nativeElementsRef.current)), captureUpdate: CaptureUpdateAction.NEVER });
@@ -722,7 +778,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     return resolveHit(model, hitElements, viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, appState), appState.zoom?.value, resolver);
   };
   const updateHoverCursor = (event, { allowButtons = false } = {}) => {
-    if (mode !== 'view' || !inspectionEnabled || !api || spaceRef.current
+    if (mode !== 'view' || !inspectionEnabled || !api || spaceRef.current || foldAnimRef.current !== null
       || event.pointerType === 'touch' || (!allowButtons && event.buttons !== 0)
       || event.target?.closest?.(READER_SURFACE)
       || event.target?.tagName !== 'CANVAS') {
@@ -821,11 +877,12 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const current = treeRef.current;
     if (!current || !inspectionEnabled) return;
     const next = current.prepared.toggle(current.state, id);
+    if (next === current.state) return;
     if (focus && !(focus.kind === 'node' ? next.boxes : next.routes).has(focus.id)) clearInspection();
     else setInspectionState(previous => ({ ...previous, history: previous.history.filter(entry =>
       (entry.focus.kind === 'node' ? next.boxes : next.routes).has(entry.focus.id)) }));
     if ([pathEndpoints.startId, pathEndpoints.endId].some(endpoint => endpoint && !next.boxes.has(endpoint))) clearPathState();
-    showTree(current.prepared, next);
+    animateTree(current.prepared, current.state, next, id);
   };
   const visibleModel = useMemo(() => tree ? { ...model,
     nodes: model.nodes.filter(n => tree.state.boxes.has(n.id)),
@@ -962,7 +1019,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}
       {mode === 'edit' && areaWarnings.length > 0 && <details className="lm-area-warning"><summary>Area layout · {areaWarnings.length}</summary>{areaWarnings.map(warning => <p key={warning.path}>{warning.message}</p>)}</details>}
       {!loading && !transitioning && !drift && !replacementError && <DrilldownOverlay api={api} stageRef={stageRef} targets={detailTargets} onOpenDetails={onOpenDetails} />}
-      {inspectionEnabled && tree && <FoldButtons api={api} stageRef={stageRef} tree={tree} indexes={indexed.indexes} detailTargets={detailTargets} onToggle={toggleBranch} />}
+      {inspectionEnabled && tree && <FoldButtons api={api} stageRef={stageRef} tree={tree} boxesRef={animatedBoxesRef} refreshRef={foldRefreshRef} indexes={indexed.indexes} detailTargets={detailTargets} onToggle={toggleBranch} />}
       {inspectionEnabled && hasPathChoice && <PathResultPanel key={JSON.stringify([pathEndpoints, path])} api={api} path={path} message={pathMessage} indexes={indexed.indexes} onClear={clearPath} />}
       {inspectionEnabled && path?.status === 'found' && <HighlightOverlay api={api} path={path} stageRef={stageRef} />}
       {!suspended && inspectActionTarget && createPortal(<button type="button" disabled={!inspectionEnabled || !locatedNode}
