@@ -39,7 +39,8 @@ CSP deployments must allow local/blob fetches and WebAssembly compilation.
 Missing or invalid assets fail explicitly and can be retried. A different asset
 source after successful initialization requires a fresh page/process.
 
-Map pins the published Draw version in its manifest and lockfile.
+Map declares a patch-compatible Draw range (`~X.Y.Z`) in `package.json` and
+locks the tested Draw version in `package-lock.json`.
 See [source setup](../CONTRIBUTING.md#source-setup) for installation and
 [joint development](../CONTRIBUTING.md#joint-development-with-draw) for a sibling checkout.
 
