@@ -273,6 +273,14 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       if (!includeHostActions) {
         return { ...snapshot, ...htmlFields };
       }
+      // A suffix match would also hide aliases in other topics. Compare the two
+      // path bases here, where the source root and the saved document are known.
+      const documentPath = snapshot.documentPath ?? snapshot.path;
+      const topicDir = projectRoot && documentPath ? path.dirname(documentPath) : undefined;
+      const colocatedMaterialIds = topicDir && files
+        .filter(([, file]) => file.kind !== 'original' && file.name
+          && path.join(topicDir, file.name) === path.join(projectRoot.path, file.sourcePath))
+        .map(([id]) => id);
       const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (editor ? 'available' : noEditor)]));
       const originalReveals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (fileManager ? 'available' : noFileManager)]));
       const sources = [...declaredSourcePaths(snapshot)];
@@ -290,7 +298,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       return {
         ...snapshot,
         originals,
-        ...(files.length ? { originalReveals } : {}),
+        ...(files.length ? { originalReveals, colocatedMaterialIds } : {}),
         ...(sources.length ? { sourceFiles, sourceActions } : {}),
         ...((files.length || sources.length) && fileManager ? { fileManagerName: fileManager.name } : {}),
         ...htmlFields,

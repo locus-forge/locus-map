@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { DocumentError, openStableDocumentFile } from '../../src/bundle/stableDocumentFile.mjs';
 import { isPortablePath } from '../../src/contract/safety.js';
+import { isDisallowedMarkdownSegment } from '../../src/authoring/inspectorPolicy.js';
 import { directoryIdentity } from './library-directory.mjs';
 
 export const SETTINGS_SCHEMA_VERSION = 1;
@@ -47,15 +48,20 @@ function validateMarkdownDir(value, filePath) {
   if (!value || value.length > MAX_MARKDOWN_DIR_LENGTH) {
     throw invalidSettings(`inspector.markdown_dir must be 1-${MAX_MARKDOWN_DIR_LENGTH} characters.`, filePath);
   }
+  if (value === '.') return '.';
   if (value.startsWith('/') || value.endsWith('/') || value.includes('\\') || value.includes('\0') || value.includes('//')) {
-    throw invalidSettings(`inspector.markdown_dir "${value}" must be a clean topic-relative path under "materials".`, filePath);
+    throw invalidSettings(`inspector.markdown_dir "${value}" must be "." or a clean topic-relative folder path.`, filePath);
   }
   const segments = value.split('/');
   if (segments.length > MAX_MARKDOWN_DIR_DEPTH) {
     throw invalidSettings(`inspector.markdown_dir "${value}" exceeds max depth ${MAX_MARKDOWN_DIR_DEPTH}.`, filePath);
   }
-  if (segments[0] !== 'materials' || segments.some(segment => !segment || segment.startsWith('.'))) {
-    throw invalidSettings(`inspector.markdown_dir "${value}" must stay under "materials" without dot segments.`, filePath);
+  if (segments.some(segment => !segment || segment.startsWith('.'))) {
+    throw invalidSettings(`inspector.markdown_dir "${value}" must not contain empty or dot-prefixed segments.`, filePath);
+  }
+  const disallowed = segments.find(isDisallowedMarkdownSegment);
+  if (disallowed) {
+    throw invalidSettings(`inspector.markdown_dir "${value}" cannot use reserved lifecycle folder "${disallowed}".`, filePath);
   }
   if (!isPortablePath(value)) {
     throw invalidSettings(`inspector.markdown_dir "${value}" is not a portable path.`, filePath);

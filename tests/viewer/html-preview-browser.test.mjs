@@ -245,17 +245,14 @@ test('HTML preview and standalone tab enforce opaque sandbox, CSP isolation, fra
   assert.equal(await standaloneFrame.locator('#count').textContent(), '1', 'standalone tab must execute interactive JS');
 
   // Verify self-navigation from inside the standalone tab's report is blocked by the shell's frame-src CSP.
-  const shellCspViolations = [];
+  // The shell forbids string evaluation, including Playwright's waitForFunction predicate.
   await standaloneTab.evaluate(() => {
-    window.__shellViolations = [];
     document.addEventListener('securitypolicyviolation', event => {
-      window.__shellViolations.push(event.effectiveDirective || event.violatedDirective);
+      if (event.effectiveDirective === 'frame-src') document.documentElement.dataset.blockedFrame = event.blockedURI;
     });
   });
   await standaloneFrame.evaluate(() => { setTimeout(() => { window.location.href = 'https://example.com/'; }, 0); });
-  await standaloneTab.waitForFunction(() => window.__shellViolations.some(d => d.startsWith('frame-src')));
-  shellCspViolations.push(...await standaloneTab.evaluate(() => window.__shellViolations));
-  assert.ok(shellCspViolations.some(d => d.startsWith('frame-src')));
+  await standaloneTab.locator('html[data-blocked-frame^="https://example.com"]').waitFor({ state: 'attached' });
   assert.notEqual(standaloneFrame.url(), 'https://example.com/', 'standalone tab iframe must not navigate externally');
   await standaloneTab.close();
 

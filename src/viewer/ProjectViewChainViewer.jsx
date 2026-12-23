@@ -437,6 +437,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (refreshed && !sketch && !unbuilt && !missing) {
           source.installation.binding.originals = refreshed.originals;
           source.installation.binding.originalReveals = refreshed.originalReveals;
+          source.installation.binding.colocatedMaterialIds = refreshed.colocatedMaterialIds;
           source.installation.binding.sourceFiles = refreshed.sourceFiles;
           source.installation.binding.sourceActions = refreshed.sourceActions;
           source.installation.binding.fileManagerName = refreshed.fileManagerName;
@@ -547,6 +548,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             installation.binding = {
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
               originals: saved.originals, originalReveals: saved.originalReveals,
+              colocatedMaterialIds: saved.colocatedMaterialIds,
               sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
               originalHtmlUrls: saved.originalHtmlUrls, originalHtmlFrameUrls: saved.originalHtmlFrameUrls,
               originalHtmlMeta: saved.originalHtmlMeta, shared: saved.shared === true,

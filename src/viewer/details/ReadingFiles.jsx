@@ -115,10 +115,12 @@ function zedAccess(id, binding) {
 export function MaterialProvenance({ file, id, binding }) {
   const reason = file.sourcePath && zedAccess(id, binding).reason;
   const packaged = file.kind !== 'original' && file.name;
+  const sameOriginPath = binding?.colocatedMaterialIds?.includes(id) ?? file.sourcePath === file.name;
+  const showPackaged = packaged && !sameOriginPath;
   const distinctName = file.name !== (file.sourcePath || file.title || file.name);
-  if (!packaged && !reason) return null;
+  if (!showPackaged && !reason) return null;
   return <div className="lm-material-provenance">
-    {packaged && <div className="lm-material-packaged">
+    {showPackaged && <div className="lm-material-packaged">
       <span>Packaged file{distinctName && <> <code>{file.name}</code></>}</span>
     </div>}
     {reason && <small className="lm-material-unavailable">{reason}</small>}

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-22T19:22:57Z"
-source_commit: "053f628ac9a0"
+updated: "2026-12-23T20:39:32Z"
+source_commit: "53add14f3adb"
 update_event: "user_request"
-context: "changes=L files=27"
+context: "changes=XL files=39"
 ---
 
 # Viewing and saving the result file
@@ -21,7 +21,7 @@ Open the address printed by the launcher. The library uses a **namesake topic wh
 
 Open **Library warnings** in the header to check the paths of unavailable files, competing files or configuration errors. The warning count is visible even in an empty library. If a file changed on disk, select **Refresh library** to read it again. If the viewer cannot find a file listed in `locus-map.toml`, check the relative path or restore the file.
 
-Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row, and stay hidden once moved to `<topic>/archive/drafts/`. Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
+Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`, `__pycache__/`, `node_modules/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row, and stay hidden once moved to `<topic>/archive/drafts/`. Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
 
 ### Shared workflows and run data
 
@@ -209,7 +209,7 @@ A new generation creates a sibling revision without replacing the previous file 
 
 | Tier | Record | What belongs there |
 | --- | --- | --- |
-| User defaults | `~/.locus-map/settings.toml` | Optional personal `[inspector]` description defaults (`allow_note`, `markdown`, `markdown_dir` under `materials/`). Disabled with `LOCUS_MAP_USER_SETTINGS=0`. |
+| User defaults | `~/.locus-map/settings.toml` | Optional personal `[inspector]` description defaults (`allow_note`, `markdown`, `markdown_dir` — default `"materials"`, or `"."` / any clean topic-relative folder outside reserved lifecycle folders). Disabled with `LOCUS_MAP_USER_SETTINGS=0`. |
 | Library overrides | `<library>/settings.toml` | Optional per-library `[inspector]` overrides (identical schema to `~/.locus-map/settings.toml`; overrides personal defaults per key). In Git-tracked libraries, whitelist `!/.locus-map/settings.toml` in `.gitignore`. |
 
 Read resolved settings via `locus-map settings [--dir DIR] [--json]` (read-only). Keep `<library>/locus-map.toml` Viewer-only (catalog, navigation, links, and sources) and `~/.locus-map/projects.toml` registry-only.

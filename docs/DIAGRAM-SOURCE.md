@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-22T19:59:24Z"
-source_commit: "3294f40aa735"
+updated: "2026-12-23T20:39:32Z"
+source_commit: "53add14f3adb"
 update_event: "user_request"
-context: "changes=L files=12"
+context: "changes=XL files=39"
 ---
 
 # Draw sources as Locus Map documents
@@ -234,7 +234,7 @@ and lists the files in assignment order. For example, a review card can open
 the checks and offer a general overview as the second file. A decision card
 can start at a different heading in the same file.
 
-In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (typically `materials/...`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` using safe layout-edit protection: manual Viewer Save edits are never silently overwritten; a rebuild preserves them and writes a candidate under `artifacts/` instead.
+In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` using safe layout-edit protection: manual Viewer Save edits are never silently overwritten; a rebuild preserves them and writes a candidate under `artifacts/` instead.
 
 When a `.mjs` source lives inside a library and exports a default function, `locus-map build` passes a deeply frozen read-only `project` catalog snapshot alongside `sourcePrimitives` (`export default ({ project, measureCards, checkGeometry }) => ...`). The snapshot is produced by the same `discoverLibrary` scanner as `Contents` (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`) and exposes portable topic records (`slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, `children`) without host absolute paths. Run `locus-map init main` to scaffold the default editable `<folder>/main/main.mjs` overview template (`skills/locus-map/assets/main-page.mjs`); cards on `main` whose `sources` point unambiguously to one library `.locus-map.json` or `.excalidraw` document automatically gain `↘` drilldowns and Inspector previews in the viewer without mutating `locus-map.toml`.
 
@@ -273,7 +273,7 @@ defines the limits. A malformed fragment fails the build. If a heading changes,
 the Inspector reports the missing section and keeps the document available.
 Check each card and its assigned files after editing headings.
 
-A string embeds that file in the portable document (and auto-computes `sourcePath` for native `.mjs` topics). `{ original: 'materials/full-report.html' }` (native `.mjs`) or `{ sourcePath: 'research/full-report.html' }` stores a path-only reference to the repository original without packaging its content. A bound local viewer on `127.0.0.1` with `source_root` (including read-only `/?tab=...` and `/?cwd=...` workspace links) reads assigned path-only Markdown in the [Inspector](VIEWER.md#inspector-reading-order). For HTML originals (including interactive single-file reports with inline JS such as Plotly or filterable tables, up to 24 MiB), choose **Preview HTML** (floating sandboxed preview) or **Open in browser ↗**; served HTML originals must be self-contained single-file HTML with inline CSS/JS, `data:`/`blob:` images, and `data:` fonts, without external network requests or relative sibling assets. Packaging a large (> 4 MiB) or script-only HTML file as a string fails with an actionable hint to reference it via `{ original }` or `{ sourcePath }` instead. Without the original, the reader can still copy its path and read any packaged explanation. Each reference counts toward the same per-element and document material limits.
+A string embeds that file in the portable document (and auto-computes `sourcePath` for native `.mjs` topics). `{ original: 'materials/full-report.html' }` (native `.mjs`) or `{ sourcePath: 'research/full-report.html' }` stores a path-only reference to the repository original without packaging its content. A local viewer on `127.0.0.1` with an explicit or inferred source root (including read-only `/?tab=...` and `/?cwd=...` workspace links) reads assigned path-only Markdown in the [Inspector](VIEWER.md#inspector-reading-order). For HTML originals (including interactive single-file reports with inline JS such as Plotly or filterable tables, up to 24 MiB), choose **Preview HTML** (floating sandboxed preview) or **Open in browser ↗**; served HTML originals must be self-contained single-file HTML with inline CSS/JS, `data:`/`blob:` images, and `data:` fonts, without external network requests or relative sibling assets. Packaging a large (> 4 MiB) or script-only HTML file as a string fails with an actionable hint to reference it via `{ original }` or `{ sourcePath }` instead. Without the original, the reader can still copy its path and read any packaged explanation. Each reference counts toward the same per-element and document material limits.
 
 When staging files in another directory, add an optional `sourcePaths` object
 to the index. Each key is an assigned material's packaged name, and the value
@@ -536,7 +536,23 @@ reporting each flagged node's `extraWidthPx` deficit and `suggestedSize` when av
 visible labelled relations without Inspector details (packaged `markdown`, `report`, `canvas`, or path-only linked `.md`/`.markdown` originals satisfy the check; path-only `.html` originals and empty elements still warn). `SOURCES_MISSING` warns
 for nodes and relations without cited sources. These warnings do not verify or
 reject the diagram; they identify missing explanatory evidence.
-When building from CLI sources, Locus Map resolves optional `~/.locus-map/settings.toml` and `<library>/settings.toml` `[inspector]` rules and emits non-blocking `severity: "warning"` checks for internal semantic nodes (excluding relations, external nodes, and task cards) in stderr, returned diagnostics, and `check.json` (with portable `inspectorPolicy` provenance and no host paths): `INSPECTOR_NOTE_DISALLOWED`, `INSPECTOR_MARKDOWN_MISSING` (checking `materials[0]`), and `INSPECTOR_MARKDOWN_LOCATION` (requiring packaged topic-local `.md` under `<markdown_dir>/` in `"dedicated"` mode). Viewer-initiated builds of unbuilt topics skip `settings.toml` resolution.
+
+When building from CLI sources, Locus Map reads optional `[inspector]` rules from
+`~/.locus-map/settings.toml` and `<library>/settings.toml`. These checks cover
+internal semantic nodes and exclude relations, external nodes and task cards.
+Viewer builds of unbuilt topics skip these settings.
+
+- `INSPECTOR_NOTE_DISALLOWED` flags an explicit inline note when notes are disabled.
+- `INSPECTOR_MARKDOWN_MISSING` checks the first material when Markdown is required.
+- `INSPECTOR_MARKDOWN_LOCATION` checks the location of `materials[0]` in `markdown = "dedicated"` mode. Both embedded and linked files qualify inside the topic's `markdown_dir` (default `"materials"`). Set it to `"."` for the topic root and its subfolders, or choose a folder such as `"direction/notes"`. Hidden and reserved lifecycle folders are excluded at every depth.
+
+For `--source` builds, Map also checks linked originals when a source root is available.
+The builder can infer the parent of `.locus-map/` unless it is the home directory or filesystem root.
+Use `--source-root` for an explicit binding. `ORIGINAL_MATERIAL_MISSING` flags missing or
+unreadable files. `ORIGINAL_MATERIAL_HEADING_MISSING` flags a linked Markdown
+`#heading-id` with no matching heading. These checks report non-blocking warnings in
+stderr, returned diagnostics and `check.json`. The recorded `inspectorPolicy` contains no host paths.
+
 `CONDITION_NOT_VISIBLE` warns when a nonblank semantic `condition` does not occur
 in the relation's visible `label`. Matching uses the complete condition, Unicode
 NFC normalization, lowercase text and collapsed whitespace (including line breaks),

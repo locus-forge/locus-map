@@ -726,6 +726,7 @@ test('primary material path bar renders before the note with structured icon act
     originalBinding: {
       fileManagerName: 'Finder',
       originals: { primary: 'available' },
+      colocatedMaterialIds: ['primary'],
       originalReveals: { primary: 'available' },
       originalHtmlUrls: {
         'file:primary': reportHref,
@@ -743,7 +744,7 @@ test('primary material path bar renders before the note with structured icon act
   assert(headerSlice.includes('lm-material-path-static') && headerSlice.includes('.locus-map/materials/goal.html'),
     'single attachment path must render in the Inspector header');
   assert(!html.includes('lm-material-source-top'), 'reading materials must not render a duplicate body path bar');
-  assert(html.includes('Packaged file <code>materials/goal.html</code>'));
+  assert(!html.includes('lm-material-packaged'), 'packaged material whose sourcePath matches its topic-relative name must omit the redundant Packaged file banner');
   assert(html.includes('aria-label="Copy path"'));
   assert(html.includes('aria-label="Reveal in Finder"'));
   assert(html.includes('aria-label="Open in Zed"'));
@@ -1044,6 +1045,35 @@ test('header material selector handles missing sourcePath fallbacks, initialMate
   const reader = noSourceHtml.slice(noSourceHtml.indexOf('lm-inspector-reader'));
   assert(reader.includes('Packaged file') && !reader.includes('<code>local-notes.md</code>'),
     'the body should indicate a packaged file without repeating the header name');
+
+  // Packaged Markdown with a matching topic-relative sourcePath omits the redundant Packaged file banner,
+  // while an explicit distinct sourcePath alias preserves Packaged file <code>file.name</code>.
+  model.reading = {
+    files: {
+      colocated: { kind: 'markdown', name: 'direction/note.md', sourcePath: '.locus-map/experiment-list/direction/note.md', text: '# Direction\n', images: {} },
+      aliased: { kind: 'markdown', name: 'materials/summary.md', sourcePath: 'docs/spec.md', text: '# Summary\n', images: {} },
+    },
+    items: { [node.id]: ['colocated', 'aliased'] },
+  };
+  const bound = {
+    colocatedMaterialIds: ['colocated'],
+    originals: { colocated: 'available', aliased: 'available' },
+    originalReveals: { colocated: 'available', aliased: 'available' },
+    fileManagerName: 'Finder',
+    client: { openOriginal() {}, revealOriginal() {} },
+  };
+  const colocatedHtml = render(model, 'node', node.id, { initialMaterialId: 'colocated', originalBinding: bound });
+  assert(!colocatedHtml.includes('lm-material-provenance'),
+    'packaged topic-local Markdown with matching sourcePath and available host actions must omit the redundant provenance banner');
+  for (const [name, sourcePath] of [
+    ['materials/summary.md', 'docs/spec.md'],
+    ['summary.md', 'docs/summary.md'],
+    ['direction/note.md', '.locus-map/other-topic/direction/note.md'],
+  ]) {
+    Object.assign(model.reading.files.aliased, { name, sourcePath });
+    const alias = render(model, 'node', node.id, { initialMaterialId: 'aliased', originalBinding: bound });
+    assert(alias.includes(`Packaged file <code>${name}</code>`), `keep the packaged path for alias ${sourcePath}`);
+  }
 });
 
 test('Markdown reading hides only the initial YAML mapping, retains tables and code, and omits raw Markdown disclosure', () => {
