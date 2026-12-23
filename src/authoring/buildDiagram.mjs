@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
-import { readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, extname, resolve } from 'node:path';
+import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseAndValidate } from '../contract/index.js';
-import { extractInlineMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from './readDetailsFiles.mjs';
+import { isPortablePath, parseAndValidate } from '../contract/index.js';
+import { checkOriginalMaterials, extractInlineMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from './readDetailsFiles.mjs';
 import { runMjsDiagramSource } from './canvasSource.mjs';
 import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
 import { createBuildProvenance } from '../contract/provenance.js';
@@ -140,12 +140,27 @@ export const presentationWarnings = checks => checks
     };
   });
 
-const hasDiagnostic = (list, code, ids) => list.some(item =>
-  item.code === code && (ids === undefined || isDeepStrictEqual(item.ids, ids)));
+const hasDiagnostic = (list, code, ids, path) => list.some(item =>
+  item.code === code
+  && (ids === undefined || isDeepStrictEqual(item.ids, ids))
+  && (path === undefined || item.path === path));
+
+async function relativeTopicPrefix(baseDir, sourceRootPath) {
+  if (!sourceRootPath) return undefined;
+  const [realBase, realRoot] = await Promise.all([
+    realpath(resolve(baseDir)).catch(() => null),
+    realpath(resolve(sourceRootPath)).catch(() => null),
+  ]);
+  if (!realBase || !realRoot) return undefined;
+  const rel = relative(realRoot, realBase).split(sep).join('/');
+  if (rel === '') return '';
+  return isPortablePath(rel) ? rel : undefined;
+}
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
 export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, readingPng = false, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
+  requestedSourcePath = sourcePath,
   browserBuilder = runBrowserBuild,
   browserRestorer = runBrowserRestore,
   browserResolver = browserBuilder.resolveExecutable,
@@ -269,9 +284,14 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       throw attributeChildFailure(error, name);
     }
   };
+  let effectiveSourceRoot;
+  if (inlineMaterials || detailsFilesPath !== undefined) {
+    effectiveSourceRoot = sourceRoot !== undefined
+      ? resolve(sourceRoot)
+      : await inferSourceRootForFile(requestedSourcePath);
+  }
   let materials;
   if (inlineMaterials) {
-    const effectiveSourceRoot = sourceRoot !== undefined ? resolve(sourceRoot) : await inferSourceRootForFile(sourceFile);
     materials = await readInlineMaterials(inlineMaterials, {
       baseDir: dirname(sourceFile),
       sourceRoot: effectiveSourceRoot,
@@ -281,6 +301,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   } else if (detailsFilesPath !== undefined) {
     materials = await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
   }
+  const topicSourcePrefix = await relativeTopicPrefix(dirname(sourceFile), effectiveSourceRoot);
+  const originalMaterialDiagnostics = materials && effectiveSourceRoot
+    ? await checkOriginalMaterials(materials.reading, effectiveSourceRoot)
+    : [];
   const withReadingFiles = candidate => materials ? parseAndValidate({
     ...candidate, assets: { ...candidate.assets, ...materials.metadata }, reading: materials.reading,
   }) : candidate;
@@ -300,9 +324,21 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     await rm(resolve(stage, bundleName), { force: true });
     if (readingPng) await rm(resolve(stage, readingName), { force: true });
     const diagnostics = diagnosticsOf(error);
+    if (!Array.isArray(error?.diagnostics)) {
+      // Plain startup errors have no diagnostic list for the CLI to print.
+      for (const warning of originalMaterialDiagnostics) {
+        if (hasDiagnostic(sourceDiagnostics, warning.code, warning.ids, warning.path)) continue;
+        diagnostics.push(warning);
+        onDiagnostic(warning);
+      }
+    }
     const checks = [...(existingChecks.length ? existingChecks : checkRows)];
     for (const diagnostic of diagnostics) if (diagnostic.ids && !checks.some(row =>
-      row.code === diagnostic.code && isDeepStrictEqual(row.ids, diagnostic.ids))) checks.push(diagnosticCheck(diagnostic));
+      row.code === diagnostic.code
+      && isDeepStrictEqual(row.ids, diagnostic.ids)
+      && (row.path === undefined || diagnostic.path === undefined || row.path === diagnostic.path))) {
+      checks.push(diagnosticCheck(diagnostic));
+    }
     if (!checks.some(row => row.severity === 'error' && row.passed === false)) checks.push(failedCheck(diagnostics));
     if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
@@ -338,10 +374,12 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       officialBrowser,
       authoredNoteNodeIds,
       inspectorPolicy,
+      topicSourcePrefix,
     });
     fit = evaluation.fit;
     const legendDiagnostics = legendStyleDiagnostics(viewModel);
     evaluation.checks.push(...legendDiagnostics.map(diagnosticCheck));
+    evaluation.checks.push(...originalMaterialDiagnostics.map(diagnosticCheck));
     const unexpectedLayout = row.diagnostics.filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning');
     evaluation.checks.push({
       code: 'LAYOUT_DIAGNOSTICS', severity: 'error', passed: unexpectedLayout.length === 0,
@@ -365,6 +403,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       ...routeDetours(evaluation.checks),
       ...presentationWarnings(evaluation.checks),
       ...inspectorPolicyWarnings(evaluation.checks),
+      ...originalMaterialDiagnostics,
     ];
 
     if (materials) {
@@ -452,10 +491,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!published && missing.length && Array.isArray(error?.diagnostics)
       && !hasDiagnostic(sourceDiagnostics, 'MAIN_PATH_MISSING')
       && !hasDiagnostic(error.diagnostics, 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
-    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows), ...inspectorPolicyWarnings(checkRows)]) {
+    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows), ...inspectorPolicyWarnings(checkRows), ...originalMaterialDiagnostics]) {
       if (!published && Array.isArray(error?.diagnostics)
-        && !hasDiagnostic(sourceDiagnostics, warning.code, warning.ids)
-        && !hasDiagnostic(error.diagnostics, warning.code, warning.ids)) {
+        && !hasDiagnostic(sourceDiagnostics, warning.code, warning.ids, warning.path)
+        && !hasDiagnostic(error.diagnostics, warning.code, warning.ids, warning.path)) {
         error.diagnostics.push(warning);
       }
     }

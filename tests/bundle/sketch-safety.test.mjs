@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadSketch } from '../../src/bundle/sketch.js';
+import { loadSketch, sketchTopicPath } from '../../src/bundle/sketch.js';
 import { readSketchRevision } from '../../src/bundle/sketchRevisions.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
-import { openProjectLibrary } from '../../scripts/lib/project-catalog.mjs';
+import { isIgnoredLibraryDirectory, openProjectLibrary } from '../../scripts/lib/project-catalog.mjs';
 import { directoryIdentity } from '../../scripts/lib/library-directory.mjs';
 import { publishSketch } from '../../scripts/lib/sketch-publication.mjs';
 
@@ -127,5 +127,31 @@ test('ordered catalog discovery retires missing assignments and releases their l
     assert.deepEqual(revived.bundle, altered);
     await assert.rejects(project.save(first.map, { revision: first.revision, text: encode(drawing) }), { code: 'DOCUMENT_CHANGED' });
     assert.deepEqual(JSON.parse(await fs.readFile(filename, 'utf8')), altered);
+  } finally { await project.close(); }
+});
+
+test('library scanner skips __pycache__ and node_modules and ignores colocated notes/scripts without warnings', async t => {
+  const root = await fixture(t);
+  const lib = path.join(root, '.locus-map');
+  const topic = path.join(lib, 'experiment-list');
+  await fs.mkdir(path.join(topic, 'alpha', 'w3', '__pycache__'), { recursive: true });
+  await fs.mkdir(path.join(topic, 'alpha', 'node_modules', 'pkg'), { recursive: true });
+  await fs.writeFile(path.join(topic, 'experiment-list.excalidraw'), encode(drawing));
+  await fs.writeFile(path.join(topic, 'alpha', 'w3', 'notes.md'), '# W3 notes\n');
+  await fs.writeFile(path.join(topic, 'alpha', 'w3', 'run.py'), 'print("ok")\n');
+  await fs.writeFile(path.join(topic, 'alpha', 'w3', '__pycache__', '__pycache__.mjs'), 'export default {};\n');
+  await fs.writeFile(path.join(topic, 'alpha', 'node_modules', 'pkg', 'pkg.mjs'), 'export default {};\n');
+
+  assert.equal(isIgnoredLibraryDirectory('__pycache__'), true);
+  assert.equal(isIgnoredLibraryDirectory('node_modules'), true);
+  assert.equal(isIgnoredLibraryDirectory('NODE_MODULES'), true);
+  assert.equal(sketchTopicPath('__pycache__/demo'), null);
+  assert.equal(sketchTopicPath('alpha/node_modules/demo'), null);
+
+  const project = await openProjectLibrary({ directory: root, sketches: true });
+  try {
+    const catalog = await project.catalog();
+    assert.deepEqual(catalog.documents.map(doc => doc.id), ['experiment-list/experiment-list.excalidraw']);
+    assert.deepEqual(catalog.diagnostics, []);
   } finally { await project.close(); }
 });

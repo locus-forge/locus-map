@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readDetailsFiles, readInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
+import { checkOriginalMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
+import { readingLimits } from '../../src/contract/readingMaterials.js';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { parseAndValidate, validateModel } from '../../src/contract/index.js';
 import { projectedModel } from '../../src/chain/projection.js';
@@ -213,4 +214,64 @@ test('a document outside the Markdown structure limit is refused at build and sa
   await assert.rejects(readDetailsFiles(index, model), /oversized Markdown/);
   const reading = { files: { f: { kind: 'markdown', name: 'length.md', text: source, images: {} } }, items: { [element]: ['f'] } };
   assert.equal(validateModel({ ...model, reading }).valid, false);
+});
+
+test('inferSourceRootForFile infers repo roots above .locus-map while refusing HOME, Personal, root, and symlinked .locus-map', async t => {
+  const fakeHome = await realpath(await mkdtemp(join(tmpdir(), 'map-infer-home-')));
+  t.after(() => rm(fakeHome, { recursive: true, force: true }));
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+  });
+
+  const repoTopic = join(fakeHome, 'work', 'repo', '.locus-map', 'topic');
+  const homeTopic = join(fakeHome, '.locus-map', 'topic');
+  const personalTopic = join(fakeHome, '.locus-map', 'maps', 'personal-topic');
+  const personalNested = join(fakeHome, '.locus-map', 'maps', 'sub', '.locus-map', 'topic');
+  const externalLib = join(fakeHome, 'work', 'external-lib');
+  const symRepo = join(fakeHome, 'work', 'sym-repo');
+  await mkdir(repoTopic, { recursive: true });
+  await mkdir(homeTopic, { recursive: true });
+  await mkdir(personalTopic, { recursive: true });
+  await mkdir(personalNested, { recursive: true });
+  await mkdir(join(externalLib, 'topic'), { recursive: true });
+  await mkdir(symRepo, { recursive: true });
+  await symlink(externalLib, join(symRepo, '.locus-map'));
+  const libraryAlias = join(fakeHome, 'work', 'alias');
+  await mkdir(libraryAlias);
+  await symlink(join(fakeHome, 'work', 'repo', '.locus-map'), join(libraryAlias, '.locus-map'));
+
+  assert.equal(await inferSourceRootForFile(join(repoTopic, 'topic.mjs')), join(fakeHome, 'work', 'repo'));
+  assert.equal(await inferSourceRootForFile(join(homeTopic, 'topic.mjs')), undefined);
+  assert.equal(await inferSourceRootForFile(join(personalTopic, 'personal-topic.mjs')), undefined);
+  assert.equal(await inferSourceRootForFile(join(personalTopic, 'missing-sub', 'topic.mjs')), undefined);
+  assert.equal(await inferSourceRootForFile(join(personalNested, 'topic.mjs')), undefined);
+  assert.equal(await inferSourceRootForFile('/.locus-map/topic/topic.mjs'), undefined);
+  assert.equal(await inferSourceRootForFile(join(symRepo, '.locus-map', 'topic', 'topic.mjs')), undefined);
+  assert.equal(await inferSourceRootForFile(join(libraryAlias, '.locus-map', 'topic', 'topic.mjs')), undefined);
+});
+
+test('checkOriginalMaterials validates UTF-8 and reader text limit for linked Markdown even without a fragment', async t => {
+  const { root } = await setup(t);
+  await writeFile(join(root, 'notes/ok.md'), '# Valid\n\nWithin limits.\n');
+  await writeFile(join(root, 'notes/bad-utf8.md'), Buffer.from([0x23, 0x20, 0xff, 0xfe]));
+  await writeFile(join(root, 'notes/oversized.md'), 'a'.repeat(readingLimits.text + 1));
+
+  const reading = {
+    files: {
+      ok: { kind: 'original', sourcePath: 'notes/ok.md' },
+      badUtf8: { kind: 'original', sourcePath: 'notes/bad-utf8.md' },
+      oversized: { kind: 'original', sourcePath: 'notes/oversized.md' },
+    },
+    items: {
+      nodeA: ['ok', 'badUtf8', 'oversized'],
+    },
+  };
+  const diagnostics = await checkOriginalMaterials(reading, root);
+  assert.equal(diagnostics.length, 2);
+  assert.deepEqual(diagnostics.map(d => d.code), ['ORIGINAL_MATERIAL_MISSING', 'ORIGINAL_MATERIAL_MISSING']);
+  assert.deepEqual(diagnostics.map(d => d.path).sort(), ['/reading/files/badUtf8', '/reading/files/oversized']);
+  assert.ok(diagnostics.every(d => d.severity === 'warning' && !d.message.includes(root)));
 });

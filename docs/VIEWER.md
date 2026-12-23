@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-19T17:42:58Z"
+updated: "2026-12-23T20:39:32Z"
+source_commit: "53add14f3adb"
+update_event: "user_request"
+context: "changes=XL files=39"
 ---
 
 # Generic official Excalidraw viewer
@@ -260,7 +263,7 @@ $$
 When math delimiters overlap code, links, images, or literal HTML, the reader
 keeps the ordinary Markdown rendering. A leading YAML metadata mapping is
 hidden in the reading view. The Inspector shows the formatted document once.
-A bound local viewer on `127.0.0.1` with a configured source
+A local viewer on `127.0.0.1` with an explicit or inferred source
 root reads an assigned path-only Markdown file from disk when its material opens,
 including read-only loopback links (`/?tab=...`, `/?cwd=...`, `/?project=...`,
 and browser reloads). Opening a link keeps disk writes disabled.
@@ -277,6 +280,10 @@ viewer can reach the original under `source_root`.
 The Inspector header shows the active file's path relative to the source root,
 including its folders. If no source path is available, the file name or
 diagram title identifies the material. A single material needs no menu.
+The viewer hides the `Packaged file` line when the header identifies the same
+file relative to the saved map. It keeps the line for a missing source path
+or a different original, even if both files are called `summary.md`. Without
+a local binding, only identical path strings suppress the line.
 
 For several materials, open the path beside the title. The list shows the
 files in assignment order and marks the current one. Choose a file to switch

@@ -1,7 +1,7 @@
 import React from 'react';
 import katex from 'katex';
 import { isSafeUrl } from '../../contract/safety.js';
-import { markdownLineOffset, parseNoteMarkdown, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
+import { headingText, markdownLineOffset, parseNoteMarkdown, parseReadingMarkdown, parseStoredMarkdown } from '../../contract/readingMarkdown.js';
 import { CommonMarkBody, LocalMarkdownBody as CommonMarkOriginal } from './CommonMarkBody.jsx';
 import { createHeadingIndex, MarkdownDocument } from './MarkdownDocument.jsx';
 import { SourceLink } from './SourceEvidence.jsx';
@@ -17,15 +17,6 @@ function MathFormula({ source, displayMode }) {
   }
 }
 
-function inlineText(inline) {
-  return inline.children.map(token => {
-    if (token.type === 'image') return token.meta.alt;
-    if (token.type === 'softbreak' || token.type === 'hardbreak') return ' ';
-    if (token.type === 'math_inline') return token.markup === '$' ? '$' + token.content + '$' : '(' + token.content + ')';
-    return token.content;
-  }).join('');
-}
-
 function tableCellAlign(token) {
   const match = /^text-align:(left|center|right)$/u.exec(token.attrGet('style') ?? '');
   return match ? match[1] : undefined;
@@ -38,7 +29,7 @@ function renderTokens(tokens, file, assetUrls, index, lineOffset) {
   for (const [position, token] of tokens.entries()) {
     if (token.nesting === 1) {
       const target = index && token.type === 'heading_open'
-        ? index.target(inlineText(tokens[position + 1]), Number(token.tag[1]), lineOffset + token.map[0] + 1)
+        ? index.target(headingText(tokens[position + 1]), Number(token.tag[1]), lineOffset + token.map[0] + 1)
         : undefined;
       stack.push({ token, children: [], target });
       continue;
@@ -126,7 +117,7 @@ export function LocalMarkdownBody({ body, title, id, original = body }) {
     if (!parsed) return <CommonMarkOriginal body={body} title={title} id={id} lineOffset={lineOffset} />;
     let tokens = parsed.tokens;
     if (tokens[0]?.type === 'heading_open' && tokens[0].tag === 'h1') {
-      const inline = tokens[1], visible = inlineText(inline);
+      const inline = tokens[1], visible = headingText(inline);
       if ([title, `${id}: ${title}`].some(value => value === inline.content || value === visible)) tokens = tokens.slice(3);
     }
     return renderDocument(tokens, lineOffset, { images: {} });

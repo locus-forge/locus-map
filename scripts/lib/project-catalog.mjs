@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
 import { loadChainBundle } from '../../src/bundle/chain.js';
-import { MAX_TOPIC_DEPTH, topicFolders } from '../../src/bundle/topicFolders.js';
+import { isIgnoredLibraryDirectory, MAX_TOPIC_DEPTH, topicFolders } from '../../src/bundle/topicFolders.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
 import { stamp as fileStatStamp } from '../../src/bundle/stableDocumentFile.mjs';
 import { deepFreeze, isPortablePath } from '../../src/contract/safety.js';
@@ -27,11 +27,7 @@ export const isReservedMainDocId = id => id === RESERVED_MAIN_DOC_ID || id === R
 const limits = { bytes: 256 * 1024, documents: 128, links: 512, libraryEntries: 10_000, maxDepth: MAX_TOPIC_DEPTH };
 const linkKey = ({ map, view, trigger }) => `${map}\0${view}\0${trigger}`;
 
-const excludedLibraryDirectories = new Set([
-  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
-  'preflight', 'viewer-check',
-]);
-export const isIgnoredLibraryDirectory = name => excludedLibraryDirectories.has(name.toLowerCase()) || /^build-\d+$/i.test(name);
+export { isIgnoredLibraryDirectory };
 
 const missingFileMessage = 'The file or its folder is missing. Check the path, then select Refresh library.';
 const diagnostic = (code, message) => ({ code, message });
@@ -288,6 +284,7 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   }
   const project = await openProject({
     projectRoot: library,
+    allowOriginalsInference: binding?.allowOriginalsInference ?? true,
     freshnessRepo: freshnessBoundaries[0] ?? null,
     freshnessExtraBoundaries: freshnessBoundaries.slice(1),
     displayBase,
@@ -962,7 +959,7 @@ export async function buildProjectCatalogSnapshot(libraryPath, { name, folder, c
   });
 }
 
-async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
+async function openProject({ projectRoot, allowOriginalsInference, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
   const heldWriters = new Map();
@@ -1421,7 +1418,7 @@ async function openProject({ projectRoot, freshnessRepo = null, freshnessExtraBo
           const result = await buildTopicModule({
             sourcePath: path.join(projectRoot.path, assigned.sourcePath),
             sourceRoot,
-            unbuilt: { version, library, check, generator: target.diagnostic.code === 'TOPIC_GENERATOR' },
+            unbuilt: { version, library, check, allowOriginalsInference, generator: target.diagnostic.code === 'TOPIC_GENERATOR' },
           });
           if (result.publication === 'script') {
             return { project, map, kind: 'script', version, warning: Boolean(result.cleanupWarnings?.length) };

@@ -109,6 +109,7 @@ async function openBoundDocument(documentClient, saved) {
   return { ...installation, binding: {
     client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
     originals: saved.originals, originalReveals: saved.originalReveals,
+    colocatedMaterialIds: saved.colocatedMaterialIds,
     sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
     originalHtmlUrls: saved.originalHtmlUrls, originalHtmlFrameUrls: saved.originalHtmlFrameUrls,
     originalHtmlMeta: saved.originalHtmlMeta, shared: saved.shared === true,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,9 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await writeFile(join(root, 'guide.md'), guide);
   await writeFile(join(root, 'appendix.md'), [paragraph, '## Checks', paragraph].join('\n'));
   await writeFile(join(root, 'plain.md'), 'No heading selected.');
+  await writeFile(join(root, 'summary.md'), 'Packaged summary.');
+  await mkdir(join(root, 'docs'));
+  await writeFile(join(root, 'docs', 'summary.md'), 'Different source.');
   const sourcePath = join(root, 'review.mjs');
   await writeFile(sourcePath, `export default {
     schemaVersion: 1, id: 'review', title: 'Review', profile: 'editorial-v5', layout: { mode: 'auto' },
@@ -43,7 +46,7 @@ test('a built map opens each assigned section, restores Back and sends the origi
       { id: 'first', label: 'First review', kind: 'component',
         materials: [{ sourcePath: 'guide.md#обзор' }, 'appendix.md#checks'] },
       { id: 'second', label: 'Second review', kind: 'component',
-        materials: [{ original: 'guide.md#%D0%BE%D0%B1%D0%B7%D0%BE%D1%80-1' }, 'plain.md'] },
+        materials: [{ original: 'guide.md#%D0%BE%D0%B1%D0%B7%D0%BE%D1%80-1' }, 'plain.md', { file: 'summary.md', sourcePath: 'docs/summary.md' }] },
     ],
     relations: [{ id: 'next', from: 'first', to: 'second', label: 'continues',
       materials: [{ sourcePath: 'guide.md#retired' }] }],
@@ -174,6 +177,11 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await selectMaterial('plain.md');
   await card.getByText('No heading selected.', { exact: true }).first().waitFor();
   await expectEditor('plain.md');
+  assert.equal(await card.locator('.lm-material-packaged').count(), 0);
+  await selectMaterial('docs/summary.md');
+  await card.getByText('Packaged summary.', { exact: true }).waitFor();
+  assert.equal(await card.locator('.lm-material-packaged code').textContent(), 'summary.md');
+  await expectEditor('docs/summary.md');
   assert.ok(page.url() === address, 'section navigation replaced the viewer address');
 
   const link = new URL(address);

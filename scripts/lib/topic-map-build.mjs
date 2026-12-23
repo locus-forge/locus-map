@@ -315,6 +315,9 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
       outputDir: outputDir ?? join(scratch, 'build'),
     }, {
       ...dependencies,
+      // A registered alias may have lost its original spelling during discovery.
+      // Never infer from its canonical target if the registry denied inference.
+      requestedSourcePath: unbuilt?.allowOriginalsInference === false ? null : resolve(sourcePath),
       ...(unbuilt && { admittedSource: moduleBytes }),
       publishVerified: publishTopicDocument,
     });

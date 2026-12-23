@@ -89,6 +89,47 @@ export function parseReadingMarkdown(source, { frontMatter = true, math = false 
   return math ? parseMathMarkdown(source, mathParser, markdownParser, options) : parseMarkdown(source, markdownParser, options);
 }
 
+/** Shared slug algorithm for Markdown heading targets across the viewer and build checks. */
+function headingSlug(text) {
+  return String(text ?? '').trim().toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/gu, '-') || 'section';
+}
+
+export function headingText(inline) {
+  return inline.children.map(token => {
+    if (token.type === 'image') return token.meta.alt;
+    if (token.type === 'softbreak' || token.type === 'hardbreak') return ' ';
+    if (token.type === 'math_inline') return token.markup === '$' ? '$' + token.content + '$' : '(' + token.content + ')';
+    return token.content;
+  }).join('');
+}
+
+// Allocate in reading order so collisions with authored suffixes stay stable.
+export function createHeadingIds() {
+  const used = new Set(), suffixes = new Map();
+  function add(text) {
+    const base = headingSlug(text);
+    let id = base, suffix = suffixes.get(base) ?? 1;
+    while (used.has(id)) id = `${base}-${suffix++}`;
+    used.add(id);
+    suffixes.set(base, suffix);
+    return id;
+  }
+  return { add, used };
+}
+
+export function markdownHeadingIds(source) {
+  const parsed = parseReadingMarkdown(source, { math: true });
+  if (!parsed) return null;
+  const headingIds = createHeadingIds();
+  for (const [index, token] of parsed.tokens.entries()) {
+    if (token.type === 'heading_open') headingIds.add(headingText(parsed.tokens[index + 1]));
+  }
+  return headingIds.used;
+}
+
 export function parseNoteMarkdown(body) {
   return parseMathMarkdown(body, mathParser, markdownParser, { frontMatter: false, maxLength: noteTextLimit });
 }
