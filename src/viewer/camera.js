@@ -7,6 +7,8 @@ export { fitZoomForBounds, MAX_ZOOM, MIN_ZOOM, REFERENCE_CANVAS, VIEWPORT_ZOOM_F
 export const ZOOM_STEP = 0.05;
 export const OPEN_ZOOM_MARGIN = 0.06;
 export const WHEEL_ZOOM_STEP = ZOOM_STEP;
+// Matches Excalidraw's resetShouldCacheIgnoreZoomDebounced delay.
+export const WHEEL_ZOOM_SETTLE_MS = 300;
 const ANCHOR_PADDING = 24;
 
 /** Camera-only public app state, anchored on a viewport point (client coordinates). */
@@ -35,9 +37,74 @@ export function wheelZoomTarget(currentZoom, deltaY, { deltaMode = 0, step = WHE
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(currentZoom * factor * 1e6) / 1e6));
 }
 
-/** Intercept Ctrl/Cmd + wheel on the editor canvas before Excalidraw's coarse wheel zoom. */
-export function attachWheelZoom(container, { getApi, applyCamera, isEnabled = () => true } = {}) {
-  if (!container || typeof container.addEventListener !== 'function') return () => {};
+/** Intercept Ctrl/Cmd + wheel on the editor canvas before Excalidraw's coarse wheel zoom.
+ * Coalesces wheel events per animation frame while preserving each event's bounded zoom
+ * and cursor anchor, and keeps Excalidraw's element canvas cache active during scrolling. */
+export function attachWheelZoom(container, {
+  getApi,
+  applyCamera,
+  isEnabled = () => true,
+  scheduleFrame,
+  cancelFrame,
+  settleMs = WHEEL_ZOOM_SETTLE_MS,
+} = {}) {
+  if (!container || typeof container.addEventListener !== 'function') {
+    const noop = () => {};
+    noop.cancel = () => {};
+    return noop;
+  }
+  const requestFrame = scheduleFrame ?? (typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame
+    : callback => { callback(); return null; });
+  const clearFrame = cancelFrame ?? (typeof cancelAnimationFrame === 'function'
+    ? cancelAnimationFrame
+    : () => {});
+  let frameId = null;
+  let settleTimer = null;
+  let pending = null;
+  let baseCamera = null;
+  let ignoringZoomCache = false;
+
+  const cancelPending = () => {
+    if (frameId !== null) {
+      clearFrame(frameId);
+      frameId = null;
+    }
+    pending = null;
+    baseCamera = null;
+  };
+
+  const resetZoomCache = () => {
+    settleTimer = null;
+    if (!ignoringZoomCache) return;
+    ignoringZoomCache = false;
+    const api = getApi?.();
+    if (api?.getAppState?.()?.shouldCacheIgnoreZoom) {
+      applyCamera(api, { shouldCacheIgnoreZoom: false });
+    }
+  };
+
+  const scheduleSettle = () => {
+    if (settleTimer !== null) clearTimeout(settleTimer);
+    settleTimer = setTimeout(resetZoomCache, settleMs);
+  };
+
+  const flush = () => {
+    frameId = null;
+    const queued = pending;
+    const expectedBase = baseCamera;
+    pending = null;
+    baseCamera = null;
+    if (!queued || !isEnabled()) return;
+    const api = getApi?.();
+    const state = api?.getAppState?.();
+    if (!state || !matchesCamera(state, expectedBase)) return;
+    if (queued.zoom.value === state.zoom.value && queued.scrollX === state.scrollX && queued.scrollY === state.scrollY) return;
+    ignoringZoomCache = true;
+    applyCamera(api, { ...queued, shouldCacheIgnoreZoom: true });
+    scheduleSettle();
+  };
+
   const onWheel = event => {
     if (!(event.metaKey || event.ctrlKey) || !isEnabled()) return;
     if (typeof HTMLCanvasElement === 'undefined' || !(event.target instanceof HTMLCanvasElement)) return;
@@ -45,15 +112,36 @@ export function attachWheelZoom(container, { getApi, applyCamera, isEnabled = ()
     const api = getApi?.();
     if (!api) return;
     const state = api.getAppState?.();
-    const nextZoom = wheelZoomTarget(state?.zoom?.value, event.deltaY, { deltaMode: event.deltaMode });
+    if (!Number.isFinite(state?.zoom?.value) || state.zoom.value <= 0) return;
+    if (pending && !matchesCamera(state, baseCamera)) {
+      pending = null;
+      baseCamera = null;
+    }
+    const baseState = pending ? { ...state, ...pending } : state;
+    const nextZoom = wheelZoomTarget(baseState.zoom.value, event.deltaY, { deltaMode: event.deltaMode });
     if (nextZoom === null) return;
     event.preventDefault();
     event.stopPropagation();
-    const next = zoomAtViewportPoint(state, nextZoom, event.clientX, event.clientY);
-    applyCamera(api, next);
+    if (nextZoom === baseState.zoom.value) return;
+    if (!pending) {
+      baseCamera = { zoom: { value: state.zoom.value }, scrollX: state.scrollX, scrollY: state.scrollY };
+    }
+    pending = zoomAtViewportPoint(baseState, nextZoom, event.clientX, event.clientY);
+    if (frameId === null) frameId = requestFrame(flush);
   };
+
   container.addEventListener('wheel', onWheel, { passive: false, capture: true });
-  return () => container.removeEventListener('wheel', onWheel, { capture: true });
+  const detach = () => {
+    container.removeEventListener('wheel', onWheel, { capture: true });
+    cancelPending();
+    if (settleTimer !== null) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+    resetZoomCache();
+  };
+  detach.cancel = cancelPending;
+  return detach;
 }
 
 /** Camera-only public app state, anchored on the editor viewport centre. */

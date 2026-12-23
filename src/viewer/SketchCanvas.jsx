@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
@@ -7,13 +7,16 @@ import { SaveStatus, UnsavedChanges } from './SaveStatus.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
 import { cameraFromAppState } from './viewChainState.js';
-import { attachWheelZoom, MAX_ZOOM, MIN_ZOOM, observeDrawingFit, OPEN_ZOOM_MARGIN, ZOOM_STEP, zoomAtCenter } from './camera.js';
+import { attachWheelZoom, observeDrawingFit, OPEN_ZOOM_MARGIN, ZOOM_STEP, zoomAtCenter } from './camera.js';
+import { ZoomButtons } from './ZoomButtons.jsx';
+import { captureSceneIdentity, samePersistedScene } from './sceneState.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 import { sketchLibraryBinding } from './sketchLibrary.js';
 import { EditHandoffButton } from './SceneEditPrompt.jsx';
 import { snapshotEditScene } from './editHandoff.js';
 
 const options = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false } };
+const preventLinkOpen = (_element, event) => event.preventDefault();
 const copy = (text, name) => {
   const href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const anchor = document.createElement('a');
@@ -68,6 +71,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
   };
   const inserting = new Map();
   const imagesSettled = trackImageInsertions(saved?.bundle.elements ?? [], inserting);
+  let lastCapturedScene = null;
   const session = {
     initialData: saved ? await restoreDrawing(saved.bundle) : null,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -80,9 +84,14 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
     get placingImage() { return [...inserting.values()].some(item => !item.userPlaced); },
     get canRecover() { return !binding && Boolean(uncertain); },
     get canSave() { return client.canWrite && !binding?.readOnly && !status.writeBlocked; },
-    capture(elements, appState, files, editorBusy, recapture) {
+    capture(elements, appState, files, editorBusy, recapture, { passive = false } = {}) {
+      if (passive && text !== undefined && inserting.size === 0 && !editorBusy && drawingSettled(appState)
+        && samePersistedScene(lastCapturedScene, elements, appState, files)) {
+        return true;
+      }
       if (!imagesSettled(elements, appState, files, editorBusy, recapture) || !drawingSettled(appState)) return false;
       const snapshot = serializeAsJSON(elements, appState, files, 'local');
+      lastCapturedScene = captureSceneIdentity(elements, appState, files);
       openedText ??= snapshot;
       baseline ??= snapshot;
       if (text === snapshot) return true;
@@ -152,10 +161,10 @@ export function SketchCanvas({
   }));
   const [mode, setMode] = useState(() => (session.binding ? 'view' : 'edit'));
   const [ready, setReady] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [unfinished, setUnfinished] = useState(false);
   const fitFrame = useRef(null);
   const drawingFit = useRef(null);
+  const wheelZoom = useRef(null);
   const switching = useRef(false);
   const { dirty, saving, error: saveError } = useSyncExternalStore(session.subscribe, session.snapshot);
   useEffect(() => {
@@ -177,22 +186,28 @@ export function SketchCanvas({
     }
   }
   function stepZoom(direction) {
+    wheelZoom.current?.cancel();
     cancelScheduledFit();
     if (!api.current) return;
     const state = api.current.getAppState();
     const next = zoomAtCenter(state, state.zoom.value + direction * ZOOM_STEP);
     api.current.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
-    setZoom(next.zoom.value);
   }
-  useEffect(() => attachWheelZoom(host.current, {
-    getApi: () => api.current,
-    isEnabled: () => ready && active,
-    applyCamera: (editorApi, next) => {
-      cancelScheduledFit();
-      editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
-      setZoom(next.zoom.value);
-    },
-  }), [ready, active]);
+  useEffect(() => {
+    const wheel = attachWheelZoom(host.current, {
+      getApi: () => api.current,
+      isEnabled: () => ready && active,
+      applyCamera: (editorApi, next) => {
+        if (next.zoom) cancelScheduledFit();
+        editorApi.updateScene({ appState: next, captureUpdate: CaptureUpdateAction.NEVER });
+      },
+    });
+    wheelZoom.current = wheel;
+    return () => {
+      wheelZoom.current = null;
+      wheel();
+    };
+  }, [ready, active]);
   async function changeMode(next) {
     if (!ready || next === mode || switching.current) return;
     cancelScheduledFit();
@@ -216,8 +231,8 @@ export function SketchCanvas({
       switching.current = false;
     }
   }
-  function captureScene(elements, state, files) {
-    const complete = session.capture(elements, state, files, imageToolBusy(host.current), capture);
+  function captureScene(elements, state, files, options) {
+    const complete = session.capture(elements, state, files, imageToolBusy(host.current), capture, options);
     if (complete) setUnfinished(false);
     return complete;
   }
@@ -253,10 +268,10 @@ export function SketchCanvas({
       updateInsertion();
       cursorObserver.current.observe(canvas, { attributes: true, attributeFilter: ['style'] });
     }
-    if (!captureScene(elements, appState, files) || editor.current || !api.current) return;
+    if (!captureScene(elements, appState, files, { passive: true }) || editor.current || !api.current) return;
     const framing = observeDrawingFit(api.current, host.current, camera => {
+      wheelZoom.current?.cancel();
       flushSync(() => api.current.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER }));
-      setZoom(camera.zoom.value);
     });
     drawingFit.current = framing;
     editor.current = {
@@ -273,13 +288,16 @@ export function SketchCanvas({
         fitFrame.current = null;
         if (initialCamera) {
           api.current.updateScene({ appState: initialCamera, captureUpdate: CaptureUpdateAction.NEVER });
-          setZoom(initialCamera.zoom.value);
         } else framing.fit(OPEN_ZOOM_MARGIN);
       });
     }
     setReady(true);
     onInstalled(editor.current);
   }
+  const onChangeRef = useRef(null);
+  onChangeRef.current = onChange;
+  const stableOnChange = useCallback((elements, appState, files) => onChangeRef.current(elements, appState, files), []);
+  const setApiRef = useCallback(value => { api.current = value; }, []);
   async function save(download, recover = false) {
     if (!active) return;
     onFileError(null);
@@ -369,16 +387,14 @@ export function SketchCanvas({
           }}>
           {mode === 'view' && <div className="lm-map-controls">
             <div className="lm-camera" role="group" aria-label="Drawing framing">
-              <button type="button" disabled={zoom <= MIN_ZOOM} aria-label="Zoom out" onClick={() => stepZoom(-1)}>−</button>
-              <output aria-label="Current zoom">{Math.round(zoom * 100)}%</output>
-              <button type="button" disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" onClick={() => stepZoom(1)}>+</button>
-              <button type="button" title="Fit · show the whole drawing" onClick={() => { cancelScheduledFit(); drawingFit.current?.fit(ZOOM_STEP); }}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+              <ZoomButtons api={ready ? api.current : null} disabled={!ready} onStep={stepZoom} />
+              <button type="button" title="Fit · show the whole drawing" onClick={() => { wheelZoom.current?.cancel(); cancelScheduledFit(); drawingFit.current?.fit(ZOOM_STEP); }}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
             </div>
           </div>}
-          <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={value => { api.current = value; }} {...library}
-            onChange={onChange} onScrollChange={(_x, _y, value) => setZoom(value.value)} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'}
+          <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={setApiRef} {...library}
+            onChange={stableOnChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'}
             UIOptions={options} aiEnabled={false} validateEmbeddable={false}
-            onLinkOpen={(_element, event) => event.preventDefault()} langCode="en" /></SketchInstallBoundary></div>
+            onLinkOpen={preventLinkOpen} langCode="en" /></SketchInstallBoundary></div>
         </section>
       </div>
     </div>

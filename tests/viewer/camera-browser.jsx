@@ -4,6 +4,7 @@ import { CaptureUpdateAction, getCommonBounds, sceneCoordsToViewportCoords, view
 import { createScene, inspectSemanticDrift, inspectSavedSemanticScene, resolveSavedSemanticSelection, isGuideElement, isGuideKeyElement } from '../../src/adapter/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
+import { createSketchSession } from '../../src/viewer/SketchCanvas.jsx';
 import { readableZoomFloor, fitZoomForBounds, sceneBounds } from '../../src/viewer/camera.js';
 import { saveBundle, loadBundle } from '../../src/bundle/index.js';
 import { exportSceneBlob } from '../../src/bundle/browser.js';
@@ -112,8 +113,76 @@ try {
 
   const canvas = document.querySelector('.lm-editor canvas.interactive') || [...document.querySelectorAll('.lm-editor canvas')].at(-1);
   const rect = canvas.getBoundingClientRect(), beforeWheel = camera().zoom;
+  for (let i = 0; i < 3; i++) {
+    canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+  }
+  await until(() => camera().zoom > beforeWheel * 1.1 && api.getAppState().shouldCacheIgnoreZoom === true, 'Coalesced ctrl-wheel did not zoom with element cache reuse'); await synchronized();
+  await until(() => api.getAppState().shouldCacheIgnoreZoom === false, 'Wheel zoom did not restore crisp rendering after settling');
+  assert(callbacks.length === callbackCount, 'Ctrl-wheel burst emitted persistent scene');
+  // Queued wheel input must not override immediately following Fit, Readable, or step commands.
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
-  await until(() => camera().zoom !== beforeWheel, 'Native ctrl-wheel did not change scale'); await synchronized();
+  action('Fit').click();
+  await sleep(60);
+  await synchronized();
+  assert(Math.abs(camera().zoom - (fullZoom - .05)) < .00001, 'Queued wheel event overrode subsequent Fit command');
+  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: 120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+  action('Readable').click();
+  await sleep(60);
+  await synchronized();
+  assert(camera().zoom + 1e-6 >= readableZoomFloor(graph()), 'Queued wheel event overrode subsequent Readable command');
+  const beforeStep = camera().zoom;
+  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: 120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+  button('Zoom in').click();
+  await sleep(60);
+  await synchronized();
+  assert(Math.abs(camera().zoom - (beforeStep + .05)) < .00001, 'Queued wheel event overrode subsequent step zoom');
+
+  // Sketch capture/save must never drop unversioned text edits or same-length SVG file replacements.
+  const svg = color => 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!--${'x'.repeat(120)}--><rect fill="${color}" width="4" height="4"/></svg>`);
+  const svgA = svg('#112233'), svgB = svg('#445566');
+  assert(svgA.length === svgB.length && svgA.length > 200, 'Expected long same-length SVG fixtures');
+  const savedWrites = [];
+  const sketchClient = {
+    id: 'test-sketch',
+    canWrite: true,
+    sketch: () => ({
+      async save({ text }) {
+        savedWrites.push(text);
+        return { map: 'probe/probe.excalidraw', revision: `rev-${savedWrites.length}` };
+      },
+    }),
+  };
+  const sketchElements = [
+    { id: 't1', type: 'text', x: 0, y: 0, width: 80, height: 20, angle: 0, strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1, strokeStyle: 'solid', roughness: 0, opacity: 100, groupIds: [], frameId: null, index: 'a0', roundness: null, seed: 1, version: 1, versionNonce: 10, isDeleted: false, boundElements: null, updated: 1000, link: null, locked: false, text: 'Initial', originalText: 'Initial', fontSize: 16, fontFamily: 1, textAlign: 'left', verticalAlign: 'top', containerId: null, autoResize: true, lineHeight: 1.25 },
+    { id: 'img1', type: 'image', x: 100, y: 0, width: 40, height: 40, angle: 0, strokeColor: 'transparent', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 1, strokeStyle: 'solid', roughness: 0, opacity: 100, groupIds: [], frameId: null, index: 'a1', roundness: null, seed: 2, version: 1, versionNonce: 11, isDeleted: false, boundElements: null, updated: 1000, link: null, locked: false, status: 'saved', fileId: 'f1', scale: [1, 1], crop: null },
+  ];
+  const sketchFiles = { f1: { id: 'f1', mimeType: 'image/svg+xml', dataURL: svgA, created: 1000, lastRetrieved: 1000 } };
+  const sketchAppState = { viewBackgroundColor: '#ffffff', gridSize: null, gridStep: 5, gridModeEnabled: false, zoom: { value: 1 }, scrollX: 0, scrollY: 0 };
+  const sketchSession = await createSketchSession({
+    saved: { map: 'probe/probe.excalidraw', revision: 'rev-0', bundle: { type: 'excalidraw', version: 2, elements: structuredClone(sketchElements), appState: { ...sketchAppState }, files: structuredClone(sketchFiles) } },
+    client: sketchClient,
+    folder: 'probe',
+    onCreate: () => {},
+  });
+  assert(sketchSession.capture(sketchElements, sketchAppState, sketchFiles, false, () => {}, { passive: true }), 'Initial passive sketch capture failed');
+  assert(!sketchSession.snapshot().dirty, 'Initial sketch snapshot should be clean');
+  // Camera-only passive capture stays clean.
+  assert(sketchSession.capture(sketchElements, { ...sketchAppState, zoom: { value: 0.5 }, scrollX: -40 }, sketchFiles, false, () => {}, { passive: true }), 'Camera-only passive capture failed');
+  assert(!sketchSession.snapshot().dirty, 'Camera-only update should not mark sketch dirty');
+  // Unversioned in-place text edit captured explicitly before save must mark dirty and persist.
+  sketchElements[0].text = 'Unversioned edit';
+  sketchElements[0].originalText = 'Unversioned edit';
+  assert(sketchSession.capture(sketchElements, sketchAppState, sketchFiles, false, () => {}), 'Explicit capture after unversioned text edit failed');
+  assert(sketchSession.snapshot().dirty, 'Unversioned text edit did not mark sketch dirty');
+  await sketchSession.save();
+  assert(savedWrites.length === 1 && savedWrites[0].includes('Unversioned edit'), 'Save lost unversioned text edit');
+  assert(!sketchSession.snapshot().dirty, 'Sketch stayed dirty after save');
+  // Same-length SVG content replacement (even on passive capture) must mark dirty and persist.
+  sketchFiles.f1.dataURL = svgB;
+  assert(sketchSession.capture(sketchElements, sketchAppState, sketchFiles, false, () => {}, { passive: true }), 'Passive capture after same-length SVG replacement failed');
+  assert(sketchSession.snapshot().dirty, 'Same-length SVG replacement did not mark sketch dirty');
+  await sketchSession.save();
+  assert(savedWrites.length === 2 && savedWrites[1].includes(svgB), 'Save lost same-length SVG replacement');
   // Safari's trackpad pinch route is a document gesture event. Synthetic touch
   // pointers cannot establish native setPointerCapture ownership in a browser.
   const pinch = (type, scale) => {

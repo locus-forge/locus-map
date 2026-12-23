@@ -282,12 +282,15 @@ test('inspector body omits Connections and Related links while preserving Source
 
 test('public camera controls exclude annotation and Escape remains owned by the focused canvas', () => {
   const viewer = readFileSync(new URL('../../src/viewer/DiagramViewer.jsx', import.meta.url), 'utf8');
+  const zoomButtons = readFileSync(new URL('../../src/viewer/ZoomButtons.jsx', import.meta.url), 'utf8');
   assert.ok(viewer.includes('stageRef.current?.contains(document.activeElement)'));
   assert.ok(viewer.includes('getSceneElements().filter(element => !isGuideElement(model, element))'));
   assert.ok(viewer.includes("initialFraming = 'fit'"));
   assert.ok(viewer.includes("initialFraming === 'readable'"));
   assert.ok(viewer.includes('frameReadableGraph(api, graph, model.nodes[0]?.id)'));
-  for (const label of ['Diagram framing', 'Current zoom', 'Zoom out', 'Zoom in', '>Readable<', '>Fit<']) assert.ok(viewer.includes(label), label);
+  assert.ok(viewer.includes('<ZoomButtons'));
+  for (const label of ['Diagram framing', '>Readable<', '>Fit<']) assert.ok(viewer.includes(label), label);
+  for (const label of ['Current zoom', 'Zoom out', 'Zoom in']) assert.ok(zoomButtons.includes(label), label);
 });
 
 
