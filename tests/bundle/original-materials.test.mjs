@@ -60,6 +60,34 @@ test('a saved material opens the declared original and reports a missing file in
   assert.equal(material.text, 'Packaged text');
 });
 
+test('only packaged paths relative to the active document match their original, even with identical suffixes', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-original-path-')));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const documentPath = path.join(root, '.locus-map', 'plan', 'plan.locus-map.json');
+  const note = { kind: 'markdown', name: 'summary.md', text: 'Summary', images: {} };
+  const files = {
+    same: { ...note, sourcePath: '.locus-map/plan/summary.md' },
+    docs: { ...note, sourcePath: 'docs/summary.md' },
+    sibling: { ...note, sourcePath: '.locus-map/other/summary.md' },
+    nested: { ...note, name: 'team/summary.md', sourcePath: '.locus-map/plan/team/summary.md' },
+    offline: note,
+    linked: { kind: 'original', sourcePath: '.locus-map/plan/live.md' },
+  };
+  const bundle = { model: { reading: { files } } };
+  const service = await originalMaterials(root);
+  for (const snapshot of [{ bundle, documentPath }, { bundle, path: documentPath }]) {
+    const description = await service.describe(snapshot);
+    assert.deepEqual(description.colocatedMaterialIds, ['same', 'nested']);
+  }
+  const nonDirectory = path.join(root, 'file.txt');
+  await fs.writeFile(nonDirectory, 'Not a source directory');
+  for (const unavailable of [await originalMaterials(nonDirectory), await originalMaterials(root, 'replaced')]) {
+    const description = await unavailable.describe({ bundle, documentPath });
+    assert.equal(description.colocatedMaterialIds, undefined);
+    assert.match(description.originals.same, /source root is unavailable/i);
+  }
+});
+
 test('both assigned HTML material kinds open repeatably on the read-only HTML origin with readable URLs', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-report-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

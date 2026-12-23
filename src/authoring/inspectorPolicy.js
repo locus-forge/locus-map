@@ -1,11 +1,37 @@
 import { TASK_CARD_PROFILE } from '../contract/diagramPresentation.js';
 import { isLinkedMarkdown } from '../contract/readingMaterials.js';
+import { isPortablePath } from '../contract/safety.js';
 
 export const INSPECTOR_POLICY_CODES = Object.freeze([
   'INSPECTOR_NOTE_DISALLOWED',
   'INSPECTOR_MARKDOWN_MISSING',
   'INSPECTOR_MARKDOWN_LOCATION',
 ]);
+
+const DISALLOWED_MARKDOWN_SEGMENTS = new Set([
+  'archive', 'artifacts', 'builds', 'drafts', 'helpers',
+  'preflight', 'source', 'viewer-check', '__pycache__', 'node_modules',
+]);
+
+/** System/lifecycle folders where Inspector Markdown descriptions must not be authored. */
+export const isDisallowedMarkdownSegment = segment => typeof segment === 'string'
+  && (DISALLOWED_MARKDOWN_SEGMENTS.has(segment.toLowerCase()) || /^build-\d+$/iu.test(segment));
+
+function topicRelativeMarkdownPath(file, topicSourcePrefix) {
+  if (file?.kind === 'markdown' && typeof file.name === 'string') return file.name;
+  if (!isLinkedMarkdown(file) || typeof topicSourcePrefix !== 'string') return null;
+  if (topicSourcePrefix === '') return file.sourcePath;
+  const prefix = `${topicSourcePrefix}/`;
+  return file.sourcePath.startsWith(prefix) ? file.sourcePath.slice(prefix.length) : null;
+}
+
+function matchesDedicatedLocation(relativePath, markdownDir) {
+  if (typeof relativePath !== 'string' || !isPortablePath(relativePath)) return false;
+  const segments = relativePath.split('/');
+  if (segments.some(segment => !segment || segment.startsWith('.'))) return false;
+  if (segments.slice(0, -1).some(isDisallowedMarkdownSegment)) return false;
+  return markdownDir === '.' || relativePath.startsWith(`${markdownDir}/`);
+}
 
 /**
  * Capture which nodes explicitly authored an inline note before compilation collapses
@@ -38,7 +64,7 @@ function policyCheck(code, ids) {
  * Pure node-scoped evaluator for effective Inspector description policy.
  * Governs internal semantic nodes only; excludes relations, external nodes, and task cards.
  */
-export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set(), inspectorPolicy } = {}) {
+export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set(), inspectorPolicy, topicSourcePrefix } = {}) {
   if (!inspectorPolicy || !model || model.presentationProfile === TASK_CARD_PROFILE) return [];
   const allowNote = inspectorPolicy.allow_note ?? true;
   const markdown = inspectorPolicy.markdown ?? 'optional';
@@ -72,12 +98,11 @@ export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set()
 
     if (effectiveMarkdown === 'dedicated') {
       const missingSet = new Set(missing);
-      const prefix = `${markdownDir}/`;
       const wrongLocation = governedNodes
         .filter(node => !missingSet.has(node.id))
         .filter(node => {
-          const file = primaryFileOf(node.id);
-          return !(file?.kind === 'markdown' && typeof file.name === 'string' && file.name.startsWith(prefix));
+          const relativePath = topicRelativeMarkdownPath(primaryFileOf(node.id), topicSourcePrefix);
+          return !matchesDedicatedLocation(relativePath, markdownDir);
         })
         .map(node => node.id);
       checks.push({
@@ -92,11 +117,16 @@ export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set()
 
 const POLICY_MESSAGES = {
   INSPECTOR_NOTE_DISALLOWED: ids => `Inline Inspector note is disallowed by settings.toml (allow_note = false) on node(s): ${ids}. `
-    + 'Move the description into a Markdown file in materials or remove the explicit details field.',
+    + 'Move the description into a Markdown file or remove the explicit details field.',
   INSPECTOR_MARKDOWN_MISSING: ids => `Primary Markdown description is required by settings.toml on node(s): ${ids}. `
     + 'Assign a qualifying Markdown file as materials[0] (either a relevant existing repo doc via { sourcePath } or a topic-local .md file).',
-  INSPECTOR_MARKDOWN_LOCATION: (ids, row) => `Primary Markdown must be a packaged topic-local .md file under "${row.markdownDir ?? 'materials'}/" `
-    + `(markdown = "dedicated") on node(s): ${ids}.`,
+  INSPECTOR_MARKDOWN_LOCATION: (ids, row) => {
+    const dir = row.markdownDir ?? 'materials';
+    const target = dir === '.'
+      ? 'inside this topic folder (outside reserved lifecycle folders)'
+      : `under "${dir}/"`;
+    return `Primary Markdown must be a topic-local Markdown file ${target} (markdown = "dedicated") on node(s): ${ids}.`;
+  },
 };
 
 /** Promote failing INSPECTOR_* policy checks to warning diagnostics for stderr and CLI results. */

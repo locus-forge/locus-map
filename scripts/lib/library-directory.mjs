@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { DocumentError } from '../../src/bundle/localDocument.mjs';
 
@@ -12,6 +13,23 @@ export async function captureDirectory(directory, resolveAlias = true) {
   const canonical = resolveAlias ? await fs.realpath(directory).catch(() => directory) : directory;
   try { return { path: canonical, identity: await directoryIdentity(canonical) }; }
   catch (error) { return { path: canonical, identity: null, missing: error.code === 'ENOENT' }; }
+}
+
+// Use the parent for original files only. Resolve parent aliases such as macOS
+// /var, but never follow a link in place of the .locus-map directory itself.
+export async function inferLibraryOriginalsRoot(folder, registeredLibrary) {
+  if (path.basename(folder) !== '.locus-map') return null;
+  const parent = await fs.realpath(path.dirname(folder)).catch(() => null);
+  if (!parent || path.dirname(parent) === parent) return null;
+  const home = await fs.realpath(os.homedir()).catch(() => null);
+  if (!home || parent === home) return null;
+  const personalPath = path.join(home, '.locus-map', 'maps');
+  const personal = await fs.realpath(personalPath).catch(() => personalPath);
+  const library = await captureDirectory(path.join(parent, '.locus-map'), false);
+  if (!library.identity || library.path === personal || library.path.startsWith(personal + path.sep)) return null;
+  if (registeredLibrary && (registeredLibrary.path !== library.path || registeredLibrary.identity !== library.identity)) return null;
+  const root = await captureDirectory(parent, false);
+  return root.identity ? root : null;
 }
 
 export async function bindPersonalLibrary(home) {

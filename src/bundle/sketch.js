@@ -1,16 +1,11 @@
 import { isPortablePath } from '../contract/safety.js';
 import { BUNDLE_LIMITS, copyJson, record, rejectDuplicateJsonKeys, requireBundle } from './safety.js';
+import { isIgnoredLibraryDirectory } from './topicFolders.js';
 
 export const sketchView = 'sketch';
 export const sketchNameError = 'Enter a drawing name (or group/name) of up to 149 UTF-8 bytes without a leading dot or reserved folder name.';
 export const isSketchPath = value => isPortablePath(value) && value.endsWith('.excalidraw')
   && value.split('/').every(part => !part.startsWith('.'));
-
-const RESERVED_SKETCH_SEGMENTS = new Set([
-  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
-  'preflight', 'viewer-check',
-]);
-const isReservedSketchDir = segment => RESERVED_SKETCH_SEGMENTS.has(segment.toLowerCase()) || /^build-\d+$/iu.test(segment);
 
 export function sketchFilename(name) {
   const title = typeof name === 'string' ? name.trim().normalize('NFC').replace(/\.excalidraw$/iu, '') : '';
@@ -27,7 +22,7 @@ export function sketchTopicPath(name) {
   const segments = rawParts.map((part, index) => (
     index === rawParts.length - 1 ? part.trim().replace(/\.excalidraw$/iu, '') : part.trim()
   ));
-  if (segments.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.') || isReservedSketchDir(seg))) return null;
+  if (segments.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.') || isIgnoredLibraryDirectory(seg))) return null;
   const leaf = segments.at(-1);
   if (leaf.toLowerCase() === 'drafts') return null;
   const file = `${leaf}.excalidraw`;

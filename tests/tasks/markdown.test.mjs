@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { markdownHeadingIds } from '../../src/contract/readingMarkdown.js';
 
 const entry = fileURLToPath(new URL('../../src/viewer/details/ReadingMarkdown.jsx', import.meta.url));
 const { outputFiles } = await build({ entryPoints: [entry], bundle: true, write: false, platform: 'node',
@@ -91,6 +92,7 @@ test('displayed heading IDs and raw lines agree for original and stored Markdown
     [1, 'обзор', 5], [2, 'обзор-1', 6], [3, 'обзор-1-1', 10], [4, 'обзор-2', 11],
     [5, 'section', 12], [6, 'a-b-and-c', 13], [2, 'setext-label', 15], [2, 'image-and-text', 19],
   ];
+  assert.deepEqual([...markdownHeadingIds(text)], expected.map(([, id]) => id));
   for (const file of [{ kind: 'original', text }, { kind: 'markdown', text, images: { 'chart.png': 'chart' } }]) {
     assert.deepEqual(targets(render(ReadingMarkdown, { file })), expected);
   }

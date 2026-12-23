@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { DocumentError } from '../../src/bundle/localDocument.mjs';
 import { parse as parseToml } from 'smol-toml';
 import { openProjectLibrary, RESERVED_MAIN_DOC_ID } from './project-catalog.mjs';
-import { bindPersonalLibrary, captureDirectory, checkLibraryDirectory } from './library-directory.mjs';
+import { bindPersonalLibrary, captureDirectory, checkLibraryDirectory, inferLibraryOriginalsRoot } from './library-directory.mjs';
 import { readLibraryManifest } from './library-manifest.mjs';
 import { bindTaskSources } from './project-tasks.mjs';
 import { bindMapInputs } from './project-map-inputs.mjs';
@@ -161,6 +161,7 @@ async function loadRegistry(cwd, file, workspace) {
       libraries.add(library.path);
       if (library.identity) identities.add(library.identity);
       const source = entry.sourceRoot ? await captureDirectory(entry.sourceRoot) : null;
+      const originalsSource = source ?? await inferLibraryOriginalsRoot(entry.folder, library);
       const sourceRootAuthorized = Boolean(entry.sourceRootAuthorized && source?.identity);
       const id = 'library-' + randomUUID();
       const repository = source ?? library;
@@ -190,7 +191,7 @@ async function loadRegistry(cwd, file, workspace) {
       }
       readTasks ??= await bindTaskSources(library, repository, []);
       mapInputs ??= await bindMapInputs(repository, library, [], selectedFile);
-      projects.set(id, { id, name: entry.name, registered: entry.registered === true, library, source, sourceRootAuthorized, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
+      projects.set(id, { id, name: entry.name, registered: entry.registered === true, library, source, originalsSource, sourceRootAuthorized, taskSources, inputMaps: mapSources.map(row => row.document), mapInputs, readTasks });
     }
     const all = [...projects.values()];
     const matched = matchProject(all, current, currentLibrary);
@@ -268,7 +269,7 @@ async function loadRegistry(cwd, file, workspace) {
           };
         }));
       },
-      hasOriginals: all.some(item => item.source?.identity),
+      hasOriginals: all.some(item => item.originalsSource?.identity),
       hasSourceRootMatch: all.some(item => item.sourceRootAuthorized && item.source?.path === current),
       async startMapInputRecord(document, options) {
         const matches = all.filter(item => item.sourceRootAuthorized && item.source?.path === current && item.inputMaps.includes(document));
@@ -326,7 +327,7 @@ async function loadRegistry(cwd, file, workspace) {
         item.opening ??= (async () => {
           const project = await openProjectLibrary({
             id,
-            binding: { root: null, library: item.library },
+            binding: { root: null, library: item.library, allowOriginalsInference: Boolean(item.originalsSource) },
             name: item.name,
             sourceRoot: item.source?.path,
             sourceRootAuthorized: item.sourceRootAuthorized,
@@ -334,7 +335,7 @@ async function loadRegistry(cwd, file, workspace) {
             sketches: true,
           });
           try {
-            const originals = item.source && await originalMaterials(item.source.path, item.source.identity);
+            const originals = item.originalsSource && await originalMaterials(item.originalsSource.path, item.originalsSource.identity);
             await check();
             return { project, originals, name: item.name, registered: item.registered };
           } catch (error) {

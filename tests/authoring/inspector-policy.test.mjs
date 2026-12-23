@@ -282,3 +282,115 @@ test('evaluateInspectorPolicy enforces allow_note, required materials[0], dedica
     inspectorPolicy: { allow_note: false, markdown: 'dedicated', markdown_dir: 'materials' },
   }), []);
 });
+
+test('evaluateInspectorPolicy supports markdown_dir = "." and topic-local linked { original } / { sourcePath } in dedicated mode', () => {
+  const source = {
+    nodes: [
+      { id: 'pkg-root', label: 'Pkg Root', kind: 'component', body: 'Summary' },
+      { id: 'pkg-domain', label: 'Pkg Domain', kind: 'component', body: 'Summary' },
+      { id: 'pkg-materials', label: 'Pkg Materials', kind: 'component', body: 'Summary' },
+      { id: 'pkg-leaf-reserved-name', label: 'Leaf Name', kind: 'component', body: 'Summary' },
+      { id: 'pkg-drafts', label: 'Pkg Drafts', kind: 'component', body: 'Summary' },
+      { id: 'pkg-nested-drafts', label: 'Pkg Nested Drafts', kind: 'component', body: 'Summary' },
+      { id: 'pkg-nested-node-modules', label: 'Pkg Nested Node Modules', kind: 'component', body: 'Summary' },
+      { id: 'pkg-materials-drafts', label: 'Pkg Materials Drafts', kind: 'component', body: 'Summary' },
+      { id: 'pkg-artifacts', label: 'Pkg Artifacts', kind: 'component', body: 'Summary' },
+      { id: 'linked-domain', label: 'Linked Domain', kind: 'component', body: 'Summary' },
+      { id: 'linked-materials', label: 'Linked Materials', kind: 'component', body: 'Summary' },
+      { id: 'linked-drafts', label: 'Linked Drafts', kind: 'component', body: 'Summary' },
+      { id: 'linked-nested-pycache', label: 'Linked Nested Pycache', kind: 'component', body: 'Summary' },
+      { id: 'linked-outside', label: 'Linked Outside', kind: 'component', body: 'Summary' },
+      { id: 'linked-sibling-topic', label: 'Linked Sibling', kind: 'component', body: 'Summary' },
+    ],
+    relations: [],
+  };
+  const reading = {
+    files: {
+      pkgRoot: { kind: 'markdown', name: 'overview.md', text: '# Overview\n', images: {} },
+      pkgDomain: { kind: 'markdown', name: 'direction-a/w3/exp.md', text: '# W3\n', images: {} },
+      pkgMaterials: { kind: 'markdown', name: 'materials/legacy.md', text: '# Legacy\n', images: {} },
+      pkgLeafReservedName: { kind: 'markdown', name: 'direction-a/source.md', text: '# Source overview\n', images: {} },
+      pkgDrafts: { kind: 'markdown', name: 'drafts/v1/wip.md', text: '# WIP\n', images: {} },
+      pkgNestedDrafts: { kind: 'markdown', name: 'direction-a/drafts/v1/wip.md', text: '# Nested WIP\n', images: {} },
+      pkgNestedNodeModules: { kind: 'markdown', name: 'direction-a/node_modules/pkg/readme.md', text: '# Pkg\n', images: {} },
+      pkgMaterialsDrafts: { kind: 'markdown', name: 'materials/drafts/wip.md', text: '# Materials WIP\n', images: {} },
+      pkgArtifacts: { kind: 'markdown', name: 'artifacts/build.md', text: '# Build\n', images: {} },
+      linkedDomain: { kind: 'original', sourcePath: '.locus-map/experiment-list/direction-a/w3/live.md' },
+      linkedMaterials: { kind: 'original', sourcePath: '.locus-map/experiment-list/materials/live.md' },
+      linkedDrafts: { kind: 'original', sourcePath: '.locus-map/experiment-list/drafts/v1/live.md' },
+      linkedNestedPycache: { kind: 'original', sourcePath: '.locus-map/experiment-list/direction-a/__pycache__/note.md' },
+      linkedOutside: { kind: 'original', sourcePath: 'docs/guide.md' },
+      linkedSibling: { kind: 'original', sourcePath: '.locus-map/experiment-list-2/direction-a/live.md' },
+    },
+    items: {
+      'pkg-root': ['pkgRoot'],
+      'pkg-domain': ['pkgDomain'],
+      'pkg-materials': ['pkgMaterials'],
+      'pkg-leaf-reserved-name': ['pkgLeafReservedName'],
+      'pkg-drafts': ['pkgDrafts'],
+      'pkg-nested-drafts': ['pkgNestedDrafts'],
+      'pkg-nested-node-modules': ['pkgNestedNodeModules'],
+      'pkg-materials-drafts': ['pkgMaterialsDrafts'],
+      'pkg-artifacts': ['pkgArtifacts'],
+      'linked-domain': ['linkedDomain'],
+      'linked-materials': ['linkedMaterials'],
+      'linked-drafts': ['linkedDrafts'],
+      'linked-nested-pycache': ['linkedNestedPycache'],
+      'linked-outside': ['linkedOutside'],
+      'linked-sibling-topic': ['linkedSibling'],
+    },
+  };
+  const model = cardModel({ ...source, reading });
+  const topicSourcePrefix = '.locus-map/experiment-list';
+
+  // markdown_dir = "." allows topic-root, semantic domain subfolders, and materials/ (packaged or topic-local linked),
+  // while rejecting lifecycle folders (drafts/, artifacts/) and linked files outside the topic.
+  const dotChecks = evaluateInspectorPolicy({
+    model,
+    inspectorPolicy: { allow_note: true, markdown: 'dedicated', markdown_dir: '.' },
+    topicSourcePrefix,
+  });
+  const dotLoc = dotChecks.find(row => row.code === 'INSPECTOR_MARKDOWN_LOCATION');
+  assert.equal(dotLoc.passed, false);
+  assert.deepEqual(dotLoc.ids.sort(), [
+    'linked-drafts', 'linked-nested-pycache', 'linked-outside', 'linked-sibling-topic',
+    'pkg-artifacts', 'pkg-drafts', 'pkg-materials-drafts', 'pkg-nested-drafts', 'pkg-nested-node-modules',
+  ]);
+  const dotWarning = inspectorPolicyWarnings(dotChecks).find(w => w.code === 'INSPECTOR_MARKDOWN_LOCATION');
+  assert.match(dotWarning.message, /inside this topic folder \(outside reserved lifecycle folders\)/);
+
+  // Specific markdown_dir = "materials" accepts both packaged and topic-local linked files under materials/,
+  // while still rejecting nested reserved lifecycle directories such as materials/drafts/.
+  const matChecks = evaluateInspectorPolicy({
+    model,
+    inspectorPolicy: { allow_note: true, markdown: 'dedicated', markdown_dir: 'materials' },
+    topicSourcePrefix,
+  });
+  const matLoc = matChecks.find(row => row.code === 'INSPECTOR_MARKDOWN_LOCATION');
+  assert.ok(!matLoc.ids.includes('pkg-materials'));
+  assert.ok(!matLoc.ids.includes('linked-materials'));
+  assert.ok(matLoc.ids.includes('pkg-materials-drafts'));
+  assert.ok(matLoc.ids.includes('pkg-domain'));
+  assert.ok(matLoc.ids.includes('linked-domain'));
+
+  // topicSourcePrefix = "" (topic directory equals source root) still enforces subfolder and lifecycle checks.
+  const rootPrefixModel = cardModel({
+    nodes: [
+      { id: 'ok', label: 'OK', kind: 'component', body: 'Summary' },
+      { id: 'bad', label: 'Bad', kind: 'component', body: 'Summary' },
+    ],
+    reading: {
+      files: {
+        ok: { kind: 'original', sourcePath: 'direction-a/note.md' },
+        bad: { kind: 'original', sourcePath: 'source/helper.md' },
+      },
+      items: { ok: ['ok'], bad: ['bad'] },
+    },
+  });
+  const rootChecks = evaluateInspectorPolicy({
+    model: rootPrefixModel,
+    inspectorPolicy: { allow_note: true, markdown: 'dedicated', markdown_dir: '.' },
+    topicSourcePrefix: '',
+  });
+  assert.deepEqual(rootChecks.find(row => row.code === 'INSPECTOR_MARKDOWN_LOCATION').ids, ['bad']);
+});

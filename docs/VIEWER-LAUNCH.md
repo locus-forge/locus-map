@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-18T21:14:03Z"
+updated: "2026-12-23T20:39:32Z"
+source_commit: "53add14f3adb"
+update_event: "user_request"
+context: "changes=XL files=39"
 ---
 
 # Start the local viewer
@@ -73,7 +76,13 @@ folder = "~/work/diagrams/Platform"
 source_root = "~/work/infra"
 ```
 
-Each entry needs a unique name and a distinct library folder. Folder and source paths can be absolute, relative to `~/.locus-map/projects.toml`, or start with `~/`. The viewer scans the given folder directly. With a locally authorized `source_root`, original materials, `[[taskSources]]`, and `[[mapSources]]` from `<folder>/locus-map.toml` resolve against that checkout, and the folder action in Zed opens it. Without `source_root` (for example **Personal**), `taskSources` and `mapSources` in `locus-map.toml` stay inactive with a diagnostic, and the folder action opens the library. The document action opens the registered file; when a namesake source file (`<name>.mjs` or `<name>.puml`) sits beside `<name>.locus-map.json`, **Source** opens it directly in Zed.
+Each entry needs a unique name and a distinct library folder. Folder and source paths can be absolute, relative to `~/.locus-map/projects.toml`, or start with `~/`. The viewer scans the given folder directly.
+
+- Set `source_root` to resolve original files against a checkout, open that checkout in Zed and enable the library's `[[taskSources]]` and `[[mapSources]]`.
+- If `folder` names a real `<project>/.locus-map` directory and you omit `source_root`, the viewer uses its parent only for assigned originals, including linked Markdown, HTML previews and original-file actions. This leaves the project folder, tab matching and generator working directory unchanged. Task and map sources stay inactive with a diagnostic.
+- The viewer never infers the home directory or filesystem root for a registered library. Personal, symbolic links to library folders and other library names need an explicit `source_root` for original-file access.
+
+The document action opens the registered file. When a namesake source file (`<name>.mjs` or `<name>.puml`) sits beside `<name>.locus-map.json`, **Source** opens it directly in Zed.
 
 The viewer matches the launch directory (or any subdirectory inside a registered `folder` or `source_root`, deepest match first). If the launch directory contains `.locus-map/` but is not listed in `~/.locus-map/projects.toml`, the launcher prints the ready-to-paste `[[projects]]` stanza on standard error. Restart the viewer to apply registry edits or connect a replaced library directory. **Refresh library** updates the contents tree live for newly added maps or drafts while keeping the open editor and its local edits. A file removed from the library loses its save binding. If a new file later appears at the same path, reopen it to save against its new revision.
 
@@ -103,7 +112,7 @@ Use **Export edits** to hand a drawing change to an agent. For version history, 
 
 ## Deliver an agent-authored map
 
-When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. Open an existing bookmark directly to inspect that page with local controls.
+When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`, `__pycache__/`, `node_modules/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. Open an existing bookmark directly to inspect that page with local controls.
 
 ## Observe inputs for an ordinary map
 

@@ -1,16 +1,13 @@
 import React, { createContext, useCallback, useContext } from 'react';
+import { createHeadingIds } from '../../contract/readingMarkdown.js';
 
 // Both display grammars call this in reading order, after suppressing any
 // repeated task title. Synthetic Inspector destinations live outside the index.
 export function createHeadingIndex() {
-  const headings = [], used = new Set(), suffixes = new Map();
+  const headings = [], headingIds = createHeadingIds();
   function target(text, level, line) {
     text = text.trim();
-    const base = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\s-]/gu, '').trim().replace(/\s+/gu, '-') || 'section';
-    let id = base, suffix = suffixes.get(base) ?? 1;
-    while (used.has(id)) id = `${base}-${suffix++}`;
-    used.add(id);
-    suffixes.set(base, suffix);
+    const id = headingIds.add(text);
     headings.push({ id, text, level, line });
     return { 'data-heading-id': id, 'data-heading-line': line, tabIndex: -1 };
   }

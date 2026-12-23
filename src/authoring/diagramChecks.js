@@ -368,7 +368,7 @@ function inspectDrawSceneText(scene, zoom) {
 }
 
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
-export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen, authoredNoteNodeIds, inspectorPolicy }) {
+export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   // The overview is measured in both modes, independently of which thresholds apply.
   const fit = { zoom: positiveFinite(browserMeasurement?.fitZoom), minTextPxByRole: {} };
@@ -391,7 +391,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
     checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
-    checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy }));
+    checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }));
     return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null, fit };
   }
   const checks = [...mainPathChecks(model, scene, mainPath), ...renderChecks];
@@ -528,7 +528,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   checks.push(check('MEASUREMENT_COMPLETE', 'error', layout.complete === true && supplementaryComplete, layout.unsupported,
     { complete: layout.complete && supplementaryComplete, limited: layout.limited || !supplementaryComplete, unsupported: layout.unsupported.length },
     { complete: true, limited: false, unsupported: 0 }));
-  checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy }));
+  checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }));
   return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit };
 }
 

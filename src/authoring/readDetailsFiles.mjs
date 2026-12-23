@@ -1,16 +1,17 @@
-import { realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, posix, relative, resolve, sep } from 'node:path';
 import { parse } from 'parse5';
-import { parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
+import { inferLibraryOriginalsRoot } from '../../scripts/lib/library-directory.mjs';
+import { markdownHeadingIds, parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { isPortablePath } from '../contract/index.js';
-import { isMarkdownPath, isReadingFragment, readingLimits, reportTags, validateReadingMaterials } from '../contract/readingMaterials.js';
+import { isLinkedMarkdown, isMarkdownPath, isReadingFragment, readingLimits, reportTags, validateReadingMaterials } from '../contract/readingMaterials.js';
 import { inspectImage } from '../bundle/assets.js';
 import { compileCanvasSourceFile } from './canvasSource.mjs';
 import { createChainBundle, loadChainBundle } from '../bundle/chain.js';
 import { loadSketch, sketchSettings } from '../bundle/sketch.js';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
-import { localRoot, readLocalBytes } from '../freshness/local.js';
+import { localFileVersion, localRoot, readLocalBytes } from '../freshness/local.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 
 const PACKAGED_HTML_LIMIT = 4 * 1024 * 1024;
@@ -50,15 +51,24 @@ function localImagePath(owner, src) {
   return relativeMaterialPath(posix.dirname(owner), name);
 }
 
-/** Walk parent directories of a file to find the enclosing repository above `.locus-map/`. */
 export async function inferSourceRootForFile(filePath) {
-  let current = await realpath(dirname(resolve(filePath))).catch(() => dirname(resolve(filePath)));
-  while (true) {
-    const parent = dirname(current);
-    if (basename(current) === '.locus-map' && parent !== current) return parent;
-    if (parent === current) return undefined;
-    current = parent;
+  if (!filePath) return undefined;
+  const topic = dirname(resolve(filePath));
+  let current = topic;
+  while (dirname(current) !== current) {
+    if (basename(current) === '.locus-map') {
+      const root = await inferLibraryOriginalsRoot(current);
+      if (!root) return undefined;
+      // Only the parent of the library may have been reached through an alias.
+      const expected = resolve(root.path, '.locus-map', relative(current, topic));
+      if (await realpath(topic).catch(() => null) !== expected) return undefined;
+      // A generator may supply source text without creating a file.
+      const regularOrVirtual = await lstat(filePath).then(stat => stat.isFile(), error => error.code === 'ENOENT');
+      return regularOrVirtual ? root.path : undefined;
+    }
+    current = dirname(current);
   }
+  return undefined;
 }
 
 /**
@@ -458,6 +468,79 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
   const buildPendingCanvases = builder => building ??= buildAll(builder);
   if (!deferCanvasBuilds) await buildPendingCanvases(buildCanvas);
   return { reading, metadata, assets, canvases, pendingCanvases: pending, buildPendingCanvases };
+}
+
+/**
+ * Non-blocking build check for linked `{ sourcePath }` / `{ original }` files under `sourceRoot`.
+ * Warns when a linked file is missing/unreadable or a linked Markdown `#heading-id` does not match.
+ */
+export async function checkOriginalMaterials(reading, sourceRoot) {
+  if (!reading?.files || !sourceRoot) return [];
+  const safeRoot = await localRoot(resolve(sourceRoot)).catch(() => null);
+  if (!safeRoot) return [];
+
+  const owners = new Map();
+  for (const [elementId, refs] of Object.entries(reading.items ?? {})) {
+    for (const fileId of refs ?? []) {
+      const list = owners.get(fileId) ?? [];
+      list.push(elementId);
+      owners.set(fileId, list);
+    }
+  }
+
+  const diagnostics = [];
+  const utf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  for (const [fileId, file] of Object.entries(reading.files)) {
+    if (file?.kind !== 'original' || !isPortablePath(file.sourcePath)) continue;
+    const ids = owners.get(fileId) ?? [];
+    const referencedBy = ids.length ? ` (referenced by ${ids.join(', ')})` : '';
+    const markdown = isLinkedMarkdown(file);
+    const missing = reason => diagnostics.push({
+      code: 'ORIGINAL_MATERIAL_MISSING',
+      severity: 'warning',
+      path: `/reading/files/${fileId}`,
+      ids,
+      message: `Linked ${markdown ? 'Markdown' : 'material'} "${file.sourcePath}" ${reason}${referencedBy}.`,
+    });
+
+    // Only Markdown needs its content checked. Other originals may be large binary files.
+    let bytes;
+    try {
+      if (!markdown) {
+        if (!await localFileVersion(safeRoot, file.sourcePath)) missing('was not found under the source root');
+        continue;
+      }
+      bytes = await readLocalBytes(safeRoot, file.sourcePath, readingLimits.text * 4, { singleLink: true });
+    } catch (error) {
+      missing(`is unreadable under the source root (${error.message})`);
+      continue;
+    }
+    if (!bytes) {
+      missing('was not found under the source root');
+      continue;
+    }
+
+    let text;
+    try { text = utf8Decoder.decode(bytes); } catch { text = null; }
+    const headings = text === null ? null : markdownHeadingIds(text);
+    if (!headings) {
+      missing('could not be parsed as readable UTF-8 Markdown within reader limits');
+      continue;
+    }
+    for (const elementId of ids) {
+      const fragment = reading.fragments?.[elementId]?.[fileId];
+      if (fragment && !headings.has(fragment)) {
+        diagnostics.push({
+          code: 'ORIGINAL_MATERIAL_HEADING_MISSING',
+          severity: 'warning',
+          path: `/reading/fragments/${elementId}/${fileId}`,
+          ids: [elementId],
+          message: `Linked Markdown "${file.sourcePath}" has no heading matching "#${fragment}" (referenced by ${elementId}).`,
+        });
+      }
+    }
+  }
+  return diagnostics;
 }
 
 /** Read inline materials declared inside `<topic>/<topic>.mjs`, resolving paths relative to `baseDir` and auto-computing `sourcePath` relative to `sourceRoot`. */
