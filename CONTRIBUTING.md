@@ -178,14 +178,18 @@ command and skills, remove the links listed in the active release's
 
 ## Release to npm
 
-Map will depend on the exact published Draw version. Draw is published first.
-Confirm its registry version and the maintainer's write access to the
-`@locus-forge` scope.
+Map declares a patch-compatible Draw range (`~X.Y.Z`) in `package.json` so Draw
+patch updates do not force a Map release, while `package-lock.json` pins the
+exact tested Draw version for deterministic `npm ci` and CI archive checks. Draw
+is published first. Confirm its registry version and the maintainer's write
+access to the `@locus-forge` scope.
 
-Once Draw is public, update Map's manifest and lockfile together. Make CI
-download the same Draw version with `npm pack` and run the build and consumer
-checks on PRs as well as pushes to `dev`. Verify a clean `npm ci`, full CI,
-and a Map candidate installed against registry Draw.
+Once Draw is public, update Map's manifest range (when raising the minimum Draw
+version or minor) and lockfile together. CI downloads the locked Draw version
+with `npm pack`, verifies the packed Map manifest declares `~X.Y.Z` for stable
+Draw releases, and runs the build and consumer checks on release PRs and pushes
+to `main`. Verify a clean `npm ci`, full CI, and a Map candidate installed
+against registry Draw.
 
 For the first Map release, remove the pending-release note in README before
 building the final archive. Check the real archive with the checkout tools

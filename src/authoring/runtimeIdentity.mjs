@@ -12,7 +12,45 @@ const installedEntry = 'node_modules/@locus-forge/locus-draw';
 const claimLevel = 'npm record of the installed tree';
 const installHint = 'Run npm ci --no-audit --no-fund in the Map checkout (with Draw repository read access and install scripts enabled).';
 const gitRevision = value => typeof value === 'string' ? /^git\+[^#]+#([a-f0-9]{40})$/iu.exec(value)?.[1].toLowerCase() : undefined;
-const exactVersion = value => typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(value);
+const strictSemverRe = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/u;
+const patchRangeRe = /^~(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
+
+export function parseExactSemver(value) {
+  if (typeof value !== 'string') return null;
+  const match = strictSemverRe.exec(value);
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease: match[4] ?? null,
+    build: match[5] ?? null,
+  };
+}
+
+export function isPatchRange(value) {
+  return typeof value === 'string' && patchRangeRe.test(value);
+}
+
+export function isSupportedDrawSpec(value) {
+  return Boolean(parseExactSemver(value)) || isPatchRange(value);
+}
+
+export function drawDependencyRangeForVersion(version) {
+  const parsed = parseExactSemver(version);
+  if (!parsed) throw new Error(`Expected exact SemVer version, got: ${version}`);
+  return parsed.prerelease === null && parsed.build === null ? `~${version}` : version;
+}
+
+export function satisfiesDeclaredDrawVersion(declaredSpec, installedVersion) {
+  if (typeof installedVersion !== 'string') return false;
+  if (parseExactSemver(declaredSpec)) return installedVersion === declaredSpec;
+  if (!isPatchRange(declaredSpec)) return false;
+  const floor = parseExactSemver(declaredSpec.slice(1));
+  const actual = parseExactSemver(installedVersion);
+  if (!floor || !actual || actual.prerelease !== null) return false;
+  return actual.major === floor.major && actual.minor === floor.minor && actual.patch >= floor.patch;
+}
 const requiredApi = {
   settings: ['resolveBuildStyle'],
   scene: ['buildScene', 'handwrittenElement', 'hasHandwrittenText', 'cardHatchStyles', 'matchesPresentationFont'],
@@ -51,14 +89,14 @@ export async function checkInstalledDraw(projectRoot, { localDraw = false } = {}
     const metadata = JSON.parse(await readFile(resolve(projectRoot, 'package.json'), 'utf8'));
     const dependency = metadata.dependencies?.[libraryName];
     declared = gitRevision(dependency);
-    if (exactVersion(dependency)) declaredVersion = dependency;
+    if (isSupportedDrawSpec(dependency)) declaredVersion = dependency;
     if (declared) {
       const tree = JSON.parse(await readFile(resolve(projectRoot, 'node_modules/.package-lock.json'), 'utf8'));
       installed = tree.packages?.[installedEntry]?.resolved;
     }
   } catch { throw recordFailure('cannot read the declared revision or node_modules/.package-lock.json entry.'); }
-  if (!declared && !declaredVersion) throw recordFailure('Map must declare a full Git commit SHA or an exact npm version.');
-  const hint = declaredVersion ? 'Reinstall the npm Map package and its exact declared Draw dependency.' : installHint;
+  if (!declared && !declaredVersion) throw recordFailure('Map must declare a full Git commit SHA, an exact npm version, or a patch range (~X.Y.Z).');
+  const hint = declaredVersion ? 'Reinstall the npm Map package with a compatible declared Draw dependency.' : installHint;
   const revision = gitRevision(installed);
   const local = typeof installed === 'string' && installed.startsWith('file:') && installed.length > 5;
   if (declared && !revision && !local) throw recordFailure('Draw entry is missing or has no full Git commit SHA or file: source.');
@@ -81,10 +119,10 @@ export async function checkInstalledDraw(projectRoot, { localDraw = false } = {}
     if (declaredVersion) {
       const metadata = JSON.parse(await readFile(resolve(entryRoot, 'package.json'), 'utf8'));
       installedVersion = metadata.version;
-      if (metadata.name !== libraryName || installedVersion !== declaredVersion) throw new Error('Another version.');
+      if (metadata.name !== libraryName || !satisfiesDeclaredDrawVersion(declaredVersion, installedVersion)) throw new Error('Another version.');
     }
   } catch {
-    if (declaredVersion) throw fail('RUNTIME_LIBRARY_MISMATCH', `Expected Draw ${declaredVersion}; the resolved package does not match. Reinstall Map and its declared Draw version.`);
+    if (declaredVersion) throw fail('RUNTIME_LIBRARY_MISMATCH', `Expected Draw ${declaredVersion}; resolved ${installedVersion ?? 'package'} does not match. Reinstall Map with a compatible Draw version.`);
     throw fail('RUNTIME_LIBRARY_MISMATCH', `${claimLevel}: Map loads a Draw package that the ${installedEntry} entry does not describe. ${installHint}`);
   }
   for (const subpath of Object.keys(requiredApi)) {

@@ -187,7 +187,11 @@ async function main() {
     assert(relative(mapRoot, drawRoot).startsWith('..'), 'Draw must actually be hoisted above Map.');
     assert(relative(mapRoot, renderer).startsWith('..'), 'Excalidraw must actually be hoisted above Map.');
     const metadata = JSON.parse(await readFile(join(mapRoot, 'package.json'), 'utf8'));
+    const drawMetadata = JSON.parse(await readFile(join(drawRoot, 'package.json'), 'utf8'));
+    const { drawDependencyRangeForVersion, parseExactSemver } = await import(pathToFileURL(join(mapRoot, 'src/authoring/runtimeIdentity.mjs')).href);
     assert(metadata.dependencies.vite && !metadata.devDependencies?.vite, 'Map must directly declare its production Vite.');
+    assert.equal(metadata.dependencies['@locus-forge/locus-draw'], drawDependencyRangeForVersion(drawMetadata.version),
+      'Packed Map archive must declare a patch-compatible Draw range (~X.Y.Z) for stable Draw versions.');
     assert.equal(metadata.private, false);
     assert.equal(metadata.scripts?.prepare, undefined);
     const bin = join(project, 'node_modules/.bin/locus-map'), options = { cwd, env, timeout: 180000, maxBuffer: 8 * 1024 * 1024 };
@@ -294,8 +298,21 @@ async function main() {
     const viewing = await checkViewer({ bin, document, executable, options, mapRoot, drawRoot, out });
     const packagePath = join(drawRoot, 'package.json'), original = await readFile(packagePath, 'utf8');
     try {
+      const parsedDraw = parseExactSemver(drawMetadata.version);
+      if (parsedDraw && parsedDraw.prerelease === null && parsedDraw.build === null) {
+        const nextPatch = `${parsedDraw.major}.${parsedDraw.minor}.${parsedDraw.patch + 1}`;
+        await writeFile(packagePath, JSON.stringify({ ...JSON.parse(original), version: nextPatch }));
+        const patchedDoctor = JSON.parse((await exec(bin, ['doctor', '--json'], options)).stdout);
+        assert(patchedDoctor.buildReady && patchedDoctor.viewReady, `Doctor must accept newer Draw patch ${nextPatch}.`);
+        assert.equal(patchedDoctor.draw.status, 'npm-version');
+        assert.equal(patchedDoctor.draw.installedVersion, nextPatch);
+      }
       await writeFile(packagePath, JSON.stringify({ ...JSON.parse(original), version: '0.0.0' }));
-      await assert.rejects(exec(bin, ['doctor', '--json'], options), error => error.code === 2 && error.stdout.includes('does not match'));
+      await assert.rejects(exec(bin, ['doctor', '--json'], options), error => {
+        if (error.code !== 2) return false;
+        const parsed = JSON.parse(error.stdout);
+        return !parsed.buildReady && parsed.reasons.some(reason => reason.includes('does not match') && reason.includes('0.0.0'));
+      });
     } finally { await writeFile(packagePath, original); }
     for (const subpath of ['assets/browser', 'scene/browser', 'graph-layout/prepare-assets', 'graph-layout/engines', 'geometry', 'markdown']) {
       const entry = fromMap.resolve('@locus-forge/locus-draw/' + subpath);
