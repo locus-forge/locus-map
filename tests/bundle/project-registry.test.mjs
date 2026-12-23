@@ -542,3 +542,354 @@ test('settings actions require an authorized request and the original registered
     await assert.rejects(fs.stat(log), { code: 'ENOENT' });
   } finally { await viewer.close(); }
 });
+
+test('registered <repo>/.locus-map tab without source_root infers repo root only for originals without altering source, workspace, runtime, or generator cwd', async t => {
+  const { base, file, roots, distDir, config } = await fixture(t);
+  const repo = roots[0];
+  const map = 'exp/exp.locus-map.json';
+  const noteRel = '.locus-map/exp/alpha/note.md';
+  const htmlRel = 'reports/exec.html';
+  const citedRel = 'src/app.js';
+  const htmlBody = '<!doctype html><title>Exec</title><p>Inferred HTML</p>';
+  await fs.mkdir(path.join(repo, '.locus-map', 'exp', 'alpha'), { recursive: true });
+  await fs.mkdir(path.join(repo, '.locus-map', 'gen'), { recursive: true });
+  await fs.mkdir(path.join(repo, 'reports'), { recursive: true });
+  await fs.mkdir(path.join(repo, 'src'), { recursive: true });
+  await fs.mkdir(path.join(repo, '.tasks'), { recursive: true });
+  await fs.writeFile(path.join(repo, noteRel), '# Alpha experiment\n\nLive linked note.\n');
+  await fs.writeFile(path.join(repo, htmlRel), htmlBody);
+  await fs.writeFile(path.join(repo, citedRel), 'export const ok = true;\n');
+  await fs.writeFile(path.join(repo, 'input.txt'), 'data');
+  await fs.writeFile(path.join(repo, '.tasks', 'map.mjs'), 'export default {};\n');
+  const genDir = path.join(repo, '.locus-map', 'gen');
+  const genCwdFile = path.join(genDir, 'observed-cwd.txt');
+  await fs.writeFile(
+    path.join(genDir, 'gen.mjs'),
+    `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(genCwdFile)}, process.cwd());\n`,
+  );
+
+  const { loadChainBundle, saveChainBundle } = await import('../../src/bundle/chain.js');
+  const loaded = await loadChainBundle(await documentText());
+  const firstNode = { ...loaded.model.nodes[0], sources: [citedRel] };
+  const model = {
+    ...loaded.model,
+    nodes: [firstNode, ...loaded.model.nodes.slice(1)],
+    reading: {
+      files: {
+        note: { kind: 'original', sourcePath: noteRel },
+        report: { kind: 'original', sourcePath: htmlRel },
+      },
+      items: { [firstNode.id]: ['note', 'report'] },
+    },
+  };
+  await fs.writeFile(path.join(repo, '.locus-map', map), await saveChainBundle({ ...loaded, model }));
+  await fs.writeFile(path.join(repo, '.locus-map', 'locus-map.toml'), [
+    '[[taskSources]]',
+    'name = "Tasks"',
+    'path = ".tasks"',
+    '[[mapSources]]',
+    `document = ${JSON.stringify(map)}`,
+    'inputs = ["input.txt"]',
+  ].join('\n') + '\n');
+
+  // Register folder = "../A/.locus-map" WITHOUT source_root, plus an external folder without .locus-map basename.
+  const externalLib = path.join(base, 'external-maps');
+  await fs.mkdir(path.join(externalLib, 'exp'), { recursive: true });
+  await fs.writeFile(path.join(externalLib, map), await saveChainBundle({ ...loaded, model }));
+  await config([
+    { name: 'InferredRepo', folder: '../A/.locus-map' },
+    { name: 'ExternalOnly', folder: '../external-maps' },
+  ]);
+
+  const zedLog = path.join(base, 'zed-calls.log');
+  const stubBin = path.join(base, 'stub-bin');
+  const prevPath = process.env.PATH;
+  if (process.platform !== 'win32') {
+    await fs.mkdir(stubBin, { recursive: true });
+    await fs.writeFile(path.join(stubBin, 'zed'), `#!/bin/sh\nprintf "%s\\n" "$@" >> ${JSON.stringify(zedLog)}\n`, { mode: 0o700 });
+    process.env.PATH = stubBin;
+  }
+  t.after(() => { process.env.PATH = prevPath; });
+  const registry = await readProjectRegistry(base, file);
+  const viewer = await startMapViewer({ registry, distDir, readOnly: true });
+  t.after(() => viewer.close());
+
+  const [inferredTab, externalTab] = registry.list;
+  assert.equal(registry.hasOriginals, true, 'hasOriginals must stay true when only an inferred tab has originals');
+  assert.equal(viewer.htmlPort, Number(new URL(viewer.url).port), 'sandboxed HTML server must start for inferred originals');
+  assert.equal(inferredTab.taskSources, undefined);
+  assert.equal(inferredTab.inputMaps, undefined);
+  assert.equal(registry.hasSourceRootMatch, false);
+  assert.equal(registry.resumeBindings[0].sourceRoot, null);
+  assert.equal(registry.resumeBindings[0].authorized, false);
+  assert.deepEqual(await registry.readMapInputs(inferredTab.id, map), { status: 'unconfigured' });
+
+  // Runtime metadata and directory targets must NOT report an inferred source_root.
+  const runtime = await registry.runtimeProjects();
+  assert.equal(runtime[0].sourceRoot, null);
+  assert.equal(runtime[0].sourceStatus, null);
+  assert.equal(await registry.runtimeDirectory(inferredTab.id, 'source'), null);
+  assert.equal(await registry.runtimeDirectory(inferredTab.id, 'folder'), path.join(repo, '.locus-map'));
+
+  // Workspace stays library-scoped (sourceDeclared: false), folder action opens .locus-map, and generator cwd stays topicDir.
+  const inferredContext = await registry.get(inferredTab.id);
+  process.env.PATH = prevPath;
+  assert.equal(inferredContext.project.workspace.sourceDeclared, false);
+  assert.equal(inferredContext.project.workspace.projectPath, path.join(repo, '.locus-map'));
+  assert.deepEqual(await inferredContext.project.editorPaths(null), [path.join(repo, '.locus-map')]);
+  const inferredCatalog = await inferredContext.project.catalog(false, { buildAvailable: true });
+  assert.ok(inferredCatalog.diagnostics.some(d => d.code === 'SOURCE_ROOT_REQUIRED'));
+  const genDoc = inferredCatalog.documents.find(d => d.id === 'gen/gen.locus-map.json');
+  assert.equal(genDoc?.diagnostic?.code, 'TOPIC_GENERATOR');
+  const genResult = await inferredContext.project.buildTopic(genDoc.id, genDoc.buildVersion);
+  assert.equal(genResult.kind, 'script');
+  assert.equal(await fs.readFile(genCwdFile, 'utf8'), genDir);
+
+  // Linked Markdown, HTML preview/frame routes, and original/source Zed actions work through inferred originals.
+  const wsOrigin = new URL(viewer.url).origin;
+  const workspaceToken = new URLSearchParams(new URL(viewer.url).hash.slice(1)).get('workspace');
+  const inferredRes = await fetch(`${wsOrigin}/?tab=InferredRepo`, { redirect: 'manual' });
+  const viewerHeaders = { 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Dest': 'empty' };
+  const inferredClient = createProjectClient({
+    url: new URL(inferredRes.headers.get('location'), wsOrigin).href,
+    fetcher: (request, options) => fetch(request, { ...options, headers: { ...viewerHeaders, ...options?.headers } }),
+  }).document(map);
+  const inferredDoc = await inferredClient.read();
+  assert.equal(inferredDoc.linkedMarkdownAvailable, undefined);
+  assert.equal(await inferredClient.readOriginalMarkdown('note', noteRel), '# Alpha experiment\n\nLive linked note.\n');
+  assert.ok(inferredDoc.originalHtmlUrls['file:report']?.startsWith('/html/'));
+  const frameHref = inferredDoc.originalHtmlFrameUrls['file:report'];
+  assert.ok(frameHref?.startsWith('/html-frame/'));
+  const frameResponse = await fetch(new URL(frameHref, wsOrigin), {
+    headers: { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(frameResponse.status, 200);
+  assert.equal(await frameResponse.text(), htmlBody);
+  assert.ok(Object.hasOwn(inferredDoc.originals, 'note'));
+  assert.ok(Object.hasOwn(inferredDoc.sourceFiles, citedRel));
+  if (process.platform !== 'win32') {
+    assert.equal(inferredDoc.originals.note, 'available');
+    assert.equal(inferredDoc.sourceFiles[citedRel].zed, 'available');
+    const zedHeaders = { Origin: wsOrigin, 'X-Locus-Workspace': workspaceToken, 'X-Locus-Action': 'open-in-zed' };
+    const openNote = await fetch(
+      `${wsOrigin}/api/original?project=${encodeURIComponent(inferredTab.id)}&map=${encodeURIComponent(map)}&file=note&source=${encodeURIComponent(noteRel)}`,
+      { method: 'POST', headers: zedHeaders },
+    );
+    assert.equal(openNote.status, 200);
+    const openCited = await fetch(
+      `${wsOrigin}/api/original/source?project=${encodeURIComponent(inferredTab.id)}&map=${encodeURIComponent(map)}&source=${encodeURIComponent(citedRel)}`,
+      { method: 'POST', headers: zedHeaders },
+    );
+    assert.equal(openCited.status, 200);
+    const openFolder = await fetch(
+      `${wsOrigin}/api/project/zed?project=${encodeURIComponent(inferredTab.id)}`,
+      { method: 'POST', headers: zedHeaders },
+    );
+    assert.equal(openFolder.status, 200);
+    const openRuntimeSource = await fetch(
+      `${wsOrigin}/api/runtime/zed?project=${encodeURIComponent(inferredTab.id)}&target=source`,
+      { method: 'POST', headers: zedHeaders },
+    );
+    assert.equal(openRuntimeSource.status, 404);
+    assert.deepEqual((await fs.readFile(zedLog, 'utf8')).trim().split('\n'), [
+      '--', path.join(repo, noteRel),
+      '--', path.join(repo, citedRel),
+      '--', path.join(repo, '.locus-map'),
+    ]);
+  }
+
+  // External folder not named .locus-map keeps originals unbound.
+  const externalContext = await registry.get(externalTab.id);
+  assert.equal(externalContext.originals, null);
+  const externalRes = await fetch(`${wsOrigin}/?tab=ExternalOnly`, { redirect: 'manual' });
+  const externalClient = createProjectClient({ url: new URL(externalRes.headers.get('location'), wsOrigin).href }).document(map);
+  assert.equal((await externalClient.read()).linkedMarkdownAvailable, false);
+});
+
+test('inferred originals reject symlink aliases, home, personal, root, and explicit missing source_root while preserving OS parent aliases', async t => {
+  const { base, file, roots, config } = await fixture(t);
+  const repo = roots[0];
+  const externalLib = path.join(base, 'external-maps');
+  await fs.mkdir(externalLib, { recursive: true });
+
+  // 1. Symlink alias with a non-.locus-map basename -> rejected.
+  const aliasOtherName = path.join(base, 'alias-lib');
+  await fs.symlink(path.join(repo, '.locus-map'), aliasOtherName);
+  // 2. Symlink named .locus-map itself pointing to another .locus-map -> rejected.
+  const symHost = path.join(base, 'sym-host');
+  await fs.mkdir(symHost, { recursive: true });
+  await fs.symlink(path.join(roots[1], '.locus-map'), path.join(symHost, '.locus-map'));
+  // 3. Symlink named .locus-map itself pointing to an external directory -> rejected.
+  const symExternalHost = path.join(base, 'sym-external-host');
+  await fs.mkdir(symExternalHost, { recursive: true });
+  await fs.symlink(externalLib, path.join(symExternalHost, '.locus-map'));
+
+  await config([
+    { name: 'AliasOther', folder: '../alias-lib' },
+    { name: 'SymDotLocusMap', folder: '../sym-host/.locus-map' },
+    { name: 'SymExternal', folder: '../sym-external-host/.locus-map' },
+    { name: 'RootDotLocusMap', folder: '/.locus-map' },
+  ]);
+  const symRegistry = await readProjectRegistry(base, file);
+  t.after(() => symRegistry.close());
+  assert.equal(symRegistry.hasOriginals, false);
+  for (const row of symRegistry.list.slice(0, 3)) {
+    const context = await symRegistry.get(row.id);
+    assert.equal(context.originals, null, `${row.name} must not infer originals through a symlink`);
+  }
+
+  // 4. Explicit missing source_root must NOT fall back to inferring parent repo.
+  await config([{ name: 'ExplicitMissing', folder: '../A/.locus-map', source_root: '../does-not-exist' }]);
+  const missingSourceRegistry = await readProjectRegistry(base, file);
+  t.after(() => missingSourceRegistry.close());
+  assert.equal(missingSourceRegistry.hasOriginals, false);
+  const [missingRuntime] = await missingSourceRegistry.runtimeProjects();
+  assert.equal(missingRuntime.sourceRoot, path.join(base, 'does-not-exist'));
+  assert.equal(missingRuntime.sourceStatus, 'missing');
+  const missingContext = await missingSourceRegistry.get(missingSourceRegistry.list[0].id);
+  assert.equal(missingContext.project.workspace.sourceDeclared, true);
+  assert.equal(missingContext.project.workspace.projectAvailable, false);
+  assert.deepEqual(
+    await missingContext.originals.readMarkdown({ bundle: { model: {} } }, 'note', 'note.md'),
+    { code: 'SOURCE_ROOT_UNAVAILABLE', reason: 'The declared source root is unavailable. Restart the viewer with its repository directory.' },
+  );
+
+  // 5. Home (~/.locus-map), Personal (~/.locus-map/maps), and nested .locus-map inside Personal must not infer originals.
+  const { spawnSync } = await import('node:child_process');
+  const fakeHome = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-home-infer-')));
+  t.after(() => fs.rm(fakeHome, { recursive: true, force: true }));
+  await fs.mkdir(path.join(fakeHome, '.locus-map', 'maps', 'nested', '.locus-map'), { recursive: true });
+  const homeToml = path.join(fakeHome, '.locus-map', 'projects.toml');
+  await fs.writeFile(homeToml, tomlFor([
+    { name: 'HomeDot', folder: '~/.locus-map' },
+    { name: 'Personal', folder: '~/.locus-map/maps' },
+    { name: 'NestedPersonal', folder: '~/.locus-map/maps/nested/.locus-map' },
+  ]));
+  const moduleUrl = new URL('../../scripts/lib/project-registry.mjs', import.meta.url).href;
+  const homeCheck = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { readProjectRegistry } from ${JSON.stringify(moduleUrl)};
+    const registry = await readProjectRegistry(process.cwd(), ${JSON.stringify(homeToml)});
+    const originals = [];
+    for (const row of registry.list) {
+      const ctx = await registry.get(row.id);
+      originals.push({ name: row.name, hasOriginals: ctx.originals !== null });
+    }
+    console.log(JSON.stringify({ registryHasOriginals: registry.hasOriginals, originals }));
+    await registry.close();
+  `], { cwd: fakeHome, env: { ...process.env, HOME: fakeHome, LOCUS_MAP_PROJECTS_FILE: '' }, encoding: 'utf8' });
+  assert.equal(homeCheck.status, 0, homeCheck.stderr);
+  assert.deepEqual(JSON.parse(homeCheck.stdout), {
+    registryHasOriginals: false,
+    originals: [
+      { name: 'HomeDot', hasOriginals: false },
+      { name: 'Personal', hasOriginals: false },
+      { name: 'NestedPersonal', hasOriginals: false },
+    ],
+  });
+
+  // An alias above the actual library (as with /var on macOS) does not turn the library itself into a link.
+  const rawTmp = path.join(base, 'temp-alias');
+  await fs.mkdir(path.join(base, 'temp-real'));
+  await fs.symlink(path.join(base, 'temp-real'), rawTmp);
+  const aliasRepo = path.join(rawTmp, 'var-repo');
+  const aliasDot = path.join(aliasRepo, '.locus-map');
+  await fs.mkdir(aliasDot, { recursive: true });
+  await fs.writeFile(path.join(aliasRepo, 'note.md'), '# Alias Parent Note\n');
+  const symUnderAliasParent = path.join(rawTmp, 'sym-under-alias');
+  await fs.mkdir(symUnderAliasParent, { recursive: true });
+  await fs.symlink(aliasDot, path.join(symUnderAliasParent, '.locus-map'));
+  const varToml = path.join(rawTmp, 'projects.toml');
+  await fs.writeFile(varToml, tomlFor([{ name: 'VarParentRepo', folder: aliasDot }]));
+  const varRegistry = await readProjectRegistry(rawTmp, varToml);
+  t.after(() => varRegistry.close());
+  assert.equal(varRegistry.hasOriginals, true);
+  const varCtx = await varRegistry.get(varRegistry.list[0].id);
+  assert.ok(varCtx.originals, 'real .locus-map under OS parent alias (e.g. macOS /var) must infer originals');
+  const readBack = await varCtx.originals.readMarkdown(
+    { bundle: { model: { reading: { files: { n: { kind: 'original', sourcePath: 'note.md' } } } } } },
+    'n',
+    'note.md',
+  );
+  assert.deepEqual(readBack, { text: '# Alias Parent Note\n' });
+
+  // Even under the same OS parent alias, a symlinked .locus-map itself must still be rejected.
+  await fs.writeFile(varToml, tomlFor([{ name: 'VarParentSym', folder: path.join(symUnderAliasParent, '.locus-map') }]));
+  const varSymRegistry = await readProjectRegistry(rawTmp, varToml);
+  t.after(() => varSymRegistry.close());
+  assert.equal(varSymRegistry.hasOriginals, false);
+  assert.equal((await varSymRegistry.get(varSymRegistry.list[0].id)).originals, null);
+});
+
+test('Viewer builds cannot recover an implicit originals root from the canonical target of an alias', async t => {
+  const { base, file, roots, config } = await fixture(t);
+  const library = path.join(roots[0], '.locus-map');
+  const topic = path.join(library, 'review');
+  await fs.mkdir(topic);
+  await fs.symlink(library, path.join(base, 'alias'));
+  await fs.writeFile(path.join(topic, 'review.mjs'), `export default {
+    schemaVersion: 1, id: 'review', title: 'Review', profile: 'editorial-v5', layout: { mode: 'auto' },
+    nodes: [{ id: 'a', label: 'Alpha', kind: 'component',
+      materials: [{ original: 'local.md' }, 'missing.md'] }],
+    relations: [],
+  };`);
+  await config([{ name: 'Alias', folder: '../alias' }]);
+  const registry = await readProjectRegistry(base, file);
+  t.after(() => registry.close());
+  const { project, originals } = await registry.get(registry.entry);
+  assert.equal(originals, null);
+  const catalog = await project.catalog(false, { buildAvailable: true });
+  const unbuilt = catalog.documents.find(row => row.id === 'review/review.locus-map.json');
+  // The missing packaged file stops a regressed build before Chromium launches.
+  await assert.rejects(() => project.buildTopic(unbuilt.id, unbuilt.buildVersion),
+    error => error.diagnostics?.some(d => d.code === 'INVALID_DETAILS_FILE' && /without a source root/.test(d.message)));
+});
+
+test('inferred originals never change project matching and explicit source_root tabs take precedence in nested cwd', async t => {
+  const { base, file, config } = await fixture(t);
+  const outer = path.join(base, 'outer');
+  const inner = path.join(outer, 'sub');
+  const nestedCwd = path.join(inner, 'src');
+  const explicitLib = path.join(base, 'explicit-lib');
+  const otherLib = path.join(base, 'other-lib');
+  await fs.mkdir(path.join(outer, '.locus-map'), { recursive: true });
+  await fs.mkdir(path.join(inner, '.locus-map'), { recursive: true });
+  await fs.mkdir(nestedCwd, { recursive: true });
+  await fs.mkdir(explicitLib, { recursive: true });
+  await fs.mkdir(otherLib, { recursive: true });
+
+  // 1. Deeper inferred tab (outer/sub/.locus-map without source_root) must NOT steal nested cwd from explicit source_root tab (outer).
+  await config([
+    { name: 'InferredInner', folder: '../outer/sub/.locus-map' },
+    { name: 'ExplicitOuter', folder: '../explicit-lib', source_root: '../outer' },
+  ]);
+  const nestedReg = await readProjectRegistry(nestedCwd, file);
+  t.after(() => nestedReg.close());
+  const [innerTab, outerTab] = nestedReg.list;
+  assert.equal(nestedReg.matchedCurrent, true);
+  assert.equal(nestedReg.entry, outerTab.id);
+  assert.equal(await nestedReg.resolveEntry({ cwd: nestedCwd }), outerTab.id);
+  // Exact match on inner's own .locus-map folder or inside it still selects InferredInner.
+  assert.equal(await nestedReg.resolveEntry({ cwd: inner }), innerTab.id);
+  assert.equal(await nestedReg.resolveEntry({ cwd: path.join(inner, '.locus-map') }), innerTab.id);
+
+  // 2. Same-repo inferred tab listed first must NOT beat a later explicit source_root tab in a nested cwd.
+  await config([
+    { name: 'InferredOuter', folder: '../outer/.locus-map' },
+    { name: 'ExplicitOuter', folder: '../explicit-lib', source_root: '../outer' },
+  ]);
+  const sameRepoReg = await readProjectRegistry(nestedCwd, file);
+  t.after(() => sameRepoReg.close());
+  assert.equal(sameRepoReg.matchedCurrent, true);
+  assert.equal(sameRepoReg.entry, sameRepoReg.list[1].id);
+  assert.equal(await sameRepoReg.resolveEntry({ cwd: nestedCwd }), sameRepoReg.list[1].id);
+
+  // 3. Without any explicit source_root tab, inferred-only tab does NOT match an unrelated nested subdir.
+  await config([
+    { name: 'OtherFirst', folder: '../other-lib' },
+    { name: 'InferredOuter', folder: '../outer/.locus-map' },
+  ]);
+  const unmatchedReg = await readProjectRegistry(nestedCwd, file);
+  t.after(() => unmatchedReg.close());
+  assert.equal(unmatchedReg.matchedCurrent, false);
+  assert.equal(unmatchedReg.entry, unmatchedReg.list[0].id);
+});

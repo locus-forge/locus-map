@@ -1,5 +1,14 @@
 export const MAX_TOPIC_DEPTH = 8;
 
+const IGNORED_LIBRARY_DIRECTORIES = new Set([
+  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
+  'preflight', 'viewer-check', '__pycache__', 'node_modules',
+]);
+
+/** Directories skipped before recursing during library discovery and refused as sketch path segments. */
+export const isIgnoredLibraryDirectory = name => typeof name === 'string'
+  && (IGNORED_LIBRARY_DIRECTORIES.has(name.toLowerCase()) || /^build-\d+$/iu.test(name));
+
 const isReserved = path => /^main(?:\/|$)/u.test(path) || /(?:^|\/)drafts(?:\/|$)/iu.test(path);
 
 // The viewer and the main-page author see the same topic hierarchy. Only the

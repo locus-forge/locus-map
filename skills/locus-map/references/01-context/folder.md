@@ -12,7 +12,8 @@ disappear with the worktree. Name the folder and its primary source (`<diagram>.
   <diagram>.feedback.md      optional user remarks on this map and outcomes
   source/                    optional helper JS modules / data imported by <diagram>.mjs (ignored by scanner)
   data/                      optional topic/instance state such as state.json (ignored by scanner)
-  materials/                 self-contained HTML / MD materials for this topic (ignored by scanner)
+  materials/                 recommended default bucket for self-contained HTML / MD materials in flat topics (optional; ignored by scanner)
+  <domain>/                  optional semantic subfolders for colocated .md notes or non-namesake helper scripts (when markdown_dir = ".")
   <subtopic>/                optional nested subtopic directly (no pages/ wrapper)
   drafts/                    active draft variants (<variant>/<variant>.*)
   artifacts/

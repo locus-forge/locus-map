@@ -55,6 +55,18 @@ test('parseMapSettings accepts empty input, empty [inspector], and valid values'
       inspector: { allow_note: false, markdown: 'dedicated', markdown_dir: 'materials/components/core' },
     },
   );
+  assert.deepEqual(parseMapSettings('[inspector]\nmarkdown_dir = "."\n'), {
+    version: 1,
+    inspector: { markdown_dir: '.' },
+  });
+  assert.deepEqual(parseMapSettings('[inspector]\nmarkdown_dir = "notes/experiments"\n'), {
+    version: 1,
+    inspector: { markdown_dir: 'notes/experiments' },
+  });
+  assert.deepEqual(parseMapSettings('[inspector]\nmarkdown_dir = "data/notes"\n'), {
+    version: 1,
+    inspector: { markdown_dir: 'data/notes' },
+  });
   assert.deepEqual(parseMapSettings('[inspector]\nallow_note = false\n'), {
     version: 1,
     inspector: { allow_note: false },
@@ -73,7 +85,25 @@ test('parseMapSettings rejects invalid TOML, versions, keys, types, enums, and u
     ['[inspector]\nallow_note = "false"\n', 'non-bool allow_note'],
     ['[inspector]\nmarkdown = "always"\n', 'bad markdown enum'],
     ['[inspector]\nmarkdown_dir = ""\n', 'empty markdown_dir'],
-    ['[inspector]\nmarkdown_dir = "docs"\n', 'outside materials'],
+    ['[inspector]\nmarkdown_dir = "artifacts"\n', 'reserved artifacts folder'],
+    ['[inspector]\nmarkdown_dir = "artifacts/sub"\n', 'reserved artifacts subpath'],
+    ['[inspector]\nmarkdown_dir = "builds"\n', 'reserved builds folder'],
+    ['[inspector]\nmarkdown_dir = "build-1"\n', 'reserved legacy build-N folder'],
+    ['[inspector]\nmarkdown_dir = "archive"\n', 'reserved archive folder'],
+    ['[inspector]\nmarkdown_dir = "drafts"\n', 'reserved drafts folder'],
+    ['[inspector]\nmarkdown_dir = "helpers"\n', 'reserved helpers folder'],
+    ['[inspector]\nmarkdown_dir = "source"\n', 'reserved source folder'],
+    ['[inspector]\nmarkdown_dir = "preflight"\n', 'reserved preflight folder'],
+    ['[inspector]\nmarkdown_dir = "viewer-check"\n', 'reserved viewer-check folder'],
+    ['[inspector]\nmarkdown_dir = "__pycache__"\n', 'reserved __pycache__ folder'],
+    ['[inspector]\nmarkdown_dir = "node_modules"\n', 'reserved node_modules folder'],
+    ['[inspector]\nmarkdown_dir = "alpha/node_modules"\n', 'nested reserved node_modules folder'],
+    ['[inspector]\nmarkdown_dir = "alpha/__pycache__"\n', 'nested reserved __pycache__ folder'],
+    ['[inspector]\nmarkdown_dir = "materials/drafts"\n', 'nested reserved drafts folder'],
+    ['[inspector]\nmarkdown_dir = "subtopic/artifacts"\n', 'nested reserved artifacts folder'],
+    ['[inspector]\nmarkdown_dir = "subtopic/build-2"\n', 'nested reserved build-N folder'],
+    ['[inspector]\nmarkdown_dir = "./notes"\n', 'leading dot segment'],
+    ['[inspector]\nmarkdown_dir = "notes/./sub"\n', 'nested dot segment'],
     ['[inspector]\nmarkdown_dir = "materials/"\n', 'trailing slash'],
     ['[inspector]\nmarkdown_dir = "/materials"\n', 'leading slash'],
     ['[inspector]\nmarkdown_dir = "materials/../docs"\n', 'parent traversal'],

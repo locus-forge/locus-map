@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
+import { MapAuthoringError } from '../../src/authoring/mapAuthoring.js';
 import { extractInlineMaterials, inferSourceRootForFile, readInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
+import { readingLimits } from '../../src/contract/readingMaterials.js';
 import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
 import { buildTopicModule, isNamesakeMjsTopic } from '../../scripts/lib/topic-map-build.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
@@ -339,6 +341,52 @@ console.log(JSON.stringify({
   assert.deepEqual({ ...cliResult.materials.items }, { a: ['materials/a.html'] });
 });
 
+// Exercise the real checks up to the point where a non-official render is rejected.
+function unverifiedRender() {
+  const measurement = {
+    fontsAvailable: true,
+    overflows: [],
+    fitZoom: 1,
+    deviceScaleFactor: 1,
+    viewport: { width: 1600, height: 1000 },
+    png: { width: 1600, height: 1000 },
+    text: { name: { minRenderedPx: 14, minSceneUnits: 14 }, body: { minRenderedPx: 11, minSceneUnits: 11 } },
+  };
+  const fakeBuild = async ({ model, chain }) => {
+    const viewId = chain.rootViewId;
+    const scene = sceneFor(projectView(model, chain, viewId));
+    const bundle = await saveChainBundle({ model, chain, scenes: { [viewId]: scene }, assets: new Map() });
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    return {
+      ok: true,
+      mode: 'build',
+      staticDelivery: false,
+      bundle,
+      scenes: { [viewId]: scene },
+      images: { [viewId]: png.toString('base64') },
+      checks: [{ viewId, testDouble: true }],
+      layoutDiagnostics: [{ viewId, diagnostics: [] }],
+      diagramMeasurements: { [viewId]: measurement },
+    };
+  };
+  const fakeRestore = async ({ bundle }) => {
+    const loaded = await loadChainBundle(bundle);
+    const viewId = loaded.chain.rootViewId;
+    return {
+      ok: true,
+      mode: 'restore',
+      viewport: { width: 1600, height: 1000 },
+      scenes: loaded.scenes,
+      checks: [{ viewId, officialRestore: true }],
+    };
+  };
+  return {
+    browserBuilder: fakeBuild,
+    browserRestorer: fakeRestore,
+    browserResolver: async () => ({ source: 'test', product: 'test', version: '1' }),
+  };
+}
+
 test('inspector policy warnings surface on success and failure catch paths, without --out-dir, and skip unbuilt Viewer builds', async t => {
   const repo = await realpath(await mkdtemp(join(tmpdir(), 'locus-policy-topic-')));
   t.after(() => rm(repo, { recursive: true, force: true }));
@@ -364,52 +412,6 @@ export default {
     if (prevUserFlag === undefined) delete process.env.LOCUS_MAP_USER_SETTINGS;
     else process.env.LOCUS_MAP_USER_SETTINGS = prevUserFlag;
   });
-
-  const measurement = {
-    fontsAvailable: true,
-    overflows: [],
-    fitZoom: 1,
-    deviceScaleFactor: 1,
-    viewport: { width: 1600, height: 1000 },
-    png: { width: 1600, height: 1000 },
-    text: { name: { minRenderedPx: 14, minSceneUnits: 14 }, body: { minRenderedPx: 11, minSceneUnits: 11 } },
-  };
-  const makeStubDeps = (emitted) => {
-    const fakeBuild = async ({ model, chain }) => {
-      const viewId = chain.rootViewId;
-      const scene = sceneFor(projectView(model, chain, viewId));
-      const bundle = await saveChainBundle({ model, chain, scenes: { [viewId]: scene }, assets: new Map() });
-      const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-      return {
-        ok: true,
-        mode: 'build',
-        staticDelivery: false,
-        bundle,
-        scenes: { [viewId]: scene },
-        images: { [viewId]: png.toString('base64') },
-        checks: [{ viewId, testDouble: true }],
-        layoutDiagnostics: [{ viewId, diagnostics: [] }],
-        diagramMeasurements: { [viewId]: measurement },
-      };
-    };
-    const fakeRestore = async ({ bundle }) => {
-      const loaded = await loadChainBundle(bundle);
-      const viewId = loaded.chain.rootViewId;
-      return {
-        ok: true,
-        mode: 'restore',
-        viewport: { width: 1600, height: 1000 },
-        scenes: loaded.scenes,
-        checks: [{ viewId, officialRestore: true }],
-      };
-    };
-    return {
-      browserBuilder: fakeBuild,
-      browserRestorer: fakeRestore,
-      browserResolver: async () => ({ source: 'test', product: 'test', version: '1' }),
-      onDiagnostic: item => emitted.push(item),
-    };
-  };
 
   // 1. Native topic build WITHOUT --out-dir forwards portable inspectorPolicy (no host paths),
   //    returns policy warnings, and invokes onDiagnostic.
@@ -449,7 +451,7 @@ export default {
   await assert.rejects(
     () => buildTopicModule(
       { sourcePath: mjsPath, outputDir: failDir },
-      { build: (args, deps) => buildDiagram(args, { ...deps, ...makeStubDeps([]) }) },
+      { build: (args, deps) => buildDiagram(args, { ...deps, ...unverifiedRender() }) },
     ),
     error => {
       const failCodes = (error.diagnostics ?? []).map(d => d.code);
@@ -523,4 +525,274 @@ export default {
     },
   );
   assert.equal(seenPolicy, undefined);
+});
+
+test('dedicated markdown_dir = "." accepts colocated domain Markdown (packaged + linked) and warns on missing linked originals or headings', async t => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'locus-flexible-materials-')));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  const lib = join(repo, '.locus-map');
+  const topicDir = join(lib, 'experiment-list');
+  await mkdir(join(topicDir, 'alpha', 'w3'), { recursive: true });
+  await mkdir(join(topicDir, 'beta'), { recursive: true });
+  await writeFile(join(lib, 'settings.toml'), 'version = 1\n[inspector]\nallow_note = false\nmarkdown = "dedicated"\nmarkdown_dir = "."\n');
+  await writeFile(join(topicDir, 'alpha', 'w3', 'packaged.md'), '# Packaged W3\n\nResult summary.\n');
+  await writeFile(join(topicDir, 'alpha', 'w3', 'linked.md'), '# Linked W3\n\n## Key Findings\n\nMetric improved.\n');
+  await writeFile(join(topicDir, 'beta', 'direct.md'), '# Beta Direction\n\nNotes.\n');
+  const outsideTarget = join(repo, 'outside.md');
+  await writeFile(outsideTarget, '# Outside\n');
+  await fs.symlink(outsideTarget, join(topicDir, 'beta', 'sym.md'));
+
+  const mjsPath = join(topicDir, 'experiment-list.mjs');
+  await writeFile(mjsPath, `
+export default {
+  schemaVersion: 1,
+  id: 'experiment-list',
+  title: 'Experiment List',
+  profile: 'editorial-v5',
+  layout: { mode: 'auto' },
+  nodes: [
+    { id: 'pkg', label: 'Packaged', kind: 'component', body: 'Packaged note', materials: ['alpha/w3/packaged.md'] },
+    { id: 'orig-ok', label: 'Linked OK', kind: 'component', body: 'Linked note', materials: [{ original: 'alpha/w3/linked.md#key-findings' }] },
+    { id: 'orig-bad-heading', label: 'Bad Heading', kind: 'component', body: 'Bad heading', materials: [{ original: 'alpha/w3/linked.md#no-such-section' }] },
+    { id: 'orig-missing', label: 'Missing File', kind: 'component', body: 'Missing', materials: [{ original: 'alpha/w3/missing.md' }] },
+    { id: 'orig-sym', label: 'Symlink File', kind: 'component', body: 'Symlink', materials: [{ original: 'beta/sym.md' }] },
+    { id: 'src-ok', label: 'SourcePath OK', kind: 'component', body: 'Direct sourcePath', materials: [{ sourcePath: '.locus-map/experiment-list/beta/direct.md' }] },
+  ],
+  relations: [
+    { id: 'r1', from: 'pkg', to: 'orig-ok', label: 'feeds', materials: [{ sourcePath: 'reports/missing.html' }] },
+  ],
+};
+`);
+
+  const prevUserFlag = process.env.LOCUS_MAP_USER_SETTINGS;
+  process.env.LOCUS_MAP_USER_SETTINGS = '0';
+  t.after(() => {
+    if (prevUserFlag === undefined) delete process.env.LOCUS_MAP_USER_SETTINGS;
+    else process.env.LOCUS_MAP_USER_SETTINGS = prevUserFlag;
+  });
+
+  const outDir = join(repo, 'out-flexible');
+  await assert.rejects(
+    () => buildTopicModule(
+      { sourcePath: mjsPath, outputDir: outDir },
+      { build: (args, deps) => buildDiagram(args, { ...deps, ...unverifiedRender() }) },
+    ),
+    error => (error.diagnostics ?? []).some(d => d.code === 'OFFICIAL_RENDER'),
+  );
+
+  const report = JSON.parse(await readFile(join(outDir, 'check.json'), 'utf8'));
+  assert.equal(report.inspectorPolicy.markdown_dir, '.');
+  // Every internal node satisfies dedicated markdown_dir = "." (packaged + topic-local linked).
+  const locCheck = report.checks.find(row => row.code === 'INSPECTOR_MARKDOWN_LOCATION');
+  assert.equal(locCheck.passed, true);
+  assert.deepEqual(locCheck.ids, []);
+  assert.equal(report.diagnostics.some(d => d.code === 'INSPECTOR_MARKDOWN_LOCATION'), false);
+
+  // Missing linked files (md, symlink md, html) and missing heading emit non-blocking warnings without host paths.
+  const missingWarnings = report.diagnostics.filter(d => d.code === 'ORIGINAL_MATERIAL_MISSING');
+  assert.equal(missingWarnings.length, 3);
+  assert.ok(missingWarnings.every(w => w.severity === 'warning' && !w.message.includes(repo)));
+  assert.ok(missingWarnings.some(w => w.ids.includes('orig-missing') && w.message.includes('alpha/w3/missing.md')));
+  assert.ok(missingWarnings.some(w => w.ids.includes('orig-sym') && w.message.includes('beta/sym.md')));
+  assert.ok(missingWarnings.some(w => w.ids.includes('r1') && w.message.includes('reports/missing.html')));
+
+  const headingWarnings = report.diagnostics.filter(d => d.code === 'ORIGINAL_MATERIAL_HEADING_MISSING');
+  assert.equal(headingWarnings.length, 1);
+  assert.equal(headingWarnings[0].severity, 'warning');
+  assert.deepEqual(headingWarnings[0].ids, ['orig-bad-heading']);
+  assert.match(headingWarnings[0].message, /#no-such-section/);
+  assert.ok(!headingWarnings[0].message.includes(repo));
+});
+
+const earlyFailureDeps = {
+  browserBuilder: async () => {
+    throw new MapAuthoringError([{ code: 'BROWSER_BUILD_FAILED', path: '/browser', message: 'Synthetic early browser failure.' }]);
+  },
+  browserRestorer: async () => { throw new Error('unexpected restore'); },
+  browserResolver: async () => ({ source: 'test', product: 'test', version: '1' }),
+};
+
+test('Personal ~/.locus-map/maps builds never implicitly grant $HOME for automatic file checks while preserving explicit sourceRoot', async t => {
+  const fakeHome = await realpath(await mkdtemp(join(tmpdir(), 'locus-personal-home-')));
+  t.after(() => rm(fakeHome, { recursive: true, force: true }));
+  const prevHome = process.env.HOME;
+  const prevUserFlag = process.env.LOCUS_MAP_USER_SETTINGS;
+  process.env.HOME = fakeHome;
+  process.env.LOCUS_MAP_USER_SETTINGS = '0';
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    if (prevUserFlag === undefined) delete process.env.LOCUS_MAP_USER_SETTINGS;
+    else process.env.LOCUS_MAP_USER_SETTINGS = prevUserFlag;
+  });
+
+  const topicDir = join(fakeHome, '.locus-map', 'maps', 'personal-demo');
+  await mkdir(topicDir, { recursive: true });
+  await writeFile(join(fakeHome, 'present.md'), '# Present in HOME\n');
+  const mjsPath = join(topicDir, 'personal-demo.mjs');
+  await writeFile(mjsPath, `
+export default {
+  schemaVersion: 1,
+  id: 'personal-demo',
+  title: 'Personal Demo',
+  profile: 'editorial-v5',
+  layout: { mode: 'auto' },
+  nodes: [
+    { id: 'a', label: 'Alpha', kind: 'component', materials: [{ sourcePath: 'present.md' }, { sourcePath: 'missing.md' }] },
+  ],
+  relations: [],
+};
+`);
+
+  // Without explicit sourceRoot, Personal ~/.locus-map/maps must not probe $HOME.
+  const outImplicit = join(fakeHome, 'out-implicit');
+  await assert.rejects(
+    () => buildDiagram({ sourcePath: mjsPath, outputDir: outImplicit }, earlyFailureDeps),
+    error => (error.diagnostics ?? []).some(d => d.code === 'BROWSER_BUILD_FAILED'),
+  );
+  const implicitReport = JSON.parse(await readFile(join(outImplicit, 'check.json'), 'utf8'));
+  assert.deepEqual(
+    implicitReport.diagnostics.filter(d => d.code === 'ORIGINAL_MATERIAL_MISSING'),
+    [],
+    'automatic checks must not run against $HOME when sourceRoot is omitted',
+  );
+
+  // Explicit sourceRoot = fakeHome is preserved and runs checks against the explicitly supplied root.
+  const outExplicit = join(fakeHome, 'out-explicit');
+  await assert.rejects(
+    () => buildDiagram({ sourcePath: mjsPath, outputDir: outExplicit, sourceRoot: fakeHome }, earlyFailureDeps),
+    error => (error.diagnostics ?? []).some(d => d.code === 'BROWSER_BUILD_FAILED'),
+  );
+  const explicitReport = JSON.parse(await readFile(join(outExplicit, 'check.json'), 'utf8'));
+  const explicitMissing = explicitReport.diagnostics.filter(d => d.code === 'ORIGINAL_MATERIAL_MISSING');
+  assert.equal(explicitMissing.length, 1);
+  assert.match(explicitMissing[0].message, /missing\.md/);
+
+  // Relative { original } inside Personal ~/.locus-map/maps must also refuse implicit $HOME inference,
+  // while still working when an explicit sourceRoot is passed.
+  await writeFile(join(topicDir, 'local.md'), '# Local Personal Note\n');
+  const origMjs = join(topicDir, 'personal-orig.mjs');
+  await writeFile(origMjs, `
+export default {
+  schemaVersion: 1,
+  id: 'personal-orig',
+  title: 'Personal Orig',
+  profile: 'editorial-v5',
+  layout: { mode: 'auto' },
+  nodes: [{ id: 'a', label: 'Alpha', kind: 'component', materials: [{ original: 'local.md' }] }],
+  relations: [],
+};
+`);
+  await assert.rejects(
+    () => buildDiagram({ sourcePath: origMjs, outputDir: join(fakeHome, 'out-orig-implicit') }, earlyFailureDeps),
+    error => (error.diagnostics ?? []).some(d => d.code === 'INVALID_DETAILS_FILE' && /without a source root/.test(d.message)),
+  );
+  await assert.rejects(
+    () => buildDiagram({ sourcePath: origMjs, outputDir: join(fakeHome, 'out-orig-explicit'), sourceRoot: fakeHome }, earlyFailureDeps),
+    error => (error.diagnostics ?? []).some(d => d.code === 'BROWSER_BUILD_FAILED'),
+  );
+});
+
+test('a native build cannot infer an originals root from a symlink named .locus-map', async t => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'locus-build-alias-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const library = join(base, 'project', '.locus-map');
+  await mkdir(join(library, 'topic'), { recursive: true });
+  await fs.symlink(library, join(base, '.locus-map'));
+  await writeFile(join(library, 'topic', 'topic.mjs'), `export default {
+    schemaVersion: 1, id: 'topic', title: 'Topic', profile: 'editorial-v5', layout: { mode: 'auto' },
+    nodes: [{ id: 'card', label: 'Card', kind: 'component', materials: [{ sourcePath: 'missing.md' }] }],
+    relations: [],
+  };`);
+  const build = (dir, output) => buildTopicModule({
+    sourcePath: join(dir, 'topic', 'topic.mjs'), outputDir: join(base, output),
+  }, earlyFailureDeps);
+  const otherLibrary = join(base, 'other', '.locus-map');
+  await mkdir(otherLibrary, { recursive: true });
+  await fs.symlink(join(library, 'topic'), join(otherLibrary, 'topic'));
+  for (const [dir, output, expectedWarnings] of [
+    [library, 'direct', 1], [join(base, '.locus-map'), 'alias', 0], [otherLibrary, 'linked-topic', 0],
+  ]) {
+    await assert.rejects(() => build(dir, output),
+      error => error.diagnostics?.some(d => d.code === 'BROWSER_BUILD_FAILED'));
+    const report = JSON.parse(await readFile(join(base, output, 'check.json'), 'utf8'));
+    assert.equal(report.diagnostics.filter(d => d.code === 'ORIGINAL_MATERIAL_MISSING').length, expectedWarnings);
+  }
+});
+
+test('early build failure preserves distinct-path original material checks for the same element including invalid UTF-8 and oversized Markdown without fragments', async t => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'locus-early-fail-dedupe-')));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  const topicDir = join(repo, '.locus-map', 'early-fail');
+  await mkdir(join(topicDir, 'notes'), { recursive: true });
+  await writeFile(join(topicDir, 'notes', 'bad-utf8.md'), Buffer.from([0x23, 0x20, 0xff, 0xfe]));
+  await writeFile(join(topicDir, 'notes', 'oversized.md'), 'x'.repeat(readingLimits.text + 1));
+  const mjsPath = join(topicDir, 'early-fail.mjs');
+  await writeFile(mjsPath, `
+export default {
+  schemaVersion: 1,
+  id: 'early-fail',
+  title: 'Early Fail',
+  profile: 'editorial-v5',
+  layout: { mode: 'auto' },
+  nodes: [
+    {
+      id: 'api',
+      label: 'API',
+      kind: 'component',
+      materials: [
+        { original: 'notes/bad-utf8.md' },
+        { original: 'notes/oversized.md' },
+      ],
+    },
+  ],
+  relations: [],
+};
+`);
+
+  const outEarly = join(repo, 'out-early');
+  await assert.rejects(
+    () => buildDiagram({ sourcePath: mjsPath, outputDir: outEarly }, earlyFailureDeps),
+    error => {
+      const missing = (error.diagnostics ?? []).filter(d => d.code === 'ORIGINAL_MATERIAL_MISSING');
+      return missing.length === 2;
+    },
+  );
+  const earlyReport = JSON.parse(await readFile(join(outEarly, 'check.json'), 'utf8'));
+  const earlyDiag = earlyReport.diagnostics.filter(d => d.code === 'ORIGINAL_MATERIAL_MISSING');
+  const earlyChecks = earlyReport.checks.filter(row => row.code === 'ORIGINAL_MATERIAL_MISSING');
+  assert.equal(earlyDiag.length, 2);
+  assert.equal(earlyChecks.length, 2, 'early build failure must preserve both distinct-path checks for the same element');
+  assert.equal(new Set(earlyChecks.map(row => row.path)).size, 2);
+
+  const plainOut = join(repo, 'out-plain-error');
+  const startupFailure = new Error('Browser startup failed');
+  const emitted = [];
+  await assert.rejects(
+    () => buildDiagram({ sourcePath: mjsPath, outputDir: plainOut }, {
+      ...earlyFailureDeps,
+      browserResolver: async () => { throw startupFailure; },
+      onDiagnostic: item => emitted.push(item),
+    }),
+    error => error === startupFailure,
+  );
+  const plainReport = JSON.parse(await readFile(join(plainOut, 'check.json'), 'utf8'));
+  const warningPaths = rows => rows.filter(row => row.code === 'ORIGINAL_MATERIAL_MISSING').map(row => row.path);
+  assert.deepEqual(warningPaths(plainReport.checks), warningPaths(earlyChecks));
+  assert.deepEqual(warningPaths(plainReport.diagnostics), warningPaths(earlyChecks));
+  assert.deepEqual(warningPaths(emitted), warningPaths(earlyChecks));
+
+  // Late failure (after evaluateDiagramChecks) must keep both distinct-path checks without duplicating them or policy checks.
+  const outLate = join(repo, 'out-late');
+  await assert.rejects(
+    () => buildDiagram({
+      sourcePath: mjsPath,
+      outputDir: outLate,
+      inspectorPolicy: { allow_note: false, markdown: 'required', markdown_dir: 'materials', effectiveMarkdown: 'required', sources: { allow_note: 'library', markdown: 'library', markdown_dir: 'defaults' } },
+    }, unverifiedRender()),
+    error => (error.diagnostics ?? []).some(d => d.code === 'OFFICIAL_RENDER'),
+  );
+  const lateReport = JSON.parse(await readFile(join(outLate, 'check.json'), 'utf8'));
+  assert.equal(lateReport.checks.filter(row => row.code === 'ORIGINAL_MATERIAL_MISSING').length, 2);
+  assert.equal(lateReport.checks.filter(row => row.code === 'OFFICIAL_RENDER').length, 1);
 });

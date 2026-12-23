@@ -5,16 +5,12 @@ import { randomUUID } from 'node:crypto';
 import { DocumentError, acquireDocumentLock, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
 import { canonicalJson } from '../../src/bundle/safety.js';
 import { isSketchPath, loadSketch } from '../../src/bundle/sketch.js';
+import { isIgnoredLibraryDirectory } from '../../src/bundle/topicFolders.js';
 import { beginSketchRevision } from '../../src/bundle/sketchRevisions.mjs';
 
 const collision = () => new DocumentError('NAME_CONFLICT', 'A drawing or topic with that name already exists. Choose a different name.');
 const unconfirmed = cause => new DocumentError('SKETCH_CREATE_UNCONFIRMED',
   'The drawing may have been created. Check the saved drawing before retrying. Your edits are still open.', 'unknown', { cause });
-const RESERVED_DIRS = new Set([
-  'archive', 'artifacts', 'builds', 'materials', 'source', 'helpers', 'data',
-  'preflight', 'viewer-check',
-]);
-const isReservedDir = segment => RESERVED_DIRS.has(segment.toLowerCase()) || /^build-\d+$/iu.test(segment);
 
 async function ensureNestedParents({ library, dirParts, check, io }) {
   const created = [];
@@ -22,7 +18,7 @@ async function ensureNestedParents({ library, dirParts, check, io }) {
   let current = library.path;
   try {
     for (const segment of dirParts) {
-      if (!segment || segment.startsWith('.') || segment === '.' || segment === '..' || isReservedDir(segment)) {
+      if (!segment || segment.startsWith('.') || segment === '.' || segment === '..' || isIgnoredLibraryDirectory(segment)) {
         throw new DocumentError('INVALID_PATH', 'Choose a portable drawing topic path in the library directory.');
       }
       await check(false);
