@@ -5,6 +5,7 @@ import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
 import { EditHandoffButton } from './SceneEditPrompt.jsx';
 import { sketchSettings } from '../bundle/sketch.js';
 import { attachWheelZoom, observeDrawingFit, OPEN_ZOOM_MARGIN } from './camera.js';
+import { sceneVersionKey } from './sceneState.js';
 import { decodeDrawingImage, drawingSettled, imageToolBusy, trackImageInsertions } from './sketchSettling.js';
 
 const { CaptureUpdateAction, Excalidraw, restore, serializeAsJSON } = ExcalidrawPackage;
@@ -38,6 +39,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
   const nativeEditorRef = useRef(null);
   const installedRef = useRef(false);
   const lastSerializedRef = useRef('');
+  const lastCapturedKeyRef = useRef('');
   const lastRejectedSerializedRef = useRef('');
   const captureErrorRef = useRef(null);
   const insertingRef = useRef(new Map());
@@ -49,13 +51,20 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
 
   const commitSnapshot = useCallback((elements, appState, files, { retryRejected = false } = {}) => {
     if (!installedRef.current || !stageRef.current || !api) return false;
+    const busy = imageToolBusy(stageRef.current);
+    const versionKey = sceneVersionKey(elements, appState, files);
+    if (!retryRejected && !captureErrorRef.current && insertingRef.current.size === 0 && !busy
+      && drawingSettled(appState) && lastCapturedKeyRef.current !== '' && versionKey === lastCapturedKeyRef.current) {
+      return true;
+    }
     if (!imagesSettledRef.current
-      || !imagesSettledRef.current(elements, appState, files, imageToolBusy(stageRef.current), () => recaptureRef.current?.())
+      || !imagesSettledRef.current(elements, appState, files, busy, () => recaptureRef.current?.())
       || !drawingSettled(appState)) {
       return false;
     }
     const json = serializeAsJSON(elements, appState, files, 'local');
     if (json === lastSerializedRef.current) {
+      lastCapturedKeyRef.current = versionKey;
       captureErrorRef.current = null;
       lastRejectedSerializedRef.current = '';
       return true;
@@ -66,6 +75,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
     try {
       callbacksRef.current.onChangeDrawing?.(json);
       lastSerializedRef.current = json;
+      lastCapturedKeyRef.current = versionKey;
       captureErrorRef.current = null;
       lastRejectedSerializedRef.current = '';
       return true;
@@ -126,6 +136,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
     let frame = null;
     let framing;
     installedRef.current = false;
+    lastCapturedKeyRef.current = '';
     captureErrorRef.current = null;
     lastRejectedSerializedRef.current = '';
     insertingRef.current = new Map();
@@ -203,7 +214,11 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
                 imagesSettledRef.current = trackImageInsertions(restored.elements, insertingRef.current);
                 captureErrorRef.current = null;
                 lastRejectedSerializedRef.current = '';
-                lastSerializedRef.current = serializeAsJSON(api.getSceneElements(), api.getAppState(), api.getFiles(), 'local');
+                const initialElements = api.getSceneElements();
+                const initialAppState = api.getAppState();
+                const initialFiles = api.getFiles();
+                lastSerializedRef.current = serializeAsJSON(initialElements, initialAppState, initialFiles, 'local');
+                lastCapturedKeyRef.current = sceneVersionKey(initialElements, initialAppState, initialFiles);
                 installedRef.current = true;
                 ensureCursorObserver();
                 setLoading(false);

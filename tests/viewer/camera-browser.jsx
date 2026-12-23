@@ -112,8 +112,12 @@ try {
 
   const canvas = document.querySelector('.lm-editor canvas.interactive') || [...document.querySelectorAll('.lm-editor canvas')].at(-1);
   const rect = canvas.getBoundingClientRect(), beforeWheel = camera().zoom;
-  canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
-  await until(() => camera().zoom !== beforeWheel, 'Native ctrl-wheel did not change scale'); await synchronized();
+  for (let i = 0; i < 3; i++) {
+    canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+  }
+  await until(() => camera().zoom > beforeWheel * 1.1 && api.getAppState().shouldCacheIgnoreZoom === true, 'Coalesced ctrl-wheel did not zoom with element cache reuse'); await synchronized();
+  await until(() => api.getAppState().shouldCacheIgnoreZoom === false, 'Wheel zoom did not restore crisp rendering after settling');
+  assert(callbacks.length === callbackCount, 'Ctrl-wheel burst emitted persistent scene');
   // Safari's trackpad pinch route is a document gesture event. Synthetic touch
   // pointers cannot establish native setPointerCapture ownership in a browser.
   const pinch = (type, scale) => {

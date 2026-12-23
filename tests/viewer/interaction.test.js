@@ -7,7 +7,7 @@ import { boundTextBox, findSemanticElement, semanticElementId, inspectSemanticDr
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, createClickableHitCache, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
 import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
-import { currentScene, sameInstallation } from '../../src/viewer/sceneState.js';
+import { currentScene, sameInstallation, sceneVersionKey } from '../../src/viewer/sceneState.js';
 import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
 import { directedPath } from '../../src/viewer/directedPath.js';
 import { layoutEngines } from '../setup.mjs';
@@ -589,4 +589,35 @@ test('createClickableHitCache resolves semantic items lazily, skips empty canvas
 test('viewer.css scopes hover pointer cursor strictly to View mode on clickable canvas', () => {
   const css = readFileSync(new URL('../../src/viewer/viewer.css', import.meta.url), 'utf8');
   assert.match(css, /\.lm-viewer\[data-mode="view"\]\s+\.lm-viewer-stage\[data-clickable="true"\]\s+\.lm-editor\s+canvas\.interactive\s*\{\s*cursor:\s*pointer\s*!important;\s*\}/);
+});
+
+test('sceneVersionKey ignores camera and UI state while detecting persisted element, file, and canvas setting changes', () => {
+  const baseElements = [
+    { id: 'a', type: 'rectangle', x: 10, y: 20, width: 100, height: 60, version: 1, versionNonce: 111, isDeleted: false, updated: 1000 },
+    { id: 'b', type: 'text', x: 30, y: 40, width: 50, height: 20, version: 2, versionNonce: 222, isDeleted: false, updated: 1001 },
+  ];
+  const baseState = { viewBackgroundColor: '#ffffff', gridSize: null, gridStep: 5, gridModeEnabled: false, zoom: { value: 1 }, scrollX: 0, scrollY: 0, shouldCacheIgnoreZoom: false, theme: 'light' };
+  const baseFiles = { f1: { id: 'f1', version: 1, mimeType: 'image/png', dataURL: 'data:image/png;base64,AAAA' } };
+  const baseKey = sceneVersionKey(baseElements, baseState, baseFiles);
+
+  // Camera, theme, hover, and cache-flag updates do not change the persisted scene key.
+  assert.equal(sceneVersionKey(baseElements, {
+    ...baseState, zoom: { value: 0.42 }, scrollX: -320, scrollY: 185, shouldCacheIgnoreZoom: true, theme: 'dark', selectedElementIds: { a: true },
+  }, baseFiles), baseKey);
+
+  // Persisted canvas settings change the key.
+  assert.notEqual(sceneVersionKey(baseElements, { ...baseState, viewBackgroundColor: '#f8fafc' }, baseFiles), baseKey);
+  assert.notEqual(sceneVersionKey(baseElements, { ...baseState, gridModeEnabled: true }, baseFiles), baseKey);
+  assert.notEqual(sceneVersionKey(baseElements, { ...baseState, gridSize: 20 }, baseFiles), baseKey);
+  assert.notEqual(sceneVersionKey(baseElements, { ...baseState, gridStep: 10 }, baseFiles), baseKey);
+
+  // Element edits, deletions, geometry updates, and reorders change the key.
+  assert.notEqual(sceneVersionKey([{ ...baseElements[0], version: 2, versionNonce: 112 }, baseElements[1]], baseState, baseFiles), baseKey);
+  assert.notEqual(sceneVersionKey([{ ...baseElements[0], isDeleted: true }, baseElements[1]], baseState, baseFiles), baseKey);
+  assert.notEqual(sceneVersionKey([{ ...baseElements[0], x: 15 }, baseElements[1]], baseState, baseFiles), baseKey);
+  assert.notEqual(sceneVersionKey([baseElements[1], baseElements[0]], baseState, baseFiles), baseKey);
+
+  // Attached file additions or data changes change the key.
+  assert.notEqual(sceneVersionKey(baseElements, baseState, {}), baseKey);
+  assert.notEqual(sceneVersionKey(baseElements, baseState, { f1: { ...baseFiles.f1, dataURL: 'data:image/png;base64,BBBB' } }), baseKey);
 });
