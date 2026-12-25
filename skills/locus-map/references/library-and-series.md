@@ -36,13 +36,13 @@ from = { map = "checkout/overview/overview.locus-map.json", view = "overview", t
 to = { map = "board/board.excalidraw", view = "sketch" } # Standalone .excalidraw: view = "sketch", no node, never from
 ```
 
-On a child canvas, add at most one return `↘` on an entry context card when helpful; Viewer **Return to** handles visit history and `parent`. Within a multi-view bundle, `chain.links` takes precedence.
+On a child canvas, add at most one link back on an entry context card when helpful. The viewer’s **Return to** control handles visit history and `parent`. Within a multi-view bundle, `chain.links` takes precedence.
 
 ## Visual overview (`main/main.mjs`)
 
 Scaffold `.locus-map/main/main.mjs` with `"$MAP_BIN" init main` (`assets/main-page.mjs`) and build via `"$MAP_BIN" build --source .locus-map/main/main.mjs --out-dir "$tmp/main"`.
 The builder injects `{ project }` (`{ name, title, folder, topics }`, where each `topic` has `{ slug, title, question, mapPath, rootViewId, kind, status, children }`).
-Any `main` node whose `sources` resolves to one available diagram path (e.g. `...(topic.mapPath && { sources: [topic.mapPath] })` or `sources: ['checkout/orders/orders.locus-map.json']`) receives automatic `↘` drilldowns and Inspector previews without `[[links]]`.
+Any `main` node whose `sources` resolves to one available diagram path (e.g. `...(topic.mapPath && { sources: [topic.mapPath] })` or `sources: ['checkout/orders/orders.locus-map.json']`) receives automatic canvas links and Inspector previews without `[[links]]`.
 
 ## Series workflow (`>= 3` maps)
 
@@ -51,4 +51,4 @@ Author 1–2 maps sequentially yourself. For a series of **3 or more** maps:
 1. **Shared first page:** settle topic slugs, shared identifiers, `parent` hierarchy, and `[[links]]` targets, then author, build, and verify **one complete representative page first** on real sources.
 2. **Disjoint topic folders:** author remaining pages in separate `<library>/<topic>/` folders. Authorized parallel workers write **only** their assigned `<topic>/` folder and never edit `locus-map.toml`, `main/main.mjs`, or helpers.
 3. **Single integrator pass:** one integrator updates `locus-map.toml` and `main/main.mjs`, builds every topic into `"$tmp/<topic>"` (`main/main.mjs` **last** so `{ project }` sees all built pages),
-   refreshes `:8181` in the built-in browser, and verifies **Contents** folding (`INVALID_TOPIC_PARENT` absent), `↘` drilldowns, and **Return to** paths.
+   refreshes `:8181` in the built-in browser, and verifies **Contents** folding (`INVALID_TOPIC_PARENT` absent), card links, and **Return to** paths.

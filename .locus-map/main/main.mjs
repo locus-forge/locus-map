@@ -95,7 +95,7 @@ export default function firstTour({ cardText: f }) {
     ['src/viewer/sceneEditPrompt.js:75-90', 'scripts/lib/topic-map-build.mjs:134-145', 'scripts/lib/topic-map-build.mjs:155-178', 'scripts/lib/topic-map-build.mjs:189-214'])
 
   text(20, 642, 'Choose a map by question', 25)
-  text(475, 647, 'In the project library, use the arrow on a topic to open it.', 18, slate)
+  text(475, 647, 'In the viewer, click a folded corner to open the linked map.', 18, slate)
   topics.forEach(([id, slug, title, question, details], i) => {
     const x = i === 0 ? 20 : (i % 2 ? 472 : 940)
     const y = i < 3 ? 696 : 793

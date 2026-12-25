@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-23T20:39:32Z"
-source_commit: "53add14f3adb"
+updated: "2026-12-25T23:22:02Z"
+source_commit: "90e7deff37c4"
 update_event: "user_request"
-context: "changes=XL files=39"
+context: "changes=L files=21"
 ---
 
 # Generic official Excalidraw viewer
@@ -220,7 +220,7 @@ notes stay primary:
   project main page (`<folder>/main/main.mjs` + `main.locus-map.json`) exists,
   it opens by default unless `locus-map.toml` overrides `entry`, pins as the
   first depth-0 row using its `model.title` (never wrapping unrelated topics),
-  binds unambiguous single-document `sources` cards to `↘` drilldowns and
+  binds unambiguous single-document `sources` cards to [canvas links](#links-on-cards-2026-12-26) and
   Inspector previews in memory, and displays a non-blocking freshness notice
   with a copyable rebuild command whenever project topics change.
 - **Library warnings** appear as a count in the header near **View**.
@@ -371,7 +371,8 @@ traversal, and `SceneEditPrompt` provenance naming `canvasId`, `attachment`, and
 `sourcePath`) while keeping the parent viewer suspended in place so its camera,
 undo history, and selected card caption survive return. A compact single-line
 `←` return pill integrates into the existing location row (or header breadcrumb
-when no location row is shown), reserving zero extra vertical chrome rows. Activating a `↘` destination opens the target in the same tab. The destination can be a view
+when no location row is shown), reserving zero extra vertical chrome rows.
+A [card link](#links-on-cards-2026-12-26) opens its target in the same tab. The destination can be a view
 in this file or a view in another registered project document. Project
 addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
 **Inspect card** opens its details. The document title stays at the top throughout the visit.
@@ -622,12 +623,30 @@ For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch projec
 
 The owner chose to keep the project row and local file controls available when a reader follows a link. The former one-project screen interrupted navigation and required a terminal command to open a file. A link now selects a destination in the receiving viewer. For example, follow a card link, switch to another configured library and use Back to return to the same card. The browser sends no write credentials from the link. The server still checks each requested file against its registered location before opening it.
 
+### Links on cards (2026-12-26)
+
+Hover over a folded corner or focus it with Tab to see the destination.
+Click the corner or press Enter to follow the link. Click the body of the
+card to open its usual material. For example, on **How Locus Map works**,
+the corner of **System Architecture** opens the architecture map directly.
+
+The owner chose a fold over the rectangle so existing drawings keep their
+shape and saved layout. On a standard card the 24 × 24 px fold sits
+at the top right. Its transparent 36 × 36 px button catches clicks just
+outside the fold. The fold can move to the left if the right edge is off
+screen. On a grid or a rotated card, a page icon keeps the border visible.
+
+A bent left arrow marks a link back to the workspace's **Return to** map
+and view. A link to a different named card keeps the ordinary link symbol.
+The card always opens its authored destination. Use **Return to** in the
+header to revisit the originating card even if the map has no link back.
+
 ## Editing a linked map (2026-12-12)
 
 Keep one current page per revised diagram. The reader can bookmark it and
 follow the same incoming links after a rebuild. Reserve visible drafts for
 intentional alternatives. Keep **Contents** a simple page tree. Follow
-a card’s ↘ action on the canvas or open the destination from its Inspector.
+a [card link](#links-on-cards-2026-12-26) on the canvas or open the destination from its Inspector.
 Use the return action to revisit the originating card. Keep those links out
 of the sidebar so the page names stay together.
 

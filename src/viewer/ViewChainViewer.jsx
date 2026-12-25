@@ -316,8 +316,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     view: viewById.get(viewId), depth,
   })), [controller, viewById]);
   const detailTargets = useMemo(() => project?.route
-    ? qualifiedDetailTargets(project.catalog, project.route, installation)
-    : chainDetailTargets(installation.chain, viewId), [installation, viewId, project?.catalog, project?.route]);
+    ? qualifiedDetailTargets(project.catalog, project.route, installation, project.returnTo?.route)
+    : chainDetailTargets(installation.chain, viewId), [installation, viewId, project?.catalog, project?.route, project?.returnTo?.route]);
   const currentCamera = useCallback(() => cameraFromAppState(api.current?.getAppState()), []);
   const activeCanvas = openCanvas ? installation.canvases?.get?.(openCanvas.canvasId) ?? null : null;
   const canvasOpen = Boolean(openCanvas && activeCanvas);
@@ -745,7 +745,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
           style={{ '--view-depth': depth }} title={candidate.question} onClick={() => selectView(candidate.id)}>
           <span className="lm-view-number">{String(index + 1).padStart(2, '0')}</span><span><strong>{candidate.title}</strong><small>{candidate.family}</small></span>
         </button>)}</nav>
-        <p className="lm-rail-note">Select a diagram to explore it. Use ↘ on a card to follow its detailed process.</p>
+        <p className="lm-rail-note">Select a diagram to explore it. Use the link in a card’s corner to open its details.</p>
       </aside>)}
       <div className="lm-chain-layout">
         {!canvasOpen && (locatedNode || (showViewTrail && !effectiveReturnTarget)) && <div className="lm-route-context">
