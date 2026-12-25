@@ -161,20 +161,37 @@ Use Node.js 22.16 or later, npm and Git. From the Map checkout, run
 ```
 
 The installer builds the viewer and installs the command under `~/.local/bin`.
-Add that directory to `PATH` if needed. By default the installer enables all four
-Map skills for Codex and Claude Code. On the first install use `--codex` or
+Add that directory to `PATH` if needed. By default the installer enables both
+shipped Map skills (`locus-map` and `locus-map-research`) for Codex and Claude
+Code. On the first install use `--codex` or
 `--claude` to select one host. To install under a separate home, pass `--home` with an
 existing absolute directory and add its `.local/bin` to `PATH`. Open a new
 agent session and run `locus-map doctor` from the project you want to map.
 
-Re-run the installer to update. Existing two- or three-skill generations gain the added skills for their registered hosts. It refuses occupied destinations, changed
-installation links, linked destination parents and conflicting commands on
-PATH. The installation record lives in the active release under
-`~/.local/share/locus-map`. To return to a retained release, remove any links
-added since that release after checking their recorded targets, then point the
-store's `current` symlink at the preceding release directory. To disable the
-command and skills, remove the links listed in the active release's
-`installation.json` after checking that they still point to the listed targets.
+Re-run the installer to update. Upgrades from earlier three- or four-skill
+generations activate the new release and then remove only managed symlinks for
+retired skills (`locus-map-primitives`, `locus-map-draft`) recorded for their
+registered hosts; any user directory, file, or custom symlink at a retired skill
+name is preserved. The installer refuses occupied destinations, changed active
+links, linked destination parents, and conflicting `locus-map` commands on
+`PATH`.
+
+Each release records its links in
+`~/.local/share/locus-map/<RELEASE>/installation.json`. To return to a retained
+release without overwriting your own files:
+
+- Compare `links` in the active and retained `installation.json` files.
+- Remove only links added since the retained release, after verifying each
+  symlink still points to its recorded target.
+- Point `~/.local/share/locus-map/current` at the retained `<RELEASE>`
+  directory.
+- Recreate any missing symlinks from the retained release's `links` map to
+  their exact recorded targets only when the destination path is unoccupied;
+  keep any existing user file, directory, or custom symlink untouched.
+
+To disable the command and skills, remove the symlinks listed in the active
+release's `installation.json` after verifying each still points to its recorded
+target.
 
 ## Release to npm
 

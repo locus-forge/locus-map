@@ -47,16 +47,22 @@ export function compactInstructionPaths(input) {
     'docs/compact-component-cards.md',
   ].map((path) => resolve(input.productRoot, path));
 }
-export function authoringInstructionPaths(input) {
-  return [
-    'skills/locus-map/SKILL.md',
-    'skills/locus-map/references/authoring-order.md',
-    'src/authoring/excalidrawDsl.js',
-    'src/authoring/viewTree.js',
-  ].map((path) => resolve(input.productRoot, path));
+const currentAuthoringRelativePaths = [
+  'skills/locus-map-research/references/build-and-reading.md',
+  'src/authoring/excalidrawDsl.js',
+  'src/authoring/viewTree.js',
+];
+// Historical v4 and pre-isolation v5 string paths only; never opened on disk during history replay.
+const historicalAuthoringRelativePaths = [
+  'skills/locus-map/SKILL.md',
+  'skills/locus-map/references/authoring-order.md',
+  'src/authoring/excalidrawDsl.js',
+  'src/authoring/viewTree.js',
+];
+function resolveRelativePaths(input, relativePaths) {
+  return relativePaths.map((path) => resolve(input.productRoot, path));
 }
-
-export function compactMethodDeclarations(input) {
+function productMethodCatalog(input, authoringRelativePaths) {
   return [
     ...compactInstructionPaths(input).map((path) => ({
       path,
@@ -64,7 +70,7 @@ export function compactMethodDeclarations(input) {
         ? ['research', 'units', 'synthesis', 'sourceReviewer', 'authorBuild']
         : ['authorBuild'],
     })),
-    ...authoringInstructionPaths(input).map((path) => ({
+    ...resolveRelativePaths(input, authoringRelativePaths).map((path) => ({
       path,
       duties: ['authorBuild'],
     })),
@@ -72,6 +78,31 @@ export function compactMethodDeclarations(input) {
     id: 'product:' + row.path.slice(input.productRoot.length + 1).replaceAll('/', ':'),
     ...row,
   }));
+}
+function matchesSavedProductCatalog(methods, catalog) {
+  const productRows = methods.filter((row) => typeof row?.id === 'string' && row.id.startsWith('product:'));
+  return (
+    productRows.length === catalog.length &&
+    catalog.every((target) =>
+      productRows.some(
+        (row) => row.id === target.id && row.path === target.path && equal(row.duties, target.duties),
+      ),
+    )
+  );
+}
+export function authoringInstructionPaths(input) {
+  if (input?.schemaVersion === 4) return resolveRelativePaths(input, historicalAuthoringRelativePaths);
+  if (input?.schemaVersion === 5 && Array.isArray(input.methods)) {
+    if (matchesSavedProductCatalog(input.methods, productMethodCatalog(input, currentAuthoringRelativePaths)))
+      return resolveRelativePaths(input, currentAuthoringRelativePaths);
+    if (matchesSavedProductCatalog(input.methods, productMethodCatalog(input, historicalAuthoringRelativePaths)))
+      return resolveRelativePaths(input, historicalAuthoringRelativePaths);
+  }
+  return resolveRelativePaths(input, currentAuthoringRelativePaths);
+}
+
+export function compactMethodDeclarations(input) {
+  return productMethodCatalog(input, currentAuthoringRelativePaths);
 }
 
 function checkDeclaration(row, custom) {

@@ -54,6 +54,7 @@
         { "path": "src/authoring/readDetailsFiles.mjs" }
       ],
       "examples": [
+        { "path": "skills/locus-map/assets/examples/c4-role-zoned/c4-role-zoned.mjs" },
         { "path": "tests/fixtures/authoring/plantuml/c4.puml" },
         { "path": "tests/fixtures/authoring/diagram-source-c4.map.json" },
         { "path": "tests/fixtures/authoring/plantuml/auto-branching-area.puml" }

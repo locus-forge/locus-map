@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-23T20:39:32Z"
-source_commit: "53add14f3adb"
+updated: "2026-12-25T21:40:45Z"
+source_commit: "bdfecb4c17a4"
 update_event: "user_request"
-context: "changes=XL files=39"
+context: "changes=XL files=99"
 ---
 
 # Draw sources as Locus Map documents
@@ -28,10 +28,10 @@ never converts its profile.
 
 Start with the reader's question and the target size. Interactive maps allow zoom and pan.
 For C4, [place elements by responsibility](C4-AUTO-LAYOUT.md#role-based-spatial-zoning-for-c4) before aligning them. Check the installed Draw type descriptions, examples
-and limits. [Compare layouts](../skills/locus-map/references/02-choice/visual-composition.md#match-the-layout-to-the-question)
+and limits. When exploring alternatives, compare [draft variants](../skills/locus-map/references/draft-variants.md)
 on the same facts. Keep the chosen Draw scene, bind its selectable elements and build it as
 `draw-scene-v1`. A request for steps or a task hierarchy does not prescribe a card style.
-For an explicit notation or style, see the [named styles](../skills/locus-map/references/02-choice/named-styles.md)
+For an explicit notation or style, see [scene and profiles](../skills/locus-map/references/scene-and-profiles.md)
 and [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md).
 
 Source C4 Component notation selects card vocabulary and appearance, not Map's
@@ -44,13 +44,26 @@ Do not substitute a source C4 view for an explicitly requested component hierarc
 without resolving that requirement with the user.
 
 ```sh
-# Preferred: build a namesake .mjs topic directly (publishes <topic>/<topic>.locus-map.json safely)
-locus-map build --source .locus-map/<topic>/<topic>.mjs
+# From the project root: build a namesake .mjs topic and keep PNG/check.json in a private temp dir
+out="$(mktemp -d)"
+locus-map build --source .locus-map/billing/billing.mjs --out-dir "$out/build"
+```
 
-# Or retain build artifacts explicitly (also required for .puml / .map.json):
-node scripts/build-map.mjs \
-  --source path/to/diagram.puml \
-  --out-dir path/to/new-output-directory
+Omitting `--out-dir` still publishes `.locus-map/billing/billing.locus-map.json` while discarding
+the PNG and `check.json`. If the build reports `publication: "candidate"` because the existing
+document differs from its known generated copy, keep `candidateBundlePath` until the user chooses
+whether to replace the current document (do not remove `"$out"` first; without `--out-dir`, the
+candidate is written under `<topic>/artifacts/`). When recording declared inputs with
+`--record-for`, pass a separate persistent `--out-dir` inside `<topic>/artifacts` instead of a
+temporary directory; see [observe inputs](VIEWER-LAUNCH.md#observe-inputs-for-an-ordinary-map).
+
+Compatibility `.puml` and `.map.json` inputs always require a fresh `--out-dir` and do not replace
+an existing saved topic document:
+
+```sh
+# From the project root: compatibility build for .puml or .map.json
+out="$(mktemp -d)"
+locus-map build --source .locus-map/billing/billing.puml --out-dir "$out/build"
 ```
 
 The build discovers installed Chrome, Chromium or Edge on macOS/Linux. Optional `--chromium PATH`
@@ -123,8 +136,9 @@ Both ESM (`import ... from '@locus-forge/locus-draw'`) and CommonJS (`createRequ
 
 ### Processes and repeated runs
 
-Before writing or revising a custom workflow or pipeline module, read
-[Sequential chains and decision branches](../skills/locus-map/references/02-choice/visual-composition.md#sequential-chains-and-decision-branches).
+Before writing or revising a custom workflow or pipeline module, check
+[branching flow layout](DIAGRAM-COMMUNICATION.md#2-accept-a-narrative-decision-before-graph-generation)
+and [scene and profiles](../skills/locus-map/references/scene-and-profiles.md).
 Open the Draw skill identified by `locus-map doctor --json` (`drawSkillPath`). In its
 `references/diagrams-js/authoring.md`, read **Measured cards and text** and
 **Separate data, rendering, and HTML chrome**. Check the relationships before borrowing a layout from an older map.
@@ -222,7 +236,7 @@ implied time axis.
 
 ### Build, Inspector, and Edit/Save behavior
 
-- Run `locus-map build --source <topic>/<topic>.mjs` (same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` with manual-edit candidate protection.
+- Run `locus-map build --source .locus-map/billing/billing.mjs` (or add a private temporary `--out-dir`; same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` while keeping any protected `candidate` until the user chooses.
 - In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with **Open in Zed** / **Copy path**), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
 - Semantic admission permits cosmetic Edit/Save changes (moving, resizing, restyling elements, adding or removing decorative elements) while rejecting semantic drift: deleting or duplicating mapped parts, altering mapped text, reversing or altering mapped relation arrowheads, reassigning bindings, or introducing disallowed frames, images, or hyperlinks. Because custom Draw scenes cannot be auto-regenerated from card templates, `rebuildAvailable` is `false`.
 
@@ -234,7 +248,7 @@ and lists the files in assignment order. For example, a review card can open
 the checks and offer a general overview as the second file. A decision card
 can start at a different heading in the same file.
 
-In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` using safe layout-edit protection: manual Viewer Save edits are never silently overwritten; a rebuild preserves them and writes a candidate under `artifacts/` instead.
+In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` without overwriting manual Viewer Save edits: a rebuild preserves the existing document and returns a separate `candidate` (`candidateBundlePath` in `--out-dir`, or under `artifacts/` when `--out-dir` is omitted) to keep until the user chooses.
 
 When a `.mjs` source lives inside a library and exports a default function, `locus-map build` passes a deeply frozen read-only `project` catalog snapshot alongside `sourcePrimitives` (`export default ({ project, measureCards, checkGeometry }) => ...`). The snapshot is produced by the same `discoverLibrary` scanner as `Contents` (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`) and exposes portable topic records (`slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, `children`) without host absolute paths. Run `locus-map init main` to scaffold the default editable `<folder>/main/main.mjs` overview template (`skills/locus-map/assets/main-page.mjs`); cards on `main` whose `sources` point unambiguously to one library `.locus-map.json` or `.excalidraw` document automatically gain `↘` drilldowns and Inspector previews in the viewer without mutating `locus-map.toml`.
 
@@ -324,7 +338,9 @@ To inspect the full drawing at one pixel per scene unit, retain a second PNG wit
 Run from the project root and choose a new output directory with an existing parent.
 
 ```sh
-locus-map build --source .locus-map/review/review.mjs --out-dir review-build --reading-png
+# From the project root
+out="$(mktemp -d)"
+locus-map build --source .locus-map/review/review.mjs --out-dir "$out/build" --reading-png
 ```
 
 `--reading-png` (API `readingPng: true`) renders `<id>.reading.png` from the same restored scene.
@@ -448,7 +464,7 @@ by the chosen route; a save receipt cannot establish its truth. The research
 route retains the independent source reviewer, one diagram, a fresh reader's
 unchanged first answers and a separate comprehension assessment. See
 [reader communication](DIAGRAM-COMMUNICATION.md) and
-[research authoring order](../skills/locus-map/references/authoring-order.md).
+[the research skill](../skills/locus-map-research/SKILL.md).
 
 ## Document edits and protected presentation
 
@@ -679,4 +695,4 @@ are zero. Without a declaration, none of these four rows is emitted.
 Editorial cards with relationships or a declared path add `MAIN_PATH_MISSING`. It passes with a declaration and warns without one.
 An edge-free catalog without a path omits this row. C4 profiles omit this row as well, even when the author elects to declare a path.
 The four checks above still apply to any declared card path. For structural C4 with independent callers,
-[trace their dependencies](../skills/locus-map/references/05-check/checks.md#main-reading-path-warnings) instead of inventing a common order.
+[place elements by responsibility and trace real dependencies](C4-AUTO-LAYOUT.md#role-based-spatial-zoning-for-c4) instead of inventing a common order.

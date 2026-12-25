@@ -19,6 +19,9 @@ import { publishOutput } from '../../src/authoring/buildDelivery.mjs';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
 import { buildTaskDocument } from '../../scripts/lib/task-map-build.mjs';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 async function fixture(t) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'project-tasks-')));
@@ -407,6 +410,7 @@ test('task rebuilds retain successive candidates after editor Save and resume af
   assert.equal(JSON.parse(await fs.readFile(output)).model.title, 'After adoption');
   assert.deepEqual(await fs.readFile(output + '.archived'), edited);
   assert.equal(JSON.parse(await fs.readFile(b.candidateBundlePath)).model.title, 'Refreshed work');
+  assert.deepEqual((await fs.readdir(root)).filter(name => name.endsWith('.generated')), []);
 });
 
 test('a legacy map stays intact while explicit build output retains a candidate', async t => {

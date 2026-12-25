@@ -22,22 +22,13 @@ import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { sceneFor } from '../adapter/helpers.js';
+import { installSuiteStateDir, isolateStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 const execFileAsync = promisify(execFile);
 const CLI = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
 const TEMPLATE = fileURLToPath(new URL('../../skills/locus-map/assets/main-page.mjs', import.meta.url));
-
-async function isolateStateDir(t) {
-  const previous = process.env.LOCUS_MAP_STATE_DIR;
-  const stateDir = await realpath(await mkdtemp(path.join(tmpdir(), 'main-page-state-')));
-  process.env.LOCUS_MAP_STATE_DIR = stateDir;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.LOCUS_MAP_STATE_DIR;
-    else process.env.LOCUS_MAP_STATE_DIR = previous;
-    await rm(stateDir, { recursive: true, force: true });
-  });
-  return stateDir;
-}
 
 /** Deterministic browser-free build stand-in exercising real .mjs execution and { project } injection. */
 async function deterministicBuild({ sourcePath, sourceRoot, outputDir, project }, { publishVerified }) {

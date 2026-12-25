@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-19T15:42:55Z"
+updated: "2026-12-25T21:40:45Z"
 ---
 
 # Automatic C4 layout and quality metrics
@@ -55,7 +55,7 @@ uses the labels of relations crossing that boundary. This prevents the global
 
 ## Role-based spatial zoning for C4
 
-Start from [ownership and dependencies](../skills/locus-map/references/04-author/connected-diagram.md#technical-architecture-maps).
+Start from real [ownership and dependencies](DIAGRAM-COMMUNICATION.md#4-explain-the-nodes-and-relations) (see also [scene and profiles](../skills/locus-map/references/scene-and-profiles.md)).
 An initiator above the application, dependencies beside their callers and stores below can make a view easier to scan.
 The author chooses these positions. The engine applies the supplied hints and does not infer ownership or storage from labels.
 For example, an in-process library belongs inside its runtime boundary even if another team maintains it.

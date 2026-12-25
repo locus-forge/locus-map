@@ -11,6 +11,9 @@ import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
 import { captionFrame } from '../../src/authoring/staticExport.js';
 import { loadChainBundle } from '../../src/bundle/chain.js';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 const cli = args => promisify(execFile)(process.execPath, ['scripts/locus-map.mjs', 'build', ...args]);
 const browser = { skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1', timeout: 180_000 };

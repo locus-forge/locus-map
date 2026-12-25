@@ -15,6 +15,9 @@ import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { localFileVersion } from '../../src/freshness/local.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { documentInput, documentText, styledDocument } from '../fixtures/document.mjs';
+import { installSuiteStateDir, isolateStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 const overviewMap = 'overview/overview.locus-map.json';
 const detailMap = 'overview/nested/nested.locus-map.json';
@@ -1043,6 +1046,8 @@ test('build HTTP reconciles a late replacement, failed readmission and generated
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Requires the official Chromium builder.',
   timeout: 180_000,
 }, async t => {
+  const { generatedBaselineFileName } = await import('../../scripts/lib/generated-map-baseline.mjs');
+  const stateDir = await isolateStateDir(t, 'map-project-state-');
   const fixture = await setup(t);
   const config = path.join(fixture.folder, 'projects.toml');
   await fs.writeFile(config, '[[projects]]\nname = "Demo"\nfolder = ".locus-map"\n');
@@ -1060,6 +1065,7 @@ test('build HTTP reconciles a late replacement, failed readmission and generated
     const map = `${name}/${name}.locus-map.json`;
     const output = path.join(fixture.root, map);
     const topic = path.dirname(output);
+    const baselinePath = path.join(stateDir, generatedBaselineFileName('topic', output));
     await fs.mkdir(topic);
     await fs.writeFile(path.join(topic, name + '.mjs'), script);
     await viewer.client.readCatalog({ refresh: true });
@@ -1068,7 +1074,7 @@ test('build HTTP reconciles a late replacement, failed readmission and generated
       await link(from, to);
       if (to !== output) return;
       installed = true;
-      if (name === 'warning') await fs.writeFile(path.join(topic, '.warning.locus-map.json.generated'), 'other baseline');
+      if (name === 'warning') await fs.writeFile(baselinePath, 'other baseline');
     });
     const rescan = t.mock.method(fs, 'readdir', async (file, ...args) => {
       if (file === fixture.root && installed) {
@@ -1084,7 +1090,8 @@ test('build HTTP reconciles a late replacement, failed readmission and generated
       const result = await viewer.client.buildTopic(map);
       assert.equal(result.warning, true);
       assert.equal(result.view, 'overview');
-      assert.equal(await fs.readFile(path.join(topic, '.warning.locus-map.json.generated'), 'utf8'), 'other baseline');
+      assert.equal(await fs.readFile(baselinePath, 'utf8'), 'other baseline');
+      await assert.rejects(fs.stat(path.join(topic, '.warning.locus-map.json.generated')), { code: 'ENOENT' });
     } else {
       await assert.rejects(viewer.client.buildTopic(map), {
         code: 'BUILD_UNCONFIRMED', outcome: 'unknown', message: /Refresh the library/,

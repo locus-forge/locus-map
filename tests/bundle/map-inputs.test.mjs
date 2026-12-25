@@ -6,18 +6,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { parseMapSources, prepareBuildInputRecord } from '../../scripts/lib/project-map-inputs.mjs';
 import { readProjectRegistry } from '../../scripts/lib/project-registry.mjs';
+import { installSuiteStateDir, isolateStateDir } from '../helpers/local-state.mjs';
 
-async function isolateStateDir(t) {
-  const previous = process.env.LOCUS_MAP_STATE_DIR;
-  const stateDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-state-')));
-  process.env.LOCUS_MAP_STATE_DIR = stateDir;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.LOCUS_MAP_STATE_DIR;
-    else process.env.LOCUS_MAP_STATE_DIR = previous;
-    await fs.rm(stateDir, { recursive: true, force: true });
-  });
-  return stateDir;
-}
+await installSuiteStateDir();
 
 test('declared map inputs keep their recorded versions across viewer restarts and document saves', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-inputs-')));

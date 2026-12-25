@@ -1,0 +1,54 @@
+# Library layout, navigation, and multi-page series
+
+Each topic folder `<dir>/<name>/` holds **either** a semantic map (`<name>.mjs` building `<name>.locus-map.json`, with optional `<name>.feedback.md`) **or** a standalone `<name>.excalidraw` sketch (never both in one folder).
+Workspace tabs (`port`, `[[projects]]` with `name`, `folder`, `source_root`) live in `~/.locus-map/projects.toml`. When a workspace tab is requested, resolve its `folder` and write into the project's permanent checkout rather than a temporary worktree.
+
+## Folder boundaries and shared helpers
+
+- **Excluded folders and local state:** discovery skips `archive`, `artifacts`, `builds`, `materials`, `source`, `helpers`, `data`, `__pycache__`, `node_modules`, and `.*` entries. Topic and task baselines live outside user folders under `~/.locus-map/generated/` (or `LOCUS_MAP_STATE_DIR` outside the repo/library/target); deleting state or moving a path safely yields `publication: "candidate"`, portable `.locus-map.json` files need no private state, and `publication: "published"` does not confirm source facts (see `docs/LOCAL-DOCUMENT.md`). Keep legacy or local sidecars (`.*.generated`, `.*.build-inputs.json`, `.*.locus-map-revisions/`, `*.lock`) out of Git, and never delete a temporary `--out-dir` holding an unreviewed `candidate`.
+- **Shared workflow helpers:** keep shared specs and `draw-scene-v1` renderers in `.locus-map/helpers/` and per-run state in `<topic>/<instance>/data/state.json`. Rebuild the instance on state edits, or all consumers when a helper changes.
+
+## Hierarchy and cross-map links (`locus-map.toml`)
+
+Keep **Contents** nesting (`parent` or nested folders) separate from canvas drilldowns (`[[links]]`).
+Root `entry.map`, `[models]` keys, `[[links]]` `map` paths, `[topics."<folder>"]` names, and `parent` resolve from the library root (`.locus-map/`).
+Inside `[topics."<folder>"]`, `order` lists immediate child folder names (no slashes) and topic `entry.map` / `models` keys resolve relative to `<folder>/`.
+
+```toml
+version = 1
+title = "Checkout Platform"
+entry = { map = "main/main.locus-map.json", view = "main" }
+order = ["main", "checkout", "board"]
+
+[topics."checkout"]
+order = ["overview", "orders"]
+
+[topics."checkout/orders"]
+parent = "checkout/overview"   # Library-relative folder path (acyclic, depth <= 8, outside main/ and drafts/)
+title = "Order write workflow" # Concise Contents row without repeating parent's "Checkout · " prefix
+
+[[links]]
+from = { map = "checkout/overview/overview.locus-map.json", view = "overview", trigger = "orders-api" }
+to = { map = "checkout/orders/orders.locus-map.json", view = "orders", node = "validate" }
+
+[[links]]
+from = { map = "checkout/overview/overview.locus-map.json", view = "overview", trigger = "wireframe" }
+to = { map = "board/board.excalidraw", view = "sketch" } # Standalone .excalidraw: view = "sketch", no node, never from
+```
+
+On a child canvas, add at most one return `↘` on an entry context card when helpful; Viewer **Return to** handles visit history and `parent`. Within a multi-view bundle, `chain.links` takes precedence.
+
+## Visual overview (`main/main.mjs`)
+
+Scaffold `.locus-map/main/main.mjs` with `"$MAP_BIN" init main` (`assets/main-page.mjs`) and build via `"$MAP_BIN" build --source .locus-map/main/main.mjs --out-dir "$tmp/main"`.
+The builder injects `{ project }` (`{ name, title, folder, topics }`, where each `topic` has `{ slug, title, question, mapPath, rootViewId, kind, status, children }`).
+Any `main` node whose `sources` resolves to one available diagram path (e.g. `...(topic.mapPath && { sources: [topic.mapPath] })` or `sources: ['checkout/orders/orders.locus-map.json']`) receives automatic `↘` drilldowns and Inspector previews without `[[links]]`.
+
+## Series workflow (`>= 3` maps)
+
+Author 1–2 maps sequentially yourself. For a series of **3 or more** maps:
+
+1. **Shared first page:** settle topic slugs, shared identifiers, `parent` hierarchy, and `[[links]]` targets, then author, build, and verify **one complete representative page first** on real sources.
+2. **Disjoint topic folders:** author remaining pages in separate `<library>/<topic>/` folders. Authorized parallel workers write **only** their assigned `<topic>/` folder and never edit `locus-map.toml`, `main/main.mjs`, or helpers.
+3. **Single integrator pass:** one integrator updates `locus-map.toml` and `main/main.mjs`, builds every topic into `"$tmp/<topic>"` (`main/main.mjs` **last** so `{ project }` sees all built pages),
+   refreshes `:8181` in the built-in browser, and verifies **Contents** folding (`INVALID_TOPIC_PARENT` absent), `↘` drilldowns, and **Return to** paths.
