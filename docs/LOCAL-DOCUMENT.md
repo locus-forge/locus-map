@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-25T21:50:02Z"
-source_commit: "bdfecb4c17a4"
+updated: "2026-12-25T23:22:03Z"
+source_commit: "90e7deff37c4"
 update_event: "user_request"
-context: "changes=XL files=111"
+context: "changes=L files=21"
 ---
 
 # Viewing and saving the result file
@@ -77,7 +77,7 @@ locus-map build --source .locus-map/main/main.mjs
 
 - **Default entry and sidebar placement:** When `main/` exists (built or unbuilt, subject to `[models]` pin eligibility) and `locus-map.toml` does not explicitly set `entry`, the library opens `main` by default. `main` is pinned as the first top-level row (depth `0`) using its `model.title`, on the same level as other root topics — never as a parent wrapper around unrelated topics, and without attaching a permanent **Return to** pill to topics opened directly from `Contents`. Switching back to an already-open tab preserves the reader's last route; clicking the first row returns to `main`.
 - **Read-only `{ project }` catalog injection:** During `locus-map build`, `.mjs` author functions receive `{ ...sourcePrimitives, project }`, where `project` is a deeply frozen portable snapshot derived from the same `discoverLibrary` scanner (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`; containing `slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, and `children`, without host absolute paths).
-- **Zero-boilerplate `↘` drilldowns:** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for `↘` canvas drilldowns and [floating diagram previews](VIEWER.md#floating-diagrams) without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
+- **Automatic card links.** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for [canvas links](VIEWER.md#links-on-cards-2026-12-26) and [floating diagram previews](VIEWER.md#floating-diagrams) without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
 - **Freshness notice (no auto-execution):** Opening or refreshing the library never executes `main.mjs`. Publishing `main/main.locus-map.json` records the built `project.topics` snapshot in the machine-local `.build-inputs.json` state directory outside Git. When topics are added, removed, or renamed, they appear immediately in `Contents` after **Refresh library** and `main` shows a non-blocking banner (`Project pages changed — rebuild main`) with a copyable rebuild command. Manual Viewer Save layout edits on `main.locus-map.json` are protected by the same candidate/baseline flow as every other `.mjs` topic.
 
 The location bar shows the project name, a readable topic/variant breadcrumb (with a `DRAFT` pill for items inside `drafts/`), and when a namesake source file (`<name>.mjs` or `<name>.puml`) sits beside `<name>.locus-map.json`, a **Source** button to open it directly in Zed. Hover or focus any control to see its full target path. Narrow windows shorten the names while keeping all icons visible. When opened with `--source-root` or `source_root` in `projects.toml`, the folder icon opens that declared source directory in Zed; otherwise it opens the library. The document icon opens the active saved file at its registered location. Zed actions also work when you open a copied link or disable saving. An unavailable source directory leaves the document action independent. An imported file has no bound project path. An empty library still lets you open the project in Zed or choose a file.
@@ -100,7 +100,7 @@ To give another browser on the same computer the current saved view, open the **
 
 ## Open a project
 
-Nested topic folders need no manifest to appear in **Contents**. Add a single optional `<folder>/locus-map.toml` at the library root only when you want library-level `title`, `entry`, `order`, per-folder `[topics."<relative-folder>"]` metadata (`title`, `entry`, `parent`, `order`, `models`), cross-document `[[links]]` (`↘`), or project-level `[[taskSources]]` and `[[mapSources]]`. `locus-map.toml` is read through `openStableDocumentFile` (rejecting symlinks and hardlinks) and overlays independently discovered topics — it never requires re-listing every file.
+Nested topic folders need no manifest to appear in **Contents**. Add a single optional `<folder>/locus-map.toml` at the library root only when you want library-level `title`, `entry`, `order`, per-folder `[topics."<relative-folder>"]` metadata (`title`, `entry`, `parent`, `order`, `models`), cross-document `[[links]]`, or project-level `[[taskSources]]` and `[[mapSources]]`. `locus-map.toml` is read through `openStableDocumentFile` (rejecting symlinks and hardlinks) and overlays independently discovered topics — it never requires re-listing every file.
 
 ```toml
 version = 1

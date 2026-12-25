@@ -1,5 +1,5 @@
 import { exportToCanvas, getCommonBounds, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
-import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip } from './geometry.js';
+import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placePageCorner, placeTargetTooltip } from './geometry.js';
 import { findSemanticElement } from '../adapter/identity.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clearStandaloneText, focusStrokes, pathPrimitives, paintHighlights } from './highlight.js';
@@ -118,10 +118,26 @@ export function HighlightOverlay({ api, indexes, focus, path, stageRef }) {
   return <canvas ref={canvasRef} className={`lm-highlights${path ? ' lm-path-highlights' : ''}`} aria-hidden="true" />;
 }
 
-function DrilldownIcon() {
+const returnArrow = 'M6 3 2 7l4 4M2 7h6a5 5 0 0 1 5 5v1';
+
+function DrilldownIcon({ page, isReturn }) {
+  const path = page ? 'M3 2h6l4 4v8H3z M9 2v4h4' : 'M3 3 13 13M13 6V13H6';
   return <svg className="lm-drilldown-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    <path d="M3 3 13 13M13 6V13H6" />
+    <path d={isReturn ? returnArrow : path} />
+  </svg>;
+}
+
+function PageCorner({ corner, isReturn }) {
+  const { leg, edge, width, canvas, side, lift, inset } = corner;
+  const style = { '--leg': leg + 'px', '--edge': edge, '--lift': lift, '--inset': inset + 'px' };
+  // The left fold is mirrored. Keep its return symbol pointing left.
+  const arrowTransform = side === 'left' ? 'translate(19 13) scale(-0.9 0.9)' : 'translate(6 11) scale(0.95)';
+  return <svg className="lm-page-corner" viewBox="0 0 32 32" style={style} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M4 0H32V28H28L4 4Z" fill={canvas} />
+    <path d="M4 4C6.5 4 7.6 4.5 9 5.9L26.1 23C27.5 24.4 28 25.6 28 28C22 27.8 14.7 28.2 9.6 28Q4 27.9 4.1 22.5Z" fill="var(--flap)" stroke={edge} strokeWidth={width * 24 / leg} />
+    <path d={isReturn ? returnArrow : 'M10.4 14.4Q14.1 17.9 17.8 21.8M9.6 19.7L12.5 22.7'}
+      transform={isReturn ? arrowTransform : undefined} stroke="var(--ink)" strokeWidth="1.9" />
   </svg>;
 }
 
@@ -132,17 +148,23 @@ function TargetTooltip({ id, target, point, size, stage }) {
   const offset = placeTargetTooltip(point, size, { width, height }, stage);
   return <div ref={ref} className="lm-drilldown-tooltip" role="tooltip" id={id}
     style={{ left: point.x + offset.left, top: point.y + offset.top, width, maxHeight: stage.height - 16 }}>
-    <small>Destination diagram</small>
+    <small>{target.isReturn ? 'Return to' : 'Destination diagram'}</small>
     <strong>{target.title}</strong>
     {target.question && <span>{target.question}</span>}
     {target.diagnostic && <span>{target.diagnostic}</span>}
   </div>;
 }
 
-export function DrilldownOverlay({ api, stageRef, targets, onOpenDetails }) {
+export function DrilldownOverlay({ api, stageRef, targets, treeOwners, onOpenDetails }) {
   const [positions, setPositions] = useState([]);
   const [active, setActive] = useState(null);
   useEffect(() => { setActive(null); }, [api, targets, onOpenDetails]);
+  useEffect(() => {
+    if (!active) return;
+    const dismiss = event => { if (event.key === 'Escape') setActive(null); };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [active]);
   useEffect(() => {
     if (!api || !stageRef.current || !targets?.size || typeof onOpenDetails !== 'function') { setPositions([]); setActive(null); return; }
     let frame;
@@ -158,8 +180,11 @@ export function DrilldownOverlay({ api, stageRef, targets, onOpenDetails }) {
         const { hit, visual } = drilldownSizing(shape, state.zoom.value);
         const anchors = shape ? [anchor, drilldownAnchor(byId, id, state.zoom.value, { side: 'left' })] : [anchor];
         const points = anchors.map(value => { const point = sceneCoordsToViewportCoords(value, state); return { x: point.x - stage.left, y: point.y - stage.top }; });
+        const bounds = { width: stage.width, height: stage.height };
+        const fold = placePageCorner(points, shape, state, bounds, treeOwners?.has(id));
+        if (fold) return [{ id, target, ...fold, stage: bounds }];
         const position = placeDrilldownButton(points, hit, stage);
-        return position ? [{ id, target, ...position, size: hit, visual, stage: { width: stage.width, height: stage.height } }] : [];
+        return position ? [{ id, target, ...position, size: hit, visual, page: shape?.type === 'rectangle', stage: bounds }] : [];
       });
       setPositions(next);
       setActive(current => (current && next.some(item => item.id === current) ? current : null));
@@ -168,18 +193,19 @@ export function DrilldownOverlay({ api, stageRef, targets, onOpenDetails }) {
     const stop = api.onChange(schedule), stopScroll = api.onScrollChange?.(schedule), resize = new ResizeObserver(schedule);
     resize.observe(stageRef.current); window.addEventListener('scroll', schedule, true); schedule();
     return () => { stop(); stopScroll?.(); resize.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('scroll', schedule, true); };
-  }, [api, stageRef, targets, onOpenDetails]);
+  }, [api, stageRef, targets, treeOwners, onOpenDetails]);
   const activeItem = active ? positions.find(item => item.id === active) : null;
   return <>
-    <div className="lm-drilldowns">{positions.map(({ id, target, x, y, size, visual }) => <div key={id} className="lm-drilldown" style={{ left: x, top: y }}
+    <div className="lm-drilldowns">{positions.map(({ id, target, x, y, size, visual, corner, page }) => <div key={id} className="lm-drilldown" style={{ left: x, top: y }}
       onPointerEnter={() => setActive(id)} onPointerLeave={() => setActive(current => current === id ? null : current)}
-      onFocusCapture={() => setActive(id)} onBlurCapture={() => setActive(current => current === id ? null : current)}
-      onKeyDown={event => { if (event.key === 'Escape') setActive(current => current === id ? null : current); }}>
-      <button style={{ width: size, height: size, '--drilldown-size': `${visual}px` }} type="button"
-        aria-label={`Open diagram: ${target.title}`} aria-describedby={activeItem?.id === id ? `lm-target-${id}` : undefined}
+      onFocusCapture={() => setActive(id)} onBlurCapture={() => setActive(current => current === id ? null : current)}>
+      <button data-corner={corner?.side} style={{ width: size, height: size, '--drilldown-size': corner ? undefined : `${visual}px` }} type="button"
+        aria-label={target.isReturn ? `Return to ${target.title}` : `Open diagram: ${target.title}`}
+        aria-describedby={activeItem?.id === id ? `lm-target-${id}` : undefined}
         aria-disabled={target.disabled || undefined}
         onClick={() => { if (!target.disabled) onOpenDetails(target.destination ?? target.viewId); }}>
-        <span className="lm-drilldown-badge" aria-hidden="true"><DrilldownIcon /></span>
+        {corner ? <PageCorner corner={corner} isReturn={target.isReturn} />
+          : <span className="lm-drilldown-badge" aria-hidden="true"><DrilldownIcon page={page} isReturn={target.isReturn} /></span>}
       </button>
     </div>)}</div>
     {activeItem && <div className="lm-drilldown-tooltips">

@@ -1018,7 +1018,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {drift && !installedRef.current && <div className="lm-drift" role="alert"><strong>Scene could not be installed.</strong><details><summary>Show diagnostics ({drift.diagnostics.length})</summary>
         <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}
       {mode === 'edit' && areaWarnings.length > 0 && <details className="lm-area-warning"><summary>Area layout · {areaWarnings.length}</summary>{areaWarnings.map(warning => <p key={warning.path}>{warning.message}</p>)}</details>}
-      {!loading && !transitioning && !drift && !replacementError && <DrilldownOverlay api={api} stageRef={stageRef} targets={detailTargets} onOpenDetails={onOpenDetails} />}
+      {!loading && !transitioning && !drift && !replacementError && <DrilldownOverlay api={api} stageRef={stageRef} targets={detailTargets}
+        treeOwners={tree?.prepared.owners} onOpenDetails={onOpenDetails} />}
       {inspectionEnabled && tree && <FoldButtons api={api} stageRef={stageRef} tree={tree} boxesRef={animatedBoxesRef} refreshRef={foldRefreshRef} indexes={indexed.indexes} detailTargets={detailTargets} onToggle={toggleBranch} />}
       {inspectionEnabled && hasPathChoice && <PathResultPanel key={JSON.stringify([pathEndpoints, path])} api={api} path={path} message={pathMessage} indexes={indexed.indexes} onClear={clearPath} />}
       {inspectionEnabled && path?.status === 'found' && <HighlightOverlay api={api} path={path} stageRef={stageRef} />}
