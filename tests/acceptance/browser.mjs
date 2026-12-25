@@ -78,7 +78,7 @@ async function visit({ executable, url, screenshot, save = false, node, timeoutM
     if (save) {
       await wait(() => evaluate(`Boolean(document.querySelector('button[aria-label="Save chain file"]:not(:disabled)'))`));
       await evaluate(`document.querySelector('button[aria-label="Save chain file"]').click()`);
-      await wait(() => evaluate(`document.body.innerText.includes('\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \u0432 \u0444\u0430\u0439\u043B')`));
+      await wait(() => evaluate(`Boolean(document.querySelector('.lm-save-status:not([data-dirty])')?.textContent?.includes('Saved to file'))`));
     }
     if (pageErrors.length) throw new Error("Viewer JavaScript exception: " + pageErrors.join("\n"));
     return { status: "passed", viewport: { width: 1600, height: 1e3 }, card: node?.id, saveConfirmed: save };

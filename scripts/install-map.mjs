@@ -10,9 +10,16 @@ import { parseArgs } from 'node:util';
 import { withoutRepositoryEnv } from './pre-push.mjs';
 
 const usage = 'Usage: ./install.sh [--home ABSOLUTE_DIRECTORY] [--codex] [--claude]';
-const v1SkillNames = ['locus-map', 'locus-map-research'];
-const v2SkillNames = [...v1SkillNames, 'locus-map-primitives'];
-const skillNames = [...v2SkillNames, 'locus-map-draft'];
+const currentSchemaVersion = 4;
+const skillNames = ['locus-map', 'locus-map-research'];
+const v2SkillNames = [...skillNames, 'locus-map-primitives'];
+const v3SkillNames = [...v2SkillNames, 'locus-map-draft'];
+const skillNamesBySchema = {
+  1: skillNames,
+  2: v2SkillNames,
+  3: v3SkillNames,
+  4: skillNames,
+};
 const sourcePaths = [
   '.npmrc', 'package.json', 'package-lock.json', 'index.html', 'vite.config.js',
   'README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
@@ -52,7 +59,7 @@ function linkTarget(home, current, name, target) {
   return relative(dirname(join(home, name)), join(current, target));
 }
 
-function readActive(store, active) {
+function readActive(home, store, active) {
   const generation = readLink(active);
   if (!generation) {
     if (readdirSync(store).some(entry => entry !== '.install-lock')) {
@@ -66,15 +73,18 @@ function readActive(store, active) {
     throw new Error(`Active Map installation is not owned by this installer: ${active}`);
   }
   const record = JSON.parse(readFileSync(manifest, 'utf8'));
-  if (![1, 2, 3].includes(record?.schemaVersion) || record.generation !== generation || !Array.isArray(record.hosts)
-    || !record.hosts.length || record.hosts.some(host => !Object.hasOwn(hostPaths, host))
+  if (!Number.isInteger(record?.schemaVersion) || !Object.hasOwn(skillNamesBySchema, record.schemaVersion)
+    || record.generation !== generation || !Array.isArray(record.hosts)
+    || !record.hosts.length || new Set(record.hosts).size !== record.hosts.length
+    || record.hosts.some(host => !Object.hasOwn(hostPaths, host))
     || !record.links || typeof record.links !== 'object' || Array.isArray(record.links)) {
     throw new Error(`Installation record is invalid: ${manifest}`);
   }
   // Each generation owns exactly the links its installer could have created.
-  const priorSkillNames = record.schemaVersion === 1 ? v1SkillNames : record.schemaVersion === 2 ? v2SkillNames : skillNames;
-  const expected = targets(record.hosts, priorSkillNames);
-  if (Object.keys(record.links).length !== expected.size || [...expected.keys()].some(name => !Object.hasOwn(record.links, name))) {
+  const expected = targets(record.hosts, skillNamesBySchema[record.schemaVersion]);
+  if (Object.keys(record.links).length !== expected.size
+    || [...expected.entries()].some(([name, target]) => !Object.hasOwn(record.links, name)
+      || record.links[name] !== linkTarget(home, active, name, target))) {
     throw new Error(`Installation record is invalid: ${manifest}`);
   }
   return record;
@@ -107,6 +117,30 @@ function verifyTargets(home, active, links, prior) {
     }
     throw new Error(`Another locus-map command is already on PATH: ${found}`);
   }
+}
+
+function removeObsoleteLinks(home, obsolete) {
+  const removed = [];
+  const preserved = [];
+  const failed = [];
+  for (const [name, expected] of obsolete) {
+    const destination = join(home, name);
+    try {
+      checkDirectory(home, dirname(destination));
+      const state = pathState(destination);
+      if (!state) continue;
+      // Only remove symlinks that still match the prior managed installation target.
+      if (!state.isSymbolicLink() || readlinkSync(destination) !== expected) {
+        preserved.push(destination);
+        continue;
+      }
+      unlinkSync(destination);
+      removed.push(destination);
+    } catch {
+      failed.push(destination);
+    }
+  }
+  return { removed, preserved, failed };
 }
 
 function runPreparation(command, args, options, signal) {
@@ -179,9 +213,10 @@ async function install(home, requestedHosts) {
   const interrupt = signal => cancellation.abort(Object.assign(new Error(`Installation interrupted by ${signal}.`), { signal }));
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, interrupt);
   try {
-    const prior = readActive(store, active);
+    const prior = readActive(home, store, active);
     const hosts = [...new Set([...prior.hosts, ...requestedHosts])];
     const links = targets(hosts);
+    const obsolete = new Map(Object.entries(prior.links).filter(([name]) => !links.has(name)));
     verifyTargets(home, active, links, prior);
 
     const env = withoutRepositoryEnv();
@@ -190,7 +225,7 @@ async function install(home, requestedHosts) {
     await prepare(source, staging, env, cancellation.signal);
     cancellation.signal.throwIfAborted();
     const generation = basename(staging);
-    const record = { schemaVersion: 3, generation, hosts, links: {} };
+    const record = { schemaVersion: currentSchemaVersion, generation, hosts, links: {} };
     verifyTargets(home, active, links, prior);
     if (readLink(active) !== prior.generation || (!prior.generation && pathState(active))) {
       throw new Error(`Active installation changed while preparing: ${active}`);
@@ -211,9 +246,13 @@ async function install(home, requestedHosts) {
     renameSync(activationLink, active);
     staging = undefined;
 
+    const cleanup = removeObsoleteLinks(home, obsolete);
     console.log(`Installed Locus Map: ${join(home, commandPath)}`);
     console.log(`Installed skills for: ${hosts.join(', ')}. Add ${dirname(join(home, commandPath))} to PATH.`);
     if (prior.generation) console.log(`Previous installation kept at ${join(store, prior.generation)}.`);
+    if (cleanup.removed.length) console.log(`Removed retired skill links: ${cleanup.removed.join(', ')}.`);
+    if (cleanup.preserved.length) console.log(`Preserved non-managed paths: ${cleanup.preserved.join(', ')}.`);
+    if (cleanup.failed.length) console.error(`Could not remove retired skill links: ${cleanup.failed.join(', ')}.`);
   } catch (error) {
     const recovery = [];
     for (const [destination, expected] of created.reverse()) {

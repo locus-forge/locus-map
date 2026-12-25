@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-23T20:39:32Z"
-source_commit: "53add14f3adb"
+updated: "2026-12-25T21:50:02Z"
+source_commit: "bdfecb4c17a4"
 update_event: "user_request"
-context: "changes=XL files=39"
+context: "changes=XL files=111"
 ---
 
 # Viewing and saving the result file
@@ -17,11 +17,11 @@ For all registered projects, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer
 locus-map view --local
 ```
 
-Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as an [UNBUILT topic](#build-an-unbuilt-topic) with source details and the available actions. Folders without their own namesake primary page are flattened (lifting their real descendant pages while keeping former siblings grouped and showing visible, keyboard-accessible path disambiguators when titles collide); nesting in `Contents` appears only beneath real parent pages, and empty non-topic folders stay hidden. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
+Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `settings.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as an [UNBUILT topic](#build-an-unbuilt-topic) with source details and the available actions. Folders without their own namesake primary page are flattened (lifting their real descendant pages while keeping former siblings grouped and showing visible, keyboard-accessible path disambiguators when titles collide); nesting in `Contents` appears only beneath real parent pages, and empty non-topic folders stay hidden. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
 
 Open **Library warnings** in the header to check the paths of unavailable files, competing files or configuration errors. The warning count is visible even in an empty library. If a file changed on disk, select **Refresh library** to read it again. If the viewer cannot find a file listed in `locus-map.toml`, check the relative path or restore the file.
 
-Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`, `__pycache__/`, `node_modules/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row, and stay hidden once moved to `<topic>/archive/drafts/`. Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
+Place deliverable files outside ignored directories. Before recursing, the scanner skips hidden `.*` entries, symbolic links, and reserved directories: `archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`, `__pycache__/`, `node_modules/` (as well as legacy `build-N/`, `preflight/`, and `viewer-check/`). Active review variants live under `<topic>/drafts/<variant>/<variant>.*` and appear inline as individual `DRAFT` rows at the end of their nearest real parent page (or at top level when no final parent exists yet), with no `Drafts` folder wrapper row. Remove temporary agent-created draft variants after publishing the chosen final map (any legacy files left under `<topic>/archive/` remain hidden from discovery). Select **Refresh library** to discover added or removed files, revalidate atomically replaced regular files, and update a clean active map while keeping its `map`, `view`, and `node` selection when still present; unsaved edits and write locks stay intact. To define cross-document links, custom ordering, topic titles, `modelId` pins, `taskSources`, or `mapSources`, add a single optional [library manifest](#open-a-project) (`<folder>/locus-map.toml`).
 
 ### Shared workflows and run data
 
@@ -86,8 +86,8 @@ The location bar shows the project name, a readable topic/variant breadcrumb (wi
 
 ```sh
 # From the project root (topic name or relative/absolute path)
-locus-map view <topic>
-locus-map view .locus-map/<topic>/<topic>.locus-map.json
+locus-map view billing
+locus-map view .locus-map/billing/billing.locus-map.json
 ```
 
 `locus-map` is the installed command (globally via `npm install -g @locus-forge/locus-map` or `./install.sh`, `./node_modules/.bin/locus-map` in an npm project, or `npx @locus-forge/locus-map` without installing); `locus-map doctor` reports whether the viewer is ready. In an unpublished source checkout, run `npm run build` once and then `node scripts/locus-map.mjs` with the same arguments. After a build, open the delivered topic or the actual `bundlePath` it reports.
@@ -123,11 +123,11 @@ to = { map = "workflows/viewer/viewer.locus-map.json", view = "drilldown" }
 
 Every `map` path at root in `locus-map.toml` is a portable relative path below `<folder>/` (and inside `[topics."<relative-folder>"]`, relative to that folder). A trigger is a node or relation ID on the source view. `[[links]].to` can target either a `.locus-map.json` view (with optional `node`) or a `.excalidraw` sketch (`view = "sketch"`, without `node`). When `models` pins a `modelId`, a replaced file with a different model ID will not inherit stale links or topic entries. `[[taskSources]]` and `[[mapSources]]` activate only when the tab or `--local` launch has a locally authorized `source_root`.
 
-Keep machine-local sidecar files outside Git (`.gitignore`): `.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, and `*.lock`.
+Machine-local build-input receipts (`~/.locus-map/build-inputs/`) and generated map baselines (`~/.locus-map/generated/`) live outside user folders (see [Source-route updates](#source-route-updates)); keep legacy or local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) outside Git (`.gitignore`).
 
 ```sh
-# From the project root: open a topic folder (.locus-map/<topic>/) or the library manifest
-locus-map view <topic>
+# From the project root: open a topic folder (.locus-map/billing/) or the library manifest
+locus-map view billing
 locus-map view .locus-map/locus-map.toml
 ```
 
@@ -189,14 +189,14 @@ the latest saved scene at the same address.
 The main skill saves a diagram to its [selected library](VIEWER-LAUNCH.md#deliver-an-agent-authored-map). The conventional location is `<repo>/.locus-map/<diagram>/`.
 The directory is local and ignored by Git. In a linked worktree, choose a permanent checkout of the target project
 so that the only copies of the materials do not disappear along with a temporary worktree. An explicit user path takes precedence.
-Its top level holds the delivered `<diagram>.locus-map.json`, the optional `<diagram>.feedback.md`,
-`README.md` with the question and open command, and the source `.puml` when that route uses one.
-Everything else goes under `artifacts/`: the preview stub, `handoff.md`, optional `plan.md` for a detailed outline, `facts.md`, citation bindings and
-`builds/<n>/` for the source route; `work/<run>/` (incomplete and failed materials) and `result/<revision>/`
-(the portable file, the .mjs, accepted evidence and checks) for the research route. Pi's native run directory and
-its logs stay outside the diagram folder; `handoff.md` links them. The builder keeps its usual names
-inside a build directory. Task reports, tracker drafts, screenshots, viewer logs, process lists and write addresses
-never enter the folder. Unique evidence is not left in /tmp; closing the chat does not delete it.
+An ordinary topic folder holds `<diagram>.locus-map.json`, its namesake source (`<diagram>.mjs` or compatibility `<diagram>.puml`),
+optional `materials/`, `source/` helpers, `<diagram>.feedback.md`, and active `drafts/<variant>/<variant>.*` variants during layout comparison.
+Put disposable PNG and `check.json` inspection outputs in a private temporary `--out-dir` outside the topic, keeping any protected `candidate` until the user chooses.
+Recorded builds using `--record-for` require a separate persistent `--out-dir` inside `<diagram>/artifacts/` ([observe inputs](VIEWER-LAUNCH.md#observe-inputs-for-an-ordinary-map)).
+For the opt-in Pi research route, run outputs live under `artifacts/`: `work/<run>/` (incomplete and failed materials) and `result/<revision>/`
+(the portable file, `.mjs`, accepted evidence and checks); Pi's native run directory and logs stay outside the diagram folder.
+Task reports, tracker drafts, screenshots, viewer logs, process lists and write addresses
+never enter the folder. Keep unique authored sources and reading materials in the topic folder, not in temporary directories.
 Sources are read from the checkout where the work started, other repositories from their main checkout; another
 worktree is used only on the user's request.
 
@@ -225,9 +225,7 @@ The target project's permanent checkout owns two editable Markdown records:
 
 Use the delivered filename stem even in a custom output directory. Project preferences still come from the target
 project's permanent checkout. The feedback file and preferences remain separate from the portable document.
-Viewer Save writes the diagram only. Agents follow the [revision workflow](../skills/locus-map/references/01-context/revise.md);
-`artifacts/handoff.md` records the [source plan and review](../skills/locus-map/references/04-author/diagram-plan.md) alongside the build and continuation information.
-It can link to a detailed plan. `artifacts/facts.md` holds supporting evidence on the draft route.
+Viewer Save writes the diagram only. For map revisions, agents update the namesake source and rebuild through [the Map skill](../skills/locus-map/SKILL.md) (see [library and series](../skills/locus-map/references/library-and-series.md)).
 
 ## What Save does
 
@@ -240,8 +238,9 @@ If the response is lost after a possible write, the client only rereads the docu
 Isolated `locus-map view` launches targeting files under `.locus-map/` or the launch directory infer `--source-root` automatically to enable **Open in Zed** on attached Markdown, HTML and canvas sources. Pass `--source-root DIR` to bind a different source checkout, or `--no-source-root` to disable original-file links:
 
 ```sh
+# From the project root
 locus-map view --local --read-only
-locus-map view <topic> --source-root . --read-only
+locus-map view billing --source-root . --read-only
 ```
 
 The same option works with a saved document and with original-only references declared in the details index. The viewer resolves each declared `sourcePath` under that root and opens the existing regular file with the host's `zed` command. Both the editor action and **Copy path** work independently of Save permission. Imported files retain their packaged reading materials. Opening an original in Zed requires the file-backed viewer, the declared root and Zed on its executable path.
@@ -287,48 +286,95 @@ An unknown origin of differences is not called a manual edit. An unsupported dis
 
 ### Source-route updates
 
-The source route (`--source`) has no `--previous-document` comparison. Its update procedure
-([`skills/locus-map/references/01-context/folder.md`](../skills/locus-map/references/01-context/folder.md#updates)) rebuilds the layout from
-the `.puml` into a new build directory and replaces the root document automatically only while it is byte-identical to
-the build it was copied from, which `handoff.md` records as `Current document`. Any difference, including a Save
-without visible edits, is a difference of unknown origin: the new build stays a candidate beside the old document
-until the user chooses. The move/Save/reopen check runs on a copy outside the folder root for the same reason.
+The source route (`--source`) has no `--previous-document` comparison. Rebuilding a namesake `<topic>/<topic>.mjs`
+with `locus-map build --source` (or a task map with `locus-map build --tasks-dir`) overwrites the existing
+`.locus-map.json` automatically only while it still matches the last generated baseline. Any difference—including
+a Viewer Save without visible edits—has unknown origin: the builder leaves the existing document untouched and
+returns `publication: "candidate"`.
+
+- **Machine-local baseline (`~/.locus-map/generated/`):** Both topic and task builds store the full generated
+  baseline outside user folders, repositories, and diagram libraries under `~/.locus-map/generated/` (private `0o600`
+  files keyed by kind and canonical target path).
+- **`LOCUS_MAP_STATE_DIR` override:** Sets the state directory directly (no `generated/` or `build-inputs/`
+  subdirectory is appended). Relative paths resolve from the current working directory (`process.cwd()`), not
+  `~/.locus-map/`. The raw and canonical path must be a regular directory with no symlink ancestors (aside from
+  macOS `/var`, `/tmp`, `/etc`) and stay outside the repository, the diagram library (and a `.locus-map` library's
+  parent directory when not `$HOME`), the target folder, `source_root`, and `--out-dir`. When no usable baseline is
+  readable or the state path is unsafe at check time, an existing map is left untouched (`publication: "candidate"`,
+  with `publicationWarning` if recording fails). If a valid baseline was read at check time (central or legacy `v1`)
+  and only writing the updated baseline fails afterward (for example in a read-only `0o500` state directory), the
+  replacement may already be published (`publication: "published"`) with `publicationWarning` and any legacy `v1` file
+  stays intact; the next build without a matching baseline then protects the file (`publication: "candidate"`).
+- **Legacy and unknown `.*.generated` files:** When no central baseline exists yet, a recognized legacy in-folder
+  `v1` baseline (`locus-map.<kind>-generated.v1`) is read once (honoring any preserved-file guard) and deleted only
+  after the central `v2` baseline is written; if central state validation or writing fails, the recognized `v1` file
+  stays intact. Unknown, corrupt, or wrong-kind `.*.generated` files never authorize replacement and are never
+  deleted. Symlinks or hardlinks on a target or baseline path fail with `UNSAFE_LOCAL_PATH`.
+- **Deleted state or moved paths:** Deleting `~/.locus-map/generated/` (or `LOCUS_MAP_STATE_DIR`) or moving/renaming
+  the checkout, library, or target file drops the baseline match. Even for byte-identical output, the builder keeps
+  the existing file and returns `publication: "candidate"`.
+- **Preserving and adopting candidates:** With `--out-dir`, `candidateBundlePath` is written inside that directory—keep
+  a temporary `--out-dir` (or copy the candidate out) until the owner chooses whether to replace `currentBundlePath`.
+  Without `--out-dir`, topic candidates go to `<topic>/artifacts/` and task candidates to
+  `map-candidate-*.locus-map.json` beside the task map. To adopt the newest candidate after owner approval, close any
+  writable viewer session, move the previous `currentBundlePath` to a new safe path, and then move or copy the chosen
+  candidate onto the vacated `currentBundlePath`. Overwriting `currentBundlePath` in place preserves its file identity
+  and keeps replacement protection active (`publication: "candidate"`).
+- **Portability and factuality:** A portable `.locus-map.json` opens, views, and saves without any private state in
+  `~/.locus-map/generated/`. Returning `publication: "published"` confirms only baseline match and build checks, not
+  semantic truth or verified source claims (`claims: "unverified"`).
+
+Recorded builds with `--record-for` require a separate persistent `--out-dir` inside `<topic>/artifacts`
+([observe inputs](VIEWER-LAUNCH.md#observe-inputs-for-an-ordinary-map)). Compatibility builds from `.puml` or
+`.map.json` always require a fresh `--out-dir` and never replace an existing saved document. See
+[library and series](../skills/locus-map/references/library-and-series.md) for revision and draft-variant hygiene.
 
 ### Native Draw sketches
 
-Generate each JS or PlantUML revision in a fresh build directory. A generator writing directly to a working drawing can overwrite it outside the viewer lock. To register the first generated version, publish its finished scene to a new drawing. Run the example from the diagram folder with the indicated build artifacts already present.
+Generate each JS or PlantUML revision into a private temporary directory outside the topic (`out="$(mktemp -d)"`). A generator writing directly to a working drawing can overwrite it outside the viewer lock. To register the first generated version, publish its finished scene to a new namesake drawing. Run all examples below from the project root after generating each revision's `scene.excalidraw` under `"$out"`.
 
 ```sh
-locus-map sketch publish board.excalidraw --from artifacts/builds/1/scene.excalidraw --source draw.mjs
+# From the project root, with "$out/build-1/scene.excalidraw" already generated
+locus-map sketch publish .locus-map/board/board.excalidraw \
+  --from "$out/build-1/scene.excalidraw" \
+  --source .locus-map/board/source/draw.mjs
 ```
 
 **Save drawing** keeps a full numbered revision beside the working file, including its embedded images. History records its parent. Opening an older drawing registers the observed disk contents on the first save. A generated base is known when the drawing was published or a reviewed candidate was promoted. The hidden history directory travels with the drawing if you need these records on another machine. Ordinary Excalidraw files remain portable on their own.
 
 Check the result's paths and any `cleanupWarnings` after a CLI write. A confirmed result with a cleanup warning has already written the scene. If a command reports an unknown outcome, inspect the drawing and its history before retrying.
 
-After editing the drawing, generate the next version in a separate build directory. Inspect the two sets of changes against their common base.
+After editing the drawing, generate the next version in a separate directory under `"$out"`. Inspect the two sets of changes against their common base.
 
 ```sh
-locus-map sketch candidate board.excalidraw --candidate artifacts/builds/2/scene.excalidraw --review-dir artifacts/review-2
+# From the project root, with "$out/build-2/scene.excalidraw" already generated
+mkdir -p .locus-map/board/artifacts
+locus-map sketch candidate .locus-map/board/board.excalidraw \
+  --candidate "$out/build-2/scene.excalidraw" \
+  --review-dir .locus-map/board/artifacts/review-2
 ```
 
 The review contains three full scenes and `review.json`. You can copy them for inspection. Keep the original review directory in place for promotion. For an existing drawing with no confirmed generated ancestor, supply `--base` with the original generated file. An optional `--source` identifies the author file for the agent. The command reads the supplied files and leaves the working drawing in place.
 
 For comparisons across builds, a generator can assign a stable string to each native part's `customData.locusMapSketchKey`, for example `experiment.search.title`. Use the same key for that part on each build. Duplicate keys or native IDs alone can be ambiguous when a generator adds or reorders shapes. The review retains unresolved changes for the agent. It also records changes in group membership, layout, text and bindings where correspondence is established.
 
-Give the review and the viewer's **Export edits** file to the agent. Carry agreed edits back into the author source, preserve independent source changes, rebuild to a fresh directory, and compare again. Promote the reconciled candidate only after checking it. Close a writable viewer for this drawing before promotion so the CLI can acquire its write lock.
+Give the review and the viewer's **Export edits** file to the agent. Carry agreed edits back into the author source, preserve independent source changes, rebuild to a fresh directory under `"$out"`, and compare again. Promote the reconciled candidate only after checking it. Close a writable viewer for this drawing before promotion so the CLI can acquire its write lock.
 
 ```sh
-locus-map sketch candidate board.excalidraw --candidate artifacts/builds/3/scene.excalidraw --review-dir artifacts/review-3
-locus-map sketch promote board.excalidraw --review-dir artifacts/review-3
+# From the project root, with "$out/build-3/scene.excalidraw" already generated
+locus-map sketch candidate .locus-map/board/board.excalidraw \
+  --candidate "$out/build-3/scene.excalidraw" \
+  --review-dir .locus-map/board/artifacts/review-3
+locus-map sketch promote .locus-map/board/board.excalidraw \
+  --review-dir .locus-map/board/artifacts/review-3
 ```
 
 Promotion refuses a changed target or changed review inputs inside the review directory. To recover an earlier scene after a later write, list its revisions and restore the desired version to a new file. A pending revision identifies an attempted write whose completion was not confirmed.
 
 ```sh
-locus-map sketch history board/board.excalidraw
-locus-map sketch restore board/board.excalidraw --version 2 --out recovered
-# writes recovered/recovered.excalidraw (or <group>/<name>/<name>.excalidraw)
+# From the project root; restore writes .locus-map/recovered/recovered.excalidraw
+locus-map sketch history .locus-map/board/board.excalidraw
+locus-map sketch restore .locus-map/board/board.excalidraw --version 2 --out .locus-map/recovered
 ```
 
 ## Write and access boundary

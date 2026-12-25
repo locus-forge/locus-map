@@ -4,8 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { LAYOUT_FAMILIES, isPortablePath, parseAndValidate } from '../../src/contract/index.js';
-import { compileDiagramSource, parseDiagramSourceText } from '../../src/authoring/diagramSource.js';
-import { parsePlantumlSource } from '../../src/authoring/plantumlSource.js';
+import { compileCanvasSourceFile } from '../../src/authoring/canvasSource.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
@@ -14,6 +13,14 @@ const stages = JSON.parse(read('skills/locus-map-research/references/stages.json
 const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(root), encoding: 'utf8' }).split('\0'));
 const sorted = values => [...values].sort();
 const levels = ['nodeTests', 'browser', 'nativeRun', 'readerTrial'];
+const removedSkillPrefixes = ['skills/locus-map-draft/', 'skills/locus-map-primitives/'];
+
+function sourceFormatFor(path) {
+  if (path.endsWith('.mjs')) return 'mjs';
+  if (path.endsWith('.puml')) return 'puml';
+  if (path.endsWith('.map.json')) return 'map-json';
+  assert.fail(`Unsupported source example extension: ${path}`);
+}
 
 function assertRegistry(value) {
   assert.equal(value.schemaVersion, 1);
@@ -53,6 +60,7 @@ function assertRegistry(value) {
     if (!item || typeof item !== 'object') return;
     if (Object.hasOwn(item, 'path')) {
       assert.ok(isPortablePath(item.path), `nonportable reference: ${item.path}`);
+      assert.ok(!removedSkillPrefixes.some(prefix => item.path.startsWith(prefix)), `removed skill reference: ${item.path}`);
       assert.ok(tracked.has(item.path), `reference is not tracked: ${item.path}`);
       assert.ok(statSync(new URL(item.path, root)).isFile(), `reference is not a file: ${item.path}`);
       if (Object.hasOwn(item, 'line')) {
@@ -68,13 +76,16 @@ test('capabilities registry matches both family owners, applicable fixtures and 
   assertRegistry(registry);
 });
 
-test('declared source examples reach exactly the registered source families through the real compiler', () => {
+test('declared source examples reach exactly the registered source families through the real compiler', async () => {
   const route = registry.routes.find(route => route.id === 'source');
   const observed = new Set();
   for (const example of route.examples) {
-    const text = read(example.path);
-    const source = example.path.endsWith('.puml') ? parsePlantumlSource(text).source : parseDiagramSourceText(text);
-    const { model, chain } = compileDiagramSource(source);
+    const fileUrl = new URL(example.path, root);
+    const { model, chain } = await compileCanvasSourceFile({
+      filePath: fileURLToPath(fileUrl),
+      bytes: readFileSync(fileUrl),
+      sourceFormat: sourceFormatFor(example.path),
+    });
     observed.add(model.layout.family);
     assert.ok(chain.views.every(view => view.family === model.layout.family));
     assert.equal(chain.views.length, 1);
@@ -84,10 +95,11 @@ test('declared source examples reach exactly the registered source families thro
   assert.deepEqual(sorted(observed), sorted(route.families));
 });
 
-test('registry checks reject family drift, missing references, unsupported claims and merged evidence levels', () => {
+test('registry checks reject family drift, missing or removed-skill references, unsupported claims and merged evidence levels', () => {
   const mutate = change => { const value = structuredClone(registry); change(value); return value; };
   assert.throws(() => assertRegistry(mutate(value => { value.families[0].id = 'invented-family'; })), /families must match model admission/u);
   assert.throws(() => assertRegistry(mutate(value => { value.families[0].docs[0].path = 'docs/missing-capability-reference.md'; })), /reference is not tracked/u);
+  assert.throws(() => assertRegistry(mutate(value => { value.families[0].docs[0].path = 'skills/locus-map-primitives/SKILL.md'; })), /removed skill reference/u);
   assert.throws(() => assertRegistry(mutate(value => { value.families[0].evidence.nodeTests = []; })), /supported requires deterministic evidence/u);
   assert.throws(() => assertRegistry(mutate(value => { delete value.families[0].evidence.readerTrial; })), /separate evidence levels required/u);
 });

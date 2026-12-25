@@ -125,6 +125,15 @@ function diffMainTopics(previousTopics, currentTopics) {
   return { added, removed, changed };
 }
 
+const DARWIN_SYSTEM_LINKS = new Set(['/var', '/tmp', '/etc']);
+
+export class LocalStateDirectoryError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'LocalStateDirectoryError';
+  }
+}
+
 async function mkdirOnce(directory) {
   try { await mkdir(directory, { mode: 0o700 }); }
   catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -153,27 +162,48 @@ function isSameOrInside(candidate, root) {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
-function assertOutsideCheckout(candidate, { library, repository, extraBoundaries = [] } = {}) {
-  const inferredCheckout = library?.path && path.basename(library.path) === '.locus-map'
-    && path.dirname(library.path) !== library.path
-    ? path.dirname(library.path)
-    : null;
-  if (
-    isSameOrInside(candidate, repository?.path)
-    || isSameOrInside(candidate, inferredCheckout)
-    || isSameOrInside(candidate, library?.path)
-    || extraBoundaries.some(boundary => isSameOrInside(candidate, typeof boundary === 'string' ? boundary : boundary?.path))
-  ) {
-    throw new Error('The local build-input state directory must be outside the repository and diagram library.');
+async function assertNoSymlinkAncestors(targetPath, label) {
+  let cursor = path.resolve(targetPath);
+  while (true) {
+    const stat = await lstat(cursor).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (stat) break;
+    const parent = path.dirname(cursor);
+    if (parent === cursor) return;
+    cursor = parent;
+  }
+  for (let current = cursor; ; current = path.dirname(current)) {
+    const stat = await lstat(current);
+    if (stat.isSymbolicLink()) {
+      if (process.platform === 'darwin' && DARWIN_SYSTEM_LINKS.has(current)) {
+        if (current === path.dirname(current)) break;
+        continue;
+      }
+      throw new LocalStateDirectoryError(`The local ${label} state directory must be a regular directory.`);
+    }
+    if (!stat.isDirectory()) {
+      throw new LocalStateDirectoryError(`The local ${label} state directory must be a regular directory.`);
+    }
+    if (current === path.dirname(current)) break;
   }
 }
 
-async function resolveStateDirectory(create, { library, repository, extraBoundaries = [] } = {}) {
+export async function resolveLocalStateDirectory(create, {
+  subdir = 'build-inputs',
+  label = 'build-input',
+  library,
+  repository,
+  extraBoundaries = [],
+} = {}) {
+  const home = await realpath(os.homedir()).catch(() => null);
   const expandedBoundaries = [];
   const seenExpanded = new Set();
   const addBoundaryPath = async raw => {
-    if (!raw) return;
-    const resolvedRaw = path.resolve(raw);
+    const rawPath = typeof raw === 'string' ? raw : raw?.path;
+    if (!rawPath) return;
+    const resolvedRaw = path.resolve(rawPath);
     if (!seenExpanded.has(resolvedRaw)) {
       seenExpanded.add(resolvedRaw);
       expandedBoundaries.push(resolvedRaw);
@@ -184,34 +214,53 @@ async function resolveStateDirectory(create, { library, repository, extraBoundar
       expandedBoundaries.push(canon);
     }
   };
-  if (repository?.path) await addBoundaryPath(repository.path);
-  for (const boundary of extraBoundaries) {
-    await addBoundaryPath(typeof boundary === 'string' ? boundary : boundary?.path);
+  await addBoundaryPath(library);
+  await addBoundaryPath(repository);
+  const rawLibraryPath = typeof library === 'string' ? library : library?.path;
+  if (rawLibraryPath) {
+    for (const lib of [path.resolve(rawLibraryPath), await canonicalTarget(rawLibraryPath)]) {
+      const parent = path.dirname(lib);
+      if (path.basename(lib) === '.locus-map' && parent !== lib && (!home || parent !== home)) {
+        await addBoundaryPath(parent);
+      }
+    }
   }
-  const boundaryOpts = { library, repository, extraBoundaries: expandedBoundaries };
+  for (const boundary of extraBoundaries) await addBoundaryPath(boundary);
+
+  const assertOutside = candidate => {
+    if (expandedBoundaries.some(root => isSameOrInside(candidate, root))) {
+      throw new LocalStateDirectoryError(`The local ${label} state directory must be outside the repository and diagram library.`);
+    }
+  };
+
   const override = process.env.LOCUS_MAP_STATE_DIR;
   if (override) {
     const rawTarget = path.resolve(override);
-    assertOutsideCheckout(rawTarget, boundaryOpts);
+    assertOutside(rawTarget);
     const target = await canonicalTarget(rawTarget);
-    assertOutsideCheckout(target, boundaryOpts);
+    assertOutside(target);
+    await assertNoSymlinkAncestors(rawTarget, label);
     if (create) await mkdir(target, { recursive: true, mode: 0o700 });
     const stat = await lstat(target).catch(error => {
       if (error.code === 'ENOENT') return null;
       throw error;
     });
     if (!stat) return null;
+    await assertNoSymlinkAncestors(rawTarget, label);
     const resolved = await realpath(target);
-    assertOutsideCheckout(resolved, boundaryOpts);
+    assertOutside(resolved);
     if (!stat.isDirectory() || resolved !== target) {
-      throw new Error('The local build-input state directory must be a regular directory.');
+      throw new LocalStateDirectoryError(`The local ${label} state directory must be a regular directory.`);
     }
     return { path: target, identity: await directoryIdentity(target) };
   }
-  const home = await realpath(os.homedir());
+
+  if (!home) {
+    throw new LocalStateDirectoryError(`The local ${label} state directory is unavailable.`);
+  }
   const locusDir = path.join(home, '.locus-map');
-  const stateDir = path.join(locusDir, 'build-inputs');
-  assertOutsideCheckout(stateDir, boundaryOpts);
+  const stateDir = path.join(locusDir, subdir);
+  assertOutside(stateDir);
   for (const dir of [locusDir, stateDir]) {
     if (create) await mkdirOnce(dir);
     const stat = await lstat(dir).catch(error => {
@@ -220,10 +269,10 @@ async function resolveStateDirectory(create, { library, repository, extraBoundar
     });
     if (!stat) return null;
     if (!stat.isDirectory() || await realpath(dir) !== dir) {
-      throw new Error('The local build-input state directory must be a regular directory.');
+      throw new LocalStateDirectoryError(`The local ${label} state directory must be a regular directory.`);
     }
   }
-  assertOutsideCheckout(stateDir, boundaryOpts);
+  assertOutside(stateDir);
   return { path: stateDir, identity: await directoryIdentity(stateDir) };
 }
 
@@ -235,7 +284,7 @@ function artifactPath(document, file) {
 async function readReceipt(library, repository, document) {
   // Security invariant: build-input receipts (which carry rebuild command recipes)
   // are read exclusively from machine-local state outside the repository checkout.
-  const stateDir = await resolveStateDirectory(false, { library, repository });
+  const stateDir = await resolveLocalStateDirectory(false, { library, repository });
   if (!stateDir) return null;
   const bytes = await readLocalBytes(stateDir.path, stateReceiptFileName(library.path, document), 128 * 1024, { singleLink: true });
   if (!bytes) return null;
@@ -309,7 +358,7 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
       throw new Error('--record-for requires an output directory within the registered diagram folder’s artifacts directory.');
     }
     const recipe = recordedInvocation(options, repository.path, source.inputs, path.join(library.path, document));
-    const stateDir = await resolveStateDirectory(true, { library, repository });
+    const stateDir = await resolveLocalStateDirectory(true, { library, repository });
     const relativeRecord = stateReceiptFileName(library.path, document);
     const record = path.join(stateDir.path, relativeRecord);
     const guard = async () => {
@@ -405,7 +454,7 @@ export async function prepareBuildInputRecord({ cwd = process.cwd(), document, o
 async function readMainCatalogReceipt(library, repository, document, extraBoundaries = []) {
   // Security invariant: main-page build receipts are read strictly from machine-local state
   // outside the repository checkout and diagram library, with single-link checks.
-  const stateDir = await resolveStateDirectory(false, { library, repository, extraBoundaries });
+  const stateDir = await resolveLocalStateDirectory(false, { library, repository, extraBoundaries });
   if (!stateDir) return null;
   const bytes = await readLocalBytes(stateDir.path, mainCatalogReceiptFileName(library.path, document), 128 * 1024, { singleLink: true });
   if (!bytes) return null;
@@ -463,7 +512,7 @@ export async function recordMainCatalogSnapshot({
     }
     pushAlias(rawBoundary);
   }
-  const stateDir = await resolveStateDirectory(true, {
+  const stateDir = await resolveLocalStateDirectory(true, {
     library,
     repository,
     extraBoundaries,

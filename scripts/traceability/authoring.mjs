@@ -1,6 +1,6 @@
 // Author files read by the traceability measure: reader tasks, thresholds with their closed
 // exception list, and placement assertions. Formats are shared with
-// skills/locus-map/references/authoring-order.md; they are parsed strictly (no extra fields).
+// skills/locus-map-research/references/build-and-reading.md; they are parsed strictly (no extra fields).
 import { MeasureInputError, PLACES } from './view.mjs';
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);

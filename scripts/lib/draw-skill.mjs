@@ -1,26 +1,24 @@
 import { stat } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
-async function present(file) {
-  try {
-    await stat(file);
-    return true;
-  } catch (error) {
-    if (error.code === 'ENOENT') return false;
-    throw error;
-  }
-}
-
-// Resolve paths from Draw's package export, including when npm hoists Draw above Map.
+// Resolve guides from Draw's package export, including when npm hoists Draw above Map.
 export async function inspectDrawSkill(skill) {
-  const index = new URL('references/index.md', skill);
-  const currentProfiles = new URL('references/legacy/card-profiles.md', skill);
-  // A stale profile guide must not mask a missing index after a partial upgrade.
-  const grouped = await present(index) || await present(currentProfiles);
-  const profiles = grouped ? currentProfiles : new URL('references/presentation-profiles.md', skill);
-  const required = [new URL(skill), profiles];
-  if (grouped) required.push(index);
-  for (const file of required) {
-    if (!(await stat(file)).isFile()) throw new Error(`Expected a Draw skill file at ${file.href}.`);
+  const entry = new URL(skill);
+  const index = new URL('references/index.md', entry);
+  const jsGuide = new URL('references/diagrams-js/authoring.md', entry);
+  for (const file of [entry, index, jsGuide]) {
+    let info;
+    try {
+      info = await stat(file);
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+        throw new Error(`Expected a Draw skill file at ${fileURLToPath(file)}.`, { cause: error });
+      }
+      throw error;
+    }
+    if (!info.isFile()) {
+      throw new Error(`Expected a Draw skill file at ${fileURLToPath(file)}.`);
+    }
   }
-  return { index: grouped ? index : null, profiles };
+  return { entry, index, jsGuide };
 }
