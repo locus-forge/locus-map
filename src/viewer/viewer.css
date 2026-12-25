@@ -166,6 +166,35 @@
 .lm-viewer[data-theme="dark"] .lm-drilldown > button:hover .lm-drilldown-badge,
 .lm-viewer[data-theme="dark"] .lm-drilldown > button:focus-visible .lm-drilldown-badge { background: rgb(65 97 128 / 36%); color: #d8ebff; }
 .lm-viewer[data-theme="dark"] .lm-drilldown > button:focus-visible .lm-drilldown-badge { outline-color: #9bc0e6; }
+
+/* Match the canvas behind the fold. Disabled controls still need an opaque cover. */
+.lm-drilldown > button[data-corner] { position: relative; border-radius: 4px; }
+.lm-drilldown > button[data-corner="left"] { transform: scaleX(-1); }
+.lm-drilldown > button[data-corner]:focus-visible { outline: 2px solid var(--lm-accent); outline-offset: 1px; }
+.lm-page-corner {
+  --ink: color-mix(in srgb, var(--edge) 50%, #0e334a);
+  --flap: hsl(from var(--edge) h calc(s * .65) 83%);
+  position: absolute;
+  top: calc(var(--inset) - var(--leg) / 6);
+  right: calc(var(--inset) - var(--leg) / 6);
+  width: calc(var(--leg) * 4 / 3);
+  height: calc(var(--leg) * 4 / 3);
+  pointer-events: none;
+  transform-origin: 87.5% 12.5%;
+  transition: transform 140ms ease;
+}
+.lm-drilldown > button:not([aria-disabled="true"]):is(:hover, :focus-visible) .lm-page-corner {
+  --flap: hsl(from var(--edge) h calc(s * .65) 72%);
+  transform: scale(var(--lift));
+}
+.lm-drilldown > button[aria-disabled="true"] .lm-page-corner { --flap: #f0f1f2; --ink: #a9b2ba; }
+.lm-viewer[data-theme="dark"] .lm-page-corner { filter: invert(93%) hue-rotate(180deg); }
+.lm-viewer[data-theme="dark"] .lm-drilldown > button[data-corner]:focus-visible { outline-color: #9bc0e6; }
+@media (prefers-reduced-motion: reduce) {
+  .lm-page-corner { transition: none; }
+  .lm-drilldown > button:not([aria-disabled="true"]):is(:hover, :focus-visible) .lm-page-corner { transform: none; }
+}
+
 .lm-drilldown-tooltips { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .lm-drilldown-tooltip { display: flex; flex-direction: column; gap: 5px; position: absolute; box-sizing: border-box; overflow: auto; padding: 12px 14px; border-radius: 10px; background: #2b2b2d; color: #f5f5f8; box-shadow: var(--lm-shadow); pointer-events: none; font-size: 12px; }
 .lm-drilldown-tooltip small { color: #b5d9fd; }

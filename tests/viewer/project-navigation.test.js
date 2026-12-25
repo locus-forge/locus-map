@@ -107,6 +107,26 @@ test('project cameras and Inspector actions are qualified by both map and view',
   assert.equal(targets.get('ambiguous').disabled, true);
 });
 
+test('only links to the return view or its originating card get a return marker', () => {
+  const origin = { ...overview, node: 'start' };
+  const destinations = {
+    page: overview, card: origin, otherCard: { ...origin, node: 'elsewhere' },
+    otherView: { ...origin, view: 'leaf' }, otherMap: { ...origin, map: 'third' },
+  };
+  const links = Object.entries(destinations).map(([trigger, to]) => ({ from: { ...details, trigger }, to }));
+  const documents = ['overview', 'third'].map(id => ({ id, status: 'available', views: [{ id: 'root' }, { id: 'leaf' }] }));
+  const installation = {
+    projected: new Map([['root', { nodes: Object.keys(destinations).map(id => ({ id })), edges: [] }]]),
+    chain: { links: [] },
+  };
+  const returns = route => [...qualifiedDetailTargets({ documents, links }, details, installation, route)]
+    .filter(([, target]) => target.isReturn).map(([id]) => id);
+  assert.deepEqual(returns(origin), ['page', 'card']);
+  assert.deepEqual(returns(undefined), []);
+  links.push(links[0]);
+  assert.deepEqual(returns(origin), ['card'], 'an ambiguous target cannot take the reader back');
+});
+
 test('a reload can traverse a pre-reload visit using its public address', () => {
   const browser = testBrowser();
   const first = createProjectHistory(browser, 'demo');

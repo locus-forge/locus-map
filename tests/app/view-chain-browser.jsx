@@ -167,10 +167,19 @@ async function assertDrilldownAttachment(chain) {
       const title = chain.views.find(view => view.id === link.toViewId).title;
       const button = [...document.querySelectorAll('.lm-drilldown button')].find(b => b.getAttribute('aria-label') === `Open diagram: ${title}`);
       if (!button) return false;
-      if (!button.querySelector('svg.lm-drilldown-icon') || getComputedStyle(button).borderTopWidth !== '0px') return false;
+      if (getComputedStyle(button).borderTopWidth !== '0px') return false;
       const box = button.getBoundingClientRect();
       if (box.width < 22 || box.height < 22) return false;
-      if (!corners.some(p => Math.hypot(p.x - box.left - box.width / 2, p.y - box.top - box.height / 2) < 1)) return false;
+      const fold = button.querySelector('svg.lm-page-corner');
+      if (fold) {
+        const left = button.dataset.corner === 'left';
+        const edge = corners[left ? 0 : 1];
+        const art = fold.getBoundingClientRect();
+        // The SVG's border intersection is (28, 4) in its 32-unit viewBox, mirrored at the left edge.
+        const anchorX = left ? art.left + art.width / 8 : art.right - art.width / 8;
+        if (Math.hypot(edge.x - anchorX, edge.y - art.top - art.height / 8) >= 1) return false;
+      } else if (!button.querySelector('svg.lm-drilldown-icon')
+        || !corners.some(p => Math.hypot(p.x - box.left - box.width / 2, p.y - box.top - box.height / 2) < 1)) return false;
       checked++;
     }
     return checked > 0;
@@ -186,13 +195,15 @@ try {
   chain.links[0].trigger='api';
   chain.links[1] = {fromViewId:'support-components',trigger:'api',toViewId:'request-sequence'};
   model.edges.find(edge=>edge.id==='contains-api').condition='Связь объявлена';
-  root.render(<ViewChainViewer model={model} chain={chain} onReady={value => { viewerApi = value; }} />);
-  await waitForView(chain.rootViewId);
   const host = document.querySelector('#root');
   const narrow=new URLSearchParams(location.search).has('narrow');
   const reference=narrow?{width:1024,height:768}:{width:1440,height:1000};
   host.style.width=reference.width+'px'; host.style.maxWidth='none'; host.style.height=reference.height+'px';
+  root.render(<ViewChainViewer model={model} chain={chain} onReady={value => { viewerApi = value; }} />);
+  await waitForView(chain.rootViewId);
   await until(() => viewerApi.getAppState().width > (narrow?600:1100), 'reference canvas did not resize');
+  // Opening Contents on a narrow screen clips the left side without reframing the graph.
+  const openingFrame = assertFirstFrame(model, chain, chain.rootViewId);
   const railToggle = document.querySelector('[aria-label="Toggle diagram navigation"]');
   if (railToggle.getAttribute('aria-expanded') !== 'true') { railToggle.click(); await sleep(50); }
   const nav = document.querySelector('[aria-label="All diagrams"]');
@@ -221,7 +232,7 @@ try {
     assert(!viewerApi.getSceneElements().some(element => isGuideElement(projected, element)), `${view.id}: duplicate native reading guide`);
     assert(inspectSavedSemanticScene(projected, {elements: viewerApi.getSceneElements(), appState: viewerApi.getAppState()}).valid, `${view.id}: official conversion is not semantically admissible`);
     assert(viewerApi.getAppState().gridSize === null && !viewerApi.getAppState().gridModeEnabled, 'grid was enabled');
-    checks.push(assertFirstFrame(model, chain, view.id));
+    checks.push(view.id === chain.rootViewId ? openingFrame : assertFirstFrame(model, chain, view.id));
     buttonNamed('Fit').click(); await sleep(50);
     await assertCanvasPointerAlignment(view.id);
     if (new URLSearchParams(location.search).has('images')) {

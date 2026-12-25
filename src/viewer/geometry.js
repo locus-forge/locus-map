@@ -48,10 +48,11 @@ export function drilldownAnchor(elementsById, id, zoom, { side = 'right' } = {})
 
 
 export function placeTargetTooltip(point, buttonSize, tooltip, stage) {
-  const left=Math.max(8,Math.min(point.x+buttonSize-tooltip.width,stage.width-tooltip.width-8));
-  const below=point.y+buttonSize+8;
-  const top=below+tooltip.height<=stage.height-8?below:Math.max(8,point.y-tooltip.height-8);
-  return {left:left-point.x,top:top-point.y};
+  const left = Math.max(8, Math.min(point.x + buttonSize - tooltip.width, stage.width - tooltip.width - 8));
+  const above = point.y - tooltip.height - 8;
+  const below = point.y + buttonSize + 8;
+  const top = above >= 8 ? above : Math.max(8, Math.min(below, stage.height - tooltip.height - 8));
+  return { left: left - point.x, top: top - point.y };
 }
 
 /** Compute clickable hit-area (>= 22px) and zoom-scaled visual badge size (12-24px) for a drilldown control. */
@@ -64,6 +65,37 @@ export function drilldownSizing(shape, zoom) {
   const visual = Math.round(12 + 12 * scale);
   const hit = visual <= 16 ? 22 : visual <= 20 ? 24 : 28;
   return { hit, visual };
+}
+
+// The mask must be opaque and match the canvas behind the rectangle.
+const opaqueHex = /^#(?:[\da-f]{3}f?|[\da-f]{6}(?:ff)?)$/i;
+
+/** Keep the fold flush with the painted border. A clipped or unsuitable corner uses the ordinary badge. */
+export function placePageCorner(points, shape, state, stage, hasTreeToggle = false) {
+  const canvas = state.viewBackgroundColor ?? '#fff';
+  if (shape?.type !== 'rectangle' || shape.angle || state.gridModeEnabled || !opaqueHex.test(canvas)
+    || !opaqueHex.test(shape.strokeColor) || shape.strokeWidth === 0 || shape.opacity < 100) return null;
+  const zoom = state.zoom.value, w = shape.width * zoom, h = shape.height * zoom;
+  if (w < 40 || h < 32) return null;
+
+  // Excalidraw caps adaptive roundness at a quarter of the shorter dimension.
+  const cap = shape.roundness?.type === 3 ? (shape.roundness.value ?? 32) * zoom : Infinity;
+  const radius = shape.roundness ? Math.min(cap, w / 4, h / 4) : 0;
+  const width = Math.max(1, (shape.strokeWidth ?? 1) * zoom);
+  const inset = 8, lift = 1.12;
+  // A tree control occupies the middle 24 px of an edge. Keep the two targets disjoint.
+  const available = hasTreeToggle ? Math.floor(h / 2) - 12 + inset : h;
+  const size = Math.min(Math.max(36, Math.ceil(inset + radius * lift)), available);
+  // At overview zoom, leave the card's center available for selection.
+  if (size - inset >= Math.max(w, h) / 2) return null;
+  const leg = Math.min(Math.max(24, radius), (size - inset) / lift, w / 2, h / 2);
+  if (size < 22 || radius > 36 || radius > leg || width > leg / 3) return null;
+  for (const [i, point] of points.entries()) {
+    const x = point.x - (i === 0 ? size - inset : inset), y = point.y - inset;
+    if (x < 0 || y < 0 || x + size > stage.width || y + size > stage.height) continue;
+    return { x, y, size, corner: { side: i === 0 ? 'right' : 'left', leg, width, inset, lift, canvas, edge: shape.strokeColor } };
+  }
+  return null;
 }
 
 /** Prefer a fully visible card-corner anchor, including after node rotation. */

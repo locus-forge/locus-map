@@ -6,7 +6,7 @@ import { parseAndValidate, indexModel } from '../../src/contract/index.js';
 import { boundTextBox, findSemanticElement, semanticElementId, inspectSemanticDrift, resolveSemanticSelection } from '../../src/adapter/index.js';
 import { sceneFor } from '../adapter/helpers.js';
 import { containsPoint, createClickableHitCache, hitCandidates, resolveHit, createGestureTracker, singleSelection } from '../../src/viewer/interaction.js';
-import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
+import { drilldownAnchor, drilldownSizing, placeDrilldownButton, placePageCorner, placeTargetTooltip, rotationCenter } from '../../src/viewer/geometry.js';
 import { captureSceneIdentity, currentScene, sameInstallation, samePersistedScene } from '../../src/viewer/sceneState.js';
 import { focusStrokes, neighbourhood, paintHighlights, pathBadgeCircle, pathPanelCorner, pathPrimitives } from '../../src/viewer/highlight.js';
 import { directedPath } from '../../src/viewer/directedPath.js';
@@ -446,6 +446,32 @@ test('node drilldowns stay attached to the same card corners at every zoom and t
 });
 
 
+test('the fold meets the card border, keeps its hit area clear of a tree toggle and never floats off the card', () => {
+  const card = { type: 'rectangle', width: 452, height: 81, strokeColor: '#00685F', strokeWidth: 1.8, roundness: { type: 3, value: 12 } };
+  const state = { zoom: { value: 1 }, viewBackgroundColor: '#fafafa' };
+  const points = [{ x: 552, y: 100 }, { x: 100, y: 100 }];
+  const stage = { width: 800, height: 600 };
+  const normal = placePageCorner(points, card, state, stage);
+  assert.equal(normal.size, 36);
+  assert.equal(normal.corner.leg, 24);
+  assert.equal(normal.corner.canvas, '#fafafa');
+  assert.equal(normal.corner.edge, card.strokeColor);
+  assert.equal(normal.x + normal.size - 8, points[0].x);
+  assert.equal(normal.y + 8, points[0].y);
+  const left = placePageCorner(points, card, state, { ...stage, width: 420 });
+  assert.equal(left.corner.side, 'left');
+  assert.equal(left.x + 8, points[1].x);
+  assert.equal(placePageCorner(points, card, state, { ...stage, height: 110 }), null);
+  const short = placePageCorner(points, { ...card, height: 52 }, state, stage, true);
+  assert.ok(short.size >= 22 && short.y + short.size <= 100 + 52 / 2 - 12);
+  for (const change of [{ angle: .05 }, { type: 'diamond' }, { strokeColor: 'transparent' }, { opacity: 0 }]) {
+    assert.equal(placePageCorner(points, { ...card, ...change }, state, stage), null);
+  }
+  for (const change of [{ gridModeEnabled: true }, { viewBackgroundColor: '#ffffff80' }, { zoom: { value: .2 } }]) {
+    assert.equal(placePageCorner(points, card, { ...state, ...change }, stage), null);
+  }
+});
+
 test('rotated miniature drilldowns try both card corners at every viewport edge', () => {
   const stage={width:800,height:600},zoom=.1,size=22;
   for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2])for(const x of [0,7570])for(const y of [0,5730]) {
@@ -459,6 +485,18 @@ test('rotated miniature drilldowns try both card corners at every viewport edge'
     if(visible)assert.deepEqual(result,{x:visible.x-size/2,y:visible.y-size/2},'keep a visible corner instead of clamping away from the card');
   }
   assert.equal(placeDrilldownButton([{x:-100,y:-100},{x:-80,y:-80}],size,stage),null,'do not invent a target for an offscreen card');
+});
+
+test('a link on a compact card leaves the center click to the card body', () => {
+  const shape = { type: 'rectangle', width: 416, height: 336, strokeColor: '#4b6f99', strokeWidth: 1.5 };
+  const zoom = .1, stage = { width: 800, height: 600 };
+  const points = [{ x: 100 + shape.width * zoom, y: 100 }, { x: 100, y: 100 }];
+  const fold = placePageCorner(points, shape, { zoom: { value: zoom } }, stage);
+  const { hit } = drilldownSizing(shape, zoom);
+  const button = fold ?? { ...placeDrilldownButton(points, hit, stage), size: hit };
+  const center = { x: 100 + shape.width * zoom / 2, y: 100 + shape.height * zoom / 2 };
+  assert.ok(center.x < button.x || center.x > button.x + button.size
+    || center.y < button.y || center.y > button.y + button.size);
 });
 
 test('drilldownSizing scales visual badge down at overview zoom while keeping >= 22px hit target', () => {

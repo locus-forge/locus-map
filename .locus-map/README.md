@@ -12,7 +12,7 @@ From the repository root, open this library on a free port with the installed CL
 locus-map view --local --read-only
 ```
 
-Use the private address printed in the terminal. Choose a topic in **Contents** or follow its arrow on the overview.
+Use the private address printed in the terminal. Choose a topic in **Contents** or click the folded corner of a topic card on the overview.
 To try an edit, [open a writable copy](../docs/LOCAL-DOCUMENT.md#open-a-saved-document) of the [overview](main/main.locus-map.json). Move **One portable file**, save and reopen the copy.
 The maps are source drafts. Their references let you check the claims.
 
