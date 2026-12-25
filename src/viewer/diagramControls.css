@@ -26,14 +26,53 @@
   --lm-surface: #232329; --lm-border: #50505d; --lm-text: #e2e8f0; --lm-accent-soft: #383842;
 }
 .lm-camera { display: flex; align-items: center; gap: 0; font-size: 11px; }
-.lm-camera button, .lm-minimap-toggle { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 3px; padding: 0; color: inherit; background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
-.lm-camera button:hover, .lm-minimap-toggle:hover, .lm-legend-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); }
+.lm-camera button, .lm-minimap-toggle, .lm-legend-toggle { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 3px; padding: 0; color: inherit; background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
+.lm-camera button:hover, .lm-minimap-toggle:hover, .lm-legend-toggle:hover, .lm-legend-toggle[aria-expanded="true"] { background: var(--lm-accent-soft); }
+.lm-legend-toggle { align-self: center; }
+.lm-legend-toggle:disabled { opacity: .4; cursor: default; }
+.lm-zoom { display: contents; }
 .lm-camera button:disabled { opacity: .4; cursor: default; }
 .lm-camera output { min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
 .lm-map-controls:has(.lm-minimap-toggle[aria-expanded="true"]) .lm-camera {
   display: grid; grid-template-columns: 24px minmax(32px, auto) 24px; align-content: center; justify-items: center; border-left: 1px solid var(--lm-border);
 }
 .lm-map-controls button:focus-visible { outline-offset: -2px; }
+/* View mode: a translucent column at the top left, like a map's tool strip.
+   On desktop the native menu button owns the corner (16px inset, 36px square),
+   so the column starts below it. The phone layout moves that menu to the bottom
+   bar and frees the corner. The column stays clear of the bottom-left minimap dock. */
+.lm-viewer-stage > .lm-camera[data-layout="column"] {
+  --lm-tool: 36px;
+  position: absolute; z-index: 3; top: 60px; left: 16px;
+  flex-direction: column; align-items: center; gap: 8px;
+  color: var(--lm-text); opacity: .85; transition: opacity 140ms ease;
+}
+.lm-viewer-stage:has(.App-bottom-bar) > .lm-camera[data-layout="column"] { top: 12px; left: 12px; }
+.lm-viewer-stage > .lm-camera[data-layout="column"]:is(:hover, :focus-within) { opacity: 1; }
+.lm-viewer[data-theme="dark"] .lm-camera {
+  --lm-surface: #232329; --lm-border: #50505d; --lm-text: #e2e8f0; --lm-accent-soft: #383842; --lm-muted: #94a3b8;
+}
+.lm-camera[data-layout="column"] button {
+  width: var(--lm-tool); height: var(--lm-tool); border: 1px solid var(--lm-border); border-radius: 999px;
+  background: var(--lm-surface); box-shadow: 0 1px 4px #0002; font-size: 20px; line-height: 1;
+}
+.lm-camera[data-layout="column"] button:hover:not(:disabled) { background: var(--lm-accent-soft); }
+.lm-camera[data-layout="column"] .lm-control-icon { width: 18px; height: 18px; }
+.lm-camera[data-layout="column"] .lm-zoom {
+  display: flex; flex-direction: column; align-items: stretch; width: var(--lm-tool); overflow: hidden;
+  border: 1px solid var(--lm-border); border-radius: calc(var(--lm-tool) / 2); background: var(--lm-surface); box-shadow: 0 1px 4px #0002;
+}
+.lm-camera[data-layout="column"] .lm-zoom button { height: 32px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.lm-camera[data-layout="column"] .lm-zoom button:hover:not(:disabled) { background: var(--lm-accent-soft); }
+.lm-camera[data-layout="column"] .lm-zoom output {
+  min-width: 0; padding: 3px 0; border-block: 1px solid var(--lm-border); color: var(--lm-muted); font-size: 10px; line-height: 1.2;
+}
+@container (max-width: 420px) {
+  .lm-viewer-stage > .lm-camera[data-layout="column"] { --lm-tool: 32px; gap: 6px; }
+  .lm-viewer-stage:has(.App-bottom-bar) > .lm-camera[data-layout="column"] { top: 8px; left: 8px; }
+}
+/* A path result at the top left clears the column. */
+.lm-viewer[data-mode="view"] .lm-path-result[data-corner="top-left"] { left: 64px; width: min(390px, calc(100% - 76px)); }
 .lm-viewer .excalidraw .zoom-actions { display: none; }
 /* The official mobile menu opens above its trigger. Keep both on the right. */
 .lm-viewer[data-mode="view"] .App-bottom-bar > .Island:has(.App-toolbar-content > .main-menu-trigger) { align-self: flex-end; width: max-content; min-width: 0; margin-left: auto; }
@@ -41,7 +80,7 @@
 .lm-viewer[data-mode="view"] .App-toolbar-content > .dropdown-menu--mobile { left: auto; right: 0; width: min(260px, calc(100cqw - 28px)); }
 /* View links and fold handles sit above the editor canvas, including its
    native mobile menu. Suspend those hotspots until the menu closes. */
-.lm-viewer-stage:has(.dropdown-menu--mobile) > :is(.lm-drilldowns, .lm-drilldown-tooltips) { visibility: hidden; }
+.lm-viewer-stage:has(.dropdown-menu--mobile) > :is(.lm-drilldowns, .lm-drilldown-tooltips, .lm-camera[data-layout="column"]) { visibility: hidden; }
 @container (max-width: 210px) {
   .lm-viewer[data-mode="view"] .App-bottom-bar > .Island:has(.App-toolbar-content > .main-menu-trigger) { margin-bottom: 74px; }
 }

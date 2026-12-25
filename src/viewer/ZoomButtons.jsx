@@ -16,7 +16,7 @@ function sameDisplay(a, b) {
 
 /** Isolated zoom readout and +/- controls subscribed directly to Excalidraw's
  * scroll emitter so camera changes never re-render the surrounding viewer. */
-export function ZoomButtons({ api, disabled = false, onStep }) {
+export function ZoomButtons({ api, disabled = false, onStep, vertical = false }) {
   const [display, setDisplay] = useState(() => zoomDisplay(api?.getAppState?.()?.zoom?.value));
   useEffect(() => {
     const sync = value => {
@@ -28,9 +28,9 @@ export function ZoomButtons({ api, disabled = false, onStep }) {
     return api.onScrollChange((_x, _y, zoom) => sync(zoom?.value));
   }, [api, disabled]);
 
-  return <>
-    <button type="button" disabled={disabled || display.atMin} aria-label="Zoom out" onClick={() => onStep(-1)}>−</button>
-    <output aria-label="Current zoom">{display.percent}%</output>
-    <button type="button" disabled={disabled || display.atMax} aria-label="Zoom in" onClick={() => onStep(1)}>+</button>
-  </>;
+  const zoomOut = <button type="button" disabled={disabled || display.atMin} aria-label="Zoom out" onClick={() => onStep(-1)}>−</button>;
+  const zoomIn = <button type="button" disabled={disabled || display.atMax} aria-label="Zoom in" onClick={() => onStep(1)}>+</button>;
+  const readout = <output aria-label="Current zoom">{display.percent}%</output>;
+  // A vertical stack reads like a slider: larger above, smaller below.
+  return vertical ? <>{zoomIn}{readout}{zoomOut}</> : <>{zoomOut}{readout}{zoomIn}</>;
 }

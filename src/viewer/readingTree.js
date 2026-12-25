@@ -277,6 +277,24 @@ function createInterpolator({
   };
 }
 
+/** Collapse only nested owners (descendants of another owner) so the root and
+ * its first level stay visible, or expand the whole tree. A tree without nested
+ * owners has nothing to fold all. The root is pinned where it stands so the
+ * camera keeps the map in view. Saved `beforeFold` layouts belong to single
+ * toggles and are dropped. */
+function createFoldAll({ rootId, owners, beforeFold, project }) {
+  const nested = [...owners].filter(id => id !== rootId);
+  return {
+    hasNestedBranches: nested.length > 0,
+    foldAll(state, collapse) {
+      const collapsed = new Set(collapse ? nested : []);
+      if (collapsed.size === state.collapsed.size && [...collapsed].every(id => state.collapsed.has(id))) return state;
+      beforeFold.clear();
+      return project(collapsed, new Map([[rootId, state.boxes.get(rootId)]]));
+    },
+  };
+}
+
 function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
   const nodeShapes = new Map();
   const nodeLabelColor = new Map();
@@ -408,7 +426,6 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       ?? (edgeColors.length === 1 ? edgeColors[0] : null);
     handles.set(id, {
       side,
-      offset: boxed ? 0 : 10,
       accent,
       boxed,
       descendantCount: descendants.get(id) ?? 0,
@@ -589,6 +606,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
     project,
     toggle,
     reveal,
+    ...createFoldAll({ rootId: declaration.rootId, owners, beforeFold, project }),
     interpolate,
     restyle: styled => prepareReadingTree(model, declaration, styled, beforeFold),
   };
@@ -642,7 +660,6 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
   const descendants = countDescendants(declaration.rootId, childrenByParent);
   const handles = new Map([...owners].map(id => [id, {
     side: 'right',
-    offset: 0,
     accent: null,
     boxed: true,
     descendantCount: descendants.get(id) ?? 0,
@@ -723,5 +740,10 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
     preserved: false,
     model,
   });
-  return { owners, handles, project, toggle, reveal, interpolate, restyle: styled => prepareReadingTree(model, declaration, styled, beforeFold) };
+  return {
+    owners, handles, project, toggle, reveal,
+    ...createFoldAll({ rootId: declaration.rootId, owners, beforeFold, project }),
+    interpolate,
+    restyle: styled => prepareReadingTree(model, declaration, styled, beforeFold),
+  };
 }

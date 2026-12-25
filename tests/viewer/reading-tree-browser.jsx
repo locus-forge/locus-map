@@ -1,11 +1,12 @@
 import React from 'react';
-import { newElementWith } from '@excalidraw/excalidraw';
+import { newElementWith, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import { createRoot } from 'react-dom/client';
 import { ProjectViewChainViewer } from '../../src/viewer/ProjectViewChainViewer.jsx';
 import { ViewChainViewer } from '../../src/viewer/ViewChainViewer.jsx';
 import { generateInstallation } from '../../src/viewer/chainInstallation.js';
 import { createChainBundle, loadChainBundle } from '../../src/bundle/chain.js';
 
+let hb = 0; setInterval(() => hb++, 100); const errors = []; const origErr = console.error; console.error = (...a) => { errors.push(a.map(String).join(' ').slice(0, 300)); origErr(...a); }; window.addEventListener('error', e => errors.push(String(e.message)));
 const output = document.querySelector('#result'), root = createRoot(document.querySelector('#root'));
 const mode = name => [...document.querySelectorAll('.lm-mode button')].find(b => b.textContent === name);
 const item = (api, id) => api.getSceneElements().find(el => el.id === id);
@@ -39,13 +40,36 @@ try {
   }
   centerBranch(0.28);
   await wait(() => api.getAppState().zoom.value === 0.28 && !document.querySelector('.lm-tree-fold'), 'Fit-sized markers remained at overview zoom');
-  for (const [zoom, size] of [[0.5, 12], [0.68, 13], [1, 16], [2, 16]]) {
+  // The marker is a round chevron clamp(20 * zoom, 14, 24) px wide with a constant 28 px click target.
+  const centre = rect => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  for (const [zoom, size] of [[0.5, 14], [0.68, 14], [1, 20], [2, 24]]) {
     centerBranch(zoom);
     await wait(() => fold()?.firstElementChild?.getBoundingClientRect().width === size, 'Unexpected marker size at ' + zoom);
-    assert(fold().getBoundingClientRect().width === 24, 'The click target shrank with the visible marker');
+    assert(fold().getBoundingClientRect().width === 28 && fold().getBoundingClientRect().height === 28, 'The click target is not 28 px at ' + zoom);
+    assert(!/[−+]/.test(fold().textContent) && fold().querySelector('svg.lm-tree-fold-icon'), 'The fold marker must be a chevron icon');
+    // The port is 18 scene units beyond the right edge, centred on the card's middle.
+    const state = api.getAppState(), stage = document.querySelector('.lm-viewer-stage').getBoundingClientRect();
+    const port = sceneCoordsToViewportCoords({ sceneX: branch.x + branch.width + 18, sceneY: branch.y + branch.height / 2 }, state);
+    const chip = centre(fold().firstElementChild.getBoundingClientRect());
+    assert(Math.abs(chip.x - port.x) < 1 && Math.abs(chip.y - port.y) < 1, 'The marker is not centred on the 18 unit port at ' + zoom);
+    const cardRight = sceneCoordsToViewportCoords({ sceneX: branch.x + branch.width, sceneY: branch.y }, state).x;
+    // The gap is 18 * zoom - radius: 8 px at 100% and never negative while the marker is shown.
+    assert(fold().firstElementChild.getBoundingClientRect().left - cardRight >= (zoom >= 1 ? 7.5 : 1.5), 'The marker overlaps the card at ' + zoom);
   }
   centerBranch(0.68);
-  await wait(() => fold()?.firstElementChild?.getBoundingClientRect().width === 13, 'Reading zoom did not restore the marker');
+  await wait(() => fold()?.firstElementChild?.getBoundingClientRect().width === 14, 'Reading zoom did not restore the marker');
+  assert(fold().dataset.direction === 'left', 'An expanded right-side branch must point back at its card');
+  // View controls form one translucent column at the top left, clear of the bottom dock.
+  const column = document.querySelector('.lm-viewer-stage > .lm-camera'), stageBox = document.querySelector('.lm-viewer-stage').getBoundingClientRect();
+  const columnBox = column.getBoundingClientRect(), dockBox = document.querySelector('.lm-map-controls').getBoundingClientRect();
+  const nativeMenu = document.querySelector('.lm-viewer-stage .main-menu-trigger')?.getBoundingClientRect();
+  assert(columnBox.left - stageBox.left <= 16 && (nativeMenu ? columnBox.top >= nativeMenu.bottom : columnBox.top - stageBox.top <= 16), 'View controls are not at the top left, clear of the native menu');
+  assert(columnBox.bottom <= dockBox.top || columnBox.right <= dockBox.left, 'View controls overlap the minimap dock');
+  assert(getComputedStyle(column).opacity === '0.85', 'View controls must rest at 0.85 opacity');
+  const stack = [...column.children].map(child => child.getBoundingClientRect());
+  assert(stack.every((box, index) => index === 0 || box.top >= stack[index - 1].bottom - 1), 'View controls are not stacked vertically');
+  const zoomIn = column.querySelector('[aria-label="Zoom in"]').getBoundingClientRect(), zoomOut = column.querySelector('[aria-label="Zoom out"]').getBoundingClientRect();
+  assert(zoomIn.bottom <= zoomOut.top && column.querySelector('output[aria-label="Current zoom"]'), 'Zoom in must sit above zoom out');
   const oldPosition = () => { const {x,y} = item(api,cardId); return [x,y]; };
   const camera = () => { const s = api.getAppState(); return [s.scrollX,s.scrollY,s.zoom.value]; };
   const before = JSON.stringify([oldPosition(),camera()]);
@@ -53,6 +77,7 @@ try {
   await wait(() => !item(api,leafId), 'Folding left descendants on the canvas');
   assert(JSON.stringify([oldPosition(),camera()]) === before, 'Anchor or camera moved');
   assert(document.activeElement?.getAttribute('aria-expanded') === 'false', 'Fold lost keyboard focus');
+  assert(document.activeElement.dataset.direction === 'right' && document.activeElement.getAttribute('aria-label') === 'Expand Beds', 'A collapsed branch must point at its hidden children');
   document.querySelector('[aria-label="Save chain file"]').click();
   await wait(() => saved, 'Save did not complete');
   const read = async () => loadChainBundle(JSON.stringify(saved));
@@ -63,6 +88,8 @@ try {
   await wait(() => item(api,leafId), 'Edit did not restore the full drawing');
   const prompt = () => document.querySelector('.lm-edit-prompt');
   assert(!prompt(), 'Folding or zoom created a false edit');
+  assert(!document.querySelector('.lm-fold-all') && !document.querySelector('.lm-viewer-stage > .lm-camera'), 'Edit mode must keep framing in the bottom dock without tree controls');
+  assert(document.querySelector('.lm-map-controls .lm-camera [aria-label="Zoom in"]'), 'Edit mode lost the framing controls');
   const fullScene = structuredClone(api.getSceneElements());
   const name = fullScene.find(el => el.customData?.locusMap?.semanticId === 'herbs' && el.customData.locusMap.role === 'name');
   const revise = api.getSceneElements().map(el => el.id === name.id
@@ -141,6 +168,20 @@ try {
   assert(JSON.stringify([bySemantic('verification').x, bySemantic('verification').y, bySemantic('inspector').x, bySemantic('inspector').y]) === beforeVerify, 'Roadmap anchor or opposite side moved on fold');
   verifyBtn().click();
   await wait(() => bySemantic('route-detours') && verifyBtn().getAttribute('aria-expanded') === 'true', 'Roadmap branch did not re-expand');
+  // Collapse all folds every nested branch, keeps the root and its first level, and expand all reverses it.
+  const foldAll = () => document.querySelector('.lm-camera .lm-fold-all');
+  assert(foldAll().getAttribute('aria-label') === 'Collapse all branches', 'A fully open tree must offer Collapse all');
+  const folded = id => document.querySelector(`button[aria-label="Expand ${id}"]`);
+  foldAll().focus(); foldAll().click();
+  await wait(() => !bySemantic('route-detours') && !bySemantic('verification') && folded('Author & Build') && folded('Explore & Edit'), 'Collapse all did not fold the tree');
+  assert(bySemantic('author-build') && bySemantic('explore-edit') && rootBtn().getAttribute('aria-expanded') === 'true', 'Collapse all must keep the root and its first level');
+  assert(!document.querySelector('.lm-tree-fold[aria-label^="Collapse "]:not([aria-label="Collapse Locus Map"])'), 'Every first-level branch must be folded');
+  assert(foldAll().getAttribute('aria-label') === 'Expand all branches' && document.activeElement === foldAll(), 'Collapse all lost its toggle label or focus');
+  folded('Author & Build').click();
+  await wait(() => bySemantic('sources') && !bySemantic('js-modules') && foldAll().getAttribute('aria-label') === 'Expand all branches', 'A branch opened after fold all must show its children folded');
+  foldAll().click();
+  await wait(() => bySemantic('route-detours') && verifyBtn().getAttribute('aria-expanded') === 'true', 'Expand all did not reopen the tree');
+  assert(foldAll().getAttribute('aria-label') === 'Collapse all branches' && document.activeElement === foldAll(), 'Expand all lost its toggle label or focus');
   output.textContent = JSON.stringify({ok: true, markerSizing: true, anchorStable: true, fullSave: true, editOfHiddenLeaf: true, copiedDraftDelta: true, roadmapTwoSided: true});
 } catch (error) {
   output.textContent = JSON.stringify({ok: false, error: error.stack ?? String(error)});

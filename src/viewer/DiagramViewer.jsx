@@ -873,16 +873,25 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     // With no inspector, the route's highlighted card remains the share target.
     onInspectedNode?.(validFocus ? (validFocus.kind === 'node' ? validFocus.id : null) : undefined);
   }, [validFocus, onInspectedNode]);
-  const toggleBranch = id => {
-    const current = treeRef.current;
-    if (!current || !inspectionEnabled) return;
-    const next = current.prepared.toggle(current.state, id);
+  // Both single-branch and whole-tree folds clean up focus, history and path endpoints alike.
+  const applyFold = (current, next, anchorId) => {
     if (next === current.state) return;
     if (focus && !(focus.kind === 'node' ? next.boxes : next.routes).has(focus.id)) clearInspection();
     else setInspectionState(previous => ({ ...previous, history: previous.history.filter(entry =>
       (entry.focus.kind === 'node' ? next.boxes : next.routes).has(entry.focus.id)) }));
     if ([pathEndpoints.startId, pathEndpoints.endId].some(endpoint => endpoint && !next.boxes.has(endpoint))) clearPathState();
-    animateTree(current.prepared, current.state, next, id);
+    animateTree(current.prepared, current.state, next, anchorId);
+  };
+  const toggleBranch = id => {
+    const current = treeRef.current;
+    if (current && inspectionEnabled) applyFold(current, current.prepared.toggle(current.state, id), id);
+  };
+  // Any folded branch makes the button expand everything; otherwise it folds to the first level.
+  const expandsAll = Boolean(tree && tree.state.collapsed.size > 0);
+  const foldAllBranches = () => {
+    const current = treeRef.current;
+    if (!current || !inspectionEnabled) return;
+    applyFold(current, current.prepared.foldAll(current.state, current.state.collapsed.size === 0), readingTree.rootId);
   };
   const visibleModel = useMemo(() => tree ? { ...model,
     nodes: model.nodes.filter(n => tree.state.boxes.has(n.id)),
@@ -984,6 +993,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const guideElements = tree
     ? nativeElementsRef.current
     : (api ? fullSceneElements(api.getSceneElementsIncludingDeleted()) : scene.elements);
+  // View mode stacks the camera in a column at the top left; Edit keeps it in the bottom dock.
+  const cameraControls = <div className="lm-camera" data-layout={mode === 'view' ? 'column' : 'row'} role="group" aria-label="Diagram framing">
+    {mode === 'view' && tree?.prepared.hasNestedBranches && <button type="button" className="lm-fold-all" disabled={controlsDisabled}
+      aria-label={expandsAll ? 'Expand all branches' : 'Collapse all branches'} title={expandsAll ? 'Expand all branches' : 'Collapse all branches'}
+      onClick={foldAllBranches}><ControlIcon name={expandsAll ? 'expandAll' : 'collapseAll'} /></button>}
+    <div className="lm-zoom" role="group" aria-label="Zoom"><ZoomButtons api={api} disabled={controlsDisabled} onStep={stepZoom} vertical={mode === 'view'} /></div>
+    <button type="button" disabled={controlsDisabled} title="Readable · zoom to read card text" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
+    <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+  </div>;
   const navigationControls = <div ref={legendAnchorRef} className="lm-map-controls-anchor">
     {!suspended && legendOpen && legendTriggerLabel && <div className="lm-diagram-guide-popover" style={legendMaxHeight ? { '--lm-legend-max-height': `${legendMaxHeight}px` } : undefined}>
       <DiagramGuide
@@ -998,12 +1016,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     </div>}
     <div className="lm-map-controls">
       {!loading && <Minimap api={api} scene={scene} stageRef={stageRef} initiallyOpen={mode === 'view'} />}
-      <div className="lm-camera" role="group" aria-label="Diagram framing">
-        <ZoomButtons api={api} disabled={controlsDisabled} onStep={stepZoom} />
-        <button type="button" disabled={controlsDisabled} title="Readable · zoom to read card text" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
-        <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
-        {legendTriggerLabel && <button ref={legendToggleRef} type="button" className="lm-legend-toggle" disabled={controlsDisabled} aria-label={legendTriggerLabel} title={legendTriggerLabel} aria-expanded={legendOpen} aria-controls={legendPanelId} onClick={() => setLegendOpen(value => !value)}><ControlIcon name="info" /></button>}
-      </div>
+      {mode === 'edit' && cameraControls}
+      {legendTriggerLabel && <button ref={legendToggleRef} type="button" className="lm-legend-toggle" disabled={controlsDisabled} aria-label={legendTriggerLabel} title={legendTriggerLabel} aria-expanded={legendOpen} aria-controls={legendPanelId} onClick={() => setLegendOpen(value => !value)}><ControlIcon name="info" /></button>}
     </div>
   </div>;
   return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
@@ -1012,6 +1026,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     <div className="lm-viewer-body">
     <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerMove={updateHoverCursor} onPointerLeave={clearHoverCursor} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.(READER_SURFACE)) { gestureRef.current.cancel(event); clearHoverCursor(); } }}>
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
+      {mode === 'view' && cameraControls}
       {mode === 'view' && navigationControls}
 
       <div className="lm-editor" onContextMenuCapture={openItemMenu}><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={onScrollChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={preventLinkOpen} /></div>

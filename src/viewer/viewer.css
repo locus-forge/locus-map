@@ -30,6 +30,8 @@
 .lm-area-warning { position: absolute; top: 12px; right: 12px; max-width: 360px; z-index: 3; padding: 8px 12px; background: #fff8dd; color: #664d14; border: 1px solid #dbc88c; border-radius: 8px; font-size: 12px; }
 .lm-drilldowns { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: clip; }
 .lm-drilldown { position: absolute; pointer-events: auto; }
+/* A round chevron port outside the card edge. The button is the click target
+   (at least --fold-hit); the chip inside is the smaller visible marker. */
 .lm-tree-fold {
   --fold-accent: var(--fold-accent-raw, #4e6b85);
   --fold-bg: #fff;
@@ -39,78 +41,61 @@
   pointer-events: auto;
   display: inline-grid;
   place-items: center;
-  min-width: 24px;
-  height: 24px;
+  min-width: var(--fold-hit, 28px);
+  height: var(--fold-hit, 28px);
   padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   cursor: pointer;
 }
-.lm-tree-fold[aria-expanded="false"][data-counted="true"] {
-  padding: 0 2px;
+/* A counted pill grows away from the card so its chevron stays on the port. */
+.lm-tree-fold[data-counted="true"][data-side="right"] {
+  transform: translate(calc(var(--fold-hit) / -2), -50%);
 }
-.lm-tree-fold[aria-expanded="false"][data-counted="true"][data-boxed="false"][data-side="right"] {
-  transform: translate(calc(-1 * var(--fold-size) / 2 - 2px), -50%);
-}
-.lm-tree-fold[aria-expanded="false"][data-counted="true"][data-boxed="false"][data-side="left"] {
-  transform: translate(calc(-100% + var(--fold-size) / 2 + 2px), -50%);
-}
-.lm-tree-fold[aria-expanded="false"][data-counted="true"][data-boxed="true"][data-side="right"] {
-  transform: translate(3px, -50%);
-}
-.lm-tree-fold[aria-expanded="false"][data-counted="true"][data-boxed="true"][data-side="left"] {
-  transform: translate(calc(-100% - 3px), -50%);
-}
-.lm-tree-fold[aria-expanded="false"][data-counted="true"][data-side="bottom"] {
-  transform: translate(-50%, 2px);
+.lm-tree-fold[data-counted="true"][data-side="left"] {
+  transform: translate(calc(-100% + var(--fold-hit) / 2), -50%);
 }
 .lm-tree-fold-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 1.5px;
+  gap: 2px;
   box-sizing: border-box;
   min-width: var(--fold-size);
-  width: var(--fold-size);
   height: var(--fold-size);
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--fold-accent) 38%, var(--fold-bg));
   border-radius: 999px;
-  color: color-mix(in srgb, var(--fold-accent) 68%, var(--fold-bg));
-  background: var(--fold-bg);
+  color: var(--fold-accent);
+  background: color-mix(in srgb, var(--fold-accent) 14%, var(--fold-bg));
   box-shadow: 0 0 0 2px var(--fold-halo);
-  transition: transform 140ms cubic-bezier(.22, 1, .36, 1), background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: transform 140ms cubic-bezier(.22, 1, .36, 1), background-color 140ms ease, color 140ms ease;
 }
 .lm-tree-fold[aria-expanded="false"] .lm-tree-fold-chip {
-  color: var(--fold-accent);
-  border-color: color-mix(in srgb, var(--fold-accent) 64%, var(--fold-bg));
-  background: color-mix(in srgb, var(--fold-accent) 12%, var(--fold-bg));
-  box-shadow: 0 0 0 2px var(--fold-halo), 0 1px 3px rgb(20 35 50 / 10%);
+  background: color-mix(in srgb, var(--fold-accent) 24%, var(--fold-bg));
 }
-.lm-tree-fold[aria-expanded="false"][data-counted="true"] .lm-tree-fold-chip {
-  width: auto;
-  padding: 0 5px 0 4px;
+.lm-tree-fold[data-counted="true"] .lm-tree-fold-chip {
+  padding: 0 6px 0 3px;
 }
 .lm-tree-fold-icon {
   display: block;
   flex: none;
-  width: max(8px, calc(var(--fold-size) - 5px));
-  height: max(8px, calc(var(--fold-size) - 5px));
+  width: calc(var(--fold-size) * .6);
+  height: calc(var(--fold-size) * .6);
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.45;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transition: transform 140ms ease;
 }
-.lm-tree-fold[data-counted="true"] .lm-tree-fold-icon {
-  width: max(6.5px, calc(var(--fold-size) - 8.5px));
-  height: max(6.5px, calc(var(--fold-size) - 8.5px));
-  stroke-width: 1.6;
-}
+/* The icon draws a left chevron; rotate it to the direction the branch moves. */
+.lm-tree-fold[data-direction="right"] .lm-tree-fold-icon { transform: rotate(180deg); }
+.lm-tree-fold[data-direction="up"] .lm-tree-fold-icon { transform: rotate(90deg); }
+.lm-tree-fold[data-direction="down"] .lm-tree-fold-icon { transform: rotate(-90deg); }
 .lm-tree-fold-count {
   font-family: var(--lm-font);
-  font-size: max(9px, calc(var(--fold-size) - 6px));
+  font-size: max(9px, calc(var(--fold-size) - 8px));
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -118,21 +103,10 @@
 }
 .lm-tree-fold:hover .lm-tree-fold-chip,
 .lm-tree-fold:focus-visible .lm-tree-fold-chip {
-  color: var(--fold-accent);
-  border-color: var(--fold-accent);
-  background: color-mix(in srgb, var(--fold-accent) 12%, var(--fold-bg));
-  box-shadow: 0 0 0 2px var(--fold-halo), 0 1px 5px rgb(20 35 50 / 16%);
-  transform: scale(1.12);
+  background: color-mix(in srgb, var(--fold-accent) 30%, var(--fold-bg));
+  transform: scale(1.1);
 }
-.lm-tree-fold[aria-expanded="false"]:hover .lm-tree-fold-chip,
-.lm-tree-fold[aria-expanded="false"]:focus-visible .lm-tree-fold-chip {
-  background: color-mix(in srgb, var(--fold-accent) 20%, var(--fold-bg));
-  box-shadow: 0 0 0 2px var(--fold-halo), 0 2px 6px rgb(20 35 50 / 18%);
-  transform: scale(1.06);
-}
-.lm-tree-fold:active .lm-tree-fold-chip {
-  transform: scale(.94);
-}
+.lm-tree-fold:active .lm-tree-fold-chip { transform: scale(.94); }
 .lm-tree-fold:focus-visible { outline: 0; }
 .lm-tree-fold:focus-visible .lm-tree-fold-chip {
   outline: 2px solid var(--lm-accent);
@@ -143,19 +117,19 @@
   --fold-bg: #121212;
   --fold-halo: rgb(18 18 18 / 96%);
 }
+.lm-viewer[data-theme="dark"] .lm-tree-fold-chip {
+  background: color-mix(in srgb, var(--fold-accent) 26%, var(--fold-bg));
+}
 .lm-viewer[data-theme="dark"] .lm-tree-fold[aria-expanded="false"] .lm-tree-fold-chip {
-  background: color-mix(in srgb, var(--fold-accent) 22%, var(--fold-bg));
-  box-shadow: 0 0 0 2px var(--fold-halo), 0 1px 4px rgb(0 0 0 / 34%);
+  background: color-mix(in srgb, var(--fold-accent) 36%, var(--fold-bg));
 }
 .lm-viewer[data-theme="dark"] .lm-tree-fold:hover .lm-tree-fold-chip,
 .lm-viewer[data-theme="dark"] .lm-tree-fold:focus-visible .lm-tree-fold-chip {
-  background: color-mix(in srgb, var(--fold-accent) 24%, var(--fold-bg));
+  background: color-mix(in srgb, var(--fold-accent) 44%, var(--fold-bg));
 }
-.lm-viewer[data-theme="dark"] .lm-tree-fold:focus-visible .lm-tree-fold-chip {
-  outline-color: #9bc0e6;
-}
+.lm-viewer[data-theme="dark"] .lm-tree-fold:focus-visible .lm-tree-fold-chip { outline-color: #9bc0e6; }
 @media (prefers-reduced-motion: reduce) {
-  .lm-tree-fold-chip { transition: none; }
+  .lm-tree-fold-chip, .lm-tree-fold-icon { transition: none; }
 }
 .lm-drilldown > button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; color: #416180; background: transparent; cursor: pointer; }
 .lm-drilldown > button:focus-visible { outline: 0; }
