@@ -101,7 +101,7 @@ export function destinationTitle(member, view, cardTitle) {
   return [...new Set([member?.title, viewTitle, cardTitle].filter(Boolean))].join(' › ');
 }
 
-export function qualifiedDetailTargets(catalog, route, installation) {
+export function qualifiedDetailTargets(catalog, route, installation, returnRoute) {
   const projection = installation.projected.get(route.view);
   const triggers = new Set([...projection.nodes, ...projection.edges].map(item => item.id));
   const targets = new Map();
@@ -125,6 +125,14 @@ export function qualifiedDetailTargets(catalog, route, installation) {
   for (const [trigger, target] of chainDetailTargets(installation.chain, route.view)) targets.set(trigger, {
     ...target, destination: { from: { ...route, trigger }, to: { map: route.map, view: target.viewId } },
   });
+  if (returnRoute) {
+    for (const target of targets.values()) {
+      const { to } = target.destination;
+      if (!target.disabled && sameProjectRoute(to, returnRoute) && (!to.node || to.node === returnRoute.node)) {
+        target.isReturn = true;
+      }
+    }
+  }
   return targets;
 }
 

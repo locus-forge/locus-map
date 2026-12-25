@@ -240,6 +240,7 @@ async function runViewer() {
     links: [
       { from: { map: 'overview', view: home, trigger: 'api' }, to: { map: 'details', view: home } },
       { from: { map: 'overview', view: home, trigger: 'system' }, to: { map: 'details', view: home } },
+      { from: { map: 'details', view: home, trigger: 'api' }, to: { map: 'overview', view: home, node: 'api' } },
     ],
   };
   const saved = new Map(catalog.documents.map(doc => [doc.id, { revision: 1, path: doc.relativePath, bundle }]));
@@ -408,12 +409,18 @@ async function runViewer() {
   assert(action?.textContent === 'Details file › Support map' && arrow?.textContent === '↘', 'Inspector must expose both target controls');
   const drilldown = active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]');
   assert(drilldown, 'overlay lacks equivalent accessible action');
-  assert(drilldown.querySelector('svg.lm-drilldown-icon') && getComputedStyle(drilldown).borderTopWidth === '0px',
-    'overlay drilldown must use a borderless SVG arrow control');
+  const fold = drilldown.querySelector('svg.lm-page-corner');
+  assert(fold && getComputedStyle(drilldown).borderTopWidth === '0px', 'missing borderless folded corner');
   const drilldownBox = drilldown.getBoundingClientRect();
-  assert(drilldownBox.width >= 22 && drilldownBox.height >= 22, 'overlay drilldown hit target shrank below 22px');
+  assert(drilldownBox.width === 36 && drilldownBox.height === 36, 'a full card needs a 36px hit area');
+  assert(fold.getBoundingClientRect().width * 24 / 32 === 24, 'unexpected resting fold size');
   card.querySelector('[aria-label="Close details"]').click();
   assert(document.activeElement === editor(), 'closing mouse Inspector did not return to the canvas');
+  api.updateScene({ appState: { gridModeEnabled: true } });
+  await until(() => drilldown.querySelector('.lm-drilldown-badge') && !drilldown.querySelector('.lm-page-corner'),
+    'the corner mask covered the grid');
+  api.updateScene({ appState: { gridModeEnabled: false } });
+  await until(() => drilldown.querySelector('.lm-page-corner'), 'the fold did not return after disabling the grid');
   const zoomBeforeWheel = api.getAppState().zoom.value;
   const wheelCanvas = active().querySelector('.lm-editor canvas');
   const wheelRect = wheelCanvas.getBoundingClientRect();
@@ -516,6 +523,8 @@ async function runViewer() {
   assert(current().mapId === 'overview' && route() === `overview/${home}` && cap.isConnected, 'unconfirmed target replaced source');
   targetGate.resolve();
   await arrived('details', home);
+  await until(() => active().querySelector('.lm-drilldown button[aria-label^="Return to "]'),
+    'the card pointing back to the source needs a return control');
   readHook = () => {};
   api.updateScene({ appState: { scrollX: 177, scrollY: 47, zoom: { value: .9 } } });
   await until(() => camera()[0] === 177, 'details camera did not update');
