@@ -18,6 +18,9 @@ import { openLocalDocument } from '../../src/bundle/localDocument.mjs';
 import { createProjectClient } from '../../src/bundle/projectClient.js';
 import { localFileVersion } from '../../src/freshness/local.js';
 import { sceneFor } from '../adapter/helpers.js';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 /** Deterministic browser-free build stand-in that runs real .mjs execution, inline materials packing, and bundle serialization. */
 async function deterministicTopicBuild({ sourcePath, sourceRoot, outputDir, detailsFilesPath }, { publishVerified }) {
@@ -287,6 +290,7 @@ export default {
   const fourth = await buildTopicModule({ sourcePath: mjsPath }, { build: deterministicTopicBuild });
   assert.equal(fourth.publication, 'candidate');
   assert.equal(await readFile(dest, 'utf8'), manuallySaved);
+  assert.deepEqual((await fs.readdir(topicDir)).filter(name => name.endsWith('.generated')), []);
 
   // 5. buildDiagram refuses --details-files when --source is a native .mjs module.
   await assert.rejects(

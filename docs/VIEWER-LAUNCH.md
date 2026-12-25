@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-23T20:39:32Z"
-source_commit: "53add14f3adb"
+updated: "2026-12-25T21:50:02Z"
+source_commit: "bdfecb4c17a4"
 update_event: "user_request"
-context: "changes=XL files=39"
+context: "changes=XL files=111"
 ---
 
 # Start the local viewer
@@ -112,7 +112,7 @@ Use **Export edits** to hand a drawing change to an agent. For version history, 
 
 ## Deliver an agent-authored map
 
-When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`, `__pycache__/`, `node_modules/`) and preserve other files in the destination. Build-input receipts live in machine-local state under `~/.locus-map/build-inputs/` outside Git; keep local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. Open an existing bookmark directly to inspect that page with local controls.
+When the user names a tab, resolve its `folder` from `~/.locus-map/projects.toml`. Put the finished `.locus-map.json` (and optional namesake `<topic>.mjs`) in `<folder>/<topic>/<topic>.locus-map.json` (and nested subtopics directly under `<folder>/<topic>/<subtopic>/<subtopic>.locus-map.json`, without a `pages/` wrapper; see [viewing and saving documents](LOCAL-DOCUMENT.md)). Use the conventional project `.locus-map` location when the task names a checkout without a destination tab. Keep non-topic folders inside reserved ignored directories (`archive/`, `artifacts/`, `builds/`, `materials/`, `source/`, `helpers/`, `data/`, `__pycache__/`, `node_modules/`) and preserve other files in the destination. Build-input receipts (`~/.locus-map/build-inputs/`) and generated map baselines (`~/.locus-map/generated/`, or `LOCUS_MAP_STATE_DIR`) live in machine-local state outside user folders (see [Source-route updates](LOCAL-DOCUMENT.md#source-route-updates)); keep legacy or local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) ignored in `.gitignore`. Use **Refresh library** in the open workspace or run `locus-map view` in the registered project directory. Open an existing bookmark directly to inspect that page with local controls.
 
 ## Observe inputs for an ordinary map
 
@@ -183,7 +183,7 @@ locus-map build --tasks-dir .tasks --map map.mjs --include-archived
 
 Open the same portable file directly with `locus-map view .tasks/map.locus-map.json`. Both routes restore its saved card positions and arrow geometry. To retain the generated source, PNG and check report, pass `--out-dir` with a new directory outside the task source. The build takes the same write lock as the document editor. Close a writable view before rebuilding. If the task facts or author module change during the build, the previous portable file is preserved and the new output directory is discarded.
 
-Check the build result's `publication` field. A value of `published` means the generated task map is current. If the working map has edits or its generated origin is unknown, the build keeps it and returns `candidate` with a separate `candidateBundlePath`. Open the candidate to inspect it. To adopt the newest candidate, close the writable viewer, move the current file to a new archive path and copy the reviewed candidate to the vacated `currentBundlePath`. A subsequent build can publish over that known generated version.
+Check the build result's `publication` field. A value of `published` means the task map matched its machine-local baseline under `~/.locus-map/generated/` and updated in place (this confirms build checks, not task or source truth). If the working map has edits, its baseline is missing or moved, or `LOCUS_MAP_STATE_DIR` is unsafe or unreadable at check time, the build keeps it and returns `candidate` with `candidateBundlePath`—keep any temporary `--out-dir` until reviewed (a post-replacement state write failure may still return `published` with `publicationWarning`; see [Source-route updates](LOCAL-DOCUMENT.md#source-route-updates)). Open the candidate to inspect it. To adopt the newest candidate, close the writable viewer, move the current file to a new archive path and move or copy the reviewed candidate to the vacated `currentBundlePath`. A subsequent build can publish over that known generated version; the portable file itself works without private state.
 
 When opening or refreshing Tasks detects outdated inputs, the viewer shows the configured rebuild command beside the last saved diagram. It checks input modification times against the document and validates task bindings. Saving a layout can advance the document timestamp and hide an earlier input edit. If the task IDs and original paths no longer match the local records, the saved scene stays readable and the live task index is unavailable until the next build.
 

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 const cli = fileURLToPath(new URL('../../scripts/locus-map.mjs', import.meta.url));
 const starter = new URL('../../skills/locus-map/assets/task-map.mjs', import.meta.url);
@@ -28,6 +31,7 @@ for (const count of [65, 500]) test(`public build exports a vertical map of ${co
   const { stdout } = await run(process.execPath, [cli, 'build', '--tasks-dir', 'items', '--out-dir', 'result'], { cwd: root });
   const result = JSON.parse(stdout);
   assert.equal(result.render, 'passed');
+  assert.deepEqual((await readdir(dir)).filter(name => name.endsWith('.generated')), []);
   const portable = await readFile(join(root, result.bundlePath));
   assert.deepEqual(await readFile(join(root, result.publishedBundlePath)), portable);
   const bundle = JSON.parse(portable);

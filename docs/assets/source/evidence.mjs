@@ -5,11 +5,11 @@
 export const evidence = {
   question: {
     details: 'The reader gives a coding agent a repository and a question. Here the useful answer starts at the Save action and ends with what a reader sees after reopening the map.',
-    sources: ['docs/DIAGRAM-COMMUNICATION.md:46-51', 'skills/locus-map/SKILL.md:6-24'],
+    sources: ['docs/DIAGRAM-COMMUNICATION.md:48-53', 'skills/locus-map/SKILL.md:6-21'],
   },
   author: {
     details: 'The agent follows the calls that explain the answer and decides which facts belong on the canvas. In this source route the agent writes a JavaScript module that pairs shapes and arrows with named nodes and relations. Each can carry a note and precise code references.',
-    sources: ['skills/locus-map/SKILL.md:52-58', 'docs/DIAGRAM-COMMUNICATION.md:45-50', 'docs/DIAGRAM-SOURCE.md:132-141', 'docs/DIAGRAM-SOURCE.md:273-284'],
+    sources: ['skills/locus-map/SKILL.md:31-54', 'docs/DIAGRAM-COMMUNICATION.md:48-53', 'docs/DIAGRAM-SOURCE.md:218-227', 'docs/DIAGRAM-SOURCE.md:381-393'],
   },
   build: {
     details: 'Map runs the trusted module with its installed Draw library. The compiler checks references to scene elements, creates the model and view, and attaches the model IDs to the drawing. An unknown binding or an arrow that contradicts its declared direction can stop the build.',
@@ -34,11 +34,11 @@ export const evidence = {
   },
   conflict: {
     details: 'A different save or an external file change can make this window stale. The file owner refuses the write. Preserve unsaved work before reopening the current version and deciding which changes to reapply.',
-    sources: ['src/bundle/localDocument.mjs:255-261', 'docs/LOCAL-DOCUMENT.md:174', 'src/viewer/SceneEditPrompt.jsx:89-99'],
+    sources: ['src/bundle/localDocument.mjs:255-261', 'docs/LOCAL-DOCUMENT.md:236', 'src/viewer/SceneEditPrompt.jsx:89-99'],
   },
   save: {
     details: 'The local writer prepares a replacement, keeps a restore copy and reads the file back before confirming a fresh revision. On reopen, the viewer displays the stored coordinates. The agent’s original .mjs file stays as authored.',
-    sources: ['docs/LOCAL-DOCUMENT.md:165-172', 'src/bundle/localDocument.mjs:305-314', 'src/bundle/chain.js:372-381'],
+    sources: ['docs/LOCAL-DOCUMENT.md:228-234', 'src/bundle/localDocument.mjs:305-314', 'src/bundle/chain.js:372-381'],
   },
   reject: {
     details: 'A mapped title belongs to the authored explanation. If the drawing changes that title, the check reports NODE_LABEL_CHANGED. The proposed label is still useful as feedback and can be copied from the draft.',
@@ -46,24 +46,24 @@ export const evidence = {
   },
   rebuild: {
     details: 'The agent compares the proposed change with the repository, updates the agreed source and reruns the build. If the active file has diverged from its generated version, the builder preserves it and reports a separate candidate. The reader can compare both before choosing a replacement.',
-    sources: ['src/viewer/sceneEditPrompt.js:83-93', 'scripts/lib/topic-map-build.mjs:183-188', 'scripts/lib/topic-map-build.mjs:203-218', 'scripts/lib/topic-map-build.mjs:253-264'],
+    sources: ['src/viewer/sceneEditPrompt.js:83-93', 'scripts/lib/topic-map-build.mjs:134-145', 'scripts/lib/topic-map-build.mjs:155-178', 'scripts/lib/topic-map-build.mjs:209-226'],
   },
   brief: {
     details: 'The question tells the agent what to trace. For this example the reader needs to know which file changes, which checks run and what happens if the proposed name differs.',
-    sources: ['docs/DIAGRAM-COMMUNICATION.md:46-51', 'skills/locus-map/SKILL.md:19-24'],
+    sources: ['docs/DIAGRAM-COMMUNICATION.md:48-53', 'skills/locus-map/SKILL.md:13-21'],
   },
   module: {
     details: 'The agent invokes locus-map build --source with a module named after its topic folder. The CLI routes it to the topic builder, which runs the module and reads the exported declarations. A module that fails to execute stops the build.',
-    sources: ['scripts/build-map.mjs:105-130', 'scripts/lib/topic-map-build.mjs:302-312', 'src/authoring/buildDiagram.mjs:167-190', 'src/authoring/canvasSource.mjs:45-70'],
+    sources: ['scripts/build-map.mjs:105-130', 'scripts/lib/topic-map-build.mjs:253-267', 'src/authoring/buildDiagram.mjs:167-190', 'src/authoring/canvasSource.mjs:45-70'],
   },
   output: {
     condition: 'The model, scene, saved bundle and separate restore pass the build checks.',
     details: 'Map reads back the file and compares the restored scene with the built scene. The editable document travels separately from the PNG preview and check.json. These checks establish that the map can be rendered and restored. The source claims remain unverified.',
-    sources: ['src/authoring/buildDiagram.mjs:350-370', 'src/authoring/buildDiagram.mjs:378-398', 'docs/DIAGRAM-SOURCE.md:242-250', 'docs/DIAGRAM-SOURCE.md:259-261'],
+    sources: ['src/authoring/buildDiagram.mjs:350-370', 'src/authoring/buildDiagram.mjs:378-398', 'docs/DIAGRAM-SOURCE.md:329-335', 'docs/DIAGRAM-SOURCE.md:357-370'],
   },
   open: {
     details: 'Opening a saved file loads its model, view and scene without executing the authoring module. A bound local session also receives the path, revision and write permission. A manually imported file can be downloaded as a copy.',
-    sources: ['src/viewer/ViewChainViewer.jsx:132-146', 'src/viewer/chainInstallation.js:6-15', 'src/bundle/chain.js:372-381', 'docs/LOCAL-DOCUMENT.md:199'],
+    sources: ['src/viewer/ViewChainViewer.jsx:132-146', 'src/viewer/chainInstallation.js:6-15', 'src/bundle/chain.js:372-381', 'docs/LOCAL-DOCUMENT.md:263'],
   },
   select: {
     details: 'Map converts the click to a scene position and resolves the element’s semantic ID. A bound arrow and its caption identify the same relation. The selected item determines which explanation the Inspector displays.',
@@ -81,7 +81,7 @@ export const evidence = {
   moved: {
     condition: 'Only position changed and the bound file is current and writable.',
     details: 'New coordinates can preserve every mapped name and connection. The writer needs the current revision so that another window’s saved work cannot be silently replaced. After readback, the new revision becomes the basis for the next save.',
-    sources: ['docs/LOCAL-DOCUMENT.md:170-172', 'src/bundle/localDocument.mjs:255-262', 'src/bundle/localDocument.mjs:305-314'],
+    sources: ['docs/LOCAL-DOCUMENT.md:232-234', 'src/bundle/localDocument.mjs:255-262', 'src/bundle/localDocument.mjs:305-314'],
   },
   renamed: {
     condition: 'A mapped name differs from the admitted scene.',
@@ -91,6 +91,6 @@ export const evidence = {
   proposal: {
     condition: 'The reader chooses to send a change to the authoring agent.',
     details: 'The reader can use Copy prompt or Export edits and give the result to the agent. This transfers a proposal and its diagnostics. It does not send anything automatically or update the source on its own.',
-    sources: ['src/viewer/SceneEditPrompt.jsx:89-99', 'src/viewer/sceneEditPrompt.js:83-93', 'docs/LOCAL-DOCUMENT.md:165-166'],
+    sources: ['src/viewer/SceneEditPrompt.jsx:89-99', 'src/viewer/sceneEditPrompt.js:83-93', 'docs/LOCAL-DOCUMENT.md:228'],
   },
 }

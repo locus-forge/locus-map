@@ -26,7 +26,7 @@ async function fixture(t) {
 test('explicit methods preserve actual UTF-8 text and exact role paths without granting reader access', async (t) => {
   const { input, host } = await fixture(t);
   const captured = await captureCompactMethods(input, [host]);
-  assert.equal(captured.methods.length, 21);
+  assert.equal(captured.methods.length, compactMethodDeclarations(input).length + 1);
   assert.equal(captured.methods.find((row) => row.id === host.id).text, '\uFEFFОбщий метод\n');
   const prepared = { ...input, schemaVersion: 5, ...captured };
   await assertCompactMethodsCurrent(prepared);

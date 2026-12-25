@@ -12,9 +12,11 @@ independent factual evidence. The [preparer](prepare.mjs) uses the existing Map 
 | `decision` | decision | Follow the checks down the center. Each stop leaves its check diagonally. The two pickup methods share the last level. |
 | `archimate` | semantic | Application Process → Application Component flow; write Access from component to Data Object with that component as owner. |
 
-Run from the selected Map product root after installing its pinned dependencies. Read `skills/locus-map/references/05-check/build-environment.md` from that product root and run its
-preflight first: Node, installed Chromium and loopback access are required. The commands install nothing. Create
-`.local/` first if absent. Both named directories must be new; a retry uses another directory.
+Run from the selected Map product root after installing its pinned dependencies. Check `locus-map doctor --json`
+(or `node scripts/locus-map.mjs doctor --json`) first: Node, an installed local Chrome/Chromium/Edge browser, and
+`127.0.0.1` loopback listening are required (see `docs/DSL-AUTHORING.md#conditional-browser-dependency`); never pass
+`--no-sandbox` or weaken checks on an environment refusal. The commands install nothing. Create `.local/` first if
+absent. Both named directories must be new; a retry uses another directory.
 
 ```sh
 node skills/locus-map-research/assets/examples/prepare.mjs component .local/library-component-input

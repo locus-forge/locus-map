@@ -23,6 +23,9 @@ import { compileDrawSceneSource, prepareDrawSceneExport } from '../../src/author
 import { extractInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { buildTopicModule } from '../../scripts/lib/topic-map-build.mjs';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 const BROWSER_TESTS = process.env.LOCUS_MAP_BROWSER_TESTS === '1';
 

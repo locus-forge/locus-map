@@ -2,10 +2,9 @@
 
 Use this method for a new repository explanation or to repair a reader's misunderstanding.
 It supplies the explanation decisions within R0–R7 and S4–S9, not another pipeline, schema or required report.
-The stage contract owns admission; `skills/locus-map/references/authoring-order.md` owns building and delivery.
+The stage contract owns admission; [formal build, traceability, and cold reading](build-and-reading.md) and `docs/DSL-AUTHORING.md` own building, placement updates on unchanged accepted facts, and delivery.
 All instructions needed for this method are local. Do not require FPF Work, a global skill resolver,
 an external methods repository, or reading the provenance links below.
-For movement or styling on unchanged accepted facts, use the existing light route.
 A source draft uses the reader principles, relevant source checks and "Choose the form by comparison". Draw supplies general
 composition guidance when available. Keep its chosen question, format and forms. The research-specific steps
 below apply independently of the installed Draw version. A source `.mjs` does not confer research acceptance.
@@ -78,7 +77,7 @@ If an explicit notation or required distinction would be lost, return the confli
 
 ## Design the whole explanation before placing nodes
 
-At R6 confirm the family/route selected by `locus-map` against `docs/capabilities.json`, then make the
+At R6 confirm the chosen family and presentation profile against `skills/locus-map-research/references/stages.json`, `docs/MODEL-CONTRACT.md`, and `docs/DSL-AUTHORING.md`, then make the
 Narrative Decision required by `docs/DIAGRAM-COMMUNICATION.md`: a disposable outline of the
 answer, its main path, guards, outcomes, single-view projection, canonical IDs and evidence. Use the packet's existing
 view plan and review evidence; do not create another semantic source or admission gate.
@@ -86,7 +85,7 @@ view plan and review evidence; do not create another semantic source or admissio
 Start with the whole answer: initiator, input, main actions, result, and the conditions that rule out a wrong reading.
 One run creates one diagram: exactly one view and empty links. Do not add detail views automatically.
 Confirm applicability and choose composition within the admitted family, preserving the requested type and content.
-An incompatible family/route returns to `skills/locus-map/references/02-choice/selection.md`; compare as the next section
+An incompatible family, source-only profile, or unsupported formal notation returns to the coordinator or user with the concrete conflict; compare as the next section
 describes when useful. Style does not change the question or relations.
 At a real limit, report the gap or a concrete compromise; do not silently narrow a material question.
 The technical maximum number of views preserves format compatibility and is not a goal of ordinary authoring.
@@ -119,10 +118,10 @@ Use this section on either route when more than one form or composition could an
 form would hide or lose something the request asks to see, or when the required content is hard to follow at the intended reading scale.
 A request with one obvious form needs one sentence naming it and why; do not invent alternatives.
 
-1. Start from what must be seen: the verbatim request and its included items (`Must show` in a source draft's
-   handoff; the verbatim frame and reader tasks on the research route), on the surface the reader will use.
+1. Start from what must be seen: the verbatim request and its included items (the request and agreed scope on a source
+   draft; the verbatim frame and reader tasks on the research route), on the surface the reader will use.
    A static image shows only the canvas; a card counts only where the delivery makes cards available.
-2. Compare supported alternatives within `docs/capabilities.json`. Changing a family or profile alone
+2. Compare supported families and profiles within `docs/MODEL-CONTRACT.md` and `docs/VIEW-CHAIN.md`. Changing a family or profile alone
    does not test a layout. Compare what the reader can follow in each grouping, direction or arrangement.
    Treat unavailable forms as limits. Keep sequence lifelines for ordered messages. See “2. Accept a Narrative
    Decision before graph generation” in `docs/DIAGRAM-COMMUNICATION.md`.
@@ -140,10 +139,10 @@ A request with one obvious form needs one sentence naming it and why; do not inv
    another route is the user's choice.
 
 No number of candidates is required, and none has to be built or rendered for the comparison; on the research route
-nothing is built or rendered before independent R7 acceptance. Record the result where the route already keeps decisions: `View choice` in a
-source draft's `handoff.md`; on the research route the Narrative Decision and, in the packet, the view's family,
-profile and `placementIntent`, which begins with the choice and its reason, before the role mapping. Name each
-rejected real candidate with what it would hide.
+nothing is built or rendered before independent R7 acceptance. On a source draft, state the chosen form directly in the
+reply or draft comparison without creating a handoff file; on the research route, record the choice in the Narrative
+Decision and, in the packet, the view's family, profile and `placementIntent`, which begins with the choice and its
+reason, before the role mapping. Name each rejected real candidate with what it would hide.
 
 For example, a request asks for every stage of a process, who performs each stage and where its files are stored.
 The reader needs a fixed-size printed handout, and two full rows make its labels too small. Merging the stages into one card
@@ -168,8 +167,8 @@ requested fixed size). Fit alone is not readability. On branching or decision vi
 by both its label and its line, verify every outgoing and return direction on the real rendered output, and do
 not excuse an unnecessary zigzag because crossings are zero. Check that title, question, arrow convention and key reach each requested delivery surface, and that
 each included item of the request is visible there, not only the IDs the projection selected.
-If the current exporter omits context, retain it in the supported viewer or companion handoff and disclose
-the export limitation. A companion does not satisfy a requested standalone-image requirement; leave that
+If the current exporter omits context, retain it in the supported viewer or a companion note and disclose
+the export limitation. A companion note does not satisfy a requested standalone-image requirement; leave that
 requirement unmet unless the supported output actually meets it. Do not introduce a second renderer.
 
 ## Check what the reader can reconstruct

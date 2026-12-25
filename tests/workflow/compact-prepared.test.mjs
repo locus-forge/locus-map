@@ -11,6 +11,7 @@ import { contract, budgetFixture, inputFixture } from './fixtures.mjs';
 import { checkMapInput } from '../../scripts/lib/workflow/route.mjs';
 import { mapInputSchema } from '../../scripts/lib/workflow/schemas.mjs';
 import { prepareMapRun } from '../../scripts/prepare-locus-map-run.mjs';
+import { compactMethodDeclarations } from '../../scripts/lib/workflow/compact-methods.mjs';
 import { researchFrameSchema } from '../../src/research/schemas.mjs';
 
 test('prepared requests and their R0 schema preserve long questions without a field ceiling', () => {
@@ -84,7 +85,7 @@ test('preparer captures real method inputs and refuses pre-materialized values',
   inputValue.productRoot = fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/u, '');
   const request = { inputValue, budget: budgetFixture(), methodFiles: [] };
   const prepared = await prepareMapRun(request, { checkPaths: false });
-  assert.equal(prepared.inputValue.methods.length, 20);
+  assert.equal(prepared.inputValue.methods.length, compactMethodDeclarations(inputValue).length);
   const guide = prepared.inputValue.methods.find(method =>
     method.path === resolve(inputValue.productRoot, 'skills/locus-map-research/references/explanation-design.md'));
   for (const duty of ['research', 'units', 'synthesis', 'sourceReviewer'])

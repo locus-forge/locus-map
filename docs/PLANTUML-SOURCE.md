@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-19T15:42:56Z"
+updated: "2026-12-25T21:40:45Z"
 ---
 
 # PlantUML input in Locus Map
@@ -22,8 +22,9 @@ Map imports the C4 subset described in `references/legacy/plantuml-macros.md`.
 See `references/legacy/source-schema.md` for schema-v1 data and limits.
 `assets/locus-map.puml` is the preview stub and `assets/examples/` contains the
 invented C4, editorial and minimal sources. Some Draw examples use [retired Map profiles](DIAGRAM-SOURCE.md#retired-source-profiles).
-Use [the Map examples](../skills/locus-map/assets/examples/README.md) for current builds. Follow the skill's conditional
-references for source reading, meaning, layout and inspection.
+For new Map authoring, prefer native `.mjs` sources (`draw-scene-v1` or schema-v1 profiles)
+described in [Map sources](DIAGRAM-SOURCE.md) and [the Map skill](../skills/locus-map/SKILL.md).
+PlantUML input remains supported by the builder for existing and text-first sources.
 
 Node ESM consumers can resolve resources independently of installation layout:
 

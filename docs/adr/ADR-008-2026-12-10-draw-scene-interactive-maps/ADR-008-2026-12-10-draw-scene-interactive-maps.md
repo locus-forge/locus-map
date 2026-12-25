@@ -3,10 +3,10 @@ title: "Admit custom Draw Scene sources as first-class interactive maps"
 type: adr
 status: active
 accepted: "2026-12-10"
-updated: "2026-12-22T19:22:57Z"
-source_commit: "053f628ac9a0"
+updated: "2026-12-25T21:40:46Z"
+source_commit: "bdfecb4c17a4"
 update_event: "user_request"
-context: "changes=L files=27"
+context: "changes=XL files=99"
 ---
 
 # Admit custom Draw Scene sources as first-class interactive maps
@@ -18,6 +18,15 @@ admitted directly through `locus-map build --source <topic>/<topic>.mjs` and com
 into standard `.locus-map.json` documents with full clickable Inspector (`details`,
 inline `materials`, `sources`, and `[[links]]`), official Chromium
 restore/PNG verification, and safe View/Edit/Save persistence.
+
+## Draft variants in the main skill (2026-12-26)
+
+On 2026-12-26 the owner folded draft exploration into
+[the Map skill](../../../skills/locus-map/SKILL.md)
+([draft variants](../../../skills/locus-map/references/draft-variants.md)) instead of
+keeping a separate `locus-map-draft` skill. Approved `drafts/<variant>/<variant>.mjs`
+scenes are promoted directly into `<topic>/<topic>.mjs` and built into
+`<topic>/<topic>.locus-map.json`, preserving the original `draw-scene-v1` decision.
 
 ## Interactive reading scale (2026-12-22)
 

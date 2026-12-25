@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-20T01:12:58Z"
+updated: "2026-12-25T21:40:45Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -11,31 +11,33 @@ This is the shared authoring and acceptance contract for `skills/locus-map/SKILL
 current model and official Excalidraw renderer, not a new schema, C4 engine, textual DSL or workflow executor.
 The original Task, model contract, source evidence and authorization remain authoritative.
 
-For a new explanation and for correcting a misunderstanding in the research route, apply
+In the opt-in **research route**, apply
 [explanation through a graph](../skills/locus-map-research/references/explanation-design.md)
-within the existing R0–R7 and S4–S9. The source route uses its reader principles (one question, story roles,
-deletion) and its form comparison, without its acceptance steps or its `.mjs` author.
+within the existing R0–R7 and S4–S9. Ordinary **source-route** authoring follows the reader rules
+in this document (one question, clear roles, deletion, form choice) without reading
+`skills/locus-map-research/` materials.
 
 ## Two authoring routes
 
-The skill's default **source route** draws one diagram from a Draw scene or card source
-(`.mjs`, `.puml` or `.map.json`, see [source layouts](DIAGRAM-SOURCE.md#choosing-a-source-layout)) and
-always produces a draft with `claims: "unverified"`. The reader rules of sections 1, 3, 4 and 5 apply to it, but
-their field names describe the semantic model, which the source route never writes by hand: the compiler fills it.
-For card sources, `title` and `question` become `model.title` and `model.description`; node `kind` selects `node.kind` and
-`technical.type`; `body` becomes `technical.responsibility`; `technology`, `tag` and `external` become the matching
-`technical` fields; node and relation `details` become `node.body` and `edge.body`; relation `condition` becomes
-`edge.condition`; root `language` becomes `technical.language` on every node; the profile sets the presentation
-marker. The closed palette of section 5 and its "Existing-field presentation convention" apply only to documents
-written directly as a semantic model; in the card source route the selected profile owns
-colours and shapes, and `page.legend` is the visible key. The independent acceptance
-gate of section 2, the reader check of section 6 and the R0–R7/S4–S9 order apply to the **research route**, which is
-required when the user asks for a verified diagram or for a decision, sequence or ArchiMate view. In the source
-route the author keeps the narrative (question, story roles, guards, evidence) in `facts.md`,
-[reviews the plan](../skills/locus-map/references/04-author/diagram-plan.md) before authoring the full source, builds and inspects
-drafts freely, and never calls the result verified. Its `condition` field stays in the Inspector, so a
-behaviour-changing guard must also be visible on the canvas through the label wording or a page note. A split into
-an overview and a detail is proposed to the user, never made on the author's own.
+The default **source route** builds one diagram from a Draw scene or card source (`.mjs`, `.puml` or `.map.json`,
+see [source layouts](DIAGRAM-SOURCE.md#choosing-a-source-layout)) and always produces a draft (`status: "draft"`,
+`claims: "unverified"`). Sections 1, 3, 4 and 5 apply to it, though the compiler fills the underlying semantic model:
+for card sources, `title`/`question` map to `model.title`/`model.description`; node `kind` selects `node.kind` and
+`technical.type`; `body` becomes `technical.responsibility`; `technology`, `tag` and `external` map to matching
+`technical` fields; `details` map to `node.body`/`edge.body`; `condition` maps to `edge.condition`; root `language`
+sets `technical.language`; and the profile sets the presentation marker. Section 5's closed palette and
+"Existing-field presentation convention" apply only to direct semantic-model documents; in card sources the profile
+owns colours and shapes and `page.legend` is the visible key. In the source route, gather facts directly from sources,
+author `<topic>.mjs` (`draw-scene-v1` or a card profile), build with `locus-map build --source`, inspect the result,
+and never report a draft as verified. Because `condition` stays in the Inspector, show any behaviour-changing guard on
+the canvas too (in the label or a page note). Propose any overview/detail split to the user instead of making it
+unilaterally.
+
+The opt-in **research route** adds section 2's independent acceptance gate, section 6's reader check, and the
+R0–R7/S4–S9 order. Use it when the user explicitly requests a verified model or diagram, a canonical `component`,
+`sequence` or `decision` view family (model-enforced containment, total message order, or decision family), or the
+ArchiMate application subset. Ordinary branching flows and sequence drawings are allowed on `draw-scene-v1` in the
+source route as drafts (`claims: "unverified"`).
 
 The route selects how claims are established, not what the diagram shows. Within its supported forms either route may depict
 this authoring or research process without executing it; an instruction not to run a workflow does not
@@ -106,8 +108,8 @@ When the requested output has fixed dimensions, check the full explanation at th
 If the reading order is unclear, revisit the sketch or grouping before adjusting individual arrows.
 
 The step order around this decision — reader tasks before nodes, placement hints and thresholds before the first
-build, measurement, the reader check and each return point — lives only in
-[the skill's authoring order](../skills/locus-map/references/authoring-order.md).
+build, measurement, the reader check and each return point — belongs to
+[the research skill](../skills/locus-map-research/SKILL.md) and [the Pi workflow](PI-WORKFLOW.md).
 
 ## 3. Preserve one authored language
 
@@ -146,8 +148,9 @@ Use existing fields deliberately:
   `edge.order` is the explicit total message order in sequence views. Never infer either from layout hints.
 
 Architecture nodes should expose a short recognizable name, readable type/actual technology and a 6–12-word responsibility.
-For C4 canvas fields and examples, see
-[technical C4 cards](../skills/locus-map-primitives/references/card-presentation.md#technical-c4-cards).
+For C4 canvas fields and profile conventions, see
+[source layouts](DIAGRAM-SOURCE.md#choosing-a-source-layout) and
+[scene and profiles](../skills/locus-map/references/scene-and-profiles.md).
 A real decision diamond instead shows a concise question/name and responsibility; it has no C4 type or icon.
 In the Inspector, start with the responsibility, then add useful behavior/limit sentences, actual directional relations and
 guards, an optional genuine public interface contract, and secondary evidence. Omit generic Inputs/Outputs/Result

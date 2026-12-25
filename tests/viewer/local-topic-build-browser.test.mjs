@@ -7,6 +7,9 @@ import test from 'node:test';
 import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { readWorkspaceRegistry } from '../../scripts/lib/project-registry.mjs';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 const require = createRequire(import.meta.url);
 const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
