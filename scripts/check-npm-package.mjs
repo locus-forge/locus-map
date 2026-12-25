@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -62,18 +62,18 @@ async function checkViewer({ bin, document, executable, options, mapRoot, drawRo
     await page.goto(server.url);
     await page.locator('.lm-viewer[data-mode="view"] canvas').last().waitFor();
     const dirty = page.locator('.lm-save-status').filter({ hasText: 'Unsaved changes' });
-    assert.equal(await dirty.count(), 0, 'Cold icon hydration must leave the document clean.');
+    assert.equal(await dirty.count(), 0, 'Cold open must leave the document clean.');
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.locator('.lm-viewer[data-mode="edit"] canvas').last().waitFor();
-    assert.equal(await dirty.count(), 0, 'Entering Edit must preserve the clean icon scene.');
+    assert.equal(await dirty.count(), 0, 'Entering Edit must preserve the clean scene.');
     await page.getByRole('button', { name: 'Fit', exact: true }).click();
-    const { fitCamera } = await import(pathToFileURL(join(mapRoot, 'src/viewer/camera.js')).href);
+    const { ZOOM_STEP, fitCamera } = await import(pathToFileURL(join(mapRoot, 'src/viewer/camera.js')).href);
     const { isGuideElement } = await import(pathToFileURL(join(mapRoot, 'src/adapter/index.js')).href);
     const graph = before.scenes[before.chain.rootViewId].elements.filter(element => !isGuideElement(before.model, element));
     const shape = graph.find(element => element.customData?.locusMap?.kind === 'node' && element.customData.locusMap.role === 'shape');
     assert(shape, 'The packaged example must contain a card.');
     const viewport = await page.locator('.excalidraw').boundingBox();
-    const camera = fitCamera(graph, viewport);
+    const camera = fitCamera(graph, viewport, { zoomMargin: ZOOM_STEP });
     const point = { x: viewport.x + (shape.x + shape.width * 0.6 + camera.scrollX) * camera.zoom.value,
       y: viewport.y + (shape.y + shape.height * 0.7 + camera.scrollY) * camera.zoom.value };
     // Drag one whole native card group; selecting arrows as well can deliberately change bindings.
@@ -121,19 +121,96 @@ async function checkViewer({ bin, document, executable, options, mapRoot, drawRo
   }
 }
 
-// A cold card address must retain its return even without visit history.
-async function checkPrimitiveNavigation({ bin, options, doctor, drawRoot, executable }) {
-  const project = join(options.cwd, 'batch-demo');
-  const example = join(dirname(doctor.primitivesSkillPath), 'assets/batch/build.mjs');
-  await exec(process.execPath, [example, 'javascript', project], options);
-  const topicDir = join(project, '.locus-map/batch');
-  const server = await viewer(bin, [topicDir, '--read-only'], options);
+// Build linked native .mjs topics with Draw catalog icons and inline materials;
+// verify wire icon references, cold icon hydration, and cold card return navigation.
+async function checkLinkedJsTopics({ bin, options, drawRoot, executable, out }) {
+  const iconId = 'data_data_quality_check_02-11';
+  const project = join(options.cwd, 'linked-demo');
+  const libraryDir = join(project, '.locus-map');
+  await mkdir(join(libraryDir, 'intake/materials'), { recursive: true });
+  await mkdir(join(libraryDir, 'rules'), { recursive: true });
+  await writeFile(join(libraryDir, 'intake/materials/notes.md'), '# Validation notes\n\nRows need an ID and sample date.\n');
+  await writeFile(join(libraryDir, 'intake/intake.mjs'), `export default {
+  schemaVersion: 1,
+  id: 'intake',
+  title: 'Batch intake',
+  question: 'Which rows reach storage?',
+  profile: 'editorial-v5',
+  accent: 'check',
+  nodes: [
+    { id: 'receive', kind: 'person', label: 'Incoming batch', details: 'Submits four rows.' },
+    { id: 'check', kind: 'component', label: 'Validate batch', iconId: '${iconId}',
+      details: 'Skips rows without a date.', materials: ['materials/notes.md'] },
+    { id: 'store', kind: 'component', label: 'Store unique rows', iconId: '${iconId}',
+      details: 'Appends the first dated row per ID.' },
+  ],
+  relations: [
+    { id: 'receive-check', from: 'receive', to: 'check', label: 'submits rows', details: 'Passes all rows.' },
+    { id: 'accept', from: 'check', to: 'store', label: 'accepted rows', details: 'First dated row per ID.' },
+  ],
+  mainPath: ['receive', 'check', 'store'],
+  layout: { mode: 'auto', direction: 'LR' },
+};\n`);
+  await writeFile(join(libraryDir, 'rules/rules.mjs'), `export default {
+  schemaVersion: 1,
+  id: 'rules',
+  title: 'Validation rules',
+  question: 'How is eligibility decided?',
+  profile: 'c4-reference-v1',
+  nodes: [
+    { id: 'context', kind: 'component', label: 'Checks used by batch intake', details: 'Returns to Batch intake.' },
+    { id: 'keys', kind: 'component', label: 'Identity checks', details: 'Tracks accepted IDs.' },
+    { id: 'unique', kind: 'component', label: 'First eligible row per ID', details: 'First dated row wins.' },
+  ],
+  relations: [
+    { id: 'check-keys', from: 'context', to: 'keys', label: 'requires', details: 'Checks ID presence.' },
+    { id: 'unique-key', from: 'keys', to: 'unique', label: 'retains', details: 'Keeps first match.' },
+  ],
+  layout: { mode: 'auto', direction: 'LR' },
+};\n`);
+  await writeFile(join(libraryDir, 'locus-map.toml'), [
+    'title = "Batch library"',
+    'entry = { map = "intake/intake.locus-map.json", view = "intake" }',
+    'order = ["intake", "rules"]',
+    '',
+    '[[links]]',
+    'from = { map = "intake/intake.locus-map.json", view = "intake", trigger = "check" }',
+    'to = { map = "rules/rules.locus-map.json", view = "rules", node = "context" }',
+    '',
+    '[[links]]',
+    'from = { map = "intake/intake.locus-map.json", view = "intake", trigger = "store" }',
+    'to = { map = "rules/rules.locus-map.json", view = "rules", node = "unique" }',
+    '',
+    '[[links]]',
+    'from = { map = "rules/rules.locus-map.json", view = "rules", trigger = "context" }',
+    'to = { map = "intake/intake.locus-map.json", view = "intake", node = "check" }',
+    '',
+  ].join('\n'));
+
+  await exec(bin, ['build', '--source', join(libraryDir, 'intake/intake.mjs'), '--out-dir', join(out, 'linked-intake')], options);
+  await exec(bin, ['build', '--source', join(libraryDir, 'rules/rules.mjs'), '--out-dir', join(out, 'linked-rules')], options);
+
+  const wire = JSON.parse(await readFile(join(libraryDir, 'intake/intake.locus-map.json'), 'utf8'));
+  assert.equal(wire.manifest.version, 4);
+  const scene = wire.scenes[wire.chain.rootViewId];
+  assert.deepEqual(scene.files, {});
+  assert.deepEqual(
+    scene.elements.filter(part => part.type === 'image').map(part => part.fileId),
+    Array(2).fill(`draw-icon:v1:${iconId}`),
+  );
+
+  const server = await viewer(bin, [libraryDir, '--read-only'], options);
   let browser;
   try {
     const { chromium } = createRequire(pathToFileURL(join(drawRoot, 'package.json')))('playwright-core');
     browser = await chromium.launch({ executablePath: executable, headless: true, chromiumSandbox: true,
       args: ['--use-mock-keychain', '--password-store=basic'] });
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+    await page.goto(server.url);
+    await page.locator('.lm-viewer[data-mode="view"] canvas').last().waitFor();
+    const dirty = page.locator('.lm-save-status').filter({ hasText: 'Unsaved changes' });
+    assert.equal(await dirty.count(), 0, 'Cold icon hydration must leave the document clean.');
+
     const detail = new URL(server.url);
     const projectId = detail.searchParams.get('project');
     detail.hash = '';
@@ -199,18 +276,28 @@ async function main() {
     const guide = join(mapRoot, 'docs/VIEWER-LAUNCH.md');
     assert((await exec(bin, ['view', '--help'], options)).stdout.includes(guide));
     assert((await readFile(guide, 'utf8')).includes('~/.locus-map/projects.toml'));
+
     const doctor = JSON.parse((await exec(bin, ['doctor', '--json'], options)).stdout);
     assert(doctor.buildReady && doctor.viewReady, 'Installed doctor must admit build and the included viewer.');
     assert.equal(doctor.draw.status, 'npm-version');
     assert.equal(doctor.mapSkillPath, fromMap.resolve('@locus-forge/locus-map/skill'));
-    assert.equal(doctor.draftSkillPath, fromMap.resolve('@locus-forge/locus-map/draft-skill'));
-    assert.equal(doctor.primitivesSkillPath, fromMap.resolve('@locus-forge/locus-map/primitives-skill'));
     assert.equal(doctor.researchSkillPath, fromMap.resolve('@locus-forge/locus-map/research-skill'));
-    for (const path of [doctor.mapSkillPath, doctor.draftSkillPath, doctor.primitivesSkillPath, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) await readFile(path);
-    assert((await readFile(doctor.mapSkillPath, 'utf8')).includes('docs/VIEWER-LAUNCH.md'));
-    await checkPrimitiveNavigation({ bin, options, doctor, drawRoot, executable });
+    assert.equal(Object.hasOwn(doctor, 'draftSkillPath'), false);
+    assert.equal(Object.hasOwn(doctor, 'primitivesSkillPath'), false);
+    assert.throws(() => fromMap.resolve('@locus-forge/locus-map/draft-skill'));
+    assert.throws(() => fromMap.resolve('@locus-forge/locus-map/primitives-skill'));
+    for (const removed of ['skills/locus-map-draft', 'skills/locus-map-primitives']) {
+      await assert.rejects(stat(join(mapRoot, removed)), { code: 'ENOENT' });
+    }
+    const skillRefs = ['draft-variants.md', 'scene-and-profiles.md', 'inspector-and-materials.md', 'library-and-series.md']
+      .map(name => join(dirname(doctor.mapSkillPath), 'references', name));
+    for (const path of [doctor.mapSkillPath, ...skillRefs, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) {
+      await readFile(path, 'utf8');
+    }
+
+    await checkLinkedJsTopics({ bin, options, drawRoot, executable, out });
     const registryDir = join(home, '.locus-map');
-    await mkdir(registryDir);
+    await mkdir(registryDir, { recursive: true });
     await writeFile(join(registryDir, 'projects.toml'), [
       '[[projects]]',
       'name = "Workspace"',
@@ -249,6 +336,7 @@ async function main() {
       const operatorCatalog = await (await fetch(catalogUrl, { headers: { 'X-Locus-Workspace': workspaceToken } })).json();
       assert.equal(operatorCatalog.workspace.projectPath, cwd);
     } finally { await isolated.close(); }
+
     await exec(process.execPath, [join(mapRoot, 'src/research/cli.mjs'), '--init', join(cwd, 'packet.json')], options);
     const research = join(cwd, 'research-input');
     await exec(process.execPath, [join(mapRoot, 'skills/locus-map-research/assets/examples/prepare.mjs'), 'component', research], options);
@@ -258,44 +346,22 @@ async function main() {
     const researched = JSON.parse(await readFile(join(out, 'constructed-research/build.json'), 'utf8'));
     assert.equal(researched.status, 'verified', 'The prepared research example must use the official renderer and restore.');
     assert.equal(researched.measurementBasis, 'built-official-scene');
-    await exec(process.execPath, [join(mapRoot, 'skills/locus-map/assets/examples/prepare.mjs'), 'library-flow', join(cwd, 'input')], options);
-    const { index, profiles } = await inspectDrawSkill(doctor.drawSkillPath);
-    const chooser = await readFile(profiles, 'utf8');
-    if (index) {
-      const entry = await readFile(index, 'utf8');
-      for (const link of ['explanations/index.md', 'composition-types/index.md', 'legacy/index.md']) {
-        assert(entry.includes(`](${link})`), `Missing Draw index link: ${link}`);
-        await readFile(new URL(link, index), 'utf8');
-      }
+
+    const { entry: drawEntry, index: drawIndex, jsGuide } = await inspectDrawSkill(doctor.drawSkillPath);
+    for (const resource of [drawEntry, drawIndex, jsGuide]) {
+      assert((await readFile(resource, 'utf8')).trim().length > 0);
     }
-    for (const profile of ['c4-modern-v2', 'c4-reference-v1']) {
-      if (index) {
-        assert(chooser.includes(profile), `Missing profile in ${profiles}: ${profile}`);
-      } else {
-        const guide = `profiles/${profile}.md`;
-        assert(chooser.includes(`](${guide})`), `Missing profile guide link: ${guide}`);
-        assert((await readFile(new URL(guide, profiles), 'utf8')).includes(`LM_Profile("${profile}")`));
-      }
-      const specimen = new URL(`assets/examples/presentation-profiles/${profile}.puml`, doctor.drawSkillPath);
-      assert((await readFile(specimen, 'utf8')).includes(`LM_Profile("${profile}")`), `Wrong profile in ${specimen}`);
-    }
-    const inputPath = join(cwd, 'input/library-flow.puml');
-    const source = await readFile(inputPath, 'utf8');
-    const iconId = 'data_data_quality_check_02-11';
-    await writeFile(inputPath, source.replace('@enduml', `LM_Icon(desk, "${iconId}")\nLM_Icon(receipt, "${iconId}")\n@enduml`));
-    await exec(bin, ['build', '--source', inputPath, '--out-dir', join(out, 'build')], options);
+
+    const jsExampleDir = join(cwd, 'c4-role-zoned');
+    await cp(join(mapRoot, 'skills/locus-map/assets/examples/c4-role-zoned'), jsExampleDir, { recursive: true });
+    await exec(bin, ['build', '--source', join(jsExampleDir, 'c4-role-zoned.mjs'), '--out-dir', join(out, 'build')], options);
     const check = JSON.parse(await readFile(join(out, 'build/check.json'), 'utf8'));
     assert.equal(check.render, 'passed');
     assert(!check.checks.some(row => row.severity === 'error' && !row.passed));
     const document = join(out, 'editable.locus-map.json');
-    await copyFile(join(out, 'build/library-flow.locus-map.json'), document);
-    const wire = JSON.parse(await readFile(document, 'utf8'));
-    assert.equal(wire.manifest.version, 4);
-    const scene = wire.scenes[wire.chain.rootViewId];
-    assert.deepEqual(scene.files, {});
-    assert.deepEqual(scene.elements.filter(part => part.type === 'image').map(part => part.fileId),
-      Array(2).fill('draw-icon:v1:' + iconId));
+    await copyFile(join(out, 'build/c4-role-zoned.locus-map.json'), document);
     const viewing = await checkViewer({ bin, document, executable, options, mapRoot, drawRoot, out });
+
     const packagePath = join(drawRoot, 'package.json'), original = await readFile(packagePath, 'utf8');
     try {
       const parsedDraw = parseExactSemver(drawMetadata.version);
@@ -323,7 +389,7 @@ async function main() {
     await rename(join(drawRoot, 'dist'), join(drawRoot, 'dist-unavailable'));
     try { await assert.rejects(exec(bin, ['doctor', '--json'], options), error => error.code === 2 && error.stdout.includes('no built dist')); }
     finally { await rename(join(drawRoot, 'dist-unavailable'), join(drawRoot, 'dist')); }
-    for (const resource of [profiles, index].filter(Boolean)) {
+    for (const resource of [drawEntry, drawIndex, jsGuide]) {
       const file = fileURLToPath(resource);
       await rename(file, file + '.unavailable');
       try {
@@ -336,8 +402,9 @@ async function main() {
     }
     const report = { status: 'passed', node: process.version, productionOnly: true, installScripts: false, gitAvailable: false,
       hoisted: { draw: relative(mapRoot, drawRoot), renderer: relative(mapRoot, renderer) }, draw: doctor.draw,
-      installedSkillsReadable: true, primitiveDirectReturns: true, researchInit: true, constructedResearchBuild: true,
-      liveResearchAndReader: 'unverified', sourceExample: 'library-flow', ...viewing,
+      installedSkillsReadable: true, primitiveDirectReturns: true, catalogIconHydration: true,
+      researchInit: true, constructedResearchBuild: true,
+      liveResearchAndReader: 'unverified', sourceExample: 'c4-role-zoned', ...viewing,
       wrongDrawVersionRefused: true, incompleteDrawRefused: true, partialDrawEntriesRefused: true,
       missingDrawSkillRefused: true };
     await writeFile(join(out, 'package-check.json'), JSON.stringify(report, null, 2) + '\n');

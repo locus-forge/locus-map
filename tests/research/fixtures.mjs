@@ -83,7 +83,7 @@ export function buildAcceptedPacket(contract, revision, { overview = true, prese
   }, readerTasks: tasks });
   accept('R1', { project: {
     purpose: 'Locus Map builds source-backed linked Excalidraw maps.', repositoryType: 'single product repository',
-    entrypoints: ['skills/locus-map/SKILL.md', 'src/authoring/excalidrawDsl.js'], tests: ['tests/authoring'], configuration: ['package.json'], exclusions: ['reports', 'generated output'],
+    entrypoints: ['skills/locus-map-research/SKILL.md', 'src/authoring/excalidrawDsl.js'], tests: ['tests/authoring'], configuration: ['package.json'], exclusions: ['reports', 'generated output'],
   }, sources: [sourceDefinition] });
   accept('R2', { components: selectedComponents.map(row => ({ id: row.id, kind: row.kind, description: row.body, status: row.status, sourceIds: row.sourceIds })) });
   accept('R3', {

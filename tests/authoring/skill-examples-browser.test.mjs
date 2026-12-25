@@ -13,6 +13,9 @@ import { resolveHit } from '../../src/viewer/interaction.js';
 
 import { captionFrame } from '../../src/authoring/staticExport.js';
 import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const drawRoot = dirname(fileURLToPath(import.meta.resolve('@locus-forge/locus-draw/package.json')));
 const mapping = element => element.customData?.locusMap;
@@ -112,7 +115,7 @@ test('a prepared decision keeps its diagonal, guard and hit targets through expo
   }
 });
 
-for (const name of ['minimal', 'c4', 'library-flow', 'library-c4', 'curved']) test(`shipped ${name} skill example builds through the source CLI and fresh official restore`, {
+for (const name of ['minimal', 'c4', 'library-flow', 'library-c4', 'curved']) test(`PlantUML source fixture ${name} builds through the source CLI and fresh official restore`, {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1 in a Chromium-capable environment.' : false,
   timeout: 240_000,
 }, async t => {
@@ -121,7 +124,7 @@ for (const name of ['minimal', 'c4', 'library-flow', 'library-c4', 'curved']) te
   t.after(() => rm(directory, { recursive: true, force: true }));
   const output = join(directory, 'output');
   const source = name.startsWith('library-')
-    ? join(root, 'skills/locus-map/assets/examples', `${name}.puml`)
+    ? join(root, 'tests/fixtures/authoring/plantuml', `${name}.puml`)
     : join(drawRoot, 'skills/locus-draw/assets/examples', `${name}.puml`);
   await promisify(execFile)(process.execPath, ['scripts/build-map.mjs',
     '--source', source,

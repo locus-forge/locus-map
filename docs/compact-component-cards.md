@@ -2,7 +2,7 @@
 
 > **Status:** `compact-b-structure-v1` is **retired** for new Locus Map authoring and research admission (`PROFILE_RETIRED`). Existing saved `.locus-map.json` documents using `compact-b-structure-v1` remain readable and layout-editable without migration.
 
-For new standard C4 diagrams (actors, containers, components, data stores, and boundaries), use `c4-reference-v1` (admitted on both `--source` and the research route). For non-C4 diagrams, select the diagram type, route (`--source` Draw composition vs admitted research profile such as `compact-b-scenario-candidate-v1` or `archimate-application-v1`), and visual style through `skills/locus-map/references/02-choice/draw-skill.md` and `selection.md`. Do not fall back to `compact-b-structure-v1`.
+For new standard C4 diagrams (actors, containers, components, data stores, and boundaries), use `c4-reference-v1` (admitted on both `--source` and the research route) or a custom `draw-scene-v1` scene. For non-C4 diagrams, select the diagram type, route (`--source` Draw composition vs admitted research profile such as `compact-b-scenario-candidate-v1` or `archimate-application-v1`), and visual style through [source layouts](DIAGRAM-SOURCE.md#choosing-a-source-layout) and [scene and profiles](../skills/locus-map/references/scene-and-profiles.md). Do not fall back to `compact-b-structure-v1`.
 
 ## Historical contract
 

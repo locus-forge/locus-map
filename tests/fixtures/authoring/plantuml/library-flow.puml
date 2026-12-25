@@ -1,6 +1,6 @@
 @startuml library-flow
 !include <C4/C4_Component>
-!include locus-map.puml
+!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
 LM_Language("en")
 LM_Profile("editorial-v5")
 title Borrow a book

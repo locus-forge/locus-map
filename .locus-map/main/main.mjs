@@ -47,7 +47,7 @@ export default function firstTour({ cardText: f }) {
     text(42, 202, 'An agent traces the code and\nwrites main.mjs with references.'),
     text(42, 260, 'Locus Draw creates the scene.\nMap tests the saved scene.', f.body, slate),
   ], 'A useful first question has an observable outcome. Ask where a saved layout goes. The agent follows the code, chooses the relevant steps and cites them. In this map the authoring module declares the nodes, arrows and notes and uses Locus Draw to make the drawing. The reader can check the explanation against the cited code.',
-    ['docs/DIAGRAM-COMMUNICATION.md:46-51', 'docs/DIAGRAM-SOURCE.md:8-10', 'docs/C4-AUTO-LAYOUT.md:16-23', 'src/authoring/buildDiagram.mjs:182-190', 'src/authoring/buildDiagram.mjs:350-370'])
+    ['docs/DIAGRAM-COMMUNICATION.md:48-53', 'docs/DIAGRAM-SOURCE.md:8-10', 'docs/C4-AUTO-LAYOUT.md:16-23', 'src/authoring/buildDiagram.mjs:182-190', 'src/authoring/buildDiagram.mjs:350-370'])
 
   node('document', 'One portable file', [
     frame(496, 104, 420, 230, true), text(518, 119, 'One portable file', 25, teal),
@@ -71,7 +71,7 @@ export default function firstTour({ cardText: f }) {
     ['scripts/build-map.mjs:121-130', 'src/authoring/buildDiagram.mjs:216-226', 'src/authoring/buildDiagram.mjs:297-310', 'src/authoring/buildDiagram.mjs:350-370', 'src/authoring/buildDiagram.mjs:383-395'])
   transfer('open', 'document', 'viewer', 'opens in', 922, 1046,
     'The viewer reads the saved file, checks the model and the scenes for its views, then prepares the drawing for Excalidraw. Reopening uses the saved positions. Browsing the library does not run main.mjs. If a scene fails admission, loading stops before the viewer installs it.',
-    ['src/viewer/ViewChainViewer.jsx:131-145', 'src/viewer/chainInstallation.js:6-13', 'src/bundle/chainBrowser.js:49-56', 'src/bundle/chain.js:372-381', 'docs/LOCAL-DOCUMENT.md:47'])
+    ['src/viewer/ViewChainViewer.jsx:131-145', 'src/viewer/chainInstallation.js:6-13', 'src/bundle/chainBrowser.js:49-56', 'src/bundle/chain.js:372-381', 'docs/LOCAL-DOCUMENT.md:81'])
 
   node('check', 'Two edits to the same node', [
     frame(20, 363, 1372, 60), text(42, 378, 'Two edits to the same node', 23),
@@ -82,7 +82,7 @@ export default function firstTour({ cardText: f }) {
     frame(20, 431, 1372, 56), text(42, 446, 'Move the node', f.title, teal),
     text(325, 447, 'Only its position changes.', 19), text(821, 447, 'Save and reopen to see the move. main.mjs is intact.', 19),
   ], 'With write access and a current revision, **Save chain file** writes the updated drawing to the open map. The writer reads back the replacement before confirming success. The model and main.mjs stay unchanged. **Download a copy** lets you keep the edited version separately.',
-    ['src/bundle/localDocument.mjs:24-51', 'src/bundle/localDocument.mjs:298-314', 'src/viewer/chainEditorSession.js:189-217', 'docs/LOCAL-DOCUMENT.md:168-174'])
+    ['src/bundle/localDocument.mjs:24-51', 'src/bundle/localDocument.mjs:298-314', 'src/viewer/chainEditorSession.js:189-217', 'docs/LOCAL-DOCUMENT.md:230-236'])
   node('rename', 'Rename the node', [
     frame(20, 495, 1372, 56), text(42, 510, 'Rename the node', f.title, teal),
     text(325, 511, 'The text differs from the saved label.', 19), text(821, 511, 'Save stops. Send the proposal to the author.', 19),
@@ -92,7 +92,7 @@ export default function firstTour({ cardText: f }) {
     frame(20, 559, 1372, 57), text(42, 574, 'Rebuild after review', f.title),
     text(325, 575, 'The author updates main.mjs. If the saved layout differs from the last build, Map keeps both versions.', 18, slate),
   ], 'After agreeing on a change, revise the source and rebuild. Map can publish over an untouched generated file. If the working file differs from the generated baseline, Map keeps it and produces a separate candidate. Compare both layouts and carry wanted edits into the module before choosing a replacement.',
-    ['src/viewer/sceneEditPrompt.js:75-90', 'scripts/lib/topic-map-build.mjs:183-187', 'scripts/lib/topic-map-build.mjs:197-217', 'scripts/lib/topic-map-build.mjs:244-263'])
+    ['src/viewer/sceneEditPrompt.js:75-90', 'scripts/lib/topic-map-build.mjs:134-145', 'scripts/lib/topic-map-build.mjs:155-178', 'scripts/lib/topic-map-build.mjs:189-214'])
 
   text(20, 642, 'Choose a map by question', 25)
   text(475, 647, 'In the project library, use the arrow on a topic to open it.', 18, slate)

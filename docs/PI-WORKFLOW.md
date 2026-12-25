@@ -2,17 +2,18 @@
 title: "Research and map construction through Pi"
 type: guide
 status: active
-updated: "2026-11-15T00:00:00Z"
+updated: "2026-12-25T21:40:45Z"
 context: "workflow=locus-map-compact"
 description: "Phases of the Pi workflow, input preparation, verifiable reading, and a separate assessment"
 ---
 
 # Research and map construction through Pi
 
-A user usually starts with a plain request to an agent host such as Codex: "build a map of this project". The coordinator
-clarifies only material unknowns, selects an available permitted executor, and prepares the parameters. The user does not
-choose Pi or its flags. This guide describes the Pi route, the `locus-map-compact` workflow; a check performed directly in
-Codex is labeled separately and is not reported as a Pi run.
+When a request explicitly opts into the formal verified R0–R7 route on a host with Locus Pi, the coordinator clarifies
+only material unknowns, selects an available permitted executor, and prepares the launch parameters without asking the
+user to pick Pi flags. Ordinary diagrams stay on the default Map route outside Pi. This guide describes the opt-in Pi
+route, the `locus-map-compact` workflow; a formal check performed directly in an agent host without Pi is labeled
+separately and is not reported as a Pi run.
 
 ## Phases
 
@@ -47,14 +48,14 @@ Only parallel Source dossiers units use `researchUnitAuthor`. The preparer fills
 Questions and depth, synthesis, and the entire single path keep `researchAuthor`. Source review, map authoring, reading,
 and assessment keep their own selectors.
 
-The phase contract is `skills/locus-map-research/references/stages.json`. A diagram of the phases is in
-`skills/locus-map/references/authoring-order.md`. The workflow module is
+The phase contract is `skills/locus-map-research/references/stages.json`; non-Pi post-R7 build, traceability, and
+cold-reader rules live in `skills/locus-map-research/references/build-and-reading.md`. The workflow module is
 `.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs` with the Pi profile `dataflow-v1`.
 
 ## One result
 
 An ordinary launch answers with one diagram: exactly one view and empty links. The prepared input contains
-`instructions.schemaVersion: 3` (historical inputs with version 2 keep the same one-diagram rule); Views, Independent
+`instructions.schemaVersion: 4` (historical inputs with versions 2 and 3 keep the same one-diagram rule); Views, Independent
 acceptance, and the guarded build check this before author code and layout. The number of phases, executors, or check questions does not set the number of diagrams. Do not split the scene
 automatically to meet a threshold; first fix the generalization, text, or composition. A material narrowing of the question
 requires the user's choice.
@@ -368,8 +369,8 @@ paths in its full proposal. Reader first answers remain a single write and reach
 
 ### Historical receipts
 
-New preparation remains launch v5 and captures `instructions.schemaVersion:3`, including the existing single-diagram,
-material-reading and edit rules. Launch v4 and saved v5 inputs with instructions 1/2 expect the historical full Map v2
+New preparation remains launch v5 and captures `instructions.schemaVersion:4` (retaining the v3 receipt wire contract),
+including the existing single-diagram, material-reading and edit rules. Launch v4 and saved v5 inputs with instructions 1/2 expect the historical full Map v2
 response, old finish output and a complete observed response read before returning. The saved launch contract selects the
 expected receipt schema; inspecting the returned version alone is insufficient. Unknown versions and mixing v2/v3 in one
 root are rejected. Final history verification explicitly uses saved methods and instructions; it does not authorize
@@ -489,6 +490,12 @@ Only a normal absolute path or a normal path relative to the confirmed working d
 `..` fail before path resolution. Directories and hidden home-directory resolutions are not supported. The reader keeps only
 its public set. The texts of methods and instructions are fixed as inputs, and observed reads are reconciled against them;
 this is not an attestation of a hidden initial context.
+
+When project drawing preferences apply, pass the preferences file in `methodFiles` with
+`id: "project-drawing-preferences"`, its resolved absolute `path`, and `duties: ["authorBuild"]`. On a revision, keep
+the original public diagram request verbatim in `inputValue.request` (because the blind reader sees it), pass actionable
+layout feedback as a run-local method for `authorBuild`, and send disputed facts as source-verification questions to the
+research duties rather than `reader` or `assessor`.
 
 Map limits: 32 imports (the prefix, each kept dossier group, and each imported or kept unit), 64 method files, 1 MiB UTF-8 per
 file, and 4 MiB for the whole serialized prepared input; exceeding a limit reports the composition. The full budget `5R + 3O`

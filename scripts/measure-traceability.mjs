@@ -54,7 +54,7 @@ Fresh component views use an automatically discovered Chrome, Chromium or Edge o
 Set CHROMIUM_PATH to override discovery; an invalid override is refused. No browser is downloaded.
 Saved-only, --begin-build and fresh semantic/decision measurements do not require a browser.
 
-File formats (shared with skills/locus-map/references/authoring-order.md; extra fields are refused)
+File formats (shared with skills/locus-map-research/references/build-and-reading.md; extra fields are refused)
   reader tasks  { "schemaVersion": 1, "tasks": [
                   { "id", "kind": "trace", "question", "views": [viewId], "edges": [edgeId, ...] },
                   { "id", "kind": "distinction", "question" } ] }

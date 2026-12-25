@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { compactNativeFixture } from './compact-native-fixture.mjs';
 import { readCompactNative } from '../../scripts/lib/workflow/compact-native-evidence.mjs';
 import {
   auditCompactHandoff,
   compactCallReads,
   compactPublicFiles,
+  prepareCompactCall,
 } from '../../scripts/lib/workflow/compact-handoff.mjs';
+import {
+  assertCompactMethodsCurrent,
+  authoringInstructionPaths,
+  compactInstructionPaths,
+  compactMethodDeclarations,
+} from '../../scripts/lib/workflow/compact-methods.mjs';
 import { resolve } from 'node:path';
 import { buildAcceptedPacket, fixtureRevision } from '../research/fixtures.mjs';
 import { startCompactAdmission } from '../../scripts/lib/workflow/compact-admission.mjs';
@@ -28,7 +35,7 @@ async function assigned(t, options) {
     context: { projectRoot: fixture.projectRoot, inputRef: fixture.inputRef, label: 'p1-research', unitId: '' },
   };
 }
-const audit = (f) => auditCompactHandoff(f.native, f.state, f.call, f.context);
+const audit = (f) => auditCompactHandoff(f.native, f.state, f.call, f.context, contract);
 test('author handoff permits every own successful build report and PNG and refuses other paths', async t => {
   const f = await assigned(t);
   f.state.route.stage = 'authorBuild';
@@ -202,4 +209,147 @@ test('a prepare refusal admits no dependent work or fabricated reason', async (t
   f.call.transcript.at(-2).message.content[0].arguments = { value: f.call.value };
   f.call.receipt.rawTurns.at(-1).calls[0].arguments = JSON.stringify({ value: f.call.value });
   await assert.rejects(audit(f), { code: 'COMPACT_HANDOFF' });
+});
+
+test('historical v4 authorBuild keeps exact legacy read paths without disk access and refuses the new guide', async (t) => {
+  const f = await assigned(t);
+  f.state.route.stage = 'authorBuild';
+  const root = f.native.input.productRoot;
+  const legacySkill = resolve(root, 'skills/locus-map/SKILL.md');
+  const legacyOrder = resolve(root, 'skills/locus-map/references/authoring-order.md');
+  const currentGuide = resolve(root, 'skills/locus-map-research/references/build-and-reading.md');
+
+  const reads = compactCallReads(f.native.input, f.call.callId, f.state);
+  assert.ok(reads.includes(legacySkill) && reads.includes(legacyOrder));
+  assert.equal(reads.includes(currentGuide), false);
+
+  const finish = f.call.transcript.findIndex((row) => row.message?.content?.[0]?.id === 'finish-1');
+  const call = { type: 'toolCall', id: 'legacy-method', name: 'read', arguments: { path: legacyOrder } };
+  f.call.transcript.splice(
+    finish,
+    0,
+    { type: 'message', message: { role: 'assistant', content: [call] } },
+    {
+      type: 'message',
+      message: {
+        role: 'toolResult',
+        toolCallId: 'legacy-method',
+        toolName: 'read',
+        isError: false,
+        content: [{ type: 'text', text: 'Historical authoring-order read.' }],
+      },
+    },
+  );
+  f.call.spent.toolCalls++;
+  await audit(f);
+
+  call.arguments.path = currentGuide;
+  await assert.rejects(audit(f), { code: 'COMPACT_HANDOFF_TOOL' });
+});
+
+test('v5 authorBuild distinguishes current and historical product catalogs by role and refuses cross-role or unknown product entries', async (t) => {
+  const f = await assigned(t, { version: 5 });
+  f.state.route.stage = 'authorBuild';
+  const root = f.native.input.productRoot;
+  const legacySkill = resolve(root, 'skills/locus-map/SKILL.md');
+  const legacyOrder = resolve(root, 'skills/locus-map/references/authoring-order.md');
+  const currentGuide = resolve(root, 'skills/locus-map-research/references/build-and-reading.md');
+  const dir = resolve(f.native.input.artifactRoot, 'calls', f.call.callId);
+
+  assert.equal(
+    compactMethodDeclarations(f.native.input).some((row) => row.path.startsWith(resolve(root, 'skills/locus-map') + '/')),
+    false,
+  );
+  const currentReads = compactCallReads(f.native.input, f.call.callId, f.state);
+  assert.ok(currentReads.includes(currentGuide));
+  assert.equal(currentReads.includes(legacySkill) || currentReads.includes(legacyOrder), false);
+
+  async function syncAssignedMaterials() {
+    for (const name of ['assignment.json', 'instructions.md', 'packet.json', 'contract.json'])
+      await rm(resolve(dir, name), { force: true });
+    await prepareCompactCall({
+      native: f.native,
+      state: f.state,
+      active: f.call,
+      contract,
+      context: f.context,
+    });
+    for (const name of ['assignment.json', 'instructions.md', 'packet.json', 'contract.json']) {
+      const result = f.call.transcript.find((row) => row.message?.toolCallId?.startsWith(`material-${name}-`));
+      result.message.content[0].text = await readFile(resolve(dir, name), 'utf8');
+    }
+  }
+
+  await syncAssignedMaterials();
+  const guideMethod = f.native.input.methods.find((row) => row.path === currentGuide);
+  const finish = f.call.transcript.findIndex((row) => row.message?.content?.[0]?.id === 'finish-1');
+  const call = { type: 'toolCall', id: 'v5-method', name: 'read', arguments: { path: currentGuide } };
+  const result = {
+    role: 'toolResult',
+    toolCallId: 'v5-method',
+    toolName: 'read',
+    isError: false,
+    content: [{ type: 'text', text: guideMethod.text }],
+  };
+  f.call.transcript.splice(
+    finish,
+    0,
+    { type: 'message', message: { role: 'assistant', content: [call] } },
+    { type: 'message', message: result },
+  );
+  f.call.spent.toolCalls++;
+  await audit(f);
+
+  call.arguments.path = legacyOrder;
+  await assert.rejects(audit(f), { code: 'COMPACT_HANDOFF_TOOL' });
+
+  // Historical v5 input with exact old 4-file authorBuild catalog (no skills/locus-map files on disk).
+  const historicalMethods = [
+    ...compactInstructionPaths(f.native.input).map((path) => f.native.input.methods.find((row) => row.path === path)),
+    ...[
+      'skills/locus-map/SKILL.md',
+      'skills/locus-map/references/authoring-order.md',
+      'src/authoring/excalidrawDsl.js',
+      'src/authoring/viewTree.js',
+    ].map((rel) => ({
+      id: 'product:' + rel.replaceAll('/', ':'),
+      path: resolve(root, rel),
+      duties: ['authorBuild'],
+      text: 'Historical method: ' + rel + '\n',
+    })),
+  ];
+  f.native.input.methods = structuredClone(historicalMethods);
+  assert.deepEqual(authoringInstructionPaths(f.native.input), [
+    legacySkill,
+    legacyOrder,
+    resolve(root, 'src/authoring/excalidrawDsl.js'),
+    resolve(root, 'src/authoring/viewTree.js'),
+  ]);
+  await assert.rejects(assertCompactMethodsCurrent(f.native.input), { code: 'METHOD_CATALOG' });
+
+  await syncAssignedMaterials();
+  call.arguments.path = legacyOrder;
+  result.content[0].text = 'Historical method: skills/locus-map/references/authoring-order.md\n';
+  await audit(f);
+
+  call.arguments.path = currentGuide;
+  result.content[0].text = guideMethod.text;
+  await assert.rejects(audit(f), { code: 'COMPACT_HANDOFF_TOOL' });
+
+  // Role isolation and closed catalog: a method assigned to another role or an unknown product: entry is never accepted.
+  const wrongRole = structuredClone(f.native.input);
+  wrongRole.methods.find((row) => row.path === legacyOrder).duties = ['research'];
+  assert.equal(compactCallReads(wrongRole, f.call.callId, f.state).includes(legacyOrder), false);
+  assert.equal(authoringInstructionPaths(wrongRole).includes(legacyOrder), false);
+
+  const rogueProduct = structuredClone(f.native.input);
+  const roguePath = resolve(root, 'skills/locus-map/references/rogue.md');
+  rogueProduct.methods.push({
+    id: 'product:skills:locus-map:references:rogue.md',
+    path: roguePath,
+    duties: ['authorBuild'],
+    text: 'Rogue\n',
+  });
+  assert.equal(authoringInstructionPaths(rogueProduct).includes(roguePath), false);
+  assert.equal(authoringInstructionPaths(rogueProduct).includes(legacyOrder), false);
 });

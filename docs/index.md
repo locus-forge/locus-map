@@ -3,7 +3,7 @@ title: "Locus Map documentation"
 type: index
 status: active
 description: "Route a reader or agent from its current task or symptom to the one section it needs"
-updated: "2026-12-19T00:19:55Z"
+updated: "2026-12-25T21:40:45Z"
 ---
 
 # Locus Map documentation
@@ -29,9 +29,9 @@ and the rules for maintaining these documents.
 | A new model or scene, a View/Edit reset, `onSceneChange` | [Component boundary](VIEWER.md#component-boundary) |
 | A card or path behaves wrongly | [Interaction and persistence](VIEWER.md#interaction-and-persistence), [Directed path](VIEWER.md#directed-path) |
 | Plan a viewer interaction or find the reason for a design choice | [Accepted viewer design decisions](decisions.md) |
-| Connect canvases, fold a dependency tree or attach reading material | [Map authoring reference](../skills/locus-map-primitives/SKILL.md) |
+| Connect canvases, fold a dependency tree or attach reading material | [Project links](LOCAL-DOCUMENT.md#open-a-project), [foldable trees](DIAGRAM-SOURCE.md#fold-an-authored-tree), [reading materials](DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram), [inspector and materials](../skills/locus-map/references/inspector-and-materials.md), [library and series](../skills/locus-map/references/library-and-series.md) |
 | Choose a diagram family or authoring route | [Capabilities registry](capabilities.json) |
-| Build from `.puml`; a build check fails | [Compile the Map document](PLANTUML-SOURCE.md#compile-the-map-document), [Checks and Inspector warnings](DIAGRAM-SOURCE.md#checks-and-inspector-warnings) |
+| Build from `.mjs` or `.puml`; a build check fails | [Custom Draw scenes](DIAGRAM-SOURCE.md#custom-draw-scenes-draw-scene-v1), [Compile the Map document](PLANTUML-SOURCE.md#compile-the-map-document), [Checks and Inspector warnings](DIAGRAM-SOURCE.md#checks-and-inspector-warnings) |
 | Build from accepted research | [Choose the authoring level](DSL-AUTHORING.md#choose-the-authoring-level) |
 | Frame the reader's question | [Define the reader's question](DIAGRAM-COMMUNICATION.md#1-define-the-readers-question) |
 | Change a model field or evidence | [Model and IDs](MODEL-CONTRACT.md#model-and-ids) |

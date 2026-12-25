@@ -10,6 +10,9 @@ import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { savedTaskFixture } from '../tasks/saved-document-fixture.mjs';
 import { gardenSource } from '../../examples/compact-tree/map.mjs';
+import { installSuiteStateDir } from '../helpers/local-state.mjs';
+
+await installSuiteStateDir();
 
 test('CommonMark, legacy Inspectors and reading trees work in the official browser viewer', {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1.' : false, timeout: 240_000,

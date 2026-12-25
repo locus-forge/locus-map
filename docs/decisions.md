@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-22T19:22:57Z"
-source_commit: "053f628ac9a0"
+updated: "2026-12-25T21:40:45Z"
+source_commit: "bdfecb4c17a4"
 update_event: "user_request"
-context: "changes=L files=27"
+context: "changes=XL files=99"
 ---
 
 # Accepted viewer design decisions
@@ -21,6 +21,9 @@ context: "changes=L files=27"
 | ADR-006 | 2026-12-05 | — | active | Keep library tabs and document location on fixed rows | [Decision and rationale](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md) |
 | ADR-007 | 2026-12-05 | — | active | Keep canvas selection native in Edit | [Decision and rationale](adr/ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) |
 | ADR-008 | 2026-12-10 | — | active | Admit custom Draw Scene sources as first-class interactive maps | [Decision and rationale](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md) |
+
+The [2026-12-26 draft promotion clarification](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#draft-variants-in-the-main-skill-2026-12-26)
+folds draft exploration into the main Map skill and promotes approved `drafts/<variant>/<variant>.mjs` scenes directly into `<topic>/<topic>.mjs` and `<topic>/<topic>.locus-map.json`.
 
 The [interactive reading decision](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#interactive-reading-scale-2026-12-22)
 separates a whole-map overview from the scale used to check process labels.

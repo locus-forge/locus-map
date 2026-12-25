@@ -196,7 +196,7 @@ for (const profile of ['c4-modern-v1', 'editorial-v5', 'c4-modern-v2']) {
 }
 
 test('retired editorial sources fail before conversion or compilation without silently changing layout', async () => {
-  const puml = await readFile(new URL('../../skills/locus-map/assets/examples/library-flow.puml', import.meta.url), 'utf8');
+  const puml = await readFile(new URL('../fixtures/authoring/plantuml/library-flow.puml', import.meta.url), 'utf8');
   const active = parsePlantumlSource(puml).source;
   assert.equal(compileDiagramSource(active).model.presentationProfile, 'editorial-v5');
   for (const profile of ['editorial-v1', 'editorial-v2', 'editorial-v3', 'editorial-v4']) {
@@ -210,6 +210,40 @@ test('retired editorial sources fail before conversion or compilation without si
     assert.throws(() => printPlantumlSource(source), retired);
     assert.throws(() => parsePlantumlSource(puml.replace('editorial-v5', profile)), retired);
   }
+});
+
+test('two-caller C4 PlantUML fixture keeps type, interface and technology distinct without requiring a main path', async () => {
+  const { source, diagnostics } = parsePlantumlSource(
+    await readFile(new URL('../fixtures/authoring/plantuml/library-c4.puml', import.meta.url), 'utf8'),
+  );
+  assert.deepEqual(diagnostics, []);
+  const { model, chain } = compileDiagramSource(validateDiagramSource(source));
+  const [view] = chain.views;
+  assert.equal(view.title, 'Library · C4 · Lending API components');
+  assert.equal(model.title, view.title);
+  assert.match(view.question, /\?$/);
+  assert.equal(source.mainPath, undefined);
+
+  const contractText = await readFile(new URL('../fixtures/authoring/plantuml/loan-contract.json', import.meta.url), 'utf8');
+  const contract = JSON.parse(contractText);
+  const intake = model.nodes.find(node => node.id === 'intake');
+  assert.equal(intake.technical.tag, '«component»');
+  assert.equal(intake.label, contract.ledger.writer);
+  assert.equal(intake.technical.technology, contract.components[intake.label].language);
+  assert.equal(intake.technical.responsibility, 'Checks reader and copy IDs to register a loan');
+  assert.notEqual(intake.body, intake.technical.responsibility);
+
+  const { positions, areas } = view.layout;
+  assert.deepEqual(areas[0].nodeIds, ['intake', 'lookup']);
+  assert.ok(positions.librarian.y < positions.intake.y);
+  assert.ok(positions.membership.x < positions.intake.x && positions.lookup.x < positions.portal.x);
+  assert.ok(positions.catalog.y > positions.intake.y && positions.records.y > positions.lookup.y);
+  assert.ok(model.edges.some(edge => edge.from === 'portal' && edge.to === 'lookup' && edge.label === 'GET /loans'));
+  const readCatalog = model.edges.find(edge => edge.from === 'intake' && edge.to === 'catalog');
+  assert.equal(readCatalog.label, `reads ${contract.catalog.file}`);
+  const [file, line] = readCatalog.sources[0].split(':');
+  assert.equal(file, 'loan-contract.json');
+  assert.ok(contractText.split('\n')[Number(line) - 1].includes(contract.catalog.file));
 });
 
 test('the trusted module and JSON canvas entries reject retired profiles before preview', async () => {
