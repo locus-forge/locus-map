@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-25T23:22:02Z"
-source_commit: "90e7deff37c4"
+updated: "2026-12-26T00:21:09Z"
+source_commit: "18960e0161ef"
 update_event: "user_request"
-context: "changes=L files=21"
+context: "changes=S files=3"
 ---
 
 # Accepted viewer design decisions
@@ -71,6 +71,8 @@ moves the prompt into **Unsaved changes** and places **Discard** beside it.
 The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#return-home-after-a-restart-2026-12-16) lets readers leave an expired project address from the top row.
 
 [Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
+
+[Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers use the space over the build versions for long documents. Pointer gestures leave the header clear while keyboard focus stays visible.
 
 [Links on cards](VIEWER.md#links-on-cards-2026-12-26) records how a folded corner opens a linked map while the card body keeps its usual action.
 

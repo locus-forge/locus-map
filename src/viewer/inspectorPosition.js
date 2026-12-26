@@ -7,14 +7,18 @@ export const inspectorSizeLimits = {
 
 // Work from the pointer-down rectangle. A viewport-clamped axis that did
 // not move must not replace the reader's larger saved preference.
-export function resizeInspector(start, edge, dx, dy, stage) {
+export function resizeInspector(start, edge, dx, dy, stage, options = {}) {
+  const reachViewerBottom = Boolean(options?.reachViewerBottom);
   const size = {};
   function resizeAxis(name, origin, delta, available, leading, trailing) {
     if (!delta || (!edge.includes(leading) && !edge.includes(trailing))) return origin;
     const fromStart = edge.includes(leading);
     const anchor = origin + start[name];
     const { min, max } = inspectorSizeLimits[name];
-    const limit = Math.floor(Math.min(max, available - 2 * INSET, fromStart ? anchor : available - origin));
+    const edgeLimit = fromStart ? anchor : available - origin;
+    const limit = Math.floor(name === 'height' && reachViewerBottom
+      ? Math.min(available, edgeLimit)
+      : Math.min(max, available - 2 * INSET, edgeLimit));
     if (limit < min) return origin;
     const growth = fromStart ? -delta : delta;
     const requested = Math.round(start[name] + growth);
@@ -103,12 +107,14 @@ export function placeInspectorBeside(anchor, card, stage, obstacles = []) {
 
 /** Reuse the diagram's remembered window placement when reopening unless it
  * significantly covers the clicked item and a clearer position is available. */
-export function resolveInspectorOpenPosition(saved, anchor, card, stage, obstacles = []) {
+export function resolveInspectorOpenPosition(saved, anchor, card, stage, obstacles = [], manualBox = null) {
   if (!saved) {
     return { ...placeInspectorBeside(anchor, card, stage, obstacles), manual: false, reused: false };
   }
   const padding = saved.manual ? 0 : INSET;
-  const clamped = clampInspectorPosition(saved, card, stage, padding);
+  const reuseCard = saved.manual && manualBox ? manualBox.card : card;
+  const reuseStage = saved.manual && manualBox ? manualBox.stage : stage;
+  const clamped = clampInspectorPosition(saved, reuseCard, reuseStage, padding);
   if (!anchor) {
     return { ...clamped, manual: Boolean(saved.manual), reused: true };
   }
@@ -119,7 +125,7 @@ export function resolveInspectorOpenPosition(saved, anchor, card, stage, obstacl
     height: Math.max(1, anchor.height),
   };
   const anchorArea = effectiveAnchor.width * effectiveAnchor.height;
-  const savedOverlap = rectOverlapArea({ ...clamped, ...card }, effectiveAnchor);
+  const savedOverlap = rectOverlapArea({ ...clamped, ...reuseCard }, effectiveAnchor);
   if (savedOverlap / anchorArea <= OVERLAP_RELOCATE_RATIO) {
     return { ...clamped, manual: Boolean(saved.manual), reused: true };
   }

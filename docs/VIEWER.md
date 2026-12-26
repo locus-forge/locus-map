@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-25T23:22:02Z"
-source_commit: "90e7deff37c4"
+updated: "2026-12-26T00:21:08Z"
+source_commit: "18960e0161ef"
 update_event: "user_request"
-context: "changes=L files=21"
+context: "changes=S files=3"
 ---
 
 # Generic official Excalidraw viewer
@@ -182,12 +182,12 @@ a connection keeps the window stationary and replaces only its content. After
 closing, reopening on the same diagram restores the diagram's last window
 position unless that rect would substantially cover the newly selected item
 (more than 35% of its area) and a clearer side is available—in which case it
-moves beside the selection while keeping the reader's preferred size. An unavailable anchor uses a
-canvas-edge fallback. Once open, the reader can immediately resize or drag the
-inspector freely within stage bounds—including over diagram elements—without
-first moving it; `Home` or **Return Inspector** clears the diagram's saved
-position and places the card beside the current selection at its preferred
-size. Its sticky header shows the selected item title alongside borderless
+moves beside the selection while keeping the reader's preferred size. If the
+anchor is unavailable, the Inspector opens at the canvas edge. You can
+[resize it immediately](#resizing-the-inspector-2026-12-26) or drag it over
+the diagram. `Home` or **Return Inspector** clears the saved position and
+places the card beside the current selection at its preferred size. Its sticky
+header shows the selected item title alongside borderless
 circular Back/Settings/Close controls and a soft **Path** pill while content
 scrolls.
 
@@ -402,17 +402,24 @@ model or scene replacement also clears history. An external application menu
 owns Escape when it has focus. Repeated clicks reopen the same item. The keyboard
 picker reaches every node/relation, the close button receives focus on a new
 inspection, and closing restores prior focus. The popup is nonmodal, so it does
-not trap Tab. On narrow screens its width and scrollable height stay within the
-canvas.
+not trap Tab. On narrow screens the card opens within the viewer.
 
 The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. **Sources** starts collapsed and reserves scrollbar space so expanding **Note** or **Sources** never reflows wrapped lines. By default, the Inspector fits short notes tightly without empty whitespace and expands longer documents up to the available canvas height at a 760-pixel reading width. The header carries **Save layout to library** as an icon button beside **Path**, **Reading settings**, and **Close** for node cards in **View**. The gear opens **Reading settings** to adjust width, fixed height (with **Fit height to content** to return to automatic height), and text zoom.
-The canvas keeps its own zoom. Drag any edge or corner to resize the Inspector.
-The opposite edge or corner stays fixed. Dragging the top left corner inward,
-for example, leaves the bottom right corner in place. Release to remember the
-size. A narrow canvas temporarily limits the visible size.
-Once customized, the browser remembers these three settings for the viewer hostname in the current
-browser profile, including when the next launch selects a different port. They
-apply across documents on that host. With cookies disabled, the fallback uses
+The canvas keeps its own zoom.
+
+### Resizing the Inspector (2026-12-26)
+
+Drag any edge or corner to resize the Inspector. The opposite edge or corner
+stays fixed. To see more of a long document, drag the lower edge of the card
+to the bottom of the viewer. This can cover the build versions. Drag the edge
+back up to reveal them.
+
+Selecting, moving or resizing the card with a pointer leaves the header free
+of a blue outline. Tab still shows which control has keyboard focus.
+
+When you release the pointer, the browser saves the size. Width, height and
+text zoom apply to all documents on the same viewer host in this browser
+profile, even if the port changes. With cookies disabled, the fallback uses
 storage for the same host and port. With all storage disabled, controls operate
 in memory while the Inspector is open.
 

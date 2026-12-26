@@ -131,7 +131,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const reading = useInspectorReadingSettings();
   const focusKey = `${focus.kind}:${focus.id}`;
   const { headerRef, returnRef, geometry, handleGeometry, fitHeight, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
-    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight });
+    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight, reachViewerBottom: true });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(readNotesHidden);
   const [materialSelection, setMaterialSelection] = useState(null);

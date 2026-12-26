@@ -3,6 +3,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { CaptureUpdateAction, exportToCanvas, getCommonBounds, hashElementsVersion } from '@excalidraw/excalidraw';
 
 import { minimapFrame, minimapRect } from './minimapGeometry.js';
+import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 const clamp = value => Math.max(0, Math.min(1, value));
 
 function viewWindow(state) {
@@ -75,7 +76,9 @@ function OverviewSurface({ api, scene, helpId, stageRef }) {
       y: frame.top + clamp((event.clientY - rect.top) / rect.height) * frame.height };
   };
   const start = event => {
-    if (!world || event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0 || !event.isPrimary) return;
+    markPointerFocus(event.currentTarget);
+    if (!world) return;
     const p = point(event, world), view = viewWindow(api.getAppState());
     const inside = p.x >= view.x && p.x <= view.x + view.width && p.y >= view.y && p.y <= view.y + view.height;
     // Pointer deltas keep their original scale while the displayed overview
@@ -108,6 +111,7 @@ function OverviewSurface({ api, scene, helpId, stageRef }) {
     const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (!direction && event.key !== 'Home') return;
     event.preventDefault(); event.stopPropagation();
+    markKeyboardFocus(event.currentTarget);
     if (!direction) { middle(); return; }
     const view = viewWindow(api.getAppState()), step = event.shiftKey ? 1 : .5;
     centerAt(view.x + view.width / 2 + direction[0] * view.width * step,
@@ -116,8 +120,8 @@ function OverviewSurface({ api, scene, helpId, stageRef }) {
   const outline = world && minimapRect([viewport.x, viewport.y, viewport.x + viewport.width, viewport.y + viewport.height], world);
   return <button type="button" className="lm-minimap-surface" aria-label="Pan diagram using minimap" aria-describedby={helpId}
     aria-disabled={!world || undefined} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
-    onPointerCancel={endDrag} onLostPointerCapture={endDrag}
-    onKeyDown={keyDown} onClick={event => { if (!event.detail) middle(); }}>
+    onPointerCancel={endDrag} onLostPointerCapture={endDrag} onBlur={event => clearPointerFocus(event.currentTarget)}
+    onKeyDown={keyDown} onClick={event => { if (!event.detail) { markKeyboardFocus(event.currentTarget); middle(); } }}>
     <span ref={image} className="lm-minimap-image" aria-hidden="true">
       <span ref={raster} className="lm-minimap-raster" style={world ? minimapRect(bounds, world) : undefined} />
       {outline && <span className="lm-minimap-viewport" style={outline} />}
