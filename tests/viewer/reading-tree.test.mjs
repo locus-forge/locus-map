@@ -614,26 +614,31 @@ test('regression: diagonal LR trees keep right handles, asymmetric TB expand-all
     assert.ok(Math.abs(waterCenter - kidsMid) < 0.01, `parent must stay centered over children cards (${waterCenter} vs ${kidsMid})`);
   }
 
-  // 4. mindMap generates collision-free <=128-char relation IDs even with hyphenated or 120-char node IDs.
+  // 4. mindMap generates collision-free <=128-char relation IDs invariant to branch order and explicit relationId reservation.
   const longA = 'a'.repeat(100), longB = 'b'.repeat(100);
-  const tricky = mindMap({
-    id: 'tricky-ids',
-    title: 'Tricky IDs',
-    root: {
-      id: 'r',
-      title: 'Root',
-      children: [
-        { id: 'a', title: 'A', children: [{ id: 'b-c', title: 'BC' }] },
-        { id: 'r-a', title: 'RA' },
-        { id: 'a-b', title: 'AB', children: [{ id: 'c', title: 'C' }] },
-        { id: longA, title: 'Long A', children: [{ id: longB, title: 'Long B' }] },
-      ],
-    },
-  });
-  const exported = prepareDrawSceneExport(tricky);
-  const compiled = compileDrawSceneSource(exported.source, exported.drawBindings);
-  const allIds = [...compiled.model.nodes.map(n => n.id), ...compiled.model.edges.map(e => e.id)];
+  const branchA = { id: 'a', title: 'A', children: [{ id: 'b-c', title: 'BC' }] };
+  const branchRA = { id: 'r-a', title: 'RA' };
+  const branchAB = { id: 'a-b', title: 'AB', children: [{ id: 'c', title: 'C' }] };
+  const branchLong = { id: longA, title: 'Long A', children: [{ id: longB, title: 'Long B' }] };
+  const branchExplicit = { id: 'x', title: 'X', relationId: 'r-y' };
+  const branchAutoCollidingExplicit = { id: 'y', title: 'Y' };
+
+  const compileOrder = children => {
+    const exp = prepareDrawSceneExport(mindMap({
+      id: 'tricky-ids',
+      title: 'Tricky IDs',
+      root: { id: 'r', title: 'Root', children },
+    }));
+    return compileDrawSceneSource(exp.source, exp.drawBindings);
+  };
+
+  const compiledForward = compileOrder([branchAutoCollidingExplicit, branchA, branchRA, branchAB, branchLong, branchExplicit]);
+  const compiledReversed = compileOrder([branchExplicit, branchLong, branchAB, branchRA, branchA, branchAutoCollidingExplicit]);
+  const allIds = [...compiledForward.model.nodes.map(n => n.id), ...compiledForward.model.edges.map(e => e.id)];
   assert.equal(new Set(allIds).size, allIds.length);
-  assert.ok(compiled.model.edges.every(e => e.id.length <= 128));
+  assert.ok(compiledForward.model.edges.every(e => e.id.length <= 128));
+  const edgeMapOf = compiled => new Map(compiled.model.edges.map(e => [`${e.from}->${e.to}`, e.id]));
+  assert.deepEqual(edgeMapOf(compiledForward), edgeMapOf(compiledReversed), 'relation IDs must not depend on branch order');
+  assert.equal(edgeMapOf(compiledForward).get('r->x'), 'r-y', 'explicit relationId is reserved regardless of branch order');
 });
 

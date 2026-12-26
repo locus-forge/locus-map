@@ -18,33 +18,60 @@ function hashPair(fromId, toId) {
   return h.toString(36).padStart(7, '0');
 }
 
-function allocateRelationId(fromId, toId, explicitRaw, usedIds, path) {
-  if (explicitRaw !== undefined) {
-    const explicit = typeof explicitRaw === 'string' ? explicitRaw.trim() : '';
-    if (!validId(explicit)) {
-      fail(path, `Mind-map relationId '${String(explicitRaw)}' must match ${ID_PATTERN} (max 128 chars, non-reserved).`);
+function assignRelationIds(root, nodeIds) {
+  const reservedIds = new Set(nodeIds);
+  const assigned = new Map();
+  const autoPairs = [];
+
+  function collect(parent) {
+    for (const child of parent.children) {
+      const explicitRaw = child.raw.relationId;
+      if (explicitRaw !== undefined) {
+        const explicit = typeof explicitRaw === 'string' ? explicitRaw.trim() : '';
+        const path = `/nodes/${child.id}/relationId`;
+        if (!validId(explicit)) {
+          fail(path, `Mind-map relationId '${String(explicitRaw)}' must match ${ID_PATTERN} (max 128 chars, non-reserved).`);
+        }
+        if (reservedIds.has(explicit)) {
+          fail(path, `Duplicate mind-map relationId '${explicit}' collides with an existing node or relation ID.`);
+        }
+        reservedIds.add(explicit);
+        assigned.set(child.id, explicit);
+      } else {
+        autoPairs.push({ fromId: parent.id, toId: child.id, key: `${parent.id.length}:${parent.id}->${child.id}` });
+      }
+      collect(child);
     }
-    if (usedIds.has(explicit)) {
-      fail(path, `Duplicate mind-map relationId '${explicit}' collides with an existing node or relation ID.`);
+  }
+  collect(root);
+
+  const readableCounts = new Map();
+  for (const pair of autoPairs) {
+    const readable = `${pair.fromId}-${pair.toId}`;
+    readableCounts.set(readable, (readableCounts.get(readable) ?? 0) + 1);
+  }
+
+  // Canonical sort makes every auto-allocated relation ID invariant to branch order.
+  autoPairs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  for (const { fromId, toId } of autoPairs) {
+    const readable = `${fromId}-${toId}`;
+    if (readable.length <= 120 && validId(readable) && !reservedIds.has(readable) && readableCounts.get(readable) === 1) {
+      reservedIds.add(readable);
+      assigned.set(toId, readable);
+      continue;
     }
-    usedIds.add(explicit);
-    return explicit;
+    const prefix = `${fromId.slice(0, 44)}-${toId.slice(0, 44)}`.replace(/[^A-Za-z0-9._:-]+/gu, '-').replace(/^[^A-Za-z0-9]+/u, 'r');
+    const stem = `${prefix || 'rel'}:${hashPair(fromId, toId)}`;
+    let candidate = stem;
+    let suffix = 2;
+    while (!validId(candidate) || reservedIds.has(candidate)) {
+      candidate = `${stem}:${suffix++}`;
+    }
+    reservedIds.add(candidate);
+    assigned.set(toId, candidate);
   }
-  const readable = `${fromId}-${toId}`;
-  if (readable.length <= 120 && validId(readable) && !usedIds.has(readable)) {
-    usedIds.add(readable);
-    return readable;
-  }
-  const prefix = `${fromId.slice(0, 44)}-${toId.slice(0, 44)}`.replace(/[^A-Za-z0-9._:-]+/gu, '-').replace(/^[^A-Za-z0-9]+/u, 'r');
-  const digest = hashPair(fromId, toId);
-  const stem = `${prefix || 'rel'}:${digest}`;
-  let candidate = stem;
-  let suffix = 2;
-  while (!validId(candidate) || usedIds.has(candidate)) {
-    candidate = `${stem}:${suffix++}`;
-  }
-  usedIds.add(candidate);
-  return candidate;
+
+  return assigned;
 }
 
 export const MIND_MAP_TONES = Object.freeze({
@@ -192,7 +219,7 @@ export function mindMap(spec) {
   }
 
   const root = measureNode(spec.root, 0, '/root');
-  const usedIds = new Set(seen);
+  const relationIdByChild = assignRelationIds(root, seen);
   const scene = new Scene({
     seed: Number.isInteger(spec.seed) ? spec.seed : 714,
     now: SCENE_EPOCH,
@@ -266,13 +293,7 @@ export function mindMap(spec) {
         startArrowhead: null,
         endArrowhead: null,
       });
-      const relationId = allocateRelationId(
-        item.id,
-        child.id,
-        child.raw.relationId,
-        usedIds,
-        `/nodes/${child.id}/relationId`,
-      );
+      const relationId = relationIdByChild.get(child.id);
       const childDetails = child.raw.details ?? child.raw.body;
       const relationDetails = child.raw.relationDetails
         ?? (childDetails !== undefined || details !== undefined ? `${child.title} under ${item.title}.` : undefined);
