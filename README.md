@@ -2,8 +2,10 @@
 
 **Explore a codebase through an interactive architecture diagram.** Select a
 component or an arrow to read its explanation and see the code it refers to.
-Rearrange the diagram in [Excalidraw](https://github.com/excalidraw/excalidraw)
-and share the layout, notes and references in one `.locus-map.json` file.
+Build diagrams from PlantUML or JavaScript with
+[Locus Draw](https://github.com/locus-forge/locus-draw), rearrange them in
+[Excalidraw](https://github.com/excalidraw/excalidraw) and share the layout,
+notes and references in one `.locus-map.json` file.
 
 [![Locus Map showing a C4 diagram of its builder and viewer. The selected Map viewer card opens a note and three code references in the Inspector.](docs/assets/locus-map-viewer.png)](docs/assets/locus-map-viewer.png)
 
@@ -44,5 +46,4 @@ and ask a question about your repository.
 
 [MIT](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-Locus Map uses [Locus Draw](https://github.com/locus-forge/locus-draw) to generate
-diagrams. It is an independent project and is not affiliated with Excalidraw.
+Locus Map is an independent project and is not affiliated with Excalidraw.

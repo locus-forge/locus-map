@@ -24,3 +24,19 @@ order = [
   "workflow-ownership",
   "capabilities-roadmap",
 ]
+
+[[links]]
+from = { map = "architecture/system-architecture/system-architecture.locus-map.json", view = "system-architecture", trigger = "deep-sequence" }
+to = { map = "architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json", view = "build-and-edit-sequence" }
+
+[[links]]
+from = { map = "architecture/system-architecture/system-architecture.locus-map.json", view = "system-architecture", trigger = "deep-admission" }
+to = { map = "architecture/save-and-admission/save-and-admission.locus-map.json", view = "save-and-admission" }
+
+[[links]]
+from = { map = "architecture/system-architecture/system-architecture.locus-map.json", view = "system-architecture", trigger = "deep-workspace" }
+to = { map = "architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json", view = "workspace-and-surfaces" }
+
+[[links]]
+from = { map = "architecture/system-architecture/system-architecture.locus-map.json", view = "system-architecture", trigger = "deep-research" }
+to = { map = "architecture/workflow-ownership/workflow-ownership.locus-map.json", view = "workflow-ownership" }
