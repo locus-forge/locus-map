@@ -189,24 +189,40 @@ function layoutPortReadingTree(rootId, nodes, edges, collapsed, pins = new Map()
       const ownRight = Math.max(x + n.width, caption ? x + n.width / 2 + caption.width + 12 : x + n.width);
       const bands = (collapsed.has(id) ? [] : children.get(id)).map(e => packRow(e.to));
       const fixed = bands.findIndex(b => pins.has(b.id));
-      const span = bands.reduce((s, b) => s + b.right - b.left, 0) + Math.max(0, bands.length - 1) * rowGap;
-      let cursor = fixed < 0 ? x + (n.width - span) / 2 : bands[fixed].left;
-      for (let i = fixed - 1; i >= 0; i--) {
-        const b = bands[i];
-        b.offset = cursor - rowGap - b.right;
-        cursor = b.left + b.offset;
-      }
-      if (fixed >= 0) cursor = bands[fixed].right + rowGap;
-      for (let i = fixed + 1; i < bands.length; i++) {
-        const b = bands[i];
-        b.offset = cursor - b.left;
-        cursor = b.right + b.offset + rowGap;
+      if (bands.length) {
+        if (fixed < 0) {
+          let cursor = 0;
+          for (let i = 0; i < bands.length; i++) {
+            const b = bands[i];
+            b.offset = cursor - b.left;
+            cursor = b.right + b.offset + rowGap;
+          }
+          const childrenCardLeft = Math.min(...bands.map(b => b.cardLeft + b.offset));
+          const childrenCardRight = Math.max(...bands.map(b => b.cardRight + b.offset));
+          const shift = (x + n.width / 2) - (childrenCardLeft + childrenCardRight) / 2;
+          for (const b of bands) b.offset += shift;
+        } else {
+          let cursor = bands[fixed].left;
+          for (let i = fixed - 1; i >= 0; i--) {
+            const b = bands[i];
+            b.offset = cursor - rowGap - b.right;
+            cursor = b.left + b.offset;
+          }
+          cursor = bands[fixed].right + rowGap;
+          for (let i = fixed + 1; i < bands.length; i++) {
+            const b = bands[i];
+            b.offset = cursor - b.left;
+            cursor = b.right + b.offset + rowGap;
+          }
+        }
       }
       return {
         id,
         x,
         left: Math.min(x, ...bands.map(b => b.left + b.offset)),
         right: Math.max(ownRight, ...bands.map(b => b.right + b.offset)),
+        cardLeft: Math.min(x, ...bands.map(b => b.cardLeft + b.offset)),
+        cardRight: Math.max(x + n.width, ...bands.map(b => b.cardRight + b.offset)),
         offset: 0,
         children: bands,
       };
@@ -665,11 +681,9 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       });
     }
     function layoutVerticalPreserved(collapsed, pins) {
-      const pinsMatchOriginal = [...pins].every(([id, pos]) => {
-        const orig = origBoxes.get(id);
-        return orig && pos.x === orig.x && pos.y === orig.y;
-      });
-      if (collapsed.size === 0 && pinsMatchOriginal) {
+      const rootPin = pins.get(declaration.rootId);
+      const origRoot = origBoxes.get(declaration.rootId);
+      if (collapsed.size === 0 && (!rootPin || (rootPin.x === origRoot.x && rootPin.y === origRoot.y))) {
         return { boxes: new Map(origBoxes), routes: new Map(origRoutes) };
       }
       const boxes = new Map();
@@ -945,11 +959,9 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
   }
 
   function layoutPreserved(collapsed, pins, preservedSideBoxes) {
-    const pinsMatchOriginal = [...pins].every(([id, pos]) => {
-      const orig = origBoxes.get(id);
-      return orig && pos.x === orig.x && pos.y === orig.y;
-    });
-    if (collapsed.size === 0 && pinsMatchOriginal) {
+    const rootPin = pins.get(declaration.rootId);
+    const origRoot = origBoxes.get(declaration.rootId);
+    if (collapsed.size === 0 && (!rootPin || (rootPin.x === origRoot.x && rootPin.y === origRoot.y))) {
       return { boxes: new Map(origBoxes), routes: new Map(origRoutes) };
     }
     const boxes = new Map();

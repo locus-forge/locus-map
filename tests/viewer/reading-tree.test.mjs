@@ -576,8 +576,14 @@ test('regression: diagonal LR trees keep right handles, asymmetric TB expand-all
   assert.deepEqual(asymRestored.boxes, asymOpen.boxes);
   assert.equal(asymRestored.routes.get('e1').original, true);
   assert.equal(asymRestored.routes.get('e2').original, true);
+  // Manually expanding the last collapsed branch after Collapse all must also restore authored geometry & curves.
+  const asymManualRestored = asymTree.toggle(asymFolded, 'b1');
+  assert.deepEqual(asymManualRestored.boxes, asymOpen.boxes);
+  assert.equal(asymManualRestored.routes.get('e1').original, true);
+  assert.equal(asymManualRestored.routes.get('e2').original, true);
+  assert.equal(asymManualRestored.routes.get('e3').original, true);
 
-  // 3. Vertical declarative readingTree with wide multiline captions never overlaps the right-hand sibling card.
+  // 3. Vertical declarative readingTree with wide captions (> half card width) clears right-hand siblings AND keeps parents centered.
   const tbSource = { ...gardenSource(), layout: { mode: 'auto', direction: 'TB', routing: 'straight' } };
   const { model: tbModel } = compileDiagramSource(tbSource);
   const part = (kind, semanticId, role, fields) => ({
@@ -586,20 +592,26 @@ test('regression: diagonal LR trees keep right handles, asymmetric TB expand-all
     customData: { locusMap: { kind, semanticId, role } },
     ...fields,
   });
-  const longCaption = 'Prepare soil moisture sensors and seasonal irrigation schedule carefully';
+  const longCaption = 'irrigation_moisture_telemetry_controller';
   const tbEls = [
     ...tbModel.nodes.map(n => part('node', n.id, 'shape', { type: 'rectangle' })),
     ...tbModel.edges.flatMap(e => [
       part('edge', e.id, 'arrow', { type: 'arrow' }),
-      part('edge', e.id, 'label', { type: 'text', text: longCaption, originalText: longCaption, width: 151, height: 100, fontSize: 14, fontFamily: 2, lineHeight: 1.25 }),
+      part('edge', e.id, 'label', { type: 'text', text: longCaption, originalText: longCaption, width: 180, height: 40, fontSize: 14, fontFamily: 2, lineHeight: 1.25 }),
     ]),
   ];
   const tbTree = prepareReadingTree(tbModel, tbSource.readingTree, tbEls);
   for (const state of [tbTree.project(), tbTree.toggle(tbTree.project(), 'beds')]) {
     const bedsCaption = state.routes.get('garden-beds').caption;
     const bedsLabelEl = state.elements.find(el => el.id === 'edge:garden-beds:label');
+    assert.ok(bedsLabelEl.width > 132, `expected caption wider than half card (got ${bedsLabelEl.width})`);
     const waterBox = state.boxes.get('water');
     assert.ok(bedsCaption.x + bedsLabelEl.width + 2 < waterBox.x, 'TB edge caption mask must clear the right-hand sibling card');
+    const barrelBox = state.boxes.get('barrel');
+    const hoseBox = state.boxes.get('hose');
+    const waterCenter = waterBox.x + waterBox.width / 2;
+    const kidsMid = (barrelBox.x + (hoseBox.x + hoseBox.width)) / 2;
+    assert.ok(Math.abs(waterCenter - kidsMid) < 0.01, `parent must stay centered over children cards (${waterCenter} vs ${kidsMid})`);
   }
 
   // 4. mindMap generates collision-free <=128-char relation IDs even with hyphenated or 120-char node IDs.

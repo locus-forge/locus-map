@@ -584,7 +584,7 @@ Panning keeps the current scale, editing history and saved scene.
 
 ### Fold buttons
 
-In a foldable reading tree, each branch card routes a short horizontal stem to a
+In a foldable reading tree, each branch card routes a short horizontal or vertical stem to a
 shared outgoing port 18 scene units outside its edge, centred on the card's
 middle, and smooth curves fan out from that port to its children. A round
 chevron button sits centred on the port (or, in a preserved Draw scene whose
