@@ -125,7 +125,7 @@
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "The Inspector opens beside the selected item when space allows. Drag any edge or corner to resize it while the opposite side stays fixed. Size preferences persist per viewer host and position is remembered per diagram in the current session.",
+      "text": "The Inspector opens beside the selected item when space allows. Drag any edge or corner to resize it while the opposite side stays fixed. The bottom edge can reach the viewer bottom over the build versions. Pointer gestures leave the header clear and keyboard focus stays visible. Size preferences persist per viewer host and position is remembered per diagram in the current session.",
       "implementation": [{ "path": "src/viewer/inspectorPosition.js" }, { "path": "src/viewer/useInspectorPosition.js" }],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },

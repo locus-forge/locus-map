@@ -1,4 +1,5 @@
 import { destinationTitle, pageKey } from './projectNavigation.js';
+import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
@@ -131,16 +132,22 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={Math.min(width, maximum)}
       onPointerDown={event => {
         if (event.button !== 0 || !event.isPrimary) return;
+        markPointerFocus(event.currentTarget);
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = { pointerId: event.pointerId, start: event.clientX, width: rail.current.offsetWidth };
       }}
       onPointerMove={event => {
         if (drag.current?.pointerId === event.pointerId) resize(drag.current.width + event.clientX - drag.current.start);
       }} onLostPointerCapture={() => { drag.current = null; }}
+      onBlur={event => clearPointerFocus(event.currentTarget)}
       onKeyDown={event => {
         const current = rail.current.offsetWidth;
         const sizes = { Home: minimum, End: maximum, ArrowLeft: current - 24, ArrowRight: current + 24 };
-        if (Object.hasOwn(sizes, event.key)) { event.preventDefault(); resize(sizes[event.key]); }
+        if (Object.hasOwn(sizes, event.key)) {
+          event.preventDefault();
+          markKeyboardFocus(event.currentTarget);
+          resize(sizes[event.key]);
+        }
       }} />
   </aside>;
 }
