@@ -185,7 +185,8 @@ function layoutPortReadingTree(rootId, nodes, edges, collapsed, pins = new Map()
       const n = byId.get(id), pinned = pins.get(id);
       const x = pinned?.x ?? -n.width / 2;
       const caption = incoming.get(id)?.caption;
-      const halfExtra = caption ? Math.max(0, (caption.width + 10 - n.width) / 2) : 0;
+      // The caption mask sits to the right of the vertical stem (endX + 4 .. endX + caption.width + 8).
+      const ownRight = Math.max(x + n.width, caption ? x + n.width / 2 + caption.width + 12 : x + n.width);
       const bands = (collapsed.has(id) ? [] : children.get(id)).map(e => packRow(e.to));
       const fixed = bands.findIndex(b => pins.has(b.id));
       const span = bands.reduce((s, b) => s + b.right - b.left, 0) + Math.max(0, bands.length - 1) * rowGap;
@@ -204,8 +205,8 @@ function layoutPortReadingTree(rootId, nodes, edges, collapsed, pins = new Map()
       return {
         id,
         x,
-        left: Math.min(x - halfExtra, ...bands.map(b => b.left + b.offset)),
-        right: Math.max(x + n.width + halfExtra, ...bands.map(b => b.right + b.offset)),
+        left: Math.min(x, ...bands.map(b => b.left + b.offset)),
+        right: Math.max(ownRight, ...bands.map(b => b.right + b.offset)),
         offset: 0,
         children: bands,
       };
@@ -520,7 +521,7 @@ function createFoldAll({ rootId, owners, beforeFold, project }) {
       const collapsed = new Set(collapse ? nested : []);
       if (collapsed.size === state.collapsed.size && [...collapsed].every(id => state.collapsed.has(id))) return state;
       beforeFold.clear();
-      return project(collapsed, new Map([[rootId, state.boxes.get(rootId)]]));
+      return project(collapsed, collapse ? new Map([[rootId, state.boxes.get(rootId)]]) : new Map());
     },
   };
 }
@@ -566,22 +567,38 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
   for (const edge of edges) childrenByParent.get(edge.from).push(edge);
   const owners = new Set(parent.values());
 
-  // Top-down column/fan tree: every child sits strictly below its parent with
-  // horizontally separable sibling subtrees.
-  const allTopDown = edges.length > 0 && edges.every(edge => {
-    const fromBox = origBoxes.get(edge.from);
-    const toBox = origBoxes.get(edge.to);
-    return toBox.y >= fromBox.y + fromBox.height - 1;
-  });
-  if (allTopDown) {
-    for (const list of childrenByParent.values()) {
-      list.sort((a, b) => origBoxes.get(a.to).x - origBoxes.get(b.to).x);
+  // Top-down column/fan tree: every child sits strictly below its parent, its
+  // authored connector leaves the parent's bottom edge and enters the child's
+  // top edge, and sibling subtrees stay horizontally separable. If any check
+  // fails, fall through to horizontal / two-sided detection.
+  const verticalPreserved = (() => {
+    if (edges.length === 0) return null;
+    for (const edge of edges) {
+      const fromBox = origBoxes.get(edge.from);
+      const toBox = origBoxes.get(edge.to);
+      if (toBox.y < fromBox.y + fromBox.height - 1) return null;
+      const arrow = edgeArrows.get(edge.id);
+      if (!Array.isArray(arrow.points) || arrow.points.length < 2) return null;
+      const p0 = [arrow.x + arrow.points[0][0], arrow.y + arrow.points[0][1]];
+      const last = arrow.points.at(-1);
+      const pEnd = [arrow.x + last[0], arrow.y + last[1]];
+      const leavesBottom = p0[0] >= fromBox.x - 4 && p0[0] <= fromBox.x + fromBox.width + 4
+        && Math.abs(p0[1] - (fromBox.y + fromBox.height)) <= 6;
+      const entersTop = pEnd[0] >= toBox.x - 4 && pEnd[0] <= toBox.x + toBox.width + 4
+        && Math.abs(pEnd[1] - toBox.y) <= 6;
+      if (!leavesBottom || !entersTop) return null;
     }
+    const sortedChildren = new Map(
+      [...childrenByParent.entries()].map(([id, list]) => [
+        id,
+        [...list].sort((a, b) => origBoxes.get(a.to).x - origBoxes.get(b.to).x),
+      ]),
+    );
     const origHorizontalExtent = new Map();
     function measureHorizontalExtent(id) {
       const box = origBoxes.get(id);
       let left = box.x, right = box.x + box.width;
-      for (const edge of childrenByParent.get(id)) {
+      for (const edge of sortedChildren.get(id)) {
         const childExt = measureHorizontalExtent(edge.to);
         left = Math.min(left, childExt.left);
         right = Math.max(right, childExt.right);
@@ -591,7 +608,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       return ext;
     }
     measureHorizontalExtent(declaration.rootId);
-    for (const list of childrenByParent.values()) {
+    for (const list of sortedChildren.values()) {
       for (let i = 1; i < list.length; i++) {
         const prev = origHorizontalExtent.get(list[i - 1].to);
         const next = origHorizontalExtent.get(list[i].to);
@@ -599,7 +616,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       }
     }
     const siblingGapBefore = new Map();
-    for (const list of childrenByParent.values()) {
+    for (const list of sortedChildren.values()) {
       for (let i = 1; i < list.length; i++) {
         const prev = origHorizontalExtent.get(list[i - 1].to);
         const next = origHorizontalExtent.get(list[i].to);
@@ -613,18 +630,16 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       dyFromParent.set(edge.to, origBoxes.get(edge.to).y - origBoxes.get(edge.from).y);
       edgeSideById.set(edge.id, 'bottom');
       const arrow = edgeArrows.get(edge.id);
-      const worldPoints = Array.isArray(arrow.points) && arrow.points.length >= 2
-        ? arrow.points.map(([px, py]) => [arrow.x + px, arrow.y + py])
-        : treePortRoute(origBoxes.get(edge.from), origBoxes.get(edge.to), { side: 'bottom', portOffset: 0 });
+      const worldPoints = arrow.points.map(([px, py]) => [arrow.x + px, arrow.y + py]);
       origRoutes.set(edge.id, { points: worldPoints, original: true });
     }
-    const descendants = countDescendants(declaration.rootId, childrenByParent);
+    const descendants = countDescendants(declaration.rootId, sortedChildren);
     const ownerPortStems = new Set();
     const handles = new Map();
     for (const id of owners) {
       const shape = nodeShapes.get(id);
       const boxed = isVisibleColor(shape.strokeColor) || isVisibleColor(shape.backgroundColor);
-      const outgoing = childrenByParent.get(id);
+      const outgoing = sortedChildren.get(id);
       const box = origBoxes.get(id);
       const hasPortStem = outgoing.length > 0 && outgoing.every(edge => {
         const pts = origRoutes.get(edge.id)?.points;
@@ -650,7 +665,11 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       });
     }
     function layoutVerticalPreserved(collapsed, pins) {
-      if (collapsed.size === 0 && pins.size === 0) {
+      const pinsMatchOriginal = [...pins].every(([id, pos]) => {
+        const orig = origBoxes.get(id);
+        return orig && pos.x === orig.x && pos.y === orig.y;
+      });
+      if (collapsed.size === 0 && pinsMatchOriginal) {
         return { boxes: new Map(origBoxes), routes: new Map(origRoutes) };
       }
       const boxes = new Map();
@@ -684,7 +703,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
         const box = origBoxes.get(id);
         const pinned = pins.get(id);
         const x = pinned?.x ?? -box.width / 2;
-        const list = collapsed.has(id) ? [] : childrenByParent.get(id);
+        const list = collapsed.has(id) ? [] : sortedChildren.get(id);
         const bands = list.map(edge => packSubtree(edge.to));
         packColumns(bands, x, box.width);
         return {
@@ -706,7 +725,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       }
 
       if (!collapsed.has(declaration.rootId)) {
-        const rootBands = childrenByParent.get(declaration.rootId).map(edge => packSubtree(edge.to));
+        const rootBands = sortedChildren.get(declaration.rootId).map(edge => packSubtree(edge.to));
         packColumns(rootBands, rootBox.x, rootBox.width);
         for (const band of rootBands) placeBand(band, rootBox.y, band.offset);
       }
@@ -812,7 +831,8 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       interpolate: interpolateVertical,
       restyle: styled => prepareReadingTree(model, declaration, styled, beforeFold),
     };
-  }
+  })();
+  if (verticalPreserved) return verticalPreserved;
 
   // Infer left/right branch side from authored horizontal separation.
   const edgeSideById = new Map();
@@ -925,7 +945,11 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
   }
 
   function layoutPreserved(collapsed, pins, preservedSideBoxes) {
-    if (collapsed.size === 0 && pins.size === 0) {
+    const pinsMatchOriginal = [...pins].every(([id, pos]) => {
+      const orig = origBoxes.get(id);
+      return orig && pos.x === orig.x && pos.y === orig.y;
+    });
+    if (collapsed.size === 0 && pinsMatchOriginal) {
       return { boxes: new Map(origBoxes), routes: new Map(origRoutes) };
     }
     const boxes = new Map();

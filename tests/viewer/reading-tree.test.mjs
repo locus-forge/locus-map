@@ -513,3 +513,115 @@ test('ready-made mindMap primitive compiles in horizontal and vertical direction
   assert.throws(() => mindMap({ id: 'bad', title: 'Bad', direction: 'diagonal', root: { id: 'r', title: 'R' } }), /direction/i);
 });
 
+test('regression: diagonal LR trees keep right handles, asymmetric TB expand-all restores origBoxes, TB captions clear right neighbours, and mindMap avoids relation ID collisions', () => {
+  // 1. Horizontal tree whose children sit below parent.bottom in Y with right-to-left connectors keeps side='right'.
+  const mkRect = (id, x, y, w = 100, h = 40) => ({
+    id: `${id}-shape`, type: 'rectangle', x, y, width: w, height: h, angle: 0,
+    strokeColor: '#3b82f6', backgroundColor: '#eff6ff', opacity: 100, boundElements: [],
+    customData: { locusMap: { version: 2, modelId: 'diag', kind: 'node', semanticId: id, role: 'shape' } },
+  });
+  const mkRightArrow = (id, x0, y0, x1, y1) => ({
+    id: `${id}-arrow`, type: 'arrow', x: x0, y: y0, width: x1 - x0, height: y1 - y0, angle: 0,
+    strokeColor: '#3b82f6', backgroundColor: 'transparent', opacity: 100,
+    points: [[0, 0], [18, 0], [x1 - x0, y1 - y0]], roundness: null, boundElements: [],
+    customData: { locusMap: { version: 2, modelId: 'diag', kind: 'edge', semanticId: id, role: 'arrow' } },
+  });
+  const diagModel = {
+    id: 'diag', presentationProfile: 'draw-scene-v1',
+    nodes: [{ id: 'r' }, { id: 'c1' }, { id: 'c2' }],
+    edges: [{ id: 'e1', from: 'r', to: 'c1' }, { id: 'e2', from: 'r', to: 'c2' }],
+  };
+  const diagEls = [
+    mkRect('r', 0, 0),
+    mkRect('c1', 200, 100),
+    mkRect('c2', 200, 200),
+    mkRightArrow('e1', 100, 20, 200, 120),
+    mkRightArrow('e2', 100, 20, 200, 220),
+  ];
+  const diagTree = prepareReadingTree(diagModel, { rootId: 'r', edgeIds: ['e1', 'e2'] }, diagEls);
+  assert.ok(diagTree, 'Horizontal tree with children below parent.bottom must remain foldable');
+  assert.equal(diagTree.handles.get('r').side, 'right');
+
+  // 2. Asymmetric preserved vertical tree restores exact authored boxes and routes after foldAll -> expandAll.
+  const mkBottomArrow = (id, x0, y0, x1, y1) => ({
+    id: `${id}-arrow`, type: 'arrow', x: x0, y: y0, width: Math.abs(x1 - x0), height: y1 - y0, angle: 0,
+    strokeColor: '#3b82f6', backgroundColor: 'transparent', opacity: 100,
+    points: [[0, 0], [0, 18], [x1 - x0, y1 - y0]], roundness: null, boundElements: [],
+    customData: { locusMap: { version: 2, modelId: 'diag', kind: 'edge', semanticId: id, role: 'arrow' } },
+  });
+  const asymModel = {
+    id: 'diag', presentationProfile: 'draw-scene-v1',
+    nodes: [{ id: 'r' }, { id: 'b1' }, { id: 'b2' }, { id: 'leaf' }],
+    edges: [
+      { id: 'e1', from: 'r', to: 'b1' },
+      { id: 'e2', from: 'r', to: 'b2' },
+      { id: 'e3', from: 'b1', to: 'leaf' },
+    ],
+  };
+  const asymEls = [
+    mkRect('r', 80, 0),
+    mkRect('b1', 20, 110),
+    mkRect('b2', 250, 110),
+    mkRect('leaf', 20, 220),
+    mkBottomArrow('e1', 130, 40, 70, 110),
+    mkBottomArrow('e2', 130, 40, 300, 110),
+    mkBottomArrow('e3', 70, 150, 70, 220),
+  ];
+  const asymTree = prepareReadingTree(asymModel, { rootId: 'r', edgeIds: ['e1', 'e2', 'e3'] }, asymEls);
+  assert.ok(asymTree);
+  assert.equal(asymTree.handles.get('r').side, 'bottom');
+  const asymOpen = asymTree.project();
+  const asymFolded = asymTree.foldAll(asymOpen, true);
+  const asymRestored = asymTree.foldAll(asymFolded, false);
+  assert.deepEqual(asymRestored.boxes, asymOpen.boxes);
+  assert.equal(asymRestored.routes.get('e1').original, true);
+  assert.equal(asymRestored.routes.get('e2').original, true);
+
+  // 3. Vertical declarative readingTree with wide multiline captions never overlaps the right-hand sibling card.
+  const tbSource = { ...gardenSource(), layout: { mode: 'auto', direction: 'TB', routing: 'straight' } };
+  const { model: tbModel } = compileDiagramSource(tbSource);
+  const part = (kind, semanticId, role, fields) => ({
+    id: `${kind}:${semanticId}:${role}`,
+    x: 0, y: 0, width: 264, height: 90,
+    customData: { locusMap: { kind, semanticId, role } },
+    ...fields,
+  });
+  const longCaption = 'Prepare soil moisture sensors and seasonal irrigation schedule carefully';
+  const tbEls = [
+    ...tbModel.nodes.map(n => part('node', n.id, 'shape', { type: 'rectangle' })),
+    ...tbModel.edges.flatMap(e => [
+      part('edge', e.id, 'arrow', { type: 'arrow' }),
+      part('edge', e.id, 'label', { type: 'text', text: longCaption, originalText: longCaption, width: 151, height: 100, fontSize: 14, fontFamily: 2, lineHeight: 1.25 }),
+    ]),
+  ];
+  const tbTree = prepareReadingTree(tbModel, tbSource.readingTree, tbEls);
+  for (const state of [tbTree.project(), tbTree.toggle(tbTree.project(), 'beds')]) {
+    const bedsCaption = state.routes.get('garden-beds').caption;
+    const bedsLabelEl = state.elements.find(el => el.id === 'edge:garden-beds:label');
+    const waterBox = state.boxes.get('water');
+    assert.ok(bedsCaption.x + bedsLabelEl.width + 2 < waterBox.x, 'TB edge caption mask must clear the right-hand sibling card');
+  }
+
+  // 4. mindMap generates collision-free <=128-char relation IDs even with hyphenated or 120-char node IDs.
+  const longA = 'a'.repeat(100), longB = 'b'.repeat(100);
+  const tricky = mindMap({
+    id: 'tricky-ids',
+    title: 'Tricky IDs',
+    root: {
+      id: 'r',
+      title: 'Root',
+      children: [
+        { id: 'a', title: 'A', children: [{ id: 'b-c', title: 'BC' }] },
+        { id: 'r-a', title: 'RA' },
+        { id: 'a-b', title: 'AB', children: [{ id: 'c', title: 'C' }] },
+        { id: longA, title: 'Long A', children: [{ id: longB, title: 'Long B' }] },
+      ],
+    },
+  });
+  const exported = prepareDrawSceneExport(tricky);
+  const compiled = compileDrawSceneSource(exported.source, exported.drawBindings);
+  const allIds = [...compiled.model.nodes.map(n => n.id), ...compiled.model.edges.map(e => e.id)];
+  assert.equal(new Set(allIds).size, allIds.length);
+  assert.ok(compiled.model.edges.every(e => e.id.length <= 128));
+});
+

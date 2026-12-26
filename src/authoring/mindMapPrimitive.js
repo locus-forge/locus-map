@@ -1,9 +1,51 @@
 import { SCENE_EPOCH, Scene, measureText } from '@locus-forge/locus-draw';
 import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
+import { isReservedKey } from '../contract/safety.js';
 import { TREE_PORT_OFFSET, treePortRoute } from '../viewer/readingTree.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 
 const HEX_COLOR = /^#(?:[\da-f]{3}|[\da-f]{6})$/iu;
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const validId = value => typeof value === 'string' && ID_PATTERN.test(value) && !isReservedKey(value);
+
+function hashPair(fromId, toId) {
+  const input = `${fromId.length}:${fromId}->${toId}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36).padStart(7, '0');
+}
+
+function allocateRelationId(fromId, toId, explicitRaw, usedIds, path) {
+  if (explicitRaw !== undefined) {
+    const explicit = typeof explicitRaw === 'string' ? explicitRaw.trim() : '';
+    if (!validId(explicit)) {
+      fail(path, `Mind-map relationId '${String(explicitRaw)}' must match ${ID_PATTERN} (max 128 chars, non-reserved).`);
+    }
+    if (usedIds.has(explicit)) {
+      fail(path, `Duplicate mind-map relationId '${explicit}' collides with an existing node or relation ID.`);
+    }
+    usedIds.add(explicit);
+    return explicit;
+  }
+  const readable = `${fromId}-${toId}`;
+  if (readable.length <= 120 && validId(readable) && !usedIds.has(readable)) {
+    usedIds.add(readable);
+    return readable;
+  }
+  const prefix = `${fromId.slice(0, 44)}-${toId.slice(0, 44)}`.replace(/[^A-Za-z0-9._:-]+/gu, '-').replace(/^[^A-Za-z0-9]+/u, 'r');
+  const digest = hashPair(fromId, toId);
+  const stem = `${prefix || 'rel'}:${digest}`;
+  let candidate = stem;
+  let suffix = 2;
+  while (!validId(candidate) || usedIds.has(candidate)) {
+    candidate = `${stem}:${suffix++}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
 
 export const MIND_MAP_TONES = Object.freeze({
   changed: Object.freeze({ stroke: '#6d5ce7', fill: '#f3f0ff', text: '#231955' }),
@@ -104,7 +146,9 @@ export function mindMap(spec) {
   function measureNode(raw, depth, path) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(path, 'Each mind-map node must be an object.');
     const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-    if (!id) fail(`${path}/id`, 'Every mind-map node requires a non-empty string id.');
+    if (!validId(id)) {
+      fail(`${path}/id`, `Mind-map node id '${String(raw.id ?? '')}' must be 1–128 ASCII identifier chars and non-reserved.`);
+    }
     if (seen.has(id)) fail(`${path}/id`, `Duplicate mind-map node id '${id}'.`);
     seen.add(id);
 
@@ -148,6 +192,7 @@ export function mindMap(spec) {
   }
 
   const root = measureNode(spec.root, 0, '/root');
+  const usedIds = new Set(seen);
   const scene = new Scene({
     seed: Number.isInteger(spec.seed) ? spec.seed : 714,
     now: SCENE_EPOCH,
@@ -221,9 +266,13 @@ export function mindMap(spec) {
         startArrowhead: null,
         endArrowhead: null,
       });
-      const relationId = typeof child.raw.relationId === 'string' && child.raw.relationId.trim()
-        ? child.raw.relationId.trim()
-        : `${item.id}-${child.id}`;
+      const relationId = allocateRelationId(
+        item.id,
+        child.id,
+        child.raw.relationId,
+        usedIds,
+        `/nodes/${child.id}/relationId`,
+      );
       const childDetails = child.raw.details ?? child.raw.body;
       const relationDetails = child.raw.relationDetails
         ?? (childDetails !== undefined || details !== undefined ? `${child.title} under ${item.title}.` : undefined);

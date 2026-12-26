@@ -44,10 +44,11 @@
 .lm-viewer-stage > .lm-camera[data-layout="column"] {
   --lm-tool: 36px;
   position: absolute; z-index: 3; top: 60px; left: 16px;
+  max-height: calc(100% - 148px); flex-wrap: wrap;
   flex-direction: column; align-items: center; gap: 8px;
   color: var(--lm-text); opacity: .85; transition: opacity 140ms ease;
 }
-.lm-viewer-stage:has(.App-bottom-bar) > .lm-camera[data-layout="column"] { top: 12px; left: 12px; }
+.lm-viewer-stage:has(.App-bottom-bar) > .lm-camera[data-layout="column"] { top: 12px; left: 12px; max-height: calc(100% - 100px); }
 .lm-viewer-stage > .lm-camera[data-layout="column"]:is(:hover, :focus-within) { opacity: 1; }
 .lm-viewer[data-theme="dark"] .lm-camera {
   --lm-surface: #232329; --lm-border: #50505d; --lm-text: #e2e8f0; --lm-accent-soft: #383842; --lm-muted: #94a3b8;

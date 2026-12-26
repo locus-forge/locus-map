@@ -6,7 +6,6 @@ import { ViewChainViewer } from '../../src/viewer/ViewChainViewer.jsx';
 import { generateInstallation } from '../../src/viewer/chainInstallation.js';
 import { createChainBundle, loadChainBundle } from '../../src/bundle/chain.js';
 
-let hb = 0; setInterval(() => hb++, 100); const errors = []; const origErr = console.error; console.error = (...a) => { errors.push(a.map(String).join(' ').slice(0, 300)); origErr(...a); }; window.addEventListener('error', e => errors.push(String(e.message)));
 const output = document.querySelector('#result'), root = createRoot(document.querySelector('#root'));
 const mode = name => [...document.querySelectorAll('.lm-mode button')].find(b => b.textContent === name);
 const item = (api, id) => api.getSceneElements().find(el => el.id === id);
