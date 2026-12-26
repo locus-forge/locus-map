@@ -205,7 +205,8 @@
 .lm-saved-link-body { position: absolute; z-index: 12; top: 100%; right: 4px; width: min(320px, calc(100vw - 12px)); padding: 10px 12px; font-size: 13px; border: 1px solid var(--lm-border); border-radius: 7px; background: var(--lm-surface); box-shadow: var(--lm-shadow); }
 .lm-chain-header { position: relative; }
 .lm-rail-resize { position: absolute; z-index: 1; right: -4px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
-.lm-rail-resize:focus-visible { background: var(--lm-accent-soft); outline: 1px solid var(--lm-accent); }
+.lm-rail-resize:is(:focus-visible, :focus[data-focus-origin="keyboard"]) { background: var(--lm-accent-soft); outline: 1px solid var(--lm-accent); }
+.lm-rail-resize[data-focus-origin="pointer"]:focus { background: transparent; outline: none; }
 .lm-project-tabs, .lm-project-single {
   flex: 0 1 auto;
   min-width: 0;

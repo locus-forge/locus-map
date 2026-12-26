@@ -340,7 +340,6 @@ test('viewer structure keeps one official editor and isolates opaque card above 
   assert.match(css, /\.lm-editor\s*\{[^}]*z-index: 0;[^}]*isolation: isolate/s);
   assert.match(css, /\.lm-highlights\s*\{[^}]*z-index: 1;[^}]*pointer-events: none/s);
   assert.match(css, /\.lm-inspector\s*\{[^}]*z-index: 4;/s);
-  assert.match(css, /\.lm-inspector\s*\{[^}]*max-height: min\(var\(--lm-inspector-max-height, 100%\), calc\(100% - 24px\)\);/s);
   assert.match(css, /\.lm-inspector\s*\{[^}]*overflow: auto;[^}]*background: #fff; opacity: 1/s);
   assert.match(css, /\.lm-hint\s*\{[^}]*display: grid;[^}]*flex: none/s);
   assert.ok(source.includes('className="lm-hint-measure" aria-hidden="true"'));

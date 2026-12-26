@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { CaptureUpdateAction, newElementWith } from '@excalidraw/excalidraw';
+import { CaptureUpdateAction, newElementWith, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { createBuildProvenance } from '../../src/contract/provenance.js';
 import { saveChainBundle } from '../../src/bundle/chain.js';
@@ -301,11 +301,24 @@ function checkPrivateWriteUrl() {
   };
 }
 
+function cardCenter(semanticId) {
+  if (!apiRef) return null;
+  const el = apiRef.getSceneElements().find(
+    item => item.type === 'rectangle' && item.customData?.locusMap?.semanticId === semanticId,
+  );
+  if (!el) return null;
+  return sceneCoordsToViewportCoords(
+    { sceneX: el.x + el.width / 2, sceneY: el.y + el.height / 2 },
+    apiRef.getAppState(),
+  );
+}
+
 window.provenanceFixture = {
   init,
   mount,
   nudgeActiveScene,
   activeSceneNodeLabels,
+  cardCenter,
   savedText,
   unsupportedBundleJson: () => unsupportedBundleText,
   checkPrivateWriteUrl,

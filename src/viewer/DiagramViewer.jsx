@@ -1009,6 +1009,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   return <div className="lm-viewer" data-mode={mode} data-theme={theme}>
     {!suspended && (statusTarget ? createPortal(warnings, statusTarget) : warnings)}
     {!suspended && (toolbarTarget ? createPortal(toolbar, toolbarTarget) : toolbar)}
+    <div className="lm-viewer-body">
     <div className="lm-viewer-stage" ref={stageRef} tabIndex={0} role="region" aria-label={`${model?.title || 'Diagram'} canvas`} onPointerDownCapture={pointerDown} onPointerMove={updateHoverCursor} onPointerLeave={clearHoverCursor} onPointerUpCapture={pointerUp} onPointerCancelCapture={event => { if (!event.target?.closest?.(READER_SURFACE)) { gestureRef.current.cancel(event); clearHoverCursor(); } }}>
       <div className="lm-path-status lm-sr-only" role="status" aria-live="polite">{inspectionEnabled && hasPathChoice ? pathMessage : ''}</div>
       {mode === 'view' && navigationControls}
@@ -1046,6 +1047,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     {mode === 'view' && provenanceNote}
+    </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}{provenanceNote}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) &&
       (promptTarget === undefined ? mode === 'edit' || drift : promptTarget) &&
