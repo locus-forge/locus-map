@@ -15,16 +15,16 @@ const ZONE_BORDER = '#D2DEE7';
 const DEEP_DIVES = [
   ['deep-sequence', 'Build and edit sequence', 'From .mjs build to first saved move',
     'Traces one source build, separate viewer launch, card move and revision-checked save in sequence.',
-    'architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json'],
+    '.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json'],
   ['deep-admission', 'Save and admission', 'Which edits Save allows or blocks',
     'Compares a valid layout move against a renamed label, reversed arrow or stale disk revision.',
-    'architecture/save-and-admission/save-and-admission.locus-map.json'],
+    '.locus-map/architecture/save-and-admission/save-and-admission.locus-map.json'],
   ['deep-workspace', 'Workspace and surfaces', 'Library discovery and Contents tree',
     'Shows how projects.toml and .locus-map/ folders map onto project tabs, Contents groups and open views.',
-    'architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json'],
+    '.locus-map/architecture/workspace-and-surfaces/workspace-and-surfaces.locus-map.json'],
   ['deep-research', 'Workflow ownership', 'Research and verification roles',
     'Separates source authoring from the isolated Pi research workflow that verifies evidence packets.',
-    'architecture/workflow-ownership/workflow-ownership.locus-map.json'],
+    '.locus-map/architecture/workflow-ownership/workflow-ownership.locus-map.json'],
 ];
 
 // Soft orthogonal polyline with crisp 18px corner bevels (never balloons like 4-point splines).
@@ -38,6 +38,10 @@ function beveledOrthogonal(points, r = 18) {
     const dx1 = cx - px, dy1 = cy - py;
     const dx2 = nx - cx, dy2 = ny - cy;
     const len1 = Math.hypot(dx1, dy1), len2 = Math.hypot(dx2, dy2);
+    if (!len1 || !len2) {
+      out.push([cx, cy]);
+      continue;
+    }
     const d = Math.min(r, len1 / 2, len2 / 2);
     out.push([cx - (dx1 / len1) * d, cy - (dy1 / len1) * d]);
     out.push([cx + (dx2 / len2) * d, cy + (dy2 / len2) * d]);
@@ -55,7 +59,7 @@ export default function systemArchitecture({ cardText }) {
   const question = 'Which parts build a portable topic, check semantic drift, render notes and previews, and send edit proposals back to the author?';
 
   const col1X = 148, colW = 408;
-  const gapX = 180;
+  const gapX = 200;
   const col2X = col1X + colW + gapX, midW = 444;
   const col3X = col2X + midW + gapX;
   const rightEdge = col3X + colW;
@@ -143,8 +147,8 @@ export default function systemArchitecture({ cardText }) {
     documentCard.frame.y + documentCard.frame.height,
     reader.frame.y + reader.frame.height
   );
-  // Leave room for vertical arrow label cleanly above the section title band.
-  const midY = Math.round(topBottom + 136);
+  // Leave generous room so vertical arrow labels clear the section top borders cleanly.
+  const midY = Math.round(topBottom + 174);
 
   const builder = addCard('builder', 'Map builder · Node.js CLI', {
     x: col1X, y: midY, width: colW,
@@ -154,7 +158,7 @@ export default function systemArchitecture({ cardText }) {
     ],
   },
     'Compiles trusted `.mjs`, `.puml`, or `--tasks-dir` inputs into a canonical model and view chain. Restores the Excalidraw scene in headless Chromium, enforces 100% reading-scale diagnostics and build policy checks, and writes a candidate instead of overwriting manual Viewer edits.',
-    ['src/authoring/buildDiagram.mjs:161-240', 'src/authoring/drawSceneSource.js:84-240', 'src/authoring/diagramChecks.js:53-110', 'scripts/lib/topic-map-build.mjs:37-180']
+    ['src/authoring/buildDiagram.mjs:362-455', 'src/authoring/drawSceneSource.js:84-240', 'src/authoring/diagramChecks.js:340-430', 'scripts/lib/topic-map-build.mjs:37-180']
   );
 
   const server = addCard('server', 'Local server & Catalog · Node.js', {
@@ -165,7 +169,7 @@ export default function systemArchitecture({ cardText }) {
     ],
   },
     'Serves the local workspace on `127.0.0.1:8181`, scans configured project libraries without executing author modules, enforces write locks and file-revision checks with readback verification, and serves original HTML materials in a single-port sandbox.',
-    ['scripts/lib/map-viewer-server.mjs:85-125', 'scripts/lib/map-viewer-server.mjs:450-465', 'scripts/lib/project-catalog.mjs:188-255', 'src/bundle/localDocument.mjs:163-245']
+    ['scripts/lib/map-viewer-server.mjs:85-125', 'scripts/lib/original-html-server.mjs:1-90', 'scripts/lib/project-catalog.mjs:188-255', 'src/bundle/localDocument.mjs:258-317']
   );
 
   const viewer = addCard('viewer', 'Map viewer · React + Excalidraw', {
@@ -217,11 +221,12 @@ export default function systemArchitecture({ cardText }) {
     ],
   },
     'Resolves the selected shape, arrow, or caption ID to its explanation, linked or packaged Markdown materials (with outline and header path picker), sandboxed interactive HTML previews, floating diagram previews, and `path:line` source citations with freshness checks.',
-    ['src/viewer/Inspector.jsx:128-295', 'src/viewer/details/ReadingFiles.jsx:62-120', 'src/viewer/details/HtmlPreview.jsx:12-105', 'src/freshness/index.js:119-156']
+    ['src/viewer/Inspector.jsx:128-295', 'src/viewer/details/ReadingFiles.jsx:272-309', 'src/viewer/details/HtmlPreview.jsx:12-105', 'src/freshness/index.js:119-156']
   );
 
   const buildSection = layout.section(scene, {
     title: 'Build pipeline',
+    titleColor: SLATE,
     children: [builder.block, draw.block],
     padding: 20,
     titleSize: cardText.metadata,
@@ -231,6 +236,7 @@ export default function systemArchitecture({ cardText }) {
 
   const viewerSection = layout.section(scene, {
     title: 'Browser viewer',
+    titleColor: SLATE,
     children: [viewer.block, inspector.block],
     padding: 20,
     titleSize: cardText.metadata,
@@ -272,7 +278,7 @@ export default function systemArchitecture({ cardText }) {
 
   bindConn('write-bundle', 'builder', 'document', builder.block, documentCard.block, 'Writes bundle',
     'After browser restore and 100% reading-scale checks pass, Builder writes `.locus-map.json` beside its topic materials (or preserves a candidate on manual edit conflict).',
-    ['src/authoring/buildDiagram.mjs:161-240', 'scripts/lib/topic-map-build.mjs:144-180'],
+    ['src/authoring/buildDiagram.mjs:362-455', 'scripts/lib/topic-map-build.mjs:144-180'],
     { from: 'right', to: 'left', kind: 'data', path: 'orthogonal' }
   );
 
@@ -284,19 +290,19 @@ export default function systemArchitecture({ cardText }) {
 
   bindConn('read-write', 'server', 'document', server.block, documentCard.block, 'Reads & writes file',
     'Local server reads `.locus-map.json` and topic materials on open; on valid Save it acquires the lock, swaps atomically, and verifies on readback.',
-    ['src/bundle/localDocument.mjs:127-245', 'docs/LOCAL-DOCUMENT.md:230-264'],
+    ['src/bundle/localDocument.mjs:258-317', 'docs/LOCAL-DOCUMENT.md:230-264'],
     { from: 'top', to: 'bottom', kind: 'data' }
   );
 
   bindConn('recheck-save', 'server', 'admission', server.block, admission.block, 'Rechecks edits',
     'Before writing a saved Edit snapshot to disk, Local server re-runs semantic admission against the original file.',
-    ['src/bundle/localDocument.mjs:163-245', 'src/bundle/chain.js:118-160'],
+    ['src/bundle/localDocument.mjs:258-317', 'src/bundle/chain.js:118-160'],
     { from: 'bottom', to: 'top', kind: 'call' }
   );
 
   bindConn('open-save', 'viewer', 'server', viewer.block, server.block, 'Opens & saves',
     'Viewer fetches the saved document, revision, catalog entries, and sandboxed HTML previews, and submits checked Edit snapshots on Save.',
-    ['scripts/lib/map-viewer-server.mjs:450-540', 'src/viewer/chainEditorSession.js:15-70'],
+    ['scripts/lib/map-viewer-server.mjs:532-636', 'src/viewer/chainEditorSession.js:190-240'],
     { from: 'left', to: 'right', kind: 'call' }
   );
 
@@ -308,7 +314,7 @@ export default function systemArchitecture({ cardText }) {
 
   bindConn('select-item', 'viewer', 'inspector', viewer.block, inspector.block, 'Selected item',
     'Selecting a bound shape, arrow, or caption opens its notes, Markdown materials, HTML preview, and cited code lines in Inspector.',
-    ['src/viewer/DiagramViewer.jsx:408-430', 'src/viewer/Inspector.jsx:128-200'],
+    ['src/viewer/DiagramViewer.jsx:765-826', 'src/viewer/Inspector.jsx:128-200'],
     { from: 'bottom', to: 'top', kind: 'data' }
   );
 
@@ -346,7 +352,7 @@ export default function systemArchitecture({ cardText }) {
     size: cardText.caption, color: TEAL, width: 116, align: 'center',
   });
   relations.push({
-    id: 'revise-source', from: 'handoff', to: 'author', kind: 'flow', label: 'Author updates .mjs & rebuilds',
+    id: 'revise-source', from: 'handoff', to: 'author', kind: 'flow', label: 'Updates .mjs & rebuilds',
     elements: [reviseArrow, reviseCaption],
     details: 'The author or agent verifies the proposed change against real source code, updates the `.mjs` module, and rebuilds while preserving prior manual layouts as candidates.',
     detailsFormat: 'commonmark-v1',

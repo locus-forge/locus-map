@@ -138,11 +138,11 @@ test('viewer links open the selected page with every project tab, including afte
   await publicStage.locator('.lm-located-node[data-node-id="viewer"]').waitFor();
   await checkLink();
   await publicStage.locator('summary[aria-label="Options"]').click();
-  await publicStage.getByLabel('Inspect a diagram item').selectOption('node:adapter');
+  await publicStage.getByLabel('Inspect a diagram item').selectOption('node:admission');
   await publicStage.locator('summary[aria-label="Options"]').click();
   await publicStage.locator('.lm-inspector').waitFor();
   await publicStage.locator('summary[aria-label="Share saved diagram"]').click();
-  await publicStage.getByText('Card · Scene adapter').waitFor();
+  await publicStage.getByText('Card · Semantic admission').waitFor();
   const bookmarks = {};
   for (const scope of ['project', 'map', 'view', 'card']) {
     await button(publicStage, 'Copy ' + scope + ' link').click();
@@ -152,7 +152,7 @@ test('viewer links open the selected page with every project tab, including afte
     assert.equal(link.hash, '');
     assert.deepEqual(Object.fromEntries(link.searchParams), {
       tab: 'Locus Map', exact: '1', ...(scope !== 'project' && { map: pagePath(architecture[0]) }),
-      ...(['view', 'card'].includes(scope) && { view: architecture[0] }), ...(scope === 'card' && { node: 'adapter' }),
+      ...(['view', 'card'].includes(scope) && { view: architecture[0] }), ...(scope === 'card' && { node: 'admission' }),
     });
     bookmarks[scope] = link.href;
   }
@@ -167,7 +167,7 @@ test('viewer links open the selected page with every project tab, including afte
     await current(publicStage, scope === 'project' ? 'main' : architecture[0]);
     await checkLink();
   }
-  await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await publicStage.locator('.lm-located-node[data-node-id="admission"]').waitFor();
   const cardUrl = shared.url();
   await button(publicStage, 'Personal').click();
   await publicStage.locator('[data-map-id="parent/parent.locus-map.json"]').waitFor();
@@ -175,10 +175,10 @@ test('viewer links open the selected page with every project tab, including afte
   assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Personal');
   assert.equal(await projectLabel.innerText(), 'Personal');
   await shared.goBack();
-  await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await publicStage.locator('.lm-located-node[data-node-id="admission"]').waitFor();
   assert.equal(shared.url(), cardUrl);
   await shared.reload();
-  await publicStage.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await publicStage.locator('.lm-located-node[data-node-id="admission"]').waitFor();
   await checkLink();
   await button(publicStage, 'Viewer settings').click();
   assert.equal(await publicStage.locator('.lm-vs-project').count(), 2);
@@ -191,7 +191,7 @@ test('viewer links open the selected page with every project tab, including afte
   await button(active, 'Viewer settings').waitFor();
   assert.equal(page.url(), shared.url());
   await page.goto(result.stdout.trim());
-  await active.locator('.lm-located-node[data-node-id="adapter"]').waitFor();
+  await active.locator('.lm-located-node[data-node-id="admission"]').waitFor();
   await button(active, 'Viewer settings').waitFor();
   assert.equal(new URL(page.url()).hash, '');
   assert.equal(page.url(), shared.url());
@@ -268,7 +268,7 @@ test('viewer links open the selected page with every project tab, including afte
   await shared.goto(origin + '/?tab=Locus+Map&map=architecture');
   await publicStage.getByText('Choose a map in this folder').waitFor();
   assert.equal(await publicStage.locator('[data-choice-map-id]').count(), 5);
-  await shared.goto(bookmarks.card.replace('node=adapter', 'node=gone'));
+  await shared.goto(bookmarks.card.replace('node=admission', 'node=gone'));
   await publicStage.getByText(/Card "gone" is missing/).waitFor();
   await current(publicStage, architecture[0]);
 });
