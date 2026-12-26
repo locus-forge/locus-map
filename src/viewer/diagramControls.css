@@ -48,7 +48,8 @@
 .lm-minimap { position: relative; align-self: stretch; }
 .lm-minimap-toggle[aria-expanded="true"] { position: absolute; z-index: 1; right: 0; top: 0; background: var(--lm-surface); }
 .lm-minimap-surface { display: block; position: relative; width: clamp(90px, 15cqw, 122px); aspect-ratio: 3 / 2; height: 100%; overflow: hidden; padding: 0; border: 0; background: #f8f9fb; touch-action: none; cursor: crosshair; }
-.lm-minimap-surface:focus-visible, .lm-minimap-toggle:focus-visible { outline: 3px solid #2865c7; outline-offset: -3px; }
+.lm-minimap-surface:is(:focus-visible, :focus[data-focus-origin="keyboard"]), .lm-minimap-toggle:focus-visible { outline: 3px solid #2865c7; outline-offset: -3px; }
+.lm-minimap-surface[data-focus-origin="pointer"]:focus { outline: none; }
 .lm-minimap-image, .lm-minimap-raster, .lm-minimap-viewport { pointer-events: none; position: absolute; }
 .lm-minimap-image { inset: 0; }
 .lm-minimap-raster canvas { display: block; width: 100%; height: 100%; }

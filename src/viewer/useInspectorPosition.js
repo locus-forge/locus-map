@@ -1,24 +1,43 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clampInspectorPosition, inspectorKeyOffset, releasedInspectorPosition, resizeInspector, resolveInspectorOpenPosition } from './inspectorPosition.js';
+import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-function measure(card) {
-  const box = card.getBoundingClientRect(), stage = card.parentElement.getBoundingClientRect();
-  const clipped = box.left < stage.left || box.top < stage.top || box.right > stage.right || box.bottom > stage.bottom;
-  return { box, stage, clipped, x: box.left - stage.left, y: box.top - stage.top };
+function measureStageAndBounds(card, reachViewerBottom) {
+  const stageEl = card.parentElement;
+  const stage = stageEl.getBoundingClientRect();
+  const clipEl = reachViewerBottom ? stageEl.closest('.lm-viewer-body') : null;
+  // The body and stage share their top and sides. Only the body includes the version strip.
+  return { stage, bounds: clipEl?.getBoundingClientRect() ?? stage, clipEl };
 }
 
-function resizeAt(drag, event) {
-  return resizeInspector(drag, drag.edge, event.clientX - drag.clientX, event.clientY - drag.clientY, drag.stage);
+function measure(card, reachViewerBottom = false) {
+  const box = card.getBoundingClientRect();
+  const { stage, bounds } = measureStageAndBounds(card, reachViewerBottom);
+  const clipped = box.left < bounds.left - 0.5
+    || box.top < bounds.top - 0.5
+    || box.right > bounds.right + 0.5
+    || box.bottom > bounds.bottom + 0.5;
+  return { box, bounds, clipped, x: box.left - stage.left, y: box.top - stage.top };
+}
+
+function resizeAt(drag, event, reachViewerBottom) {
+  // A grip straddles the edge. Even a grab below the card must be able to
+  // reach the bottom without the pointer leaving the viewer.
+  const atBottom = reachViewerBottom && drag.edge.includes('s')
+    && event.clientY > drag.clientY && event.clientY >= drag.bounds.bottom - 1;
+  const dy = atBottom ? drag.bounds.height - drag.y - drag.height : event.clientY - drag.clientY;
+  return resizeInspector(drag, drag.edge, event.clientX - drag.clientX, dy, drag.bounds, { reachViewerBottom });
 }
 
 export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey, positions, preferredSize, commitSize, options = {}) {
   const fitHeight = Boolean(options?.fitHeight);
+  const reachViewerBottom = Boolean(options?.reachViewerBottom);
   const fitHeightRef = useRef(fitHeight);
   fitHeightRef.current = fitHeight;
   const headerRef = useRef(null), returnRef = useRef(null), dragRef = useRef(null);
-  const manuallyMoved = useRef(false), focusAfterReturn = useRef(false);
+  const manuallyMoved = useRef(false), focusAfterReturn = useRef(false), returnByPointerRef = useRef(false);
   const autoAnchorKeyRef = useRef(null), lastStageSizeRef = useRef(null);
   const prevFocusKeyRef = useRef(focusKey), unparkingRef = useRef(false);
   const focusKeyRef = useRef(focusKey);
@@ -27,14 +46,21 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   placementRef.current = getPlacement;
   preferredSizeRef.current = preferredSize;
   const [position, setPosition] = useState(null), [dragging, setDragging] = useState(false);
+  const extendedHeight = Boolean(position?.fullHeight) && !fitHeight;
   const [resize, setResize] = useState(null);
   const [measuredHeight, setMeasuredHeight] = useState(null);
+  const [boundsHeight, setBoundsHeight] = useState(null);
   const [exposure, setExposure] = useState('inside');
   const exposureRef = useRef('inside');
   exposureRef.current = exposure;
   const parked = position?.parkedFor === focusKey;
   const parkedRef = useRef(false);
   parkedRef.current = parked;
+
+  const updateBoundsHeight = useCallback(height => {
+    if (!reachViewerBottom || !(height > 0)) return;
+    setBoundsHeight(previous => (previous !== null && Math.abs(previous - height) < 0.5 ? previous : height));
+  }, [reachViewerBottom]);
 
   const updateMeasuredHeight = useCallback(() => {
     const card = cardRef.current;
@@ -45,10 +71,10 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     }
   }, [cardRef]);
 
-  const targetSize = useCallback(stage => {
+  const targetSize = useCallback((stage, fullHeight = false) => {
     const preferred = preferredSizeRef.current;
     const width = Math.max(0, Math.min(preferred.width, stage.width - 24));
-    const maxHeight = Math.max(0, stage.height - 24);
+    const maxHeight = Math.max(0, fullHeight ? stage.height : stage.height - 24);
     const measured = fitHeightRef.current ? cardRef.current?.getBoundingClientRect().height : 0;
     const height = fitHeightRef.current && measured > 0
       ? Math.min(measured, maxHeight)
@@ -57,18 +83,24 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   }, [cardRef]);
 
   const placeOnOpen = useCallback((saved, remember = true) => {
-    const stage = cardRef.current.parentElement.getBoundingClientRect();
-    lastStageSizeRef.current = { width: stage.width, height: stage.height };
-    const size = targetSize(stage);
+    const { stage, bounds } = measureStageAndBounds(cardRef.current, reachViewerBottom);
+    lastStageSizeRef.current = { width: stage.width, height: stage.height, boundsHeight: bounds.height };
+    updateBoundsHeight(bounds.height);
+    const stageSize = targetSize(stage);
+    const reuseFullHeight = saved?.manual && saved.fullHeight && reachViewerBottom && !fitHeightRef.current;
+    const manualBox = reuseFullHeight
+      ? { card: targetSize(bounds, true), stage: bounds }
+      : null;
     const { anchor, obstacles, centered } = placementRef.current?.() ?? {};
     const next = centered
-      ? { x: (stage.width - size.width) / 2, y: (stage.height - size.height) / 2, manual: false }
-      : resolveInspectorOpenPosition(saved, anchor, size, stage, obstacles);
+      ? { x: (stage.width - stageSize.width) / 2, y: (stage.height - stageSize.height) / 2, manual: false }
+      : resolveInspectorOpenPosition(saved, anchor, stageSize, stage, obstacles, manualBox);
+    const fullHeight = Boolean(next.manual && next.reused && reuseFullHeight);
     manuallyMoved.current = next.manual;
     autoAnchorKeyRef.current = !next.manual && !next.reused ? focusKeyRef.current : null;
-    if (remember) positions?.set(diagramKey, { x: next.x, y: next.y, manual: next.manual });
-    setPosition({ x: next.x, y: next.y, key: diagramKey });
-  }, [cardRef, diagramKey, positions, targetSize]);
+    if (remember) positions?.set(diagramKey, { x: next.x, y: next.y, manual: next.manual, fullHeight });
+    setPosition({ x: next.x, y: next.y, key: diagramKey, fullHeight });
+  }, [cardRef, diagramKey, positions, reachViewerBottom, targetSize, updateBoundsHeight]);
 
   useBrowserLayoutEffect(() => {
     prevFocusKeyRef.current = focusKeyRef.current;
@@ -99,14 +131,16 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   const syncBounds = useCallback(() => {
     const card = cardRef.current;
     if (!card) return;
-    const { box, stage, clipped } = measure(card);
+    const { box, bounds, clipped } = measure(card, reachViewerBottom);
     const header = headerRef.current.getBoundingClientRect();
-    const outside = rect => rect.right <= stage.left || rect.left >= stage.right || rect.bottom <= stage.top || rect.top >= stage.bottom;
+    const outside = rect => rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom;
     let visible = 'inside';
     if (clipped) visible = outside(box) ? 'outside' : outside(header) ? 'body-only' : 'partial';
-    exposureRef.current = visible;
-    setExposure(visible);
-  }, [cardRef]);
+    if (exposureRef.current !== visible) {
+      exposureRef.current = visible;
+      setExposure(visible);
+    }
+  }, [cardRef, reachViewerBottom]);
 
   const stopDrag = useCallback(() => {
     const drag = dragRef.current;
@@ -119,28 +153,35 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
     if (!card) return;
-    const initialStage = card.parentElement.getBoundingClientRect();
-    if (!lastStageSizeRef.current) lastStageSizeRef.current = { width: initialStage.width, height: initialStage.height };
+    const { stage: initialStage, bounds: initialBounds, clipEl } = measureStageAndBounds(card, reachViewerBottom);
+    if (!lastStageSizeRef.current) {
+      lastStageSizeRef.current = { width: initialStage.width, height: initialStage.height, boundsHeight: initialBounds.height };
+    }
+    updateBoundsHeight(initialBounds.height);
     const observer = new ResizeObserver(entries => {
-      if (entries.some(entry => entry.target === card.parentElement)) {
-        const stage = card.parentElement.getBoundingClientRect();
+      if (entries.some(entry => entry.target === card.parentElement || (clipEl && entry.target === clipEl))) {
+        const { stage, bounds } = measureStageAndBounds(card, reachViewerBottom);
+        updateBoundsHeight(bounds.height);
         const prev = lastStageSizeRef.current;
         const stageResized = !prev
           || Math.abs(stage.width - prev.width) >= 0.5
-          || Math.abs(stage.height - prev.height) >= 0.5;
-        lastStageSizeRef.current = { width: stage.width, height: stage.height };
+          || Math.abs(stage.height - prev.height) >= 0.5
+          || Math.abs(bounds.height - prev.boundsHeight) >= 0.5;
+        lastStageSizeRef.current = { width: stage.width, height: stage.height, boundsHeight: bounds.height };
         if (stageResized) {
           if (dragRef.current?.edge) stopDrag();
           if (!manuallyMoved.current && autoAnchorKeyRef.current === focusKeyRef.current) {
             placeOnOpen();
           } else if (!parkedRef.current && exposureRef.current === 'inside') {
-            const size = targetSize(stage);
             const padding = manuallyMoved.current ? 0 : 12;
             setPosition(current => {
               if (!current) return current;
-              const clamped = clampInspectorPosition(current, size, stage, padding);
+              const fullManual = Boolean(current.fullHeight && !fitHeightRef.current);
+              const clampBox = fullManual ? bounds : stage;
+              const size = targetSize(clampBox, fullManual);
+              const clamped = clampInspectorPosition(current, size, clampBox, padding);
               if (clamped.x === current.x && clamped.y === current.y) return current;
-              positions?.set(diagramKey, { x: clamped.x, y: clamped.y, manual: manuallyMoved.current });
+              positions?.set(diagramKey, { x: clamped.x, y: clamped.y, manual: manuallyMoved.current, fullHeight: fullManual });
               return { ...current, x: clamped.x, y: clamped.y };
             });
           }
@@ -167,9 +208,19 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
       }
       syncBounds();
     });
-    observer.observe(card.parentElement); observer.observe(card);
+    observer.observe(card.parentElement);
+    if (clipEl) observer.observe(clipEl);
+    observer.observe(card);
     return () => observer.disconnect();
-  }, [cardRef, diagramKey, placeOnOpen, positions, stopDrag, syncBounds, targetSize, updateMeasuredHeight]);
+  }, [cardRef, diagramKey, placeOnOpen, positions, reachViewerBottom, stopDrag, syncBounds, targetSize, updateBoundsHeight, updateMeasuredHeight]);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const onBlur = () => clearPointerFocus(header);
+    header.addEventListener('blur', onBlur);
+    return () => header.removeEventListener('blur', onBlur);
+  }, []);
 
   useBrowserLayoutEffect(() => {
     const card = cardRef.current;
@@ -187,53 +238,62 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     const returnNoLongerNeeded = !parked && exposure === 'inside' && document.activeElement === returnRef.current;
     if (!parked && (focusAfterReturn.current || returnNoLongerNeeded)) {
       focusAfterReturn.current = false;
+      const byPointer = returnByPointerRef.current;
+      returnByPointerRef.current = false;
+      if (byPointer) markPointerFocus(headerRef.current);
+      else markKeyboardFocus(headerRef.current);
       headerRef.current.focus({ preventScroll: true });
     }
   }, [cardRef, dragging, exposure, parked, position, diagramKey]);
 
-  function recover() {
+  function recover(event) {
     stopDrag();
+    returnByPointerRef.current = Boolean(event?.detail);
     focusAfterReturn.current = true;
     unparkingRef.current = false;
     positions?.delete(diagramKey);
     placeOnOpen(undefined, false);
   }
 
-  const moveTo = useCallback((x, y, nextParked) => {
+  const moveTo = useCallback((x, y, nextParked, extended = extendedHeight) => {
     autoAnchorKeyRef.current = null;
-    if (!nextParked) positions?.set(diagramKey, { x, y, manual: true });
-    setPosition({ x, y, key: diagramKey, parkedFor: nextParked ? focusKey : undefined });
-  }, [positions, diagramKey, focusKey]);
+    if (!nextParked) positions?.set(diagramKey, { x, y, manual: true, fullHeight: extended });
+    setPosition({ x, y, key: diagramKey, fullHeight: extended, parkedFor: nextParked ? focusKey : undefined });
+  }, [positions, diagramKey, focusKey, extendedHeight]);
   const applyResize = useCallback(({ x, y, size }) => {
     if (size.width === undefined && size.height === undefined) return;
     manuallyMoved.current = true;
-    moveTo(x, y, false);
+    moveTo(x, y, false, size.height === undefined ? extendedHeight : reachViewerBottom);
     commitSize(size);
-  }, [commitSize, moveTo]);
+  }, [commitSize, moveTo, reachViewerBottom, extendedHeight]);
   function changeSettings(changes) {
     if (changes.width === undefined && changes.height === undefined) { commitSize(changes); return; }
-    const { x, y } = measure(cardRef.current);
-    applyResize({ x, y, size: changes });
+    const { x, y, bounds, box, clipped } = measure(cardRef.current, reachViewerBottom);
+    // Keep the requested size for larger screens. Move a visible card only
+    // as far as needed to keep its grips within the current viewer.
+    const size = { width: changes.width ?? box.width, height: changes.height ?? box.height };
+    const next = clipped ? { x, y } : clampInspectorPosition({ x, y }, size, bounds, 0);
+    applyResize({ ...next, size: changes });
   }
   const finishDrag = useCallback(event => {
     const drag = dragRef.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
     if (drag.edge) {
-      if (event.type === 'pointerup') applyResize(resizeAt(drag, event));
+      if (event.type === 'pointerup') applyResize(resizeAt(drag, event, reachViewerBottom));
     } else if (event.type === 'pointerup' && (event.clientX !== drag.clientX || event.clientY !== drag.clientY)) {
-      const { box, stage } = measure(cardRef.current);
+      const { box, bounds } = measure(cardRef.current, reachViewerBottom);
       manuallyMoved.current = true;
-      const { x, y, parked: nextParked } = releasedInspectorPosition(drag, event, box, stage);
+      const { x, y, parked: nextParked } = releasedInspectorPosition(drag, event, box, bounds);
       moveTo(x, y, nextParked);
     }
     stopDrag();
-  }, [applyResize, cardRef, moveTo, stopDrag]);
+  }, [applyResize, cardRef, moveTo, reachViewerBottom, stopDrag]);
   useEffect(() => {
     const move = event => {
       const drag = dragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
       if (drag.edge) {
-        setResize(resizeAt(drag, event));
+        setResize(resizeAt(drag, event, reachViewerBottom));
         return;
       }
       manuallyMoved.current = true;
@@ -249,16 +309,22 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
       window.removeEventListener('blur', stopDrag);
       stopDrag();
     };
-  }, [finishDrag, stopDrag]);
+  }, [finishDrag, reachViewerBottom, stopDrag]);
 
   function startDrag(event) {
     if (event.target.closest('button, a, summary, [data-no-drag]')) return;
     if (event.button !== 0 || event.isPrimary === false || event.ctrlKey || event.metaKey || event.altKey || dragRef.current) return;
-    const { x, y, box, stage } = measure(cardRef.current), handle = event.currentTarget;
+    const { x, y, box, bounds } = measure(cardRef.current, reachViewerBottom), handle = event.currentTarget;
     const edge = handle.dataset.resizeEdge;
     event.preventDefault();
-    if (!edge) handle.focus({ preventScroll: true });
-    dragRef.current = { x, y, width: box.width, height: box.height, stage, edge,
+    updateBoundsHeight(bounds.height);
+    // Preserve focus inside the reader when an edge is grabbed.
+    const header = headerRef.current;
+    if (!edge || document.activeElement === header || !cardRef.current.contains(document.activeElement)) {
+      markPointerFocus(header);
+      header.focus({ preventScroll: true });
+    }
+    dragRef.current = { x, y, width: box.width, height: box.height, bounds, edge,
       clientX: event.clientX, clientY: event.clientY, pointerId: event.pointerId, handle, position };
     try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners remain available without capture. */ }
     setDragging(true);
@@ -269,20 +335,24 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     const offset = inspectorKeyOffset(event.key, event.shiftKey);
     if (!offset && event.key !== 'Home') return;
     event.preventDefault(); event.stopPropagation();
+    if (event.currentTarget === headerRef.current) markKeyboardFocus(headerRef.current);
     if (!offset) { recover(); return; }
     stopDrag();
     manuallyMoved.current = true;
-    const { x, y, box, stage } = measure(cardRef.current);
+    const { x, y, box, bounds } = measure(cardRef.current, reachViewerBottom);
     const next = { x: x + offset.x, y: y + offset.y };
-    const outside = next.x >= stage.width || next.x + box.width <= 0 || next.y >= stage.height || next.y + box.height <= 0;
+    const outside = next.x >= bounds.width || next.x + box.width <= 0 || next.y >= bounds.height || next.y + box.height <= 0;
     moveTo(next.x, next.y, outside);
   }
   const fitHeightActive = fitHeight && resize?.size.height === undefined;
   const current = resize ?? position;
   const size = { ...preferredSize, ...resize?.size };
+  const allowFullHeight = reachViewerBottom && !fitHeightActive && boundsHeight !== null
+    && (resize?.size.height !== undefined || extendedHeight);
   const geometry = {
     '--lm-inspector-width': size.width + 'px',
     '--lm-inspector-height': size.height + 'px',
+    ...(allowFullHeight && { '--lm-inspector-height-limit': boundsHeight + 'px' }),
     ...(current && { left: current.x, top: current.y, transform: 'none' }),
   };
   const handleGeometry = fitHeightActive && measuredHeight

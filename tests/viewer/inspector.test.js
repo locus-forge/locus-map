@@ -48,6 +48,28 @@ test('resizing clamps moving edges at the stage and reading limits without displ
     { x: 12, y: 12, size: { height: 376 } });
 });
 
+test('inspector vertical resize reaches actual viewer bottom over inset and tall-window limits while keeping opposite edges fixed', () => {
+  const start = Object.freeze({ x: 120, y: 12, width: 600, height: 300 });
+  const bounds = { width: 900, height: 820 };
+  assert.deepEqual(resizeInspector(start, 's', 0, 1200, bounds, { reachViewerBottom: true }),
+    { x: 120, y: 12, size: { height: 808 } });
+  assert.deepEqual(resizeInspector(start, 'se', 80, 1200, bounds, { reachViewerBottom: true }),
+    { x: 120, y: 12, size: { width: 680, height: 808 } });
+  assert.deepEqual(resizeInspector(start, 'sw', -40, 1200, bounds, { reachViewerBottom: true }),
+    { x: 80, y: 12, size: { width: 640, height: 808 } });
+  // Tall window (> 1200px): vertical drag reaches bottom while width retains its readable 1280px cap.
+  const tall = { width: 2000, height: 1600 };
+  assert.deepEqual(resizeInspector({ x: 120, y: 50, width: 600, height: 450 }, 'se', 1900, 1900, tall, { reachViewerBottom: true }),
+    { x: 120, y: 50, size: { width: 1280, height: 1550 } });
+  // Top edge resize from a bottom-aligned tall card reaches y = 0 while keeping bottom fixed.
+  assert.deepEqual(resizeInspector({ x: 120, y: 50, width: 600, height: 1550 }, 'n', 0, -200, tall, { reachViewerBottom: true }),
+    { x: 120, y: 0, size: { height: 1600 } });
+  // Fractional viewer bottom never shrinks a blocked outward drag.
+  const fractional = { width: 640.5, height: 800.75 };
+  assert.deepEqual(resizeInspector({ x: 12, y: 0, width: 616.5, height: 800.75 }, 's', 0, 40, fractional, { reachViewerBottom: true }),
+    { x: 12, y: 0, size: {} });
+});
+
 test('a fractional viewport cap never rounds a blocked outward resize into a smaller preference', () => {
   const stage = { width: 640.5, height: 500.75 };
   const start = { x: 12, y: 12, width: 616.5, height: 476.75 };
@@ -121,6 +143,19 @@ test('reopening reuses the diagram position unless it substantially covers the c
   const narrowStage = { width: 360, height: 640 }, narrowCard = { width: 336, height: 616 };
   const narrowReused = resolveInspectorOpenPosition({ x: 12, y: 12, manual: true }, { x: 60, y: 100, width: 220, height: 140 }, narrowCard, narrowStage);
   assert.deepEqual(narrowReused, { x: 12, y: 12, manual: true, reused: true });
+
+  // Manual full-height placement extending over a footer strip preserves exact y when uncovered and relocates to stage when covered.
+  const viewerBounds = { width: 1280, height: 820 };
+  const fullHeightCard = { width: 760, height: 800 };
+  const savedExtended = { x: 12, y: 20, manual: true };
+  assert.deepEqual(
+    resolveInspectorOpenPosition(savedExtended, clearAnchor, card, stage, [], { card: fullHeightCard, stage: viewerBounds }),
+    { x: 12, y: 20, manual: true, reused: true },
+  );
+  const relocatedExtended = resolveInspectorOpenPosition(savedExtended, coveredAnchor, card, stage, [], { card: fullHeightCard, stage: viewerBounds });
+  assert.equal(relocatedExtended.reused, false);
+  assert.equal(relocatedExtended.manual, false);
+  assert.ok(relocatedExtended.y + card.height <= stage.height - 12);
 });
 
 
@@ -152,6 +187,10 @@ test('inspector reading preferences default to 760x720, migrate customized v1 fi
   // Explicit v2 settings (even if equal to old defaults) are preserved verbatim.
   assert.deepEqual(resolveInspectorReadingPreferences({ width: 640, height: 500, zoom: 100 }, { width: 900, height: 800, zoom: 150 }),
     { width: 640, height: 500, zoom: 100 });
+  // Tall-window heights above 1200px survive reload while extreme values stay bounded.
+  assert.deepEqual(resolveInspectorReadingPreferences({ width: 900, height: 1480, zoom: 100 }, null),
+    { width: 900, height: 1480, zoom: 100 });
+  assert.equal(resolveInspectorReadingPreferences({ width: 900, height: 99999, zoom: 100 }, null).height, 8192);
 });
 function accessibleFixture() {
   const node = (id, label, kind, notation, type) => ({ id, label, kind, status: 'current', body: label + ' full explanation.', evidence: [], notation: { type: notation },

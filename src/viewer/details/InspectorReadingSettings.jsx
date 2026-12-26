@@ -10,9 +10,12 @@ const settings = {
   zoom: { label: 'Text zoom', unit: '%', initial: 100, min: 75, max: 200, step: 5 },
 };
 
+const MAX_STORED_HEIGHT = 8192;
+
 function bounded(name, value) {
   const { initial, min, max } = settings[name];
-  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : initial;
+  const limit = name === 'height' ? MAX_STORED_HEIGHT : max;
+  return Number.isFinite(value) ? Math.min(limit, Math.max(min, Math.round(value))) : initial;
 }
 
 function readStored(storageKey) {
@@ -75,11 +78,13 @@ export function useInspectorReadingSettings() {
 
 export function InspectorReadingSettings({ values, fixedHeight = true, change }) {
   const heightInputRef = useRef(null);
+  // Keep the slider range stable while reducing a height set on a tall screen.
+  const heightAtOpen = useRef(values.height);
   return <fieldset className="lm-reading-settings">
     <legend>Reading settings</legend>
     {Object.entries(settings).map(([name, { label, unit, min, max, step }]) =>
       <label key={name}>{label}
-        <input ref={name === 'height' ? heightInputRef : undefined} type="range" min={min} max={max} step={step} value={values[name]}
+        <input ref={name === 'height' ? heightInputRef : undefined} type="range" min={min} max={name === 'height' ? Math.max(max, heightAtOpen.current, values.height) : max} step={step} value={values[name]}
           aria-label={`Inspector ${label.toLowerCase()}`} aria-valuetext={name === 'height' && !fixedHeight ? 'Auto' : `${values[name]} ${unit}`}
           onChange={event => change({ [name]: bounded(name, Number(event.target.value)) })} />
         <output>{name === 'height' && !fixedHeight ? 'Auto' : `${values[name]}${unit}`}</output>
