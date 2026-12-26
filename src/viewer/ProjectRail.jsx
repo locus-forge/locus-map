@@ -18,6 +18,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   const minimum = Math.min(160, maximum);
   const resize = value => onResize(Math.max(minimum, Math.min(maximum, value)));
   const nav = useRef(null);
+  const pointerDownRef = useRef(false);
   const [hint, setHint] = useState(null);
   const [offscreen, setOffscreen] = useState(false);
   const current = route && contents.destination(route);
@@ -47,8 +48,18 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   }, [active, current, hiddenBy, route]);
 
   function showHint(event) {
+    // Clicking a row moves focus to the button; never pop a stuck tooltip from pointer focus.
+    if (event.type === 'focus' && pointerDownRef.current) return;
     const control = event.target.closest('button[data-hint]');
     if (!control) { setHint(null); return; }
+    // Suppress redundant tooltips that merely repeat an untruncated row label with no extra context.
+    if (control.dataset.hintExtra !== '1') {
+      const label = control.querySelector('strong');
+      if (label && label.scrollWidth <= label.clientWidth + 1) {
+        setHint(null);
+        return;
+      }
+    }
     const rect = control.getBoundingClientRect();
     const position = rect.bottom < window.innerHeight / 2 ? { top: rect.bottom + 4 } : { bottom: window.innerHeight - rect.top + 4 };
     setHint({ text: control.dataset.hint, style: { left: Math.max(4, Math.min(rect.left, innerWidth - 320)), ...position } });
@@ -99,12 +110,13 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
         {toggle && <button className="lm-library-group-toggle" type="button"
           aria-label={(expanded ? 'Collapse ' : 'Expand ') + accessibleName}
           aria-description={description || undefined}
-          aria-expanded={expanded} data-hint={title} onClick={() => onToggleGroup(key)}>
+          aria-expanded={expanded} data-hint={title} data-hint-extra="1" onClick={() => onToggleGroup(key)}>
           {chevron}
         </button>}
         <button className="lm-tree-destination" type="button"
           data-target-map-id={item.map} data-target-view-id={item.view}
           aria-label={accessibleName} aria-description={description || undefined} data-hint={title}
+          data-hint-extra={(description || item.disambiguator) ? '1' : undefined}
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
@@ -121,9 +133,13 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
         title={current.item.title}>Show current page</button>}
     </div>
-    <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents" onMouseOver={showHint} onMouseLeave={() => setHint(null)}
-      onFocus={showHint} onBlur={() => setHint(null)} onClick={() => setHint(null)}
-      onKeyDown={event => { if (event.key === 'Escape') setHint(null); }}
+    <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents"
+      onPointerDown={() => { pointerDownRef.current = true; setHint(null); }}
+      onPointerUp={() => { pointerDownRef.current = false; }}
+      onPointerCancel={() => { pointerDownRef.current = false; }}
+      onMouseOver={showHint} onMouseLeave={() => { pointerDownRef.current = false; setHint(null); }}
+      onFocus={showHint} onBlur={() => { pointerDownRef.current = false; setHint(null); }} onClick={() => setHint(null)}
+      onKeyDown={event => { pointerDownRef.current = false; if (event.key === 'Escape') setHint(null); }}
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
       {contents.rows.map(item => render(item, 0))}
     </nav>

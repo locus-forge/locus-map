@@ -1,20 +1,171 @@
-/* Application shell from the selected Claude Design export. Native cards have
-   their own versioned template; these tokens never change saved geometry. */
-:root {
-  --lm-ground: #f2f2f3;
-  --lm-surface: #fff;
-  --lm-text: #1d1f20;
-  --lm-muted: #5d5d60;
-  --lm-border: #d4d4d7;
-  --lm-accent: #416180;
-  --lm-accent-soft: #eef6ff;
-  --lm-radius: 10px;
-  --lm-shadow: 0 12px 32px rgb(43 43 45 / 14%);
-  --lm-font: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+/* Drafting Table / Technical Atlas design system (DESIGN.md).
+   Native diagram cards keep their own versioned template; these tokens govern
+   only the viewer shell, controls, and reading surfaces. */
+
+@font-face {
+  font-family: 'LocusSans';
+  src: url('/fonts/Assistant/Assistant-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
+@font-face {
+  font-family: 'LocusSans';
+  src: url('/fonts/Assistant/Assistant-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LocusSans';
+  src: url('/fonts/Assistant/Assistant-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LocusSans';
+  src: url('/fonts/Assistant/Assistant-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LocusMono';
+  src: url('/fonts/Cascadia/CascadiaCode-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --lm-ground: #f4f3ef;
+  --lm-surface: #ffffff;
+  --lm-subtle: #eceae4;
+  --lm-surface-hover: #eae7df;
+  --lm-border: #dcd9d0;
+  --lm-border-strong: #c5c1b5;
+  --lm-text: #1c1e21;
+  --lm-muted: #5c6066;
+
+  --lm-accent: #1d5c63;
+  --lm-accent-hover: #16484e;
+  --lm-accent-soft: #e6f2f3;
+  --lm-accent-border: #b3d4d7;
+  --lm-accent-ink: #144348;
+  --lm-focus: #1d5c63;
+  --lm-path: #c45d27;
+
+  --lm-warn-bg: #fef5e4;
+  --lm-warn-bg-hover: #fbe7be;
+  --lm-warn-border: #e4c486;
+  --lm-warn-text: #7a4b00;
+  --lm-danger-bg: #fdecec;
+  --lm-danger-bg-hover: #f9d8d5;
+  --lm-danger-border: #e8b3af;
+  --lm-danger-text: #962626;
+  --lm-success-text: #1f6b43;
+
+  --lm-tooltip-bg: #1e2329;
+  --lm-tooltip-text: #f3f4f6;
+  --lm-minimap-bg: #f8f7f3;
+  --lm-minimap-viewport-bg: rgb(29 92 99 / 14%);
+
+  --lm-radius-xs: 4px;
+  --lm-radius-sm: 6px;
+  --lm-radius: 10px;
+  --lm-radius-pill: 999px;
+
+  --lm-shadow: 0 12px 32px rgb(28 30 33 / 13%), 0 2px 6px rgb(28 30 33 / 6%);
+  --lm-shadow-sm: 0 2px 8px rgb(28 30 33 / 10%);
+
+  --lm-font: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'LocusSans', sans-serif;
+  --lm-mono: 'LocusMono', 'Cascadia', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Native Excalidraw dark theme propagates across the outer workspace shell via
+   CSS alone, without controlling or persisting editor theme state. */
+:root:has(.lm-viewer[data-theme="dark"]),
+:root:has(.lm-sketch-canvas .excalidraw.theme--dark),
+.lm-viewer[data-theme="dark"] {
+  --lm-ground: #141619;
+  --lm-surface: #1b1e23;
+  --lm-subtle: #242830;
+  --lm-surface-hover: #2a2f39;
+  --lm-border: #2f353f;
+  --lm-border-strong: #434b59;
+  --lm-text: #eceef2;
+  --lm-muted: #9ba3b0;
+
+  --lm-accent: #5ec2c6;
+  --lm-accent-hover: #7ad3d6;
+  --lm-accent-soft: #1a3135;
+  --lm-accent-border: #2c555c;
+  --lm-accent-ink: #a2e3e6;
+  --lm-focus: #5ec2c6;
+  --lm-path: #e3824d;
+
+  --lm-warn-bg: #2d2314;
+  --lm-warn-bg-hover: #3b2e19;
+  --lm-warn-border: #6b5224;
+  --lm-warn-text: #f3cc82;
+  --lm-danger-bg: #2e1a1b;
+  --lm-danger-bg-hover: #3d2123;
+  --lm-danger-border: #6e3336;
+  --lm-danger-text: #f4a4a6;
+  --lm-success-text: #65c896;
+
+  --lm-tooltip-bg: #0d0f12;
+  --lm-tooltip-text: #eceef2;
+  --lm-minimap-bg: #181b20;
+  --lm-minimap-viewport-bg: rgb(94 194 198 / 20%);
+
+  --lm-shadow: 0 14px 36px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
+  --lm-shadow-sm: 0 2px 10px rgb(0 0 0 / 36%);
+  color-scheme: dark;
+}
+
+/* Evidence cards and reading previews deliberately remain crisp opaque light
+   paper in both native canvas themes (docs/VIEWER.md). */
+.lm-viewer[data-theme="dark"] :is(.lm-inspector, .lm-canvas-preview, .lm-html-preview, .lm-path-result, .lm-item-menu, .lm-save-template-status) {
+  --lm-ground: #f4f3ef;
+  --lm-surface: #ffffff;
+  --lm-subtle: #eceae4;
+  --lm-surface-hover: #eae7df;
+  --lm-border: #dcd9d0;
+  --lm-border-strong: #c5c1b5;
+  --lm-text: #1c1e21;
+  --lm-muted: #5c6066;
+  --lm-accent: #1d5c63;
+  --lm-accent-hover: #16484e;
+  --lm-accent-soft: #e6f2f3;
+  --lm-accent-border: #b3d4d7;
+  --lm-accent-ink: #144348;
+  --lm-focus: #1d5c63;
+  --lm-path: #c45d27;
+  --lm-warn-bg: #fef5e4;
+  --lm-warn-bg-hover: #fbe7be;
+  --lm-warn-border: #e4c486;
+  --lm-warn-text: #7a4b00;
+  --lm-danger-bg: #fdecec;
+  --lm-danger-bg-hover: #f9d8d5;
+  --lm-danger-border: #e8b3af;
+  --lm-danger-text: #962626;
+  --lm-success-text: #1f6b43;
+  --lm-tooltip-bg: #1e2329;
+  --lm-tooltip-text: #f3f4f6;
+  --lm-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 6px rgb(0 0 0 / 18%);
+  color-scheme: light;
+}
+
 .lm-app { min-height: 0; }
 .lm-chain-host, .lm-viewer { font: 14px/1.45 var(--lm-font); color: var(--lm-text); }
 .lm-chain-host button, .lm-viewer button, .lm-shell-controls button { font-family: inherit; }
 .lm-chain-host button:focus-visible, .lm-viewer button:focus-visible, .lm-viewer summary:focus-visible {
-  outline: 2px solid var(--lm-accent); outline-offset: 3px;
+  outline: 2px solid var(--lm-focus);
+  outline-offset: 2px;
+}
+::selection {
+  background: var(--lm-accent-soft);
+  color: var(--lm-accent-ink);
 }

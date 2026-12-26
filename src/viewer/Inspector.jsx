@@ -80,6 +80,7 @@ function CitedSources({ sources, binding }) {
   </ul>;
 }
 const NOTES_HIDDEN_KEY = 'locus-map.inspector.notesHidden';
+const INSPECTOR_DOCKED_KEY = 'locus-map.inspector.docked';
 
 function readNotesHidden() {
   try {
@@ -93,6 +94,21 @@ function writeNotesHidden(hidden) {
   try {
     if (hidden) globalThis.localStorage?.setItem(NOTES_HIDDEN_KEY, '1');
     else globalThis.localStorage?.removeItem(NOTES_HIDDEN_KEY);
+  } catch { /* Storage is optional. */ }
+}
+
+function readInspectorDocked() {
+  try {
+    return globalThis.localStorage?.getItem(INSPECTOR_DOCKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeInspectorDocked(docked) {
+  try {
+    if (docked) globalThis.localStorage?.setItem(INSPECTOR_DOCKED_KEY, '1');
+    else globalThis.localStorage?.removeItem(INSPECTOR_DOCKED_KEY);
   } catch { /* Storage is optional. */ }
 }
 
@@ -134,6 +150,8 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight, reachViewerBottom: true });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(readNotesHidden);
+  const [noteOnlyHidden, setNoteOnlyHidden] = useState({ focusKey: null, hidden: false });
+  const [docked, setDocked] = useState(readInspectorDocked);
   const [materialSelection, setMaterialSelection] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const saveSeqRef = useRef(0);
@@ -153,10 +171,10 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     const timer = setTimeout(() => setSaveFeedback(null), 5000);
     return () => clearTimeout(timer);
   }, [saveFeedback]);
-  const toggleNotes = () => {
-    setNotesHidden(previous => {
+  const toggleDocked = () => {
+    setDocked(previous => {
       const next = !previous;
-      writeNotesHidden(next);
+      writeInspectorDocked(next);
       return next;
     });
   };
@@ -204,6 +222,26 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore, showSources]);
   const outline = useMarkdownOutline(cardRef, headerRef, restoreState);
   const readingIds = item && !taskPreview ? itemMaterials(model.reading, item.id) : [];
+  // Persisted notesHidden applies only when a card has attached reading materials;
+  // note-only cards always open expanded so a prior preference never yields an empty shell.
+  const hasMaterials = readingIds.length > 0;
+  const effectiveNotesHidden = hasMaterials
+    ? notesHidden
+    : (noteOnlyHidden.focusKey === focusKey && noteOnlyHidden.hidden);
+  const toggleNotes = () => {
+    if (hasMaterials) {
+      setNotesHidden(previous => {
+        const next = !previous;
+        writeNotesHidden(next);
+        return next;
+      });
+    } else {
+      setNoteOnlyHidden(previous => ({
+        focusKey,
+        hidden: previous.focusKey === focusKey ? !previous.hidden : true,
+      }));
+    }
+  };
   const restoredMaterialId = (restoreState?.activeMaterialId && readingIds.includes(restoreState.activeMaterialId))
     ? restoreState.activeMaterialId
     : (restoreState?.openMaterials?.find(id => readingIds.includes(id)) ?? readingIds[0]);
@@ -258,15 +296,15 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
   return <>
-    <button data-needed={showReturn || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
-    <section ref={cardRef} data-parked={parked || undefined} data-fit-height={fitHeight || undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={dragging || undefined} onFocus={event => {
+    <button data-needed={(!docked && showReturn) || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
+    <section ref={cardRef} data-parked={(!docked && parked) || undefined} data-fit-height={(!docked && fitHeight) || undefined} data-docked={docked ? 'right' : undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={(!docked && dragging) || undefined} onFocus={event => {
       const card = cardRef.current;
       if (card && [...navigationControls(card)].includes(event.target)) lastFocusedControlRef.current = event.target;
     }} style={{
-      ...geometry,
+      ...(docked ? {} : geometry),
       '--lm-inspector-zoom': reading.values.zoom / 100,
     }}>
-    <div ref={headerRef} className="lm-inspector-top" data-has-material={Boolean(activeReadingFile) || undefined} tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title="Drag to move · release at an edge to hide · Home to return" onPointerDown={startDrag} onLostPointerCapture={finishDrag} onKeyDown={moveByKeyboard}>
+    <div ref={headerRef} className="lm-inspector-top" data-has-material={Boolean(activeReadingFile) || undefined} tabIndex={0} role="group" aria-label="Move details" aria-describedby={moveHelpId} aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" title={docked ? 'Docked on right · click Float to move freely' : 'Drag to move · release at an edge to hide · Home to return'} onPointerDown={docked ? undefined : startDrag} onLostPointerCapture={docked ? undefined : finishDrag} onKeyDown={docked ? undefined : moveByKeyboard}>
       <div className="lm-inspector-navigation">
         {outline.toggle}
         <button type="button" className="lm-back" disabled={!historyLength} title="Back to previous details" aria-label="Back to previous details" onClick={onBack}>
@@ -303,6 +341,9 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
             }
           }}
         />}
+        <button type="button" className="lm-dock-toggle" aria-pressed={docked} title={docked ? 'Float Inspector' : 'Dock Inspector to right'} aria-label={docked ? 'Float Inspector' : 'Dock Inspector to right'} onClick={toggleDocked}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M9.75 2.5v11" /></svg>
+        </button>
         <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" /></svg>
         </button>
@@ -316,14 +357,17 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
+        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden: effectiveNotesHidden, onToggleNotes: toggleNotes,
         readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
-    {!parked && saveMessage && <div className="lm-save-template-layer" style={handleGeometry}>
+    {!parked && !docked && saveMessage && <div className="lm-save-template-layer" style={handleGeometry}>
       <span className="lm-source-action-status lm-save-template-status" role="status">{saveMessage}</span>
     </div>}
-    {!parked && <ResizeHandles geometry={handleGeometry} fitHeight={fitHeight} startDrag={startDrag} finishDrag={finishDrag} />}
+    {!parked && docked && saveMessage && <div className="lm-save-template-layer" style={{ left: 'auto', right: 0, top: 0, transform: 'none', width: 'min(var(--lm-inspector-dock-width, 480px), calc(100% - 16px))' }}>
+      <span className="lm-source-action-status lm-save-template-status" role="status">{saveMessage}</span>
+    </div>}
+    {!parked && !docked && <ResizeHandles geometry={handleGeometry} fitHeight={fitHeight} startDrag={startDrag} finishDrag={finishDrag} />}
   </>;
 }
 

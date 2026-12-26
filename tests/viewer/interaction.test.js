@@ -678,3 +678,22 @@ test('samePersistedScene ignores camera and UI state while detecting every persi
   inPlaceFiles.f1.dataURL = svgB;
   assert.equal(samePersistedScene(fileSnap, baseElements, baseState, inPlaceFiles), false);
 });
+
+test('Drafting Table design system defines offline fonts, dark shell parity, light Inspector scope, and DESIGN.md', () => {
+  const designDoc = readFileSync(new URL('../../DESIGN.md', import.meta.url), 'utf8');
+  const themeCss = readFileSync(new URL('../../src/viewer/theme.css', import.meta.url), 'utf8');
+  const detailsCss = readFileSync(new URL('../../src/viewer/details/details.css', import.meta.url), 'utf8');
+  const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
+  const rail = readFileSync(new URL('../../src/viewer/ProjectRail.jsx', import.meta.url), 'utf8');
+
+  assert.match(designDoc, /direction:\s*drafting-table-technical-atlas/);
+  assert.match(themeCss, /font-family:\s*'LocusSans'[\s\S]*url\('\/fonts\/Assistant\/Assistant-Regular\.woff2'\)/);
+  assert.match(themeCss, /font-family:\s*'LocusMono'[\s\S]*url\('\/fonts\/Cascadia\/CascadiaCode-Regular\.woff2'\)/);
+  assert.doesNotMatch(themeCss, /https?:\/\//);
+  assert.match(themeCss, /:root:has\(\.lm-viewer\[data-theme="dark"\]\)/);
+  assert.match(themeCss, /\.lm-viewer\[data-theme="dark"\]\s+:is\([^)]*\.lm-inspector[^)]*\)\s*\{[^}]*color-scheme:\s*light/s);
+  assert.match(detailsCss, /\.lm-inspector\[data-docked="right"\]/);
+  assert.match(inspector, /className="lm-dock-toggle"/);
+  assert.match(inspector, /const hasMaterials = readingIds\.length > 0;/);
+  assert.match(rail, /data-hint-extra=/);
+});
