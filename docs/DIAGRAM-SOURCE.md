@@ -662,7 +662,7 @@ source build and viewer commands above apply without a second rendering path.
 
 ## Main reading path warnings
 
-Choose orientation by the [reader's task](DIAGRAM-COMMUNICATION.md#2-accept-a-narrative-decision-before-graph-generation). The compact folding projection lays out a tree left-to-right. For automatic placement set `LAYOUT_TOP_DOWN()` in PlantUML or `layout.direction: "TB"` in diagram-source JSON. For grid or explicit placement, express reading order in cell rows or y coordinates. Left-to-right can suit an editorial strip or a whole-sequence overview in a wide window.
+Choose orientation by the [reader's task](DIAGRAM-COMMUNICATION.md#2-accept-a-narrative-decision-before-graph-generation). The compact folding projection lays out a tree left-to-right (or top-to-bottom when `layout.direction` is `"TB"`). For automatic placement set `LAYOUT_TOP_DOWN()` in PlantUML or `layout.direction: "TB"` in diagram-source JSON. For grid or explicit placement, express reading order in cell rows or y coordinates. Left-to-right can suit an editorial strip or a whole-sequence overview in a wide window.
 
 In an ordinary automatic LR view, hard row-placement hints can override that direction and emit `LAYOUT_DIRECTION_IGNORED`. See [placement hints](VIEW-CHAIN.md#placement-hints).
 
