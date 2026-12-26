@@ -76,20 +76,22 @@ export function useInspectorReadingSettings() {
   return { values, fixedHeight, change };
 }
 
-export function InspectorReadingSettings({ values, fixedHeight = true, change }) {
+export function InspectorReadingSettings({ values, fixedHeight = true, docked = false, change }) {
   const heightInputRef = useRef(null);
   // Keep the slider range stable while reducing a height set on a tall screen.
   const heightAtOpen = useRef(values.height);
+  const visibleEntries = Object.entries(settings).filter(([name]) => !docked || name === 'zoom');
   return <fieldset className="lm-reading-settings">
     <legend>Reading settings</legend>
-    {Object.entries(settings).map(([name, { label, unit, min, max, step }]) =>
+    {visibleEntries.map(([name, { label, unit, min, max, step }]) =>
       <label key={name}>{label}
         <input ref={name === 'height' ? heightInputRef : undefined} type="range" min={min} max={name === 'height' ? Math.max(max, heightAtOpen.current, values.height) : max} step={step} value={values[name]}
           aria-label={`Inspector ${label.toLowerCase()}`} aria-valuetext={name === 'height' && !fixedHeight ? 'Auto' : `${values[name]} ${unit}`}
           onChange={event => change({ [name]: bounded(name, Number(event.target.value)) })} />
         <output>{name === 'height' && !fixedHeight ? 'Auto' : `${values[name]}${unit}`}</output>
       </label>)}
-    {fixedHeight && <button type="button" className="lm-reading-settings-auto" onClick={() => {
+    {docked && <p className="lm-muted">Float Inspector to adjust card width and height.</p>}
+    {!docked && fixedHeight && <button type="button" className="lm-reading-settings-auto" onClick={() => {
       heightInputRef.current?.focus({ preventScroll: true });
       change({ fixedHeight: false });
     }}>Fit height to content</button>}

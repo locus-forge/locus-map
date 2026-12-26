@@ -1202,3 +1202,41 @@ test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapp
   assert(edgeHtml.includes('<th style="text-align:right">Metric</th>'));
   assert.match(edgeHtml, /<math\b/);
 });
+
+test('Inspector keeps note-only cards expanded when persisted notesHidden is set and exposes Dock right toggle', () => {
+  const previousStorage = globalThis.localStorage;
+  const store = new Map([['locus-map.inspector.notesHidden', '1']]);
+  globalThis.localStorage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: key => store.delete(key),
+  };
+  try {
+    const model = fixture(), node = model.nodes[0];
+    node.body = 'Primary note on a note-only card.';
+    node.bodyFormat = 'commonmark-v1';
+    const noteOnlyHtml = render(model, 'node', node.id);
+    assert.match(noteOnlyHtml, /class="lm-author-note-toggle"[^>]*aria-expanded="true"/);
+    assert.match(noteOnlyHtml, /Primary note on a note-only card\./);
+    assert.match(noteOnlyHtml, /class="lm-dock-toggle"[^>]*aria-pressed="false"/);
+
+    // Cards WITH attached reading materials continue honoring persisted notesHidden.
+    model.reading = {
+      files: { guide: { kind: 'original', sourcePath: 'docs/guide.md' } },
+      items: { [node.id]: ['guide'] },
+    };
+    const withMaterialHtml = render(model, 'node', node.id);
+    assert.match(withMaterialHtml, /class="lm-author-note-toggle"[^>]*aria-expanded="false"/);
+    assert.doesNotMatch(withMaterialHtml, /Primary note on a note-only card\./);
+
+    // Docked preference renders data-docked="right", aria-pressed="true", and omits floating drag ARIA/handles.
+    store.set('locus-map.inspector.docked', '1');
+    const dockedHtml = render(model, 'node', node.id);
+    assert.match(dockedHtml, /data-docked="right"/);
+    assert.match(dockedHtml, /class="lm-dock-toggle"[^>]*aria-pressed="true"/);
+    assert.doesNotMatch(dockedHtml, /aria-label="Move details"/);
+    assert.doesNotMatch(dockedHtml, /lm-inspector-resize/);
+  } finally {
+    globalThis.localStorage = previousStorage;
+  }
+});
