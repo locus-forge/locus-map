@@ -584,13 +584,17 @@ Panning keeps the current scale, editing history and saved scene.
 
 ### Fold buttons
 
-In a foldable reading tree, each branch card has a round chevron button outside
-its edge, centred on the card's middle (18 scene units from the edge; below the
-card for a two-sided root). The marker is `clamp(20 × zoom, 14, 24)` pixels wide
-inside a 28-pixel click target. An expanded branch points back at its card and a
-collapsed one points toward its hidden children, with the hidden count when
-there is room. The accessible name stays **Collapse** or **Expand** followed by
-the card label, and `aria-expanded` reports the state.
+In a foldable reading tree, each branch card routes a short horizontal stem to a
+shared outgoing port 18 scene units outside its edge, centred on the card's
+middle, and smooth curves fan out from that port to its children. A round
+chevron button sits centred on the port (or, in a preserved Draw scene whose
+authored curves leave the card border directly without a port stem, on that
+convergence point — including the bottom border of a two-sided root). The marker
+is `clamp(20 × zoom, 14, 24)` pixels wide inside a 28-pixel click target. An
+expanded branch points back at its card and a collapsed one points toward its
+hidden children, with the hidden count when there is room. The accessible name
+stays **Collapse** or **Expand** followed by the card label, and `aria-expanded`
+reports the state.
 
 Map uses the installed editor's public `exportToCanvas` and camera API.
 Excalidraw added a native minimap to its source after the 0.18.1 package.

@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { Scene, SCENE_EPOCH, layout } from '@locus-forge/locus-draw';
 import { gardenSource } from '../../examples/compact-tree/map.mjs';
+import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { compileDrawSceneSource, prepareDrawSceneExport } from '../../src/authoring/drawSceneSource.js';
+import { mindMap } from '../../src/authoring/mindMapPrimitive.js';
 import { parseAndValidateChain } from '../../src/chain/index.js';
-import { prepareReadingTree, smoothRoadmapCurve } from '../../src/viewer/readingTree.js';
+import { prepareReadingTree, smoothRoadmapCurve, TREE_PORT_OFFSET, treePortRoute } from '../../src/viewer/readingTree.js';
 
 test('the ordered reading tree belongs to its view and excludes ambiguous graphs', () => {
   const source = gardenSource(), { model, chain } = compileDiagramSource(source);
@@ -149,13 +154,16 @@ test('draw-scene-v1 two-sided roadmap trees compile, preserve opposite side and 
   const prepared = prepareReadingTree(compiled.model, compiled.chain.views[0].readingTree, compiled.scene.elements);
   assert.ok(prepared, 'Expected preserved reading tree for two-sided roadmap');
   assert.equal(prepared.handles.get('hub').side, 'bottom');
+  assert.equal(prepared.handles.get('hub').offset, 0);
   assert.equal(prepared.handles.get('hub').boxed, true);
   assert.equal(prepared.handles.get('hub').descendantCount, 13);
   assert.equal(prepared.handles.get('left-branch').side, 'left');
+  assert.equal(prepared.handles.get('left-branch').offset, 0);
   assert.equal(prepared.handles.get('left-branch').boxed, true);
   assert.equal(prepared.handles.get('left-branch').accent, '#6552a6');
   assert.equal(prepared.handles.get('left-branch').descendantCount, 6);
   assert.equal(prepared.handles.get('l1').side, 'left');
+  assert.equal(prepared.handles.get('l1').offset, 10);
   assert.equal(prepared.handles.get('l1').boxed, false);
   assert.equal(prepared.handles.get('l1').accent, '#6552a6');
   assert.equal(prepared.handles.get('right-branch').side, 'right');
@@ -298,5 +306,210 @@ test('preserved draw-scene trees sanitize accents, clear bound edge labels, keep
   assert.throws(() => compileDrawSceneSource({ ...baseDrawSource, readingTree: { rootId: '', edgeIds: ['e1'] } }), /readingTree/i);
   assert.throws(() => compileDrawSceneSource({ ...baseDrawSource, readingTree: { rootId: 'n1', edgeIds: ['e1'], extra: true } }), /readingTree/i);
   assert.throws(() => compileDrawSceneSource({ ...baseDrawSource, readingTree: { rootId: 'n2', edgeIds: ['e1'] } }), /parent|root/i);
+});
+
+test('reading trees route horizontal stems into the 18-unit port, keep sibling fans centred on fold, and preserve port stems in draw scenes', () => {
+  const source = gardenSource();
+  const { model } = compileDiagramSource(source);
+  const part = (kind, semanticId, role, fields) => ({
+    id: `${kind}:${semanticId}:${role}`,
+    x: 0, y: 0, width: 320, height: 120,
+    customData: { locusMap: { kind, semanticId, role } },
+    ...fields,
+  });
+  const elements = [
+    ...model.nodes.flatMap(n => [
+      part('node', n.id, 'shape', { type: 'rectangle' }),
+      part('node', n.id, 'name', { type: 'text', text: n.label, originalText: n.label, fontSize: 20, fontFamily: 2, lineHeight: 1.25 }),
+    ]),
+    ...model.edges.flatMap(e => [
+      part('edge', e.id, 'arrow', { type: 'arrow' }),
+      ...(e.label ? [part('edge', e.id, 'label', { type: 'text', text: e.label, originalText: e.label, width: 72, height: 18, fontSize: 14, fontFamily: 2, lineHeight: 1.25 })] : []),
+    ]),
+  ];
+  const tree = prepareReadingTree(model, source.readingTree, elements);
+  assert.equal(tree.handles.get('garden').offset, TREE_PORT_OFFSET);
+  const full = tree.project();
+  for (const edge of model.edges) {
+    const route = full.routes.get(edge.id);
+    const parent = full.boxes.get(edge.from), child = full.boxes.get(edge.to);
+    const portY = parent.y + parent.height / 2, endY = child.y + child.height / 2;
+    assert.deepEqual(route.points.slice(0, 2), [
+      [parent.x + parent.width, portY],
+      [parent.x + parent.width + TREE_PORT_OFFSET, portY],
+    ]);
+    assert.deepEqual(route.points.at(-1), [child.x, endY]);
+    assert.ok(route.points.length >= 18);
+    if (route.caption) {
+      assert.ok(route.caption.x > parent.x + parent.width + TREE_PORT_OFFSET + 10);
+    }
+  }
+  // Folding Beds keeps Water's exact centred alignment relative to Water's own children.
+  const bedsFolded = tree.toggle(full, 'beds');
+  assert.equal(
+    bedsFolded.boxes.get('water').y - bedsFolded.boxes.get('barrel').y,
+    full.boxes.get('water').y - full.boxes.get('barrel').y,
+  );
+  // Mid-animation edges also keep the horizontal stem into the port.
+  const midFrame = tree.interpolate(full, bedsFolded, 'beds', 0.5);
+  const midGardenWater = midFrame.elements.find(el => el.id === 'edge:garden-water:arrow');
+  assert.deepEqual(midGardenWater.points[1], [TREE_PORT_OFFSET, 0]);
+
+  // A preserved draw-scene tree whose authored edges start with an 18-unit stem keeps offset=18 and port stems on reflow.
+  const mkRect = (id, x, y, w = 140, h = 36) => ({
+    id: `${id}-shape`, type: 'rectangle', x, y, width: w, height: h, angle: 0,
+    strokeColor: '#3b82f6', backgroundColor: '#eff6ff', opacity: 100, boundElements: [],
+    customData: { locusMap: { version: 2, modelId: 'pm', kind: 'node', semanticId: id, role: 'shape' } },
+  });
+  const boxes = {
+    root: { x: 0, y: 120, width: 140, height: 36 },
+    a: { x: 204, y: 40, width: 140, height: 36 },
+    a1: { x: 408, y: 16, width: 140, height: 36 },
+    a2: { x: 408, y: 64, width: 140, height: 36 },
+    b: { x: 204, y: 200, width: 140, height: 36 },
+  };
+  const mkStemArrow = (id, from, to) => {
+    const pts = treePortRoute(boxes[from], boxes[to]);
+    const [x, y] = pts[0];
+    return {
+      id: `${id}-arrow`, type: 'arrow', x, y, width: pts.at(-1)[0] - x, height: Math.abs(pts.at(-1)[1] - y), angle: 0,
+      strokeColor: '#3b82f6', backgroundColor: 'transparent', opacity: 100,
+      points: pts.map(([px, py]) => [px - x, py - y]), roundness: null, boundElements: [],
+      customData: { locusMap: { version: 2, modelId: 'pm', kind: 'edge', semanticId: id, role: 'arrow' } },
+    };
+  };
+  const portModel = {
+    id: 'pm', presentationProfile: 'draw-scene-v1',
+    nodes: Object.keys(boxes).map(id => ({ id })),
+    edges: [
+      { id: 'r-a', from: 'root', to: 'a' },
+      { id: 'a-1', from: 'a', to: 'a1' },
+      { id: 'a-2', from: 'a', to: 'a2' },
+      { id: 'r-b', from: 'root', to: 'b' },
+    ],
+  };
+  const portElements = [
+    ...Object.entries(boxes).map(([id, b]) => mkRect(id, b.x, b.y, b.width, b.height)),
+    ...portModel.edges.map(e => mkStemArrow(e.id, e.from, e.to)),
+  ];
+  const portTree = prepareReadingTree(portModel, { rootId: 'root', edgeIds: portModel.edges.map(e => e.id) }, portElements);
+  assert.equal(portTree.handles.get('root').offset, TREE_PORT_OFFSET);
+  assert.equal(portTree.handles.get('a').offset, TREE_PORT_OFFSET);
+  const portOpen = portTree.project();
+  const portFolded = portTree.toggle(portOpen, 'a');
+  const reroutedRB = portFolded.routes.get('r-b');
+  const rootBox = portFolded.boxes.get('root');
+  assert.deepEqual(reroutedRB.points.slice(0, 2), [
+    [rootBox.x + rootBox.width, rootBox.y + rootBox.height / 2],
+    [rootBox.x + rootBox.width + TREE_PORT_OFFSET, rootBox.y + rootBox.height / 2],
+  ]);
+});
+
+test('ready-made mindMap primitive compiles in horizontal and vertical directions via worker and folds cleanly', async t => {
+  const scratch = await mkdtemp(path.join(os.tmpdir(), 'locus-map-mindmap-'));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+
+  for (const [direction, useImport] of [['horizontal', false], ['vertical', true]]) {
+    const code = `${useImport ? "import { mindMap } from '@locus-forge/locus-map/mind-map';\nexport default () =>" : 'export default ({ mindMap }) =>'} mindMap({
+      id: 'ml-${direction}',
+      title: 'ML Testing (${direction})',
+      question: 'Which checks guard releases?',
+      direction: '${direction}',
+      root: {
+        id: 'ml',
+        title: 'ML Testing & Monitoring',
+        details: 'Release checks.',
+        sources: ['docs/ml.md:1-12'],
+        children: [
+          {
+            id: 'scope',
+            title: 'Scope & Taxonomy',
+            tone: 'changed',
+            details: 'Core suites.',
+            sources: ['src/scope.js:1-20'],
+            children: [
+              { id: 'unit', title: 'Data Unit Tests', details: 'Schema.', sources: ['src/unit.js:1-10'] },
+              { id: 'shadow', title: 'Shadow Evaluation', tone: 'added', details: 'Canary.', sources: ['src/shadow.js:1-15'] },
+            ],
+          },
+          {
+            id: 'drift',
+            title: 'Feature Drift',
+            details: 'Distribution checks.',
+            sources: ['src/drift.js:1-18'],
+            children: [
+              { id: 'psi', title: 'PSI & KS', details: 'Batch.', sources: ['src/psi.js:1-12'] },
+              { id: 'adwin', title: 'ADWIN', details: 'Online.', sources: ['src/adwin.js:1-12'] },
+            ],
+          },
+          { id: 'gates', title: 'Rollback Gates', tone: 'warning', details: 'Tripwires.', sources: ['src/gates.js:1-10'] },
+        ],
+      },
+    });\n`;
+    const filePath = path.join(scratch, `ml-${direction}.mjs`);
+    const executed = await runMjsDiagramSource({ filePath, bytes: Buffer.from(code, 'utf8') });
+    const compiled = compileDrawSceneSource(executed.source, executed.drawBindings, { validated: true });
+    assert.equal(compiled.model.presentationProfile, 'draw-scene-v1');
+    assert.equal(compiled.model.nodes.length, 8);
+    assert.equal(compiled.chain.views[0].readingTree.rootId, 'ml');
+
+    const tree = prepareReadingTree(compiled.model, compiled.chain.views[0].readingTree, compiled.scene.elements);
+    assert.ok(tree, `Expected foldable reading tree for ${direction} mindMap`);
+    const expectedSide = direction === 'vertical' ? 'bottom' : 'right';
+    assert.equal(tree.handles.get('ml').side, expectedSide);
+    assert.equal(tree.handles.get('ml').offset, TREE_PORT_OFFSET);
+    assert.equal(tree.handles.get('scope').side, expectedSide);
+    assert.equal(tree.handles.get('scope').offset, TREE_PORT_OFFSET);
+
+    const open = tree.project();
+    const scopeFolded = tree.toggle(open, 'scope');
+    assert.equal(scopeFolded.boxes.has('unit'), false);
+    assert.equal(scopeFolded.boxes.has('psi'), true);
+
+    if (direction === 'vertical') {
+      // Folding the left branch pulls Feature Drift leftward to close the horizontal gap.
+      assert.ok(scopeFolded.boxes.get('drift').x < open.boxes.get('drift').x);
+      const mlBox = scopeFolded.boxes.get('ml');
+      const rerouted = scopeFolded.routes.get('ml-drift');
+      assert.deepEqual(rerouted.points.slice(0, 2), [
+        [mlBox.x + mlBox.width / 2, mlBox.y + mlBox.height],
+        [mlBox.x + mlBox.width / 2, mlBox.y + mlBox.height + TREE_PORT_OFFSET],
+      ]);
+    } else {
+      assert.ok(scopeFolded.boxes.get('drift').y < open.boxes.get('drift').y);
+    }
+
+    const reopened = tree.toggle(scopeFolded, 'scope');
+    assert.deepEqual(reopened.boxes, open.boxes);
+    const allFolded = tree.foldAll(open, true);
+    assert.deepEqual([...allFolded.boxes.keys()].sort(), ['drift', 'gates', 'ml', 'scope']);
+    assert.deepEqual(tree.foldAll(allFolded, false).boxes, open.boxes);
+  }
+
+  // Declarative TB schema-v1 readingTree also projects vertically with bottom ports.
+  const tbSource = { ...gardenSource(), layout: { mode: 'auto', direction: 'TB', routing: 'straight' } };
+  const { model: tbModel } = compileDiagramSource(tbSource);
+  const part = (kind, semanticId, role, fields) => ({
+    id: `${kind}:${semanticId}:${role}`,
+    x: 0, y: 0, width: 220, height: 80,
+    customData: { locusMap: { kind, semanticId, role } },
+    ...fields,
+  });
+  const tbElements = [
+    ...tbModel.nodes.map(n => part('node', n.id, 'shape', { type: 'rectangle' })),
+    ...tbModel.edges.map(e => part('edge', e.id, 'arrow', { type: 'arrow' })),
+  ];
+  const tbTree = prepareReadingTree(tbModel, tbSource.readingTree, tbElements);
+  assert.equal(tbTree.handles.get('garden').side, 'bottom');
+  assert.equal(tbTree.handles.get('garden').offset, TREE_PORT_OFFSET);
+  const tbFull = tbTree.project();
+  const gBox = tbFull.boxes.get('garden'), bBox = tbFull.boxes.get('beds');
+  assert.ok(bBox.y > gBox.y + gBox.height);
+  assert.deepEqual(tbFull.routes.get('garden-beds').points.slice(0, 2), [
+    [gBox.x + gBox.width / 2, gBox.y + gBox.height],
+    [gBox.x + gBox.width / 2, gBox.y + gBox.height + TREE_PORT_OFFSET],
+  ]);
+
+  assert.throws(() => mindMap({ id: 'bad', title: 'Bad', direction: 'diagonal', root: { id: 'r', title: 'R' } }), /direction/i);
 });
 

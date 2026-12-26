@@ -1,6 +1,16 @@
-import { compactTreeCaption, compactTreeCard, layoutCompactTree } from '@locus-forge/locus-draw/geometry';
+import { compactTreeCaption, compactTreeCard } from '@locus-forge/locus-draw/geometry';
+import { readingTreeProblem } from '@locus-forge/locus-draw/source';
 import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
 import { createPageLayer, isPageLegendElement, modelWithoutPageLegend } from '../adapter/page.js';
+
+// Mirrors the tree port contract of Locus Draw (TREE_PORT_OFFSET): a fold port
+// sits this many scene units beyond the card edge, centred on that side.
+export const TREE_PORT_OFFSET = 18;
+const TREE_PORT_CURVE_SAMPLES = 16;
+const CURVE_RUN = 46;
+const CAPTIONED_CURVE_RUN = 40;
+const CAPTION_MARGIN = 7;
+const SIBLING_GAP = 12;
 
 const mapping = element => element.customData?.locusMap;
 const point = (x, y) => ({ x, y });
@@ -77,11 +87,219 @@ export function smoothRoadmapCurve(fromBox, toBox, side) {
   return points;
 }
 
-function compactEdgePoints(fromBox, toBox, index, total) {
-  const startX = fromBox.x + fromBox.width;
-  const startY = fromBox.y + fromBox.height * ((index + 1) / (total + 1));
-  const endY = toBox.y + toBox.height / 2;
-  return [[startX, startY], [startX + 12, endY], [toBox.x, endY]];
+/** Stem to the parent's outgoing port, then a tangent-aligned cubic to the child. */
+export function treePortRoute(parent, child, {
+  side = 'right',
+  portOffset = TREE_PORT_OFFSET,
+  samples = TREE_PORT_CURVE_SAMPLES,
+  leadIn = 0,
+} = {}) {
+  if (side === 'bottom') {
+    const startX = parent.x + parent.width / 2;
+    const startY = parent.y + parent.height;
+    const endX = child.x + child.width / 2;
+    const endY = child.y;
+    const available = (endY - startY) - leadIn;
+    const effOffset = available >= portOffset ? portOffset : Math.max(0, available * 0.45);
+    const portY = startY + effOffset;
+    const curveEndY = endY - Math.min(leadIn, Math.max(0, endY - portY));
+    const half = (curveEndY - portY) / 2;
+    const c1y = portY + half, c2y = curveEndY - half;
+    const points = effOffset > 0 ? [[startX, startY], [startX, portY]] : [[startX, startY]];
+    for (let i = 1; i <= samples; i++) {
+      const t = i / samples, u = 1 - t;
+      const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+      points.push([
+        (a + b) * startX + (c + d) * endX,
+        a * portY + b * c1y + c * c2y + d * curveEndY,
+      ]);
+    }
+    if (curveEndY !== endY) points.push([endX, endY]);
+    return points;
+  }
+  const forward = side === 'left' ? -1 : 1;
+  const startX = side === 'left' ? parent.x : parent.x + parent.width;
+  const startY = parent.y + parent.height / 2;
+  const endX = side === 'left' ? child.x + child.width : child.x;
+  const endY = child.y + child.height / 2;
+  const available = forward * (endX - startX) - leadIn;
+  const effOffset = available >= portOffset ? portOffset : Math.max(0, available * 0.45);
+  const portX = startX + forward * effOffset;
+  const curveEndX = endX - forward * Math.min(leadIn, Math.max(0, forward * (endX - portX)));
+  const half = (curveEndX - portX) / 2;
+  const c1x = portX + half, c2x = curveEndX - half;
+  const points = effOffset > 0 ? [[startX, startY], [portX, startY]] : [[startX, startY]];
+  for (let i = 1; i <= samples; i++) {
+    const t = i / samples, u = 1 - t;
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    points.push([
+      a * portX + b * c1x + c * c2x + d * curveEndX,
+      (a + b) * startY + (c + d) * endY,
+    ]);
+  }
+  if (curveEndX !== endX) points.push([endX, endY]);
+  return points;
+}
+
+function layoutPortReadingTree(rootId, nodes, edges, collapsed, pins = new Map(), origin = { x: 0, y: 0 }, vertical = false) {
+  const problem = readingTreeProblem({ rootId, edgeIds: edges.map(e => e.id) }, nodes.map(n => n.id), edges);
+  if (problem) throw new Error(problem);
+  const finiteSize = size => Number.isFinite(size.width) && size.width > 0 && Number.isFinite(size.height) && size.height > 0;
+  if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y) || nodes.some(n => !finiteSize(n))
+    || edges.some(e => e.caption && !finiteSize(e.caption))) {
+    throw new RangeError('Tree boxes and captions need finite positive dimensions and a finite origin.');
+  }
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const children = new Map(nodes.map(n => [n.id, []]));
+  const incoming = new Map(edges.map(e => [e.to, e]));
+  for (const edge of edges) children.get(edge.from).push(edge);
+  if (pins.size) {
+    const pathParents = new Set();
+    for (const [id, position] of pins) {
+      const parentId = incoming.get(id)?.from;
+      if (!byId.has(id) || !Number.isFinite(position.x) || !Number.isFinite(position.y)
+        || (parentId !== undefined && (!pins.has(parentId) || pathParents.has(parentId) || collapsed.has(parentId)))) {
+        throw new Error('Pins must form a visible path from the root to one selected card.');
+      }
+      if (parentId !== undefined) pathParents.add(parentId);
+    }
+  }
+  if (vertical) {
+    const topByRow = new Map();
+    const rowGap = SIBLING_GAP + 4;
+    function rows(id, y) {
+      topByRow.set(id, y);
+      for (const e of children.get(id)) {
+        const gapY = TREE_PORT_OFFSET + (e.caption ? CAPTIONED_CURVE_RUN + e.caption.height + 2 * CAPTION_MARGIN : CURVE_RUN);
+        rows(e.to, y + byId.get(id).height + gapY);
+      }
+    }
+    rows(rootId, origin.y);
+    for (const [id, position] of pins) {
+      if (position.y !== topByRow.get(id)) {
+        throw new RangeError('A pinned card must retain its vertical row position from the same tree layout.');
+      }
+    }
+    const boxes = new Map(), routes = new Map();
+    function packRow(id) {
+      const n = byId.get(id), pinned = pins.get(id);
+      const x = pinned?.x ?? -n.width / 2;
+      const caption = incoming.get(id)?.caption;
+      const halfExtra = caption ? Math.max(0, (caption.width + 10 - n.width) / 2) : 0;
+      const bands = (collapsed.has(id) ? [] : children.get(id)).map(e => packRow(e.to));
+      const fixed = bands.findIndex(b => pins.has(b.id));
+      const span = bands.reduce((s, b) => s + b.right - b.left, 0) + Math.max(0, bands.length - 1) * rowGap;
+      let cursor = fixed < 0 ? x + (n.width - span) / 2 : bands[fixed].left;
+      for (let i = fixed - 1; i >= 0; i--) {
+        const b = bands[i];
+        b.offset = cursor - rowGap - b.right;
+        cursor = b.left + b.offset;
+      }
+      if (fixed >= 0) cursor = bands[fixed].right + rowGap;
+      for (let i = fixed + 1; i < bands.length; i++) {
+        const b = bands[i];
+        b.offset = cursor - b.left;
+        cursor = b.right + b.offset + rowGap;
+      }
+      return {
+        id,
+        x,
+        left: Math.min(x - halfExtra, ...bands.map(b => b.left + b.offset)),
+        right: Math.max(x + n.width + halfExtra, ...bands.map(b => b.right + b.offset)),
+        offset: 0,
+        children: bands,
+      };
+    }
+    function placeRow(b, shift) {
+      const n = byId.get(b.id), y = pins.get(b.id)?.y ?? topByRow.get(b.id);
+      boxes.set(b.id, { x: b.x + shift, y, width: n.width, height: n.height });
+      for (const child of b.children) placeRow(child, shift + child.offset);
+    }
+    const rootBand = packRow(rootId);
+    placeRow(rootBand, pins.has(rootId) ? 0 : origin.x - rootBand.left);
+    for (const [id, box] of boxes) {
+      for (const edge of children.get(id)) {
+        const child = boxes.get(edge.to);
+        if (!child) continue;
+        const caption = edge.caption;
+        const points = treePortRoute(box, child, {
+          side: 'bottom',
+          leadIn: caption ? caption.height + 2 * CAPTION_MARGIN : 0,
+        });
+        const endX = child.x + child.width / 2;
+        routes.set(edge.id, {
+          points,
+          ...(caption && { caption: { x: endX + 6, y: child.y - CAPTION_MARGIN - caption.height } }),
+        });
+      }
+    }
+    return { boxes, routes };
+  }
+  const left = new Map();
+  function columns(id, x) {
+    left.set(id, x);
+    for (const e of children.get(id)) {
+      const gapX = TREE_PORT_OFFSET + (e.caption ? CAPTIONED_CURVE_RUN + e.caption.width + 2 * CAPTION_MARGIN : CURVE_RUN);
+      columns(e.to, x + byId.get(id).width + gapX);
+    }
+  }
+  columns(rootId, origin.x);
+  for (const [id, position] of pins) {
+    if (position.x !== left.get(id)) {
+      throw new RangeError('A pinned card must retain its horizontal position from the same tree layout.');
+    }
+  }
+  const boxes = new Map(), routes = new Map();
+  function pack(id) {
+    const n = byId.get(id), pinned = pins.get(id);
+    const y = pinned?.y ?? -n.height / 2;
+    const caption = incoming.get(id)?.caption;
+    const ownTop = Math.min(y, y + n.height / 2 - (caption ? caption.height + 5 : 0));
+    const bands = (collapsed.has(id) ? [] : children.get(id)).map(e => pack(e.to));
+    const fixed = bands.findIndex(b => pins.has(b.id));
+    const span = bands.reduce((s, b) => s + b.bottom - b.top, 0) + Math.max(0, bands.length - 1) * SIBLING_GAP;
+    let cursor = fixed < 0 ? y + (n.height - span) / 2 : bands[fixed].top;
+    for (let i = fixed - 1; i >= 0; i--) {
+      const b = bands[i];
+      b.offset = cursor - SIBLING_GAP - b.bottom;
+      cursor = b.top + b.offset;
+    }
+    if (fixed >= 0) cursor = bands[fixed].bottom + SIBLING_GAP;
+    for (let i = fixed + 1; i < bands.length; i++) {
+      const b = bands[i];
+      b.offset = cursor - b.top;
+      cursor = b.bottom + b.offset + SIBLING_GAP;
+    }
+    return {
+      id,
+      y,
+      top: Math.min(ownTop, ...bands.map(b => b.top + b.offset)),
+      bottom: Math.max(y + n.height, ...bands.map(b => b.bottom + b.offset)),
+      offset: 0,
+      children: bands,
+    };
+  }
+  function place(b, shift) {
+    const n = byId.get(b.id), x = pins.get(b.id)?.x ?? left.get(b.id);
+    boxes.set(b.id, { x, y: b.y + shift, width: n.width, height: n.height });
+    for (const child of b.children) place(child, shift + child.offset);
+  }
+  const root = pack(rootId);
+  place(root, pins.has(rootId) ? 0 : origin.y - root.top);
+  for (const [id, box] of boxes) {
+    for (const edge of children.get(id)) {
+      const child = boxes.get(edge.to);
+      if (!child) continue;
+      const caption = edge.caption;
+      const points = treePortRoute(box, child, { leadIn: caption ? caption.width + 2 * CAPTION_MARGIN : 0 });
+      const endY = child.y + child.height / 2;
+      routes.set(edge.id, {
+        points,
+        ...(caption && { caption: { x: child.x - CAPTION_MARGIN - caption.width, y: endY - 5 - caption.height } }),
+      });
+    }
+  }
+  return { boxes, routes };
 }
 
 function normalizedArrowFields(el, points, preserveRoundness) {
@@ -138,16 +356,11 @@ function createInterpolator({
   cards,
   edges,
   edgeById,
-  childrenByParent,
   edgeSideById,
+  ownerPortStems = null,
   preserved,
   model,
 }) {
-  const edgeIndexInParent = new Map();
-  for (const [, outgoing] of childrenByParent) {
-    outgoing.forEach((edge, index) => edgeIndexInParent.set(edge.id, { index, total: outgoing.length }));
-  }
-
   return function interpolate(fromState, toState, anchorId, rawT) {
     const t = Math.max(0, Math.min(1, rawT));
     if (t >= 1) return { boxes: toState.boxes, elements: toState.elements };
@@ -201,16 +414,33 @@ function createInterpolator({
       }
       if (preserved) {
         const side = edgeSideById.get(edge.id) ?? 'right';
-        frameRoutes.set(edge.id, { points: smoothRoadmapCurve(fromBox, toBox, side) });
+        const points = side === 'bottom'
+          ? treePortRoute(fromBox, toBox, { side: 'bottom', portOffset: ownerPortStems?.has(edge.from) ? TREE_PORT_OFFSET : 0 })
+          : (ownerPortStems?.has(edge.from)
+            ? treePortRoute(fromBox, toBox, { side })
+            : smoothRoadmapCurve(fromBox, toBox, side));
+        frameRoutes.set(edge.id, { points });
       } else {
-        const slot = edgeIndexInParent.get(edge.id) ?? { index: 0, total: 1 };
-        const points = compactEdgePoints(fromBox, toBox, slot.index, slot.total);
-        const endY = toBox.y + toBox.height / 2;
+        const side = edgeSideById.get(edge.id) ?? 'right';
         const caption = edgeById.get(edge.id)?.caption;
-        frameRoutes.set(edge.id, {
-          points,
-          ...(caption && { caption: { x: toBox.x - 7 - caption.width, y: endY - 5 - caption.height } }),
-        });
+        if (side === 'bottom') {
+          const points = treePortRoute(fromBox, toBox, {
+            side: 'bottom',
+            leadIn: caption ? caption.height + 2 * CAPTION_MARGIN : 0,
+          });
+          const endX = toBox.x + toBox.width / 2;
+          frameRoutes.set(edge.id, {
+            points,
+            ...(caption && { caption: { x: endX + 6, y: toBox.y - CAPTION_MARGIN - caption.height } }),
+          });
+        } else {
+          const points = treePortRoute(fromBox, toBox, { leadIn: caption ? caption.width + 2 * CAPTION_MARGIN : 0 });
+          const endY = toBox.y + toBox.height / 2;
+          frameRoutes.set(edge.id, {
+            points,
+            ...(caption && { caption: { x: toBox.x - CAPTION_MARGIN - caption.width, y: endY - 5 - caption.height } }),
+          });
+        }
       }
     }
 
@@ -336,6 +566,254 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
   for (const edge of edges) childrenByParent.get(edge.from).push(edge);
   const owners = new Set(parent.values());
 
+  // Top-down column/fan tree: every child sits strictly below its parent with
+  // horizontally separable sibling subtrees.
+  const allTopDown = edges.length > 0 && edges.every(edge => {
+    const fromBox = origBoxes.get(edge.from);
+    const toBox = origBoxes.get(edge.to);
+    return toBox.y >= fromBox.y + fromBox.height - 1;
+  });
+  if (allTopDown) {
+    for (const list of childrenByParent.values()) {
+      list.sort((a, b) => origBoxes.get(a.to).x - origBoxes.get(b.to).x);
+    }
+    const origHorizontalExtent = new Map();
+    function measureHorizontalExtent(id) {
+      const box = origBoxes.get(id);
+      let left = box.x, right = box.x + box.width;
+      for (const edge of childrenByParent.get(id)) {
+        const childExt = measureHorizontalExtent(edge.to);
+        left = Math.min(left, childExt.left);
+        right = Math.max(right, childExt.right);
+      }
+      const ext = { left, right };
+      origHorizontalExtent.set(id, ext);
+      return ext;
+    }
+    measureHorizontalExtent(declaration.rootId);
+    for (const list of childrenByParent.values()) {
+      for (let i = 1; i < list.length; i++) {
+        const prev = origHorizontalExtent.get(list[i - 1].to);
+        const next = origHorizontalExtent.get(list[i].to);
+        if (next.left < prev.right - 4) return null;
+      }
+    }
+    const siblingGapBefore = new Map();
+    for (const list of childrenByParent.values()) {
+      for (let i = 1; i < list.length; i++) {
+        const prev = origHorizontalExtent.get(list[i - 1].to);
+        const next = origHorizontalExtent.get(list[i].to);
+        siblingGapBefore.set(list[i].to, Math.max(6, Math.round((next.left - prev.right) * 100) / 100));
+      }
+    }
+    const dyFromParent = new Map();
+    const edgeSideById = new Map();
+    const origRoutes = new Map();
+    for (const edge of edges) {
+      dyFromParent.set(edge.to, origBoxes.get(edge.to).y - origBoxes.get(edge.from).y);
+      edgeSideById.set(edge.id, 'bottom');
+      const arrow = edgeArrows.get(edge.id);
+      const worldPoints = Array.isArray(arrow.points) && arrow.points.length >= 2
+        ? arrow.points.map(([px, py]) => [arrow.x + px, arrow.y + py])
+        : treePortRoute(origBoxes.get(edge.from), origBoxes.get(edge.to), { side: 'bottom', portOffset: 0 });
+      origRoutes.set(edge.id, { points: worldPoints, original: true });
+    }
+    const descendants = countDescendants(declaration.rootId, childrenByParent);
+    const ownerPortStems = new Set();
+    const handles = new Map();
+    for (const id of owners) {
+      const shape = nodeShapes.get(id);
+      const boxed = isVisibleColor(shape.strokeColor) || isVisibleColor(shape.backgroundColor);
+      const outgoing = childrenByParent.get(id);
+      const box = origBoxes.get(id);
+      const hasPortStem = outgoing.length > 0 && outgoing.every(edge => {
+        const pts = origRoutes.get(edge.id)?.points;
+        if (!pts || pts.length < 2) return false;
+        const midX = box.x + box.width / 2;
+        const bottomY = box.y + box.height;
+        return Math.abs(pts[0][0] - midX) <= 2.5 && Math.abs(pts[0][1] - bottomY) <= 2.5
+          && Math.abs(pts[1][0] - midX) <= 2.5 && Math.abs(pts[1][1] - (bottomY + TREE_PORT_OFFSET)) <= 2.5;
+      });
+      if (hasPortStem) ownerPortStems.add(id);
+      const offset = hasPortStem ? TREE_PORT_OFFSET : (boxed ? 0 : 10);
+      const shapeHex = safeAccentHex(shape.strokeColor);
+      const edgeColors = [...new Set(outgoing.map(e => safeAccentHex(edgeArrows.get(e.id)?.strokeColor)).filter(isReadableAccentHex))];
+      const accent = (isReadableAccentHex(shapeHex) ? shapeHex : null)
+        ?? nodeLabelColor.get(id)
+        ?? (edgeColors.length === 1 ? edgeColors[0] : null);
+      handles.set(id, {
+        side: 'bottom',
+        offset,
+        accent,
+        boxed,
+        descendantCount: descendants.get(id) ?? 0,
+      });
+    }
+    function layoutVerticalPreserved(collapsed, pins) {
+      if (collapsed.size === 0 && pins.size === 0) {
+        return { boxes: new Map(origBoxes), routes: new Map(origRoutes) };
+      }
+      const boxes = new Map();
+      const rootBox = pins.get(declaration.rootId) ?? origBoxes.get(declaration.rootId);
+      boxes.set(declaration.rootId, { ...rootBox });
+
+      function packColumns(bands, anchorX, anchorWidth) {
+        const fixed = bands.findIndex(b => pins.has(b.id));
+        let span = 0;
+        for (let i = 0; i < bands.length; i++) {
+          if (i > 0) span += siblingGapBefore.get(bands[i].id) ?? 14;
+          span += bands[i].right - bands[i].left;
+        }
+        let cursor = fixed < 0 ? anchorX + (anchorWidth - span) / 2 : bands[fixed].left;
+        for (let i = fixed - 1; i >= 0; i--) {
+          const gap = siblingGapBefore.get(bands[i + 1].id) ?? 14;
+          const b = bands[i];
+          b.offset = cursor - gap - b.right;
+          cursor = b.left + b.offset;
+        }
+        if (fixed >= 0) cursor = bands[fixed].right;
+        for (let i = fixed + 1; i < bands.length; i++) {
+          const gap = i === 0 ? 0 : (siblingGapBefore.get(bands[i].id) ?? 14);
+          const b = bands[i];
+          b.offset = cursor + (fixed >= 0 || i > 0 ? gap : 0) - b.left;
+          cursor = b.right + b.offset;
+        }
+      }
+
+      function packSubtree(id) {
+        const box = origBoxes.get(id);
+        const pinned = pins.get(id);
+        const x = pinned?.x ?? -box.width / 2;
+        const list = collapsed.has(id) ? [] : childrenByParent.get(id);
+        const bands = list.map(edge => packSubtree(edge.to));
+        packColumns(bands, x, box.width);
+        return {
+          id,
+          x,
+          left: Math.min(x, ...bands.map(b => b.left + b.offset)),
+          right: Math.max(x + box.width, ...bands.map(b => b.right + b.offset)),
+          offset: 0,
+          children: bands,
+        };
+      }
+
+      function placeBand(band, parentY, shiftX) {
+        const orig = origBoxes.get(band.id);
+        const x = band.x + shiftX;
+        const y = pins.get(band.id)?.y ?? (parentY + dyFromParent.get(band.id));
+        boxes.set(band.id, { x, y, width: orig.width, height: orig.height });
+        for (const child of band.children) placeBand(child, y, shiftX + child.offset);
+      }
+
+      if (!collapsed.has(declaration.rootId)) {
+        const rootBands = childrenByParent.get(declaration.rootId).map(edge => packSubtree(edge.to));
+        packColumns(rootBands, rootBox.x, rootBox.width);
+        for (const band of rootBands) placeBand(band, rootBox.y, band.offset);
+      }
+
+      const routes = new Map();
+      for (const edge of edges) {
+        const fromBox = boxes.get(edge.from);
+        const toBox = boxes.get(edge.to);
+        if (!fromBox || !toBox) continue;
+        if (sameBox(fromBox, origBoxes.get(edge.from)) && sameBox(toBox, origBoxes.get(edge.to))) {
+          routes.set(edge.id, origRoutes.get(edge.id));
+        } else {
+          routes.set(edge.id, {
+            points: treePortRoute(fromBox, toBox, {
+              side: 'bottom',
+              portOffset: ownerPortStems.has(edge.from) ? TREE_PORT_OFFSET : 0,
+            }),
+          });
+        }
+      }
+      return { boxes, routes };
+    }
+
+    function projectVertical(collapsed = new Set(), pins = new Map(), savedLayout) {
+      const layout = savedLayout ?? layoutVerticalPreserved(collapsed, pins);
+      const visibleIds = new Set(elements.filter(el => {
+        const m = mapping(el);
+        return m && !el.isDeleted && !isPageLegendElement(model, el)
+          && (m.kind === 'page' || (m.kind === 'node' ? layout.boxes : layout.routes).has(m.semanticId));
+      }).map(el => el.id));
+      const result = elements.filter(el => visibleIds.has(el.id)).map(el => {
+        const { kind, role, semanticId: id } = mapping(el);
+        if (kind === 'page') return el;
+        if (kind === 'node') {
+          const box = layout.boxes.get(id), card = cards.get(id);
+          if (role === 'shape') return { ...el, ...box, boundElements: el.boundElements?.filter(b => visibleIds.has(b.id)) };
+          return { ...el, x: box.x + el.x - card.shape.x, y: box.y + el.y - card.shape.y };
+        }
+        const route = layout.routes.get(id);
+        if (role === 'arrow') {
+          if (route.original) return { ...el, boundElements: [] };
+          return normalizedArrowFields(el, route.points, true);
+        }
+        const targetBox = layout.boxes.get(edgeById.get(id).to);
+        const origTarget = cards.get(edgeById.get(id).to).shape;
+        return {
+          ...el,
+          x: targetBox.x + el.x - origTarget.x,
+          y: targetBox.y + el.y - origTarget.y,
+          ...(role === 'label' ? { containerId: null, autoResize: false } : {}),
+        };
+      });
+      return { ...layout, collapsed, elements: result };
+    }
+
+    function toggleVertical(state, id) {
+      if (!owners.has(id) || !state.boxes.has(id)) return state;
+      const collapsed = new Set(state.collapsed);
+      const pins = new Map();
+      for (let ancestor = id; ancestor !== undefined; ancestor = parent.get(ancestor)) {
+        pins.set(ancestor, state.boxes.get(ancestor));
+      }
+      if (!collapsed.has(id)) {
+        beforeFold.set(id, { boxes: state.boxes, routes: state.routes, collapsed: state.collapsed });
+        collapsed.add(id);
+      } else {
+        collapsed.delete(id);
+        const previous = beforeFold.get(id);
+        beforeFold.delete(id);
+        if (previous && previous.collapsed.size === collapsed.size && [...collapsed].every(key => previous.collapsed.has(key))
+          && [...pins].every(([key, box]) => previous.boxes.get(key)?.x === box.x && previous.boxes.get(key)?.y === box.y)) {
+          return projectVertical(collapsed, pins, { boxes: previous.boxes, routes: previous.routes });
+        }
+      }
+      return projectVertical(collapsed, pins);
+    }
+
+    function revealVertical(state, id) {
+      if (state.boxes.has(id)) return state;
+      const collapsed = new Set(state.collapsed);
+      for (let key = parent.get(id); key !== undefined; key = parent.get(key)) collapsed.delete(key);
+      return projectVertical(collapsed);
+    }
+
+    const interpolateVertical = createInterpolator({
+      elements,
+      cards,
+      edges,
+      edgeById,
+      edgeSideById,
+      ownerPortStems,
+      preserved: true,
+      model,
+    });
+
+    return {
+      owners,
+      handles,
+      project: projectVertical,
+      toggle: toggleVertical,
+      reveal: revealVertical,
+      ...createFoldAll({ rootId: declaration.rootId, owners, beforeFold, project: projectVertical }),
+      interpolate: interpolateVertical,
+      restyle: styled => prepareReadingTree(model, declaration, styled, beforeFold),
+    };
+  }
+
   // Infer left/right branch side from authored horizontal separation.
   const edgeSideById = new Map();
   const nodeSide = new Map();
@@ -412,6 +890,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
   }
 
   const descendants = countDescendants(declaration.rootId, childrenByParent);
+  const ownerPortStems = new Set();
   const handles = new Map();
   for (const id of owners) {
     const shape = nodeShapes.get(id);
@@ -419,6 +898,18 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
     const side = split.left.length && split.right.length ? 'bottom' : (split.left.length ? 'left' : 'right');
     const boxed = isVisibleColor(shape.strokeColor) || isVisibleColor(shape.backgroundColor);
     const outgoing = childrenByParent.get(id);
+    const box = origBoxes.get(id);
+    const hasPortStem = side !== 'bottom' && outgoing.length > 0 && outgoing.every(edge => {
+      const pts = origRoutes.get(edge.id)?.points;
+      if (!pts || pts.length < 2) return false;
+      const edgeX = side === 'right' ? box.x + box.width : box.x;
+      const midY = box.y + box.height / 2;
+      const portX = side === 'right' ? edgeX + TREE_PORT_OFFSET : edgeX - TREE_PORT_OFFSET;
+      return Math.abs(pts[0][0] - edgeX) <= 2.5 && Math.abs(pts[0][1] - midY) <= 2.5
+        && Math.abs(pts[1][0] - portX) <= 2.5 && Math.abs(pts[1][1] - midY) <= 2.5;
+    });
+    if (hasPortStem) ownerPortStems.add(id);
+    const offset = hasPortStem ? TREE_PORT_OFFSET : (side === 'bottom' || boxed ? 0 : 10);
     const shapeHex = safeAccentHex(shape.strokeColor);
     const edgeColors = [...new Set(outgoing.map(e => safeAccentHex(edgeArrows.get(e.id)?.strokeColor)).filter(isReadableAccentHex))];
     const accent = (isReadableAccentHex(shapeHex) ? shapeHex : null)
@@ -426,6 +917,7 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       ?? (edgeColors.length === 1 ? edgeColors[0] : null);
     handles.set(id, {
       side,
+      offset,
       accent,
       boxed,
       descendantCount: descendants.get(id) ?? 0,
@@ -518,7 +1010,11 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
       if (sameBox(fromBox, origBoxes.get(edge.from)) && sameBox(toBox, origBoxes.get(edge.to))) {
         routes.set(edge.id, origRoutes.get(edge.id));
       } else {
-        routes.set(edge.id, { points: smoothRoadmapCurve(fromBox, toBox, edgeSideById.get(edge.id)) });
+        const side = edgeSideById.get(edge.id);
+        const points = ownerPortStems.has(edge.from)
+          ? treePortRoute(fromBox, toBox, { side })
+          : smoothRoadmapCurve(fromBox, toBox, side);
+        routes.set(edge.id, { points });
       }
     }
     return { boxes, routes };
@@ -594,8 +1090,8 @@ function preparePreservedDrawTree(model, declaration, elements, beforeFold) {
     cards,
     edges,
     edgeById,
-    childrenByParent,
     edgeSideById,
+    ownerPortStems,
     preserved: true,
     model,
   });
@@ -658,8 +1154,11 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
   for (const edge of edges) childrenByParent.get(edge.from).push(edge);
   const owners = new Set(parent.values());
   const descendants = countDescendants(declaration.rootId, childrenByParent);
+  const isVertical = model?.layout?.direction === 'TB';
+  const defaultSide = isVertical ? 'bottom' : 'right';
   const handles = new Map([...owners].map(id => [id, {
-    side: 'right',
+    side: defaultSide,
+    offset: TREE_PORT_OFFSET,
     accent: null,
     boxed: true,
     descendantCount: descendants.get(id) ?? 0,
@@ -667,9 +1166,10 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
   const original = graphExtent([...cards.values()].map(c => c.shape));
   const origin = point(original.x, original.y);
   const edgeById = new Map(edges.map(e => [e.id, e]));
+  const edgeSideById = new Map(edges.map(e => [e.id, defaultSide]));
 
   function project(collapsed = new Set(), pins = new Map(), savedLayout) {
-    const layout = savedLayout ?? layoutCompactTree(declaration.rootId, [...cards.values()], edges, collapsed, pins, origin);
+    const layout = savedLayout ?? layoutPortReadingTree(declaration.rootId, [...cards.values()], edges, collapsed, pins, origin, isVertical);
     const page = new Map((model.page ? createPageLayer(modelWithoutPageLegend(model), { boxes: layout.boxes, edgeRoutes: layout.routes }).pageElements : [])
       .map(part => [part.id, part]));
     const visibleIds = new Set(elements.filter(el => {
@@ -693,11 +1193,7 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
       }
       const route = layout.routes.get(id);
       if (role === 'arrow') {
-        const [x, y] = route.points[0];
-        const ys = route.points.map(p => p[1]);
-        return { ...el, x, y, points: route.points.map(([px, py]) => [px - x, py - y]),
-          width: route.points.at(-1)[0] - x, height: Math.max(...ys) - Math.min(...ys),
-          angle: 0, roundness: null, elbowed: false, boundElements: [] };
+        return normalizedArrowFields(el, route.points, false);
       }
       const caption = edgeById.get(id).caption;
       if (role === 'label') return { ...el, ...caption, ...route.caption, containerId: null, autoResize: false };
@@ -735,8 +1231,7 @@ export function prepareReadingTree(model, declaration, elements, beforeFold = ne
     cards,
     edges,
     edgeById,
-    childrenByParent,
-    edgeSideById: new Map(),
+    edgeSideById,
     preserved: false,
     model,
   });

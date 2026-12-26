@@ -49,12 +49,22 @@
   background: transparent;
   cursor: pointer;
 }
-/* A counted pill grows away from the card so its chevron stays on the port. */
+/* A counted pill grows away from the card so its chevron stays on the port;
+   a border handle (no external port) clears the card edge when folded. */
 .lm-tree-fold[data-counted="true"][data-side="right"] {
   transform: translate(calc(var(--fold-hit) / -2), -50%);
 }
 .lm-tree-fold[data-counted="true"][data-side="left"] {
   transform: translate(calc(-100% + var(--fold-hit) / 2), -50%);
+}
+.lm-tree-fold:not([data-port="true"])[data-counted="true"][data-side="right"] {
+  transform: translate(2px, -50%);
+}
+.lm-tree-fold:not([data-port="true"])[data-counted="true"][data-side="left"] {
+  transform: translate(calc(-100% - 2px), -50%);
+}
+.lm-tree-fold:not([data-port="true"])[data-counted="true"][data-side="bottom"] {
+  transform: translate(-50%, 2px);
 }
 .lm-tree-fold-chip {
   display: inline-flex;
@@ -68,11 +78,17 @@
   border-radius: 999px;
   color: var(--fold-accent);
   background: color-mix(in srgb, var(--fold-accent) 14%, var(--fold-bg));
-  box-shadow: 0 0 0 2px var(--fold-halo);
-  transition: transform 140ms cubic-bezier(.22, 1, .36, 1), background-color 140ms ease, color 140ms ease;
+  border: 1.25px solid color-mix(in srgb, var(--fold-accent) 30%, var(--fold-bg));
+  box-shadow: 0 0 0 1.5px var(--fold-halo);
+  transition: transform 140ms cubic-bezier(.22, 1, .36, 1), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+/* An external port sits on the stem itself; drop the outer halo so stem and curves meet the ring flush. */
+.lm-tree-fold[data-port="true"] .lm-tree-fold-chip {
+  box-shadow: none;
 }
 .lm-tree-fold[aria-expanded="false"] .lm-tree-fold-chip {
-  background: color-mix(in srgb, var(--fold-accent) 24%, var(--fold-bg));
+  background: color-mix(in srgb, var(--fold-accent) 22%, var(--fold-bg));
+  border-color: color-mix(in srgb, var(--fold-accent) 48%, var(--fold-bg));
 }
 .lm-tree-fold[data-counted="true"] .lm-tree-fold-chip {
   padding: 0 6px 0 3px;
@@ -118,10 +134,12 @@
   --fold-halo: rgb(18 18 18 / 96%);
 }
 .lm-viewer[data-theme="dark"] .lm-tree-fold-chip {
-  background: color-mix(in srgb, var(--fold-accent) 26%, var(--fold-bg));
+  background: color-mix(in srgb, var(--fold-accent) 20%, var(--fold-bg));
+  border-color: color-mix(in srgb, var(--fold-accent) 38%, var(--fold-bg));
 }
 .lm-viewer[data-theme="dark"] .lm-tree-fold[aria-expanded="false"] .lm-tree-fold-chip {
-  background: color-mix(in srgb, var(--fold-accent) 36%, var(--fold-bg));
+  background: color-mix(in srgb, var(--fold-accent) 32%, var(--fold-bg));
+  border-color: color-mix(in srgb, var(--fold-accent) 56%, var(--fold-bg));
 }
 .lm-viewer[data-theme="dark"] .lm-tree-fold:hover .lm-tree-fold-chip,
 .lm-viewer[data-theme="dark"] .lm-tree-fold:focus-visible .lm-tree-fold-chip {

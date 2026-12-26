@@ -614,7 +614,14 @@ Open, Save and regeneration are documented in [local documents](LOCAL-DOCUMENT.m
 
 ## Fold an authored tree
 
-In a schema-v1 JSON source or a `draw-scene-v1` module (such as a two-sided
+For a ready-made foldable hierarchy or mind map without manual styling, export
+`mindMap({ id, title, question, direction, root })` from a `.mjs` source (using
+the injected `{ mindMap }` helper or `@locus-forge/locus-map/mind-map`, with
+`direction: "horizontal"` by default or `"vertical"` for a top-down tree). It
+measures single-line pills, routes shared 18-unit port stems and smooth curves,
+and emits `draw-scene-v1` with `readingTree` automatically.
+
+In a custom schema-v1 JSON source or `draw-scene-v1` module (such as a two-sided
 `layout.roadmapTree` scene), set `readingTree.rootId` to the root node ID and
 `readingTree.edgeIds` to the existing relation IDs in sibling reading order.
 The declaration covers a single rooted tree in a semantic view. A node with two parents, a cycle

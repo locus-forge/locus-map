@@ -1,18 +1,16 @@
 import React, { useLayoutEffect, useState } from 'react';
 import { sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
+import { TREE_PORT_OFFSET } from './readingTree.js';
 
-const DEFAULT_HANDLE = { side: 'right', accent: null, boxed: true, descendantCount: 0 };
-
-// Mirrors the tree port contract of Locus Draw (its TREE_PORT_OFFSET): a fold
-// port sits this many scene units beyond the card edge, centred on that side.
-export const TREE_PORT_OFFSET = 18;
+export { TREE_PORT_OFFSET };
+const DEFAULT_HANDLE = { side: 'right', offset: TREE_PORT_OFFSET, accent: null, boxed: true, descendantCount: 0 };
 const MIN_MARKER = 14, MAX_MARKER = 24, MIN_HIT = 28;
 
-/** The port is outside the card, so the marker never covers card content. */
-export function foldPortPoint(box, side) {
-  if (side === 'left') return { sceneX: box.x - TREE_PORT_OFFSET, sceneY: box.y + box.height / 2 };
-  if (side === 'bottom') return { sceneX: box.x + box.width / 2, sceneY: box.y + box.height + TREE_PORT_OFFSET };
-  return { sceneX: box.x + box.width + TREE_PORT_OFFSET, sceneY: box.y + box.height / 2 };
+/** Place the marker on the branch's port (or border when offset is 0). */
+export function foldPortPoint(box, side, offset = TREE_PORT_OFFSET) {
+  if (side === 'left') return { sceneX: box.x - offset, sceneY: box.y + box.height / 2 };
+  if (side === 'bottom') return { sceneX: box.x + box.width / 2, sceneY: box.y + box.height + offset };
+  return { sceneX: box.x + box.width + offset, sceneY: box.y + box.height / 2 };
 }
 
 /** Visible marker diameter in CSS pixels. The click target stays at least MIN_HIT. */
@@ -50,11 +48,13 @@ export function FoldButtons({ api, stageRef, tree, boxesRef, refreshRef, indexes
         const box = activeBoxes.get(id);
         if (!box) continue;
         const handle = tree.prepared.handles?.get(id) ?? DEFAULT_HANDLE;
-        // A linked card also has a drilldown target at its top corner; the port is
-        // outside the card, so only the shared vertical room can make them collide.
-        const minHeight = detailTargets?.has(id) ? 52 : (handle.boxed ? 16 : 10);
-        if (box.height * zoom < minHeight) continue;
-        const point = sceneCoordsToViewportCoords(foldPortPoint(box, handle.side), camera);
+        const offset = handle.offset ?? TREE_PORT_OFFSET;
+        // A linked card also has a drilldown target at its top corner; an external
+        // port sits outside the card, while a border handle needs width clearance too.
+        const minSpan = detailTargets?.has(id) ? 52 : (handle.boxed ? 16 : 10);
+        const span = offset > 0 ? box.height : Math.min(box.width, box.height);
+        if (span * zoom < minSpan) continue;
+        const point = sceneCoordsToViewportCoords(foldPortPoint(box, handle.side, offset), camera);
         const x = point.x - bounds.left, y = point.y - bounds.top;
         if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) continue;
         result.push({ id, x, y, size, zoom, handle });
@@ -92,12 +92,14 @@ export function FoldButtons({ api, stageRef, tree, boxesRef, refreshRef, indexes
       '--fold-hit': `${Math.max(MIN_HIT, size)}px`,
       ...(handle.accent ? { '--fold-accent-raw': handle.accent } : {}),
     };
+    const offset = handle.offset ?? TREE_PORT_OFFSET;
     return (
       <button
         key={id}
         type="button"
         className="lm-tree-fold"
         data-side={handle.side}
+        data-port={offset > 0 ? 'true' : undefined}
         data-direction={foldDirection(handle.side, expanded)}
         data-counted={showCount ? 'true' : undefined}
         style={style}
