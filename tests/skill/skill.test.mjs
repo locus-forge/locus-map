@@ -154,11 +154,12 @@ for (const name of ['locus-map', 'locus-map-research']) {
   });
 }
 
-test('package exports expose only locus-map, locus-map-research, and c4-scene', async () => {
+test('package exports expose only locus-map, locus-map-research, c4-scene, and mind-map', async () => {
   const pkg = JSON.parse(await read(path.join(root, 'package.json')));
   assert.equal(pkg.exports['./skill'], './skills/locus-map/SKILL.md');
   assert.equal(pkg.exports['./research-skill'], './skills/locus-map-research/SKILL.md');
   assert.equal(pkg.exports['./c4-scene'], './src/authoring/c4ScenePrimitives.js');
+  assert.equal(pkg.exports['./mind-map'], './src/authoring/mindMapPrimitive.js');
   assert.equal(pkg.exports['./draft-skill'], undefined);
   assert.equal(pkg.exports['./primitives-skill'], undefined);
 });

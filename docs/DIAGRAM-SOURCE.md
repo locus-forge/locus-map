@@ -614,7 +614,14 @@ Open, Save and regeneration are documented in [local documents](LOCAL-DOCUMENT.m
 
 ## Fold an authored tree
 
-In a schema-v1 JSON source or a `draw-scene-v1` module (such as a two-sided
+For a ready-made foldable hierarchy or mind map without manual styling, export
+`mindMap({ id, title, question, direction, root })` from a `.mjs` source (using
+the injected `{ mindMap }` helper or `@locus-forge/locus-map/mind-map`, with
+`direction: "horizontal"` by default or `"vertical"` for a top-down tree). It
+measures single-line pills, routes shared 18-unit port stems and smooth curves,
+and emits `draw-scene-v1` with `readingTree` automatically.
+
+In a custom schema-v1 JSON source or `draw-scene-v1` module (such as a two-sided
 `layout.roadmapTree` scene), set `readingTree.rootId` to the root node ID and
 `readingTree.edgeIds` to the existing relation IDs in sibling reading order.
 The declaration covers a single rooted tree in a semantic view. A node with two parents, a cycle
@@ -655,7 +662,7 @@ source build and viewer commands above apply without a second rendering path.
 
 ## Main reading path warnings
 
-Choose orientation by the [reader's task](DIAGRAM-COMMUNICATION.md#2-accept-a-narrative-decision-before-graph-generation). The compact folding projection lays out a tree left-to-right. For automatic placement set `LAYOUT_TOP_DOWN()` in PlantUML or `layout.direction: "TB"` in diagram-source JSON. For grid or explicit placement, express reading order in cell rows or y coordinates. Left-to-right can suit an editorial strip or a whole-sequence overview in a wide window.
+Choose orientation by the [reader's task](DIAGRAM-COMMUNICATION.md#2-accept-a-narrative-decision-before-graph-generation). The compact folding projection lays out a tree left-to-right (or top-to-bottom when `layout.direction` is `"TB"`). For automatic placement set `LAYOUT_TOP_DOWN()` in PlantUML or `layout.direction: "TB"` in diagram-source JSON. For grid or explicit placement, express reading order in cell rows or y coordinates. Left-to-right can suit an editorial strip or a whole-sequence overview in a wide window.
 
 In an ordinary automatic LR view, hard row-placement hints can override that direction and emit `LAYOUT_DIRECTION_IGNORED`. See [placement hints](VIEW-CHAIN.md#placement-hints).
 

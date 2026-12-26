@@ -12,6 +12,7 @@ const workerRequire = createRequire(import.meta.url);
 // Pre-resolve the main Draw entry before registerHooks so Node 24's CJS hook
 // pipeline never recurses back into our resolve hook via require.resolve().
 const mapC4SceneUrl = pathToFileURL(fileURLToPath(new URL('./c4ScenePrimitives.js', import.meta.url))).href;
+const mapMindMapUrl = pathToFileURL(fileURLToPath(new URL('./mindMapPrimitive.js', import.meta.url))).href;
 const resolvedDrawUrls = new Map([
   ['@locus-forge/locus-draw', pathToFileURL(workerRequire.resolve('@locus-forge/locus-draw')).href],
 ]);
@@ -48,6 +49,7 @@ registerHooks({
   resolve(specifier, context, next) {
     if (specifier === url) return { url, shortCircuit: true };
     if (specifier === '@locus-forge/locus-map/c4-scene') return { url: mapC4SceneUrl, shortCircuit: true };
+    if (specifier === '@locus-forge/locus-map/mind-map') return { url: mapMindMapUrl, shortCircuit: true };
     if (!resolvingDraw && (specifier === '@locus-forge/locus-draw' || specifier.startsWith('@locus-forge/locus-draw/'))) {
       let resolved = resolvedDrawUrls.get(specifier);
       if (!resolved) {

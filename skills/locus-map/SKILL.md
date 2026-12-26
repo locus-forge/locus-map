@@ -21,7 +21,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    - **Next** Stop after a read-only audit, how-to answer, or environment block. Otherwise continue to step 2.
 
 2. **Choose the visual form and route.** Author directly without empty mockups. On revisions, identify the topic's real source first; never add a competing module or convert unasked.
-   For new maps, default to `draw-scene-v1` in `<library>/<topic>/<topic>.mjs` (`c4-reference-v1` for declarative C4 cards; `task-card-v1` via `--tasks-dir` for single-column task lists).
+   For new maps, default to `draw-scene-v1` in `<library>/<topic>/<topic>.mjs` (`{ mindMap }` for horizontal or vertical foldable trees/mind maps without manual styling; `c4-reference-v1` for declarative C4 cards; `task-card-v1` via `--tasks-dir` for single-column task lists).
    Use `.excalidraw` (`"$MAP_BIN" sketch`) only on explicit request for a visual-only sketch without Inspector, `materials`, `sources`, or outgoing links.
    - **Read** If 2–3 variants are requested or the visual form is open → [draft variants](references/draft-variants.md) → Compare isolated `drafts/<variant>/<variant>.mjs` options.
    - **Read** Before writing the module or running task/sketch commands → [scene and profiles](references/scene-and-profiles.md) → Follow profile rules and Draw JS headings under `drawSkillPath`.

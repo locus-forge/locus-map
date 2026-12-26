@@ -140,7 +140,9 @@ async function runPhone(client, catalog, saved) {
   disclosures.at(-1).querySelector('summary').click();
   const dock = bounds('.lm-map-controls'), canvas = editor().getBoundingClientRect();
   assert(dock.left - canvas.left <= 4 && canvas.bottom - dock.bottom <= 4 && dock.width < canvas.width / 2,
-    'minimap and framing must share a compact bottom-left dock');
+    'the minimap must keep a compact bottom-left dock');
+  const framing = bounds('.lm-viewer-stage > .lm-camera');
+  assert(framing.left - canvas.left <= 12 && framing.top - canvas.top <= 12 && framing.bottom <= dock.top, 'framing must stack at the top left above the dock');
   const reachable = control => {
     const box = control.getBoundingClientRect();
     return control.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
@@ -160,7 +162,7 @@ async function runPhone(client, catalog, saved) {
   await until(() => toggle.getAttribute('aria-expanded') === 'false', 'minimap did not collapse');
   assert(!query('.lm-minimap-surface') && bounds('.lm-map-controls').height < dock.height
     && ['Zoom in', 'Zoom out', 'Readable', 'Fit'].every(name => button(name)?.offsetWidth > 0),
-    'collapsed minimap must leave all four framing buttons visible');
+    'collapsed minimap must shrink the dock while all four framing buttons stay visible');
   toggle.click();
   await openRail();
   await checkNativeMenu();
