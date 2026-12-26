@@ -530,8 +530,8 @@ different revisions remain separate groups.
 ### Single vertical legend
 
 Every profile exposes its model-backed HTML reading guide and notation key from
-a single circled `ⓘ` button integrated into the camera controls beside the
-minimap (remaining available when the minimap is collapsed), with no standalone
+a single circled `ⓘ` button beside the minimap (remaining available when the
+minimap is collapsed), with no standalone
 guide rows above or below the canvas. The popover opens above the controls with
 one sample and label per vertical row, scrolls long lists within a bounded
 height, closes on `Escape` (returning focus to `ⓘ`) or on a map/linked-view
@@ -568,11 +568,33 @@ canvas beyond the drawing. Zooming out past Fit shrinks the drawing inside that
 window. Click a location to center the viewport there, or drag the
 outline to pan. Focus the overview with Tab and use arrow keys to move half a
 screen, Shift + arrow to move one screen, or Home to center the diagram.
-The chevron in the upper-right corner collapses the minimap. Zoom, Readable,
-Fit, and the circled `ⓘ` legend button sit beside the overview and remain
-available when it is collapsed.
-In Edit mode the minimap starts collapsed in a strip below the native editor.
+The chevron in the upper-right corner collapses the minimap. The circled `ⓘ`
+legend button sits beside the overview and remains available when it is
+collapsed.
+In View mode the camera controls form a translucent column in the upper-left
+corner (below the native menu button on desktop): **Zoom in** above the zoom percentage and **Zoom out**, then
+**Readable** and **Fit**. The column is nearly opaque at rest and fully opaque
+on hover or keyboard focus. A map with a foldable reading tree adds **Collapse
+all branches** at its top; it folds only nested branches, keeping the root and
+its first level visible, and turns into **Expand all branches** while any branch
+is folded. A single-level tree has no nested branch and shows no such button.
+In Edit mode the minimap and these controls sit together in a strip below the
+native editor, and the minimap starts collapsed.
 Panning keeps the current scale, editing history and saved scene.
+
+### Fold buttons
+
+In a foldable reading tree, each branch card routes a short horizontal or vertical stem to a
+shared outgoing port 18 scene units outside its edge, centred on the card's
+middle, and smooth curves fan out from that port to its children. A round
+chevron button sits centred on the port (or, in a preserved Draw scene whose
+authored curves leave the card border directly without a port stem, on that
+convergence point — including the bottom border of a two-sided root). The marker
+is `clamp(20 × zoom, 14, 24)` pixels wide inside a 28-pixel click target. An
+expanded branch points back at its card and a collapsed one points toward its
+hidden children, with the hidden count when there is room. The accessible name
+stays **Collapse** or **Expand** followed by the card label, and `aria-expanded`
+reports the state.
 
 Map uses the installed editor's public `exportToCanvas` and camera API.
 Excalidraw added a native minimap to its source after the 0.18.1 package.

@@ -10,9 +10,10 @@ When you need other Draw helpers, convert `drawSkillPath` from `doctor --json` (
 
 | Need | Profile / target | Route |
 | --- | --- | --- |
-| Workflows, trees, matrices, role-zoned C4 | `<topic>/<topic>.mjs` (`draw-scene-v1`) | `build --source` (Step 3). Full `Scene`, Inspector, `[[links]]`, Save protection. |
+| Workflows, matrices, role-zoned C4 | `<topic>/<topic>.mjs` (`draw-scene-v1`) | `build --source` (Step 3). Full `Scene`, Inspector, `[[links]]`, Save protection. |
+| Foldable mind map / hierarchy (`horizontal` or `vertical`) | `<topic>/<topic>.mjs` (`{ mindMap }` → `draw-scene-v1`) | `build --source`. Ready-made pills, port stems, smooth curves, and `readingTree` without manual styling (see below). |
 | Declarative C4 cards | `<topic>/<topic>.mjs` (`c4-reference-v1`) | `build --source`. Low-chroma roles, cylinders, reading-area boundaries. Rejects `iconId`, `shape`, `badge`, `tone`, `accent` (`PROFILE_KIND`). |
-| Opt-in styled cards / foldable tree | `.mjs` (`c4-modern-v2`, `editorial-v5`, or `readingTree`) | Explicit request only. `readingTree: { rootId, edgeIds }` requires a single-parent LR DAG and omits `page.notes` (use `page.footer`). |
+| Opt-in styled cards / foldable tree | `.mjs` (`c4-modern-v2`, `editorial-v5`, or `readingTree`) | Explicit request only. `readingTree: { rootId, edgeIds }` requires a single-parent `LR` or `TB` tree and omits `page.notes` (use `page.footer`). |
 | Single-column local task list | `.tasks/map.mjs` (`task-card-v1`, `assets/task-map.mjs`) | Dedicated `--tasks-dir` route below, then Step 4 Viewer check. |
 | Explicit visual-only sketch (no Inspector) | `<topic>/<topic>.excalidraw` | Dedicated `sketch` route and verification below (does not enter Steps 3–4). |
 
@@ -89,3 +90,38 @@ Sketches have no semantic Inspector, `publication: "published"`, or `claims`. Sh
 - **Text, color & flags:** no `<...>` tokens or leading `- ` / `* ` / `+ ` / `1. ` in canvas text (`INVALID_TEXT` — use `• ` on canvas, `- ` in `details`/`.md`).
   Keep cards neutral (`#ffffff` / `#cbd5e1`), reserving `tone`/`accent` for 1–2 live blockers (`TONE_SATURATION_WARNING`; closed outcomes stay neutral), one status slot (`technology`, avoiding `CARD_SLOT_OVERLOAD_WARNING`), exact terms (`TITLE_WRAP_WARNING`), and `page.legend.items` once (Viewer `ⓘ`).
   `--source`, `--tasks-dir`, and `--author`/`--research` are exclusive; invalid `--chromium` fails without fallback; `--single-screen` is only for explicit fixed 1600×1000 Fit requests.
+
+### Ready-made foldable mind map (`{ mindMap }`, horizontal or vertical)
+
+Use `{ mindMap }` (injected into `export default function({ mindMap })` or imported from `@locus-forge/locus-map/mind-map`) whenever authoring a foldable concept tree, taxonomy, or mind map. Supply only the hierarchy, `direction` (`'horizontal'` / `'LR'` default, or `'vertical'` / `'TB'`), optional `tone` (`'changed'`, `'unchanged'`, `'added'`, `'warning'`, `'danger'`, `'neutral'`) or hex `color`, and `details` + `sources`; never draw stems, ports, curves, or `readingTree` by hand:
+
+```js
+export default function taxonomy({ mindMap }) {
+  return mindMap({
+    id: 'ml-testing',
+    title: 'ML Testing & Monitoring',
+    question: 'Which checks and drift gates guard ML releases?',
+    direction: 'horizontal', // or 'vertical' ('TB')
+    root: {
+      id: 'ml',
+      title: 'ML Testing & Monitoring',
+      details: 'Release and production checks.',
+      sources: ['docs/testing.md:1-24'],
+      children: [
+        {
+          id: 'scope',
+          title: 'Scope & Taxonomy',
+          details: 'Unit and shadow checks.',
+          sources: ['src/checks/index.js:1-30'],
+          children: [
+            { id: 'unit', title: 'Data Unit Tests', details: 'Schema assertions.', sources: ['src/checks/unit.js:1-20'] },
+            { id: 'shadow', title: 'Shadow Evaluation', tone: 'added', details: 'Canary parity.', sources: ['src/checks/shadow.js:1-25'] },
+          ],
+        },
+        { id: 'gates', title: 'Rollback Gates', tone: 'warning', details: 'Automatic tripwires.', sources: ['src/gates.js:1-18'] },
+      ],
+    },
+  });
+}
+```
+
