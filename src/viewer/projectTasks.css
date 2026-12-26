@@ -20,7 +20,8 @@
 .lm-task-list button { font-size: 13px; }
 .lm-task-list strong { display: block; color: var(--lm-accent); }
 .lm-task-row-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 2px; }
-.lm-task-status { min-width: 0; max-width: 60%; padding: 1px 6px; border-radius: var(--lm-radius-xs); color: var(--lm-text); font-size: 11px; text-align: right; }
+/* Task status pills use light pastel inline backgrounds; keep dark ink in both themes. */
+.lm-task-status { min-width: 0; max-width: 60%; padding: 1px 6px; border-radius: var(--lm-radius-xs); color: #1c1e21; font-size: 11px; text-align: right; }
 .lm-task-main { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .lm-task-message { margin: auto; padding: 24px; color: var(--lm-muted); }
 .lm-task-canvas { min-height: 0; flex: 1; }

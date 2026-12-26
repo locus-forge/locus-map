@@ -12,7 +12,7 @@
   max-height: min(var(--lm-inspector-max-height, var(--lm-inspector-height-limit)), var(--lm-inspector-height-limit));
 }
 /* Deliberately keep the evidence card opaque/light in both native themes. */
-.lm-inspector { overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: 16px 18px; background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 1px solid var(--lm-border); border-radius: var(--lm-radius); box-shadow: var(--lm-shadow); }
+.lm-inspector { --lm-inspector-pad-y: 16px; --lm-inspector-pad-x: 18px; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; padding: var(--lm-inspector-pad-y) var(--lm-inspector-pad-x); background: #fff; opacity: 1; color: var(--lm-text); color-scheme: light; border: 1px solid var(--lm-border); border-radius: var(--lm-radius); box-shadow: var(--lm-shadow); }
 .lm-inspector[data-fit-height="true"] { height: auto; min-height: 0; }
 .lm-inspector-resize[data-fit-height="true"] { min-height: 0; }
 .lm-inspector[data-docked="right"] {
@@ -43,7 +43,7 @@
 .lm-inspector-return:not([data-needed]):not(:focus) { display: none; }
 .lm-inspector-return:focus-visible { outline: 2px solid var(--lm-focus); }
 /* Minimalist quiet chrome: borderless circular icon buttons and a soft Path pill. */
-.lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 2; top: -16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title actions close"; align-items: center; gap: 6px; margin: -16px -18px 8px; padding: 8px 10px 6px; background: #fff; font-size: 11px; line-height: 12px; color: var(--lm-muted); }
+.lm-inspector-top { cursor: grab; touch-action: none; user-select: none; position: sticky; z-index: 2; top: calc(-1 * var(--lm-inspector-pad-y)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "back title actions close"; align-items: center; gap: 6px; margin: calc(-1 * var(--lm-inspector-pad-y)) calc(-1 * var(--lm-inspector-pad-x)) 8px; padding: 8px 10px 6px; background: #fff; font-size: 11px; line-height: 12px; color: var(--lm-muted); }
 .lm-inspector-top:is(:focus-visible, :focus[data-focus-origin="keyboard"]) { outline: 2px solid var(--lm-focus); outline-offset: -2px; }
 .lm-inspector-top[data-focus-origin="pointer"]:focus { outline: none; }
 .lm-inspector[data-dragging] .lm-inspector-top { cursor: grabbing; }
@@ -103,7 +103,7 @@
 .lm-counts { padding: 10px 0; border-block: 1px solid var(--lm-border); font-size: 12px; }
 .lm-relations, .lm-evidence, .lm-links { list-style: none; padding: 0; margin: 0; }
 .lm-relations li + li { margin-top: 7px; }
-.lm-relations button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 34px; padding: 7px 8px; margin: 0 -8px; border: 0; border-radius: var(--lm-radius-sm); text-align: left; background: transparent; color: inherit; overflow-wrap: anywhere; }
+.lm-inspector .lm-relations button { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-height: 34px; padding: 7px 8px; margin: 0 -8px; border: 0; border-radius: var(--lm-radius-sm); text-align: left; background: transparent; color: inherit; overflow-wrap: anywhere; }
 .lm-inspector .lm-relations button:hover { background: var(--lm-accent-soft); }
 .lm-relation-direction, .lm-relation-action, .lm-relation-when { display: block; font-size: 14px; line-height: 21px; }
 .lm-relation-direction { font-weight: 600; color: var(--lm-text); }
@@ -146,7 +146,7 @@
 .lm-inspector summary { cursor: pointer; }
 .lm-inspector a { color: var(--lm-accent); overflow-wrap: anywhere; }
 .lm-proposal-note { padding: 9px 11px; border: 1px solid var(--lm-warn-border); background: var(--lm-warn-bg); color: var(--lm-warn-text); border-radius: var(--lm-radius-sm); font-size: 12px; line-height: 18px; }
-@container (max-width: 600px) { .lm-inspector { padding: 12px; top: 12px; min-width: 0; } .lm-inspector-top { top: -12px; margin: -12px -12px 6px; padding: 7px 10px 5px; cursor: grab; } .lm-inspector[data-docked="right"] { top: 0; } .lm-inspector[data-docked="right"] .lm-inspector-top { cursor: default; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
+@container (max-width: 600px) { .lm-inspector { --lm-inspector-pad-y: 12px; --lm-inspector-pad-x: 12px; top: 12px; min-width: 0; } .lm-inspector[data-docked="right"] { top: 0; } .lm-metadata, .lm-endpoints > div { grid-template-columns: minmax(0, 1fr); gap: 6px 9px; } }
 
 .lm-inspector .lm-proposal-source { padding: 0; border: 0; background: transparent; color: var(--lm-accent); font: inherit; text-decoration: underline; }
 .lm-inspector .lm-details-action { width: auto; min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: var(--lm-accent); text-align: left; font-size: 13px; font-weight: 500; }
@@ -240,6 +240,7 @@
 .lm-inspector-top .lm-file-action-icon { width: 14px; height: 14px; stroke-width: 1.55; }
 .lm-inspector-top .lm-material-header-status { position: absolute; top: 100%; inset-inline-end: 8px; z-index: 3; max-width: calc(100% - 16px); overflow-wrap: anywhere; background: var(--lm-surface); color: var(--lm-text); border: 1px solid var(--lm-border); border-radius: var(--lm-radius-xs); padding: 4px 8px; }
 .lm-save-template-layer { position: absolute; z-index: 5; top: 16px; left: 50%; transform: translateX(-50%); width: min(var(--lm-inspector-width, 760px), calc(100% - 24px)); height: 0; pointer-events: none; }
+.lm-save-template-layer[data-docked="right"] { top: 0; right: 0; left: auto; transform: none; width: min(var(--lm-inspector-dock-width, 480px), calc(100% - 16px)); }
 .lm-save-template-status { position: absolute; top: 40px; inset-inline-end: 10px; max-width: calc(100% - 20px); margin: 0; overflow-wrap: anywhere; background: var(--lm-surface); color: var(--lm-text); border: 1px solid var(--lm-border); border-radius: var(--lm-radius-sm); padding: 5px 9px; box-shadow: var(--lm-shadow-sm); font-size: 11.5px; line-height: 1.4; pointer-events: auto; }
 .lm-material-menu { position: absolute; z-index: 10; cursor: default; outline: none; box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 5px; background: #fff; border: 1px solid var(--lm-border); border-radius: var(--lm-radius); box-shadow: var(--lm-shadow); }
 .lm-material-menu[hidden] { display: none; }

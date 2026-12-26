@@ -1,6 +1,6 @@
 import { destinationTitle, pageKey } from './projectNavigation.js';
 import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
   const members = useMemo(() => new Map(catalog?.documents.map(doc => [doc.id, doc])), [catalog]);
@@ -20,6 +20,17 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   const nav = useRef(null);
   const pointerDownRef = useRef(false);
   const [hint, setHint] = useState(null);
+  useEffect(() => {
+    const reset = () => { pointerDownRef.current = false; };
+    window.addEventListener('pointerup', reset);
+    window.addEventListener('pointercancel', reset);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('pointerup', reset);
+      window.removeEventListener('pointercancel', reset);
+      window.removeEventListener('blur', reset);
+    };
+  }, []);
   const [offscreen, setOffscreen] = useState(false);
   const current = route && contents.destination(route);
   const ancestorKeys = current?.ancestors ?? [];
@@ -116,7 +127,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
         <button className="lm-tree-destination" type="button"
           data-target-map-id={item.map} data-target-view-id={item.view}
           aria-label={accessibleName} aria-description={description || undefined} data-hint={title}
-          data-hint-extra={(description || item.disambiguator) ? '1' : undefined}
+          data-hint-extra={description ? '1' : undefined}
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
@@ -134,11 +145,9 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
         title={current.item.title}>Show current page</button>}
     </div>
     <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents"
-      onPointerDown={() => { pointerDownRef.current = true; setHint(null); }}
-      onPointerUp={() => { pointerDownRef.current = false; }}
-      onPointerCancel={() => { pointerDownRef.current = false; }}
-      onMouseOver={showHint} onMouseLeave={() => { pointerDownRef.current = false; setHint(null); }}
-      onFocus={showHint} onBlur={() => { pointerDownRef.current = false; setHint(null); }} onClick={() => setHint(null)}
+      onPointerDown={event => { if (event.button === 0) pointerDownRef.current = true; setHint(null); }}
+      onMouseOver={showHint} onMouseLeave={() => setHint(null)}
+      onFocus={showHint} onBlur={() => setHint(null)} onClick={() => setHint(null)}
       onKeyDown={event => { pointerDownRef.current = false; if (event.key === 'Escape') setHint(null); }}
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
       {contents.rows.map(item => render(item, 0))}

@@ -7,7 +7,7 @@
 .lm-viewer-toolbar button:focus-visible, .lm-viewer-toolbar select:focus-visible, .lm-viewer-toolbar summary:focus-visible, .lm-path-result button:focus-visible, .lm-inspector button:focus-visible, .lm-inspector a:focus-visible, .lm-inspector summary:focus-visible, .lm-viewer-stage:focus-visible { outline: 2px solid var(--lm-focus); outline-offset: 2px; }
 .lm-viewer-toolbar { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 12px; background: var(--lm-ground); border-bottom: 1px solid var(--lm-border); }
 .lm-mode { display: flex; gap: 3px; }
-.lm-mode button[aria-pressed="true"] { background: var(--lm-accent); color: #fff; }
+.lm-mode button[aria-pressed="true"] { background: var(--lm-accent); color: var(--lm-on-accent); }
 .lm-picker { display: flex; gap: 7px; align-items: center; min-width: 0; }
 .lm-picker select { max-width: min(300px, 55vw); }
 .lm-hint { display: grid; flex: none; color: var(--lm-muted); font-size: 12px; margin-left: auto; }
@@ -187,7 +187,7 @@
 
 .lm-drilldown-tooltips { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: clip; }
 .lm-drilldown-tooltip { display: flex; flex-direction: column; gap: 5px; position: absolute; box-sizing: border-box; overflow: auto; padding: 12px 14px; border-radius: var(--lm-radius); background: var(--lm-tooltip-bg); color: var(--lm-tooltip-text); box-shadow: var(--lm-shadow); pointer-events: none; font-size: 12px; }
-.lm-drilldown-tooltip small { color: var(--lm-accent-border); }
+.lm-drilldown-tooltip small { color: var(--lm-tooltip-accent); }
 .lm-drilldown-tooltip strong { font-size: 14px; font-weight: 600; }
 .lm-drilldown-tooltip span { opacity: .82; }
 
@@ -256,8 +256,8 @@
 }
 .lm-draft-actions .lm-edit-prompt-body button { border-radius: var(--lm-radius-xs); padding: 4px 8px; background: var(--lm-subtle); border: 1px solid var(--lm-border); color: var(--lm-text); font: inherit; font-weight: 500; }
 .lm-draft-actions .lm-edit-prompt-body button:hover { background: var(--lm-accent-soft); color: var(--lm-accent-ink); }
-.lm-draft-actions .lm-handoff-actions button:first-child { background: var(--lm-accent); color: #fff; border-color: transparent; }
-.lm-draft-actions .lm-handoff-actions button:first-child:hover { background: var(--lm-accent-hover); color: #fff; }
+.lm-draft-actions .lm-handoff-actions button:first-child { background: var(--lm-accent); color: var(--lm-on-accent); border-color: transparent; }
+.lm-draft-actions .lm-handoff-actions button:first-child:hover { background: var(--lm-accent-hover); color: var(--lm-on-accent); }
 .lm-draft-actions .lm-edit-prompt-body p { margin: 0 0 9px; }
 .lm-draft-actions .lm-edit-prompt-body p:last-child { color: var(--lm-muted); margin: 8px 0 0; }
 .lm-edit-prompt-body .lm-drift { color: var(--lm-warn-text); }

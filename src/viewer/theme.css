@@ -38,7 +38,11 @@
   font-display: swap;
 }
 
-:root {
+/* Single source of truth for Light Drafting Table tokens.
+   Evidence cards and reading previews share this light scope directly so they
+   always remain opaque light paper in both native canvas themes (docs/VIEWER.md). */
+:root,
+:is(.lm-inspector, .lm-canvas-preview, .lm-html-preview, .lm-path-result, .lm-item-menu, .lm-save-template-status) {
   --lm-ground: #f4f3ef;
   --lm-surface: #ffffff;
   --lm-subtle: #eceae4;
@@ -50,6 +54,7 @@
 
   --lm-accent: #1d5c63;
   --lm-accent-hover: #16484e;
+  --lm-on-accent: #ffffff;
   --lm-accent-soft: #e6f2f3;
   --lm-accent-border: #b3d4d7;
   --lm-accent-ink: #144348;
@@ -60,6 +65,7 @@
   --lm-warn-bg-hover: #fbe7be;
   --lm-warn-border: #e4c486;
   --lm-warn-text: #7a4b00;
+  --lm-dirty-bg: #fff0ad;
   --lm-danger-bg: #fdecec;
   --lm-danger-bg-hover: #f9d8d5;
   --lm-danger-border: #e8b3af;
@@ -68,6 +74,7 @@
 
   --lm-tooltip-bg: #1e2329;
   --lm-tooltip-text: #f3f4f6;
+  --lm-tooltip-accent: #b3d4d7;
   --lm-minimap-bg: #f8f7f3;
   --lm-minimap-viewport-bg: rgb(29 92 99 / 14%);
 
@@ -84,9 +91,11 @@
 }
 
 /* Native Excalidraw dark theme propagates across the outer workspace shell via
-   CSS alone, without controlling or persisting editor theme state. */
-:root:has(.lm-viewer[data-theme="dark"]),
-:root:has(.lm-sketch-canvas .excalidraw.theme--dark),
+   CSS alone, without controlling or persisting editor theme state. Hidden
+   staged/suspended viewers are excluded so they cannot bleed dark tokens into
+   an active light surface (e.g. Tasks or child canvas). */
+:root:has(.lm-viewer[data-theme="dark"]:not(.lm-project-staged *, .lm-canvas-suspended *)),
+:root:has(.lm-sketch-canvas:not(.lm-project-staged *) .excalidraw.theme--dark),
 .lm-viewer[data-theme="dark"] {
   --lm-ground: #141619;
   --lm-surface: #1b1e23;
@@ -99,6 +108,7 @@
 
   --lm-accent: #5ec2c6;
   --lm-accent-hover: #7ad3d6;
+  --lm-on-accent: #0d1517;
   --lm-accent-soft: #1a3135;
   --lm-accent-border: #2c555c;
   --lm-accent-ink: #a2e3e6;
@@ -109,6 +119,7 @@
   --lm-warn-bg-hover: #3b2e19;
   --lm-warn-border: #6b5224;
   --lm-warn-text: #f3cc82;
+  --lm-dirty-bg: #3b2e16;
   --lm-danger-bg: #2e1a1b;
   --lm-danger-bg-hover: #3d2123;
   --lm-danger-border: #6e3336;
@@ -117,6 +128,7 @@
 
   --lm-tooltip-bg: #0d0f12;
   --lm-tooltip-text: #eceef2;
+  --lm-tooltip-accent: #a2e3e6;
   --lm-minimap-bg: #181b20;
   --lm-minimap-viewport-bg: rgb(94 194 198 / 20%);
 
@@ -125,35 +137,7 @@
   color-scheme: dark;
 }
 
-/* Evidence cards and reading previews deliberately remain crisp opaque light
-   paper in both native canvas themes (docs/VIEWER.md). */
 .lm-viewer[data-theme="dark"] :is(.lm-inspector, .lm-canvas-preview, .lm-html-preview, .lm-path-result, .lm-item-menu, .lm-save-template-status) {
-  --lm-ground: #f4f3ef;
-  --lm-surface: #ffffff;
-  --lm-subtle: #eceae4;
-  --lm-surface-hover: #eae7df;
-  --lm-border: #dcd9d0;
-  --lm-border-strong: #c5c1b5;
-  --lm-text: #1c1e21;
-  --lm-muted: #5c6066;
-  --lm-accent: #1d5c63;
-  --lm-accent-hover: #16484e;
-  --lm-accent-soft: #e6f2f3;
-  --lm-accent-border: #b3d4d7;
-  --lm-accent-ink: #144348;
-  --lm-focus: #1d5c63;
-  --lm-path: #c45d27;
-  --lm-warn-bg: #fef5e4;
-  --lm-warn-bg-hover: #fbe7be;
-  --lm-warn-border: #e4c486;
-  --lm-warn-text: #7a4b00;
-  --lm-danger-bg: #fdecec;
-  --lm-danger-bg-hover: #f9d8d5;
-  --lm-danger-border: #e8b3af;
-  --lm-danger-text: #962626;
-  --lm-success-text: #1f6b43;
-  --lm-tooltip-bg: #1e2329;
-  --lm-tooltip-text: #f3f4f6;
   --lm-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 6px rgb(0 0 0 / 18%);
   color-scheme: light;
 }

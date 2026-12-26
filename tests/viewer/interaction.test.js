@@ -679,21 +679,24 @@ test('samePersistedScene ignores camera and UI state while detecting every persi
   assert.equal(samePersistedScene(fileSnap, baseElements, baseState, inPlaceFiles), false);
 });
 
-test('Drafting Table design system defines offline fonts, dark shell parity, light Inspector scope, and DESIGN.md', () => {
+test('Drafting Table design system defines offline fonts, dark shell isolation, contrast tokens, and DESIGN.md', () => {
   const designDoc = readFileSync(new URL('../../DESIGN.md', import.meta.url), 'utf8');
   const themeCss = readFileSync(new URL('../../src/viewer/theme.css', import.meta.url), 'utf8');
   const detailsCss = readFileSync(new URL('../../src/viewer/details/details.css', import.meta.url), 'utf8');
-  const inspector = readFileSync(new URL('../../src/viewer/Inspector.jsx', import.meta.url), 'utf8');
-  const rail = readFileSync(new URL('../../src/viewer/ProjectRail.jsx', import.meta.url), 'utf8');
+  const viewChainCss = readFileSync(new URL('../../src/viewer/viewChain.css', import.meta.url), 'utf8');
+  const tasksCss = readFileSync(new URL('../../src/viewer/projectTasks.css', import.meta.url), 'utf8');
 
   assert.match(designDoc, /direction:\s*drafting-table-technical-atlas/);
   assert.match(themeCss, /font-family:\s*'LocusSans'[\s\S]*url\('\/fonts\/Assistant\/Assistant-Regular\.woff2'\)/);
   assert.match(themeCss, /font-family:\s*'LocusMono'[\s\S]*url\('\/fonts\/Cascadia\/CascadiaCode-Regular\.woff2'\)/);
   assert.doesNotMatch(themeCss, /https?:\/\//);
-  assert.match(themeCss, /:root:has\(\.lm-viewer\[data-theme="dark"\]\)/);
-  assert.match(themeCss, /\.lm-viewer\[data-theme="dark"\]\s+:is\([^)]*\.lm-inspector[^)]*\)\s*\{[^}]*color-scheme:\s*light/s);
+  // Dark shell tokens must ignore hidden staged/suspended viewers so active light surfaces stay legible.
+  assert.match(themeCss, /:root:has\(\.lm-viewer\[data-theme="dark"\]:not\(\.lm-project-staged \*, \.lm-canvas-suspended \*\)\)/);
+  assert.match(themeCss, /:root,\s*:is\([^)]*\.lm-inspector[^)]*\)\s*\{[^}]*--lm-text:\s*#1c1e21/s);
+  assert.match(themeCss, /--lm-on-accent:\s*#0d1517/);
+  assert.match(themeCss, /--lm-dirty-bg:\s*#3b2e16/);
+  assert.match(viewChainCss, /\.lm-save-status\[data-dirty\]\s*\{[^}]*background:\s*var\(--lm-dirty-bg\)/);
+  assert.match(tasksCss, /\.lm-task-status\s*\{[^}]*color:\s*#1c1e21/);
   assert.match(detailsCss, /\.lm-inspector\[data-docked="right"\]/);
-  assert.match(inspector, /className="lm-dock-toggle"/);
-  assert.match(inspector, /const hasMaterials = readingIds\.length > 0;/);
-  assert.match(rail, /data-hint-extra=/);
+  assert.match(detailsCss, /top:\s*calc\(-1 \* var\(--lm-inspector-pad-y\)\)/);
 });
