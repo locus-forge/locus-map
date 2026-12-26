@@ -8,10 +8,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--lm-border);
-  border-radius: 10px;
+  border-radius: var(--lm-radius);
   background: var(--lm-surface);
   color: var(--lm-text);
-  box-shadow: var(--lm-shadow, 0 6px 24px #0003);
+  box-shadow: var(--lm-shadow);
 }
 .lm-viewer-stage .lm-diagram-guide-popover {
   width: min(360px, calc(100cqw - 12px));
@@ -42,7 +42,7 @@
 .lm-diagram-guide-badge {
   font-size: 11px;
   font-weight: 600;
-  color: #526579;
+  color: var(--lm-muted);
 }
 .lm-diagram-guide-close {
   flex: none;
@@ -53,7 +53,7 @@
   margin: -2px -4px 0 0;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--lm-radius-pill);
   background: transparent;
   color: inherit;
   font: 400 18px/1 var(--lm-font);
@@ -61,9 +61,10 @@
 }
 .lm-diagram-guide-close:hover {
   background: var(--lm-accent-soft);
+  color: var(--lm-accent-ink);
 }
 .lm-diagram-guide-close:focus-visible {
-  outline: 2px solid #2865c7;
+  outline: 2px solid var(--lm-focus);
   outline-offset: 1px;
 }
 .lm-diagram-guide-content {
@@ -85,7 +86,7 @@
   margin: 4px 0 6px;
   font-size: 11px;
   font-weight: 600;
-  color: #526579;
+  color: var(--lm-muted);
 }
 .lm-diagram-key {
   display: flex;
@@ -115,12 +116,12 @@
   display: inline-block;
   width: 24px;
   height: 16px;
-  border: 1.5px solid #62748b;
-  border-radius: 3px;
+  border: 1.5px solid var(--lm-border-strong);
+  border-radius: var(--lm-radius-xs);
 }
 .lm-diagram-claims {
   margin: 4px 0 0;
-  color: #526579;
+  color: var(--lm-muted);
   font-size: 11px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -135,29 +136,14 @@
   height: 21px;
   flex: none;
 }
-.lm-viewer[data-theme="dark"] .lm-diagram-guide-popover,
-.lm-viewer[data-theme="dark"] .lm-diagram-guide {
-  --lm-surface: #232329;
-  --lm-border: #50505d;
-  --lm-text: #e2e8f0;
-  --lm-accent-soft: #383842;
-  color: #e2e8f0;
-  background: #232329;
-  border-color: #50505d;
-}
-.lm-viewer[data-theme="dark"] .lm-diagram-claims,
-.lm-viewer[data-theme="dark"] .lm-diagram-key-title,
-.lm-viewer[data-theme="dark"] .lm-diagram-guide-badge {
-  color: #cbd5e1;
-}
 /* Keep the actual role swatch colors legible against the native dark canvas. */
 .lm-viewer[data-theme="dark"] .lm-key-sample {
   background: #fff;
-  border-radius: 3px;
+  border-radius: var(--lm-radius-xs);
 }
 .lm-viewer[data-theme="dark"] .lm-key-arrow {
   background: var(--lm-surface);
-  border-radius: 3px;
+  border-radius: var(--lm-radius-xs);
 }
 /* Match the official dark canvas transform on editorial paint samples. */
 .lm-viewer[data-theme="dark"] .lm-diagram-guide .lm-diagram-role i {

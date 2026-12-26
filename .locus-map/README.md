@@ -36,11 +36,11 @@ Select **Map viewer** and expand **Sources** to find the code behind the Inspect
 
 ## System architecture
 
-Who builds the map and who checks an edit? Follow the two paths from **Map author** and **Reader** to the same **Map file**.
+Which parts build a portable topic, guard against semantic drift, render notes and previews, and return edit proposals to the author? Read across the three zones — **Author & Build**, **One portable topic**, and **Browser viewer** — then follow the bottom **Edit handoff** loop.
 
 [Open document](architecture/system-architecture/system-architecture.locus-map.json) · [Author source](architecture/system-architecture/system-architecture.mjs) · [Portable file format](../docs/BUNDLE-FORMAT.md) · [Scene identity](../docs/SCENE-ADAPTER.md#identity-and-drift)
 
-![The builder and viewer share the model, scene checks and document library.](renders/02-system-architecture.png)
+![Three-zone horizontal atlas showing Author and Build on the left, One portable topic with Semantic admission and Local server in the center, Browser viewer and Inspector on the right, and an Edit handoff loop below.](renders/02-system-architecture.png)
 
 ## Build and edit sequence
 
