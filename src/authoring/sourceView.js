@@ -14,6 +14,7 @@ import {
   c4Store,
   createC4SceneHelpers,
 } from './c4ScenePrimitives.js';
+import { MIND_MAP_TONES, mindMap } from './mindMapPrimitive.js';
 
 export function compileSourceView(source) {
   const { model, chain } = compileDiagramSource(validateDiagramSource(source));
@@ -24,6 +25,8 @@ export function compileSourceView(source) {
 export const sourcePrimitives = {
   cardText: Object.freeze({ title: 21, body: 18, metadata: 14, caption: 16 }),
   taskCardStatus,
+  mindMap,
+  MIND_MAP_TONES,
   measureCards(source) {
     const model = compileSourceView(source);
     const template = modelCardTemplate(model);

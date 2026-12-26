@@ -1,33 +1,31 @@
 import React, { useLayoutEffect, useState } from 'react';
 import { sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
+import { TREE_PORT_OFFSET } from './readingTree.js';
 
-const DEFAULT_HANDLE = { side: 'right', offset: 0, accent: null, boxed: true, descendantCount: 0 };
+export { TREE_PORT_OFFSET };
+const DEFAULT_HANDLE = { side: 'right', offset: TREE_PORT_OFFSET, accent: null, boxed: true, descendantCount: 0 };
+const MIN_MARKER = 14, MAX_MARKER = 24, MIN_HIT = 28;
 
-function handleScenePoint(box, handle) {
-  if (handle.side === 'left') {
-    return { sceneX: box.x - handle.offset, sceneY: box.y + box.height / 2 };
-  }
-  if (handle.side === 'bottom') {
-    return { sceneX: box.x + box.width / 2, sceneY: box.y + box.height + handle.offset };
-  }
-  return { sceneX: box.x + box.width + handle.offset, sceneY: box.y + box.height / 2 };
+/** Place the marker on the branch's port (or border when offset is 0). */
+export function foldPortPoint(box, side, offset = TREE_PORT_OFFSET) {
+  if (side === 'left') return { sceneX: box.x - offset, sceneY: box.y + box.height / 2 };
+  if (side === 'bottom') return { sceneX: box.x + box.width / 2, sceneY: box.y + box.height + offset };
+  return { sceneX: box.x + box.width + offset, sceneY: box.y + box.height / 2 };
 }
 
-function FoldIcon({ expanded, compact }) {
-  if (expanded) {
-    return (
-      <svg className="lm-tree-fold-icon" viewBox="0 0 10 10" aria-hidden="true">
-        <path d="M2.6 5h4.8" />
-      </svg>
-    );
-  }
-  return compact ? (
-    <svg className="lm-tree-fold-icon" viewBox="0 0 8 8" aria-hidden="true">
-      <path d="M4 1.3v5.4M1.3 4h5.4" />
-    </svg>
-  ) : (
-    <svg className="lm-tree-fold-icon" viewBox="0 0 10 10" aria-hidden="true">
-      <path d="M5 2.4v5.2M2.4 5h5.2" />
+/** Visible marker diameter in CSS pixels. The click target stays at least MIN_HIT. */
+export const foldMarkerSize = zoom => Math.round(Math.min(MAX_MARKER, Math.max(MIN_MARKER, 20 * zoom)));
+
+// An expanded branch points back at its card, a collapsed one toward its hidden children.
+function foldDirection(side, expanded) {
+  if (side === 'bottom') return expanded ? 'up' : 'down';
+  return (side === 'right') === expanded ? 'left' : 'right';
+}
+
+function FoldIcon() {
+  return (
+    <svg className="lm-tree-fold-icon" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M7.4 2.6 4 6l3.4 3.4" />
     </svg>
   );
 }
@@ -43,17 +41,20 @@ export function FoldButtons({ api, stageRef, tree, boxesRef, refreshRef, indexes
       const bounds = stage.getBoundingClientRect(), camera = api.getAppState();
       const zoom = camera.zoom.value;
       if (zoom < 0.5) { setPoints(previous => previous.length ? [] : previous); return; }
-      const size = Math.min(16, Math.round(8 + 8 * zoom));
+      const size = foldMarkerSize(zoom);
       const activeBoxes = boxesRef?.current ?? tree.state.boxes;
       const result = [];
       for (const id of tree.prepared.owners) {
         const box = activeBoxes.get(id);
         if (!box) continue;
         const handle = tree.prepared.handles?.get(id) ?? DEFAULT_HANDLE;
-        // A linked card also has a separate drilldown target at its top corner.
-        const minDimension = detailTargets?.has(id) ? 52 : (handle.boxed ? 16 : 10);
-        if (Math.min(box.width, box.height) * zoom < minDimension) continue;
-        const point = sceneCoordsToViewportCoords(handleScenePoint(box, handle), camera);
+        const offset = handle.offset ?? TREE_PORT_OFFSET;
+        // A linked card also has a drilldown target at its top corner; an external
+        // port sits outside the card, while a border handle needs width clearance too.
+        const minSpan = detailTargets?.has(id) ? 52 : (handle.boxed ? 16 : 10);
+        const span = offset > 0 ? box.height : Math.min(box.width, box.height);
+        if (span * zoom < minSpan) continue;
+        const point = sceneCoordsToViewportCoords(foldPortPoint(box, handle.side, offset), camera);
         const x = point.x - bounds.left, y = point.y - bounds.top;
         if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) continue;
         result.push({ id, x, y, size, zoom, handle });
@@ -88,15 +89,18 @@ export function FoldButtons({ api, stageRef, tree, boxesRef, refreshRef, indexes
       left: x,
       top: y,
       '--fold-size': `${size}px`,
+      '--fold-hit': `${Math.max(MIN_HIT, size)}px`,
       ...(handle.accent ? { '--fold-accent-raw': handle.accent } : {}),
     };
+    const offset = handle.offset ?? TREE_PORT_OFFSET;
     return (
       <button
         key={id}
         type="button"
         className="lm-tree-fold"
         data-side={handle.side}
-        data-boxed={handle.boxed ? 'true' : 'false'}
+        data-port={offset > 0 ? 'true' : undefined}
+        data-direction={foldDirection(handle.side, expanded)}
         data-counted={showCount ? 'true' : undefined}
         style={style}
         aria-expanded={expanded}
@@ -105,7 +109,7 @@ export function FoldButtons({ api, stageRef, tree, boxesRef, refreshRef, indexes
         onClick={() => onToggle(id)}
       >
         <span className="lm-tree-fold-chip" aria-hidden="true">
-          <FoldIcon expanded={expanded} compact={showCount} />
+          <FoldIcon />
           {showCount && <span className="lm-tree-fold-count">{count}</span>}
         </span>
       </button>
