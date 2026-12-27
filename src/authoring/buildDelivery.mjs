@@ -77,10 +77,9 @@ export async function publishOutput(stage, out, { last, prepareCommit } = {}) {
 }
 
 /** Validate the closed official-build response shared by both public build routes. */
-export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, viewportFramed = false, readingPng = false } = {}) {
+export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, pngFrame } = {}) {
   if (!browser?.ok || browser.mode !== 'build' || browser.staticDelivery !== staticDelivery
-      || readingPng !== Object.hasOwn(browser, 'readingImages')
-      || (readingPng && (!viewportFramed || staticDelivery || !viewIds.every(id => typeof browser.readingImages?.[id] === 'string')))
+      || (pngFrame && (staticDelivery || !['scene', 'exact', 'slide'].includes(pngFrame)))
       || !viewIds.every(id => browser.scenes?.[id] && typeof browser.images?.[id] === 'string'
         && (!staticDelivery || browser.exportScenes?.[id]))) throw new MapAuthoringError([{
     code: 'BROWSER_OUTPUT_INCOMPLETE', path: '/browser',
@@ -88,9 +87,8 @@ export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, v
   }]);
   requireViewSet(browser.scenes, viewIds, '/browser/scenes');
   requireViewSet(browser.images, viewIds, '/browser/images');
-  if (readingPng) requireViewSet(browser.readingImages, viewIds, '/browser/readingImages');
   if (staticDelivery) requireViewSet(browser.exportScenes, viewIds, '/browser/exportScenes');
-  if (viewportFramed) requireViewSet(browser.diagramMeasurements, viewIds, '/browser/diagramMeasurements');
+  if (pngFrame) requireViewSet(browser.diagramMeasurements, viewIds, '/browser/diagramMeasurements');
   requireLayoutDiagnostics(browser.layoutDiagnostics, viewIds);
   if (!Array.isArray(browser.checks) || browser.checks.length !== viewIds.length
       || new Set(browser.checks.map(row => row.viewId)).size !== viewIds.length
@@ -100,22 +98,27 @@ export function admitBuiltDelivery(browser, viewIds, { staticDelivery = false, v
   }]);
   const decodeImages = images => Object.fromEntries(viewIds.map(id => [id, Buffer.from(images[id], 'base64')]));
   const imageBuffers = decodeImages(browser.images);
-  const readingBuffers = readingPng && decodeImages(browser.readingImages);
   const matchesPng = (bytes, size) => bytes.length === size && bytes.subarray(0, pngSignature.length).equals(pngSignature);
   const hasTestDouble = browser.checks.some(check => check.testDouble === true);
   const explicitTestDouble = browser.checks.length === viewIds.length && browser.checks.every(check => check.testDouble === true);
   const reportedOfficial = !hasTestDouble && viewIds.every(id => {
     const check = browser.checks.find(item => item.viewId === id), bytes = imageBuffers[id];
+    if (pngFrame) {
+      const png = browser.diagramMeasurements[id]?.png;
+      if (check?.pngFrame !== pngFrame || !png || bytes.length < 24
+          || bytes.readUInt32BE(8) !== 13 || bytes.toString('latin1', 12, 16) !== 'IHDR'
+          || bytes.readUInt32BE(16) !== png.width || bytes.readUInt32BE(20) !== png.height
+          || !Number.isFinite(png.scale) || png.scale <= 0
+          || (pngFrame === 'exact' && png.scale !== 1) || (pngFrame === 'scene' && png.scale > 1)) return false;
+    }
     return check?.officialScene === true && check?.officialRestore === true && matchesPng(bytes, check.pngBytes)
-      && (!readingPng || matchesPng(readingBuffers[id], check.readingPngBytes))
-      && (!staticDelivery || check.officialStaticDelivery === true)
-      && (!viewportFramed || check.viewportFramed === true);
+      && (!staticDelivery || check.officialStaticDelivery === true);
   });
   if (!reportedOfficial && !explicitTestDouble) throw new MapAuthoringError([{
     code: 'BROWSER_PROOF_INCOMPLETE', path: '/browser/checks',
     message: 'Browser evidence must be complete official scene/restore/PNG proof or an explicitly labelled test double.',
   }]);
-  return { imageBuffers, ...(readingPng && { readingBuffers }), reportedOfficial, explicitTestDouble };
+  return { imageBuffers, reportedOfficial, explicitTestDouble };
 }
 
 export function admitRestoredDelivery(restored, viewIds, viewport, { explicitTestDouble = false } = {}) {

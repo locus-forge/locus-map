@@ -133,9 +133,16 @@ for (const name of ['locus-map', 'locus-map-research']) {
           assert.equal(url.username + url.password, '');
           continue;
         }
-        const target = path.resolve(path.dirname(file), href.split('#')[0]);
+        const [resource, fragment] = href.split('#');
+        const target = resource ? path.resolve(path.dirname(file), resource) : file;
         assert.ok(target.startsWith(`${dir}${path.sep}`), `Escaping link in ${path.relative(root, file)}: ${href}`);
         assert.ok(await isRegularFile(target), `Missing link in ${path.relative(root, file)}: ${href}`);
+        if (fragment && target.endsWith('.md')) {
+          const page = target === file ? content : await read(target);
+          const anchors = [...stripFencedBlocks(page).matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) =>
+            heading.trim().toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-'));
+          assert.ok(anchors.includes(fragment) || page.includes(`id="${fragment}"`), `Missing anchor in ${path.relative(root, file)}: ${href}`);
+        }
       }
 
       const prose = stripFencedBlocks(content);
@@ -153,6 +160,22 @@ for (const name of ['locus-map', 'locus-map-research']) {
     }
   });
 }
+
+test('ordinary authoring reaches view selection before the example and a reader check before delivery', async () => {
+  const entry = await read(path.join(skillRoot, 'SKILL.md'));
+  const [, intake, choose, build, handover] = entry.split(/^\d+\. \*\*/m);
+  assert.match(intake, /\(references\/library-and-series\.md\)/);
+  assert.match(choose, /\(references\/scene-and-profiles\.md\)/);
+  assert.ok(choose.includes('(references/scene-and-profiles.md#place-the-path)'));
+  assert.ok(build.includes('```js'));
+  const review = '(references/scene-and-profiles.md#reader-check)';
+  assert.ok(handover.includes(review) && handover.indexOf(review) < handover.indexOf('**Result**'));
+  const profiles = await read(path.join(skillRoot, 'references/scene-and-profiles.md'));
+  const [design, check] = profiles.split('## Reader check');
+  assert.ok(design.includes('references/explanations/index.md'));
+  assert.ok(design.includes('references/composition-types/view-conventions.md'));
+  assert.ok(check.split('\n## ')[0].includes('references/composition-types/reader-checks.md'));
+});
 
 test('package exports expose only locus-map, locus-map-research, c4-scene, and mind-map', async () => {
   const pkg = JSON.parse(await read(path.join(root, 'package.json')));

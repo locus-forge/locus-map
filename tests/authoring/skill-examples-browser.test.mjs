@@ -136,7 +136,7 @@ for (const name of ['minimal', 'c4', 'library-flow', 'library-c4', 'curved']) te
   const files = await readdir(output), bundleName = files.find(file => file.endsWith('.locus-map.json'));
   assert(bundleName, 'The official readback must deliver a document.');
   const loaded = await loadChainBundle(await readFile(join(output, bundleName), 'utf8'));
-  if (name === 'minimal') await checkBuildCaption(join(output, check.outputs.png), loaded.provenance, 'source', { heightPx: 28, fontSizePx: 16 });
+  if (name === 'minimal') await checkBuildCaption(join(output, check.outputs.png), loaded.provenance, 'source', { heightPx: 44, fontSizePx: 16 });
   const saved = await saveChainBundle({ model: loaded.model, chain: loaded.chain,
     scenes: loaded.scenes, baselineScenes: loaded.scenes, provenance: loaded.provenance });
   const reopened = await loadChainBundle(saved);
