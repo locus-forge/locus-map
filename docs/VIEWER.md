@@ -299,23 +299,33 @@ file relative to the saved map. It keeps the line for a missing source path
 or a different original, even if both files are called `summary.md`. Without
 a local binding, only identical path strings suppress the line.
 
-For several materials, open the path beside the title. The list shows the
-files in assignment order and marks the current one. Choose a file to switch
-the document, outline and file actions together. The arrow keys move between
-files. Home and End reach the first and last entries. Press Enter to select a
-file or Escape to dismiss the list and keep reading the same file.
+For several materials, the sticky header path beside the title shows a tabular
+`1/N` count badge (wrapping onto its own full-width header row up to `840px`
+card width so titles stay readable) and the top of the card body shows an
+independently collapsible **Attached files · N** list with `MD`, `HTML`, and
+`MAP` kind tags for one-click switching. Open the header path menu to see all
+files in assignment order with the current file checked. Choose a file from
+either list to switch the document, outline and file actions together. In the
+header menu, the arrow keys move between files, Home and End reach the first
+and last entries, Enter selects a file, and Escape dismisses the list and keeps
+reading the same file.
 
-The author's note belongs to the card and stays the same when you switch files.
+Each element keeps one primary text owner: either an inline author's note (on
+note-only cards, rendered directly as unwrapped primary prose without a
+collapsible **Note** wrapper or left blockquote border) or a primary Markdown
+document in `materials[0]`. When a saved document or non-Markdown attachment
+carries both an authored note and assigned materials, the collapsible **Note**
+callout appears on its soft stone surface only on the primary material
+(`materials[0]`) and does not repeat above `materials[1..n]`.
 On diagram card profiles, when a node has no `bodyFormat` and its `body` simply
 repeats `technical.responsibility`, the Inspector and floating canvas preview
 hide that redundant `Note` above readable non-canvas documentation (packaged
 Markdown, packaged HTML report, or linked Markdown readable by the current
-binding). Switching between assigned materials keeps `Note` visibility invariant.
+binding). Switching between assigned materials keeps `Note` suppression invariant.
 If linked Markdown is offline or fails to load, the fallback `Note` remains
-visible so the card is never blank. Explicit `details` and `commonmark-v1`
-notes always stay visible.
-Collapse or expand it from **Note** / **Заметка**. This preference persists
-across cards.
+visible so the card is never blank. When a card with materials displays **Note**,
+collapse or expand it from **Note**; this preference persists across cards
+independently of **Attached files · N**.
 
 Expand **Sources** to see citations and evidence. The heading gives the total
 count. A citation alone does not establish that a claim has been verified.
@@ -423,10 +433,14 @@ The canvas keeps its own zoom.
 
 ### Resizing the Inspector (2026-12-26)
 
-Drag any edge or corner to resize the Inspector. The opposite edge or corner
+Drag any edge or corner to resize the floating Inspector. The opposite edge or corner
 stays fixed. To see more of a long document, drag the lower edge of the card
 to the bottom of the viewer. This can cover the build versions. Drag the edge
-back up to reveal them.
+back up to reveal them. When **Dock Inspector to right** is active, drag the
+left border separator (or focus it and use `ArrowLeft`, `ArrowRight`, `Home`,
+and `End`, or adjust the **Width** slider in **Reading settings**) to resize
+the docked panel width independently of floating width (`280px` up to `1280px`,
+bounded to the stage).
 
 Selecting, moving or resizing the card with a pointer leaves the header free
 of a blue outline. Tab still shows which control has keyboard focus.

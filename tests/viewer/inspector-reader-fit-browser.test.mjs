@@ -140,40 +140,17 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   assert.ok(shortState.scrollbarGutter.includes('stable'));
   assert.ok(Math.abs(shortState.resizeHeight - shortState.height) <= 1, 'Resize handles must match auto-fitted card height');
 
-  // 2. Collapsing and expanding Note never shifts Note toggle or changes content width.
-  const noteToggle = card.locator('.lm-author-note-toggle');
-  const measureNote = () => card.evaluate(el => {
-    const toggle = el.querySelector('.lm-author-note-toggle').getBoundingClientRect();
-    const body = el.querySelector('.lm-author-note-body p');
-    const range = body ? document.createRange() : null;
-    if (range) range.selectNodeContents(body);
-    return {
-      left: toggle.left,
-      top: toggle.top,
-      clientWidth: el.clientWidth,
-      contentWidth: el.querySelector('.lm-inspector-content').offsetWidth,
-      height: el.getBoundingClientRect().height,
-      lineCount: range ? range.getClientRects().length : 0,
-    };
-  });
-  const expandedBefore = await measureNote();
-  await noteToggle.click();
-  const collapsed = await measureNote();
-  assert.ok(collapsed.height < expandedBefore.height - 20, 'Collapsing Note should shrink auto-fitted height');
-  assert.ok(Math.abs(collapsed.left - expandedBefore.left) < 0.5 && Math.abs(collapsed.top - expandedBefore.top) < 0.5, 'Collapsing Note shifted toggle');
-  await noteToggle.click();
-  const expandedAfter = await measureNote();
-  assert.ok(Math.abs(expandedAfter.left - expandedBefore.left) < 0.5 && Math.abs(expandedAfter.top - expandedBefore.top) < 0.5, 'Expanding Note shifted toggle');
-  assert.equal(expandedAfter.clientWidth, expandedBefore.clientWidth);
-  assert.equal(expandedAfter.contentWidth, expandedBefore.contentWidth);
-  assert.equal(expandedAfter.lineCount, expandedBefore.lineCount);
+  // 2. Note-only cards render unwrapped primary prose without a collapsible Note wrapper or blockquote left border.
+  assert.equal(await card.locator('.lm-note-primary').count(), 1, 'Note-only card must render unwrapped .lm-note-primary');
+  assert.equal(await card.locator('.lm-author-note-toggle').count(), 0, 'Note-only card must not render collapsible Note toggle');
+  const noteLeftBorder = await card.locator('.lm-note-primary').evaluate(el => getComputedStyle(el).borderLeftWidth);
+  assert.equal(noteLeftBorder, '0px', 'Note-only card must not render blockquote left border');
 
   // 3. Header Save layout to library icon: exact tooltip & aria-label, keyboard activation, non-shifting, non-clipping status feedback.
   const saveButton = card.locator('.lm-inspector-top button[aria-label="Save layout to library"]');
   await saveButton.waitFor();
   assert.equal(await saveButton.getAttribute('title'), 'Save layout to library');
-  await noteToggle.click();
-  const collapsedBeforeSave = await card.evaluate(el => ({
+  const beforeSave = await card.evaluate(el => ({
     height: el.getBoundingClientRect().height,
     scrollHeight: el.scrollHeight,
     clientHeight: el.clientHeight,
@@ -182,16 +159,15 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   await page.keyboard.press('Enter');
   const saveStatus = page.locator('.lm-save-template-status[role="status"]');
   await saveStatus.filter({ hasText: /Card layout saved/ }).waitFor();
-  const collapsedAfterSave = await card.evaluate(el => ({
+  const afterSave = await card.evaluate(el => ({
     height: el.getBoundingClientRect().height,
     scrollHeight: el.scrollHeight,
     clientHeight: el.clientHeight,
   }));
-  assert.ok(Math.abs(collapsedAfterSave.height - collapsedBeforeSave.height) < 0.5, 'Save status must not shift card height');
-  assert.ok(collapsedAfterSave.scrollHeight <= collapsedAfterSave.clientHeight + 1, 'Save status must not trigger overflow on a compact card');
+  assert.ok(Math.abs(afterSave.height - beforeSave.height) < 0.5, 'Save status must not shift card height');
+  assert.ok(afterSave.scrollHeight <= afterSave.clientHeight + 1, 'Save status must not trigger overflow on a compact card');
   assert.ok((await saveStatus.boundingBox()).height >= 16, 'Save status toast must be visible and unclipped');
   assert.deepEqual(await page.evaluate(() => window.fitFixture.saveCalls), ['api']);
-  await noteToggle.click();
 
   // 4. Horizontal-only resize ('e') in auto-fit mode keeps ResizeHandles aligned after text re-wraps.
   const beforeNarrow = await card.evaluate(el => ({
@@ -223,7 +199,7 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   await page.evaluate(() => window.fitFixture.setFocus({ kind: 'node', id: 'threshold' }));
   await page.waitForFunction(() => document.querySelector('.lm-inspector')?.dataset.semanticId === 'threshold');
   const measureParagraph = () => card.evaluate(el => {
-    const p = el.querySelector('.lm-author-note-body p');
+    const p = el.querySelector('.lm-note-primary p');
     const range = document.createRange();
     range.selectNodeContents(p);
     return {
@@ -253,6 +229,28 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   await page.waitForFunction(() => document.querySelector('.lm-inspector').getBoundingClientRect().height > 820);
   const longHeight = (await card.boundingBox()).height;
   assert.ok(longHeight > 820 && longHeight <= 900 - 24 + 1, `Long document should use available height, got ${longHeight}px`);
+  // On cards with attached materials, collapsing and expanding Note never shifts Note toggle or changes content width.
+  const longNoteToggle = card.locator('.lm-author-note-toggle');
+  const measureLongNote = () => card.evaluate(el => {
+    const toggle = el.querySelector('.lm-author-note-toggle').getBoundingClientRect();
+    return {
+      left: toggle.left,
+      top: toggle.top,
+      clientWidth: el.clientWidth,
+      contentWidth: el.querySelector('.lm-inspector-content').offsetWidth,
+    };
+  });
+  const longExpandedBefore = await measureLongNote();
+  await longNoteToggle.click();
+  assert.equal(await longNoteToggle.getAttribute('aria-expanded'), 'false');
+  const longCollapsed = await measureLongNote();
+  assert.ok(Math.abs(longCollapsed.left - longExpandedBefore.left) < 0.5 && Math.abs(longCollapsed.top - longExpandedBefore.top) < 0.5,
+    'Collapsing Note on material card shifted toggle');
+  await longNoteToggle.click();
+  assert.equal(await longNoteToggle.getAttribute('aria-expanded'), 'true');
+  const longExpandedAfter = await measureLongNote();
+  assert.equal(longExpandedAfter.clientWidth, longExpandedBefore.clientWidth);
+  assert.equal(longExpandedAfter.contentWidth, longExpandedBefore.contentWidth);
 
   // 7. Manual height change in Reading settings fixes height (and persists fixedHeight),
   //    and Fit height to content restores auto-fit while keeping keyboard focus inside the Inspector.

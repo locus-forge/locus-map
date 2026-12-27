@@ -212,12 +212,18 @@
 .lm-rail-resize { position: absolute; z-index: 1; right: -4px; top: 0; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
 .lm-rail-resize:is(:focus-visible, :focus[data-focus-origin="keyboard"]) { background: var(--lm-accent-soft); outline: 1px solid var(--lm-focus); }
 .lm-rail-resize[data-focus-origin="pointer"]:focus { background: transparent; outline: none; }
-.lm-project-tabs, .lm-project-single {
+.lm-project-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: clamp(9rem, 54vw, 56rem);
+}
+.lm-project-single {
   flex: 0 1 auto;
   min-width: 0;
   max-width: clamp(9rem, 35vw, 26rem);
 }
-.lm-chain-header:not(:has(> .lm-chain-actions)) > :is(.lm-project-tabs, .lm-project-single) { max-width: 26rem; }
+.lm-chain-header:not(:has(> .lm-chain-actions)) > .lm-project-tabs { max-width: min(72vw, 64rem); }
+.lm-chain-header:not(:has(> .lm-chain-actions)) > .lm-project-single { max-width: 26rem; }
 .lm-project-strip { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; }
 .lm-project-strip button, .lm-project-single {
   overflow: hidden;
