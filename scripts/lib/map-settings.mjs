@@ -5,20 +5,20 @@ import { parseArgs } from 'node:util';
 import { parse as parseToml } from 'smol-toml';
 import { DocumentError, openStableDocumentFile } from '../../src/bundle/stableDocumentFile.mjs';
 import { isPortablePath } from '../../src/contract/safety.js';
-import { isDisallowedMarkdownSegment } from '../../src/authoring/inspectorPolicy.js';
+import { INSPECTOR_MODES, isDisallowedMarkdownSegment, legacyKeysToInspectorMode } from '../../src/authoring/inspectorPolicy.js';
 import { directoryIdentity } from './library-directory.mjs';
 
 export const SETTINGS_SCHEMA_VERSION = 1;
 export const SETTINGS_FILE_NAME = 'settings.toml';
 export const DEFAULT_INSPECTOR_SETTINGS = Object.freeze({
-  allow_note: true,
-  markdown: 'optional',
+  mode: 'either',
   markdown_dir: 'materials',
 });
 
 const ALLOWED_ROOT_KEYS = new Set(['version', 'inspector']);
-const ALLOWED_INSPECTOR_KEYS = new Set(['allow_note', 'markdown', 'markdown_dir']);
-const ALLOWED_MARKDOWN_MODES = new Set(['optional', 'required', 'dedicated']);
+const ALLOWED_INSPECTOR_KEYS = new Set(['mode', 'markdown_dir', 'allow_note', 'markdown']);
+const ALLOWED_INSPECTOR_MODES = new Set(INSPECTOR_MODES);
+const ALLOWED_LEGACY_MARKDOWN_MODES = new Set(['optional', 'required', 'dedicated']);
 const DARWIN_SYSTEM_LINKS = new Set(['/var', '/tmp', '/etc']);
 const MAX_SETTINGS_BYTES = 65_536;
 const MAX_MARKDOWN_DIR_LENGTH = 128;
@@ -106,8 +106,15 @@ export function parseMapSettings(text, { filePath = SETTINGS_FILE_NAME } = {}) {
     }
     for (const key of Object.keys(parsed.inspector)) {
       if (!ALLOWED_INSPECTOR_KEYS.has(key)) {
-        throw invalidSettings(`Unknown key "inspector.${key}". Allowed keys: allow_note, markdown, markdown_dir.`, filePath);
+        throw invalidSettings(`Unknown key "inspector.${key}". Allowed keys: mode, markdown_dir (or deprecated aliases allow_note, markdown).`, filePath);
       }
+    }
+    if (Object.hasOwn(parsed.inspector, 'mode')) {
+      const mode = parsed.inspector.mode;
+      if (typeof mode !== 'string' || !ALLOWED_INSPECTOR_MODES.has(mode)) {
+        throw invalidSettings(`inspector.mode must be one of: ${[...ALLOWED_INSPECTOR_MODES].join(', ')}.`, filePath);
+      }
+      inspector.mode = mode;
     }
     if (Object.hasOwn(parsed.inspector, 'allow_note')) {
       if (typeof parsed.inspector.allow_note !== 'boolean') {
@@ -117,10 +124,13 @@ export function parseMapSettings(text, { filePath = SETTINGS_FILE_NAME } = {}) {
     }
     if (Object.hasOwn(parsed.inspector, 'markdown')) {
       const mode = parsed.inspector.markdown;
-      if (typeof mode !== 'string' || !ALLOWED_MARKDOWN_MODES.has(mode)) {
-        throw invalidSettings(`inspector.markdown must be one of: ${[...ALLOWED_MARKDOWN_MODES].join(', ')}.`, filePath);
+      if (typeof mode !== 'string' || !ALLOWED_LEGACY_MARKDOWN_MODES.has(mode)) {
+        throw invalidSettings(`inspector.markdown must be one of: ${[...ALLOWED_LEGACY_MARKDOWN_MODES].join(', ')}.`, filePath);
       }
       inspector.markdown = mode;
+    }
+    if (Object.hasOwn(inspector, 'mode') && (Object.hasOwn(inspector, 'allow_note') || Object.hasOwn(inspector, 'markdown'))) {
+      throw invalidSettings('Cannot combine inspector.mode with deprecated inspector.allow_note or inspector.markdown in the same settings.toml.', filePath);
     }
     if (Object.hasOwn(parsed.inspector, 'markdown_dir')) {
       inspector.markdown_dir = validateMarkdownDir(parsed.inspector.markdown_dir, filePath);
@@ -456,24 +466,57 @@ async function resolveLibraryForSource({ sourceFilePath, userCtx, env, projectsF
   return { libraryRoot: null, rawLibraryRoot: null, resolution: 'none' };
 }
 
+function modeToLegacyPair(mode) {
+  if (mode === 'dedicated') return { allowNote: false, markdown: 'dedicated' };
+  if (mode === 'document') return { allowNote: false, markdown: 'required' };
+  return { allowNote: true, markdown: 'optional' };
+}
+
+function hasLegacyModeKeys(section) {
+  return Object.hasOwn(section, 'allow_note') || Object.hasOwn(section, 'markdown');
+}
+
 function mergeResolvedSettings({ libraryRoot, resolution, userResult, libraryResult, userCtx, displayCwd }) {
   const userInspector = userResult?.data?.inspector ?? {};
   const libraryInspector = libraryResult?.data?.inspector ?? {};
   const userDisplayPath = userResult ? formatDisplayPath(userResult.path, { cwd: displayCwd, realHome: userCtx.realHome }) : null;
   const libraryDisplayPath = libraryResult ? formatDisplayPath(libraryResult.path, { cwd: displayCwd, realHome: userCtx.realHome }) : null;
   const inspector = {};
-  for (const key of ['allow_note', 'markdown', 'markdown_dir']) {
-    if (Object.hasOwn(libraryInspector, key)) {
-      inspector[key] = { value: libraryInspector[key], source: 'library', path: libraryDisplayPath };
-    } else if (Object.hasOwn(userInspector, key)) {
-      inspector[key] = { value: userInspector[key], source: 'user', path: userDisplayPath };
-    } else {
-      inspector[key] = { value: DEFAULT_INSPECTOR_SETTINGS[key], source: 'defaults', path: null };
-    }
+  let deprecatedAliasesUsed = false;
+
+  if (Object.hasOwn(libraryInspector, 'mode')) {
+    inspector.mode = { value: libraryInspector.mode, source: 'library', path: libraryDisplayPath };
+  } else if (hasLegacyModeKeys(libraryInspector)) {
+    const base = Object.hasOwn(userInspector, 'mode')
+      ? modeToLegacyPair(userInspector.mode)
+      : { allowNote: userInspector.allow_note ?? true, markdown: userInspector.markdown ?? 'optional' };
+    const value = legacyKeysToInspectorMode({
+      allowNote: libraryInspector.allow_note ?? base.allowNote,
+      markdown: libraryInspector.markdown ?? base.markdown,
+    });
+    inspector.mode = { value, source: 'library', path: libraryDisplayPath };
+    deprecatedAliasesUsed = true;
+  } else if (Object.hasOwn(userInspector, 'mode')) {
+    inspector.mode = { value: userInspector.mode, source: 'user', path: userDisplayPath };
+  } else if (hasLegacyModeKeys(userInspector)) {
+    const value = legacyKeysToInspectorMode({
+      allowNote: userInspector.allow_note ?? true,
+      markdown: userInspector.markdown ?? 'optional',
+    });
+    inspector.mode = { value, source: 'user', path: userDisplayPath };
+    deprecatedAliasesUsed = true;
+  } else {
+    inspector.mode = { value: DEFAULT_INSPECTOR_SETTINGS.mode, source: 'defaults', path: null };
   }
-  const effectiveMarkdown = inspector.allow_note.value === false && inspector.markdown.value === 'optional'
-    ? 'required'
-    : inspector.markdown.value;
+
+  if (Object.hasOwn(libraryInspector, 'markdown_dir')) {
+    inspector.markdown_dir = { value: libraryInspector.markdown_dir, source: 'library', path: libraryDisplayPath };
+  } else if (Object.hasOwn(userInspector, 'markdown_dir')) {
+    inspector.markdown_dir = { value: userInspector.markdown_dir, source: 'user', path: userDisplayPath };
+  } else {
+    inspector.markdown_dir = { value: DEFAULT_INSPECTOR_SETTINGS.markdown_dir, source: 'defaults', path: null };
+  }
+
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     library: libraryRoot ? formatDisplayPath(libraryRoot, { cwd: displayCwd, realHome: userCtx.realHome }) : null,
@@ -489,7 +532,7 @@ function mergeResolvedSettings({ libraryRoot, resolution, userResult, libraryRes
       },
     },
     inspector,
-    derived: { effectiveMarkdown },
+    ...(deprecatedAliasesUsed ? { deprecatedAliasesUsed: true } : {}),
   };
 }
 
@@ -529,13 +572,10 @@ export async function resolveInspectorSettingsForSource(sourceFilePath, { env = 
 /** Strip host absolute paths so `check.json` carries only portable policy provenance. */
 export function toPortableInspectorPolicy(resolved) {
   return {
-    allow_note: resolved.inspector.allow_note.value,
-    markdown: resolved.inspector.markdown.value,
+    mode: resolved.inspector.mode.value,
     markdown_dir: resolved.inspector.markdown_dir.value,
-    effectiveMarkdown: resolved.derived.effectiveMarkdown,
     sources: {
-      allow_note: resolved.inspector.allow_note.source,
-      markdown: resolved.inspector.markdown.source,
+      mode: resolved.inspector.mode.source,
       markdown_dir: resolved.inspector.markdown_dir.source,
     },
   };
@@ -550,12 +590,12 @@ function formatSettingsTable(resolved) {
     'Key             Value                   Source',
     '--------------  ----------------------  --------',
   ];
-  for (const key of ['allow_note', 'markdown', 'markdown_dir']) {
+  for (const key of ['mode', 'markdown_dir']) {
     const entry = resolved.inspector[key];
     lines.push(`${key.padEnd(14)}  ${String(entry.value).padEnd(22)}  ${entry.source}`);
   }
-  if (resolved.derived.effectiveMarkdown !== resolved.inspector.markdown.value) {
-    lines.push('', `Derived: effectiveMarkdown = "${resolved.derived.effectiveMarkdown}" (allow_note = false upgrades "optional" to "required")`);
+  if (resolved.deprecatedAliasesUsed) {
+    lines.push('', `Deprecated alias: translated allow_note/markdown to inspector.mode = "${resolved.inspector.mode.value}"`);
   }
   return lines.join('\n');
 }

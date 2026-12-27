@@ -25,7 +25,7 @@ npm exec --yes --package=skills@1.9.0 -- skills add \
 ## Project conventions
 
 - **Topics:** `.locus-map/<topic>/<topic>.mjs` builds `<topic>.locus-map.json` (or `<topic>/<topic>.excalidraw` stands alone for visual-only sketches); remarks live in `<topic>.feedback.md`.
-- **Settings:** store reusable drawing habits in `.locus-map/preferences.md` and Inspector policy (`allow_note`, `markdown`, `markdown_dir`) in `settings.toml`.
+- **Settings:** store reusable drawing habits in `.locus-map/preferences.md` and Inspector policy (`mode`, `markdown_dir`) in `settings.toml`.
 
 Try a prompt in your repository:
 

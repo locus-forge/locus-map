@@ -698,5 +698,7 @@ test('Drafting Table design system defines offline fonts, dark shell isolation, 
   assert.match(viewChainCss, /\.lm-save-status\[data-dirty\]\s*\{[^}]*background:\s*var\(--lm-dirty-bg\)/);
   assert.match(tasksCss, /\.lm-task-status\s*\{[^}]*color:\s*#1c1e21/);
   assert.match(detailsCss, /\.lm-inspector\[data-docked="right"\]/);
+  assert.match(detailsCss, /\.lm-inspector-dock-resize/);
   assert.match(detailsCss, /top:\s*calc\(-1 \* var\(--lm-inspector-pad-y\)\)/);
+  assert.match(viewChainCss, /\.lm-project-tabs\s*\{[^}]*max-width:\s*clamp\(9rem,\s*54vw,\s*56rem\)/s);
 });

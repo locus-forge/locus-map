@@ -217,22 +217,8 @@ try {
   assert(getComputedStyle(card().querySelector('.lm-body')).fontSize === '14px', 'Node body is not 14px');
   assert(getComputedStyle(card()).scrollbarGutter.includes('stable'), 'Inspector must reserve stable scrollbar gutter');
 
-  // Toggling Note and Sources keeps content width and Note toggle position stable (no text reflow or jump).
-  const noteToggle = card().querySelector('.lm-author-note-toggle');
-  const beforeNoteCollapse = {
-    cardClientWidth: card().clientWidth,
-    contentWidth: card().querySelector('.lm-inspector-content').offsetWidth,
-    toggleRect: noteToggle.getBoundingClientRect(),
-  };
-  noteToggle.click();
-  await until(() => noteToggle.getAttribute('aria-expanded') === 'false', 'Note toggle did not collapse');
-  const collapsedNoteRect = noteToggle.getBoundingClientRect();
-  assert(Math.abs(collapsedNoteRect.left - beforeNoteCollapse.toggleRect.left) < 0.5 && Math.abs(collapsedNoteRect.top - beforeNoteCollapse.toggleRect.top) < 0.5, 'Collapsing Note shifted the Note toggle');
-  noteToggle.click();
-  await until(() => noteToggle.getAttribute('aria-expanded') === 'true', 'Note toggle did not expand');
-  const expandedNoteRect = noteToggle.getBoundingClientRect();
-  assert(Math.abs(expandedNoteRect.left - beforeNoteCollapse.toggleRect.left) < 0.5 && Math.abs(expandedNoteRect.top - beforeNoteCollapse.toggleRect.top) < 0.5, 'Expanding Note shifted the Note toggle');
-  assert(card().clientWidth === beforeNoteCollapse.cardClientWidth && card().querySelector('.lm-inspector-content').offsetWidth === beforeNoteCollapse.contentWidth, 'Toggling Note changed text width');
+  // Note-only card renders unwrapped primary prose without a collapsible Note toggle or blockquote bar.
+  assert(card().querySelector('.lm-note-primary') && !card().querySelector('.lm-author-note-toggle'), 'Note-only card must render unwrapped primary prose without Note toggle');
 
   assert(!card().querySelector('.lm-evidence-section').open, 'Sources should start closed');
   const beforeSourcesWidth = card().querySelector('.lm-inspector-content').offsetWidth;

@@ -553,14 +553,18 @@ visible labelled relations without Inspector details (packaged `markdown`, `repo
 for nodes and relations without cited sources. These warnings do not verify or
 reject the diagram; they identify missing explanatory evidence.
 
-When building from CLI sources, Locus Map reads optional `[inspector]` rules from
+When building from CLI sources, Locus Map reads optional `[inspector]` rules
+(`mode = "either" | "note" | "document" | "dedicated"` and `markdown_dir`, with
+deprecated alias support for legacy `allow_note` and `markdown`) from
 `~/.locus-map/settings.toml` and `<library>/settings.toml`. These checks cover
 internal semantic nodes and exclude relations, external nodes and task cards.
 Viewer builds of unbuilt topics skip these settings.
 
-- `INSPECTOR_NOTE_DISALLOWED` flags an explicit inline note when notes are disabled.
-- `INSPECTOR_MARKDOWN_MISSING` checks the first material when Markdown is required.
-- `INSPECTOR_MARKDOWN_LOCATION` checks the location of `materials[0]` in `markdown = "dedicated"` mode. Both embedded and linked files qualify inside the topic's `markdown_dir` (default `"materials"`). Set it to `"."` for the topic root and its subfolders, or choose a folder such as `"direction/notes"`. Hidden and reserved lifecycle folders are excluded at every depth.
+- `INSPECTOR_MIXED_DESCRIPTION` flags a node in `mode = "either"` that authors explicit inline `details` alongside a Markdown material (non-Markdown `canvas` and HTML attachments remain allowed with `details`).
+- `INSPECTOR_MARKDOWN_DISALLOWED` flags a node that attaches a Markdown material when `mode = "note"`.
+- `INSPECTOR_NOTE_DISALLOWED` flags an explicit inline note when `mode = "document"` or `mode = "dedicated"`.
+- `INSPECTOR_MARKDOWN_MISSING` checks that `materials[0]` is a qualifying Markdown file when `mode = "document"` or `mode = "dedicated"`.
+- `INSPECTOR_MARKDOWN_LOCATION` checks the location of `materials[0]` in `mode = "dedicated"`. Both embedded and linked files qualify inside the topic's `markdown_dir` (default `"materials"`). Set it to `"."` for the topic root and its subfolders, or choose a folder such as `"direction/notes"`. Hidden and reserved lifecycle folders are excluded at every depth.
 
 For `--source` builds, Map also checks linked originals when a source root is available.
 The builder can infer the parent of `.locus-map/` unless it is the home directory or filesystem root.

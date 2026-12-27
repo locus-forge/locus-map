@@ -114,7 +114,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   assert.equal(await current.textContent(), 'Last');
   await tab('empty');
   await card.getByText('Section “missing” was not found in this document.').waitFor();
-  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Note', 'Document start']);
+  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Document start']);
   await tab('local');
   await card.locator('[data-markdown-pending]').waitFor();
   await tab('guide');

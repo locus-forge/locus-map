@@ -1,4 +1,5 @@
 import { citationFilePath } from '../contract/index.js';
+import { hasHtmlOriginal, isLinkedMarkdown } from '../contract/readingMaterials.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence } from './details/SourceEvidence.jsx';
 import { htmlMetaFor, htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
@@ -12,10 +13,16 @@ import { RelationshipBody } from './details/RelationshipBody.jsx';
 import { MarkdownReader } from './details/MarkdownDocument.jsx';
 import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
-import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, itemMaterials, itemSources } from './itemReading.js';
+import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, isCardFaceFallbackNote, itemMaterials, itemSources } from './itemReading.js';
 import { ResizeHandles } from './ResizeHandles.jsx';
+import { inspectorSizeLimits } from './inspectorPosition.js';
+import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 import { useInspectorPosition } from './useInspectorPosition.js';
 
+const computeDockMaxWidth = stage => Math.max(
+  1,
+  Math.min(inspectorSizeLimits.width.max, Math.floor(stage.getBoundingClientRect().width - 16)),
+);
 const textField = value => typeof value === 'string' ? value.trim() : '';
 function inspectorTitle(focus, item, indexes, taskPreview, taskDocument) {
   const relation = focus.kind === 'edge' ? relationshipParts(item, indexes) : null;
@@ -80,7 +87,16 @@ function CitedSources({ sources, binding }) {
   </ul>;
 }
 const NOTES_HIDDEN_KEY = 'locus-map.inspector.notesHidden';
+const FILES_HIDDEN_KEY = 'locus-map.inspector.filesHidden';
 const INSPECTOR_DOCKED_KEY = 'locus-map.inspector.docked';
+
+function materialKindTag(file) {
+  if (!file) return 'FILE';
+  if (file.kind === 'canvas') return 'MAP';
+  if (hasHtmlOriginal(file) || file.kind === 'report') return 'HTML';
+  if (file.kind === 'markdown' || isLinkedMarkdown(file)) return 'MD';
+  return 'FILE';
+}
 
 function readStorageFlag(storageKey) {
   try {
@@ -130,13 +146,74 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
+  const changeReading = reading.change;
   const focusKey = `${focus.kind}:${focus.id}`;
   const [docked, setDocked] = useState(() => readStorageFlag(INSPECTOR_DOCKED_KEY));
+  const [dockDragWidth, setDockDragWidth] = useState(null);
+  const [dockMaxWidth, setDockMaxWidth] = useState(inspectorSizeLimits.width.max);
+  const dockDragRef = useRef(null);
+  const dockDragWidthRef = useRef(null);
   const { headerRef, returnRef, geometry, handleGeometry, fitHeight, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
     useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight, reachViewerBottom: true, docked });
+  const stopDockDrag = useCallback((commit = false) => {
+    const drag = dockDragRef.current;
+    dockDragRef.current = null;
+    const finalWidth = dockDragWidthRef.current;
+    dockDragWidthRef.current = null;
+    setDockDragWidth(null);
+    if (drag?.handle?.hasPointerCapture?.(drag.pointerId)) {
+      try { drag.handle.releasePointerCapture(drag.pointerId); } catch { /* Capture already released. */ }
+    }
+    if (commit && finalWidth !== null && finalWidth !== drag?.startWidth) {
+      changeReading({ dockWidth: finalWidth });
+    }
+  }, [changeReading]);
+  useBrowserLayoutEffect(() => {
+    if (!docked) {
+      stopDockDrag(false);
+      return;
+    }
+    const stage = cardRef.current?.parentElement;
+    if (!stage) return;
+    const measureMax = () => setDockMaxWidth(computeDockMaxWidth(stage));
+    measureMax();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measureMax);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [docked, stopDockDrag]);
+  useEffect(() => {
+    if (!docked) return;
+    const onMove = event => {
+      const drag = dockDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const requested = Math.round(drag.startWidth + (drag.startX - event.clientX));
+      const minWidth = Math.min(inspectorSizeLimits.width.min, drag.maxWidth);
+      const next = Math.max(minWidth, Math.min(drag.maxWidth, requested));
+      dockDragWidthRef.current = next;
+      setDockDragWidth(next);
+    };
+    const onUp = event => {
+      const drag = dockDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      stopDockDrag(event.type === 'pointerup');
+    };
+    const onBlur = () => stopDockDrag(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onBlur);
+      stopDockDrag(false);
+    };
+  }, [docked, stopDockDrag]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(() => readStorageFlag(NOTES_HIDDEN_KEY));
-  const [noteOnlyHidden, setNoteOnlyHidden] = useState({ focusKey: null, hidden: false });
+  const [filesHidden, setFilesHidden] = useState(() => readStorageFlag(FILES_HIDDEN_KEY));
   const [materialSelection, setMaterialSelection] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const saveSeqRef = useRef(0);
@@ -207,25 +284,19 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore, showSources]);
   const outline = useMarkdownOutline(cardRef, headerRef, restoreState);
   const readingIds = item && !taskPreview ? itemMaterials(model.reading, item.id) : [];
-  // Persisted notesHidden applies only when a card has attached reading materials;
-  // note-only cards always open expanded so a prior preference never yields an empty shell.
-  const hasMaterials = readingIds.length > 0;
-  const effectiveNotesHidden = hasMaterials
-    ? notesHidden
-    : (noteOnlyHidden.focusKey === focusKey && noteOnlyHidden.hidden);
   const toggleNotes = () => {
-    if (hasMaterials) {
-      setNotesHidden(previous => {
-        const next = !previous;
-        writeStorageFlag(NOTES_HIDDEN_KEY, next);
-        return next;
-      });
-    } else {
-      setNoteOnlyHidden(previous => ({
-        focusKey,
-        hidden: previous.focusKey === focusKey ? !previous.hidden : true,
-      }));
-    }
+    setNotesHidden(previous => {
+      const next = !previous;
+      writeStorageFlag(NOTES_HIDDEN_KEY, next);
+      return next;
+    });
+  };
+  const toggleFiles = () => {
+    setFilesHidden(previous => {
+      const next = !previous;
+      writeStorageFlag(FILES_HIDDEN_KEY, next);
+      return next;
+    });
   };
   const restoredMaterialId = (restoreState?.activeMaterialId && readingIds.includes(restoreState.activeMaterialId))
     ? restoreState.activeMaterialId
@@ -244,7 +315,18 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const materialEntries = readingIds
     .map(id => {
       const file = ownProp(model.reading?.files, id);
-      return file ? { id, displayPath: file.sourcePath || file.title || file.name || id, isPath: Boolean(file.sourcePath) } : null;
+      if (!file) return null;
+      const displayPath = file.sourcePath || file.title || file.name || id;
+      const isPath = Boolean(file.sourcePath);
+      const split = isPath ? displayPath.lastIndexOf('/') + 1 : 0;
+      return {
+        id,
+        displayPath,
+        isPath,
+        dirPath: split > 0 ? displayPath.slice(0, split) : '',
+        fileName: displayPath.slice(split),
+        kindTag: materialKindTag(file),
+      };
     })
     .filter(Boolean);
   function selectMaterial(id) {
@@ -280,13 +362,51 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   });
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
+  const activeDockWidth = dockDragWidth ?? reading.dockWidth;
+  const dockMinWidth = Math.min(inspectorSizeLimits.width.min, dockMaxWidth);
+  const effectiveDockWidth = Math.max(dockMinWidth, Math.min(dockMaxWidth, activeDockWidth));
+  const dockStyle = { '--lm-inspector-dock-width': `${activeDockWidth}px` };
+  function startDockDrag(event) {
+    if (event.button !== 0 || event.isPrimary === false || event.ctrlKey || event.metaKey || event.altKey || dockDragRef.current) return;
+    const card = cardRef.current;
+    const stage = card?.parentElement;
+    if (!card || !stage) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget;
+    markPointerFocus(handle);
+    handle.focus({ preventScroll: true });
+    const startWidth = Math.round(card.getBoundingClientRect().width);
+    const maxWidth = computeDockMaxWidth(stage);
+    setDockMaxWidth(maxWidth);
+    dockDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, maxWidth, handle };
+    dockDragWidthRef.current = startWidth;
+    setDockDragWidth(startWidth);
+    try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners remain available. */ }
+  }
+  function resizeDockByKeyboard(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = event.shiftKey ? 64 : 24;
+    const targets = {
+      ArrowLeft: effectiveDockWidth + step,
+      ArrowRight: effectiveDockWidth - step,
+      Home: dockMinWidth,
+      End: dockMaxWidth,
+    };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    markKeyboardFocus(event.currentTarget);
+    const next = Math.max(dockMinWidth, Math.min(dockMaxWidth, targets[event.key]));
+    changeReading({ dockWidth: next });
+  }
   return <>
     <button data-needed={(!docked && showReturn) || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
-    <section ref={cardRef} data-parked={(!docked && parked) || undefined} data-fit-height={(!docked && fitHeight) || undefined} data-docked={docked ? 'right' : undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={(!docked && dragging) || undefined} onFocus={event => {
+    <section ref={cardRef} data-parked={(!docked && parked) || undefined} data-fit-height={(!docked && fitHeight) || undefined} data-docked={docked ? 'right' : undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={((!docked && dragging) || (docked && dockDragWidth !== null)) || undefined} onFocus={event => {
       const card = cardRef.current;
       if (card && [...navigationControls(card)].includes(event.target)) lastFocusedControlRef.current = event.target;
     }} style={{
-      ...(docked ? {} : geometry),
+      ...(docked ? dockStyle : geometry),
       '--lm-inspector-zoom': reading.values.zoom / 100,
     }}>
     <div ref={headerRef} className="lm-inspector-top" data-has-material={Boolean(activeReadingFile) || undefined} tabIndex={docked ? undefined : 0} role={docked ? undefined : 'group'} aria-label={docked ? undefined : 'Move details'} aria-describedby={docked ? undefined : moveHelpId} aria-keyshortcuts={docked ? undefined : 'ArrowUp ArrowDown ArrowLeft ArrowRight Home'} title={docked ? 'Docked on right · click Float to move freely' : 'Drag to move · release at an edge to hide · Home to return'} onPointerDown={docked ? undefined : startDrag} onLostPointerCapture={docked ? undefined : finishDrag} onKeyDown={docked ? undefined : moveByKeyboard}>
@@ -337,18 +457,35 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
       </button>
     </div>
-    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} docked={docked} change={changeSettings} />}</div>
+    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} docked={docked} dockWidth={effectiveDockWidth} dockMaxWidth={dockMaxWidth} change={changeSettings} />}</div>
     {!docked && <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>}
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden: effectiveNotesHidden, onToggleNotes: toggleNotes,
+        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
+        filesHidden, onToggleFiles: toggleFiles, materialEntries, onSelectMaterial: selectMaterial,
         readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
-    {!parked && saveMessage && <div className="lm-save-template-layer" data-docked={docked ? 'right' : undefined} style={docked ? undefined : handleGeometry}>
+    {!parked && saveMessage && <div className="lm-save-template-layer" data-docked={docked ? 'right' : undefined} style={docked ? dockStyle : handleGeometry}>
       <span className="lm-source-action-status lm-save-template-status" role="status">{saveMessage}</span>
     </div>}
+    {!parked && docked && <div
+      className="lm-inspector-dock-resize"
+      role="separator"
+      tabIndex={0}
+      aria-label="Docked inspector width"
+      aria-orientation="vertical"
+      aria-valuemin={dockMinWidth}
+      aria-valuemax={dockMaxWidth}
+      aria-valuenow={effectiveDockWidth}
+      data-resizing={dockDragWidth !== null ? 'true' : undefined}
+      style={dockStyle}
+      onPointerDown={startDockDrag}
+      onLostPointerCapture={() => stopDockDrag(false)}
+      onKeyDown={resizeDockByKeyboard}
+      onBlur={event => clearPointerFocus(event.currentTarget)}
+    />}
     {!parked && !docked && <ResizeHandles geometry={handleGeometry} fitHeight={fitHeight} startDrag={startDrag} finishDrag={finishDrag} />}
   </>;
 }
@@ -360,9 +497,11 @@ function attachedSourcesNote(count) {
 }
 function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
   taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden = false, onToggleNotes,
+  filesHidden = false, onToggleFiles, materialEntries = [], onSelectMaterial,
   readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
+  const filesListId = useId();
   const openDetail = () => {
     if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
   };
@@ -405,7 +544,16 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       return { binding: originalBinding, ids: next };
     });
   }, [originalBinding]);
-  const showNote = !taskPreview && Boolean(textField(item.body)) && !hasRedundantCardFaceNote({
+  const hasMaterials = readingIds.length > 0;
+  const secondaryFallbackNeeded = isCardFaceFallbackNote({ model, focusKind: focus.kind, item }) && Boolean(
+    activeReadingFile
+    && isLinkedMarkdown(activeReadingFile)
+    && (!canReadLinkedMarkdown || failedLinkedMarkdownIds?.has(activeReadingId)),
+  );
+  const onPrimaryOrFallback = !hasMaterials
+    || activeReadingId === readingIds[0]
+    || secondaryFallbackNeeded;
+  const showNote = !taskPreview && Boolean(textField(item.body)) && onPrimaryOrFallback && !hasRedundantCardFaceNote({
     model,
     focusKind: focus.kind,
     item,
@@ -413,7 +561,11 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
     canReadLinkedMarkdown,
     failedLinkedMarkdownIds,
   });
+  const noteContent = focus.kind === 'edge'
+    ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} />
+    : <NodeNoteBody item={item} model={model} />;
   const { citedSources, attachedCitedCount, sourceCount } = itemSources(model.reading, readingIds, item);
+  const activeMaterialIndex = Math.max(0, materialEntries.findIndex(entry => entry.id === activeReadingId));
   return <div className="lm-inspector-content">
     {activeReadingFile && <MaterialProvenance
       key={activeReadingId}
@@ -421,22 +573,60 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       id={activeReadingId}
       binding={originalBinding}
     />}
-    {missing && <p className="lm-material-notice" role="status">Section “{initialFragment}” was not found in this document.</p>}
-    {showNote && <blockquote className="lm-author-note" data-card-section="note" data-collapsed={notesHidden ? 'true' : undefined}>
+    {!taskPreview && materialEntries.length > 1 && <section className="lm-attached-files" data-card-section="files" data-collapsed={filesHidden ? 'true' : undefined} aria-label="Attached files">
       <button
         type="button"
-        className="lm-author-note-toggle"
-        aria-expanded={!notesHidden}
-        aria-controls={notesHidden ? undefined : noteBodyId}
-        onClick={onToggleNotes}
+        className="lm-attached-files-toggle"
+        aria-expanded={!filesHidden}
+        aria-controls={filesHidden ? undefined : filesListId}
+        onClick={onToggleFiles}
       >
-        <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
-        <strong>Note</strong>
+        <span className="lm-attached-files-caret" aria-hidden="true">{filesHidden ? '▸' : '▾'}</span>
+        <strong>Attached files · {materialEntries.length}</strong>
+        <span className="lm-attached-files-pos">{activeMaterialIndex + 1} / {materialEntries.length}</span>
       </button>
-      {!notesHidden && <div id={noteBodyId} className="lm-author-note-body">
-        {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
-      </div>}
-    </blockquote>}
+      {!filesHidden && <ul id={filesListId} className="lm-attached-files-list">
+        {materialEntries.map(entry => {
+          const active = entry.id === activeReadingId;
+          return <li key={entry.id}>
+            <button
+              type="button"
+              className="lm-attached-file"
+              data-attached-file={entry.id}
+              aria-current={active ? 'true' : undefined}
+              title={entry.displayPath}
+              onClick={() => onSelectMaterial?.(entry.id)}
+            >
+              <span className="lm-attached-file-label">
+                <span className="lm-attached-file-name">{entry.fileName}</span>
+                {entry.dirPath && <span className="lm-attached-file-dir">{entry.dirPath}</span>}
+              </span>
+              <span className="lm-attached-file-kind">{entry.kindTag}</span>
+            </button>
+          </li>;
+        })}
+      </ul>}
+    </section>}
+    {missing && <p className="lm-material-notice" role="status">Section “{initialFragment}” was not found in this document.</p>}
+    {showNote && (hasMaterials
+      ? <blockquote className="lm-author-note" data-card-section="note" data-has-materials="true" data-collapsed={notesHidden ? 'true' : undefined}>
+        <button
+          type="button"
+          className="lm-author-note-toggle"
+          aria-expanded={!notesHidden}
+          aria-controls={notesHidden ? undefined : noteBodyId}
+          onClick={onToggleNotes}
+        >
+          <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
+          <strong>Note</strong>
+        </button>
+        {!notesHidden && <div id={noteBodyId} className="lm-author-note-body">
+          {noteContent}
+        </div>}
+      </blockquote>
+      : <div className="lm-note-primary" data-card-section="note">
+        {noteContent}
+      </div>)}
     <MarkdownReader.Provider value={registerDocument}>
       {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
         <TaskDocument task={taskPreview} document={taskDocument} />

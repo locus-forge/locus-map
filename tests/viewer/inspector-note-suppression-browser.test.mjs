@@ -96,6 +96,21 @@ test('Inspector and CanvasPreview suppress duplicate card-face Note, preserve AD
   await page.locator('[data-card-section="note"]').waitFor();
   assert.equal(await noteCount(), 1, 'when all linked markdown files fail, fallback Note returns');
 
+  // 5b. Distinct authored note on legacy multi-material card stays primary-only even when materials[1] is offline or fails asynchronously.
+  await mount({ surface: 'inspector', modelKey: 'card', focus: { kind: 'node', id: 'distinct-multi' }, bindingKey: 'offline' });
+  await page.locator('[data-material-id="md"]').waitFor();
+  assert.equal(await noteCount(), 1, 'distinct authored note renders on primary material');
+  await page.locator('[data-attached-file="linkedFail"]').click();
+  await page.getByText(/Configure source_root/).waitFor();
+  assert.equal(await noteCount(), 0, 'offline secondary linked Markdown must not repeat primary authored note');
+
+  await mount({ surface: 'inspector', modelKey: 'card', focus: { kind: 'node', id: 'distinct-multi' }, bindingKey: 'live' });
+  await page.locator('[data-material-id="md"]').waitFor();
+  assert.equal(await noteCount(), 1);
+  await page.locator('[data-attached-file="linkedFail"]').click();
+  await page.getByText(/Missing docs\/broken\.md/).waitFor();
+  assert.equal(await noteCount(), 0, 'async-failed secondary linked Markdown must not repeat primary authored note');
+
   // 6. CanvasPreview mirrors suppression and offline fallback.
   await mount({ surface: 'preview', modelKey: 'card', focus: { kind: 'node', id: 'pkg-md' }, bindingKey: 'live' });
   await page.locator('.lm-canvas-preview').waitFor();
