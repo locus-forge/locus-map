@@ -45,9 +45,23 @@ async function runCli(args, { cwd, env = {} }) {
   }
 }
 
-test('parseMapSettings accepts empty input, empty [inspector], and valid values', () => {
+test('parseMapSettings accepts empty input, empty [inspector], canonical mode values, and deprecated aliases', () => {
+  assert.deepEqual(DEFAULT_INSPECTOR_SETTINGS, { mode: 'either', markdown_dir: 'materials' });
   assert.deepEqual(parseMapSettings(''), { version: 1, inspector: {} });
   assert.deepEqual(parseMapSettings('version = 1\n[inspector]\n'), { version: 1, inspector: {} });
+  for (const mode of ['either', 'note', 'document', 'dedicated']) {
+    assert.deepEqual(parseMapSettings(`version = 1\n[inspector]\nmode = "${mode}"\n`), {
+      version: 1,
+      inspector: { mode },
+    });
+  }
+  assert.deepEqual(
+    parseMapSettings('version = 1\n[inspector]\nmode = "dedicated"\nmarkdown_dir = "materials/components/core"\n'),
+    {
+      version: 1,
+      inspector: { mode: 'dedicated', markdown_dir: 'materials/components/core' },
+    },
+  );
   assert.deepEqual(
     parseMapSettings('version = 1\n[inspector]\nallow_note = false\nmarkdown = "dedicated"\nmarkdown_dir = "materials/components/core"\n'),
     {
@@ -73,7 +87,7 @@ test('parseMapSettings accepts empty input, empty [inspector], and valid values'
   });
 });
 
-test('parseMapSettings rejects invalid TOML, versions, keys, types, enums, and unsafe markdown_dir', () => {
+test('parseMapSettings rejects invalid TOML, versions, keys, types, enums, mixed mode+legacy keys, and unsafe markdown_dir', () => {
   const invalidCases = [
     ['version = 2\n', 'bad version'],
     ['version = "1"\n', 'string version'],
@@ -82,6 +96,10 @@ test('parseMapSettings rejects invalid TOML, versions, keys, types, enums, and u
     ['[inspector\n', 'broken toml'],
     ['inspector = "nope"\n', 'non-table inspector'],
     ['[inspector]\nextra = 1\n', 'unknown inspector key'],
+    ['[inspector]\nmode = "always"\n', 'bad mode enum'],
+    ['[inspector]\nmode = true\n', 'non-string mode'],
+    ['[inspector]\nmode = "either"\nallow_note = false\n', 'mixing mode and deprecated allow_note'],
+    ['[inspector]\nmode = "document"\nmarkdown = "required"\n', 'mixing mode and deprecated markdown'],
     ['[inspector]\nallow_note = "false"\n', 'non-bool allow_note'],
     ['[inspector]\nmarkdown = "always"\n', 'bad markdown enum'],
     ['[inspector]\nmarkdown_dir = ""\n', 'empty markdown_dir'],
@@ -121,7 +139,7 @@ test('parseMapSettings rejects invalid TOML, versions, keys, types, enums, and u
   }
 });
 
-test('two-tier merge, explicit false override, derived effectiveMarkdown, and portable policy', async () => {
+test('two-tier merge across inspector.mode, deprecated alias translation, and portable policy', async () => {
   await withTemp(async (root, rawRoot) => {
     const home = path.join(root, 'home');
     const userDir = path.join(home, '.locus-map');
@@ -129,51 +147,58 @@ test('two-tier merge, explicit false override, derived effectiveMarkdown, and po
     const lib = path.join(repo, '.locus-map');
     await mkdir(userDir, { recursive: true });
     await mkdir(lib, { recursive: true });
+
+    // Canonical mode merge: library mode overrides user mode; user markdown_dir survives.
+    await writeFile(path.join(userDir, 'settings.toml'), 'version = 1\n[inspector]\nmode = "dedicated"\nmarkdown_dir = "materials/user"\n');
+    await writeFile(path.join(lib, 'settings.toml'), 'version = 1\n[inspector]\nmode = "note"\n');
+    const canonical = await resolveInspectorSettings({ cwd: repo, homedir: home, env: {} });
+    assert.equal(canonical.schemaVersion, 1);
+    assert.equal(canonical.resolution, 'conventional');
+    assert.equal(canonical.inspector.mode.value, 'note');
+    assert.equal(canonical.inspector.mode.source, 'library');
+    assert.equal(canonical.inspector.markdown_dir.value, 'materials/user');
+    assert.equal(canonical.inspector.markdown_dir.source, 'user');
+    assert.equal(canonical.deprecatedAliasesUsed, undefined);
+
+    // Deprecated alias translation across tiers: allow_note = false upgrades optional -> document.
     await writeFile(path.join(userDir, 'settings.toml'), 'version = 1\n[inspector]\nallow_note = true\nmarkdown = "optional"\nmarkdown_dir = "materials/user"\n');
     await writeFile(path.join(lib, 'settings.toml'), 'version = 1\n[inspector]\nallow_note = false\n');
-
     const resolved = await resolveInspectorSettings({ cwd: repo, homedir: home, env: {} });
-    assert.equal(resolved.schemaVersion, 1);
-    assert.equal(resolved.resolution, 'conventional');
-    assert.equal(resolved.inspector.allow_note.value, false);
-    assert.equal(resolved.inspector.allow_note.source, 'library');
-    assert.equal(resolved.inspector.markdown.value, 'optional');
-    assert.equal(resolved.inspector.markdown.source, 'user');
+    assert.equal(resolved.inspector.mode.value, 'document');
+    assert.equal(resolved.inspector.mode.source, 'library');
     assert.equal(resolved.inspector.markdown_dir.value, 'materials/user');
     assert.equal(resolved.inspector.markdown_dir.source, 'user');
-    assert.equal(resolved.derived.effectiveMarkdown, 'required');
+    assert.equal(resolved.deprecatedAliasesUsed, true);
 
-    // Library explicit true also overrides user false.
+    // Library canonical mode cleanly overrides user deprecated aliases without marking deprecatedAliasesUsed.
     await writeFile(path.join(userDir, 'settings.toml'), 'version = 1\n[inspector]\nallow_note = false\nmarkdown = "dedicated"\n');
-    await writeFile(path.join(lib, 'settings.toml'), 'version = 1\n[inspector]\nallow_note = true\n');
+    await writeFile(path.join(lib, 'settings.toml'), 'version = 1\n[inspector]\nmode = "either"\n');
     const overridden = await resolveInspectorSettings({ cwd: repo, homedir: home, env: {} });
-    assert.equal(overridden.inspector.allow_note.value, true);
-    assert.equal(overridden.inspector.allow_note.source, 'library');
-    assert.equal(overridden.derived.effectiveMarkdown, 'dedicated');
+    assert.equal(overridden.inspector.mode.value, 'either');
+    assert.equal(overridden.inspector.mode.source, 'library');
+    assert.equal(overridden.deprecatedAliasesUsed, undefined);
 
     const portable = toPortableInspectorPolicy(overridden);
     assert.deepEqual(portable, {
-      allow_note: true,
-      markdown: 'dedicated',
+      mode: 'either',
       markdown_dir: 'materials',
-      effectiveMarkdown: 'dedicated',
-      sources: { allow_note: 'library', markdown: 'user', markdown_dir: 'defaults' },
+      sources: { mode: 'library', markdown_dir: 'defaults' },
     });
     assert.ok(!JSON.stringify(portable).includes(root));
 
     // Also verify macOS /var -> /private/var raw tmpdir path works seamlessly.
     const viaRaw = await resolveInspectorSettings({ cwd: path.join(rawRoot, 'repo'), homedir: path.join(rawRoot, 'home'), env: {} });
-    assert.equal(viaRaw.inspector.allow_note.value, true);
-    assert.equal(viaRaw.inspector.markdown.value, 'dedicated');
+    assert.equal(viaRaw.inspector.mode.value, 'either');
 
-    // LOCUS_MAP_USER_SETTINGS=0 disables user tier while keeping library tier.
+    // LOCUS_MAP_USER_SETTINGS=0 disables user tier while keeping library tier (or defaults when library empty).
+    await writeFile(path.join(lib, 'settings.toml'), 'version = 1\n[inspector]\n');
     const isolated = await resolveInspectorSettings({ cwd: repo, homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
     assert.equal(isolated.profiles.user.path, null);
     assert.equal(isolated.profiles.user.exists, false);
-    assert.equal(isolated.inspector.markdown.value, DEFAULT_INSPECTOR_SETTINGS.markdown);
-    assert.equal(isolated.inspector.markdown.source, 'defaults');
+    assert.equal(isolated.inspector.mode.value, DEFAULT_INSPECTOR_SETTINGS.mode);
+    assert.equal(isolated.inspector.mode.source, 'defaults');
 
-    // LOCUS_MAP_USER_SETTINGS_FILE overrides user tier path.
+    // LOCUS_MAP_USER_SETTINGS_FILE overrides user tier path (including deprecated markdown = "required" -> mode = "document").
     const customUser = path.join(root, 'custom-user.toml');
     await writeFile(customUser, '[inspector]\nmarkdown = "required"\n');
     const withOverride = await resolveInspectorSettings({
@@ -181,8 +206,9 @@ test('two-tier merge, explicit false override, derived effectiveMarkdown, and po
       homedir: home,
       env: { LOCUS_MAP_USER_SETTINGS_FILE: customUser },
     });
-    assert.equal(withOverride.inspector.markdown.value, 'required');
-    assert.equal(withOverride.inspector.markdown.source, 'user');
+    assert.equal(withOverride.inspector.mode.value, 'document');
+    assert.equal(withOverride.inspector.mode.source, 'user');
+    assert.equal(withOverride.deprecatedAliasesUsed, true);
   });
 });
 
@@ -312,40 +338,41 @@ test('PR2-001: $HOME/.locus-map user config root is never selected as a project 
       const normal = await resolveInspectorSettings({ cwd, homedir: home, env: {} });
       assert.equal(normal.library, null, `cwd=${cwd}`);
       assert.equal(normal.profiles.library.exists, false, `cwd=${cwd}`);
-      assert.equal(normal.inspector.allow_note.source, 'user', `cwd=${cwd}`);
+      assert.equal(normal.inspector.mode.value, 'dedicated', `cwd=${cwd}`);
+      assert.equal(normal.inspector.mode.source, 'user', `cwd=${cwd}`);
 
       const isolated = await resolveInspectorSettings({ cwd, homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
       assert.equal(isolated.library, null, `isolated cwd=${cwd}`);
-      assert.equal(isolated.inspector.allow_note.value, true, `isolated cwd=${cwd}`);
-      assert.equal(isolated.inspector.allow_note.source, 'defaults', `isolated cwd=${cwd}`);
+      assert.equal(isolated.inspector.mode.value, 'either', `isolated cwd=${cwd}`);
+      assert.equal(isolated.inspector.mode.source, 'defaults', `isolated cwd=${cwd}`);
     }
 
     // Build-time source resolution on unconfigured repo under $HOME never treats ~/.locus-map as library.
     const unconfiguredBuild = await resolveInspectorSettingsForSource(unconfiguredSource, { homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
     assert.equal(unconfiguredBuild.library, null);
-    assert.equal(unconfiguredBuild.inspector.allow_note.value, true);
-    assert.equal(unconfiguredBuild.inspector.allow_note.source, 'defaults');
+    assert.equal(unconfiguredBuild.inspector.mode.value, 'either');
+    assert.equal(unconfiguredBuild.inspector.mode.source, 'defaults');
 
     // Personal topic resolves ~/.locus-map/maps (NOT ~/.locus-map) as its library.
     const personalBuild = await resolveInspectorSettingsForSource(personalSource, { homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
     assert.equal(personalBuild.resolution, 'personal');
     assert.equal(personalBuild.library, '~/.locus-map/maps');
-    assert.equal(personalBuild.inspector.allow_note.value, true);
-    assert.equal(personalBuild.inspector.allow_note.source, 'defaults');
+    assert.equal(personalBuild.inspector.mode.value, 'either');
+    assert.equal(personalBuild.inspector.mode.source, 'defaults');
 
     // When Personal has its own settings.toml, it overrides defaults.
-    await writeFile(path.join(personalMaps, 'settings.toml'), 'version = 1\n[inspector]\nmarkdown = "required"\n');
+    await writeFile(path.join(personalMaps, 'settings.toml'), 'version = 1\n[inspector]\nmode = "document"\n');
     const personalWithSettings = await resolveInspectorSettingsForSource(personalSource, { homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
     assert.equal(personalWithSettings.library, '~/.locus-map/maps');
-    assert.equal(personalWithSettings.inspector.markdown.value, 'required');
-    assert.equal(personalWithSettings.inspector.markdown.source, 'library');
+    assert.equal(personalWithSettings.inspector.mode.value, 'document');
+    assert.equal(personalWithSettings.inspector.mode.source, 'library');
 
     // CLI subprocess check with HOME=<temp>
     const cliOut = await runCli(['settings', '--json'], { cwd: unconfiguredRepo, env: { HOME: home, LOCUS_MAP_USER_SETTINGS: '0' } });
     assert.equal(cliOut.code, 0, cliOut.stderr);
     const parsed = JSON.parse(cliOut.stdout);
     assert.equal(parsed.library, null);
-    assert.equal(parsed.inspector.allow_note.source, 'defaults');
+    assert.equal(parsed.inspector.mode.source, 'defaults');
   });
 });
 
@@ -361,8 +388,8 @@ test('registry folder/source_root matching, ambiguity exit 2, and malformed proj
     await mkdir(libA, { recursive: true });
     await mkdir(libB, { recursive: true });
     await mkdir(nestedSrc, { recursive: true });
-    await writeFile(path.join(libA, 'settings.toml'), '[inspector]\nmarkdown = "required"\n');
-    await writeFile(path.join(libB, 'settings.toml'), '[inspector]\nmarkdown = "dedicated"\n');
+    await writeFile(path.join(libA, 'settings.toml'), '[inspector]\nmode = "document"\n');
+    await writeFile(path.join(libB, 'settings.toml'), '[inspector]\nmode = "dedicated"\n');
 
     const projectsFile = path.join(userDir, 'projects.toml');
     await writeFile(projectsFile, [
@@ -381,12 +408,12 @@ test('registry folder/source_root matching, ambiguity exit 2, and malformed proj
     await mkdir(libASub, { recursive: true });
     const byFolder = await resolveInspectorSettings({ cwd: libASub, homedir: home, projectsFile, env: {} });
     assert.equal(byFolder.resolution, 'registry');
-    assert.equal(byFolder.inspector.markdown.value, 'required');
+    assert.equal(byFolder.inspector.mode.value, 'document');
 
     // Deepest unambiguous source_root match
     const byNestedSource = await resolveInspectorSettings({ cwd: nestedSrc, homedir: home, projectsFile, env: {} });
     assert.equal(byNestedSource.resolution, 'registry');
-    assert.equal(byNestedSource.inspector.markdown.value, 'dedicated');
+    assert.equal(byNestedSource.inspector.mode.value, 'dedicated');
 
     // Ambiguous tied source_root -> exit 2 / AMBIGUOUS_LIBRARY
     await writeFile(projectsFile, [
@@ -413,7 +440,7 @@ test('registry folder/source_root matching, ambiguity exit 2, and malformed proj
     assert.equal(badCli.code, 2);
     const buildOk = await resolveInspectorSettingsForSource(path.join(sharedSrc, 'a.mjs'), { homedir: home, projectsFile, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
     assert.equal(buildOk.library, null);
-    assert.equal(buildOk.inspector.markdown.value, 'optional');
+    assert.equal(buildOk.inspector.mode.value, 'either');
   });
 });
 
@@ -442,13 +469,13 @@ test('settings CLI flags, help, plain table, --dir modes, and read-only guarante
     assert.equal(missingDir.code, 2);
 
     const table = await settingsCommand(['--dir', repo], { cwd: root, homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } });
-    assert.match(table, /allow_note\s+false\s+library/);
-    assert.match(table, /effectiveMarkdown = "required"/);
+    assert.match(table, /mode\s+document\s+library/);
+    assert.match(table, /Deprecated alias: translated allow_note\/markdown to inspector\.mode = "document"/);
 
     // Passing <repo>/.locus-map directly also resolves the same file.
     const direct = JSON.parse(await settingsCommand(['--dir', path.join(repo, '.locus-map'), '--json'], { cwd: root, homedir: home, env: { LOCUS_MAP_USER_SETTINGS: '0' } }));
-    assert.equal(direct.inspector.allow_note.value, false);
-    assert.equal(direct.derived.effectiveMarkdown, 'required');
+    assert.equal(direct.inspector.mode.value, 'document');
+    assert.equal(direct.deprecatedAliasesUsed, true);
 
     // Read-only: neither repo nor home was created or mutated.
     assert.deepEqual(await readdir(repo), beforeRepo);

@@ -52,20 +52,22 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   const backBox = await card.locator('.lm-back').boundingBox();
   assert.ok(outlineBox.x < backBox.x, 'outline toggle must remain before Back');
 
-  // Attached files supports 1-click switching and independent collapse/expand from Note.
+  // Attached files supports 1-click switching, primary-only Note scoping, and independent collapse/expand from Note.
   await card.locator('[data-attached-file="reference"]').click();
   await card.locator('[data-linked-markdown="reference"]').waitFor();
   assert.equal(await trigger.locator('.lm-material-picker-count').textContent(), '2/5');
+  assert.equal(await card.locator('.lm-author-note-toggle').count(), 0,
+    'Card note must not duplicate above secondary materials[1..n]');
+  await card.locator('[data-attached-file="runbook"]').click();
+  await card.locator('[data-linked-markdown="runbook"]').waitFor();
+  assert.equal(await trigger.locator('.lm-material-picker-count').textContent(), '1/5');
   await card.locator('.lm-attached-files-toggle').click();
   assert.equal(await card.locator('.lm-attached-files-toggle').getAttribute('aria-expanded'), 'false');
   assert.equal(await card.locator('.lm-attached-file').count(), 0);
   assert.equal(await card.locator('.lm-author-note-toggle').getAttribute('aria-expanded'), 'true',
-    'collapsing Attached files must not collapse Note');
+    'collapsing Attached files must not collapse Note on materials[0]');
   await card.locator('.lm-attached-files-toggle').click();
   assert.equal(await card.locator('.lm-attached-files-toggle').getAttribute('aria-expanded'), 'true');
-  await card.locator('[data-attached-file="runbook"]').click();
-  await card.locator('[data-linked-markdown="runbook"]').waitFor();
-  assert.equal(await trigger.locator('.lm-material-picker-count').textContent(), '1/5');
 
   // Click opens vertical checked list with complete paths in exact assignment order.
   await trigger.click();
@@ -118,9 +120,15 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
     'experiments/v5-models/20261211-run9-v5-gates-comparison.md');
   assert.equal(await trigger.evaluate(el => el === document.activeElement), true,
     'selecting an option must return focus to trigger');
-  // Shared note stays collapsed above the new document.
+  // Primary-only Card note is omitted on secondary documents and remembers its collapsed state when returning to materials[0].
+  assert.equal(await card.locator('.lm-author-note-toggle').count(), 0,
+    'Card note must remain omitted on secondary material comparison');
+  await card.locator('[data-attached-file="runbook"]').click();
+  await card.locator('[data-linked-markdown="runbook"]').waitFor();
   assert.equal(await card.locator('.lm-author-note-toggle').getAttribute('aria-expanded'), 'false',
-    'shared note collapse state must persist across material switches');
+    'collapsed Card note preference must persist on materials[0]');
+  await card.locator('[data-attached-file="comparison"]').click();
+  await card.locator('[data-linked-markdown="comparison"]').waitFor();
 
   // Active file actions (Copy, Zed with selected heading line, Reveal) agree with the selected file.
   await headerMaterial.locator('[data-path-action="copy"]').click();
@@ -243,10 +251,12 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   assert.ok(Math.abs(afterDrag.x - beforeDrag.x) < 1 && Math.abs(afterDrag.y - beforeDrag.y) < 1,
     'dragging over static header path must not move the Inspector');
 
-  // No-file node renders no header material group; explicit initialMaterialId opens the requested file.
+  // No-file node renders no header material group and renders unwrapped primary prose without a collapsible Note toggle.
   await page.evaluate(() => window.pickerFixture.inspect('service'));
   await card.locator('[data-card-section="header"]').waitFor();
   assert.equal(await card.locator('.lm-inspector-material').count(), 0);
+  assert.equal(await card.locator('.lm-note-primary').count(), 1);
+  assert.equal(await card.locator('.lm-author-note-toggle').count(), 0);
 
   await page.evaluate(() => window.pickerFixture.inspect('api', 'reference'));
   await card.locator('[data-linked-markdown="reference"]').waitFor();

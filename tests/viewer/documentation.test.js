@@ -62,7 +62,8 @@ test('simplified node inspector shows note, drilldown and sources without diagra
   assert.ok(order.every(position => position >= 0));
   assert.deepEqual(order, [...order].sort((left, right) => left - right));
   assert.ok(html.includes(node.body), 'authored note stays visible');
-  assert.ok(html.includes('<blockquote class="lm-author-note"'));
+  assert.ok(html.includes('<div class="lm-note-primary" data-card-section="note">'));
+  assert.ok(!html.includes('lm-author-note-toggle'));
   assert.equal(html.includes('lm-body-paragraphs'), false);
   assert.ok(html.indexOf(node.body) < sectionPosition(html, 'details'));
   assert.ok(!html.includes('lm-document-type') && !html.includes('data-status="current">Current'));
@@ -1189,7 +1190,8 @@ test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapp
   ].join('\n');
   edge.body = '| Step | Metric |\n| --- | ---: |\n| 1 | $x^2$ |';
   const nodeHtml = render(model, 'node', node.id);
-  assert(nodeHtml.includes('<blockquote class="lm-author-note"'));
+  assert(nodeHtml.includes('<div class="lm-note-primary" data-card-section="note">'));
+  assert(!nodeHtml.includes('<blockquote class="lm-author-note"'));
   assert(nodeHtml.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
   assert(nodeHtml.includes('<th>Допущение</th>'));
   assert(nodeHtml.includes('<th style="text-align:center">Политика</th>'));
@@ -1203,7 +1205,7 @@ test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapp
   assert.match(edgeHtml, /<math\b/);
 });
 
-test('Inspector keeps note-only cards expanded when persisted notesHidden is set and exposes Dock right toggle', () => {
+test('Inspector renders unwrapped prose on note-only cards, scopes Card note to materials[0], and exposes Dock right toggle', () => {
   const previousStorage = globalThis.localStorage;
   const store = new Map([['locus-map.inspector.notesHidden', '1']]);
   globalThis.localStorage = {
@@ -1216,11 +1218,13 @@ test('Inspector keeps note-only cards expanded when persisted notesHidden is set
     node.body = 'Primary note on a note-only card.';
     node.bodyFormat = 'commonmark-v1';
     const noteOnlyHtml = render(model, 'node', node.id);
-    assert.match(noteOnlyHtml, /class="lm-author-note-toggle"[^>]*aria-expanded="true"/);
+    assert.match(noteOnlyHtml, /class="lm-note-primary"\s+data-card-section="note"/);
+    assert.doesNotMatch(noteOnlyHtml, /lm-author-note-toggle/);
+    assert.doesNotMatch(noteOnlyHtml, /<blockquote class="lm-author-note"/);
     assert.match(noteOnlyHtml, /Primary note on a note-only card\./);
     assert.match(noteOnlyHtml, /class="lm-dock-toggle"[^>]*aria-pressed="false"/);
 
-    // Cards WITH attached reading materials continue honoring persisted notesHidden.
+    // Cards WITH attached reading materials render collapsible Note on materials[0] and honor persisted notesHidden.
     model.reading = {
       files: { guide: { kind: 'original', sourcePath: 'docs/guide.md' } },
       items: { [node.id]: ['guide'] },
@@ -1239,7 +1243,7 @@ test('Inspector keeps note-only cards expanded when persisted notesHidden is set
     assert.doesNotMatch(dockedHtml, /lm-inspector-resize/);
     assert.match(dockedHtml, /class="lm-inspector-dock-resize"[^>]*role="separator"[^>]*aria-label="Docked inspector width"/);
 
-    // Multi-file cards render the header count pill and an independently collapsible Attached files section.
+    // Multi-file cards render the header count pill, collapsible Attached files section, and scope Note strictly to materials[0].
     model.reading = {
       files: {
         guide: { kind: 'original', sourcePath: 'docs/guide.md' },
@@ -1256,9 +1260,15 @@ test('Inspector keeps note-only cards expanded when persisted notesHidden is set
     assert.match(multiExpanded, /class="lm-attached-file-kind">MD</);
     assert.match(multiExpanded, /class="lm-attached-file-kind">HTML</);
 
-    // Persisted filesHidden collapses Attached files without affecting Note visibility.
-    store.set('locus-map.inspector.filesHidden', '1');
+    // Opening materials[1] (initialMaterialId: 'report') suppresses primary-only Card note above secondary files.
     store.delete('locus-map.inspector.notesHidden');
+    const secondaryHtml = render(model, 'node', node.id, { initialMaterialId: 'report' });
+    assert.match(secondaryHtml, /class="lm-material-picker-count"[^>]*>2\/2</);
+    assert.doesNotMatch(secondaryHtml, /lm-author-note/);
+    assert.doesNotMatch(secondaryHtml, /Primary note on a note-only card\./);
+
+    // Persisted filesHidden collapses Attached files without affecting Note visibility on materials[0].
+    store.set('locus-map.inspector.filesHidden', '1');
     const filesCollapsed = render(model, 'node', node.id);
     assert.match(filesCollapsed, /class="lm-attached-files-toggle"[^>]*aria-expanded="false"/);
     assert.doesNotMatch(filesCollapsed, /class="lm-attached-files-list"/);

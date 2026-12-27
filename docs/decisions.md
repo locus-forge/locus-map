@@ -74,12 +74,14 @@ The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-0
 
 [Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
 
-[Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers use the space over the build versions for long documents. Pointer gestures leave the header clear while keyboard focus stays visible.
+[Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers use the space over the build versions for long documents and drag or adjust the left edge of a right-docked Inspector. Pointer gestures leave the header clear while keyboard focus stays visible.
 
 [Links on cards](VIEWER.md#links-on-cards-2026-12-26) records how a folded corner opens a linked map while the card body keeps its usual action.
 
 [Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, edit handoff and template boundary.
 
 [Redundant card-face Note suppression](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#redundant-card-face-note-suppression-2026-12-20) hides fallback card-face `Note` text above readable non-canvas documentation while keeping it invariant across material switches and restoring it when linked Markdown is unavailable.
+
+[One text owner per element and unwrapped note cards](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27) separates inline note cards from Markdown-backed document cards, renders note-only cards directly as unwrapped prose, scopes legacy `Note` callouts to `materials[0]`, and pairs the sticky header `1/N` path picker with a collapsible **Attached files · N** list.
 
 [Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) limits new Editorial builds to the current version. Saved documents keep their profile. [Composition and named styles](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#composition-and-named-styles) puts the reader’s question first.

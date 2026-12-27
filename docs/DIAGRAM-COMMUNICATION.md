@@ -137,11 +137,9 @@ Use existing fields deliberately:
 - `node.kind`: semantic role; `category`: reader grouping only. Keep tokens stable and explain them with display text.
 - `node.technical`: use evidence-backed presentation metadata for type, technology and a short responsibility.
   It is not a checklist of fields to display. Never enumerate arbitrary metadata or invent a framework.
-- `node.body`: concise inline component explanation (1–3 sentences) when descriptions live inline, or paired with a
-  topic-local executive-summary bullet Markdown file (1-line role/verdict plus scannable bullets and optional
-  `## Related documentation` table) when `settings.toml` or the reader selects Markdown descriptions: what behavior
+- `node.body` or `materials[0]`: keep one primary text owner per element — either a concise inline explanation (1–3 sentences in `details` with no Markdown in `materials`) or a primary Markdown document in `materials[0]` without inline `details` when `settings.toml` (`inspector.mode`) or the reader selects Markdown descriptions: what behavior
   the role owns, what it delegates, an important constraint or failure case, and why the boundary matters to this view.
-  Add only supported detail beyond the short canvas responsibility. Do not pad a simple role with empty headings.
+  Add only supported detail beyond the short canvas responsibility. Do not pad a simple role with empty headings or duplicate the same prose across `details` and `.md`.
 - `edge.label` in a component view: action plus object/data/interface, such as “validates model.json” or “saves the bundle”.
   `from` → `to` must match that sentence. Name protocol/format only where actual evidence supports it.
 - `edge.condition`: every behavior-changing gate belongs on the affected arrow as well as in explanation.

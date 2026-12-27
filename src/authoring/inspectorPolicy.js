@@ -2,7 +2,11 @@ import { TASK_CARD_PROFILE } from '../contract/diagramPresentation.js';
 import { isLinkedMarkdown } from '../contract/readingMaterials.js';
 import { isPortablePath } from '../contract/safety.js';
 
+export const INSPECTOR_MODES = Object.freeze(['either', 'note', 'document', 'dedicated']);
+
 export const INSPECTOR_POLICY_CODES = Object.freeze([
+  'INSPECTOR_MIXED_DESCRIPTION',
+  'INSPECTOR_MARKDOWN_DISALLOWED',
   'INSPECTOR_NOTE_DISALLOWED',
   'INSPECTOR_MARKDOWN_MISSING',
   'INSPECTOR_MARKDOWN_LOCATION',
@@ -16,6 +20,27 @@ const DISALLOWED_MARKDOWN_SEGMENTS = new Set([
 /** System/lifecycle folders where Inspector Markdown descriptions must not be authored. */
 export const isDisallowedMarkdownSegment = segment => typeof segment === 'string'
   && (DISALLOWED_MARKDOWN_SEGMENTS.has(segment.toLowerCase()) || /^build-\d+$/iu.test(segment));
+
+export function isMarkdownMaterial(file) {
+  return Boolean(file && (file.kind === 'markdown' || isLinkedMarkdown(file)));
+}
+
+/** Translate deprecated `allow_note` / `markdown` settings to canonical `inspector.mode`. */
+export function legacyKeysToInspectorMode({ allowNote = true, markdown = 'optional' } = {}) {
+  if (markdown === 'dedicated') return 'dedicated';
+  if (markdown === 'required' || allowNote === false) return 'document';
+  return 'either';
+}
+
+/** Resolve canonical `inspector.mode` from either `{ mode }` or legacy `{ allow_note, markdown }`. */
+export function resolveInspectorPolicyMode(inspectorPolicy = {}) {
+  if (typeof inspectorPolicy?.mode === 'string' && INSPECTOR_MODES.includes(inspectorPolicy.mode)) {
+    return inspectorPolicy.mode;
+  }
+  const markdown = inspectorPolicy?.effectiveMarkdown ?? inspectorPolicy?.markdown ?? 'optional';
+  const allowNote = inspectorPolicy?.allow_note ?? true;
+  return legacyKeysToInspectorMode({ allowNote, markdown });
+}
 
 function topicRelativeMarkdownPath(file, topicSourcePrefix) {
   if (file?.kind === 'markdown' && typeof file.name === 'string') return file.name;
@@ -66,37 +91,55 @@ function policyCheck(code, ids) {
  */
 export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set(), inspectorPolicy, topicSourcePrefix } = {}) {
   if (!inspectorPolicy || !model || model.presentationProfile === TASK_CARD_PROFILE) return [];
-  const allowNote = inspectorPolicy.allow_note ?? true;
-  const markdown = inspectorPolicy.markdown ?? 'optional';
+  const mode = resolveInspectorPolicyMode(inspectorPolicy);
   const markdownDir = inspectorPolicy.markdown_dir ?? 'materials';
-  const effectiveMarkdown = inspectorPolicy.effectiveMarkdown
-    ?? (!allowNote && markdown === 'optional' ? 'required' : markdown);
   const authoredSet = authoredNoteNodeIds instanceof Set
     ? authoredNoteNodeIds
     : new Set(authoredNoteNodeIds);
   const governedNodes = (Array.isArray(model.nodes) ? model.nodes : [])
     .filter(node => node.technical?.external !== true);
+  const itemFilesOf = id => (model.reading?.items?.[id] ?? [])
+    .map(fileId => model.reading?.files?.[fileId])
+    .filter(Boolean);
   const primaryFileOf = id => {
     const firstId = model.reading?.items?.[id]?.[0];
     return firstId !== undefined ? model.reading?.files?.[firstId] ?? null : null;
   };
+  const hasMarkdownMaterial = id => itemFilesOf(id).some(isMarkdownMaterial);
   const checks = [];
 
-  if (!allowNote) {
-    const disallowed = governedNodes.filter(node => authoredSet.has(node.id)).map(node => node.id);
-    checks.push(policyCheck('INSPECTOR_NOTE_DISALLOWED', disallowed));
+  if (mode === 'either') {
+    const mixed = governedNodes
+      .filter(node => authoredSet.has(node.id) && hasMarkdownMaterial(node.id))
+      .map(node => node.id);
+    checks.push(policyCheck('INSPECTOR_MIXED_DESCRIPTION', mixed));
+    return checks;
   }
 
-  if (effectiveMarkdown === 'required' || effectiveMarkdown === 'dedicated') {
-    const missing = governedNodes
-      .filter(node => {
-        const file = primaryFileOf(node.id);
-        return !(file && (file.kind === 'markdown' || isLinkedMarkdown(file)));
-      })
+  if (mode === 'note') {
+    const disallowedMarkdown = governedNodes
+      .filter(node => hasMarkdownMaterial(node.id))
       .map(node => node.id);
-    checks.push(policyCheck('INSPECTOR_MARKDOWN_MISSING', missing));
+    checks.push(policyCheck('INSPECTOR_MARKDOWN_DISALLOWED', disallowedMarkdown));
+    return checks;
+  }
 
-    if (effectiveMarkdown === 'dedicated') {
+  if (mode === 'document' || mode === 'dedicated') {
+    const disallowedNote = governedNodes.filter(node => authoredSet.has(node.id)).map(node => node.id);
+    checks.push({
+      ...policyCheck('INSPECTOR_NOTE_DISALLOWED', disallowedNote),
+      mode,
+    });
+
+    const missing = governedNodes
+      .filter(node => !isMarkdownMaterial(primaryFileOf(node.id)))
+      .map(node => node.id);
+    checks.push({
+      ...policyCheck('INSPECTOR_MARKDOWN_MISSING', missing),
+      mode,
+    });
+
+    if (mode === 'dedicated') {
       const missingSet = new Set(missing);
       const wrongLocation = governedNodes
         .filter(node => !missingSet.has(node.id))
@@ -116,16 +159,20 @@ export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set()
 }
 
 const POLICY_MESSAGES = {
-  INSPECTOR_NOTE_DISALLOWED: ids => `Inline Inspector note is disallowed by settings.toml (allow_note = false) on node(s): ${ids}. `
-    + 'Move the description into a Markdown file or remove the explicit details field.',
-  INSPECTOR_MARKDOWN_MISSING: ids => `Primary Markdown description is required by settings.toml on node(s): ${ids}. `
+  INSPECTOR_MIXED_DESCRIPTION: ids => `Node mixes inline Inspector details with a Markdown material (mode = "either") on node(s): ${ids}. `
+    + 'Keep one text owner per element: either inline details (with no .md in materials) or a primary Markdown file in materials[0] without details.',
+  INSPECTOR_MARKDOWN_DISALLOWED: ids => `Markdown materials are disallowed by settings.toml (mode = "note") on node(s): ${ids}. `
+    + 'Keep node descriptions in inline details instead of attaching .md files.',
+  INSPECTOR_NOTE_DISALLOWED: (ids, row) => `Inline Inspector note is disallowed by settings.toml (mode = "${row.mode ?? 'document'}") on node(s): ${ids}. `
+    + 'Move the description into materials[0] Markdown or remove the explicit details field.',
+  INSPECTOR_MARKDOWN_MISSING: (ids, row) => `Primary Markdown description is required by settings.toml (mode = "${row.mode ?? 'document'}") on node(s): ${ids}. `
     + 'Assign a qualifying Markdown file as materials[0] (either a relevant existing repo doc via { sourcePath } or a topic-local .md file).',
   INSPECTOR_MARKDOWN_LOCATION: (ids, row) => {
     const dir = row.markdownDir ?? 'materials';
     const target = dir === '.'
       ? 'inside this topic folder (outside reserved lifecycle folders)'
       : `under "${dir}/"`;
-    return `Primary Markdown must be a topic-local Markdown file ${target} (markdown = "dedicated") on node(s): ${ids}.`;
+    return `Primary Markdown must be a topic-local Markdown file ${target} (mode = "dedicated") on node(s): ${ids}.`;
   },
 };
 

@@ -212,7 +212,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(() => readStorageFlag(NOTES_HIDDEN_KEY));
   const [filesHidden, setFilesHidden] = useState(() => readStorageFlag(FILES_HIDDEN_KEY));
-  const [noteOnlyHidden, setNoteOnlyHidden] = useState({ focusKey: null, hidden: false });
   const [materialSelection, setMaterialSelection] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const saveSeqRef = useRef(0);
@@ -283,25 +282,12 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore, showSources]);
   const outline = useMarkdownOutline(cardRef, headerRef, restoreState);
   const readingIds = item && !taskPreview ? itemMaterials(model.reading, item.id) : [];
-  // Persisted notesHidden applies only when a card has attached reading materials;
-  // note-only cards always open expanded so a prior preference never yields an empty shell.
-  const hasMaterials = readingIds.length > 0;
-  const effectiveNotesHidden = hasMaterials
-    ? notesHidden
-    : (noteOnlyHidden.focusKey === focusKey && noteOnlyHidden.hidden);
   const toggleNotes = () => {
-    if (hasMaterials) {
-      setNotesHidden(previous => {
-        const next = !previous;
-        writeStorageFlag(NOTES_HIDDEN_KEY, next);
-        return next;
-      });
-    } else {
-      setNoteOnlyHidden(previous => ({
-        focusKey,
-        hidden: previous.focusKey === focusKey ? !previous.hidden : true,
-      }));
-    }
+    setNotesHidden(previous => {
+      const next = !previous;
+      writeStorageFlag(NOTES_HIDDEN_KEY, next);
+      return next;
+    });
   };
   const toggleFiles = () => {
     setFilesHidden(previous => {
@@ -473,7 +459,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden: effectiveNotesHidden, onToggleNotes: toggleNotes,
+        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
         filesHidden, onToggleFiles: toggleFiles, materialEntries, onSelectMaterial: selectMaterial,
         readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
@@ -555,7 +541,16 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       return { binding: originalBinding, ids: next };
     });
   }, [originalBinding]);
-  const showNote = !taskPreview && Boolean(textField(item.body)) && !hasRedundantCardFaceNote({
+  const hasMaterials = readingIds.length > 0;
+  const activeLinkedMarkdownUnavailable = Boolean(
+    activeReadingFile
+    && isLinkedMarkdown(activeReadingFile)
+    && (!canReadLinkedMarkdown || failedLinkedMarkdownIds?.has(activeReadingId)),
+  );
+  const onPrimaryOrFallback = !hasMaterials
+    || activeReadingId === readingIds[0]
+    || activeLinkedMarkdownUnavailable;
+  const showNote = !taskPreview && Boolean(textField(item.body)) && onPrimaryOrFallback && !hasRedundantCardFaceNote({
     model,
     focusKind: focus.kind,
     item,
@@ -563,6 +558,9 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
     canReadLinkedMarkdown,
     failedLinkedMarkdownIds,
   });
+  const noteContent = focus.kind === 'edge'
+    ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} />
+    : <NodeNoteBody item={item} model={model} />;
   const { citedSources, attachedCitedCount, sourceCount } = itemSources(model.reading, readingIds, item);
   const activeMaterialIndex = Math.max(0, materialEntries.findIndex(entry => entry.id === activeReadingId));
   return <div className="lm-inspector-content">
@@ -607,21 +605,25 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       </ul>}
     </section>}
     {missing && <p className="lm-material-notice" role="status">Section “{initialFragment}” was not found in this document.</p>}
-    {showNote && <blockquote className="lm-author-note" data-card-section="note" data-has-materials={readingIds.length > 0 ? 'true' : undefined} data-collapsed={notesHidden ? 'true' : undefined}>
-      <button
-        type="button"
-        className="lm-author-note-toggle"
-        aria-expanded={!notesHidden}
-        aria-controls={notesHidden ? undefined : noteBodyId}
-        onClick={onToggleNotes}
-      >
-        <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
-        <strong>Note</strong>
-      </button>
-      {!notesHidden && <div id={noteBodyId} className="lm-author-note-body">
-        {focus.kind === 'edge' ? <RelationshipBody body={item.body} bodyFormat={item.bodyFormat} /> : <NodeNoteBody item={item} model={model} />}
-      </div>}
-    </blockquote>}
+    {showNote && (hasMaterials
+      ? <blockquote className="lm-author-note" data-card-section="note" data-has-materials="true" data-collapsed={notesHidden ? 'true' : undefined}>
+        <button
+          type="button"
+          className="lm-author-note-toggle"
+          aria-expanded={!notesHidden}
+          aria-controls={notesHidden ? undefined : noteBodyId}
+          onClick={onToggleNotes}
+        >
+          <span className="lm-author-note-caret" aria-hidden="true">{notesHidden ? '▸' : '▾'}</span>
+          <strong>Note</strong>
+        </button>
+        {!notesHidden && <div id={noteBodyId} className="lm-author-note-body">
+          {noteContent}
+        </div>}
+      </blockquote>
+      : <div className="lm-note-primary" data-card-section="note">
+        {noteContent}
+      </div>)}
     <MarkdownReader.Provider value={registerDocument}>
       {taskPreview ? <section className="lm-card-section lm-reading-files" aria-label="Reading materials">
         <TaskDocument task={taskPreview} document={taskDocument} />

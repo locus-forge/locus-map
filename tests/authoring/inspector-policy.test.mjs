@@ -7,6 +7,7 @@ import {
   captureAuthoredNoteNodeIds,
   evaluateInspectorPolicy,
   inspectorPolicyWarnings,
+  resolveInspectorPolicyMode,
 } from '../../src/authoring/inspectorPolicy.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { TASK_CARD_PROFILE } from '../../src/contract/diagramPresentation.js';
@@ -205,10 +206,12 @@ test('captureAuthoredNoteNodeIds distinguishes explicit details (even when equal
   assert.deepEqual([...sceneIds].sort(), ['body-note', 'details-note']);
 });
 
-test('evaluateInspectorPolicy enforces allow_note, required materials[0], dedicated markdown_dir, anchors, and exclusions', () => {
+test('evaluateInspectorPolicy enforces mode = either | note | document | dedicated, non-Markdown note exception, legacy aliases, anchors, and exclusions', () => {
   const source = {
     nodes: [
       { id: 'note-same', label: 'Same', kind: 'component', body: 'Own text', details: 'Own text' },
+      { id: 'note-only', label: 'Note Only', kind: 'component', body: 'Summary', details: 'Inline-only explanation' },
+      { id: 'note-html', label: 'Note With HTML', kind: 'component', body: 'Summary', details: 'Context for HTML report' },
       { id: 'fallback-ok', label: 'Fallback', kind: 'component', body: 'Card summary' },
       { id: 'html-first', label: 'HTML First', kind: 'component', body: 'Summary' },
       { id: 'linked-only', label: 'Linked', kind: 'component', body: 'Summary' },
@@ -230,11 +233,14 @@ test('evaluateInspectorPolicy enforces allow_note, required materials[0], dedica
     },
     items: {
       'note-same': ['pkgOk'],
+      'note-html': ['html'],
       'fallback-ok': ['pkgOk'],
       'html-first': ['html', 'pkgOk'],
       'linked-only': ['linked'],
       'outside-dir': ['pkgWrong'],
       'grouped-anchor': ['pkgGrouped'],
+      ext: ['pkgOk'],
+      r1: ['pkgOk'],
     },
     fragments: {
       'grouped-anchor': { pkgGrouped: 'child' },
@@ -243,25 +249,48 @@ test('evaluateInspectorPolicy enforces allow_note, required materials[0], dedica
   const model = cardModel({ ...source, reading });
   const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene: false });
 
-  // allow_note = false + optional => effectiveMarkdown = required
+  // mode = "either" (default): flags nodes mixing explicit details + Markdown material,
+  // while permitting note-only, document-only, and details + non-Markdown-only (note-html).
+  const eitherChecks = evaluateInspectorPolicy({
+    model,
+    authoredNoteNodeIds,
+    inspectorPolicy: { mode: 'either', markdown_dir: 'materials/components' },
+  });
+  assert.equal(eitherChecks.length, 1);
+  assert.equal(eitherChecks[0].code, 'INSPECTOR_MIXED_DESCRIPTION');
+  assert.deepEqual(eitherChecks[0].ids, ['note-same']);
+  assert.match(inspectorPolicyWarnings(eitherChecks)[0].message, /Keep one text owner per element/);
+
+  // mode = "note": flags internal nodes that attach Markdown materials; allows note-only and note-html.
+  const noteModeChecks = evaluateInspectorPolicy({
+    model,
+    authoredNoteNodeIds,
+    inspectorPolicy: { mode: 'note', markdown_dir: 'materials' },
+  });
+  assert.equal(noteModeChecks.length, 1);
+  assert.equal(noteModeChecks[0].code, 'INSPECTOR_MARKDOWN_DISALLOWED');
+  assert.deepEqual(noteModeChecks[0].ids.sort(), ['fallback-ok', 'grouped-anchor', 'html-first', 'linked-only', 'note-same', 'outside-dir']);
+
+  // mode = "document" (and legacy allow_note = false + optional): disallows details on nodes and requires materials[0] Markdown.
+  assert.equal(resolveInspectorPolicyMode({ allow_note: false, markdown: 'optional' }), 'document');
   const reqChecks = evaluateInspectorPolicy({
     model,
     authoredNoteNodeIds,
-    inspectorPolicy: { allow_note: false, markdown: 'optional', markdown_dir: 'materials/components' },
+    inspectorPolicy: { mode: 'document', markdown_dir: 'materials/components' },
   });
   const noteRow = reqChecks.find(row => row.code === 'INSPECTOR_NOTE_DISALLOWED');
   assert.equal(noteRow.severity, 'warning');
-  assert.deepEqual(noteRow.ids, ['note-same']);
+  assert.deepEqual(noteRow.ids.sort(), ['note-html', 'note-only', 'note-same']);
   const missRow = reqChecks.find(row => row.code === 'INSPECTOR_MARKDOWN_MISSING');
   assert.equal(missRow.severity, 'warning');
-  assert.deepEqual(missRow.ids, ['html-first']);
+  assert.deepEqual(missRow.ids.sort(), ['html-first', 'note-html', 'note-only']);
   assert.equal(reqChecks.some(row => row.code === 'INSPECTOR_MARKDOWN_LOCATION'), false);
 
-  // dedicated mode checks packaged topic-local location under markdown_dir, skips missing nodes, allows anchors.
+  // mode = "dedicated": checks packaged topic-local location under markdown_dir, skips missing nodes, allows anchors.
   const dedChecks = evaluateInspectorPolicy({
     model,
     authoredNoteNodeIds,
-    inspectorPolicy: { allow_note: false, markdown: 'dedicated', markdown_dir: 'materials/components' },
+    inspectorPolicy: { mode: 'dedicated', markdown_dir: 'materials/components' },
   });
   const locRow = dedChecks.find(row => row.code === 'INSPECTOR_MARKDOWN_LOCATION');
   assert.equal(locRow.severity, 'warning');
@@ -279,7 +308,7 @@ test('evaluateInspectorPolicy enforces allow_note, required materials[0], dedica
   assert.deepEqual(evaluateInspectorPolicy({
     model: taskModel,
     authoredNoteNodeIds,
-    inspectorPolicy: { allow_note: false, markdown: 'dedicated', markdown_dir: 'materials' },
+    inspectorPolicy: { mode: 'dedicated', markdown_dir: 'materials' },
   }), []);
 });
 

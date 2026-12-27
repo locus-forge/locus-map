@@ -438,11 +438,9 @@ export default {
     },
   );
   assert.deepEqual(forwardedPolicy, {
-    allow_note: false,
-    markdown: 'dedicated',
+    mode: 'dedicated',
     markdown_dir: 'materials',
-    effectiveMarkdown: 'dedicated',
-    sources: { allow_note: 'library', markdown: 'library', markdown_dir: 'library' },
+    sources: { mode: 'library', markdown_dir: 'library' },
   });
   assert.ok(!JSON.stringify(forwardedPolicy).includes(repo));
   assert.deepEqual(res.diagnostics.map(d => d.code).sort(), ['INSPECTOR_MARKDOWN_MISSING', 'INSPECTOR_NOTE_DISALLOWED']);
@@ -464,11 +462,9 @@ export default {
   );
   const failCheck = JSON.parse(await readFile(join(failDir, 'check.json'), 'utf8'));
   assert.deepEqual(failCheck.inspectorPolicy, {
-    allow_note: false,
-    markdown: 'dedicated',
+    mode: 'dedicated',
     markdown_dir: 'materials',
-    effectiveMarkdown: 'dedicated',
-    sources: { allow_note: 'library', markdown: 'library', markdown_dir: 'library' },
+    sources: { mode: 'library', markdown_dir: 'library' },
   });
   assert.ok(!JSON.stringify(failCheck.inspectorPolicy).includes(repo));
   assert.ok(failCheck.diagnostics.some(d => d.code === 'INSPECTOR_NOTE_DISALLOWED'));
@@ -494,8 +490,8 @@ export default {
       },
     },
   );
-  assert.equal(isolatedPolicy.allow_note, true);
-  assert.equal(isolatedPolicy.sources.allow_note, 'defaults');
+  assert.equal(isolatedPolicy.mode, 'either');
+  assert.equal(isolatedPolicy.sources.mode, 'defaults');
 
   // 4. Viewer unbuilt builds skip settings.toml resolution even when settings.toml is broken.
   await writeFile(join(lib, 'settings.toml'), '[broken\n');
@@ -792,7 +788,7 @@ export default {
     () => buildDiagram({
       sourcePath: mjsPath,
       outputDir: outLate,
-      inspectorPolicy: { allow_note: false, markdown: 'required', markdown_dir: 'materials', effectiveMarkdown: 'required', sources: { allow_note: 'library', markdown: 'library', markdown_dir: 'defaults' } },
+      inspectorPolicy: { mode: 'document', markdown_dir: 'materials', sources: { mode: 'library', markdown_dir: 'defaults' } },
     }, unverifiedRender()),
     error => (error.diagnostics ?? []).some(d => d.code === 'OFFICIAL_RENDER'),
   );
