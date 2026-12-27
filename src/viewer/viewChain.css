@@ -110,7 +110,8 @@
 .lm-saved-link button { margin-inline-start: .7em; }
 
 .lm-project-navigation { box-sizing: border-box; position: relative; width: var(--rail-width, 284px); max-width: 100%; }
-.lm-project-navigation .lm-rail-heading { align-items: center; flex-wrap: wrap; min-height: 36px; gap: 3px; padding: 4px 10px; }
+.lm-project-navigation .lm-rail-heading { align-items: center; gap: 2px; padding: 4px 6px 4px 10px; min-height: 28px; }
+.lm-project-navigation .lm-rail-heading h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lm-bookmark button:hover { background: var(--lm-accent-soft); color: var(--lm-accent-ink); }
 .lm-project-navigation nav { --tree-gutter: 4px; padding-inline: 4px 6px; overflow-anchor: none; }
 /* Align siblings, reserving a disclosure column only in trees with groups. */
@@ -141,8 +142,8 @@
 .lm-tree-row[data-selected] { color: var(--lm-accent-ink); background: var(--lm-accent-soft); }
 .lm-tree-row[data-selected] strong { font-weight: 600; }
 .lm-tree-row[data-active-branch] { color: var(--lm-accent-ink); background: var(--lm-surface-hover); }
-.lm-reveal-current { cursor: pointer; border: 0; background: transparent; color: var(--lm-accent); font: inherit; font-size: 11px; }
-.lm-reveal-current:hover { text-decoration: underline; }
+.lm-reveal-current { flex: none; cursor: pointer; border: 0; border-radius: var(--lm-radius-xs); padding: 4px; background: transparent; color: var(--lm-accent); }
+.lm-reveal-current:hover { background: var(--lm-accent-soft); }
 .lm-tree-hint { z-index: 12; max-width: min(480px, calc(100vw - 12px)); padding: 5px 8px; white-space: pre-line; overflow-wrap: anywhere; border-radius: var(--lm-radius-xs); background: var(--lm-tooltip-bg); color: var(--lm-tooltip-text); pointer-events: none; font: 12px/1.4 var(--lm-font); box-shadow: var(--lm-shadow-sm); }
 .lm-tree-hint { position: fixed; }
 .lm-workspace-menu, .lm-file-menu, .lm-header-panel { display: contents; }
@@ -152,17 +153,19 @@
 }
 .lm-header-trigger .lm-control-icon:last-child { width: 12px; }
 .lm-file-menu > .lm-header-trigger { display: none; }
-/* File details belong to the selected page, outside its navigation button. */
-.lm-document-location { padding: 3px 8px 6px; font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+/* Files stay outside the scrolling tree. The active file always owns the first line. */
+.lm-document-location { --file-row: 22px; --file-gap: 2px; flex: none; padding: 0 8px 5px; font-size: 12px; min-width: 0; }
 .lm-document-location:empty { display: none; }
-.lm-project-folder { padding: 5px 10px; border-top: 1px solid var(--lm-border); font-size: 12px; overflow: auto; max-height: 25%; }
-.lm-project-navigation > .lm-document-location { overflow: auto; max-height: 35%; border-top: 1px solid var(--lm-border); }
-.lm-project-location { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
-.lm-location-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 5px; min-width: 0; color: var(--lm-muted); }
-.lm-location-document-item { align-items: flex-start; }
-.lm-location-name { min-width: 0; overflow-wrap: anywhere; user-select: all; }
-.lm-location-path { width: 100%; font: 11.5px/1.4 var(--lm-mono); color: var(--lm-text); }
-.lm-location-status { color: var(--lm-accent-ink); }
+.lm-project-folder { flex: none; padding: 5px 8px; border-top: 1px solid var(--lm-border); font-size: 12px; }
+.lm-project-navigation > .lm-document-location { border-bottom: 1px solid var(--lm-border); margin-bottom: 4px; }
+.lm-project-location { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--file-gap, 2px); }
+.lm-document-location[data-has-sources] .lm-project-location { grid-template-rows: repeat(2, var(--file-row)); }
+.lm-location-item { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: var(--file-row, 22px); color: var(--lm-muted); }
+.lm-location-item > .lm-control-icon { width: 14px; height: 14px; }
+.lm-location-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
+/* Give the filename priority. At minimum width keep its stem instead of just the extension. */
+.lm-location-path { direction: rtl; text-align: left; font: 11.5px/1.4 var(--lm-mono); color: var(--lm-text); }
+.lm-location-filename { display: inline-block; vertical-align: bottom; max-width: calc(100% - 1ch); overflow: hidden; text-overflow: ellipsis; }
 .lm-location-document-item .lm-file-action[data-path-action="copy"] { color: var(--lm-accent-ink); }
 .lm-project-location .lm-file-actions { opacity: .72; transition: opacity 120ms ease; }
 .lm-location-item:is(:hover, :focus-within) .lm-file-actions { opacity: 1; }
@@ -176,6 +179,7 @@
 .lm-file-action:hover:not([aria-disabled="true"]), .lm-file-action:focus-visible:not([aria-disabled="true"]) { background: var(--lm-accent-soft); color: var(--lm-accent-ink); }
 .lm-file-action[aria-disabled="true"] { opacity: .4; cursor: default; }
 .lm-file-action-copied { color: var(--lm-success-text); }
+.lm-file-action[data-copy-state="failed"] .lm-file-action-icon { color: var(--lm-warn-text); }
 .lm-file-action-icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .lm-file-action-tip { display: none; position: absolute; z-index: 12; top: calc(100% + 4px); right: 0; width: max-content; max-width: min(240px, 70vw); padding: 3px 7px; white-space: normal; text-align: left; background: var(--lm-tooltip-bg); color: var(--lm-tooltip-text); border-radius: var(--lm-radius-xs); font: 11.5px/1.35 var(--lm-font); pointer-events: none; box-shadow: var(--lm-shadow-sm); }
 .lm-file-action:is(:hover, :focus-visible) .lm-file-action-tip { display: block; }

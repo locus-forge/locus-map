@@ -9,7 +9,7 @@ import { inspectSavedSemanticScene, resolveSavedSemanticSelection } from '../ada
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
 import { createChainEditorSession } from './chainEditorSession.js';
-import { ProjectLocation } from './ProjectLocation.jsx';
+import { LocationPath, ProjectLocation } from './ProjectLocation.jsx';
 import { PathActionButtons } from './PathActions.jsx';
 import { ProjectRail } from './ProjectRail.jsx';
 import { chainDetailTargets, destinationTitle, qualifiedDetailTargets } from './projectNavigation.js';
@@ -710,11 +710,11 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     const timer = setTimeout(() => setLocationCopyStatus(''), 2400);
     return () => clearTimeout(timer);
   }, [locationCopyStatus]);
-  const location = binding && (workspace ? <ProjectLocation showProject={false} workspace={workspace} library={project.catalog.library} folder={folder} isDraft={isDraft}
+  const location = binding && (workspace ? <ProjectLocation showProject={false} workspace={workspace} library={project.catalog.library} folder={folder}
     documentPath={binding.documentPath} relativePath={binding.path} sourcePath={sourcePath}
     onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
     onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
-    : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
+    : <span className="lm-location-item"><LocationPath text={binding.path || folder} />
       {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
       {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
     </span>);
@@ -731,12 +731,12 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       {railOpen && (project?.route ? <ProjectRail id={navigationId} catalog={project.catalog} route={project.route} active={stage?.active} onNavigate={project.navigate} location={location} {...project.libraryRail} />
         : <aside id={navigationId} className="lm-chain-navigation" aria-label="Diagram navigation">
         <div className="lm-rail-heading"><h2>Diagrams</h2><span>{navigation.length} {navigation.length === 1 ? 'diagram' : 'diagrams'}</span></div>
+        {location && <div className="lm-document-location">{location}</div>}
         <nav aria-label="All diagrams">{navigation.map(({ view: candidate, depth }, index) => <button
           key={candidate.id} type="button" data-target-view-id={candidate.id} aria-current={candidate.id === viewId ? 'page' : undefined}
           style={{ '--view-depth': depth }} title={candidate.question} onClick={() => selectView(candidate.id)}>
           <span className="lm-view-number">{String(index + 1).padStart(2, '0')}</span><span><strong>{candidate.title}</strong><small>{candidate.family}</small></span>
         </button>)}</nav>
-        {location && <div className="lm-document-location">{location}</div>}
         <p className="lm-rail-note">Select a diagram to explore it. Use the link in a card’s corner to open its details.</p>
       </aside>)}
       <div className="lm-chain-layout">

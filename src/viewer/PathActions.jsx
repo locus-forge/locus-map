@@ -27,9 +27,9 @@ export function projectRelativePath({ projectPath, documentPath, libraryPath, li
       return `${libPrefix}/${rel}`;
     }
     if (root && lib && lib === root) return rel;
-    const folder = typeof libraryFolder === 'string' && libraryFolder.trim() ? libraryFolder.trim().replace(/^\/+|\/+$/gu, '') : '';
-    if (folder && !rel.startsWith(`${folder}/`)) return `${folder}/${rel}`;
-    return rel;
+    const folder = normalizePath(libraryFolder || lib).split('/').at(-1);
+    // The catalog path is always relative to the library, even for a namesake subfolder.
+    return folder ? `${folder}/${rel}` : rel;
   }
   return '';
 }
@@ -44,6 +44,11 @@ export function ActionIcon({ name }) {
     case 'copied':
       return <svg className="lm-file-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M5 13l4 4L19 7" />
+      </svg>;
+    case 'failed':
+      return <svg className="lm-file-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v6m0 4v-1" />
       </svg>;
     case 'finder':
       return <svg className="lm-file-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -165,11 +170,13 @@ export function PathActionButtons({
       type="button"
       className={copyState === 'copied' ? 'lm-file-action lm-file-action-copied' : 'lm-file-action'}
       data-path-action="copy"
+      data-copy-state={copyState}
       aria-label={copyLabel}
+      aria-description={copyNotice || undefined}
       title={!showTooltips ? copyTooltip : undefined}
       onClick={handleCopy}
     >
-      <ActionIcon name={copyState === 'copied' ? 'copied' : 'copy'} />
+      <ActionIcon name={copyState === 'idle' ? 'copy' : copyState} />
       {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{copyTooltip}</span>}
     </button>}
     {zedAfterCopy && zedButton}
