@@ -11,13 +11,13 @@ import { launchWorkspace } from '../helpers/workspace-cli.mjs';
 const require = createRequire(import.meta.url);
 const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
 
-async function makeWorkspace(base) {
+async function makeWorkspace(base, extra = []) {
   const home = join(base, 'home');
   const registry = join(home, '.locus-map');
   await mkdir(registry, { recursive: true });
   const text = await documentText();
   const projects = [];
-  for (const name of ['Personal', 'Locus Map', 'Research Archive', 'Data Engineering', 'Forecast Service']) {
+  for (const name of ['Personal', 'Locus Map', 'Research Archive', 'Data Engineering', 'Forecast Service', ...extra]) {
     const root = join(base, name);
     const folder = join(root, '.locus-map');
     for (const page of ['overview', 'detail']) {
@@ -60,7 +60,7 @@ test('the home link recovers a stale project on the same origin and protects uns
   const home = page.getByRole('link', { name: 'Locus Map home', exact: true });
   const active = page.locator('.lm-project-active > .lm-project-active');
   const selected = name => active.locator(`[data-target-map-id="${name}/${name}.locus-map.json"][aria-current="page"]`);
-  const picker = page.getByRole('combobox', { name: 'Switch project' });
+  const picker = active.getByRole('navigation', { name: 'Projects', exact: true });
   const alert = page.locator('.lm-chain-file-message[role="alert"]');
 
   async function goHome() {
@@ -162,4 +162,70 @@ test('the home link recovers a stale project on the same origin and protects uns
   await goHome();
   assert.equal(new URL(page.url()).origin, single.origin);
   assert.deepEqual(errors, []);
+});
+
+test('the project menu follows Contents, preserves selection until confirmed and folds into the narrow header', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
+  timeout: 60_000,
+}, async t => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'map-project-menu-')));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const viewer = await launchWorkspace(await makeWorkspace(base, ['Prediction']));
+  t.after(() => viewer.close());
+  const browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain', '--password-store=basic'],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(7000);
+  await page.goto(viewer.url.href);
+  const active = page.locator('.lm-project-active article.lm-view-chain');
+  const trigger = active.getByRole('button', { name: 'Switch project' });
+  const list = active.locator('.lm-project-strip');
+  const rail = active.locator('.lm-project-navigation');
+  const toggle = active.getByRole('button', { name: 'Toggle diagram navigation' });
+  const stage = active.locator('.lm-viewer-stage');
+  await stage.waitFor();
+  await rail.getByRole('separator').press('ArrowRight');
+  const bounds = await stage.boundingBox();
+  await trigger.click();
+  await list.waitFor();
+  const sidebar = await rail.boundingBox(), menu = await list.boundingBox();
+  assert.equal(menu.x, sidebar.x + 6);
+  assert.equal(menu.width, sidebar.width - 12);
+  assert.deepEqual(await stage.boundingBox(), bounds);
+  assert.equal(await list.locator('button').count(), 6);
+  assert.equal(await list.locator(':focus').textContent(), 'Locus Map');
+  await page.keyboard.press('End');
+  assert.equal(await list.locator(':focus').textContent(), 'Prediction');
+  assert.equal(await list.locator('[aria-current]').textContent(), 'Locus Map');
+  await page.keyboard.press('Escape');
+  assert.ok(await trigger.evaluate(el => el === document.activeElement));
+  assert.ok(await list.isHidden());
+  await trigger.press('Space');
+  await page.keyboard.press('Tab');
+  assert.ok(await list.isHidden());
+  assert.ok(await page.evaluate(() => document.activeElement !== document.body));
+  await toggle.click();
+  await trigger.press('ArrowDown');
+  assert.equal((await list.boundingBox()).x, (await trigger.boundingBox()).x);
+  await stage.click({ position: { x: 600, y: 200 } });
+  assert.ok(await list.isHidden());
+  await trigger.click();
+  await page.keyboard.type('pre');
+  assert.equal(await list.locator(':focus').textContent(), 'Prediction');
+  await page.keyboard.press('Enter');
+  await trigger.filter({ hasText: 'Prediction' }).waitFor();
+  await trigger.click();
+  await page.setViewportSize({ width: 360, height: 600 });
+  await list.waitFor({ state: 'hidden' });
+  const group = active.getByRole('button', { name: 'Projects and library' });
+  await group.click();
+  assert.ok(await trigger.isHidden());
+  assert.equal(await list.locator('[aria-current]').innerText(), 'Prediction');
+  assert.ok(await list.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await list.getByRole('button', { name: 'Personal' }).click();
+  await list.locator('[aria-current="page"][title="Personal"]').waitFor({ state: 'attached' });
+  assert.ok(await list.isHidden());
 });

@@ -1,6 +1,6 @@
 ---
-updated: "2026-12-27T14:20:18Z"
-source_commit: "28fd93488988"
+updated: "2026-12-27T14:36:45Z"
+source_commit: "4575b2741325"
 update_event: "user_request"
 context: "changes=L files=17"
 ---
@@ -473,8 +473,14 @@ native element geometry. Native edits remain intact across view/edit/view transi
 
 With a Markdown document open, choose **Show document outline** beside
 **Back to previous details**. The left column follows the active document.
-Choose **Document start** to skip a long note, or a heading to move focus to
-that section. **Note** appears when the card has an authored note. Jumping to a collapsed note leaves it collapsed.
+Choose the document title or a section heading to move focus there. A
+document with just one heading has one entry. If the card has a note,
+**Note** appears above a thin divider. Choose the title below it to skip
+the note, or **Note** to return without changing its expanded state.
+
+If text precedes the first heading, the file name or task title below
+**Note** takes you to the beginning of that text. A document without a
+note or headings has no outline control.
 
 Use Tab to reach the outline, Up and Down to move between entries, Home or
 End to reach the first or last entry, and Enter or Space to follow one.

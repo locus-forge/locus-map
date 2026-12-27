@@ -474,11 +474,7 @@ name = "Personal"
 folder = "maps"
 `);
 
-  const picker = page.getByRole('combobox', { name: 'Switch project' });
-  const switchTo = async label => {
-    if (await picker.isVisible()) await picker.selectOption({ label }, wait);
-    else await button(label).click(wait);
-  };
+  const switchTo = label => button(label).click(wait);
   const measure = () => page.evaluate(() => {
     const active = document.querySelector('.lm-project-active:has(> article)') ?? document.querySelector('article.lm-view-chain');
     const box = selector => {
@@ -491,8 +487,8 @@ folder = "maps"
     const toggle = active?.querySelector('.lm-rail-toggle');
     return {
       brandCount: active?.querySelectorAll('.lm-chain-brand').length ?? 0,
-      tabs: [...(active?.querySelectorAll('.lm-project-picker option') ?? [])].map(item => ({
-        name: item.textContent.trim(), current: item.selected ? 'page' : null,
+      tabs: [...(active?.querySelectorAll('.lm-project-strip button') ?? [])].map(item => ({
+        name: item.textContent.trim(), current: item.getAttribute('aria-current'),
       })),
       picker: box('.lm-project-picker'),
       strip: box('.lm-project-strip'),
@@ -549,7 +545,7 @@ folder = "maps"
       const trigger = button('Projects and library');
       await trigger.click(wait);
       const open = await measure();
-      assert(open.picker?.width > 0 && open.tabs.some(tab => tab.current === 'page'), `${contextLabel}: no current library in the project switcher`);
+      assert(!open.picker?.width && open.strip?.width > 0 && open.tabs.some(tab => tab.current === 'page'), `${contextLabel}: no current library in the project switcher`);
       assert.deepEqual(open.stage, after.stage, `${contextLabel}: opening library actions moved the drawing`);
       assert.equal(open.headerOverflow, 0, `${contextLabel}: open project menu overflow`);
       await page.keyboard.press('Escape');
@@ -622,7 +618,7 @@ folder = "maps"
   await button('Tasks').click(wait);
   await page.locator('.lm-task-source').waitFor(wait);
   assert.equal(await page.locator('.lm-chain-brand').count(), 0);
-  assert.deepEqual(await page.locator('article:has(.lm-task-source) .lm-project-picker option').allTextContents(),
+  assert.deepEqual(await page.locator('article:has(.lm-task-source) .lm-project-strip button').allTextContents(),
     ['Forecast Service', 'Research Archive', 'Data Engineering', 'Locus Map', 'Personal']);
   await button('Maps').click(wait);
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);

@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-27T02:54:02Z"
-source_commit: "52871d78c864"
+updated: "2026-12-27T14:36:46Z"
+source_commit: "4575b2741325"
 update_event: "user_request"
-context: "changes=XL files=37"
+context: "changes=L files=17"
 ---
 
 # Accepted viewer design decisions
@@ -49,6 +49,10 @@ keeps one formatted document and lists citations directly under **Sources**.
 On 2026-12-16 the owner chose [different margins for initial framing and Fit](VIEWER.md#zoom-and-framing)
 to reduce overlap with the menu and minimap. One zoom step after Fit
 recovers the full fitted scale unless the lower zoom limit intervenes.
+
+The [project menu](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#align-the-project-menu-with-contents-2026-12-27)
+follows the width of Contents. The [document outline](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#use-the-document-heading-in-the-outline-2026-12-27)
+uses the opening heading and separates an optional note.
 
 The [single header decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#one-workspace-header-2026-12-27)
 keeps the drawing area stable when readers open a card link, inspect a file

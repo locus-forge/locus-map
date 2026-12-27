@@ -28,10 +28,11 @@ model.reading = {
   files: {
     guide: { kind: 'markdown', name: 'guide.md', sourcePath: 'docs/guide.md', text, images: {} },
     local: { kind: 'original', sourcePath: 'docs/local.md' },
+    single: { kind: 'markdown', name: 'single.md', text: '# Price forecast without dividends\n\n' + paragraph, images: {} },
     empty: { kind: 'markdown', name: 'empty.md', text: 'No headings', images: {} },
     other: { kind: 'original', sourcePath: 'docs/other.pdf' },
   },
-  items: { api: ['guide', 'local', 'empty', 'other'] },
+  items: { api: ['guide', 'local', 'single', 'empty', 'other'], worker: ['empty'] },
   fragments: { api: { local: 'обзор-1', empty: 'missing' } },
 };
 const linked = text.replace('Runbook', 'Linked guide').replace('title: Hidden', 'title: Hidden\nauthor: Example').replaceAll('\n', '\r\n');
