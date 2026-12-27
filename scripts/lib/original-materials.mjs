@@ -5,7 +5,7 @@ import { openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { hasHtmlOriginal, isLinkedMarkdown, readingLimits } from '../../src/contract/readingMaterials.js';
 import { citationFilePath, isPortablePath } from '../../src/contract/safety.js';
 
-import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
+import { findHostApps, openInEditor, openInFileManager } from './host-apps.mjs';
 const unavailable = 'The original file is unavailable under the declared source root.';
 const notFound = 'File not found under the declared source root (unavailable).';
 const unreadable = 'Permission denied reading the original file under the declared source root (unavailable).';
@@ -136,15 +136,16 @@ function isAssignedHtml(snapshot, kind, id, expectedPath) {
   return false;
 }
 
-export async function originalMaterials(sourceRoot, expectedIdentity) {
+export async function originalMaterials(sourceRoot, expectedIdentity, hostApps) {
   if (!sourceRoot) return null;
   const root = expectedIdentity === undefined ? await fs.realpath(sourceRoot).catch(() => null) : sourceRoot;
   const stat = root && await fs.lstat(root).catch(() => null);
   const identity = stat?.isDirectory() && `${stat.dev}:${stat.ino}`;
   const projectRoot = identity && (expectedIdentity === undefined || identity === expectedIdentity) && { path: root, identity };
-  const editor = await findZed();
-  const fileManager = await findFileManager();
-  const noEditor = 'The Zed command is unavailable on the viewer host.';
+  const apps = hostApps ?? await findHostApps();
+  const { fileManager } = apps;
+  const noEditor = 'The editor is unavailable on the viewer host.';
+  const editorStatus = apps.choices.some(choice => choice.available) ? 'available' : noEditor;
   const noFileManager = 'The file manager command is unavailable on the viewer host.';
   const noSourceRoot = 'The declared source root is unavailable. Restart the viewer with its repository directory.';
 
@@ -218,12 +219,13 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
         return { opened: true };
       } catch { return { reason: `${fileManager.name} could not open the file folder.` }; }
     }
+    const editor = apps.editor(mode);
     if (!editor) return { reason: noEditor };
     if (target.reason) return target;
     try {
-      await openInZed(editor, [target.path], { line });
+      await openInEditor(editor, [target.path], { line });
       return { opened: true };
-    } catch { return { reason: 'Zed could not open the original file.' }; }
+    } catch { return { reason: `${editor.name} could not open the original file.` }; }
   }
 
   return {
@@ -281,23 +283,24 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
         .filter(([, file]) => file.kind !== 'original' && file.name
           && path.join(topicDir, file.name) === path.join(projectRoot.path, file.sourcePath))
         .map(([id]) => id);
-      const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (editor ? 'available' : noEditor)]));
+      const originals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || editorStatus]));
       const originalReveals = Object.fromEntries(located.map(({ id, target }) => [id, target.reason || (fileManager ? 'available' : noFileManager)]));
       const sources = [...declaredSourcePaths(snapshot)];
       const locatedSources = await Promise.all(sources.map(async sourcePath => ({ sourcePath, target: await cachedLocatePath(sourcePath) })));
       const sourceFiles = Object.fromEntries(locatedSources.map(({ sourcePath, target }) => [sourcePath, {
-        zed: target.reason || (editor ? 'available' : noEditor),
+        editor: target.reason || editorStatus,
         reveal: target.reason || (fileManager ? 'available' : noFileManager),
       }]));
       const sourceActions = sources.length
         ? {
-          zed: !projectRoot ? noSourceRoot : (editor ? 'available' : noEditor),
+          editor: !projectRoot ? noSourceRoot : editorStatus,
           reveal: !projectRoot ? noSourceRoot : (fileManager ? 'available' : noFileManager),
         }
         : undefined;
       return {
         ...snapshot,
         originals,
+        ...((files.length || sources.length) && { editors: apps.choices }),
         ...(files.length ? { originalReveals, colocatedMaterialIds } : {}),
         ...(sources.length ? { sourceFiles, sourceActions } : {}),
         ...((files.length || sources.length) && fileManager ? { fileManagerName: fileManager.name } : {}),
@@ -318,11 +321,11 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       const file = assigned(snapshot, id, expectedPath);
       if (!file) return { reason: unavailable };
       if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
-      if (mode !== 'reveal' && !editor) return { reason: noEditor };
+      if (mode !== 'reveal' && !apps.editor(mode)) return { reason: noEditor };
       const target = await locate(file);
       if (target.reason) return target;
       if (line !== undefined) {
-        if (mode !== 'zed' || (file.kind !== 'markdown' && !isLinkedMarkdown(file))
+        if (mode === 'reveal' || (file.kind !== 'markdown' && !isLinkedMarkdown(file))
           || !Number.isSafeInteger(line) || line < 1) return { reason: 'Invalid Markdown line.' };
         const original = await readMarkdownText(target.path);
         if (original.reason) return original;
@@ -336,7 +339,7 @@ export async function originalMaterials(sourceRoot, expectedIdentity) {
       const resolvedPath = citationFilePath(expectedPath);
       if (!resolvedPath || !isDeclaredSourcePath(snapshot, resolvedPath)) return { reason: unavailable };
       if (mode === 'reveal' && !fileManager) return { reason: noFileManager };
-      if (mode !== 'reveal' && !editor) return { reason: noEditor };
+      if (mode !== 'reveal' && !apps.editor(mode)) return { reason: noEditor };
       const target = await locatePath(resolvedPath);
       return launchTarget(target, mode);
     },

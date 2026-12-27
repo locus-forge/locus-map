@@ -114,7 +114,7 @@ async function checkMaterialActions(input, scene) {
     onReady={() => { ready = true; }} />);
   await until(() => ready && !document.querySelector('.lm-mode button').disabled, 'Material fixture did not install');
   await choose();
-  const zed = () => card().querySelector(':is(.lm-inspector-material, .lm-material-source) [data-path-action="zed"]');
+  const zed = () => card().querySelector(':is(.lm-inspector-material, .lm-material-source) [data-path-action="editor"]');
   const picker = () => card().querySelector('[data-material-picker]');
   const option = id => card().querySelector(`[data-material-option="${id}"]`);
   const selectMaterial = id => {

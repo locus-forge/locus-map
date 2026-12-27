@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T17:33:47Z"
-source_commit: "8b95c1c611df"
+updated: "2026-12-27T17:46:35Z"
+source_commit: "90fac28ee5c6"
 update_event: "user_request"
-context: "changes=L files=11"
+context: "changes=XL files=44"
 ---
 
 # Viewing and saving the result file
@@ -54,11 +54,11 @@ helpers and any state file. Refreshing the library does not execute the modules.
 
 ### Build an unbuilt topic
 
-Open the writable operator address for a library registered in `projects.toml`. Select an **UNBUILT** row in **Contents** and check the source path. Use **Open source in Zed** when available.
+Open the writable operator address for a library registered in `projects.toml`. Select an **UNBUILT** row in **Contents** and check the source path. Use the source button to open it in your [selected editor](VIEWER-LAUNCH.md#choose-an-editor).
 
 **Build only trusted sources.** JavaScript runs as local Node code with your permissions, including access to files and the environment. Review its imports and any code in referenced materials too. The worker limits runtime and output but provides no sandbox. Opening a topic or refreshing the library never runs the module.
 
-Select **Build** next to **Open source in Zed**. For a map source, the viewer checks the result with the [usual browser build](DIAGRAM-SOURCE.md#output-and-failure-behavior), creates the sibling map and opens its first saved view. For example, `billing/billing.mjs` creates `billing/billing.locus-map.json`. If you leave the topic, the build can finish without moving you back. Use **Refresh library** to find it.
+Select **Build** next to the source button. For a map source, the viewer checks the result with the [usual browser build](DIAGRAM-SOURCE.md#output-and-failure-behavior), creates the sibling map and opens its first saved view. For example, `billing/billing.mjs` creates `billing/billing.locus-map.json`. If you leave the topic, the build can finish without moving you back. Use **Refresh library** to find it.
 
 - A namesake `.puml` source up to 24 MiB or a parseable `.mjs` file up to 1 MiB with an explicit `default`, `diagram` or `source` export builds a map. **DRAFT** marks a variant and does not prevent a build.
 - For a parseable `.mjs` within the same limit without a recognized map export, **Build** runs the script once. Its working directory is the declared source root, or the topic folder if no source root is configured. The script can overwrite files. A failure can leave partial changes. Review its code before running or retrying.
@@ -84,7 +84,7 @@ At the bottom of **Contents**, the project folder comes first, followed by the c
 
 Paths start at the project directory (`source_root` when configured). For example, a map in the project's library shows `.locus-map/billing/billing.locus-map.json`. A library outside that directory uses its own folder name as the prefix. See **Viewer settings** for the full roots. Hover over a shortened path to read it or select the text to copy the entire relative path. **Copy full path** copies the absolute local path. Shared views without host access show and copy only the portable path.
 
-Use the folder icon to reveal a file or the Zed icon to open it. The controls beside the project name act on the declared source directory or, without one, the library folder. A missing source directory leaves document actions available. Opening a copied link or disabling saving keeps available local file actions. A manual import has no registered project path.
+Use the folder icon to reveal a file or the editor icon to open it. The controls beside the project name act on the declared source directory or, without one, the library folder. A missing source directory leaves document actions available. Opening a copied link or disabling saving keeps available local file actions. A manual import has no registered project path.
 
 ## Open a saved document
 
@@ -239,7 +239,7 @@ A temporary file is created in the same directory and replaces the previous one 
 
 If the response is lost after a possible write, the client only rereads the document. A match with the sent snapshot confirms that snapshot. Different content means a conflict; an unavailable read leaves the outcome unknown. There is no repeated write and no blind rollback. Local edits are available in the window; **Download a copy** lets you save a separate portable file before reopening.
 
-Isolated `locus-map view` launches targeting files under `.locus-map/` or the launch directory infer `--source-root` automatically to enable **Open in Zed** on attached Markdown, HTML and canvas sources. Pass `--source-root DIR` to bind a different source checkout, or `--no-source-root` to disable original-file links:
+Isolated `locus-map view` launches targeting files under `.locus-map/` or the launch directory infer `--source-root` automatically to enable editor actions on attached Markdown, HTML and canvas sources. Pass `--source-root DIR` to bind a different source checkout, or `--no-source-root` to disable original-file links:
 
 ```sh
 # From the project root
@@ -247,7 +247,7 @@ locus-map view --local --read-only
 locus-map view billing --source-root . --read-only
 ```
 
-The same option works with a saved document and with original-only references declared in the details index. The viewer resolves each declared `sourcePath` under that root and opens the existing regular file with the host's `zed` command. Both the editor action and **Copy path** work independently of Save permission. Imported files retain their packaged reading materials. Opening an original in Zed requires the file-backed viewer, the declared root and Zed on its executable path.
+The same option works with a saved document and with original-only references declared in the details index. The viewer resolves each declared `sourcePath` under that root and opens the existing regular file in the selected editor. Both the editor action and **Copy path** work independently of Save permission. Imported files retain their packaged reading materials. Opening an original requires the file-backed viewer, a source root and an available editor.
 
 Attached HTML materials in the Inspector offer **Preview HTML** (floating sandboxed preview) and **Open in browser ↗**; declared HTML `sources` and `evidence` offer **Open in browser ↗** while keeping the Inspector open. HTML originals are served on the main viewer port via two HMAC-signed same-origin routes:
 

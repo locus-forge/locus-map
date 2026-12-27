@@ -786,10 +786,10 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.equal(detailRow.sourcePath, 'overview/nested/nested.mjs');
   assert.equal((await viewer.client.document(detailMap).read()).documentPath, fixture.detail);
 
-  await viewer.client.openInZed();
-  await viewer.client.openInZed(detailMap);
-  await viewer.client.openInZed(detailMap, 'source');
-  await viewer.client.openInZed(overviewMap);
+  await viewer.client.openInEditor();
+  await viewer.client.openInEditor(detailMap);
+  await viewer.client.openInEditor(detailMap, 'source');
+  await viewer.client.openInEditor(overviewMap);
   const expected = ['--', sourceRoot, '--', fixture.detail, '--', siblingSource, '--', fixture.overview];
   const args = () => fs.readFile(capture, 'utf8').then(value => value.trimEnd().split('\n'));
   assert.deepEqual(await args(), expected);
@@ -806,7 +806,7 @@ printf '%s\\n' "$@" >> '${capture}'
   })).status, 404);
   await fs.rename(fixture.detail, fixture.detail + '.original');
   await fs.symlink(fixture.overview, fixture.detail);
-  await assert.rejects(viewer.client.openInZed(detailMap));
+  await assert.rejects(viewer.client.openInEditor(detailMap));
   assert.deepEqual(await args(), expected);
 
   await viewer.close();
@@ -815,14 +815,14 @@ printf '%s\\n' "$@" >> '${capture}'
     libraryRoot: differentProject.folder, port: Number(viewer.address.port), readOnly: true,
   });
   assert.equal(replacement.address.origin, viewer.address.origin);
-  await assert.rejects(viewer.client.openInZed(), { code: 'WORKSPACE_REFUSED' });
-  await assert.rejects(viewer.client.openInZed(overviewMap), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(viewer.client.openInEditor(), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(viewer.client.openInEditor(overviewMap), { code: 'WORKSPACE_REFUSED' });
   assert.deepEqual(await args(), expected);
 
   assert.equal((await replacement.client.readCatalog()).workspace.projectPath, differentProject.folder);
   const missing = await fixture.start({ libraryRoot: fixture.folder, sourceRoot: path.join(fixture.folder, 'absent'), readOnly: true });
   assert.equal((await missing.client.readCatalog()).workspace.projectAvailable, false);
-  await assert.rejects(missing.client.openInZed());
+  await assert.rejects(missing.client.openInEditor());
 });
 
 test('local build needs a registered writable operator and an unchanged unbuilt topic, without command input', async t => {
@@ -1378,12 +1378,12 @@ printf '%s\\n' "$@" >> '${capture}'
   assert.equal(unbuiltRow.status, 'unbuilt');
   assert.equal(unbuiltRow.sourcePath, 'pending/pending.mjs');
 
-  await viewer.client.openInZed(unbuiltMap, 'source');
+  await viewer.client.openInEditor(unbuiltMap, 'source');
   const args = (await fs.readFile(capture, 'utf8')).trimEnd().split('\n');
   assert.deepEqual(args, ['--', unbuiltSource]);
 
   // Document target, document reads, and authenticated POST /api/project/open must stay rejected for unbuilt maps.
-  await assert.rejects(viewer.client.openInZed(unbuiltMap), { code: 'OPEN_FAILED' });
+  await assert.rejects(viewer.client.openInEditor(unbuiltMap), { code: 'OPEN_FAILED' });
   await assert.rejects(viewer.client.document(unbuiltMap).read(), { code: 'PROJECT_ADDRESS_NOT_FOUND' });
   const writeToken = new URLSearchParams(viewer.address.hash.slice(1)).get('write');
   const openResponse = await viewer.fetcher(viewer.endpoint('/open', unbuiltMap), {
@@ -1395,7 +1395,7 @@ printf '%s\\n' "$@" >> '${capture}'
   // Hardlinked unbuilt source must be refused without invoking Zed.
   const hardlinkedAlias = path.join(fixture.folder, 'hardlinked-pending.mjs');
   await fs.link(unbuiltSource, hardlinkedAlias);
-  await assert.rejects(viewer.client.openInZed(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
+  await assert.rejects(viewer.client.openInEditor(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
   assert.deepEqual((await fs.readFile(capture, 'utf8')).trimEnd().split('\n'), ['--', unbuiltSource]);
   await fs.rm(hardlinkedAlias);
 
@@ -1405,7 +1405,7 @@ printf '%s\\n' "$@" >> '${capture}'
   await fs.writeFile(path.join(realDir, 'pending.mjs'), 'throw new Error("NEVER EXECUTE SYMLINKED MJS");\n');
   await fs.rm(path.dirname(unbuiltSource), { recursive: true });
   await fs.symlink(realDir, path.dirname(unbuiltSource));
-  await assert.rejects(viewer.client.openInZed(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
+  await assert.rejects(viewer.client.openInEditor(unbuiltMap, 'source'), { code: 'DOCUMENT_MISSING' });
   assert.deepEqual((await fs.readFile(capture, 'utf8')).trimEnd().split('\n'), ['--', unbuiltSource]);
 });
 
@@ -1622,6 +1622,7 @@ test('direct HTTP clients without workspace access cannot probe host paths or st
   const logFile = path.join(base, 'actions.log');
   const stubName = process.platform === 'darwin' ? 'open' : 'xdg-open';
   await fs.writeFile(path.join(binDir, 'zed'), `#!/bin/sh\nprintf 'zed:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
+  await fs.writeFile(path.join(binDir, 'code'), `#!/bin/sh\nprintf 'code:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
   await fs.writeFile(path.join(binDir, stubName), `#!/bin/sh\nprintf 'fm:%s\\n' "$*" >> '${logFile}'\n`, { mode: 0o755 });
   const pathBefore = process.env.PATH;
   t.after(() => {
@@ -1686,6 +1687,7 @@ test('direct HTTP clients without workspace access cannot probe host paths or st
   // Direct HTTP reads without browser fetch metadata or a workspace credential omit host paths.
   const sharedRuntime = await (await fetch(`${launch.origin}/api/runtime`)).json();
   assert.equal(sharedRuntime.launchMode, 'workspace');
+  assert.equal(sharedRuntime.editors, undefined);
   assert.equal(sharedRuntime.zedAvailable, false);
   assert.equal(sharedRuntime.fileManagerAvailable, false);
   assert.equal(sharedRuntime.fileManagerName, null);
@@ -1701,12 +1703,14 @@ test('direct HTTP clients without workspace access cannot probe host paths or st
   assert.equal(sharedCatalog.library.fileManagerName, null);
   assert.equal(sharedCatalog.library.path, undefined, 'shared catalog must not leak library host path');
   assert.equal(sharedCatalog.workspace.projectPath, undefined, 'shared catalog must not leak workspace host path');
+  assert.equal(sharedCatalog.workspace.editors, undefined);
   assert.equal(sharedCatalog.workspace.zedAvailable, false);
   assert.equal(sharedCatalog.workspace.fileManagerAvailable, false);
 
   const sharedDoc = await sharedClient.document(overviewMap).read();
   assert.equal(sharedDoc.documentPath, undefined, 'shared document read must not leak host documentPath');
   assert.equal(sharedDoc.originals, undefined, 'shared document read must not expose host originals status');
+  assert.equal(sharedDoc.editors, undefined);
   assert.equal(sharedDoc.originalReveals, undefined);
   assert.equal(sharedDoc.sourceFiles, undefined, 'shared document read must not probe host sourceFiles');
   assert.equal(sharedDoc.fileManagerName, undefined);
@@ -1755,8 +1759,21 @@ test('direct HTTP clients without workspace access cannot probe host paths or st
   assert.equal(operatorDoc.documentPath, path.join(repo, '.locus-map', overviewMap));
   assert.equal(operatorDoc.originals.guide, 'available');
   assert.equal(operatorDoc.originalReveals.guide, 'available');
-  assert.equal(operatorDoc.sourceFiles['docs/guide.md'].zed, 'available');
+  assert.equal(operatorDoc.sourceFiles['docs/guide.md'].editor, 'available');
   assert.equal(operatorDoc.sourceFiles['docs/guide.md'].reveal, 'available');
+
+  assert.deepEqual(operatorCatalog.workspace.editors, operatorRuntime.editors);
+  assert.deepEqual(operatorDoc.editors, operatorRuntime.editors);
+  assert.deepEqual(operatorRuntime.editors.find(item => item.id === 'vscode'),
+    { id: 'vscode', name: 'VS Code', available: true });
+  assert.ok(operatorRuntime.editors.every(item => !Object.hasOwn(item, 'command')));
+  for (const editor of ['constructor', 'reveal', path.join(binDir, 'code'), 'code --wait']) {
+    await assert.rejects(operatorClient.openInEditor(overviewMap, 'document', editor));
+    await assert.rejects(operatorDocClient.openSourceFile('docs/guide.md', editor));
+    await assert.rejects(operatorDocClient.openOriginal('notes', notesPath, 5, editor));
+  }
+  await assert.rejects(sharedClient.openInEditor(overviewMap, 'document', 'vscode'), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(operatorDocClient.openOriginal('notes', notesPath, 10, 'vscode'), /outside the original/);
 
   const post = (route, query, action = 'open-in-zed') => sameOriginFetch(`${launch.origin}${route}${query}`, {
     method: 'POST', headers: { 'X-Locus-Action': action, 'X-Locus-Workspace': workspaceToken },
@@ -1784,7 +1801,7 @@ test('direct HTTP clients without workspace access cannot probe host paths or st
     `zed:-- ${path.join(repo, 'docs/guide.md')}:1`,
   ]);
 
-  await operatorClient.openInZed(overviewMap);
+  await operatorClient.openInEditor(overviewMap);
   await operatorClient.revealInFileManager(overviewMap);
   await operatorDocClient.openOriginal('guide', 'docs/guide.md');
   await operatorDocClient.revealOriginal('guide', 'docs/guide.md');
@@ -1797,6 +1814,19 @@ test('direct HTTP clients without workspace access cannot probe host paths or st
   assert.equal(runtimeReveal.status, 200);
   const loggedLines = (await fs.readFile(logFile, 'utf8')).trimEnd().split('\n');
   assert.equal(loggedLines.length, 11);
+  await operatorClient.openInEditor(undefined, undefined, 'vscode');
+  await operatorClient.openInEditor(overviewMap, 'document', 'vscode');
+  await operatorDocClient.openSourceFile('docs/guide.md', 'vscode');
+  await operatorDocClient.openOriginal('notes', notesPath, 5, 'vscode');
+  const runtimeEditor = await sameOriginFetch(`${launch.origin}/api/runtime/editor`, {
+    method: 'POST',
+    headers: { 'X-Locus-Action': 'open-in-editor', 'X-Locus-Editor': 'vscode', 'X-Locus-Workspace': workspaceToken },
+  });
+  assert.equal(runtimeEditor.status, 200);
+  assert.deepEqual((await fs.readFile(logFile, 'utf8')).trimEnd().split('\n').slice(11), [
+    `code:${repo}`, `code:${operatorDoc.documentPath}`, `code:${path.join(repo, 'docs/guide.md')}`,
+    `code:--goto ${path.join(repo, notesPath)}:5`, `code:${projectsFile}`,
+  ]);
 });
 
 test('standalone libraries sanitize direct HTTP requests for external unbuilt diagnostics, omit documentPath on write-only saves/sketches, and preserve workspace on detached reload', {
@@ -1831,12 +1861,12 @@ test('standalone libraries sanitize direct HTTP requests for external unbuilt di
   assert.equal(sharedCatalog.workspace.projectPath, undefined);
   assert.equal(sharedCatalog.library.path, undefined);
   assert.equal((await sharedClient.document(overviewMap).read()).documentPath, undefined);
-  await assert.rejects(sharedClient.openInZed(overviewMap), { code: 'WORKSPACE_REFUSED' });
+  await assert.rejects(sharedClient.openInEditor(overviewMap), { code: 'WORKSPACE_REFUSED' });
   await assert.rejects(sharedClient.revealInFileManager(overviewMap), { code: 'WORKSPACE_REFUSED' });
   await assert.rejects(fs.access(logFile), { code: 'ENOENT' });
 
   // Operator session on the same standalone library succeeds.
-  await viewer.client.openInZed(overviewMap);
+  await viewer.client.openInEditor(overviewMap);
   await viewer.client.revealInFileManager(overviewMap);
   assert.equal((await fs.readFile(logFile, 'utf8')).trimEnd().split('\n').length, 2);
 

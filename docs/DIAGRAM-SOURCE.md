@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-25T23:22:03Z"
-source_commit: "90e7deff37c4"
+updated: "2026-12-27T17:46:34Z"
+source_commit: "90fac28ee5c6"
 update_event: "user_request"
-context: "changes=L files=21"
+context: "changes=XL files=44"
 ---
 
 # Draw sources as Locus Map documents
@@ -237,7 +237,7 @@ implied time axis.
 ### Build, Inspector, and Edit/Save behavior
 
 - Run `locus-map build --source .locus-map/billing/billing.mjs` (or add a private temporary `--out-dir`; same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` while keeping any protected `candidate` until the user chooses.
-- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with **Open in Zed** / **Copy path**), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
+- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with editor and **Copy path** actions), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
 - Semantic admission permits cosmetic Edit/Save changes (moving, resizing, restyling elements, adding or removing decorative elements) while rejecting semantic drift: deleting or duplicating mapped parts, altering mapped text, reversing or altering mapped relation arrowheads, reassigning bindings, or introducing disallowed frames, images, or hyperlinks. Because custom Draw scenes cannot be auto-regenerated from card templates, `rebuildAvailable` is `false`.
 
 ## Package reading files with the diagram
@@ -248,7 +248,7 @@ and lists the files in assignment order. For example, a review card can open
 the checks and offer a general overview as the second file. A decision card
 can start at a different heading in the same file.
 
-In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, **Open in Zed**, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` without overwriting manual Viewer Save edits: a rebuild preserves the existing document and returns a separate `candidate` (`candidateBundlePath` in `--out-dir`, or under `artifacts/` when `--out-dir` is omitted) to keep until the user chooses.
+In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, the editor action, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` without overwriting manual Viewer Save edits: a rebuild preserves the existing document and returns a separate `candidate` (`candidateBundlePath` in `--out-dir`, or under `artifacts/` when `--out-dir` is omitted) to keep until the user chooses.
 
 When a `.mjs` source lives inside a library and exports a default function, `locus-map build` passes a deeply frozen read-only `project` catalog snapshot alongside `sourcePrimitives` (`export default ({ project, measureCards, checkGeometry }) => ...`). The snapshot is produced by the same `discoverLibrary` scanner as `Contents` (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`) and exposes portable topic records (`slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, `children`) without host absolute paths. Run `locus-map init main` to scaffold the default editable `<folder>/main/main.mjs` overview template (`skills/locus-map/assets/main-page.mjs`); cards on `main` whose `sources` point unambiguously to one library `.locus-map.json` or `.excalidraw` document automatically gain [canvas links](VIEWER.md#links-on-cards-2026-12-26) and Inspector previews in the viewer without mutating `locus-map.toml`.
 
@@ -314,7 +314,7 @@ inside the parent's `check.json` failure-reporting boundary (each child and pare
 build runs its own browser session). Build-time `.mjs` canvas
 sources run once from the admitted local bytes as trusted authoring code in a
 Node subprocess with the builder's permissions. Record the original source file in
-`sourcePaths` when readers should see **Copy path** and **Open in Zed**.
+`sourcePaths` when readers should see **Copy path** and the editor action.
 
 Open the card to read Markdown and its charts. The primary HTML report opens inline with its static text, headings, tables and figures.
 If a large report answers the card’s question, assign its original path first and use **Preview HTML** or **Open in browser ↗** in a bound viewer. Report styles,

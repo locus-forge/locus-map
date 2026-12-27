@@ -4,7 +4,7 @@ export function defaultFileManagerName() {
   if (typeof navigator === 'undefined') return 'File Manager';
   const platform = `${navigator.userAgentData?.platform ?? ''} ${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`;
   if (/mac|darwin/iu.test(platform)) return 'Finder';
-  if (/win/iu.test(platform)) return 'Explorer';
+  if (/win/iu.test(platform)) return 'File Explorer';
   return 'File Manager';
 }
 
@@ -54,6 +54,11 @@ export function ActionIcon({ name }) {
       return <svg className="lm-file-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M3 7V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
       </svg>;
+    case 'editor':
+      return <svg className="lm-file-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="2" y="4" width="20" height="16" rx="2.5" />
+        <path d="m9 9-3 3 3 3m6-6 3 3-3 3" />
+      </svg>;
     case 'zed':
       return <svg className="lm-file-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <rect x="3" y="4" width="18" height="16" rx="2.5" />
@@ -78,11 +83,12 @@ export function PathActionButtons({
   revealLabel,
   fileManagerName,
   kind = 'file',
-  onOpenZed,
-  zedDisabled = false,
-  zedReason,
-  zedLabel = 'Open in Zed',
-  zedAfterCopy = false,
+  onOpenEditor,
+  editorDisabled = false,
+  editorReason,
+  editor,
+  editorLabel = editor ? `Open in ${editor.name}` : 'Open in editor',
+  editorAfterCopy = false,
   browserHref,
   showBrowser = false,
   browserLabel = 'Open in browser',
@@ -146,23 +152,23 @@ export function PathActionButtons({
   };
 
   const revealUnavailable = Boolean(revealDisabled || !onReveal || busy);
-  const zedUnavailable = Boolean(zedDisabled || !onOpenZed || busy);
+  const editorUnavailable = Boolean(editorDisabled || !editor || !onOpenEditor || busy);
   const hasReveal = Boolean(onReveal || revealReason);
-  const hasZed = Boolean(onOpenZed || zedReason);
+  const hasEditor = Boolean(onOpenEditor || editorReason);
   const hasBrowser = Boolean(browserHref || showBrowser);
 
-  const zedButton = hasZed && <button
+  const editorButton = hasEditor && <button
     type="button"
     className="lm-file-action"
-    data-path-action="zed"
-    aria-label={zedLabel}
-    aria-description={zedReason || undefined}
-    aria-disabled={zedUnavailable || undefined}
-    title={!showTooltips ? [zedLabel, zedReason].filter(Boolean).join(' — ') : undefined}
-    onClick={() => { if (!zedUnavailable) runAction('zed', onOpenZed); }}
+    data-path-action="editor"
+    aria-label={editorLabel}
+    aria-description={editorReason || undefined}
+    aria-disabled={editorUnavailable || undefined}
+    title={!showTooltips ? [editorLabel, editorReason].filter(Boolean).join(' — ') : undefined}
+    onClick={() => { if (!editorUnavailable) runAction('editor', () => onOpenEditor(editor.id)); }}
   >
-    <ActionIcon name="zed" />
-    {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{zedReason ? `${zedLabel} (${zedReason})` : zedLabel}</span>}
+    <ActionIcon name={editor?.id === 'zed' ? 'zed' : 'editor'} />
+    {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{editorReason ? `${editorLabel} (${editorReason})` : editorLabel}</span>}
   </button>;
 
   return <span className={className ? `lm-file-actions ${className}` : 'lm-file-actions'}>
@@ -179,7 +185,7 @@ export function PathActionButtons({
       <ActionIcon name={copyState === 'idle' ? 'copy' : copyState} />
       {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{copyTooltip}</span>}
     </button>}
-    {zedAfterCopy && zedButton}
+    {editorAfterCopy && editorButton}
     {hasReveal && <button
       type="button"
       className="lm-file-action"
@@ -193,7 +199,7 @@ export function PathActionButtons({
       <ActionIcon name="finder" />
       {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{revealReason ? `${effectiveRevealLabel} (${revealReason})` : effectiveRevealLabel}</span>}
     </button>}
-    {!zedAfterCopy && zedButton}
+    {!editorAfterCopy && editorButton}
     {hasBrowser && (browserHref
       ? <a
         className="lm-file-action"

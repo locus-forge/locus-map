@@ -563,7 +563,7 @@ folder = "maps"
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
   await page.locator('.lm-project-active .lm-project-strip').waitFor(wait);
   assert.equal(await page.locator('.lm-project-active .lm-project-strip button').count(), 5);
-  await page.locator('.lm-project-active [data-editor-action="document"] [data-path-action="zed"]').waitFor(wait);
+  await page.locator('.lm-project-active [data-editor-action="document"] [data-path-action="editor"]').waitFor(wait);
   await page.goto(`${workspaceUrl.origin}/?cwd=${encodeURIComponent(second)}`);
   await page.locator('.lm-project-active article[data-map-id="overview/overview.locus-map.json"] canvas.interactive').waitFor(wait);
   await page.locator('.lm-project-active .lm-project-strip').waitFor(wait);

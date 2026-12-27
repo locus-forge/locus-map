@@ -136,7 +136,7 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   await card.locator('.lm-outline-toggle').click();
   const nav = card.getByRole('navigation', { name: 'Document outline' });
   await nav.getByRole('button', { name: '0.1. First revision' }).click();
-  await headerMaterial.locator('[data-path-action="zed"]').click();
+  await headerMaterial.locator('[data-path-action="editor"]').click();
   const callsAfterComparison = await page.evaluate(() => structuredClone(window.pickerFixture.calls));
   assert.deepEqual(callsAfterComparison.copy, ['experiments/v5-models/20261211-run9-v5-gates-comparison.md']);
   assert.deepEqual(callsAfterComparison.reveal, [{ id: 'comparison', sourcePath: 'experiments/v5-models/20261211-run9-v5-gates-comparison.md' }]);
@@ -167,7 +167,7 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
       const triggerEl = el.querySelector('[data-material-picker]');
       const triggerRect = triggerEl.getBoundingClientRect();
       const textStyle = getComputedStyle(triggerEl.querySelector('.lm-material-path-text'));
-      const controls = ['.lm-outline-toggle', '.lm-back', '[data-path-action="copy"]', '[data-path-action="zed"]',
+      const controls = ['.lm-outline-toggle', '.lm-back', '[data-path-action="copy"]', '[data-path-action="editor"]',
         '[data-path-action="reveal"]', '.lm-path-actions', '.lm-save-template', '.lm-settings-toggle', '.lm-close'];
       const clippedControls = controls.filter(selector => {
         const node = el.querySelector(selector);
@@ -206,8 +206,8 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   await card.locator('[data-material-option="htmlReport"]').click();
   const expectedHtmlHref = '/html/demo/reports/release-summary.html?t=Y29udGV4dA.' + 'a'.repeat(43);
   const expectedHtmlFrameHref = '/html-frame/demo/reports/release-summary.html?t=Y29udGV4dA.' + 'a'.repeat(43);
-  assert.equal(await headerMaterial.locator('[data-path-action="zed"]').getAttribute('aria-disabled'), 'true');
-  assert.equal(await headerMaterial.locator('[data-path-action="zed"]').getAttribute('aria-description'), 'Zed unavailable for HTML.');
+  assert.equal(await headerMaterial.locator('[data-path-action="editor"]').getAttribute('aria-disabled'), 'true');
+  assert.equal(await headerMaterial.locator('[data-path-action="editor"]').getAttribute('aria-description'), 'Zed unavailable for HTML.');
   assert.equal(await headerMaterial.locator('[data-path-action="reveal"]').getAttribute('aria-disabled'), 'true');
   assert.equal(await headerMaterial.locator('[data-path-action="browser"]').getAttribute('href'), expectedHtmlHref);
   const previewBtn = card.locator('[data-html-preview-action]');
@@ -220,11 +220,11 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
     { sourcePath: 'reports/release-summary.html', frameHref: expectedHtmlFrameHref, href: expectedHtmlHref },
   ]);
   assert.ok((await card.innerText()).includes('Zed unavailable for HTML.'));
-  await headerMaterial.locator('[data-path-action="zed"]').click({ force: true });
+  await headerMaterial.locator('[data-path-action="editor"]').click({ force: true });
   assert.equal(await page.evaluate(() => window.pickerFixture.calls.zed.length), 1, 'disabled Zed must not invoke openOriginal');
 
   await page.evaluate(() => window.pickerFixture.setMode('shared'));
-  await card.locator('[data-path-action="zed"]').waitFor({ state: 'detached' });
+  await card.locator('[data-path-action="editor"]').waitFor({ state: 'detached' });
   assert.equal(await headerMaterial.locator('[data-path-action="reveal"]').count(), 0);
   assert.equal(await headerMaterial.locator('[data-path-action="copy"]').count(), 1);
   assert.equal(await headerMaterial.locator('[data-path-action="browser"]').count(), 1);

@@ -432,6 +432,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           source.installation.binding.colocatedMaterialIds = refreshed.colocatedMaterialIds;
           source.installation.binding.sourceFiles = refreshed.sourceFiles;
           source.installation.binding.sourceActions = refreshed.sourceActions;
+          source.installation.binding.editors = refreshed.editors;
           source.installation.binding.fileManagerName = refreshed.fileManagerName;
           source.installation.binding.originalHtmlUrls = refreshed.originalHtmlUrls;
           source.installation.binding.originalHtmlFrameUrls = refreshed.originalHtmlFrameUrls;
@@ -541,7 +542,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
               originals: saved.originals, originalReveals: saved.originalReveals,
               colocatedMaterialIds: saved.colocatedMaterialIds,
-              sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
+              editors: saved.editors, sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
               originalHtmlUrls: saved.originalHtmlUrls, originalHtmlFrameUrls: saved.originalHtmlFrameUrls,
               originalHtmlMeta: saved.originalHtmlMeta, shared: saved.shared === true,
               linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
@@ -886,11 +887,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       ? (target === 'source' && sourceFile ? sourceFile : targetFilePath(catalogRef.current, { map }, { saved: ownerSaved }))
       : catalogRef.current?.workspace?.projectPath;
   };
-  const openInZed = (map, target) => {
+  const openInEditor = (editor, map, target) => {
     dismissError();
     const owner = activeRef.current;
     const projectId = selected.current;
-    return (workspace?.client(projectId) ?? projectClient).openInZed(map, target).catch(failure => {
+    return (workspace?.client(projectId) ?? projectClient).openInEditor(map, target, editor).catch(failure => {
       if (mounted.current && projectId === selected.current && owner === activeRef.current) {
         setError(attachFileErrorContext(failure, actionErrorFilePath(owner, map, target)));
       }
@@ -1062,7 +1063,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const libraryRail = {
     actions: libraryButtons,
     projectFolder: catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
-      onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()} />,
+      onOpenProject={openInEditor} onRevealProject={() => revealInFileManager()} />,
     contents, width, onResize, railScroll, collapsedGroups, onToggleGroup: toggleGroup,
     onExpandAll: () => setCollapsedGroups(new Set()) };
   function libraryRailToggle(id, index) {
@@ -1227,9 +1228,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           visible && catalog?.workspace && <ProjectLocation showProject={false} workspace={catalog.workspace} library={catalog.library}
             folder={unbuiltFolder}
             sourcePath={unbuiltDoc?.sourcePath} documentLabel="Built map not created yet"
-            onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />)}
+            onOpenSource={editor => openInEditor(editor, unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />)}
         isDraft={unbuiltIsDraft}
-        onOpenSource={() => openInZed(unbuiltMapId, 'source')}
+        onOpenSource={editor => openInEditor(editor, unbuiltMapId, 'source')}
         onBuild={visible && !tasksOpen && unbuiltDoc?.buildVersion && slotCatalog?.workspace?.buildAvailable
           ? () => buildTopic(slot, unbuiltDoc) : undefined}
         busy={refreshing || Boolean(pending)}
@@ -1247,15 +1248,15 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           visible && catalog?.workspace && <ProjectLocation showProject={false} workspace={catalog.workspace} library={catalog.library}
             documentPath={slot.session.binding?.documentPath} relativePath={slot.session.binding?.path ?? slot.entry.route?.map}
             folder={sketchFolder || slot.session.binding?.path}
-            documentLabel="Open drawing in Zed"
-            onOpenDocument={() => openInZed(slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />)}
+            documentLabel="Open drawing"
+            onOpenDocument={editor => openInEditor(editor, slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />)}
         libraryActions={visible && libraryActions} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session} onDiscard={(_session, viewId) => discard(slot, viewId)}
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
         project={{ projectTabs, openLatest: visible ? openLatest : undefined, libraryWarnings: visible && !tasksOpen ? libraryWarnings : null, renderSettings: visible && !tasksOpen ? renderSettings : null, libraryActions: visible && (!railOpen || !slot.entry.route) ? libraryButtons : null, returnTo: slotReturnTo && { ...slotReturnTo, inTree: returnInTree }, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
           libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
-          openMapInZed: () => openInZed(slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
-          openSourceInZed: () => openInZed(slot.entry.route?.map, 'source'), revealSourceInFileManager: () => revealInFileManager(slot.entry.route?.map, 'source'),
+          openMapInEditor: editor => openInEditor(editor, slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
+          openSourceInEditor: editor => openInEditor(editor, slot.entry.route?.map, 'source'), revealSourceInFileManager: () => revealInFileManager(slot.entry.route?.map, 'source'),
           canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination),
           resolveDetailPreview, canWrite: slot.canWrite, opening: Boolean(pending),
           retryWrite: () => transition(slot.entry, undefined, { retryWrite: true }) }}
