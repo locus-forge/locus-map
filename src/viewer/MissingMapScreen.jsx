@@ -73,14 +73,13 @@ export function MissingMapScreen({
   controls,
   openFile,
   fileMessage,
-  compactHeader = false,
   canBack = false,
   onBack,
   libraryWarnings,
   viewerSettings,
   railToggle,
   side,
-  location,
+  libraryActions,
   refreshing = false,
   busy = false,
   onRefresh,
@@ -128,7 +127,6 @@ export function MissingMapScreen({
         ? (diagnostic?.message || 'The requested map could not be admitted from this library.')
         : 'The requested map is not present in this library. It may have been moved, renamed, or deleted.';
 
-  const showLocation = Boolean(location || compactHeader);
   const breadcrumbTitle = route?.map || 'Unavailable map';
 
   const documentControls = <>
@@ -152,19 +150,12 @@ export function MissingMapScreen({
     data-missing-view={route?.view || undefined}
     data-missing-node={route?.node || undefined}
     data-missing-reason={reason}>
-    <ViewerHeader>
-      {controls}
-      {!compactHeader && documentControls}
+    <ViewerHeader projects={controls} libraryActions={libraryActions} railToggle={railToggle}>
+      {documentControls}
       {viewerSettings}
     </ViewerHeader>
-    {!showLocation && fileMessage}
-    <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
-      {showLocation && <div className="lm-document-location">{location}</div>}
-      {railToggle}
-      {showLocation && (compactHeader || fileMessage) && <div className="lm-document-chrome">
-        {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
-        {fileMessage}
-      </div>}
+    {fileMessage}
+    <div className="lm-chain-current">
       {side}
       <div className="lm-chain-layout">
         <section ref={panelRef} tabIndex={-1} className="lm-unbuilt-panel lm-missing-panel"

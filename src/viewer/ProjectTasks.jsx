@@ -17,26 +17,25 @@ const messages = {
   empty: 'No task records found in this directory.',
 };
 
-export function ProjectTasks({ project, workspace, onReady }) {
+export function ProjectTasks({ project, workspace, onReady, toolbarTarget }) {
   const sources = project?.taskSources ?? [];
   const [source, setSource] = useState(sources[0]?.id);
   const selectedSource = sources.find(item => item.id === source);
   if (!sources.length) return <p className="lm-task-message" role="status">{messages.unconfigured}</p>;
-  return <>
+  return <TaskSource key={source} projectId={project.id} source={selectedSource} workspace={workspace} onReady={onReady} toolbarTarget={toolbarTarget}>
     <div className="lm-task-source">
       {sources.length > 1 ? <select aria-label="Task source" value={source} onChange={event => setSource(event.target.value)}>
         {sources.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <strong>{sources[0].name}</strong>}
       <code>{selectedSource?.path}/{selectedSource?.map ?? 'map.mjs'}</code>
     </div>
-    <TaskSource key={source} projectId={project.id} source={selectedSource} workspace={workspace} onReady={onReady} />
-  </>;
+  </TaskSource>;
 }
 
 function shellArgument(value) {
   return /^[a-zA-Z0-9_./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 
-function TaskSource({ projectId, source, workspace, onReady }) {
+function TaskSource({ projectId, source, workspace, onReady, toolbarTarget, children }) {
   const [refreshCount, refresh] = useState(0);
   const [archive, setArchive] = useState(false);
   const [canvas, setCanvas] = useState({});
@@ -99,6 +98,7 @@ function TaskSource({ projectId, source, workspace, onReady }) {
         editor?.prepareLocation(null)();
         refresh(n => n + 1);
       }}>Refresh</button></div>
+      {children}
       {tasks.length > 0 && <>
         <nav aria-label="Locate tasks on canvas">{[[false, 'Working', working], [true, 'Archive', archived]].map(([isArchive, label, items]) =>
           <button type="button" key={label} disabled={!items.length || !editor} aria-pressed={isArchive === showArchive}
@@ -119,14 +119,14 @@ function TaskSource({ projectId, source, workspace, onReady }) {
       {!active && !status && <p className="lm-task-message" role="status">Loading tasks…</p>}
       {[active, candidate].filter(Boolean).map(slot => <div key={slot.key}
         className={slot === active ? 'lm-task-canvas' : 'lm-task-canvas lm-project-staged'} inert={slot === active ? undefined : ''}>
-        <TaskDiagram slot={slot} readOriginal={readOriginal}
+        <TaskDiagram slot={slot} readOriginal={readOriginal} toolbarTarget={slot === active ? toolbarTarget : null}
           onInstalled={api => installed(slot, api)} onError={error => failed(slot, error)} />
       </div>)}
     </section>
   </div>;
 }
 
-function TaskDiagram({ slot, readOriginal, onInstalled, onError }) {
+function TaskDiagram({ slot, readOriginal, onInstalled, onError, toolbarTarget }) {
   const [installation, setInstallation] = useState(null);
   const errorHandler = useRef(onError);
   errorHandler.current = onError;
@@ -151,7 +151,7 @@ function TaskDiagram({ slot, readOriginal, onInstalled, onError }) {
   const previews = useMemo(() => new Map(slot.tasks?.map(task => ['task:' + task.id, task])), [slot.tasks]);
   const relationKeys = useMemo(() => model && taskRelationKey(model), [model]);
   if (!scene) return null;
-  return <DiagramViewer viewOnly initialFraming="readable" model={model} scene={scene}
+  return <DiagramViewer viewOnly toolbarTarget={toolbarTarget} initialFraming="readable" model={model} scene={scene}
     buildProvenance={installation.provenance}
     assetUrls={installation.assetUrls} sourceDescription={sourceDescription} readingTree={view?.readingTree}
     inspectScene={inspectScene} resolveSelection={resolveSelection} onInstalled={onInstalled} onInstallError={onError}

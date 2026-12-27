@@ -273,7 +273,7 @@
 .lm-draft-actions .lm-edit-prompt-body p:last-child { color: var(--lm-muted); margin: 8px 0 0; }
 .lm-edit-prompt-body .lm-drift { color: var(--lm-warn-text); }
 .lm-draft-actions .lm-edit-prompt-body textarea { height: min(26vh, 12rem); resize: vertical; margin-top: 10px; padding: 8px; border: 1px solid var(--lm-border); border-radius: var(--lm-radius-sm); color: var(--lm-text); background: var(--lm-subtle); }
-@media (max-width: 840px) {
+@media (max-width: 1300px) {
   .lm-draft-actions { gap: 1px; }
   .lm-draft-actions .lm-edit-prompt > summary::after { display: none; }
   .lm-draft-actions .lm-edit-prompt > summary, .lm-draft-actions .lm-discard { padding: 3px 1px; }

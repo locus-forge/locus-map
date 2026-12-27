@@ -235,9 +235,13 @@ async function init() {
   return { runningVersion: LOCUS_MAP_VERSION };
 }
 
-function mount(initialMap = 'map-a/map-a.locus-map.json') {
+function mount(initialMap = 'map-a/map-a.locus-map.json', { linked = false } = {}) {
   const url = new URL(window.location.href);
   url.search = `?project=prov-demo&map=${encodeURIComponent(initialMap)}`;
+  if (linked) {
+    url.searchParams.set('node', 'svc');
+    url.searchParams.set('view', catalog.entry.view);
+  }
   url.hash = '';
   window.history.replaceState(null, '', url.href);
   apiRef = null;
@@ -246,6 +250,13 @@ function mount(initialMap = 'map-a/map-a.locus-map.json') {
     <ProjectViewChainViewer
       key={mountCounter}
       projectClient={client}
+      workspace={linked ? {
+        client: () => client,
+        list: async () => [
+          { id: client.id, name: 'An intentionally long name for the current project', taskSources: [{ id: 'work' }] },
+          ...['Research', 'Personal', 'Engineering'].map(name => ({ id: name, name })),
+        ],
+      } : undefined}
       initialUrl={url.href}
       onReady={api => { apiRef = api; }}
     />,
