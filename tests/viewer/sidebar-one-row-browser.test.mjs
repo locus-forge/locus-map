@@ -415,6 +415,76 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.deepEqual(await geometry(), beforeSave, 'Saving moved the workspace');
   });
 
+  await t.test('pinned page files keep visible rows still across source, draft and copy changes', async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => window.sidebarFixture.mountControl());
+    const aside = page.locator('.lm-project-active > article .lm-project-navigation');
+    const files = aside.getByRole('group', { name: 'Page files' });
+    const current = map => rail.locator(`[aria-current="page"][data-target-map-id="${map}"]`).waitFor();
+    const select = async map => {
+      await rail.locator(`[data-target-map-id="${map}"]`).click();
+      await current(map);
+    };
+    const geometry = () => rail.evaluate(nav => ({
+      top: nav.getBoundingClientRect().top,
+      scroll: nav.scrollTop,
+      rows: [...nav.querySelectorAll('.lm-tree-row')].map(row => row.getBoundingClientRect().top),
+    }));
+    const first = 'a/api/api.locus-map.json';
+    const second = 'b/api/api.locus-map.json';
+    const draft = 'a/api/drafts/v1/v1.locus-map.json';
+    await current(first);
+    assert.equal(await rail.locator('.lm-document-location').count(), 0);
+    const before = await geometry();
+    await select(second);
+    assert.deepEqual(await geometry(), before);
+    assert.equal(await files.locator('[data-editor-action="source"]').count(), 0);
+    await select(draft);
+    assert.deepEqual(await geometry(), before);
+    await aside.getByRole('separator').press('Home');
+    await page.waitForFunction(() => document.querySelector('.lm-project-active aside.lm-project-navigation')?.offsetWidth === 160);
+    const narrow = await geometry();
+    await select(first);
+    assert.deepEqual(await geometry(), narrow);
+    assert.deepEqual(await files.locator('code').allTextContents(), ['.locus-map/' + first, '.locus-map/a/api/api.mjs']);
+    for (const row of await files.locator('.lm-location-item').all()) {
+      assert.ok(await row.evaluate(item => {
+        const line = item.getBoundingClientRect();
+        const label = item.querySelector('code').getBoundingClientRect();
+        const buttons = [...item.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+        return label.width > 0 && line.height <= 24 && label.height <= 20 && buttons.length === 3
+          && buttons[0].left >= label.right && buttons.every(b => b.left >= line.left && b.right <= line.right
+            && b.top >= line.top && b.bottom <= line.bottom && b.width >= 20);
+      }), 'File name and all three actions must fit on the same line');
+    }
+    await files.locator('code').first().click();
+    assert.equal(await page.evaluate(() => getSelection().toString()), '.locus-map/' + first,
+      'The entire relative path must select as one line even when both ends are clipped');
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: async value => { window.copiedFile = value; } } }));
+    const copy = files.locator('[data-editor-action="source"] [data-path-action="copy"]');
+    await copy.click();
+    await files.getByRole('status').waitFor({ state: 'attached' });
+    assert.equal(await page.evaluate(() => window.copiedFile), '/fixture/.locus-map/a/api/api.mjs');
+    assert.deepEqual(await geometry(), narrow);
+    await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('Denied'); }; });
+    await copy.click();
+    await copy.locator('svg circle').waitFor();
+    assert.equal(await copy.getAttribute('title'), 'Select and copy manually');
+    assert.deepEqual(await geometry(), narrow, 'A failed copy must leave the page rows in place');
+    await page.evaluate(() => { delete navigator.clipboard; delete window.copiedFile; });
+    await select('pending/pending.locus-map.json');
+    assert.deepEqual(await geometry(), narrow);
+    await select(second);
+    assert.deepEqual(await geometry(), narrow);
+    await page.setViewportSize({ width: 1280, height: 260 });
+    await rail.evaluate(nav => { nav.scrollTop = nav.scrollHeight; });
+    await page.waitForFunction(() => document.querySelector('.lm-project-active nav[aria-label="Contents"]').scrollTop > 0);
+    const scrolled = await geometry();
+    await select('pending/pending.locus-map.json');
+    assert.deepEqual(await geometry(), scrolled, 'Selecting another visible row must preserve the scroll position');
+  });
+
   await t.test('narrow Contents keeps parent navigation independent of folding', async () => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await page.evaluate(() => window.sidebarFixture.mountTopics(true));
@@ -459,8 +529,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await aside.locator('.lm-tree-hint').waitFor();
     assert.ok((await aside.locator('.lm-tree-hint').textContent()).includes(await title('gateway').getAttribute('aria-label')));
     await title('platform').focus();
-    const fileButtons = await rail.locator('.lm-document-location button').all();
-    for (const button of [...fileButtons, toggle('gateway'), title('gateway')]) {
+    for (const button of [toggle('gateway'), title('gateway')]) {
       await page.keyboard.press('Tab');
       assert.ok(await button.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'));
     }

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T02:54:01Z"
-source_commit: "52871d78c864"
+updated: "2026-12-27T14:20:18Z"
+source_commit: "28fd93488988"
 update_event: "user_request"
-context: "changes=XL files=37"
+context: "changes=L files=17"
 ---
 
 # Start the local viewer
@@ -61,7 +61,7 @@ Without `~/.locus-map/projects.toml`, **Personal** opens `~/.locus-map/maps` and
 
 Create `~/.locus-map/projects.toml` to choose the machine-local ports and project tabs. Keep `~/.locus-map/projects.toml` outside Git. Project metadata (`title`, `entry`, `order`, `[topics."..."]`, `[[links]]`, `[[taskSources]]`, `[[mapSources]]`) belongs in the optional Git-tracked `<folder>/locus-map.toml`.
 
-The header shows up to five project tabs when space permits. For longer lists or when a card link needs the space, use **Switch project**. The sidebar icon next to Home opens **Contents**. The selected page shows the saved file path and its copy button. Use **New drawing** or **Refresh library** in the sidebar heading. When the sidebar is closed, those actions move to the header.
+The header shows up to five project tabs when space permits. For longer lists or when a card link needs the space, use **Switch project**. The sidebar icon next to Home opens **Contents**. The current file and source paths stay above the page list, with their actions on the same line. Use **New drawing** or **Refresh library** in the sidebar heading. When the sidebar is closed, those actions move to the header.
 
 In narrow windows, open **Projects and library** to switch projects or find the library actions when **Contents** is closed. Choose **…** for file actions such as **Save** and **Share saved diagram**.
 

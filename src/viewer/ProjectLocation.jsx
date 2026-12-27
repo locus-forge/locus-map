@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { ControlIcon } from './ControlIcon.jsx';
 import { PathActionButtons, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
+
+export function LocationPath({ text, source = false }) {
+  if (!text) return null;
+  const fileStart = text.lastIndexOf('/') + 1;
+  return <>
+    <ControlIcon name={source ? 'source' : 'files'} />
+    <code className="lm-location-name lm-location-path" title={text}>
+      <bdi dir="ltr">{text.slice(0, fileStart)}<span className="lm-location-filename">{text.slice(fileStart)}</span></bdi>
+    </code>
+  </>;
+}
 
 function LocationItem({
   action,
   text,
-  isCode = false,
-  badge,
   fullPath,
   copyValue,
   kind = 'file',
@@ -24,13 +34,12 @@ function LocationItem({
   const effectiveRevealLabel = revealLabel || (kind === 'directory' ? `Open in ${manager}` : `Reveal in ${manager}`);
 
   return <span className={className ? `lm-location-item ${className}` : 'lm-location-item'} data-editor-action={action}>
-    {isCode
-      ? <code className="lm-location-name lm-location-path" title={fullPath || text}>{text}</code>
-      : <span className="lm-location-name" title={fullPath || text}>{text}</span>}
-    {badge && <span className="lm-draft-pill">{badge}</span>}
+    {kind === 'directory'
+      ? <span className="lm-location-name" title={fullPath || text}>{text}</span>
+      : <LocationPath text={text} source={action === 'source'} />}
     <PathActionButtons
       copyValue={copyValue}
-      copyLabel={`Copy path — ${text}`}
+      copyLabel={`${kind === 'file' && copyValue !== text ? 'Copy full path' : 'Copy path'} — ${text}`}
       kind={kind}
       fileManagerName={manager}
       revealLabel={`${effectiveRevealLabel} — ${text}`}
@@ -54,7 +63,6 @@ export function ProjectLocation({
   documentPath,
   relativePath,
   folder,
-  isDraft = false,
   sourcePath,
   documentLabel = 'Open active JSON in Zed',
   onOpenProject,
@@ -80,14 +88,20 @@ export function ProjectLocation({
 
   // A shared workspace exposes portable paths only, even when the host knows an absolute path.
   const filePath = (relative, absolute) => {
-    if (!hideHostActions && absolute) return absolute;
-    if (!relative) return '';
-    if (!hideHostActions && library?.path) return `${library.path.replace(/[\\/]+$/u, '')}/${relative}`;
-    return projectRelativePath({ libraryFolder: library?.folder ?? '.locus-map', relativePath: relative });
+    const libraryPath = hideHostActions ? undefined : library?.path;
+    const localPath = hideHostActions ? undefined : absolute;
+    const text = projectRelativePath({
+      projectPath: hideHostActions ? undefined : workspace.projectPath,
+      libraryFolder: library?.folder ?? (libraryPath ? undefined : '.locus-map'),
+      libraryPath, relativePath: relative, documentPath: localPath,
+    });
+    const copyValue = localPath || (libraryPath && relative
+      ? `${libraryPath.replace(/[\\/]+$/u, '')}/${relative}` : text);
+    return { text, copyValue };
   };
-  const savedPath = filePath(relativePath, documentPath);
-  const authorPath = filePath(sourcePath);
-  const hasDocument = Boolean(savedPath || folder);
+  const saved = filePath(relativePath, documentPath);
+  const source = filePath(sourcePath);
+  const hasDocument = Boolean(saved.text || folder);
   const projectLabel = workspace.sourceDeclared ? 'Open source project in Zed' : 'Open project in Zed';
   const projectUnavailable = !workspace.projectAvailable && 'Project directory unavailable.';
   const docUnavailable = !documentPath && 'No registered document.';
@@ -114,10 +128,8 @@ export function ProjectLocation({
     {hasDocument && <LocationItem
       action="document"
       className="lm-location-document-item"
-      text={savedPath || folder}
-      isCode
-      badge={isDraft ? 'DRAFT' : null}
-      copyValue={savedPath || undefined}
+      text={saved.text || folder}
+      copyValue={saved.copyValue || undefined}
       kind="file"
       fileManagerName={manager}
       hideHostActions={hideHostActions}
@@ -129,12 +141,11 @@ export function ProjectLocation({
       onOpenZed={onOpenDocument}
       onStatus={setStatusMessage}
     />}
-    {sourcePath && (hideHostActions || onOpenSource || onRevealSource) && <LocationItem
+    {source.text && <LocationItem
       action="source"
       className="lm-location-source-item"
-      text={`Source · ${sourcePath.split('/').at(-1)}`}
-      fullPath={authorPath}
-      copyValue={authorPath || undefined}
+      text={source.text}
+      copyValue={source.copyValue}
       kind="file"
       fileManagerName={manager}
       hideHostActions={hideHostActions}
@@ -146,6 +157,6 @@ export function ProjectLocation({
       onOpenZed={onOpenSource}
       onStatus={setStatusMessage}
     />}
-    {statusMessage && <span className="lm-location-status" role="status">{statusMessage}</span>}
+    {statusMessage && <span className="lm-sr-only" role="status">{statusMessage}</span>}
   </div>;
 }

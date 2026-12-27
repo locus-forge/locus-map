@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T02:54:01Z"
-source_commit: "52871d78c864"
+updated: "2026-12-27T14:20:18Z"
+source_commit: "28fd93488988"
 update_event: "user_request"
-context: "changes=XL files=37"
+context: "changes=L files=17"
 ---
 
 # Generic official Excalidraw viewer
@@ -676,9 +676,10 @@ shows the selected name and **Inspect card** in the same header. Opening the
 Inspector keeps the drawing in place. The outline comes before Back in the
 Inspector.
 
-Open **Contents** to see the selected file's full path directly below
-the page. Copy it, reveal the file or open it in Zed. The **Source** row
-identifies the author file when available. Project folder actions stay at
+Open **Contents** to see the current file and its author source above the
+page list. Each [path and its actions](LOCAL-DOCUMENT.md#open-a-project)
+occupy one line. Select the text to copy the relative path or choose
+**Copy full path** for the local file. Project folder actions stay at
 the bottom of the sidebar. In narrow windows, **Projects and library**
 switches projects and **…** holds diagram options, path finding and file
 actions. Escape returns focus to the menu button.
