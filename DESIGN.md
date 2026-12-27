@@ -81,7 +81,8 @@ radii:
 
 Locus Map is an **OPERATE + READ** workspace for engineers and agents inspecting architecture maps, tracing relationships, verifying `path:line` evidence, and making layout edits without silent semantic drift. The **Drafting Table** visual language separates quiet application chrome from the diagram canvas the way a warm drafting desk frames bright white technical paper:
 
-- **Chrome recedes (`--lm-ground`):** Header, location bar, `Contents` rail, and build provenance strip sit on warm archival stone (`#f4f3ef` in light mode, `#141619` in dark mode) with `1px` hairlines (`--lm-border`), so the crisp diagram stage (`#ffffff` / Excalidraw dark canvas) owns visual priority.
+- **Maximize the canvas.** Keep navigation and tools in one stable header. Show the copyable file path under the selected page in Contents and versions in settings. Card links, build versions and routine status changes must never add a row above or below the drawing.
+- **Chrome recedes (`--lm-ground`):** The single header and `Contents` rail sit on warm archival stone (`#f4f3ef` in light mode, `#141619` in dark mode) with `1px` hairlines (`--lm-border`), so the crisp diagram stage (`#ffffff` / Excalidraw dark canvas) owns visual priority.
 - **One restrained accent (`--lm-accent`):** Deep archival teal (`#1d5c63` light / `#5ec2c6` dark) handles active states, interactive links, and unified keyboard focus rings (`--lm-focus`). Warm sienna (`--lm-path`) marks path-finder traces; amber (`--lm-warn-*`) and crimson (`--lm-danger-*`) are reserved strictly for diagnostics, unsaved state, and errors.
 - **No competing left-bar stripes:** Selected rows in `Contents` and outlines use calm tinted pills (`--lm-accent-soft` + `--lm-accent-ink`) instead of heavy `3px` colored edge bars.
 - **Engine-agnostic shell tokens:** All `--lm-*` tokens govern only viewer chrome and reading surfaces; saved diagram geometry and native Excalidraw card templates remain versioned separately.
@@ -97,7 +98,7 @@ Every UI stylesheet consumes `--lm-font` and `--lm-mono`, backed exclusively by 
 
 Theme switching remains owned by the native Excalidraw toggle (`Alt+Shift+D` / main menu), never persisted in portable bundles (`docs/VIEWER.md`). When `.lm-viewer[data-theme="dark"]` is active:
 
-- **Outer shell & canvas controls transition to Dark:** `:root:has(.lm-viewer[data-theme="dark"])` flips all `--lm-*` tokens to the dark Drafting Table palette (`#141619` ground, `#1b1e23` surface, `#eceef2` ink, `#5ec2c6` accent), including the top bar, location strip, `Contents` sidebar, minimap surface/raster, legend popover, zoom strip, and provenance footer.
+- **Outer shell & canvas controls transition to Dark:** `:root:has(.lm-viewer[data-theme="dark"])` flips all `--lm-*` tokens to the dark Drafting Table palette (`#141619` ground, `#1b1e23` surface, `#eceef2` ink, `#5ec2c6` accent), including the header, viewer settings, `Contents` sidebar, minimap surface, legend popover and zoom controls.
 - **Evidence cards remain crisp opaque light paper:** Per `docs/VIEWER.md`, `.lm-inspector`, `.lm-canvas-preview`, `.lm-html-preview`, `.lm-path-result`, and `.lm-item-menu` explicitly scope light paper tokens (`background: #fff; color-scheme: light`) so evidence prose, Markdown tables, KaTeX math, and embedded figures stay legible in both native canvas themes.
 
 ## Safe Choices vs. Deliberate Risks

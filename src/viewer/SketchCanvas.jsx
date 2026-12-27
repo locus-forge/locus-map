@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { flushSync } from 'react-dom';
 import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
 import { ControlIcon } from './ControlIcon.jsx';
-import { ViewerHeader } from './ViewerHeader.jsx';
+import { FileActions, ViewerHeader } from './ViewerHeader.jsx';
 import { SaveStatus, UnsavedChanges } from './SaveStatus.jsx';
 import { SavedDiagramLink } from './SavedDiagramLink.jsx';
 import { sketchSettings, sketchView } from '../bundle/sketch.js';
@@ -148,7 +148,7 @@ export async function createSketchSession({ saved, client, folder, onCreate }) {
 
 export function SketchCanvas({
   session, initialCamera, active, onDiscard, opening, onInstalled, onInstallError, controls, railToggle, side, error, fileMessage,
-  openFile, onFileError, route, location, compactHeader, returnTo, canBack, onBack, savedAddress, libraryWarnings, viewerSettings,
+  openFile, onFileError, route, libraryActions, returnTo, canBack, onBack, savedAddress, libraryWarnings, viewerSettings,
 }) {
   const host = useRef(null);
   const api = useRef(null);
@@ -334,7 +334,7 @@ export function SketchCanvas({
         <button type="button" aria-pressed={mode === 'edit'} disabled={!ready} onClick={() => changeMode('edit')}>Edit</button>
       </div>
     </div>
-    <div className="lm-chain-actions" role="group" aria-label="Drawing actions">
+    <FileActions label="Drawing actions">
       {canBack && onBack && <button className="lm-chain-back lm-icon-button" type="button" title="Back to previous diagram" aria-label="Back to previous diagram" onClick={onBack}><ControlIcon name="back" /></button>}
       <button className="lm-icon-button" type="button" aria-label="Open chain file" title="Open chain file" onClick={openFile}><ControlIcon name="open" /></button>
       <button className="lm-icon-button" type="button" aria-label="Save drawing" title={saveTitle} disabled={saveDisabled} onClick={() => save(false)}><ControlIcon name="save" /></button>
@@ -344,26 +344,17 @@ export function SketchCanvas({
       <SavedDiagramLink key={route?.map ?? 'sketch'} group="lm-sketch-actions" address={savedAddress} dirty={dirty}
         status={session.binding ? (session.binding.readOnly ? 'Read-only' : 'Saved drawing') : null}
         readOnlyReason={session.binding?.readOnly ? session.binding.readOnlyReason?.message : null} />
-    </div>
+    </FileActions>
+    {viewerSettings}
   </>;
 
-  const returnLabel = returnTo && `Return to ${returnTo.title}`;
-  const sourceBack = returnTo && <button type="button" className="lm-return-source lm-return-pill" title={returnLabel} aria-label={returnLabel}
-    onClick={returnTo.onReturn}><ControlIcon name="back" /><span className="lm-return-label">{returnTo.title}</span></button>;
   return <article className="lm-view-chain" data-view-id={sketchView} data-map-id={route?.map}>
-    <ViewerHeader>
-      {controls}
-      {!compactHeader && documentControls}
-      {viewerSettings}
+    <ViewerHeader returnTo={returnTo} projects={controls} libraryActions={libraryActions} railToggle={railToggle}>
+      {documentControls}
     </ViewerHeader>
-    <div className="lm-chain-current lm-current-with-location">
-      <div className="lm-document-location">{sourceBack}{location}</div>
-      {railToggle}
-      <div className="lm-document-chrome">
-        {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
-        {alertStatus && <p className="lm-save-alert" role="status">{alertStatus}</p>}
-        {fileMessage}
-      </div>
+    {alertStatus && <p className="lm-save-alert" role="status">{alertStatus}</p>}
+    {fileMessage}
+    <div className="lm-chain-current">
       {side}
       <div className="lm-chain-layout">
         <section className="lm-chain-canvas lm-sketch-canvas" data-mode={mode} aria-label={documentName} ref={host} tabIndex={-1}

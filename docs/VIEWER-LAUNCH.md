@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-25T21:50:02Z"
-source_commit: "bdfecb4c17a4"
+updated: "2026-12-27T02:54:01Z"
+source_commit: "52871d78c864"
 update_event: "user_request"
-context: "changes=XL files=111"
+context: "changes=XL files=37"
 ---
 
 # Start the local viewer
@@ -17,7 +17,7 @@ To start a workspace, run this command from the project directory. Keep the prin
 locus-map view
 ```
 
-The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The top row shows the projects from `~/.locus-map/projects.toml`. The row below it has Zed actions for the selected project, saved map and available source. Opening a bookmark or a copied link shows the same tabs and file actions. Use the original writable address to save changes or build a map.
+The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The header lists projects from `~/.locus-map/projects.toml`. Open **Contents** for Zed actions on the selected project, saved map and available source. Opening a bookmark or a copied link offers the same projects and file actions. Use the original writable address to save changes or build a map.
 
 Run the same command again from another registered project to select it on the same port. With the same registry and a private local socket, the second command prints a new private address and exits. The second launch keeps saving disabled.
 
@@ -61,7 +61,9 @@ Without `~/.locus-map/projects.toml`, **Personal** opens `~/.locus-map/maps` and
 
 Create `~/.locus-map/projects.toml` to choose the machine-local ports and project tabs. Keep `~/.locus-map/projects.toml` outside Git. Project metadata (`title`, `entry`, `order`, `[topics."..."]`, `[[links]]`, `[[taskSources]]`, `[[mapSources]]`) belongs in the optional Git-tracked `<folder>/locus-map.toml`.
 
-The tabs stay in the top row alongside **Viewer settings**. Use the next row to see the selected document's location, open the source or saved file in Zed, and open or close **Contents** with the sidebar icon on the left. The toggle and location stay in place while the sidebar changes. On a narrow window, document tools sit below this row.
+The header shows up to five project tabs when space permits. For longer lists or when a card link needs the space, use **Switch project**. The sidebar icon next to Home opens **Contents**. The selected page shows the saved file path and its copy button. Use **New drawing** or **Refresh library** in the sidebar heading. When the sidebar is closed, those actions move to the header.
+
+In narrow windows, open **Projects and library** to switch projects or find the library actions when **Contents** is closed. Choose **…** for file actions such as **Save** and **Share saved diagram**.
 
 ```toml
 port = 8181
@@ -157,7 +159,7 @@ When an isolated launch targets a file or directory under `.locus-map/` or insid
 
 ## Open a project's local tasks
 
-Use **Tasks** next to the project name when the library has configured task sources. To open Tasks directly, append `&section=tasks` to the operator URL's `#workspace=…` fragment. A Tasks link to a library without task sources opens Maps. Reloading the same tab restores its selected section when available. **Maps** returns to the same mounted map, including its camera and pending edits. Selecting a different project uses the usual map departure controls. The operator can read tasks in a read-only launch. Use a private launch or [resume the workspace](#recover-a-running-workspace) to access task sources.
+Choose **Tasks** next to the project name or in **Projects and library** when the library has configured task sources. The task index shows the selected source and its path. To open Tasks directly, append `&section=tasks` to the operator URL's `#workspace=…` fragment. A Tasks link to a library without task sources opens Maps. Reloading the same tab restores its selected section when available. **Maps** returns to the same mounted map, including its camera and pending edits. Selecting a different project uses the usual map departure controls. The operator can read tasks in a read-only launch. Use a private launch or [resume the workspace](#recover-a-running-workspace) to access task sources.
 
 Declare each task directory in `<folder>/locus-map.toml` (activated only with a locally authorized `source_root`). This entry reads active tasks and the archive from the Billing repository.
 

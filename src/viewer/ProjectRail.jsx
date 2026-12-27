@@ -2,7 +2,7 @@ import { destinationTitle, pageKey } from './projectNavigation.js';
 import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, width, onResize, railScroll }) {
+export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, location, projectFolder, actions, width, onResize, railScroll }) {
   const members = useMemo(() => new Map(catalog?.documents.map(doc => [doc.id, doc])), [catalog]);
   const rail = useRef(null);
   const drag = useRef(null);
@@ -131,6 +131,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
+      {selected && location && <div className="lm-document-location">{location}</div>}
       {expanded && item.children?.map(child => render(child, depth + 1))}
     </div>;
   }
@@ -139,6 +140,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     style={{ '--rail-width': Math.min(width, maximum) + 'px' }}>
     <div className="lm-rail-heading">
       <h2>Contents</h2>
+      {actions}
       {collapsedGroups.size > 0 && onExpandAll && <button type="button" className="lm-reveal-current"
         onClick={onExpandAll}>Expand all</button>}
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
@@ -152,6 +154,8 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
       {contents.rows.map(item => render(item, 0))}
     </nav>
+    {(!current || hiddenBy) && location && <div className="lm-document-location">{location}</div>}
+    {projectFolder && <div className="lm-project-folder">{projectFolder}</div>}
     {hint && <div className="lm-tree-hint" aria-hidden="true" style={hint.style}>{hint.text}</div>}
     <div className="lm-rail-resize" role="separator" tabIndex={0} aria-label="Diagram navigation width" aria-orientation="vertical"
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={Math.min(width, maximum)}

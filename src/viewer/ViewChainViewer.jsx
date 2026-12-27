@@ -3,7 +3,7 @@ import { SaveStatus, UnsavedChanges } from './SaveStatus.jsx';
 import { snapshotEditScene } from './editHandoff.js';
 import { SavedDiagramLink, savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { ViewerSettings } from './ViewerSettings.jsx';
-import { ViewerHeader } from './ViewerHeader.jsx';
+import { FileActions, ViewerHeader } from './ViewerHeader.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useId } from 'react';
 import { inspectSavedSemanticScene, resolveSavedSemanticSelection } from '../adapter/index.js';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
@@ -17,7 +17,6 @@ import * as DiagramViewerModule from './DiagramViewer.jsx';
 import { RegenerationComparison } from './RegenerationComparison.jsx';
 import { cameraFromAppState, createViewChainState } from './viewChainState.js';
 import { attachFileErrorContext, errorHint, targetFilePath } from './fileError.js';
-import { LOCUS_MAP_VERSION } from './version.js';
 import './theme.css';
 import './viewChain.css';
 
@@ -285,6 +284,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const railOpen = project?.route ? project.railOpen : localRailOpen;
   const navigationId = useId(), toolbarId = useId();
   const [toolbarTarget, setToolbarTarget] = useState(null);
+  const [toolsTarget, setToolsTarget] = useState(null);
   const viewById = useMemo(() => new Map(installation.chain.views.map(view => [view.id, view])), [installation]);
   const view = viewById.get(viewId);
   const activeMember = project?.route && project.catalog?.documents?.find(doc => doc.id === project.route.map);
@@ -612,8 +612,6 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const binding = installation.binding;
   const locked = binding && !binding.writable && binding.readOnlyCode === 'DOCUMENT_LOCKED';
   const retryWrite = locked && project?.route && project.canWrite;
-  const compactHeader = project?.compactHeader;
-  const showLocation = Boolean(binding || project?.libraryActions || compactHeader);
   const fileStatus = saveStatus || (binding?.writable ? 'Saved file' : 'Read-only');
   const childPreviousId = activeCanvas?.format === 'locus-map' ? openCanvas?.controller?.previousViewId : null;
   const childPreviousView = childPreviousId ? activeCanvas.chain.views.find(item => item.id === childPreviousId) ?? null : null;
@@ -623,11 +621,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       ? { title: childPreviousView.title, onReturn: backInOpenCanvas }
       : { title: openCanvas.returnTo.title, onReturn: closeOpenCanvas })
     : returnTarget
-      ? { title: returnTitle, onReturn: () => project.navigate(returnTarget.route) }
+      ? { title: returnTitle, inTree: returnTarget.inTree, onReturn: () => project.navigate(returnTarget.route) }
       : null;
-  const returnLabel = effectiveReturnTarget && `Return to ${effectiveReturnTarget.title}`;
-  const sourceBack = effectiveReturnTarget && <button type="button" className="lm-return-source lm-return-pill" title={returnLabel} aria-label={returnLabel}
-    onClick={effectiveReturnTarget.onReturn}><ControlIcon name="back" /><span className="lm-return-label">{effectiveReturnTarget.title}</span></button>;
   const downloadLabel = 'Download a copy';
 
   const changedViews = dirty ? session.dirtyViews() : [];
@@ -652,13 +647,23 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       after: snapshotEditScene(session.getCanvasDrawing(openCanvas.canvasId)),
     };
   };
+  const buildTools = (canvasOpen ? activeCanvas : installation)?.provenance?.tools;
+  const viewerSettings = project ? project.renderSettings?.(buildTools) : <ViewerSettings
+    staticOnly={!binding} buildTools={buildTools} canWrite={Boolean(binding?.writable)}
+    workspace={binding?.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
+  />;
   const documentControls = <>
     <nav className="lm-chain-breadcrumb" aria-label={canvasOpen ? 'Canvas title' : savedDocument ? 'Document title' : 'View breadcrumb'}>
-      {!showLocation && sourceBack}
+      {isDraft && <span className="lm-draft-pill">DRAFT</span>}
       {canvasOpen
         ? <span aria-current="page" title={activeCanvasTitle}>{activeCanvasTitle}</span>
         : savedDocument ? <span aria-current="page" title={documentTitle}>{documentTitle}</span> : viewTrail}
     </nav>
+    {!canvasOpen && (locatedNode || (showViewTrail && !effectiveReturnTarget)) && <div className="lm-route-context">
+      {showViewTrail && !effectiveReturnTarget && <nav className="lm-view-trail" aria-label="View breadcrumb">View: {viewTrail}</nav>}
+      {locatedNode && <span role="status" title={locatedNode.label} className="lm-located-node" data-node-id={locatedNode.id}><span>{inspectedNode && inspectedNode !== locatedNode.id ? 'Linked card' : 'Selected card'}: </span><strong>{locatedNode.label}</strong></span>}
+      {locatedNode && <span className="lm-inspect-action" title={`Inspect card — ${locatedNode.label}`} ref={setInspectActionTarget} />}
+    </div>}
     {project?.libraryWarnings}
     {dirty ? <UnsavedChanges message={saveStatus} count={changedViews.length}
       disabled={saving || busy || canvasLocked || project?.opening}
@@ -667,7 +672,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       {currentChanged && <div className="lm-prompt-target" ref={setPromptTarget} />}
     </UnsavedChanges> : binding && <SaveStatus message={saveStatus} />}
     <div className="lm-shell-controls" id={toolbarId} ref={setToolbarTarget} inert={canvasLocked ? '' : undefined} />
-    <div className="lm-chain-actions" role="group" aria-label="Chain file actions">
+    <FileActions label="Chain file actions">
+      <div className="lm-extra-tools" ref={setToolsTarget} inert={canvasLocked ? '' : undefined} />
       {(previous || project?.canBack) && <button className="lm-chain-back lm-icon-button" type="button" title={previous ? `Back to ${previous.title}` : 'Back to previous diagram'} aria-label="Back to previous diagram" onClick={back}><ControlIcon name="back" /></button>}
       <button className="lm-icon-button" type="button" disabled={busy} aria-label="Open chain file" title="Open chain file" onClick={onOpen}><ControlIcon name="open" /></button>
       <button className="lm-icon-button" type="button" disabled={saving || canvasLocked || (!stage && busy) || writeBlocked || (binding && !binding.writable)} aria-label={binding ? 'Save chain file' : downloadLabel}
@@ -675,7 +681,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       {binding && <button className="lm-icon-button" type="button" disabled={saving || canvasLocked || (!stage && busy)} title={downloadLabel} aria-label={downloadLabel} onClick={() => save({ copy: true })}><ControlIcon name="download" /></button>}
       <SavedDiagramLink key={viewId} group={toolbarId} cardLabel={sharedCard?.label} address={typeof window !== 'undefined' && savedDiagramAddress(window.location, binding, project, viewId, inspectedNode)} dirty={dirty}
         status={binding && fileStatus} readOnlyReason={!binding?.writable && binding?.readOnlyReason} />
-    </div>
+    </FileActions>
+    {viewerSettings}
   </>;
 
   const documentNotices = <>
@@ -703,41 +710,25 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     const timer = setTimeout(() => setLocationCopyStatus(''), 2400);
     return () => clearTimeout(timer);
   }, [locationCopyStatus]);
-  const versionBadge = LOCUS_MAP_VERSION
-    ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
-    : null;
-  const standaloneSettings = !project ? <>{binding && <ViewerSettings
-    canWrite={Boolean(binding.writable)}
-    workspace={binding.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
-  />}{versionBadge}</> : null;
-
+  const location = binding && (workspace ? <ProjectLocation showProject={false} workspace={workspace} library={project.catalog.library} folder={folder} isDraft={isDraft}
+    documentPath={binding.documentPath} relativePath={binding.path} sourcePath={sourcePath}
+    onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
+    onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
+    : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
+      {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
+      {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
+    </span>);
   return <article className="lm-view-chain" data-view-id={viewId} data-map-id={project?.route?.map} data-open-canvas={openCanvas && activeCanvas ? openCanvas.canvasId : undefined}>
-    <ViewerHeader>
-      {project?.projectTabs ?? <div className="lm-chain-brand">Locus Map</div>}
-      {!compactHeader && documentControls}
-      {project?.viewerSettings ?? standaloneSettings}
+    <ViewerHeader railToggle={<RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />}
+      returnTo={effectiveReturnTarget}
+      projects={project?.projectTabs}
+      libraryActions={project?.libraryActions}>
+      {!project && <div className="lm-chain-brand">Locus Map</div>}
+      {documentControls}
     </ViewerHeader>
-    {!showLocation && documentNotices}
-    <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
-      {showLocation && <div className="lm-document-location">
-        {sourceBack}
-        {binding && (workspace ? <ProjectLocation workspace={workspace} library={project.catalog.library} folder={folder} isDraft={isDraft}
-          documentPath={binding.documentPath} relativePath={binding.path} sourcePath={sourcePath}
-          onOpenProject={project.openProjectInZed} onRevealProject={project.revealProjectInFileManager}
-          onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
-          onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
-          : <span className="lm-location-item"><code className="lm-location-name lm-location-path" title={binding.path}>{binding.path || folder}</code>
-            {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
-            {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}
-          </span>)}
-        {project?.libraryActions}
-      </div>}
-      <RailToggle open={railOpen} controls={navigationId} onClick={(project?.route && project.toggleRail) || (() => setLocalRailOpen(value => !value))} />
-      {showLocation && <div className="lm-document-chrome">
-        {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
-        {documentNotices}
-      </div>}
-      {railOpen && (project?.route ? <ProjectRail id={navigationId} catalog={project.catalog} route={project.route} active={stage?.active} onNavigate={project.navigate} {...project.libraryRail} />
+    {documentNotices}
+    <div className="lm-chain-current">
+      {railOpen && (project?.route ? <ProjectRail id={navigationId} catalog={project.catalog} route={project.route} active={stage?.active} onNavigate={project.navigate} location={location} {...project.libraryRail} />
         : <aside id={navigationId} className="lm-chain-navigation" aria-label="Diagram navigation">
         <div className="lm-rail-heading"><h2>Diagrams</h2><span>{navigation.length} {navigation.length === 1 ? 'diagram' : 'diagrams'}</span></div>
         <nav aria-label="All diagrams">{navigation.map(({ view: candidate, depth }, index) => <button
@@ -745,21 +736,17 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
           style={{ '--view-depth': depth }} title={candidate.question} onClick={() => selectView(candidate.id)}>
           <span className="lm-view-number">{String(index + 1).padStart(2, '0')}</span><span><strong>{candidate.title}</strong><small>{candidate.family}</small></span>
         </button>)}</nav>
+        {location && <div className="lm-document-location">{location}</div>}
         <p className="lm-rail-note">Select a diagram to explore it. Use the link in a card’s corner to open its details.</p>
       </aside>)}
       <div className="lm-chain-layout">
-        {!canvasOpen && (locatedNode || (showViewTrail && !effectiveReturnTarget)) && <div className="lm-route-context">
-          {showViewTrail && !effectiveReturnTarget && <nav className="lm-view-trail" aria-label="View breadcrumb">View: {viewTrail}</nav>}
-          {locatedNode && <span role="status" className="lm-located-node" data-node-id={locatedNode.id}>{inspectedNode && inspectedNode !== locatedNode.id ? 'Linked card' : 'Selected card'}: <strong>{locatedNode.label}</strong></span>}
-          {locatedNode && <span ref={setInspectActionTarget} />}
-        </div>}
         <div className="lm-canvas-stack">
           <div className={canvasOpen ? 'lm-canvas-layer lm-canvas-suspended' : 'lm-canvas-layer'}
             aria-hidden={canvasOpen || undefined} inert={canvasOpen ? '' : undefined}>
             <section className="lm-chain-canvas" aria-label={`${view.title} diagram`}>
               <DiagramViewer editSource={editSource} originalBinding={installation.binding} sourceDescription={installation.model.description} buildProvenance={installation.provenance} model={installation.projected.get(viewId)} scene={scene} readingTree={view.readingTree} initialCamera={initialCamera}
                 suspended={canvasOpen} onInspectedNode={project?.route ? setInspectedNode : undefined}
-                toolbarTarget={toolbarTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} promptTarget={promptTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
+                toolbarTarget={toolbarTarget} toolsTarget={toolsTarget} statusTarget={statusTarget} inspectActionTarget={inspectActionTarget} promptTarget={promptTarget} assetUrls={installation.assetUrls} detailTargets={detailTargets} inspectorPositions={session.inspectorPositions} onOpenDetails={project?.route ? project.openDetail : navigate}
                 canvasAttachments={canvasAttachments} onOpenCanvas={openCanvasAttachment} resolveDetailPreview={resolveDetailPreview}
                 inspectScene={inspectInstalledScene} resolveSelection={resolveInstalledSelection} restoreDraft={stage?.restoreDraft ?? scene !== installation.scenes.get(viewId)}
                 onReady={value => {
@@ -834,7 +821,7 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
                     scene={openCanvas.scene}
                     readingTree={activeCanvasView?.readingTree}
                     initialCamera={openCanvas.initialCamera ?? null}
-                    toolbarTarget={toolbarTarget}
+                    toolbarTarget={toolbarTarget} toolsTarget={toolsTarget}
                     statusTarget={statusTarget}
                     assetUrls={activeCanvas.assetUrls}
                     detailTargets={canvasDetailTargets}

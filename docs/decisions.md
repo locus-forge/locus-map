@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-27T01:39:42Z"
-source_commit: "64af79df4e11"
+updated: "2026-12-27T02:54:02Z"
+source_commit: "52871d78c864"
 update_event: "user_request"
-context: "changes=M files=9"
+context: "changes=XL files=37"
 ---
 
 # Accepted viewer design decisions
@@ -18,7 +18,7 @@ context: "changes=M files=9"
 | ADR-003 | 2026-12-03 | — | active | Author task maps with the same primitives as other maps | [Decision and rationale](adr/ADR-003-2026-12-03-project-authored-task-maps/ADR-003-2026-12-03-project-authored-task-maps.md) |
 | ADR-004 | 2026-12-03 | — | active | Build and open task maps as ordinary Locus Map documents | [Decision and rationale](adr/ADR-004-2026-12-03-shared-map-build-and-open/ADR-004-2026-12-03-shared-map-build-and-open.md) |
 | ADR-005 | 2026-12-04 | — | active | Open named libraries and save native drawings | [Decision and rationale](adr/ADR-005-2026-12-04-named-libraries/ADR-005-2026-12-04-named-libraries.md) |
-| ADR-006 | 2026-12-05 | — | active | Keep library tabs and document location on fixed rows | [Decision and rationale](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md) |
+| ADR-006 | 2026-12-05 | — | active | Keep one stable header above the canvas | [Decision and rationale](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md) |
 | ADR-007 | 2026-12-05 | — | active | Keep canvas selection native in Edit | [Decision and rationale](adr/ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) |
 | ADR-008 | 2026-12-10 | — | active | Admit custom Draw Scene sources as first-class interactive maps | [Decision and rationale](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md) |
 
@@ -50,6 +50,10 @@ On 2026-12-16 the owner chose [different margins for initial framing and Fit](VI
 to reduce overlap with the menu and minimap. One zoom step after Fit
 recovers the full fitted scale unless the lower zoom limit intervenes.
 
+The [single header decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#one-workspace-header-2026-12-27)
+keeps the drawing area stable when readers open a card link, inspect a file
+path or check the document's build versions.
+
 The [Contents hierarchy decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#open-a-page-or-fold-its-branch-2026-12-18) keeps parent pages navigable and the fold control visible beside a truncated title.
 
 The [Contents sizing decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#keep-the-drawing-still-under-contents-2026-12-16)
@@ -72,9 +76,9 @@ explains the shared identity, arrow bindings and separate **Copy PNG** action.
 
 The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#return-home-after-a-restart-2026-12-16) lets readers leave an expired project address from the top row.
 
-[Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page-only tree, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
+[Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page tree, active file actions, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
 
-[Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers use the space over the build versions for long documents and drag or adjust the left edge of a right-docked Inspector. Pointer gestures leave the header clear while keyboard focus stays visible.
+[Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers extend long documents to the bottom of the viewer and adjust the left edge of a right-docked Inspector. Pointer gestures leave the header clear while keyboard focus stays visible.
 
 [Links on cards](VIEWER.md#links-on-cards-2026-12-26) records how a folded corner opens a linked map while the card body keeps its usual action.
 
