@@ -310,6 +310,39 @@ test('evaluateInspectorPolicy enforces mode = either | note | document | dedicat
     authoredNoteNodeIds,
     inspectorPolicy: { mode: 'dedicated', markdown_dir: 'materials' },
   }), []);
+
+  // Object.prototype node identifiers (toString, valueOf, hasOwnProperty) without reading assignments never throw.
+  const protoSource = {
+    nodes: [
+      { id: 'toString', label: 'Formatter', kind: 'component', body: 'Formats output', details: 'Explicit note on toString' },
+      { id: 'valueOf', label: 'Evaluator', kind: 'component', body: 'Evaluates value' },
+      { id: 'hasOwnProperty', label: 'Guard', kind: 'component', body: 'Checks key', details: 'Guard note' },
+    ],
+    relations: [],
+  };
+  const protoModel = cardModel({
+    ...protoSource,
+    reading: {
+      files: { md: { kind: 'markdown', name: 'materials/value.md', text: '# Value\n', images: {} } },
+      items: { valueOf: ['md'] },
+    },
+  });
+  const protoAuthored = captureAuthoredNoteNodeIds(protoSource, { isDrawScene: false });
+  for (const mode of ['either', 'note', 'document', 'dedicated']) {
+    const protoEval = evaluateDiagramChecks({
+      model: protoModel,
+      scene: emptyScene(),
+      browserMeasurement: baseMeasurement(),
+      officialBrowser: true,
+      authoredNoteNodeIds: protoAuthored,
+      inspectorPolicy: { mode, markdown_dir: 'materials' },
+    });
+    assert.ok(Array.isArray(protoEval.checks), `mode=${mode} must not crash on Object.prototype node IDs`);
+  }
+  assert.equal(
+    evaluateInspectorPolicy({ model: protoModel, authoredNoteNodeIds: protoAuthored, inspectorPolicy: { mode: 'either' } })[0].passed,
+    true,
+  );
 });
 
 test('evaluateInspectorPolicy supports markdown_dir = "." and topic-local linked { original } / { sourcePath } in dedicated mode', () => {

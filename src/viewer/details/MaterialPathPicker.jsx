@@ -3,12 +3,11 @@ import { MaterialActions } from './ReadingFiles.jsx';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-function PathText({ entry: { displayPath: path, isPath }, option = false }) {
+function PathText({ entry: { dirPath = '', fileName = '' }, option = false }) {
   const prefix = option ? 'lm-material-option' : 'lm-material-path';
-  const split = isPath ? path.lastIndexOf('/') + 1 : 0;
-  return <span className={option ? 'lm-material-option-path' : 'lm-material-path-text'} data-has-dir={split > 0 || undefined}>
-    {split > 0 && <span className={prefix + '-dir'}>{path.slice(0, split)}</span>}
-    <span className={prefix + '-file'}>{path.slice(split)}</span>
+  return <span className={option ? 'lm-material-option-path' : 'lm-material-path-text'} data-has-dir={Boolean(dirPath) || undefined}>
+    {dirPath && <span className={prefix + '-dir'}>{dirPath}</span>}
+    <span className={prefix + '-file'}>{fileName}</span>
   </span>;
 }
 

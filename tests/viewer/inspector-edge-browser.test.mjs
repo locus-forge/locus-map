@@ -298,9 +298,61 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
   assert.ok(afterDockKey.cardWidth >= afterDockDrag.width + 20, `expected ArrowLeft to widen docked inspector, got ${afterDockKey.cardWidth}`);
   assert.equal(afterDockKey.valueNow, afterDockKey.cardWidth);
 
-  // Reading settings in docked mode exposes Width slider wired to docked width.
+  // Reading settings in docked mode exposes 1px-step Width slider synchronized with keyboard resize and stage bounds.
   await card.getByRole('button', { name: 'Reading settings' }).click();
   const dockWidthSlider = card.getByLabel('Inspector width');
+  const keySyncedSlider = await dockWidthSlider.evaluate(el => ({
+    value: Number(el.value),
+    step: el.getAttribute('step'),
+    max: Number(el.getAttribute('max')),
+    output: el.parentElement.querySelector('output').textContent,
+  }));
+  assert.equal(keySyncedSlider.step, '1', 'docked Width slider must use 1px step so keyboard widths stay exact');
+  assert.equal(keySyncedSlider.value, afterDockKey.cardWidth, 'docked Width slider must match keyboard-resized width');
+  assert.equal(keySyncedSlider.output, `${afterDockKey.cardWidth}px`);
+
+  // Keyboard Home / End on dock separator clamp cleanly to min (280px) and stage max, keeping slider in sync.
+  await dockResize.focus();
+  await page.keyboard.press('Home');
+  await settleFrames(page);
+  assert.equal(Number(await dockWidthSlider.inputValue()), 280);
+  assert.ok(Math.abs((await card.boundingBox()).width - 280) <= 2);
+  await page.keyboard.press('End');
+  await settleFrames(page);
+  const atStageMax = await dockWidthSlider.evaluate(el => ({
+    value: Number(el.value),
+    max: Number(el.getAttribute('max')),
+  }));
+  assert.equal(atStageMax.value, atStageMax.max);
+  assert.ok(Math.abs((await card.boundingBox()).width - atStageMax.max) <= 2);
+
+  // Set 760px preference, passively narrow viewport to 720px (mid-range clamp) and 500px (sub-280px stage clamp) ->
+  // panel and slider clamp to narrow stage max without overwriting saved 760px; restoring 1280px restores 760px automatically.
+  await dockWidthSlider.fill('760');
+  await settleFrames(page);
+  assert.ok(Math.abs((await card.boundingBox()).width - 760) <= 2);
+  for (const narrowViewport of [720, 500]) {
+    await page.setViewportSize({ width: narrowViewport, height: 800 });
+    await settleFrames(page);
+    const narrowSlider = await dockWidthSlider.evaluate(el => ({
+      value: Number(el.value),
+      max: Number(el.getAttribute('max')),
+      output: el.parentElement.querySelector('output').textContent,
+      stored: JSON.parse(localStorage.getItem('locus-map.inspector.reading.v2') || '{}').dockWidth,
+    }));
+    const narrowBox = await card.boundingBox();
+    assert.ok(narrowSlider.max < 760, `viewport ${narrowViewport}: expected stage max < 760, got ${narrowSlider.max}`);
+    assert.equal(narrowSlider.value, narrowSlider.max, `viewport ${narrowViewport}: narrowed stage must clamp docked slider value to visible width`);
+    assert.ok(Math.abs(narrowBox.width - narrowSlider.value) <= 2, `viewport ${narrowViewport}: docked slider (${narrowSlider.value}) must agree with visible clamped panel (${narrowBox.width})`);
+    assert.equal(narrowSlider.output, `${narrowSlider.value}px`);
+    assert.equal(narrowSlider.stored, 760, `viewport ${narrowViewport}: passive viewport shrink must preserve saved 760px dockWidth preference`);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await settleFrames(page);
+  assert.equal(Number(await dockWidthSlider.inputValue()), 760, 'widening viewport must restore saved 760px dockWidth');
+  assert.ok(Math.abs((await card.boundingBox()).width - 760) <= 2);
+
   await dockWidthSlider.fill('560');
   await settleFrames(page);
   assert.ok(Math.abs((await card.boundingBox()).width - 560) <= 2, 'Reading settings Width slider must resize docked inspector');

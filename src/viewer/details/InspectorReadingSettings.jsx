@@ -94,7 +94,14 @@ export function useInspectorReadingSettings() {
   return { values, fixedHeight, dockWidth, change };
 }
 
-export function InspectorReadingSettings({ values, fixedHeight = true, docked = false, dockWidth = DEFAULT_DOCK_WIDTH, change }) {
+export function InspectorReadingSettings({
+  values,
+  fixedHeight = true,
+  docked = false,
+  dockWidth = DEFAULT_DOCK_WIDTH,
+  dockMaxWidth = inspectorSizeLimits.width.max,
+  change,
+}) {
   const heightInputRef = useRef(null);
   // Keep the slider range stable while reducing a height set on a tall screen.
   const heightAtOpen = useRef(values.height);
@@ -102,12 +109,23 @@ export function InspectorReadingSettings({ values, fixedHeight = true, docked = 
   return <fieldset className="lm-reading-settings">
     <legend>Reading settings</legend>
     {visibleEntries.map(([name, { label, unit, min, max, step }]) => {
-      const current = docked && name === 'width' ? dockWidth : values[name];
-      const fieldKey = docked && name === 'width' ? 'dockWidth' : name;
+      const isDockedWidth = docked && name === 'width';
+      const rangeMax = isDockedWidth
+        ? Math.max(1, Math.min(max, Math.round(dockMaxWidth)))
+        : name === 'height'
+          ? Math.max(max, heightAtOpen.current, values.height)
+          : max;
+      const rangeMin = isDockedWidth ? Math.min(min, rangeMax) : min;
+      const rangeStep = isDockedWidth ? 1 : step;
+      const current = isDockedWidth ? Math.min(rangeMax, Math.max(rangeMin, Math.round(dockWidth))) : values[name];
+      const fieldKey = isDockedWidth ? 'dockWidth' : name;
       return <label key={name}>{label}
-        <input ref={name === 'height' ? heightInputRef : undefined} type="range" min={min} max={name === 'height' ? Math.max(max, heightAtOpen.current, values.height) : max} step={step} value={current}
+        <input ref={name === 'height' ? heightInputRef : undefined} type="range" min={rangeMin} max={rangeMax} step={rangeStep} value={current}
           aria-label={`Inspector ${label.toLowerCase()}`} aria-valuetext={name === 'height' && !fixedHeight ? 'Auto' : `${current} ${unit}`}
-          onChange={event => change({ [fieldKey]: bounded(name, Number(event.target.value)) })} />
+          onChange={event => {
+            const next = bounded(name, Number(event.target.value));
+            change({ [fieldKey]: isDockedWidth ? Math.min(rangeMax, next) : next });
+          }} />
         <output>{name === 'height' && !fixedHeight ? 'Auto' : `${current}${unit}`}</output>
       </label>;
     })}

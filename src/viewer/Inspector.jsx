@@ -13,12 +13,16 @@ import { RelationshipBody } from './details/RelationshipBody.jsx';
 import { MarkdownReader } from './details/MarkdownDocument.jsx';
 import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
-import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, itemMaterials, itemSources } from './itemReading.js';
+import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, isCardFaceFallbackNote, itemMaterials, itemSources } from './itemReading.js';
 import { ResizeHandles } from './ResizeHandles.jsx';
 import { inspectorSizeLimits } from './inspectorPosition.js';
 import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 import { useInspectorPosition } from './useInspectorPosition.js';
 
+const computeDockMaxWidth = stage => Math.max(
+  1,
+  Math.min(inspectorSizeLimits.width.max, Math.floor(stage.getBoundingClientRect().width - 16)),
+);
 const textField = value => typeof value === 'string' ? value.trim() : '';
 function inspectorTitle(focus, item, indexes, taskPreview, taskDocument) {
   const relation = focus.kind === 'edge' ? relationshipParts(item, indexes) : null;
@@ -171,10 +175,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     }
     const stage = cardRef.current?.parentElement;
     if (!stage) return;
-    const measureMax = () => {
-      const available = Math.floor(stage.getBoundingClientRect().width - 16);
-      setDockMaxWidth(Math.max(inspectorSizeLimits.width.min, Math.min(inspectorSizeLimits.width.max, available)));
-    };
+    const measureMax = () => setDockMaxWidth(computeDockMaxWidth(stage));
     measureMax();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measureMax);
@@ -187,7 +188,8 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       const drag = dockDragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
       const requested = Math.round(drag.startWidth + (drag.startX - event.clientX));
-      const next = Math.max(inspectorSizeLimits.width.min, Math.min(drag.maxWidth, requested));
+      const minWidth = Math.min(inspectorSizeLimits.width.min, drag.maxWidth);
+      const next = Math.max(minWidth, Math.min(drag.maxWidth, requested));
       dockDragWidthRef.current = next;
       setDockDragWidth(next);
     };
@@ -361,7 +363,8 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
   const activeDockWidth = dockDragWidth ?? reading.dockWidth;
-  const effectiveDockWidth = Math.max(inspectorSizeLimits.width.min, Math.min(dockMaxWidth, activeDockWidth));
+  const dockMinWidth = Math.min(inspectorSizeLimits.width.min, dockMaxWidth);
+  const effectiveDockWidth = Math.max(dockMinWidth, Math.min(dockMaxWidth, activeDockWidth));
   const dockStyle = { '--lm-inspector-dock-width': `${activeDockWidth}px` };
   function startDockDrag(event) {
     if (event.button !== 0 || event.isPrimary === false || event.ctrlKey || event.metaKey || event.altKey || dockDragRef.current) return;
@@ -374,7 +377,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     markPointerFocus(handle);
     handle.focus({ preventScroll: true });
     const startWidth = Math.round(card.getBoundingClientRect().width);
-    const maxWidth = Math.max(inspectorSizeLimits.width.min, Math.min(inspectorSizeLimits.width.max, Math.floor(stage.getBoundingClientRect().width - 16)));
+    const maxWidth = computeDockMaxWidth(stage);
     setDockMaxWidth(maxWidth);
     dockDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, maxWidth, handle };
     dockDragWidthRef.current = startWidth;
@@ -387,14 +390,14 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     const targets = {
       ArrowLeft: effectiveDockWidth + step,
       ArrowRight: effectiveDockWidth - step,
-      Home: inspectorSizeLimits.width.min,
+      Home: dockMinWidth,
       End: dockMaxWidth,
     };
     if (!Object.hasOwn(targets, event.key)) return;
     event.preventDefault();
     event.stopPropagation();
     markKeyboardFocus(event.currentTarget);
-    const next = Math.max(inspectorSizeLimits.width.min, Math.min(dockMaxWidth, targets[event.key]));
+    const next = Math.max(dockMinWidth, Math.min(dockMaxWidth, targets[event.key]));
     changeReading({ dockWidth: next });
   }
   return <>
@@ -454,7 +457,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
       </button>
     </div>
-    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} docked={docked} dockWidth={activeDockWidth} change={changeSettings} />}</div>
+    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} docked={docked} dockWidth={effectiveDockWidth} dockMaxWidth={dockMaxWidth} change={changeSettings} />}</div>
     {!docked && <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>}
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
@@ -473,7 +476,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       tabIndex={0}
       aria-label="Docked inspector width"
       aria-orientation="vertical"
-      aria-valuemin={inspectorSizeLimits.width.min}
+      aria-valuemin={dockMinWidth}
       aria-valuemax={dockMaxWidth}
       aria-valuenow={effectiveDockWidth}
       data-resizing={dockDragWidth !== null ? 'true' : undefined}
@@ -542,14 +545,14 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
     });
   }, [originalBinding]);
   const hasMaterials = readingIds.length > 0;
-  const activeLinkedMarkdownUnavailable = Boolean(
+  const secondaryFallbackNeeded = isCardFaceFallbackNote({ model, focusKind: focus.kind, item }) && Boolean(
     activeReadingFile
     && isLinkedMarkdown(activeReadingFile)
     && (!canReadLinkedMarkdown || failedLinkedMarkdownIds?.has(activeReadingId)),
   );
   const onPrimaryOrFallback = !hasMaterials
     || activeReadingId === readingIds[0]
-    || activeLinkedMarkdownUnavailable;
+    || secondaryFallbackNeeded;
   const showNote = !taskPreview && Boolean(textField(item.body)) && onPrimaryOrFallback && !hasRedundantCardFaceNote({
     model,
     focusKind: focus.kind,

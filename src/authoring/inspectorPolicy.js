@@ -98,12 +98,17 @@ export function evaluateInspectorPolicy({ model, authoredNoteNodeIds = new Set()
     : new Set(authoredNoteNodeIds);
   const governedNodes = (Array.isArray(model.nodes) ? model.nodes : [])
     .filter(node => node.technical?.external !== true);
-  const itemFilesOf = id => (model.reading?.items?.[id] ?? [])
-    .map(fileId => model.reading?.files?.[fileId])
+  const own = (record, id) => (record && Object.hasOwn(record, id) ? record[id] : undefined);
+  const itemIdsOf = id => {
+    const list = own(model.reading?.items, id);
+    return Array.isArray(list) ? list : [];
+  };
+  const itemFilesOf = id => itemIdsOf(id)
+    .map(fileId => own(model.reading?.files, fileId))
     .filter(Boolean);
   const primaryFileOf = id => {
-    const firstId = model.reading?.items?.[id]?.[0];
-    return firstId !== undefined ? model.reading?.files?.[firstId] ?? null : null;
+    const [firstId] = itemIdsOf(id);
+    return firstId !== undefined ? own(model.reading?.files, firstId) ?? null : null;
   };
   const hasMarkdownMaterial = id => itemFilesOf(id).some(isMarkdownMaterial);
   const checks = [];
