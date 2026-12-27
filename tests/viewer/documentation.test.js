@@ -1229,13 +1229,15 @@ test('Inspector keeps note-only cards expanded when persisted notesHidden is set
     assert.match(withMaterialHtml, /class="lm-author-note-toggle"[^>]*aria-expanded="false"/);
     assert.doesNotMatch(withMaterialHtml, /Primary note on a note-only card\./);
 
-    // Docked preference renders data-docked="right", aria-pressed="true", and omits floating drag ARIA/handles.
+    // Docked preference renders data-docked="right", aria-pressed="true", omits floating drag ARIA/handles,
+    // and exposes the left-edge docked resize separator.
     store.set('locus-map.inspector.docked', '1');
     const dockedHtml = render(model, 'node', node.id);
     assert.match(dockedHtml, /data-docked="right"/);
     assert.match(dockedHtml, /class="lm-dock-toggle"[^>]*aria-pressed="true"/);
     assert.doesNotMatch(dockedHtml, /aria-label="Move details"/);
     assert.doesNotMatch(dockedHtml, /lm-inspector-resize/);
+    assert.match(dockedHtml, /class="lm-inspector-dock-resize"[^>]*role="separator"[^>]*aria-label="Docked inspector width"/);
   } finally {
     globalThis.localStorage = previousStorage;
   }

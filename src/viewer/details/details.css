@@ -25,6 +25,22 @@
   box-shadow: -8px 0 28px rgb(28 30 33 / 11%);
 }
 .lm-inspector[data-docked="right"] .lm-inspector-top { cursor: default; }
+.lm-inspector[data-docked="right"][data-dragging] { user-select: none; }
+.lm-inspector-dock-resize {
+  position: absolute; z-index: 5; top: 0; bottom: 0;
+  right: calc(min(var(--lm-inspector-dock-width, 480px), calc(100% - 16px)) - 5px);
+  width: 10px; cursor: col-resize; touch-action: none; user-select: none;
+}
+.lm-inspector-dock-resize::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px;
+  background: transparent; transition: background-color 120ms ease;
+}
+.lm-inspector-dock-resize:hover::after,
+.lm-inspector-dock-resize[data-resizing="true"]::after { background: var(--lm-accent); }
+.lm-inspector-dock-resize:is(:focus-visible, :focus[data-focus-origin="keyboard"]) {
+  background: var(--lm-accent-soft); outline: 1px solid var(--lm-focus); outline-offset: -1px;
+}
+.lm-inspector-dock-resize[data-focus-origin="pointer"]:focus { background: transparent; outline: none; }
 .lm-inspector-resize { pointer-events: none; }
 .lm-inspector-resize > span { position: absolute; width: 18px; height: 18px; pointer-events: auto; touch-action: none; user-select: none; border-radius: var(--lm-radius-xs); }
 .lm-inspector-resize :is([data-resize-edge="n"], [data-resize-edge="s"]) { left: 10px; right: 10px; width: auto; height: 10px; }
@@ -306,7 +322,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lm-inspector-top .lm-material-picker-chevron,
-  .lm-inspector .lm-inspector-top button { transition: none; }
+  .lm-inspector .lm-inspector-top button,
+  .lm-inspector-dock-resize::after { transition: none; }
 }
 .lm-material-source small { display: block; font-size: inherit; margin-top: 2px; }
 
@@ -380,7 +397,7 @@
   color: var(--lm-accent-ink);
   border-color: var(--lm-accent-border);
 }
-.lm-viewer-stage:has(> .lm-canvas-preview, > .lm-html-preview) > :is(.lm-inspector, .lm-inspector-resize, .lm-inspector-return):not([data-preview]) { visibility: hidden; }
+.lm-viewer-stage:has(> .lm-canvas-preview, > .lm-html-preview) > :is(.lm-inspector, .lm-inspector-resize, .lm-inspector-dock-resize, .lm-inspector-return):not([data-preview]) { visibility: hidden; }
 .lm-inspector-resize[data-preview] { z-index: 7; }
 .lm-inspector-return[data-preview] { z-index: 8; }
 .lm-canvas-preview, .lm-html-preview {

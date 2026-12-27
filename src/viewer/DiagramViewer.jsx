@@ -44,10 +44,10 @@ import { FoldButtons } from './FoldButtons.jsx';
 import { prepareReadingTree } from './readingTree.js';
 import './diagramControls.css';
 
-const READER_SURFACE = '.lm-inspector, .lm-canvas-preview, .lm-html-preview, .lm-item-menu';
+const READER_SURFACE = '.lm-inspector, .lm-inspector-dock-resize, .lm-canvas-preview, .lm-html-preview, .lm-item-menu';
 // Nested controls handle Escape before the viewer closes the surrounding Inspector.
 const LOCAL_ESCAPE = '.lm-canvas-preview, .lm-html-preview, .lm-inspector-return[data-preview], .lm-material-picker[data-menu-open]';
-const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-html-preview:focus-within, .lm-item-menu:focus-within';
+const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-dock-resize:focus, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-html-preview:focus-within, .lm-item-menu:focus-within';
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
 const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: true }, tools: { image: false } };

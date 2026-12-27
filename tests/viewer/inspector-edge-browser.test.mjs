@@ -255,6 +255,72 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
   await page.keyboard.press('Escape');
   await card.waitFor({ state: 'detached', timeout: 2500 });
 
+  // 4b. Docked right Inspector supports dynamic left-edge pointer drag, keyboard resize, pointer focus suppression,
+  // Reading settings Width slider, and persists its docked width across reopen without affecting floating mode.
+  await page.mouse.click(cardPoint.x, cardPoint.y);
+  await card.waitFor({ state: 'visible' });
+  await card.getByRole('button', { name: 'Dock Inspector to right' }).click();
+  await settleFrames(page);
+  assert.equal(await card.getAttribute('data-docked'), 'right');
+  const dockResize = page.locator('.lm-project-active .lm-inspector-dock-resize');
+  await dockResize.waitFor({ state: 'visible' });
+  const dockInitial = await card.boundingBox();
+  assert.ok(Math.abs(dockInitial.width - 480) <= 2, `expected initial docked width ~480px, got ${dockInitial.width}`);
+
+  // Drag left edge 160px leftward -> widens dynamically without flashing keyboard outline.
+  const sepBox = await dockResize.boundingBox();
+  await page.mouse.move(sepBox.x + sepBox.width / 2, sepBox.y + 180);
+  await page.mouse.down();
+  await page.mouse.move(sepBox.x + sepBox.width / 2 - 160, sepBox.y + 180, { steps: 6 });
+  await settleFrames(page);
+  const duringDockDrag = await dockResize.evaluate(el => ({
+    resizing: el.getAttribute('data-resizing'),
+    outline: getComputedStyle(el).outlineStyle,
+    cardWidth: Math.round(document.querySelector('.lm-project-active .lm-inspector').getBoundingClientRect().width),
+  }));
+  await page.mouse.up();
+  await settleFrames(page);
+  const afterDockDrag = await card.boundingBox();
+  assert.equal(duringDockDrag.resizing, 'true', 'dock separator must expose active resizing state');
+  assert.equal(duringDockDrag.outline, 'none', 'pointer dock drag must not show keyboard focus outline');
+  assert.ok(Math.abs(duringDockDrag.cardWidth - 640) <= 4, `expected ~640px during drag, got ${duringDockDrag.cardWidth}`);
+  assert.ok(Math.abs(afterDockDrag.width - 640) <= 4, `expected ~640px after drag, got ${afterDockDrag.width}`);
+
+  // Keyboard ArrowLeft / ArrowRight on dock separator resizes and shows keyboard focus outline.
+  await page.keyboard.press('ArrowLeft');
+  await settleFrames(page);
+  const afterDockKey = await dockResize.evaluate(el => ({
+    outline: getComputedStyle(el).outlineStyle,
+    valueNow: Number(el.getAttribute('aria-valuenow')),
+    cardWidth: Math.round(document.querySelector('.lm-project-active .lm-inspector').getBoundingClientRect().width),
+  }));
+  assert.notEqual(afterDockKey.outline, 'none', 'keyboard resize on dock separator must show visible focus outline');
+  assert.ok(afterDockKey.cardWidth >= afterDockDrag.width + 20, `expected ArrowLeft to widen docked inspector, got ${afterDockKey.cardWidth}`);
+  assert.equal(afterDockKey.valueNow, afterDockKey.cardWidth);
+
+  // Reading settings in docked mode exposes Width slider wired to docked width.
+  await card.getByRole('button', { name: 'Reading settings' }).click();
+  const dockWidthSlider = card.getByLabel('Inspector width');
+  await dockWidthSlider.fill('560');
+  await settleFrames(page);
+  assert.ok(Math.abs((await card.boundingBox()).width - 560) <= 2, 'Reading settings Width slider must resize docked inspector');
+  await card.getByRole('button', { name: 'Reading settings' }).click();
+
+  // Escape closes docked inspector and reopening restores the saved 560px docked width; switching back to Float cleanly removes separator.
+  await dockResize.focus();
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached', timeout: 2500 });
+  await page.mouse.click(cardPoint.x, cardPoint.y);
+  await card.waitFor({ state: 'visible' });
+  await settleFrames(page);
+  assert.equal(await card.getAttribute('data-docked'), 'right');
+  assert.ok(Math.abs((await card.boundingBox()).width - 560) <= 2, 'reopened docked inspector must preserve saved width');
+  await card.getByRole('button', { name: 'Float Inspector' }).click();
+  await settleFrames(page);
+  assert.equal(await dockResize.count(), 0, 'floating mode must remove docked separator');
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached', timeout: 2500 });
+
   // 5. Analogous viewer drag/resize controls: keyboard -> pointer drag -> keyboard.
   // 5a. Sidebar width divider (.lm-rail-resize).
   const rail = page.getByRole('separator', { name: 'Diagram navigation width' });

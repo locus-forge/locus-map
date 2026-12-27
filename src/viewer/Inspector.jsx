@@ -14,6 +14,8 @@ import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
 import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, itemMaterials, itemSources } from './itemReading.js';
 import { ResizeHandles } from './ResizeHandles.jsx';
+import { inspectorSizeLimits } from './inspectorPosition.js';
+import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 import { useInspectorPosition } from './useInspectorPosition.js';
 
 const textField = value => typeof value === 'string' ? value.trim() : '';
@@ -130,10 +132,73 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
+  const changeReading = reading.change;
   const focusKey = `${focus.kind}:${focus.id}`;
   const [docked, setDocked] = useState(() => readStorageFlag(INSPECTOR_DOCKED_KEY));
+  const [dockDragWidth, setDockDragWidth] = useState(null);
+  const [dockMaxWidth, setDockMaxWidth] = useState(inspectorSizeLimits.width.max);
+  const dockDragRef = useRef(null);
+  const dockDragWidthRef = useRef(null);
   const { headerRef, returnRef, geometry, handleGeometry, fitHeight, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
     useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight, reachViewerBottom: true, docked });
+  const stopDockDrag = useCallback((commit = false) => {
+    const drag = dockDragRef.current;
+    dockDragRef.current = null;
+    const finalWidth = dockDragWidthRef.current;
+    dockDragWidthRef.current = null;
+    setDockDragWidth(null);
+    if (drag?.handle?.hasPointerCapture?.(drag.pointerId)) {
+      try { drag.handle.releasePointerCapture(drag.pointerId); } catch { /* Capture already released. */ }
+    }
+    if (commit && finalWidth !== null && finalWidth !== drag?.startWidth) {
+      changeReading({ dockWidth: finalWidth });
+    }
+  }, [changeReading]);
+  useBrowserLayoutEffect(() => {
+    if (!docked) {
+      stopDockDrag(false);
+      return;
+    }
+    const stage = cardRef.current?.parentElement;
+    if (!stage) return;
+    const measureMax = () => {
+      const available = Math.floor(stage.getBoundingClientRect().width - 16);
+      setDockMaxWidth(Math.max(inspectorSizeLimits.width.min, Math.min(inspectorSizeLimits.width.max, available)));
+    };
+    measureMax();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measureMax);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [docked, stopDockDrag]);
+  useEffect(() => {
+    if (!docked) return;
+    const onMove = event => {
+      const drag = dockDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const requested = Math.round(drag.startWidth + (drag.startX - event.clientX));
+      const next = Math.max(inspectorSizeLimits.width.min, Math.min(drag.maxWidth, requested));
+      dockDragWidthRef.current = next;
+      setDockDragWidth(next);
+    };
+    const onUp = event => {
+      const drag = dockDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      stopDockDrag(event.type === 'pointerup');
+    };
+    const onBlur = () => stopDockDrag(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onBlur);
+      stopDockDrag(false);
+    };
+  }, [docked, stopDockDrag]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(() => readStorageFlag(NOTES_HIDDEN_KEY));
   const [noteOnlyHidden, setNoteOnlyHidden] = useState({ focusKey: null, hidden: false });
@@ -280,13 +345,50 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   });
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
+  const activeDockWidth = dockDragWidth ?? reading.dockWidth;
+  const effectiveDockWidth = Math.max(inspectorSizeLimits.width.min, Math.min(dockMaxWidth, activeDockWidth));
+  const dockStyle = { '--lm-inspector-dock-width': `${activeDockWidth}px` };
+  function startDockDrag(event) {
+    if (event.button !== 0 || event.isPrimary === false || event.ctrlKey || event.metaKey || event.altKey || dockDragRef.current) return;
+    const card = cardRef.current;
+    const stage = card?.parentElement;
+    if (!card || !stage) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget;
+    markPointerFocus(handle);
+    handle.focus({ preventScroll: true });
+    const startWidth = Math.round(card.getBoundingClientRect().width);
+    const maxWidth = Math.max(inspectorSizeLimits.width.min, Math.min(inspectorSizeLimits.width.max, Math.floor(stage.getBoundingClientRect().width - 16)));
+    setDockMaxWidth(maxWidth);
+    dockDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, maxWidth, handle };
+    dockDragWidthRef.current = startWidth;
+    setDockDragWidth(startWidth);
+    try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners remain available. */ }
+  }
+  function resizeDockByKeyboard(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = event.shiftKey ? 64 : 24;
+    const targets = {
+      ArrowLeft: effectiveDockWidth + step,
+      ArrowRight: effectiveDockWidth - step,
+      Home: inspectorSizeLimits.width.min,
+      End: dockMaxWidth,
+    };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    markKeyboardFocus(event.currentTarget);
+    const next = Math.max(inspectorSizeLimits.width.min, Math.min(dockMaxWidth, targets[event.key]));
+    changeReading({ dockWidth: next });
+  }
   return <>
     <button data-needed={(!docked && showReturn) || undefined} ref={returnRef} type="button" className="lm-inspector-return" onClick={recover} onKeyDown={moveByKeyboard}>Return Inspector</button>
-    <section ref={cardRef} data-parked={(!docked && parked) || undefined} data-fit-height={(!docked && fitHeight) || undefined} data-docked={docked ? 'right' : undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={(!docked && dragging) || undefined} onFocus={event => {
+    <section ref={cardRef} data-parked={(!docked && parked) || undefined} data-fit-height={(!docked && fitHeight) || undefined} data-docked={docked ? 'right' : undefined} className="lm-inspector" role="dialog" aria-modal="false" aria-labelledby={titleId} data-semantic-kind={focus.kind} data-semantic-id={item.id} data-dragging={((!docked && dragging) || (docked && dockDragWidth !== null)) || undefined} onFocus={event => {
       const card = cardRef.current;
       if (card && [...navigationControls(card)].includes(event.target)) lastFocusedControlRef.current = event.target;
     }} style={{
-      ...(docked ? {} : geometry),
+      ...(docked ? dockStyle : geometry),
       '--lm-inspector-zoom': reading.values.zoom / 100,
     }}>
     <div ref={headerRef} className="lm-inspector-top" data-has-material={Boolean(activeReadingFile) || undefined} tabIndex={docked ? undefined : 0} role={docked ? undefined : 'group'} aria-label={docked ? undefined : 'Move details'} aria-describedby={docked ? undefined : moveHelpId} aria-keyshortcuts={docked ? undefined : 'ArrowUp ArrowDown ArrowLeft ArrowRight Home'} title={docked ? 'Docked on right · click Float to move freely' : 'Drag to move · release at an edge to hide · Home to return'} onPointerDown={docked ? undefined : startDrag} onLostPointerCapture={docked ? undefined : finishDrag} onKeyDown={docked ? undefined : moveByKeyboard}>
@@ -337,7 +439,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
       </button>
     </div>
-    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} docked={docked} change={changeSettings} />}</div>
+    <div id={settingsId} hidden={!settingsOpen}>{settingsOpen && <InspectorReadingSettings values={size} fixedHeight={reading.fixedHeight} docked={docked} dockWidth={activeDockWidth} change={changeSettings} />}</div>
     {!docked && <span id={moveHelpId} className="lm-sr-only">Drag to move. Release at a canvas edge to hide the card. Use Return Inspector to bring it back. Arrow keys move the card, Shift takes larger steps, and Home resets its position.</span>}
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
@@ -346,9 +448,25 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
-    {!parked && saveMessage && <div className="lm-save-template-layer" data-docked={docked ? 'right' : undefined} style={docked ? undefined : handleGeometry}>
+    {!parked && saveMessage && <div className="lm-save-template-layer" data-docked={docked ? 'right' : undefined} style={docked ? dockStyle : handleGeometry}>
       <span className="lm-source-action-status lm-save-template-status" role="status">{saveMessage}</span>
     </div>}
+    {!parked && docked && <div
+      className="lm-inspector-dock-resize"
+      role="separator"
+      tabIndex={0}
+      aria-label="Docked inspector width"
+      aria-orientation="vertical"
+      aria-valuemin={inspectorSizeLimits.width.min}
+      aria-valuemax={dockMaxWidth}
+      aria-valuenow={effectiveDockWidth}
+      data-resizing={dockDragWidth !== null ? 'true' : undefined}
+      style={dockStyle}
+      onPointerDown={startDockDrag}
+      onLostPointerCapture={() => stopDockDrag(false)}
+      onKeyDown={resizeDockByKeyboard}
+      onBlur={event => clearPointerFocus(event.currentTarget)}
+    />}
     {!parked && !docked && <ResizeHandles geometry={handleGeometry} fitHeight={fitHeight} startDrag={startDrag} finishDrag={finishDrag} />}
   </>;
 }
