@@ -3,9 +3,11 @@ title: "Open the primary document on selection"
 type: adr
 status: active
 accepted: "2026-12-03"
-updated: "2026-12-18T21:14:03Z"
-source_commit: "db4ffa4edf9a"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
+updated: "2026-12-27T14:36:45Z"
+source_commit: "4575b2741325"
+update_event: "user_request"
+context: "changes=L files=17"
 ---
 
 # Open the primary document on selection
@@ -114,6 +116,17 @@ position badge and wraps onto a full-width second header row up to `840px`
 container width so default `760px` floating cards keep full title space, paired
 with an independently collapsible **Attached files · N** list (`MD`, `HTML`,
 `MAP`) at the top of the reading body for one-click switching.
+
+## Use the document heading in the outline (2026-12-27)
+
+The owner chose a single jump to the opening heading. A generic start
+entry above the same title duplicated the destination. Separate an
+optional **Note** from the document with a thin rule.
+
+For example, a file headed “Price forecast” shows just “Price forecast”
+in the [outline](../../VIEWER.md#markdown-outline). With a note above the
+file, choose “Price forecast” to skip it. Keep the beginning of an
+untitled introduction reachable by file name or task title after a note.
 
 ## Reason
 

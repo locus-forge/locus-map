@@ -256,8 +256,7 @@ export function MissingProjectScreen({
     data-missing-view={view || undefined}
     data-missing-node={node || undefined}
     data-missing-reason={conflicting ? 'conflicting-selector' : 'project-not-found'}>
-    <ViewerHeader>
-      <ProjectTabs projects={projects} onSelect={onOpenProject} />
+    <ViewerHeader projects={<ProjectTabs projects={projects} onSelect={onOpenProject} />}>
       <nav className="lm-chain-breadcrumb" aria-label="Document title">
         <span aria-current="page" title={tab || 'Unavailable project'}>
           {tab ? `Project "${tab}"` : 'Unavailable project'}

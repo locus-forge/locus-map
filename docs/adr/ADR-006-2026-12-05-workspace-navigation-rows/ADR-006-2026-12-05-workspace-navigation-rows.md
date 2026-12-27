@@ -3,8 +3,10 @@ title: "Keep one stable header above the canvas"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-27T14:20:18Z"
-source_commit: "28fd93488988"
+updated: "2026-12-27T14:36:45Z"
+source_commit: "4575b2741325"
+update_event: "user_request"
+context: "changes=L files=17"
 ---
 
 # Keep one stable header above the canvas
@@ -38,6 +40,18 @@ in View. Editing and text entry retain their own keyboard behavior.
 
 See [registering project tabs](../../VIEWER-LAUNCH.md#register-project-tabs) and
 [opening a project](../../LOCAL-DOCUMENT.md#open-a-project).
+
+## Align the project menu with Contents (2026-12-27)
+
+The owner chose a project list that shares the surface and shadow of
+**Viewer settings**. With **Contents** visible, align the list with both
+edges of the sidebar so fragments of page titles do not show beside it.
+
+For example, open the [project menu](../../VIEWER-LAUNCH.md#register-project-tabs)
+after resizing **Contents**. The list fits inside the sidebar and the
+drawing stays in place. Close the sidebar and the same list opens under
+the project button. In a narrow window, include the choices directly
+in **Projects and library**.
 
 ## Status beside the affected control (2026-12-16)
 
