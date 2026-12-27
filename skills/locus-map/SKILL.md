@@ -28,7 +28,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    - **Read** Before selecting a template, writing code or building → [scene and profiles](references/scene-and-profiles.md) → Trace [placement](references/scene-and-profiles.md#place-the-path) first.
    - **Read** For requested variants or an open form → [draft variants](references/draft-variants.md) → Compare isolated options.
    Default to `draw-scene-v1` for new maps. Use `{ mindMap }` for foldable trees, `c4-reference-v1` for declarative C4 and `--tasks-dir` for task lists.
-   - **Gate** Before coordinates trace the main path. Default staged flows to top down with side exchanges. Snap for alignment only. Never wrap to fill a square. Keep explicit axes and real matrices.
+   - **Gate** Trace stages down by default. Move across for exchanges, peers or time on a horizontal axis. Keep real branches, cycles and explicit axes. Never pack tiles to fit a preview.
    - **Result** A reading path and matching route per view. Use an example across views when it makes a condition observable.
    - **Next** Wait on unresolved edits or a requested draft choice. Finish explicit visual-only `.excalidraw` via `sketch`. Build `--tasks-dir` via the guide and go to 4. Otherwise go to 3.
 
@@ -60,12 +60,12 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    ```sh
    # --out-dir must name a new child directory inside mktemp -d to retain PNGs and check.json outside the repo
    tmp="$(mktemp -d)"
-   "$MAP_BIN" build --source .locus-map/checkout/checkout.mjs --out-dir "$tmp/build" --reading-png
+   "$MAP_BIN" build --source .locus-map/checkout/checkout.mjs --out-dir "$tmp/build"
    ```
 
    Map adds the build versions to PNGs and Viewer. Never stamp a second credit into the scene.
-   Inspect `"$tmp/build/check.json"`. Fix all `passed: false` rows, including warnings. Use Fit to orient, then check every region and fork in the 100% PNG.
-   On `RASTER_LIMIT` retry without `--reading-png` and inspect at 100% in Viewer. For `--single-screen` omit that flag and check the target size.
+   Inspect `"$tmp/build/check.json"`. Fix all `passed: false` rows, including warnings. Use Fit to orient. Inspect each region and fork at reading scale.
+   The PNG follows the drawing. If `png.scale` is below 1, inspect at 100% in Viewer. Use `--single-screen` only for an explicit fixed slide.
    On `publication: "candidate"` keep `"$tmp"` and manual edits. Show the PNGs and both `currentBundlePath` and `candidateBundlePath`. Await owner choice per `docs/LOCAL-DOCUMENT.md`.
    - **Result** Restored draft with technical checks. `claims: "unverified"` still applies.
    - **Next** Fix defects in source and rebuild into a fresh directory. Stop for candidates. Continue to 4 for published maps.

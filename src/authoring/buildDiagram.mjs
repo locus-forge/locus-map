@@ -16,7 +16,7 @@ import { compileDiagramSource, parseDiagramSourceText } from './diagramSource.js
 import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
-import { diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
+import { DIAGRAM_READABILITY, diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
 import { captureAuthoredNoteNodeIds, inspectorPolicyWarnings } from './inspectorPolicy.js';
 import { checkCitationRanges } from './citationChecks.mjs';
 import { legendStyleDiagnostics } from '../adapter/page.js';
@@ -265,16 +265,18 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
     return selectedBrowser;
   });
-  const buildInBrowser = async (model, chain, scenes, exportReadingPng = false) => browserBuilder({
-    ...(exportReadingPng && { readingPng: true }),
+  const pngFrame = strictSingleScreen ? 'slide' : readingPng ? 'exact' : 'scene';
+  const viewport = DIAGRAM_READABILITY.viewport;
+  const buildInBrowser = async (model, chain, scenes, frame = 'scene') => browserBuilder({
+    pngFrame: frame,
     projectRoot, model, chain, provenance: createBuildProvenance('source', tools, chain),
-    ...(scenes ? { scenes } : {}), staticDelivery: false, frameToViewport: true, style, handwrittenCardFill,
-    browser: await ensureBrowser(), chromiumPath, viewport: { width: 1600, height: 1000 }, timeoutMs,
+    ...(scenes ? { scenes } : {}), staticDelivery: false, style, handwrittenCardFill,
+    browser: await ensureBrowser(), chromiumPath, viewport, timeoutMs,
   });
   const buildCanvas = async ({ name, model, chain, scene }) => {
     try {
       const child = await buildInBrowser(model, chain, scene ? { [chain.rootViewId]: scene } : undefined);
-      admitBuiltDelivery(child, chain.views.map(view => view.id), { viewportFramed: true });
+      admitBuiltDelivery(child, chain.views.map(view => view.id), { pngFrame: 'scene' });
       const errors = child.layoutDiagnostics.flatMap(row => row.diagnostics
         .filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning')
         .map(item => ({ ...item, viewId: item.viewId ?? row.viewId, severity: item.severity ?? 'error' })));
@@ -343,6 +345,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
       singleScreen: strictSingleScreen,
+      ...(imageBuffer && { png: browser.diagramMeasurements[viewId].png }),
       fit,
       status: 'failed',
       render: browser ? 'failed' : 'unavailable',
@@ -359,8 +362,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   try {
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
     if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
-    browser = structuredClone(await buildInBrowser(model, chain, authoredScene ? { [viewId]: authoredScene } : undefined, readingPng));
-    const delivery = admitBuiltDelivery(browser, [viewId], { viewportFramed: true, readingPng });
+    browser = structuredClone(await buildInBrowser(model, chain, authoredScene ? { [viewId]: authoredScene } : undefined, pngFrame));
+    const delivery = admitBuiltDelivery(browser, [viewId], { pngFrame });
     imageBuffer = delivery.imageBuffers[viewId];
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
     const row = browser.layoutDiagnostics.find(item => item.viewId === viewId);
@@ -435,10 +438,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       bundle: savedBundle,
       browser: selectedBrowser,
       chromiumPath,
-      viewport: { width: 1600, height: 1000 },
+      viewport,
       timeoutMs,
     }));
-    admitRestoredDelivery(restored, [viewId], { width: 1600, height: 1000 });
+    admitRestoredDelivery(restored, [viewId], viewport);
     const comparison = compareBuiltScenes(model, chain, browser.scenes, restored.scenes, { boundary: 'official-restore' });
     if (!comparison.matches) throw new MapAuthoringError([{
       code: 'BROWSER_RESTORE_CHANGED', path: '/browser/restore', message: JSON.stringify(comparison.views.filter(item => !item.matches)),
@@ -456,9 +459,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       { code: 'OFFICIAL_RESTORE', severity: 'error', passed: true, ids: [viewId], value: true, limit: true },
     );
     await writeFile(resolve(stage, pngName), imageBuffer);
-    if (readingPng) await writeFile(resolve(stage, readingName), delivery.readingBuffers[viewId]);
+    if (readingPng) await writeFile(resolve(stage, readingName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
       singleScreen: strictSingleScreen,
+      png: browser.diagramMeasurements[viewId].png,
       status: 'draft',
       render: 'passed',
       fit,

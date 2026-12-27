@@ -25,7 +25,12 @@ For staged flows in Map, prefer top down even if an older Draw guide defaults to
 
 - For a staged flow, start at the top and keep each main handoff below its predecessor. Put configuration, delegated work and replies beside their consumers. Give feedback its own return path. Keep a requested axis or a better supported direction throughout.
 - A fine grid can align ports, gaps and edges. Never choose the row length from the item count or fill a square by folding the path. Five successive roles may use five levels with room for more. Pan instead of shrinking text.
+- Move right for a side worker, an alternative or a parallel owner. Use a horizontal main path when the horizontal axis itself means progression, for example elapsed time. In a sequence, time runs down and messages cross lifelines.
+- When several sources converge or a result feeds back, show the actual junctions and loops. A static dependency network can grow in multiple directions.
 - For a matrix, lanes or lifelines, name what the axes encode. An explicitly requested grid or faithful reproduction keeps its geometry.
+
+**Anti-pattern — repetitive tiles.** A uniform array that makes unlike roles look interchangeable hides the handoffs. Add a stage mentally. If that forces the other branches into new rows just to keep a rectangle, remove the packing rule. Keep repetition that encodes real comparisons.
+The export follows the scene. Never use the browser viewport or Fit statistics as a layout budget.
 
 Cover the headings and trace the rendered path from entry to effect. If the next stage moves sideways or reverses just to occupy a cell, reopen the layout. Real branches and returns should still lead to identifiable owners.
 
@@ -173,15 +178,15 @@ The Viewer keeps unsaved changes in the tab. Treat labels, paths, links and meta
 
 - **Root keys:** `schemaVersion` (`1`), `profile` (`"draw-scene-v1"`), `id`, `title`, `question`, `scene`, `nodes`, `relations`, `bindings`, `readingTree`, and inline `materials`.
   Put `detailsFormat: "commonmark-v1"` on items, never root (`UNKNOWN_FIELD`).
-- **Measured cards & type:** draw a heading matching `title`. Size cards from measured text (`nodeCard`, `layout.node`, `fitCard`, or `textBox` with `metrics: "helvetica"` for `family: 2`).
+- **Measured cards & type:** keep `title` in metadata. Draw a heading only when it adds necessary context. Size cards from measured text (`nodeCard`, `layout.node`, `fitCard`, or `textBox` with `metrics: "helvetica"` for `family: 2`).
   Use `{ cardText }` (`title: 21`, `body: 18`, `metadata: 14`, `caption: 16`), `labelSize: cardText.caption` on `connectRouted`, and `>= 9 px` at 100% (`TEXT_AT_100_PERCENT_MIN`). Skip uniform row heights and decorative phase boxes.
 - **Bindings & flows:** bind nodes via `block`, `elements`, `elementIds` + `anchorId`, or `block.withSemanticId({ kind: "node", id })`; bind transfers via `connectRouted(..., { bindings: true })` and `elements: [arrow, label]`.
-  Run sequential flows top-down with spine decisions and labeled exits; never draw synthetic arrows across catalogs or matrices.
-- **C4 role zoning:** put initiators above the boundary, external providers on one side, consumers on the other, stores below, and in-process libraries inside (see `assets/examples/c4-role-zoned/c4-role-zoned.mjs`).
+  Follow the [reading path](#place-the-path). Label exits at decisions. Leave catalogs and comparisons free of invented arrows.
+- **C4 role zoning:** group by ownership and actual exchanges. Use boundaries for distinct scopes, put stores near their writers and keep in-process libraries inside (see `assets/examples/c4-role-zoned/c4-role-zoned.mjs`).
   Keep C4 lines strict: Type (`«component»`), searchable Name (`label`), verified runtime/store `technology` (no module lists), and operation+data `body`.
 - **Text, color & flags:** no `<...>` tokens or leading `- ` / `* ` / `+ ` / `1. ` in canvas text (`INVALID_TEXT` — use `• ` on canvas, `- ` in `details`/`.md`).
   Keep cards neutral (`#ffffff` / `#cbd5e1`), reserving `tone`/`accent` for 1–2 live blockers (`TONE_SATURATION_WARNING`; closed outcomes stay neutral), one status slot (`technology`, avoiding `CARD_SLOT_OVERLOAD_WARNING`), exact terms (`TITLE_WRAP_WARNING`), and `page.legend.items` once (Viewer `ⓘ`).
-  `--source`, `--tasks-dir`, and `--author`/`--research` are exclusive; invalid `--chromium` fails without fallback; `--single-screen` is only for explicit fixed 1600×1000 Fit requests.
+  `--source`, `--tasks-dir`, and `--author`/`--research` are exclusive; invalid `--chromium` fails without fallback; `--single-screen` is only for an explicit fixed slide.
 
 ### Ready-made foldable mind map (`{ mindMap }`, horizontal or vertical)
 

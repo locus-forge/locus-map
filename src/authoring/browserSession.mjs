@@ -15,14 +15,14 @@ export async function availablePort() {
 /** Keep asynchronous pages alive through debugging and wait for their explicit result.
  * The caller owns result admission and its HTTP server; this operation owns Chromium. */
 export async function runBrowserUntilResult({ executable, profile, viewport, timeoutMs, maxBuffer,
-  url, completed, frameToViewport = false, extraArgs = [], redactions = [] }) {
+  url, completed, forceDeviceScale = false, extraArgs = [], redactions = [] }) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw new TypeError('Browser waiting requires a finite positive timeout.');
   const cancellation = new AbortController();
   const execution = execFileBounded(executable, [
     // A throwaway profile needs no OS secret store: a mock macOS keychain and Linux's basic store avoid items and prompts.
     '--headless', '--disable-gpu', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
     '--use-mock-keychain', '--password-store=basic',
-    ...extraArgs, ...(frameToViewport ? ['--force-device-scale-factor=1'] : []),
+    ...extraArgs, ...(forceDeviceScale ? ['--force-device-scale-factor=1'] : []),
     `--screen-info={${viewport.width}x${viewport.height}}`, '--start-fullscreen',
     `--window-size=${viewport.width},${viewport.height}`, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
     `--user-data-dir=${profile}`, url,

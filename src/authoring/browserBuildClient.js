@@ -179,15 +179,62 @@ async function unframedPng(options, caption) {
   return pngBlob(page);
 }
 
-async function viewportPng(scene, viewport, textSlots, caption) {
+// Test the padded canvas and the version strip before allocating either one.
+// Draw owns both resource limits. Only the default preview may scale down.
+function sceneRaster(width, height, caption, exact) {
+  const atScale = scale => {
+    const size = rasterDimensions(width, height, scale);
+    if (caption) {
+      const frame = captionFrame(size.width, size.height);
+      rasterDimensions(frame.widthPx, frame.heightPx);
+    }
+    return size;
+  };
+  try {
+    return atScale(1);
+  } catch (error) {
+    if (exact || error.code !== 'RASTER_LIMIT') throw error;
+    let lower = 0, upper = 1, best;
+    for (let i = 0; i < 32; i++) {
+      const scale = (lower + upper) / 2;
+      try {
+        best = atScale(scale);
+        lower = scale;
+      } catch (failure) {
+        if (failure.code !== 'RASTER_LIMIT') throw failure;
+        upper = scale;
+      }
+    }
+    if (!best) throw error;
+    return best;
+  }
+}
+
+async function sourcePng(scene, viewport, textSlots, caption, pngFrame) {
   const active = scene.elements.filter(element => !element.isDeleted);
   const [minX, minY, maxX, maxY] = getCommonBounds(active);
   const bounds = { minX, minY, maxX, maxY };
   // A PNG can show the whole scene even below the interactive camera's minimum zoom.
-  // A 1600 × 1000 source preview already has a 30 px lower margin at Fit.
   const footer = caption ? 28 : 0;
   const fitZoom = Math.min(fitZoomForBounds(bounds, viewport, 0),
     (viewport.height - 2 * footer) / Math.max(1, maxY - minY));
+  const measurement = measureDiagramText(active, fitZoom, textSlots);
+  if (pngFrame !== 'slide') {
+    let png;
+    const blob = await unframedPng({
+      elements: active,
+      appState: { ...scene.appState, exportScale: 1, exportBackground: true },
+      files: scene.files,
+      exportPadding: 16,
+      getDimensions(width, height) {
+        const dimensions = sceneRaster(width, height, Boolean(caption), pngFrame === 'exact');
+        const frame = caption ? captionFrame(dimensions.width, dimensions.height) : null;
+        png = { width: frame?.widthPx ?? dimensions.width, height: frame?.heightPx ?? dimensions.height, scale: dimensions.scale };
+        return dimensions;
+      },
+    }, caption);
+    return { blob, fitZoom, measurement, png };
+  }
   const rasterScale = Math.min(1, fitZoom);
   const raster = await exportToCanvas({
     elements: active,
@@ -207,12 +254,12 @@ async function viewportPng(scene, viewport, textSlots, caption) {
   context.drawImage(raster, (framed.width - width) / 2, (framed.height - height) / 2, width, height);
   if (caption) paintCaption(framed, caption, footer, 16);
   const blob = await pngBlob(framed);
-  return { blob, fitZoom, measurement: measureDiagramText(active, fitZoom, textSlots) };
+  return { blob, fitZoom, measurement, png: { ...viewport, scale: fitZoom } };
 }
 
 try {
   const input = await (await fetch('/__locus-map-build-input.json')).json();
-  const { mode, viewport, style, handwrittenCardFill, staticDelivery = false, frameToViewport = false } = input;
+  const { mode, viewport, style, handwrittenCardFill, staticDelivery = false, pngFrame } = input;
   const settleStarted = performance.now();
   const observedViewport = await settledViewport(viewport);
   if (observedViewport.width !== viewport.width || observedViewport.height !== viewport.height) throw Object.assign(new Error(`The actual browser viewport ${observedViewport.width}x${observedViewport.height} differs from the requested ${viewport.width}x${viewport.height} after waiting ${Math.round(performance.now() - settleStarted)} ms.`), { code: 'BROWSER_VIEWPORT_MISMATCH' });
@@ -230,7 +277,7 @@ try {
     const { model, chain, scenes: suppliedScenes, provenance } = input;
     const caption = provenance === undefined ? undefined : buildCaption(provenance?.tools);
     if (caption === null) throw new Error('Invalid build versions for PNG export.');
-    const images = {}, readingImages = {}, exportScenes = {}, layoutDiagnostics = [], diagramMeasurements = {};
+    const images = {}, exportScenes = {}, layoutDiagnostics = [], diagramMeasurements = {};
     for (const view of chain?.views ?? [{ id: model.id }]) {
       const projection = chain ? projectedModel(model, view) : model;
       const sourceDescription = chain ? model.description : undefined;
@@ -247,7 +294,7 @@ try {
           onTextSlots: rows => { textSlots = rows; },
         });
         if (!Array.isArray(diagnostics)) throw Object.assign(new Error(`No layout diagnostics for ${view.id}.`), { code: 'BUILD_DIAGNOSTIC_SET' });
-        if (frameToViewport && !Array.isArray(textSlots)) throw Object.assign(new Error(`No card text slots for ${view.id}.`), { code: 'BUILD_TEXT_SLOT_SET' });
+        if (pngFrame && !Array.isArray(textSlots)) throw Object.assign(new Error(`No card text slots for ${view.id}.`), { code: 'BUILD_TEXT_SLOT_SET' });
       }
       let restored = await restoredScene(projection, created, view.id, sourceDescription);
       // Native caption placement depends on the font measurements from the
@@ -264,15 +311,7 @@ try {
         const activeElements = exportScene.elements.filter(element => !element.isDeleted);
         staticExportGeometry(activeElements, STATIC_EXPORT, getCommonBounds(activeElements));
       }
-      const framed = frameToViewport ? await viewportPng(exportScene, viewport, textSlots, caption) : null;
-      // Both rasters use the same hydrated scene. Never enlarge a downsampled overview.
-      const reading = input.readingPng ? await unframedPng({
-        elements: exportScene.elements.filter(element => !element.isDeleted),
-        appState: { ...exportScene.appState, exportScale: 1, exportBackground: true },
-        files: exportScene.files,
-        exportPadding: 16,
-        getDimensions: (width, height) => rasterDimensions(width, height, 1),
-      }, caption) : null;
+      const framed = pngFrame ? await sourcePng(exportScene, viewport, textSlots, caption, pngFrame) : null;
       const png = framed?.blob ?? await unframedPng({
           elements: exportScene.elements,
           appState: staticDelivery ? { ...exportScene.appState, exportScale: STATIC_EXPORT.scale } : exportScene.appState,
@@ -284,25 +323,22 @@ try {
       scenes[view.id] = scene;
       if (staticDelivery) exportScenes[view.id] = staticScene;
       images[view.id] = await base64(png);
-      if (reading) readingImages[view.id] = await base64(reading);
       if (framed) diagramMeasurements[view.id] = {
         viewport: observedViewport,
         deviceScaleFactor: devicePixelRatio,
         fitZoom: Number(framed.fitZoom.toFixed(6)),
-        png: { width: viewport.width, height: viewport.height },
+        png: framed.png,
         ...framed.measurement,
       };
       layoutDiagnostics.push({ viewId: view.id, diagnostics });
       checks.push({ viewId: view.id, officialScene: true, officialRestore: true, pngBytes: png.size,
         ...(staticDelivery ? { officialStaticDelivery: true } : {}),
-        ...(reading && { readingPngBytes: reading.size }),
-        ...(framed ? { viewportFramed: true } : {}) });
+        ...(framed ? { pngFrame } : {}) });
     }
     const bundle = chain ? await saveChainBundle({ model, chain, scenes, provenance }) : undefined;
     output.textContent = encodeResult({ ok: true, mode, viewport: observedViewport, staticDelivery,
       ...(chain ? { bundle } : {}), scenes, images, ...(staticDelivery ? { exportScenes } : {}),
-      ...(input.readingPng && { readingImages }),
-      ...(frameToViewport ? { diagramMeasurements } : {}), checks, layoutDiagnostics });
+      ...(pngFrame ? { diagramMeasurements } : {}), checks, layoutDiagnostics });
   }
 } catch (error) {
   output.textContent = encodeResult({ ok: false, code: error.code, message: error.message,

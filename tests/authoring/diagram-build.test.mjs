@@ -63,10 +63,14 @@ test('interactive reading checks text at 100% and only single-screen enforces Fi
     passingMeasurement({ text: { name: { count: 1, minSceneUnits: 0, minRenderedPx: 14.4 } } }),
     passingMeasurement({ overflows: [{ id: 'name', role: 'name', measuredWidth: 101, measuredHeight: 20, allocatedWidth: 99, allocatedHeight: 20 }] }),
     passingMeasurement({ fontsAvailable: false }),
-    passingMeasurement({ png: { width: 800, height: 500 } }),
+    passingMeasurement({ png: { width: 0, height: 500 } }),
     passingMeasurement({ deviceScaleFactor: 2 }),
   ]) assert.equal(evaluateDiagramChecks({ model, scene, browserMeasurement, officialBrowser: true }).passed, false);
 
+  const portrait = passingMeasurement({ png: { width: 800, height: 2400 } });
+  const evaluate = singleScreen => evaluateDiagramChecks({ model, scene, browserMeasurement: portrait, officialBrowser: true, singleScreen });
+  assert.equal(evaluate(false).passed, true);
+  assert.equal(evaluate(true).checks.find(row => row.code === 'PNG_VIEWPORT').passed, false);
   for (const options of [{ singleScreen: true }, { multiScreen: false }]) {
     const passing = evaluateDiagramChecks({ model, scene, browserMeasurement: passingMeasurement(), officialBrowser: true, ...options });
     assert.equal(passing.passed, true);
