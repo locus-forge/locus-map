@@ -528,7 +528,12 @@ export async function checkOriginalMaterials(reading, sourceRoot) {
       continue;
     }
     for (const elementId of ids) {
-      const fragment = reading.fragments?.[elementId]?.[fileId];
+      const elementFragments = reading.fragments && Object.hasOwn(reading.fragments, elementId)
+        ? reading.fragments[elementId]
+        : null;
+      const fragment = elementFragments && Object.hasOwn(elementFragments, fileId)
+        ? elementFragments[fileId]
+        : undefined;
       if (fragment && !headings.has(fragment)) {
         diagnostics.push({
           code: 'ORIGINAL_MATERIAL_HEADING_MISSING',

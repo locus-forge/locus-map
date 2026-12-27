@@ -89,6 +89,32 @@ materials keeps the `Note` visibility invariant when switching files in the
 header picker. When linked Markdown cannot be read offline or fails to load,
 keep the fallback `Note` visible so the panel is never blank.
 
+## One text owner per element and unwrapped note cards (2026-12-27)
+
+Authoring both an inline `details` note and a primary Markdown file on the same
+element created duplicate summaries and lost the note above the fold whenever an
+anchored document scrolled straight to its target `#section`. Each semantic
+element now keeps a single primary text owner: either an inline `details` note
+(with no Markdown files in `materials`) or a primary Markdown document in
+`materials[0]` without `details`, placing supporting specifications, ADRs, HTML
+reports and child diagrams in `materials[1..n]`. Inline `details` remains valid
+alongside attachments only when every attachment is non-Markdown (`canvas` or
+HTML) so floating previews retain their **Note** toggle.
+
+On note-only cards with no assigned materials, render the explanation directly
+as unwrapped primary prose without a collapsible **Note** toggle or blockquote
+bar. For saved bundles that carry both an authored note and reading materials,
+show the collapsible **Note** callout on its soft stone surface only on the
+primary material (`materials[0]`), omitting it when the reader switches to
+`materials[1..n]` while preserving offline and load-error linked-Markdown
+fallback.
+
+For multi-file cards, the sticky header path selector displays a tabular `1/N`
+position badge and wraps onto a full-width second header row up to `840px`
+container width so default `760px` floating cards keep full title space, paired
+with an independently collapsible **Attached files · N** list (`MD`, `HTML`,
+`MAP`) at the top of the reading body for one-click switching.
+
 ## Reason
 
 The project owner accepted this interaction after a task preview required a second action to reach its body. Readers select a card to read its source. Reading the source directly also avoids maintaining a second account in the diagram. Revisit the rule with the owner if a new primary format requires a different reading interaction.

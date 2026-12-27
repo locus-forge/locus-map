@@ -3,12 +3,11 @@ import { MaterialActions } from './ReadingFiles.jsx';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-function PathText({ entry: { displayPath: path, isPath }, option = false }) {
+function PathText({ entry: { dirPath = '', fileName = '' }, option = false }) {
   const prefix = option ? 'lm-material-option' : 'lm-material-path';
-  const split = isPath ? path.lastIndexOf('/') + 1 : 0;
-  return <span className={option ? 'lm-material-option-path' : 'lm-material-path-text'} data-has-dir={split > 0 || undefined}>
-    {split > 0 && <span className={prefix + '-dir'}>{path.slice(0, split)}</span>}
-    <span className={prefix + '-file'}>{path.slice(split)}</span>
+  return <span className={option ? 'lm-material-option-path' : 'lm-material-path-text'} data-has-dir={Boolean(dirPath) || undefined}>
+    {dirPath && <span className={prefix + '-dir'}>{dirPath}</span>}
+    <span className={prefix + '-file'}>{fileName}</span>
   </span>;
 }
 
@@ -23,6 +22,7 @@ function revealOption(menu, option) {
 
 function PathMenu({ entries, active, cardRef, headerRef, onSelect }) {
   const { id: activeId, displayPath: path } = active;
+  const activeIndex = Math.max(0, entries.findIndex(entry => entry.id === activeId));
   const listboxId = useId();
   const pickerRef = useRef(null), triggerRef = useRef(null), menuRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -110,6 +110,7 @@ function PathMenu({ entries, active, cardRef, headerRef, onSelect }) {
       aria-label={'Choose material: ' + path}
       title={path} onClick={() => setOpen(!open)}>
       <PathText entry={active} />
+      <span className="lm-material-picker-count" aria-hidden="true">{activeIndex + 1}/{entries.length}</span>
       <svg className="lm-material-picker-chevron" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M4.25 6.25 8 10l3.75-3.75" />
       </svg>

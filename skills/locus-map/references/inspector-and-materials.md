@@ -7,29 +7,26 @@ Keep `settings.toml` separate from `locus-map.toml` (navigation), `~/.locus-map/
 
 | Key | Values (default first) | Effect and non-blocking warnings on internal nodes |
 | --- | --- | --- |
-| `inspector.allow_note` | `true`, `false` | Allows inline `details` (`false` warns `INSPECTOR_NOTE_DISALLOWED` and promotes `markdown = "optional"` to `"required"`). |
-| `inspector.markdown` | `"optional"`, `"required"`, `"dedicated"` | `"required"` expects `materials[0]` `.md` (`INSPECTOR_MARKDOWN_MISSING`). `"dedicated"` requires topic-local `.md` under `markdown_dir` (`INSPECTOR_MARKDOWN_LOCATION`). |
-| `inspector.markdown_dir` | `"materials"`, `"."`, or topic subfolder | Topic-relative folder for `.md` notes outside `archive`, `artifacts`, `builds`, `source`, `helpers`, `data`, `drafts`. |
+| `inspector.mode` | `"either"`, `"note"`, `"document"`, `"dedicated"` | `"either"`: inline `details` **or** `.md` in `materials[0]` (`INSPECTOR_MIXED_DESCRIPTION` if a node mixes `details` and `.md`). `"note"`: inline `details` only (`INSPECTOR_MARKDOWN_DISALLOWED` if `.md` is attached). `"document"`: requires `.md` in `materials[0]` (`INSPECTOR_MARKDOWN_MISSING`) and forbids `details` (`INSPECTOR_NOTE_DISALLOWED`). `"dedicated"`: like `"document"`, plus `materials[0]` must live under topic `markdown_dir` (`INSPECTOR_MARKDOWN_LOCATION`). |
+| `inspector.markdown_dir` | `"materials"`, `"."`, or topic subfolder | Topic-relative folder for `.md` files outside `archive`, `artifacts`, `builds`, `source`, `helpers`, `drafts`, `__pycache__`, `node_modules`. |
 
-Relations, external nodes, and task cards are exempt from `INSPECTOR_*` warnings. If all keys report `source: "defaults"` and descriptions were left open, ask one concise question only when it changes deliverables.
+Legacy `allow_note` and `markdown` keys remain readable as deprecated aliases when `mode` is omitted. Relations, external nodes, and task cards are exempt from `INSPECTOR_*` warnings. If all keys report `source: "defaults"` and descriptions were left open, ask one concise question only when it changes deliverables.
 
-## 2. Element roles, citations, and existing-doc relevance
+## 2. Single text owner per element, citations, and existing-doc relevance
 
 Cover every semantic node and relation in interactive maps unless narrowed. Keep the decisive action, direction, and branch guard visible with Inspector closed, using the reader's requested language.
 
-- **`details` (`detailsFormat: "commonmark-v1"`):** concise added value — ownership, validation rule, invocation/reply, or failure mode. Never repeat the card text.
-- **`materials[0]`:** primary `.md` summary opened on click (`materials/<slug>.md` or a qualifying repo doc).
-- **`materials[1..n]`:** optional supporting repo docs (`{ sourcePath: "docs/adr/ADR-001.md" }`, max `12` per element, `128` files per bundle) in the Inspector header picker.
+- **One text owner per element (`details` XOR `.md`):** give each node or relation **either** inline `details` (`detailsFormat: "commonmark-v1"`, with zero `.md` files in `materials` — ideal for compact `.mjs` maps and almost all `relations`) **or** a primary Markdown file in `materials[0]` without `details`. Never duplicate prose across `details` and `.md`. Inline `details` alongside `materials` is valid only when every attachment is non-Markdown (`canvas` or `.html`) so floating previews retain their **Note** toggle.
+- **`materials[0]`:** primary `.md` opened on click (`materials/<slug>.md` or a qualifying repo doc). Free-form Markdown of any natural length is valid — even a 4–6 line element-specific note in `materials[0]` ahead of a shared ADR or spec in `materials[1]` — without forcing boilerplate section headings.
+- **`materials[1..n]`:** optional supporting repo docs, ADRs, HTML reports, or child diagrams (`{ sourcePath: "docs/adr/ADR-001.md" }`, max `12` per element, `128` files per bundle) listed in **Attached files · N** and the sticky header `1/N` picker.
 - **`sources`:** exact `path:line-range` citations (**Open in Zed** / **Copy path** with `source_root`). State missing evidence explicitly. Optional `--citation-bindings <FILE>` checks local line ranges (`claims` stay `"unverified"`).
-- **Existing repo docs:** link `{ sourcePath: "docs/auth.md#token-refresh" }` **only** when it explains that element, lands on the `#heading-id`, and adds substance beyond the card label.
-  Reject generic `README.md` overviews (`ORIGINAL_MATERIAL_*` warns on missing targets); write a focused topic-local `.md` instead.
+- **Existing repo docs:** link `{ sourcePath: "docs/auth.md#token-refresh" }` **only** when it explains that element, lands on `#heading-id`, and adds substance beyond the card label. Reject generic `README.md` overviews (`ORIGINAL_MATERIAL_*` warns on missing targets); write a focused topic-local `.md` instead.
 
-## 3. Inline `materials` and Markdown layout
+## 3. Inline `materials` and Markdown organization
 
 - **Packaged vs linked:** declare `materials` inline on `nodes[]`, `relations[]`, or root `materials` in `<topic>.mjs` (paths relative to `<topic>/`).
   String `'materials/<slug>.md'` (or `'materials/api.md#retry'`) embeds portable UTF-8 `.md` (supports relative `.png`/`.jpg`/`.webp`; `.markdown` is rejected; YAML frontmatter is hidden).
   Use `{ original: 'materials/run.html' }` (topic-relative) or `{ sourcePath: 'reports/run.html' }` (root-relative; requires `source_root` from `<repo>/.locus-map` or `view --source-root <DIR>`) for live disk reads.
   Up to `16` depth-1 `.locus-map.json`, `.excalidraw`, or `.mjs` canvases can attach as floating previews.
-- **Organization:** derive kebab-case `<slug>.md` from element IDs; combine coupled subcomponents via `#heading-id` anchors; put relation docs in `<markdown_dir>/edges/` and split >~10 node docs into subfolders (`materials/components/`).
+- **Organization:** derive kebab-case `<slug>.md` from element IDs; combine coupled subcomponents via `#heading-id` anchors; put rare relation docs in `<markdown_dir>/edges/` and split >~10 node docs into subfolders (`materials/components/`).
   Never name a helper `.mjs` or `.excalidraw` after its enclosing folder. Edit bound `.md` files in place and delete map-owned orphans on rename.
-- **Executive-summary body:** open with a 1-line role/verdict, follow with concise bullets on ownership, rules/boundaries, and failure modes, and add a closing `## Related documentation` (`Kind | Document | Why relevant`) table only when useful.

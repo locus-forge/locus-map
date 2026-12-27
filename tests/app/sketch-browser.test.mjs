@@ -564,6 +564,8 @@ folder = "maps"
   await page.locator('.lm-project-active article[data-view-id="overview"] canvas.interactive').waitFor(wait);
   await button('Forecast Service').waitFor(wait);
   const { before: savedBefore } = await assertAnchoredToggle('saved-map@1280');
+  assert.ok(savedBefore.strip.width > 420,
+    `saved-map@1280: expected wider project tabs strip (>420px) for 5 libraries, got ${savedBefore.strip.width}px`);
   assert.deepEqual(savedBefore.tabs, [
     { name: 'Forecast Service', current: 'page' },
     { name: 'Research Archive', current: null },
