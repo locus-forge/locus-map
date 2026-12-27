@@ -521,9 +521,10 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
   const initialFragment = ownProp(ownProp(model.reading?.fragments, item.id), activeReadingId);
   const restore = !userSelectedMaterial ? restoreState : null;
   const { register, reader } = outline;
+  const documentTitle = taskDocument?.record?.title ?? materialEntries.find(entry => entry.id === activeReadingId)?.fileName;
   const registerDocument = useCallback(document => register(document && {
-    ...document, materialPanelId, materialId: activeReadingId, fragment: initialFragment, restore,
-  }), [register, materialPanelId, activeReadingId, initialFragment, restore]);
+    ...document, documentTitle, materialPanelId, materialId: activeReadingId, fragment: initialFragment, restore,
+  }), [register, documentTitle, materialPanelId, activeReadingId, initialFragment, restore]);
   const current = reader?.materialPanelId === materialPanelId && reader.materialId === activeReadingId;
   const missing = current && initialFragment && !reader.target;
   const canReadLinkedMarkdown = canReadLinkedMarkdownBinding(originalBinding);

@@ -7,11 +7,18 @@ function mountedDocument(document) {
   const content = body.closest('.lm-inspector-content');
   const note = content.querySelector('[data-card-section="note"]');
   const targets = body.querySelectorAll('[data-heading-id]');
-  const entries = [{ key: 'start', text: 'Document start', target: body }];
-  if (note) entries.unshift({ key: 'note', text: 'Note', target: note.querySelector('button') ?? note });
+  const startsWithHeading = body.firstElementChild?.matches('[data-heading-id]');
+  const entries = [];
+  if (note) {
+    entries.push({ key: 'note', text: 'Note', target: note.querySelector('button') ?? note });
+    // A document can start with prose, including when a task title moved into the header.
+    if (!startsWithHeading) {
+      entries.push({ key: 'start', text: document.documentTitle, target: body });
+    }
+  }
   headings.forEach((heading, i) => entries.push({ ...heading, key: 'heading:' + heading.id, target: targets[i] }));
   const target = fragment && entries.find(entry => entry.id === fragment);
-  return { ...document, entries, target };
+  return { ...document, entries, target, initial: note || startsWithHeading ? entries[0] : null };
 }
 
 function sectionAt(entries, top) {
@@ -58,13 +65,13 @@ function Outline({ id, entries, active, onJump }) {
     buttons[next[event.key]]?.focus();
   }
 
-  function list(items) {
-    return <ol>{items.map(({ entry, children }) => <li key={entry.key}>
+  function list(items, depth = 0) {
+    return <ol>{items.map(({ entry, children }) => <li key={entry.key} data-note={entry.key === 'note' || undefined}>
       <button type="button" ref={entry === active ? current : null} aria-current={entry === active ? 'location' : undefined}
-        data-level={entry.level} style={{ '--level': entry.level ?? 0 }} onClick={() => onJump(entry)}>
+        data-level={entry.level} style={{ '--level': depth }} onClick={() => onJump(entry)}>
         {entry.text || 'Untitled section'}
       </button>
-      {children.length > 0 && list(children)}
+      {children.length > 0 && list(children, depth + 1)}
     </li>)}</ol>;
   }
   return <nav className="lm-outline" id={id} aria-label="Document outline" onKeyDown={move}>
@@ -106,7 +113,6 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
     if (!reader) return;
     const card = cardRef.current, header = headerRef.current;
     const { entries, target, restore } = reader;
-    const start = entries.find(entry => entry.key === 'start');
     const previous = restore && entries.find(entry => entry.key === restore.outlineTarget);
     let width, height;
     function track() {
@@ -116,7 +122,7 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
       const top = readingTop();
       const entry = card.scrollTop ? sectionAt(entries, top + 1) : null;
       position.current = entry && { top: card.scrollTop, entry, offset: entry.target.getBoundingClientRect().top - top };
-      setActive(entry ?? start);
+      setActive(entry ?? null);
     }
     function measure() {
       const resized = width !== reader.body.offsetWidth || height !== card.clientHeight;
@@ -159,13 +165,15 @@ export function useMarkdownOutline(cardRef, headerRef, restoreState) {
   // Apply a disclosure resize before the next wheel or key event.
   useBrowserLayoutEffect(() => { reflow.current?.(); }, [open]);
 
+  // Highlight the opening row without sending a line to the editor until the reader navigates.
+  const hasOutline = reader?.entries.length > 0;
   const label = open ? 'Hide document outline' : 'Show document outline';
   return {
     register, open, active, reader,
-    toggle: reader && <button type="button" className="lm-outline-toggle" aria-expanded={open}
+    toggle: hasOutline && <button type="button" className="lm-outline-toggle" aria-expanded={open}
       aria-controls={open ? id : undefined} aria-label={label} title={label} onClick={() => setOpen(value => !value)}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="2" /><path d="M6 2v12" /></svg>
     </button>,
-    panel: reader && open && <Outline id={id} entries={reader.entries} active={active} onJump={jump} />,
+    panel: hasOutline && open && <Outline id={id} entries={reader.entries} active={active ?? reader.initial} onJump={jump} />,
   };
 }

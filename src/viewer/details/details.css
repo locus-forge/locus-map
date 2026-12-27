@@ -84,6 +84,8 @@
 .lm-outline { position: sticky; top: var(--lm-outline-top); align-self: start; max-height: var(--lm-outline-height); overflow: auto; overscroll-behavior: contain; border-right: 1px solid var(--lm-border); padding-right: 6px; scrollbar-width: thin; }
 .lm-outline ol { margin: 0; padding: 0; list-style: none; }
 .lm-inspector .lm-outline button { display: block; width: 100%; margin: 0; min-height: 27px; padding: 5px 6px 5px calc(6px + var(--level) * min(1.2cqi, 9px)); border: 0; border-radius: var(--lm-radius-xs); font-size: 12px; line-height: 1.35; text-align: left; overflow-wrap: anywhere; background: transparent; color: var(--lm-text); }
+.lm-outline li[data-note] + li { margin-top: 5px; border-top: 1px solid var(--lm-border); padding-top: 5px; }
+.lm-inspector .lm-outline button[data-level="1"] { font-weight: 600; text-wrap: balance; }
 .lm-inspector .lm-outline button:not([data-level]) { color: var(--lm-muted); font-weight: 600; }
 .lm-inspector .lm-outline button:hover { background: var(--lm-subtle); }
 .lm-inspector .lm-outline button[aria-current] { background: var(--lm-accent-soft); color: var(--lm-accent-ink); font-weight: 600; }

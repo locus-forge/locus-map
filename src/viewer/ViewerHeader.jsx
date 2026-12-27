@@ -10,9 +10,7 @@ function HeaderMenu({ label, icon, className, children }) {
       aria-expanded={open} aria-controls={id} onClick={toggle}>
       <ControlIcon name={icon} /><ControlIcon name="collapse" />
     </button>
-    <div id={id} className="lm-header-panel" onChange={event => {
-      if (event.target.matches('.lm-project-picker')) close();
-    }} onClick={event => {
+    <div id={id} className="lm-header-panel" onClick={event => {
       if (event.target.closest('.lm-project-strip button, .lm-project-sections button, .lm-library-actions button, .lm-chain-actions > button')) close();
     }}>{children}</div>
   </div>;
@@ -56,7 +54,7 @@ export function ViewerHeader({ railToggle, projects, libraryActions, returnTo, c
       const target = event.target;
       if (!(target instanceof Element) || (target !== document.body && !viewer.contains(target))) return;
       if (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], [role="dialog"], .lm-inspector, .lm-item-menu')
-        || viewer.closest('[inert]') || header.current.querySelector('details[open], .lm-header-trigger[aria-expanded="true"]')
+        || viewer.closest('[inert]') || header.current.querySelector('details[open], .lm-header-trigger[aria-expanded="true"], .lm-project-picker[aria-expanded="true"]')
         || viewer.querySelector('.lm-mode button:last-child[aria-pressed="true"], [role="dialog"], .lm-canvas-preview, .lm-html-preview, .lm-item-menu')
         || viewer.closest('.lm-chain-host')?.querySelector('.lm-project-departure')) return;
       event.preventDefault();
