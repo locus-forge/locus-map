@@ -67,6 +67,13 @@ test('viewer links open the selected page with every project tab, including afte
     await fs.rm(base, { recursive: true, force: true });
   });
   const { cwd, home, config } = await libraries(base);
+  // Isolate editor dispatch from installed applications, including the restarted workspace.
+  const oldPath = process.env.PATH;
+  for (const name of ['zed', 'code', 'pycharm']) {
+    await fs.writeFile(join(base, name), '#!/bin/sh\nprintf "%s\\n" "$0" "$@" > "${0%/*}/opened"\n', { mode: 0o700 });
+  }
+  process.env.PATH = base + ':' + oldPath;
+  t.after(() => { process.env.PATH = oldPath; });
   viewer = await launchWorkspace({ cwd, home });
   const { origin, port } = viewer.url;
   browser = await drawRequire('playwright-core').chromium.launch({
@@ -107,8 +114,16 @@ test('viewer links open the selected page with every project tab, including afte
   await settings.locator('.lm-vs-path-row [data-path-action="copy"]').click();
   await settings.getByRole('status').waitFor();
   assert.equal(await clipboard(page), config);
-  assert.equal(await settings.locator('.lm-vs-project-current [data-path-action="zed"]').count(), 2);
+  assert.equal(await settings.locator('.lm-vs-project-current [data-path-action="editor"]').count(), 2);
   assert.equal(await settings.locator('.lm-vs-project-current [data-path-action="reveal"]').count(), 2);
+  const editor = settings.getByRole('combobox', { name: 'Open in', exact: true });
+  await editor.selectOption('vscode');
+  const [configOpen] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/api/runtime/editor'),
+    button(settings.locator('.lm-vs-path-row'), 'Open in VS Code').click(),
+  ]);
+  assert.equal(configOpen.status(), 200);
+  assert.equal(await fs.readFile(join(base, 'opened'), 'utf8'), join(base, 'code') + '\n' + config + '\n');
   await button(settings, 'Copy project link for Personal').click();
   await settings.getByText('Project link copied.').waitFor();
   assert.equal(await clipboard(page), origin + '/?tab=Personal&exact=1');
@@ -120,7 +135,7 @@ test('viewer links open the selected page with every project tab, including afte
   async function checkLink() {
     await button(publicStage, 'Viewer settings').waitFor();
     if (!await projectLabel.isVisible()) await button(publicStage, 'Toggle diagram navigation').click();
-    await publicStage.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
+    await publicStage.locator('[data-editor-action="document"] [data-path-action="editor"]').waitFor();
     assert.deepEqual(await publicStage.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
     assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Locus Map');
     assert.equal(await projectLabel.innerText(), 'Locus Map');
@@ -133,6 +148,19 @@ test('viewer links open the selected page with every project tab, including afte
     await current(publicStage, 'main');
     await checkLink();
   }
+  const mapAction = scope => scope.locator('[data-editor-action="document"] [data-path-action="editor"]');
+  assert.match(await mapAction(publicStage).getAttribute('aria-label'), /Open active JSON in VS Code/);
+  const [mapOpen] = await Promise.all([
+    shared.waitForResponse(r => new URL(r.url()).pathname === '/api/project/editor'),
+    mapAction(publicStage).click(),
+  ]);
+  assert.equal(mapOpen.status(), 200);
+  assert.equal(await fs.readFile(join(base, 'opened'), 'utf8'), join(base, 'code') + '\n' + join(cwd, '.locus-map', pagePath('main')) + '\n');
+  await button(active, 'Viewer settings').click();
+  await editor.selectOption('pycharm');
+  await page.keyboard.press('Escape');
+  await publicStage.getByRole('button', { name: /Open active JSON in PyCharm/ }).waitFor();
+  await publicStage.getByRole('button', { name: /Open source project in PyCharm/ }).waitFor();
   const original = new URL('/', origin);
   original.search = new URLSearchParams({ tab: 'Locus Map', map: pagePath(architecture[0]), view: architecture[0], node: 'viewer' });
   await shared.goto(original.href);
@@ -199,7 +227,7 @@ test('viewer links open the selected page with every project tab, including afte
   assert.equal(await button(active, 'Save chain file').isDisabled(), true);
   assert.deepEqual(await active.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
   if (!await active.locator('.lm-document-location').isVisible()) await button(active, 'Toggle diagram navigation').click();
-  await active.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
+  await active.locator('[data-editor-action="document"] [data-path-action="editor"]').waitFor();
   assert.equal(await button(active, 'Toggle diagram navigation').innerText(), '');
   assert.equal(await active.locator('.lm-page-steps, [aria-label="Previous page"], [aria-label="Next page"]').count(), 0);
   await button(active, 'Inspect card').click();

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { editorHeaders } from '../bundle/localDocumentClient.js';
+import { useEditor } from './EditorPreference.jsx';
 import { useHeaderMenu } from './useHeaderMenu.js';
 import { buildCaption } from '../contract/provenance.js';
 import { projectBookmark } from './SavedDiagramLink.jsx';
@@ -52,6 +54,7 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
   const [info, setInfo] = useState(() => (staticOnly ? null : (runtimeCache.get(cacheKey) ?? null)));
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState('');
+  const { editor, choices, select } = useEditor(info);
   const initialPid = useRef(info?.pid);
 
   useEffect(() => {
@@ -106,8 +109,8 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
 
   function pathActions(value, unavailable, project, target) {
     const query = project ? '?' + new URLSearchParams({ project, target }) : '';
-    async function open(action) {
-      const headers = { 'X-Locus-Action': action === 'reveal' ? 'open-in-file-manager' : 'open-in-zed' };
+    async function open(action, id) {
+      const headers = action === 'reveal' ? { 'X-Locus-Action': 'open-in-file-manager' } : editorHeaders(id);
       if (workspace?.credential) headers['X-Locus-Workspace'] = workspace.credential;
       const response = await fetch('/api/runtime/' + action + query, { method: 'POST', headers, cache: 'no-store', redirect: 'error' });
       if (!response.ok) {
@@ -119,8 +122,9 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
       copyValue={value} kind={project ? 'directory' : 'file'} fileManagerName={info.fileManagerName}
       onReveal={!unavailable && info.fileManagerAvailable ? () => open('reveal') : undefined}
       revealReason={unavailable || (!info.fileManagerAvailable ? 'File manager unavailable.' : undefined)}
-      onOpenZed={!unavailable && info.zedAvailable ? () => open('zed') : undefined}
-      zedReason={unavailable || (!info.zedAvailable ? 'Zed unavailable.' : undefined)}
+      editor={editor}
+      onOpenEditor={!unavailable && editor ? id => open('editor', id) : undefined}
+      editorReason={unavailable || (!editor ? 'No editor found.' : undefined)}
       onStatus={setCopied}
     />;
   }
@@ -159,6 +163,19 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
             {runningVersion && <>
               <dt>Version</dt>
               <dd><code className="lm-viewer-version">v{runningVersion}</code></dd>
+            </>}
+            {info.editors && select && <>
+              <dt><label htmlFor={panelId + '-editor'}>Open in</label></dt>
+              <dd>
+                <select id={panelId + '-editor'} className="lm-vs-editor" value={editor?.id ?? ''}
+                  disabled={!editor || expired} onChange={event => select(event.target.value)}>
+                  {!editor && <option value="">No editor found</option>}
+                  {choices.map(item => <option key={item.id} value={item.id} disabled={!item.available}>
+                    {item.name}{!item.available && ' (not found)'}
+                  </option>)}
+                </select>
+                {!editor && <div className="lm-vs-note">Install an editor or add its launcher to PATH, then restart the viewer.</div>}
+              </dd>
             </>}
             <dt>Server</dt>
             <dd><code>{info.host}:{info.port}</code> <span className="lm-vs-muted">PID {info.pid}</span></dd>

@@ -1,3 +1,4 @@
+import { useEditor } from './EditorPreference.jsx';
 import React, { useEffect, useState } from 'react';
 import { ControlIcon } from './ControlIcon.jsx';
 import { PathActionButtons, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
@@ -24,9 +25,10 @@ function LocationItem({
   revealLabel,
   revealUnavailable,
   onReveal,
-  zedLabel,
-  zedUnavailable,
-  onOpenZed,
+  editor,
+  editorLabel,
+  editorUnavailable,
+  onOpenEditor,
   onStatus,
   className,
 }) {
@@ -46,10 +48,11 @@ function LocationItem({
       revealDisabled={hideHostActions ? false : Boolean(revealUnavailable)}
       revealReason={hideHostActions ? undefined : (revealUnavailable || undefined)}
       onReveal={hideHostActions ? undefined : onReveal}
-      zedLabel={`${zedLabel} — ${text}`}
-      zedDisabled={hideHostActions ? false : Boolean(zedUnavailable)}
-      zedReason={hideHostActions ? undefined : (zedUnavailable || undefined)}
-      onOpenZed={hideHostActions ? undefined : onOpenZed}
+      editor={editor}
+      editorLabel={`${editorLabel} — ${text}`}
+      editorDisabled={hideHostActions ? false : Boolean(editorUnavailable)}
+      editorReason={hideHostActions ? undefined : (editorUnavailable || undefined)}
+      onOpenEditor={hideHostActions ? undefined : onOpenEditor}
       showTooltips={false}
       onStatus={onStatus}
     />
@@ -64,7 +67,7 @@ export function ProjectLocation({
   relativePath,
   folder,
   sourcePath,
-  documentLabel = 'Open active JSON in Zed',
+  documentLabel = 'Open active JSON',
   onOpenProject,
   onRevealProject,
   onOpenDocument,
@@ -79,11 +82,13 @@ export function ProjectLocation({
     return () => clearTimeout(timer);
   }, [statusMessage]);
 
+  const { editor } = useEditor(workspace);
+  const editorName = editor?.name ?? 'editor';
   const hideHostActions = Boolean(
-    workspace.shared || (!workspace.projectPath && !workspace.zedAvailable && !workspace.fileManagerAvailable),
+    workspace.shared || (!workspace.projectPath && !editor && !workspace.fileManagerAvailable),
   );
   const manager = workspace.fileManagerName || defaultFileManagerName();
-  const editorUnavailable = !workspace.zedAvailable && 'Zed is unavailable on the viewer host.';
+  const editorUnavailable = !editor && 'No editor found. Check Viewer settings.';
   const fileManagerUnavailable = workspace.fileManagerAvailable === false && `${manager} is unavailable on the viewer host.`;
 
   // A shared workspace exposes portable paths only, even when the host knows an absolute path.
@@ -102,7 +107,7 @@ export function ProjectLocation({
   const saved = filePath(relativePath, documentPath);
   const source = filePath(sourcePath);
   const hasDocument = Boolean(saved.text || folder);
-  const projectLabel = workspace.sourceDeclared ? 'Open source project in Zed' : 'Open project in Zed';
+  const projectLabel = workspace.sourceDeclared ? 'Open source project' : 'Open project';
   const projectUnavailable = !workspace.projectAvailable && 'Project directory unavailable.';
   const docUnavailable = !documentPath && 'No registered document.';
 
@@ -120,9 +125,10 @@ export function ProjectLocation({
       revealLabel={`Open in ${manager}`}
       revealUnavailable={fileManagerUnavailable || projectUnavailable || (!onRevealProject && `${manager} is unavailable.`)}
       onReveal={onRevealProject}
-      zedLabel={projectLabel}
-      zedUnavailable={editorUnavailable || projectUnavailable}
-      onOpenZed={onOpenProject}
+      editor={editor}
+      editorLabel={`${projectLabel} in ${editorName}`}
+      editorUnavailable={editorUnavailable || projectUnavailable}
+      onOpenEditor={onOpenProject}
       onStatus={setStatusMessage}
     />}
     {hasDocument && <LocationItem
@@ -136,9 +142,10 @@ export function ProjectLocation({
       revealLabel={`Reveal in ${manager}`}
       revealUnavailable={fileManagerUnavailable || docUnavailable || (!onRevealDocument && `${manager} is unavailable.`)}
       onReveal={onRevealDocument}
-      zedLabel={documentLabel}
-      zedUnavailable={editorUnavailable || docUnavailable}
-      onOpenZed={onOpenDocument}
+      editor={editor}
+      editorLabel={documentPath ? `${documentLabel} in ${editorName}` : documentLabel}
+      editorUnavailable={editorUnavailable || docUnavailable}
+      onOpenEditor={onOpenDocument}
       onStatus={setStatusMessage}
     />}
     {source.text && <LocationItem
@@ -152,9 +159,10 @@ export function ProjectLocation({
       revealLabel={`Reveal source in ${manager}`}
       revealUnavailable={fileManagerUnavailable || (!onRevealSource && `${manager} is unavailable.`)}
       onReveal={onRevealSource}
-      zedLabel="Open source in Zed"
-      zedUnavailable={editorUnavailable}
-      onOpenZed={onOpenSource}
+      editor={editor}
+      editorLabel={`Open source in ${editorName}`}
+      editorUnavailable={editorUnavailable}
+      onOpenEditor={onOpenSource}
       onStatus={setStatusMessage}
     />}
     {statusMessage && <span className="lm-sr-only" role="status">{statusMessage}</span>}

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T17:33:47Z"
-source_commit: "8b95c1c611df"
+updated: "2026-12-27T17:46:34Z"
+source_commit: "90fac28ee5c6"
 update_event: "user_request"
-context: "changes=L files=11"
+context: "changes=XL files=44"
 ---
 
 # Start the local viewer
@@ -17,7 +17,7 @@ To start a workspace, run this command from the project directory. Keep the prin
 locus-map view
 ```
 
-The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The header lists projects from `~/.locus-map/projects.toml`. Open **Contents** for Zed actions on the selected project, saved map and available source. Opening a bookmark or a copied link offers the same projects and file actions. Use the original writable address to save changes or build a map.
+The first launch starts the workspace on `127.0.0.1:8181` by default. Keep that terminal running. The header lists projects from `~/.locus-map/projects.toml`. Open **Contents** for file actions on the selected project, saved map and available source. Opening a bookmark or a copied link offers the same projects and file actions. Use the original writable address to save changes or build a map.
 
 Run the same command again from another registered project to select it on the same port. With the same registry and a private local socket, the second command prints a new private address and exits. The second launch keeps saving disabled.
 
@@ -43,7 +43,29 @@ locus-map view --resume http://127.0.0.1:8181/
 
 Recovery requires a current workspace viewer and access to its private Unix socket in the same temporary directory. It starts no second viewer. If recovery is unavailable, use the original launch address or restart your own workspace. A different service on that port cannot supply the workspace.
 
-In **Viewer settings**, check the host, port, PID and access mode. The configuration section identifies the loaded registry or the built-in defaults. Switch projects by name. Use the copy, file manager and Zed controls beside the configuration file, library folder or source root. Unavailable tools and missing or replaced folders disable opening. Restart after changing the registry or replacing a registered directory.
+In **Viewer settings**, check the host, port, PID and access mode. The configuration section identifies the loaded registry or the built-in defaults. Switch projects by name. Use the copy, file manager and editor controls beside the configuration file, library folder or source root. Unavailable tools and missing or replaced folders disable opening. Restart after changing the registry or replacing a registered directory.
+
+### Choose an editor
+
+Go to **Viewer settings → Open in** and select an available editor.
+The button beside each path changes immediately, including in the Inspector.
+The browser remembers the choice across projects and tabs at the same viewer
+address and port. The setting stays out of maps and shared links.
+
+Map checks for Zed, VS Code and PyCharm at startup, in that order. It uses
+the first available editor when your preference is missing or unavailable.
+If none is available, you can still copy paths and use the folder button.
+That button opens folders and reveals files in Finder on macOS or File Explorer
+on Windows. On Linux it opens the folder with `xdg-open`.
+
+If an editor shows **not found**, check the launcher's location and restart
+the viewer. Map checks the viewer process's `PATH` and common macOS and Windows
+installation folders. Windows uses native executables such as `Code.exe`
+and `pycharm64.exe`. For another editor, set `LOCUS_MAP_EDITOR` in the viewer's
+environment to the absolute path of a trusted executable (`.exe` on Windows).
+It must accept a file or directory as a single argument. Map passes a selected
+Markdown line only to the three built-in editors. When Map starts a desktop
+application directly, the application reports any later error opening the file.
 
 ### Copy a read-only link
 
@@ -82,11 +104,11 @@ source_root = "~/work/infra"
 
 Each entry needs a unique name and a distinct library folder. Folder and source paths can be absolute, relative to `~/.locus-map/projects.toml`, or start with `~/`. The viewer scans the given folder directly.
 
-- Set `source_root` to resolve original files against a checkout, open that checkout in Zed and enable the library's `[[taskSources]]` and `[[mapSources]]`.
+- Set `source_root` to resolve original files against a checkout, open that checkout in the selected editor and enable the library's `[[taskSources]]` and `[[mapSources]]`.
 - If `folder` names a real `<project>/.locus-map` directory and you omit `source_root`, the viewer uses its parent only for assigned originals, including linked Markdown, HTML previews and original-file actions. This leaves the project folder, tab matching and generator working directory unchanged. Task and map sources stay inactive with a diagnostic.
 - The viewer never infers the home directory or filesystem root for a registered library. Personal, symbolic links to library folders and other library names need an explicit `source_root` for original-file access.
 
-The document action opens the registered file. When a namesake source file (`<name>.mjs` or `<name>.puml`) sits beside `<name>.locus-map.json`, **Source** opens it directly in Zed.
+The document action opens the registered file. When a namesake source file (`<name>.mjs` or `<name>.puml`) sits beside `<name>.locus-map.json`, **Source** opens it in the selected editor.
 
 The viewer matches the launch directory (or any subdirectory inside a registered `folder` or `source_root`, deepest match first). If the launch directory contains `.locus-map/` but is not listed in `~/.locus-map/projects.toml`, the launcher prints the ready-to-paste `[[projects]]` stanza on standard error. Restart the viewer to apply registry edits or connect a replaced library directory. **Refresh library** updates the contents tree live for newly added maps or drafts while keeping the open editor and its local edits. A file removed from the library loses its save binding. If a new file later appears at the same path, reopen it to save against its new revision.
 
@@ -157,7 +179,7 @@ locus-map view --local
 
 Isolated launches skip `~/.locus-map/projects.toml` and automatically bind a free port (`127.0.0.1:<port>`, serving sandboxed HTML originals on the same port under `/html/`). When an explicit `--source-root DIR` is supplied, `[[taskSources]]` and `[[mapSources]]` from `.locus-map/locus-map.toml` activate and the launch URL includes an operator `#workspace=` fragment (even with `--read-only`) that authorizes `/api/project/map-inputs` and `/api/project/tasks`; the private token stays out of copied links. Use isolated launches for an unregistered repository, a single-file diff (`--previous-document`), or a standalone `--read-only` demo. Options such as `--read-only`, `--port N`, `--html-port N` and `--source-root DIR` may appear in any order.
 
-When an isolated launch targets a file or directory under `.locus-map/` or inside the launch directory without `--source-root`, the CLI infers the enclosing project directory so **Open in Zed** and original HTML files work without extra flags, while keeping `taskSources` and `mapSources` inactive until you pass an explicit `--source-root DIR` (or register `source_root` in `~/.locus-map/projects.toml`). Pass `--source-root DIR` to authorize repository task/map-input reads or point at a different checkout, or `--no-source-root` to disable inferred original-file links as well. The viewer prints a canonical `http://127.0.0.1:<port>/...` URL and also accepts same-origin requests on `http://localhost:<port>` for local previews. See [viewing and saving documents](LOCAL-DOCUMENT.md) for nested topics, `drafts/`, `locus-map.toml`, comparison and saving.
+When an isolated launch targets a file or directory under `.locus-map/` or inside the launch directory without `--source-root`, the CLI infers the enclosing project directory so the editor action and original HTML files work without extra flags, while keeping `taskSources` and `mapSources` inactive until you pass an explicit `--source-root DIR` (or register `source_root` in `~/.locus-map/projects.toml`). Pass `--source-root DIR` to authorize repository task/map-input reads or point at a different checkout, or `--no-source-root` to disable inferred original-file links as well. The viewer prints a canonical `http://127.0.0.1:<port>/...` URL and also accepts same-origin requests on `http://localhost:<port>` for local previews. See [viewing and saving documents](LOCAL-DOCUMENT.md) for nested topics, `drafts/`, `locus-map.toml`, comparison and saving.
 
 ## Open a project's local tasks
 

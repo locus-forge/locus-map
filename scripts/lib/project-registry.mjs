@@ -9,6 +9,7 @@ import { bindPersonalLibrary, captureDirectory, checkLibraryDirectory, inferLibr
 import { readLibraryManifest } from './library-manifest.mjs';
 import { bindTaskSources } from './project-tasks.mjs';
 import { bindMapInputs } from './project-map-inputs.mjs';
+import { findHostApps } from './host-apps.mjs';
 import { originalMaterials } from './original-materials.mjs';
 
 function parse(text, file, home) {
@@ -198,7 +199,10 @@ async function loadRegistry(cwd, file, workspace) {
     const selected = matched ?? all[0];
     const currentHasLibrary = !matched && current !== realHome && Boolean((await captureDirectory(conventional, false)).identity);
     let closing = false;
+    let apps;
+    const hostApps = () => apps ??= findHostApps();
     return {
+      hostApps,
       file: selectedFile,
       configSource,
       configPath: selectedFile ?? defaultToml,
@@ -335,7 +339,7 @@ async function loadRegistry(cwd, file, workspace) {
             sketches: true,
           });
           try {
-            const originals = item.originalsSource && await originalMaterials(item.originalsSource.path, item.originalsSource.identity);
+            const originals = item.originalsSource && await originalMaterials(item.originalsSource.path, item.originalsSource.identity, await hostApps());
             await check();
             return { project, originals, name: item.name, registered: item.registered };
           } catch (error) {

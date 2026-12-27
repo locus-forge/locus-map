@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-27T14:36:46Z"
-source_commit: "4575b2741325"
+updated: "2026-12-27T17:46:34Z"
+source_commit: "90fac28ee5c6"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=XL files=44"
 ---
 
 # Accepted viewer design decisions
@@ -80,7 +80,7 @@ explains the shared identity, arrow bindings and separate **Copy PNG** action.
 
 The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#return-home-after-a-restart-2026-12-16) lets readers leave an expired project address from the top row.
 
-[Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page tree, active file actions, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and Zed controls to ordinary links.
+[Local workspace navigation](VIEWER.md#local-workspace-navigation-2026-12-12) covers the page tree, active file actions, full canvas, Inspector navigation order, workspace access and saving a card layout. The [2026-12-13 clarification](VIEWER.md#opening-links-in-the-workspace-2026-12-13) extends the top row and file controls to ordinary links. [Open files in the preferred editor](VIEWER.md#open-files-in-the-preferred-editor-2026-12-27) applies one editor choice across local file actions.
 
 [Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers extend long documents to the bottom of the viewer and adjust the left edge of a right-docked Inspector. Pointer gestures leave the header clear while keyboard focus stays visible.
 

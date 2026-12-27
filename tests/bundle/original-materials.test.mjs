@@ -547,15 +547,15 @@ test('originalMaterials reveals reading files, opens declared referenced sources
   const described = await service.describe(snapshot, server, 'Strategy');
   assert.equal(described.originalReveals.primary, 'available');
   assert.equal(described.fileManagerName, process.platform === 'darwin' ? 'Finder' : 'File Manager');
-  assert.equal(described.sourceFiles['docs/direction.md'].zed, 'available');
+  assert.equal(described.sourceFiles['docs/direction.md'].editor, 'available');
   assert.equal(described.sourceFiles['docs/direction.md'].reveal, 'available');
-  assert.equal(described.sourceFiles['docs/evidence.md'].zed, 'available');
+  assert.equal(described.sourceFiles['docs/evidence.md'].editor, 'available');
   assert.equal(described.sourceFiles['docs/evidence.md'].reveal, 'available');
   assert.equal(described.sourceFiles['docs/unreferenced.md'], undefined, 'unreferenced evidence must not be exposed in sourceFiles');
   assert.equal(described.sourceFiles['../outside.md'], undefined, 'traversal paths must not be exposed in sourceFiles');
-  assert.match(described.sourceFiles['docs/missing.md'].zed, /unavailable/);
-  assert.match(described.sourceFiles['docs/link.md'].zed, /unavailable/);
-  assert.match(described.sourceFiles['docs/hardlink.md'].zed, /unavailable/);
+  assert.match(described.sourceFiles['docs/missing.md'].editor, /unavailable/);
+  assert.match(described.sourceFiles['docs/link.md'].editor, /unavailable/);
+  assert.match(described.sourceFiles['docs/hardlink.md'].editor, /unavailable/);
   assert.equal(typeof described.originalHtmlUrls['source:docs/summary.html'], 'string');
   assert.equal(await (await fetch(described.originalHtmlFrameUrls['source:docs/summary.html'], {
     headers: { 'Sec-Fetch-Dest': 'iframe', 'Sec-Fetch-Site': 'same-origin' },
@@ -635,7 +635,7 @@ test('openSource admits declared citations beyond the 512 eager describe cap whi
   const described = await service.describe(snapshot);
   assert.equal(Object.keys(described.sourceFiles).length, 512, 'describe must keep eager source probes capped at 512');
   assert.equal(described.sourceFiles[tailRel], undefined);
-  assert.deepEqual(described.sourceActions, { zed: 'available', reveal: 'available' });
+  assert.deepEqual(described.sourceActions, { editor: 'available', reveal: 'available' });
   const sharedDescribed = await service.describe(snapshot, null, 'demo', { includeHostActions: false });
   assert.equal(sharedDescribed.sourceActions, undefined);
 
@@ -704,9 +704,9 @@ test('originalMaterials resolves line-range citations consistently across descri
   t.after(() => htmlServer.close());
 
   const described = await service.describe(snapshot, htmlServer, 'demo');
-  assert.deepEqual(described.sourceFiles['docs/plain.md'], { zed: 'available', reveal: 'available' });
-  assert.deepEqual(described.sourceFiles['src/authoring/buildDiagram.mjs'], { zed: 'available', reveal: 'available' });
-  assert.deepEqual(described.sourceFiles['reports/summary.html'], { zed: 'available', reveal: 'available' });
+  assert.deepEqual(described.sourceFiles['docs/plain.md'], { editor: 'available', reveal: 'available' });
+  assert.deepEqual(described.sourceFiles['src/authoring/buildDiagram.mjs'], { editor: 'available', reveal: 'available' });
+  assert.deepEqual(described.sourceFiles['reports/summary.html'], { editor: 'available', reveal: 'available' });
   assert.equal(described.sourceFiles['src/authoring/buildDiagram.mjs:60-82'], undefined);
   assert.ok(described.originalHtmlUrls['source:reports/summary.html']);
   assert.equal(await (await fetch(described.originalHtmlFrameUrls['source:reports/summary.html'], {

@@ -1,4 +1,5 @@
 import React from 'react';
+import { EditorPreference } from './viewer/EditorPreference.jsx';
 import { createRoot } from 'react-dom/client';
 import { installUnloadToPagehideCompat } from './viewer/compatUnload.js';
 import { MissingProjectScreen } from './viewer/MissingMapScreen.jsx';
@@ -12,9 +13,11 @@ installUnloadToPagehideCompat();
 function App({ launch: { documentClient, projectClient, workspace, missingProject, initialUrl, initialError }, projects, defaultProject, onOpenProject }) {
   return <div className="lm-app">
     <main className="lm-stage">
-      {projectClient ? <ProjectViewChainViewer projectClient={projectClient} workspace={workspace} initialUrl={initialUrl} />
-        : missingProject ? <MissingProjectScreen missingProject={missingProject} projects={projects} defaultProject={defaultProject} onOpenProject={onOpenProject} />
-          : <ViewChainViewer documentClient={documentClient} initialError={initialError} />}
+      <EditorPreference>
+        {projectClient ? <ProjectViewChainViewer projectClient={projectClient} workspace={workspace} initialUrl={initialUrl} />
+          : missingProject ? <MissingProjectScreen missingProject={missingProject} projects={projects} defaultProject={defaultProject} onOpenProject={onOpenProject} />
+            : <ViewChainViewer documentClient={documentClient} initialError={initialError} />}
+      </EditorPreference>
     </main>
   </div>;
 }
