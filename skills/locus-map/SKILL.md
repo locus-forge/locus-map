@@ -20,13 +20,14 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    - **Result** Resolved permanent library path, `buildReady`/`viewReady` state, Inspector policy, and verified facts, relations, and gaps.
    - **Next** Stop after a read-only audit, how-to answer, or environment block. Otherwise continue to step 2.
 
-2. **Choose the visual form and route.** Author directly without empty mockups. On revisions, identify the topic's real source first; never add a competing module or convert unasked.
+2. **Choose the visual form and route.** Author directly without empty mockups. On revisions or Viewer edit handoffs (**Copy prompt** or `.locus-map-edits.json`), identify the topic's trusted source first; never add a competing module or convert unasked.
    For new maps, default to `draw-scene-v1` in `<library>/<topic>/<topic>.mjs` (`{ mindMap }` for horizontal or vertical foldable trees/mind maps without manual styling; `c4-reference-v1` for declarative C4 cards; `task-card-v1` via `--tasks-dir` for single-column task lists).
    Use `.excalidraw` (`"$MAP_BIN" sketch`) only on explicit request for a visual-only sketch without Inspector, `materials`, `sources`, or outgoing links.
+   - **Read** When reconciling Viewer **Copy prompt** text or `.locus-map-edits.json` (`Export edits`) → [reconciling manual edits](references/scene-and-profiles.md#reconciling-manual-viewer-edits) → Inspect `target`, `before`/`after` bindings, and author intent before editing source.
    - **Read** If 2–3 variants are requested or the visual form is open → [draft variants](references/draft-variants.md) → Compare isolated `drafts/<variant>/<variant>.mjs` options.
    - **Read** Before writing the module or running task/sketch commands → [scene and profiles](references/scene-and-profiles.md) → Follow profile rules and Draw JS headings under `drawSkillPath`.
-   - **Result** Chosen route (`draw-scene-v1`, C4 profile, `task-card-v1`, or explicit `.excalidraw` sketch) and matching Draw JS guidance.
-   - **Next** Wait for user choice on drafts. Finish `.excalidraw` via `sketch` checks in `scene-and-profiles.md`; for `--tasks-dir`, build there and go to step 4; else go to step 3.
+   - **Result** Chosen route (`draw-scene-v1`, C4 profile, `task-card-v1`, Viewer edit reconciliation, or explicit `.excalidraw` sketch) and matching Draw JS guidance.
+   - **Next** Wait for user choice on drafts or unresolved edit intent. Finish `.excalidraw` via `sketch` checks in `scene-and-profiles.md`; for `--tasks-dir`, build there and go to step 4; else go to step 3.
 
 3. **Author, build `--source` into a temporary directory, and inspect.** Write trusted `<library>/<topic>/<topic>.mjs` with neutral cards, real relations, `details`, and `sources`:
 

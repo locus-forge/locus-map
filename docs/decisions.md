@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-26T00:21:09Z"
-source_commit: "18960e0161ef"
+updated: "2026-12-27T01:39:42Z"
+source_commit: "64af79df4e11"
 update_event: "user_request"
-context: "changes=S files=3"
+context: "changes=M files=9"
 ---
 
 # Accepted viewer design decisions
@@ -67,6 +67,8 @@ The [fixed-row status rule](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR
 
 The [draft sharing decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#share-a-draft-from-its-status-2026-12-18)
 moves the prompt into **Unsaved changes** and places **Discard** beside it.
+The [copied card example](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#explain-copied-cards-and-share-the-image-separately-2026-12-27)
+explains the shared identity, arrow bindings and separate **Copy PNG** action.
 
 The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#return-home-after-a-restart-2026-12-16) lets readers leave an expired project address from the top row.
 
