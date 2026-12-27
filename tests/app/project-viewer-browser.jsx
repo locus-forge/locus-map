@@ -785,7 +785,7 @@ async function runViewer() {
   const parentArchMap = 'system-architecture/system-architecture.locus-map.json';
   const secondMap = 'system-architecture/draw/draw.locus-map.json';
   const library = {
-    ...catalog, library: { name: 'test library project', zedAvailable: true, fileManagerAvailable: true, fileManagerName: 'Finder' },
+    ...catalog, library: { name: 'test library project', path: '/fixture/library', folder: 'library', zedAvailable: true, fileManagerAvailable: true, fileManagerName: 'Finder' },
     workspace: { sourceDeclared: true, name: 'source', projectPath: '/fixture/source', projectAvailable: true, zedAvailable: true, fileManagerAvailable: true, fileManagerName: 'Finder' },
     entry: { map: firstMap, view: home },
     documents: [
@@ -856,12 +856,14 @@ async function runViewer() {
   const editorButtons = [...locations.querySelectorAll('button')];
   const canvasTop = editor().getBoundingClientRect().top;
   await until(() => locations.offsetWidth > 0, 'file locations did not open');
-  assert(locationStrip.previousElementSibling?.hasAttribute('data-selected'), 'the path must follow the selected Contents row');
+  assert(locationStrip.previousElementSibling?.classList.contains('lm-rail-heading')
+    && locationStrip.nextElementSibling?.getAttribute('aria-label') === 'Contents',
+    'file actions must stay between the heading and scrolling list');
   assert(projectItem.querySelector('.lm-location-name').textContent === 'test library project'
-    && documentItem.querySelector('.lm-location-name').textContent === '/fixture/library/' + firstMap,
-    'location must show the configured library name and the file path from the source root');
+    && documentItem.querySelector('.lm-location-name').textContent === 'library/' + firstMap,
+    'an external file must show its library folder without a host prefix');
   assert(locationLabels.every(label => !label.closest('button')), 'location labels must not be clickable buttons');
-  assert(locationStrip.innerText.includes('/fixture/library/' + firstMap), 'missing full registered file path');
+  assert(!locationStrip.innerText.includes('/fixture/'), 'the host prefix does not belong in Contents');
   assert(projectItem.querySelector('[data-path-action="copy"]') && projectItem.querySelector('[data-path-action="reveal"]') && projectItem.querySelector('[data-path-action="zed"]'),
     'project location needs copy, file manager, and Zed action icons');
   assert(documentItem.querySelector('[data-path-action="copy"]') && documentItem.querySelector('[data-path-action="reveal"]') && documentItem.querySelector('[data-path-action="zed"]'),
@@ -881,13 +883,14 @@ async function runViewer() {
   assert(buttonRects.every((rect, i) => buttonRects.every((other, j) => i === j || !overlaps(rect, other))),
     'narrow location action buttons must never overlap');
   assert(icons.every(icon => icon.width > 0 && icon.right <= locations.getBoundingClientRect().right + 1)
-    && locationLabels.every(label => label.scrollWidth <= label.clientWidth + 1)
+    && locationLabels.every(label => label.getBoundingClientRect().height < 20)
+    && locations.scrollWidth <= locations.clientWidth + 1
     && editor().getBoundingClientRect().top === canvasTop,
-    'narrow Contents rail must keep complete labels and action icons without shifting the canvas');
+    'narrow Contents must keep paths and actions in one line without shifting the canvas');
   const docZed = documentItem.querySelector('[data-path-action="zed"]');
   const docReveal = documentItem.querySelector('[data-path-action="reveal"]');
   const projectZed = projectItem.querySelector('[data-path-action="zed"]');
-  assert(docZed.title.includes('/fixture/library/' + firstMap), 'document action must identify its full path');
+  assert(docZed.title.includes('library/' + firstMap), 'document action must identify its library path');
   assert(projectItem.querySelector('.lm-location-name').title === '/fixture/source', 'project folder path was lost');
   locations.style.removeProperty('width');
   projectItem.querySelector('[data-path-action="zed"]').click();
@@ -915,8 +918,8 @@ async function runViewer() {
     docCopy.focus();
     docCopy.click();
     await until(() => docCopy.title === 'Copied', 'copy feedback did not appear');
-    assert(copiedPath === '/fixture/library/' + firstMap, 'copy must return the full visible path');
-    await until(() => docCopy.title.startsWith('Copy path'), 'copy feedback did not clear');
+    assert(copiedPath === '/fixture/library/' + firstMap, 'local copy must return the complete host path');
+    await until(() => docCopy.title.startsWith('Copy full path'), 'copy feedback did not clear');
   } finally {
     if (origClipboard) Object.defineProperty(navigator, 'clipboard', origClipboard);
     else delete navigator.clipboard;
@@ -932,7 +935,7 @@ async function runViewer() {
   await arrived(secondMap, middle);
   await until(() => active().querySelector('.lm-project-location')?.offsetWidth > 0, 'missing files for next document');
   const fileZedButton = active().querySelector('[data-editor-action="document"] [data-path-action="zed"]');
-  assert(fileZedButton.title.includes('/fixture/library/' + secondMap),
+  assert(fileZedButton.title.includes('library/' + secondMap),
     'file action retained the previous page path');
   const currentRow = row(secondMap, middle);
   const viewport = currentRow.closest('nav').getBoundingClientRect();

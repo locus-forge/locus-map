@@ -11,6 +11,7 @@ const strokes = {
   back: 'M19 12H5m6-6-6 6 6 6',
   collapse: 'm7 10 5 5 5-5',
   expand: 'm7 14 5-5 5 5',
+  locate: 'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
   expandAll: 'm7 9 5-5 5 5M7 15l5 5 5-5',
   collapseAll: 'm7 5 5 5 5-5M7 19l5-5 5 5',
   options: 'M3 7h8m4 0h6M3 17h2m4 0h12M11 4v6M8 14v6',

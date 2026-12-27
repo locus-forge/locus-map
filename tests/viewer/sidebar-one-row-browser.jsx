@@ -81,7 +81,7 @@ async function initFixture() {
     workspace: { sourceDeclared: false, name: 'demo', projectPath: '/fixture', projectAvailable: true, zedAvailable: true },
     entry: { map: 'a/api/api.locus-map.json', view: apiA.rootViewId },
     documents: [
-      docRow('a/api/api.locus-map.json', 'API'),
+      { ...docRow('a/api/api.locus-map.json', 'API'), sourcePath: 'a/api/api.mjs' },
       docRow('b/api/api.locus-map.json', 'API'),
       docRow('a/api/drafts/v1/v1.locus-map.json', 'V1'),
       docRow('a/api/sub/sub.locus-map.json', 'Subtopic'),

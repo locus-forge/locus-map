@@ -1184,7 +1184,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     } : null;
     const sketchMapId = slot.entry.route?.map;
     const sketchFolder = sketchMapId && slotContents?.locations?.get(sketchMapId);
-    const sketchIsDraft = Boolean(sketchMapId && slotContents?.isDraft?.has(sketchMapId));
     const sketchSavedAddress = typeof window !== 'undefined' && slot.session?.binding && slotCatalog && slot.entry.route
       ? savedDiagramAddress(window.location, slot.session.binding, { catalog: slotCatalog, route: slot.entry.route }, sketchView)
       : null;
@@ -1226,7 +1225,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         railToggle={libraryRailToggle('lm-unbuilt-contents-' + slot.key, slotCatalog)}
         side={libraryRailPanel('lm-unbuilt-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible,
           visible && catalog?.workspace && <ProjectLocation showProject={false} workspace={catalog.workspace} library={catalog.library}
-            folder={unbuiltFolder} isDraft={unbuiltIsDraft}
+            folder={unbuiltFolder}
             sourcePath={unbuiltDoc?.sourcePath} documentLabel="Built map not created yet"
             onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />)}
         isDraft={unbuiltIsDraft}
@@ -1247,7 +1246,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         side={libraryRailPanel('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible,
           visible && catalog?.workspace && <ProjectLocation showProject={false} workspace={catalog.workspace} library={catalog.library}
             documentPath={slot.session.binding?.documentPath} relativePath={slot.session.binding?.path ?? slot.entry.route?.map}
-            folder={sketchFolder || slot.session.binding?.path} isDraft={sketchIsDraft}
+            folder={sketchFolder || slot.session.binding?.path}
             documentLabel="Open drawing in Zed"
             onOpenDocument={() => openInZed(slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />)}
         libraryActions={visible && libraryActions} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session} onDiscard={(_session, viewId) => discard(slot, viewId)}

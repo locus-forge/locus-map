@@ -765,12 +765,31 @@ test('the location row identifies the configured project without tabs and keeps 
   }));
   const personal = location({ name: 'Personal', folder: 'maps' });
   assert.match(personal, />Personal<\/span>/);
-  assert.match(personal, />maps\/map-guide\/map-guide\.locus-map\.json<\/code>/);
+  assert.ok(personal.includes('title="maps/map-guide/map-guide.locus-map.json"'));
   assert.match(location({ folder: 'maps' }), />maps<\/span>/);
   assert.match(location({ name: 'topic', standalone: true }), />maps<\/span>/);
 });
 
-test('Contents shows real local paths, omits unbuilt document copy and hides host paths on shared views', () => {
+test('an external library and its namesake subfolder remain distinct in local and shared paths', () => {
+  for (const shared of [false, true]) {
+    for (const prefix of ['', 'maps/']) {
+      const topic = prefix + 'billing/billing';
+      const html = renderToStaticMarkup(React.createElement(ProjectLocation, {
+        workspace: { projectPath: '/repo', shared }, showProject: false,
+        library: { path: '/data/maps', folder: 'maps' },
+        relativePath: topic + '.locus-map.json', documentPath: '/data/maps/' + topic + '.locus-map.json',
+        sourcePath: topic + '.mjs',
+      }));
+      for (const extension of ['.locus-map.json', '.mjs']) {
+        const path = 'maps/' + topic + extension;
+        assert.ok(html.includes(`title="${path}"`), path);
+        if (shared) assert.ok(html.includes(`Copy path — ${path}`));
+      }
+    }
+  }
+});
+
+test('Contents uses project paths, omits unbuilt document copy and hides host paths on shared views', () => {
   // Portable links retain a library-relative path even on a local host.
   const inside = {
     projectPath: '/projects/repo',
@@ -882,8 +901,20 @@ test('Contents shows real local paths, omits unbuilt document copy and hides hos
     library: { path: inside.libraryPath, folder: inside.libraryFolder },
     relativePath: inside.relativePath, documentPath: inside.documentPath,
   }));
-  assert.ok(registered.includes('>' + inside.documentPath + '</code>'));
-  assert.ok(registered.includes('Copy path — ' + inside.documentPath));
+  assert.ok(registered.includes('title=".locus-map/billing/billing.locus-map.json"'));
+  assert.ok(registered.includes('Copy full path — .locus-map/billing/billing.locus-map.json'));
+  assert.ok(!registered.includes(inside.documentPath));
+  const nested = renderToStaticMarkup(React.createElement(ProjectLocation, {
+    showProject: false, workspace: { projectPath: '/projects/repo', sourceDeclared: true },
+    library: { path: '/projects/repo/diagrams/maps', folder: 'maps' },
+    relativePath: inside.relativePath, sourcePath: 'billing/billing.mjs',
+  }));
+  assert.ok(nested.includes('title="diagrams/maps/billing/billing.locus-map.json"'));
+  assert.ok(nested.includes('title="diagrams/maps/billing/billing.mjs"'));
+  assert.ok(!nested.includes('/projects/repo'));
+  assert.equal(projectRelativePath({ projectPath: 'C:\\repo', libraryPath: 'C:\\repo\\diagrams\\maps', relativePath: 'a/a.mjs' }), 'diagrams/maps/a/a.mjs');
+  assert.equal(projectRelativePath({ projectPath: '/repo', libraryPath: '/repo-copy/maps', relativePath: 'a/a.mjs' }), 'maps/a/a.mjs');
+  assert.equal(projectRelativePath({ projectPath: '/maps', libraryPath: '/maps', relativePath: 'a/a.mjs' }), 'a/a.mjs');
   const shared = renderToStaticMarkup(React.createElement(ProjectLocation, {
     workspace: { name: 'repo', projectPath: '/projects/repo', shared: true },
     library: { path: inside.libraryPath, folder: inside.libraryFolder },
