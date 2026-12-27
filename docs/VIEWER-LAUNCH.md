@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T14:36:45Z"
-source_commit: "4575b2741325"
+updated: "2026-12-27T17:33:47Z"
+source_commit: "8b95c1c611df"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=11"
 ---
 
 # Start the local viewer
@@ -63,7 +63,7 @@ Create `~/.locus-map/projects.toml` to choose the machine-local ports and projec
 
 The header shows up to five project tabs when space permits. For longer lists or when a card link needs the space, choose the current project name (**Switch project**). The list opens across **Contents** or below the button when the sidebar is closed. A check mark identifies the current project. Use the arrow keys or type the beginning of a name, then press Enter to switch. Escape closes the list and keeps the current project.
 
-The sidebar icon next to Home opens **Contents**. The current file and source paths stay above the page list, with their actions on the same line. Use **New drawing** or **Refresh library** in the sidebar heading. When the sidebar is closed, those actions move to the header.
+The sidebar icon next to Home opens **Contents**. The project folder, current file and available source stay together at the bottom. Each path shares a line with its actions. Use **New drawing** or **Refresh library** in the sidebar heading. When the sidebar is closed, those actions move to the header.
 
 In narrow windows, **Projects and library** shows the project list directly. It also holds the library actions when **Contents** is closed. Choose **…** for file actions such as **Save** and **Share saved diagram**.
 

@@ -148,7 +148,6 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
         aria-label="Show current page" title={`Show current page — ${current.item.title}`}><ControlIcon name="locate" /></button>}
     </div>
-    {location && <div className="lm-document-location" data-has-sources={hasSources || undefined}>{location}</div>}
     <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents"
       onPointerDown={event => { if (event.button === 0) pointerDownRef.current = true; setHint(null); }}
       onMouseOver={showHint} onMouseLeave={() => setHint(null)}
@@ -157,7 +156,10 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
       {contents.rows.map(item => render(item, 0))}
     </nav>
-    {projectFolder && <div className="lm-project-folder">{projectFolder}</div>}
+    {(projectFolder || location) && <div className="lm-rail-files">
+      {projectFolder}
+      {location && <div className="lm-document-location" data-has-sources={hasSources || undefined}>{location}</div>}
+    </div>}
     {hint && <div className="lm-tree-hint" aria-hidden="true" style={hint.style}>{hint.text}</div>}
     <div className="lm-rail-resize" role="separator" tabIndex={0} aria-label="Diagram navigation width" aria-orientation="vertical"
       aria-valuemin={minimum} aria-valuemax={maximum} aria-valuenow={Math.min(width, maximum)}

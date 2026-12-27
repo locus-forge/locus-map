@@ -856,9 +856,9 @@ async function runViewer() {
   const editorButtons = [...locations.querySelectorAll('button')];
   const canvasTop = editor().getBoundingClientRect().top;
   await until(() => locations.offsetWidth > 0, 'file locations did not open');
-  assert(locationStrip.previousElementSibling?.classList.contains('lm-rail-heading')
-    && locationStrip.nextElementSibling?.getAttribute('aria-label') === 'Contents',
-    'file actions must stay between the heading and scrolling list');
+  assert(locationStrip.parentElement.previousElementSibling?.getAttribute('aria-label') === 'Contents'
+    && locationStrip.previousElementSibling?.contains(projectItem),
+    'page files must follow the project folder below the scrolling list');
   assert(projectItem.querySelector('.lm-location-name').textContent === 'test library project'
     && documentItem.querySelector('.lm-location-name').textContent === 'library/' + firstMap,
     'an external file must show its library folder without a host prefix');
@@ -933,7 +933,7 @@ async function runViewer() {
   await until(() => Boolean(row(secondMap, middle)), 'expanding Draw Architecture did not reveal its subviews');
   row(secondMap, middle).click();
   await arrived(secondMap, middle);
-  await until(() => active().querySelector('.lm-project-location')?.offsetWidth > 0, 'missing files for next document');
+  await until(() => active().querySelector('[data-editor-action="document"]')?.offsetWidth > 0, 'missing files for next document');
   const fileZedButton = active().querySelector('[data-editor-action="document"] [data-path-action="zed"]');
   assert(fileZedButton.title.includes('library/' + secondMap),
     'file action retained the previous page path');

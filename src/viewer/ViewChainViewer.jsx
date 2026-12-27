@@ -731,13 +731,13 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       {railOpen && (project?.route ? <ProjectRail id={navigationId} catalog={project.catalog} route={project.route} active={stage?.active} onNavigate={project.navigate} location={location} {...project.libraryRail} />
         : <aside id={navigationId} className="lm-chain-navigation" aria-label="Diagram navigation">
         <div className="lm-rail-heading"><h2>Diagrams</h2><span>{navigation.length} {navigation.length === 1 ? 'diagram' : 'diagrams'}</span></div>
-        {location && <div className="lm-document-location">{location}</div>}
         <nav aria-label="All diagrams">{navigation.map(({ view: candidate, depth }, index) => <button
           key={candidate.id} type="button" data-target-view-id={candidate.id} aria-current={candidate.id === viewId ? 'page' : undefined}
           style={{ '--view-depth': depth }} title={candidate.question} onClick={() => selectView(candidate.id)}>
           <span className="lm-view-number">{String(index + 1).padStart(2, '0')}</span><span><strong>{candidate.title}</strong><small>{candidate.family}</small></span>
         </button>)}</nav>
         <p className="lm-rail-note">Select a diagram to explore it. Use the link in a card’s corner to open its details.</p>
+        {location && <div className="lm-rail-files lm-document-location">{location}</div>}
       </aside>)}
       <div className="lm-chain-layout">
         <div className="lm-canvas-stack">

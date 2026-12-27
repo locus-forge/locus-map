@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T14:36:45Z"
-source_commit: "4575b2741325"
+updated: "2026-12-27T17:33:47Z"
+source_commit: "8b95c1c611df"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=11"
 ---
 
 # Generic official Excalidraw viewer
@@ -682,11 +682,11 @@ shows the selected name and **Inspect card** in the same header. Opening the
 Inspector keeps the drawing in place. The outline comes before Back in the
 Inspector.
 
-Open **Contents** to see the current file and its author source above the
-page list. Each [path and its actions](LOCAL-DOCUMENT.md#open-a-project)
-occupy one line. Select the text to copy the relative path or choose
-**Copy full path** for the local file. Project folder actions stay at
-the bottom of the sidebar. In narrow windows, **Projects and library**
+Open **Contents** and look below the page list for the project folder,
+current file and author source, when available. They stay at the bottom
+as you scroll. Each [path and its actions](LOCAL-DOCUMENT.md#open-a-project)
+share one line. Select the text to copy the relative path or choose
+**Copy full path** for the local file. In narrow windows, **Projects and library**
 switches projects and **…** holds diagram options, path finding and file
 actions. Escape returns focus to the menu button.
 

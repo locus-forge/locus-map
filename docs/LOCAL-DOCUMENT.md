@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T14:20:18Z"
-source_commit: "28fd93488988"
+updated: "2026-12-27T17:33:47Z"
+source_commit: "8b95c1c611df"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=11"
 ---
 
 # Viewing and saving the result file
@@ -80,11 +80,11 @@ locus-map build --source .locus-map/main/main.mjs
 - **Automatic card links.** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for [canvas links](VIEWER.md#links-on-cards-2026-12-26) and [floating diagram previews](VIEWER.md#floating-diagrams) without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
 - **Freshness notice (no auto-execution):** Opening or refreshing the library never executes `main.mjs`. Publishing `main/main.locus-map.json` records the built `project.topics` snapshot in the machine-local `.build-inputs.json` state directory outside Git. When topics are added, removed, or renamed, they appear immediately in `Contents` after **Refresh library** and `main` shows a non-blocking banner (`Project pages changed — rebuild main`) with a copyable rebuild command. Manual Viewer Save layout edits on `main.locus-map.json` are protected by the same candidate/baseline flow as every other `.mjs` topic.
 
-In **Contents**, the current file and its author source stay above the page list. Each path shares one line with its actions. Switching pages leaves the other rows in place. A `DRAFT` badge marks variants in the tree.
+At the bottom of **Contents**, the project folder comes first, followed by the current file and its author source when available. Only the page list scrolls. Each path shares one line with its actions. Switching pages leaves the other rows in place. A `DRAFT` badge marks variants in the tree.
 
 Paths start at the project directory (`source_root` when configured). For example, a map in the project's library shows `.locus-map/billing/billing.locus-map.json`. A library outside that directory uses its own folder name as the prefix. See **Viewer settings** for the full roots. Hover over a shortened path to read it or select the text to copy the entire relative path. **Copy full path** copies the absolute local path. Shared views without host access show and copy only the portable path.
 
-Use the folder icon to reveal a file or the Zed icon to open it. The controls at the foot of **Contents** act on the declared source directory or, without one, the library folder. A missing source directory leaves document actions available. Opening a copied link or disabling saving keeps available local file actions. A manual import has no registered project path.
+Use the folder icon to reveal a file or the Zed icon to open it. The controls beside the project name act on the declared source directory or, without one, the library folder. A missing source directory leaves document actions available. Opening a copied link or disabling saving keeps available local file actions. A manual import has no registered project path.
 
 ## Open a saved document
 
