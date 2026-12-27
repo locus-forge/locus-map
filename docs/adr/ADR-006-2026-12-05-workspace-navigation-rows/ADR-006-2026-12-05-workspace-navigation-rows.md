@@ -3,10 +3,10 @@ title: "Keep one stable header above the canvas"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-27T14:36:45Z"
-source_commit: "4575b2741325"
+updated: "2026-12-27T17:33:48Z"
+source_commit: "8b95c1c611df"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=11"
 ---
 
 # Keep one stable header above the canvas
@@ -23,8 +23,9 @@ Readers following a card link used to lose drawing space to an extra row.
 The document build caption also took space away from every map. Place the
 card name and **Inspect card** in the header. Keep the running version and
 the document's producing versions separate inside **Viewer settings**.
-Keep the active file and source under the **Contents** heading, outside the
-scrolling tree. Inserting them after the selected page made neighboring
+Group the project folder, active file and available source at the foot of
+**Contents** so the tree starts directly below its heading. Only the tree
+scrolls. Inserting file paths after the selected page made neighboring
 rows move as the selection changed. Give each path one line with its own
 actions and reserve the source line in libraries that use it. Favor the
 filename when a project-relative path does not fit. The reader can still
