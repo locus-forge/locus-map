@@ -64,7 +64,7 @@ try {
   const nativeMenu = document.querySelector('.lm-viewer-stage .main-menu-trigger')?.getBoundingClientRect();
   assert(columnBox.left - stageBox.left <= 16 && (nativeMenu ? columnBox.top >= nativeMenu.bottom : columnBox.top - stageBox.top <= 16), 'View controls are not at the top left, clear of the native menu');
   assert(columnBox.bottom <= dockBox.top || columnBox.right <= dockBox.left, 'View controls overlap the minimap dock');
-  assert(getComputedStyle(column).opacity === '0.85', 'View controls must rest at 0.85 opacity');
+  assert(getComputedStyle(column).opacity === '0.88', 'View controls must rest at 0.88 opacity');
   const stack = [...column.children].map(child => child.getBoundingClientRect());
   assert(stack.every((box, index) => index === 0 || box.top >= stack[index - 1].bottom - 1), 'View controls are not stacked vertically');
   const zoomIn = column.querySelector('[aria-label="Zoom in"]').getBoundingClientRect(), zoomOut = column.querySelector('[aria-label="Zoom out"]').getBoundingClientRect();
@@ -99,6 +99,7 @@ try {
   prompt().querySelector('summary').click();
   const preview = () => prompt()?.querySelector('textarea')?.value;
   await wait(() => preview()?.includes('Fresh herbs'), 'The changed label did not reach the prompt');
+  assert(prompt().querySelector('.lm-edit-highlights strong')?.textContent.includes('Herbs'), 'The edited card name needs emphasis');
   assert(preview().includes('garden.locus-map.json') && preview().includes('24'), 'Missing target or exact displacement');
   assert(prompt().querySelector('.lm-drift') && !document.querySelector('.lm-viewer-stage .lm-drift'), 'Drift should appear in the header disclosure');
   let copied;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { documentDraftElements } from '../../src/viewer/sceneState.js';
-import { formatSceneEditPrompt, sceneEditChanges } from '../../src/viewer/sceneEditPrompt.js';
+import { describeSceneEdits, formatSceneEditPrompt, sceneEditChanges } from '../../src/viewer/sceneEditPrompt.js';
 
 const mark = { version: 1, modelId: 'model', kind: 'node', semanticId: 'source', role: 'name' };
 const title = { id: 'native-1', type: 'text', x: -1.5, y: 4, text: 'Before', originalText: 'Before',
@@ -177,4 +177,102 @@ test('Undo discards only temporary tombstones from the draft sent to validation 
   assert.deepEqual(elements, [deleted, copy]);
   const liveCopy = { ...copy, isDeleted: false };
   assert.deepEqual(documentDraftElements([title, liveCopy], new Set([title.id])), [title, liveCopy]);
+});
+
+const gallery = {
+  id: 'gallery',
+  nodes: [{ id: 'file', label: 'One map file' }, { id: 'read', label: 'Inspect a link' }],
+  edges: [{ id: 'inspect', from: 'file', to: 'read', label: 'View' }],
+};
+const cardPart = (id, semanticId, role, group, text) => ({
+  id, type: text ? 'text' : 'rectangle', x: 10, y: 20, text, groupIds: [group],
+  customData: { locusMap: { modelId: gallery.id, kind: 'node', semanticId, role } },
+});
+const file = cardPart('file-shape', 'file', 'shape', 'file');
+const read = cardPart('read-shape', 'read', 'shape', 'read');
+const clone = { ...read, id: 'copy-shape', x: 1301, y: 16, groupIds: ['copy'] };
+const arrow = { id: 'arrow', type: 'arrow', x: 1110, y: 287, points: [[0, 0], [188, -144]],
+  startBinding: { elementId: file.id }, endBinding: { elementId: clone.id }, endArrowhead: 'arrow' };
+function describe(baseline, elements, diagnostics = []) {
+  return describeSceneEdits({ target: { document: 'gallery.locus-map.json', sourcePath: 'gallery.mjs' },
+    model: gallery, changes: sceneEditChanges(baseline, elements), elements, diagnostics });
+}
+
+test('same-position arrows distinguish a copy, the original, a free end and an unresolved binding', () => {
+  const label = { id: 'label', type: 'text', text: 'inspects', containerId: arrow.id };
+  const run = endBinding => describe([file, read], [file, read, clone, { ...arrow, endBinding }, label]);
+  const attached = run(arrow.endBinding), free = run(null), original = run({ elementId: read.id });
+  assert.match(attached.text, /start "One map file" \[file\] \(original, id: file-shape\)/);
+  assert.match(attached.text, /end "Inspect a link" \[read\] \(copy, id: copy-shape\)/);
+  assert.match(attached.text, /label: "inspects"/);
+  assert.match(attached.text, /arrowheads: start none, end arrow/);
+  assert.doesNotMatch(attached.text, /Unmapped changes/);
+  assert.match(original.text, /end "Inspect a link" \[read\] \(original, id: read-shape\)/);
+  assert.match(free.text, /end free \(unbound\)/);
+  assert.notDeepEqual(attached.highlights, free.highlights);
+  assert.match(run({ elementId: 'missing' }).text, /unknown element \(id: missing\)/);
+  const box = { id: 'box', type: 'rectangle' };
+  const { text } = describe([box], [box, { ...arrow, startBinding: { elementId: box.id }, endBinding: null,
+    startArrowhead: 'dot', endArrowhead: 'triangle' }]);
+  assert.match(text, /unmapped rectangle \(id: box\)/);
+  assert.match(text, /arrowheads: start dot, end triangle/);
+});
+
+test('a copied card groups its seven parts and eight diagnostics without swallowing other edits', () => {
+  const source = [read, ...Array.from({ length: 6 }, (_, i) => cardPart('t' + i, 'read', 'part', 'read', 'Detail ' + i))];
+  const parts = [clone, ...source.slice(1).map(el => ({ ...el, id: 'copy-' + el.id, groupIds: ['copy'] }))];
+  parts[1].text = 'New title';
+  const duplicate = el => ({ code: 'DUPLICATE_MAPPING', path: '$.elements["' + el.id + '"]', message: 'Repeated part.' });
+  const diagnostics = [duplicate(clone), ...parts.map(duplicate), duplicate(read),
+    { ...duplicate(parts[2]), code: 'UNSAFE_NAVIGATION', message: 'Unexpected link.' }];
+  const { text, highlights } = describe(source, [...source, ...parts], diagnostics);
+  assert.equal(highlights[0].name, 'Inspect a link');
+  assert.match(text, /was copied.*share model ID "read"/);
+  assert.match(text, /Original: read-shape.*copy-shape at \(1301, 16\)/);
+  assert.match(text, /Save blocked: 8 DUPLICATE_MAPPING/);
+  assert.match(text, /New title/);
+  assert.doesNotMatch(text, /Detail 1|copy-t5/);
+  assert.match(text, /UNSAFE_NAVIGATION.*Unexpected link/);
+  assert.match(text, /DUPLICATE_MAPPING.*read-shape.*Repeated part/);
+  assert.equal(diagnostics.length, 10);
+  assert.match(text, /sourcePath.*gallery.mjs/);
+  assert.match(text, /before\/after/);
+  assert.match(text, /locus-map skill/);
+});
+
+test('multiple copies keep distinct IDs and text, partial parts and copied arrows stay visible', () => {
+  const second = { ...clone, id: 'second', groupIds: ['other'] };
+  const firstTitle = cardPart('copy-title', 'read', 'part', 'copy', 'First copy');
+  const stray = cardPart('stray', 'read', 'part', 'separate', 'Extra note');
+  const edge = { ...arrow, endBinding: { elementId: read.id },
+    customData: { locusMap: { modelId: gallery.id, kind: 'edge', semanticId: 'inspect', role: 'arrow' } } };
+  const copy = { ...edge, id: 'edge-copy', endBinding: { elementId: second.id }, startArrowhead: 'bar' };
+  const before = [file, read, edge];
+  const { text } = describe(before, [...before, clone, firstTitle, second, stray, copy]);
+  assert.match(text, /copied 2 times/);
+  assert.match(text, /copy #1: "First copy"/);
+  assert.match(text, /copy #2, id: second/);
+  assert.match(text, /stray.*Extra note/);
+  assert.match(text, /Copied arrow.*edge-copy.*start bar, end arrow/);
+  assert.doesNotMatch(describe(before, [...before, stray]).text, /was copied/);
+  const many = Array.from({ length: 8 }, (_, i) => ({ ...clone, id: 'variant-' + i }));
+  assert.match(describe(before, [...before, ...many]).text, /2 more copies/);
+});
+
+test('binding changes distinguish model direction from the new draft endpoint', () => {
+  const edge = { ...arrow, endBinding: { elementId: read.id },
+    customData: { locusMap: { modelId: gallery.id, kind: 'edge', semanticId: 'inspect', role: 'arrow' } } };
+  const { text } = describe([file, read, edge], [file, read, clone, { ...edge, endBinding: arrow.endBinding }]);
+  assert.match(text, /model: "One map file" \[file\] -> "Inspect a link" \[read\]/);
+  assert.match(text, /end binding changed: .*original, id: read-shape.*copy, id: copy-shape/);
+  assert.doesNotMatch(text, /New arrow/);
+});
+
+test('rounded changes retain exact export values and still produce a prompt when alone', () => {
+  const before = [{ ...read, width: 72.81 }], after = [{ ...read, width: 72.84, x: 10.01 }];
+  assert.equal(sceneEditChanges(before, after)[0].to.width, 72.84);
+  assert.match(describe(before, after).text, /Minor geometry changes/);
+  const mixed = describe(before, [{ ...after[0], strokeColor: 'red' }]);
+  assert.doesNotMatch(mixed.text, /72.8 -> 72.8|moved less than one unit/);
+  assert.match(mixed.text, /strokeColor.*red/);
 });

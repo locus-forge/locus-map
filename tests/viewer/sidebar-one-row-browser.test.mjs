@@ -364,9 +364,23 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
         await status.click();
         const body = active.locator('.lm-edit-prompt-body');
         await body.getByRole('button', { name: 'Copy prompt' }).waitFor();
+        await body.getByRole('button', { name: 'Copy PNG' }).waitFor();
         assert.match(await body.locator('textarea').inputValue(), /#fdeced/);
+        assert.ok(await body.evaluate(panel => panel.scrollWidth <= panel.clientWidth), 'Draft controls must wrap');
         assert.deepEqual(await geometry(), initial, 'Opening the prompt moved the workspace');
         if (tab && width === 1360) {
+          await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
+            value: { writeText: async value => { window.copiedEditPrompt = value; } } }));
+          const intent = body.getByRole('textbox', { name: /What did you intend/ });
+          await intent.fill('Show the new background');
+          await body.getByRole('button', { name: 'Copy prompt' }).click();
+          await body.getByText(/Prompt copied/).waitFor();
+          const copied = await page.evaluate(() => window.copiedEditPrompt);
+          assert.equal(copied, await body.locator('textarea').inputValue());
+          assert.match(copied, /Show the new background/);
+          await intent.fill('');
+          assert.doesNotMatch(await body.locator('textarea').inputValue(), /Show the new background/);
+          await page.evaluate(() => { delete navigator.clipboard; delete window.copiedEditPrompt; });
           const [file] = await Promise.all([
             page.waitForEvent('download'), body.getByRole('button', { name: 'Download PNG' }).click(),
           ]);

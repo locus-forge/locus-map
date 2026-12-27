@@ -386,7 +386,6 @@
 .lm-canvas-preview, .lm-html-preview {
   z-index: 6;
   container-type: inline-size;
-  border: 1px solid var(--lm-border);
   border-radius: var(--lm-radius);
   box-shadow: var(--lm-shadow);
   overflow: hidden;
@@ -394,7 +393,7 @@
   color: var(--lm-text);
   color-scheme: light;
 }
-.lm-html-preview { display: flex; flex-direction: column; }
+.lm-html-preview { display: flex; flex-direction: column; border: 1px solid var(--lm-border); }
 .lm-html-preview-bar {
   display: flex;
   align-items: center;
