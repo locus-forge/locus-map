@@ -1,7 +1,50 @@
 # Scene contract, profiles, and dedicated routes
 
-The `nodeCard` + `connectRouted` pattern in `SKILL.md` covers standard maps.
-When you need other Draw helpers, convert `drawSkillPath` from `doctor --json` (`file://` URL → path via `fileURLToPath`) and navigate **by section heading** instead of reading entire guides:
+[Choose the explanation](#choose-the-explanation) · [Reader check](#reader-check) · [Draw helpers](#draw-helpers) · [Routes](#profiles-and-dedicated-routes) · [Viewer edits](#reconciling-manual-viewer-edits)
+
+## Choose the explanation
+
+Before choosing helpers for a new explanation or a change of meaning, open Draw's `references/explanations/index.md` beside the Draw entry point from `doctor --json` (resolve the `drawSkillPath` file URL with `fileURLToPath`).
+For a named notation, keep it and use its type guide. Even with a fixed level, decide which relationships the reader must see.
+
+- A boundary needs participants and what crosses it. A change inside one process needs the existing owners, what changes and what remains. Mark proposed parts visibly.
+- Message order needs a sequence with named lifelines, messages, replies and relevant alternatives. For changes in quantity over time, consider a chart. If both matter, connect the views at one event.
+- On a call arrow use the actual caller and method. A data arrow carries a named value. If a service reads a decision and calls a writer, the decision owner need not call that writer.
+- For a proposed change, show where it attaches to an existing named owner and how the result gets back. Distinguish new responsibilities from working methods.
+- Keep the title and question in document metadata. Omit a drawn title panel, page count, repeated caption or outer frame that only names the host. Retain necessary context, keys, guards, requested headings and boundaries that distinguish owners. Map supplies build versions. Keep source comments without drawing another credit.
+- Use the two-card syntax example only if it fits the answer. For C4 and sequence, consult Draw's `references/composition-types/view-conventions.md`.
+
+For a series, reuse the existing design document. Put the illustration beside the decision it supports.
+If a sentence already answers the question, omit the optional illustration. Keep explicitly requested deliverables.
+Use one sourced or clearly illustrative case when it makes a change easier to follow. Separate its inputs from other scenarios.
+
+## Place the path
+
+Before setting coordinates, list the ordered handoffs that answer the question. For each remaining participant name its actual attachment or role. A component view may show such a path without becoming a sequence. Do not invent an order for a static inventory.
+For staged flows in Map, prefer top down even if an older Draw guide defaults to left to right. Keep explicit directions and faithful redraws.
+
+- For a staged flow, start at the top and keep each main handoff below its predecessor. Put configuration, delegated work and replies beside their consumers. Give feedback its own return path. Keep a requested axis or a better supported direction throughout.
+- A fine grid can align ports, gaps and edges. Never choose the row length from the item count or fill a square by folding the path. Five successive roles may use five levels with room for more. Pan instead of shrinking text.
+- For a matrix, lanes or lifelines, name what the axes encode. An explicitly requested grid or faithful reproduction keeps its geometry.
+
+Cover the headings and trace the rendered path from entry to effect. If the next stage moves sideways or reverses just to occupy a cell, reopen the layout. Real branches and returns should still lead to identifiable owners.
+
+## Reader check
+
+Inspect every final view with the Inspector closed using Draw's `references/composition-types/reader-checks.md`. Include standalone exports.
+For a new or substantively revised explanation, get an independent reading before presenting the final result when authorized. One reader can cover a series. Have the reader record a response per image before comparing views. For a quick sketch or a purely cosmetic fix, focus on the affected area.
+Give the reader only the actual image and a neutral question. Withhold the expected answer, source, transcript, companion pages and prior feedback until the first response.
+Ask what happened, which marks support that reading, what could change the outcome and what remains ambiguous. For static views ask about ownership and boundaries, without requiring a runtime trace.
+Record the first reading before revealing the intended answer. Compare it with the evidence from step 1. Then test continuity across related views.
+A correct guess without visible support is a gap. For example, a booking chart may show three seats still held after a cancellation request. It cannot establish who sent the release message.
+Fix the source of the mismatch and recheck affected views. Use a fresh reading for a changed inference.
+Respect the host and user rules for delegation. Without an authorized fresh reader, report the self-check and mark independent reading untested. Never imply acceptance or bypass a required review.
+This checks communication. It does not verify claims or grant authority to launch agents.
+
+## Draw helpers
+
+Read the relevant Draw sections by heading:
+
 - `references/diagrams-js/authoring.md` → `## Choose the API by meaning` and `## Measured cards and text`.
 - `references/diagrams-js/layout.md` → `### Containers and sections`, `### Composable annotation and hierarchy primitives`, `### Connections and routing`.
 - Add a specific `references/diagrams-js/type-*.md` recipe or `references/composition-types/view-conventions.md` (`## C4 composition and ownership`) when the diagram uses that form.
@@ -173,4 +216,3 @@ export default function taxonomy({ mindMap }) {
   });
 }
 ```
-

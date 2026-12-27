@@ -1,8 +1,9 @@
 # Draft variants for open visual forms
 
-Skip variants when the form is already settled (standard C4, direct code workflows, `--tasks-dir` task lists, or revisions).
+Skip variants when the form is settled and no alternatives were requested. For a revision, distinguish a faithful redraw from a change to the explanation. Reconsider the composition when the question or relationships change.
 Create **2–3 variants** (or an explicit requested count) only when the user asks for options or the visual structure is open,
 such as experiment catalogs, multi-axis comparisons, taxonomies, or research overviews.
+If the user delegates the form and requests a result, choose and finish one design. An existing template alone does not settle the choice.
 
 ## Contrast structure, not palette
 
@@ -35,4 +36,4 @@ done
 1. Adapt the chosen `<variant>.mjs` renderer **directly** into `.locus-map/<topic>/<topic>.mjs` (`id: "<topic>"`) with full source coverage, `details`, `materials`, `sources`, and links.
 2. Build `.locus-map/<topic>/<topic>.mjs` into `"$tmp/final"` and verify PNGs, `check.json`, and `:8181` clicks.
 3. On `publication: "candidate"`, preserve `"$tmp"` and your `drafts/<variant>/` folders, show the PNG, and report both `currentBundlePath` and `candidateBundlePath` for the owner's decision.
-   Only after `publication: "published"` (or owner-approved replacement), show the final PNG and delete `"$tmp"` plus **only** the `drafts/<variant>/` folders you created.
+   After publication or owner-approved replacement, return to [step 4](../SKILL.md) for the reader check, delivery and cleanup. Remove only your own temporary outputs.
