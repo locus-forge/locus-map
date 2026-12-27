@@ -3,8 +3,8 @@ title: "Keep one stable header above the canvas"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-27T02:54:01Z"
-source_commit: "52871d78c864"
+updated: "2026-12-27T14:20:18Z"
+source_commit: "28fd93488988"
 ---
 
 # Keep one stable header above the canvas
@@ -21,8 +21,12 @@ Readers following a card link used to lose drawing space to an extra row.
 The document build caption also took space away from every map. Place the
 card name and **Inspect card** in the header. Keep the running version and
 the document's producing versions separate inside **Viewer settings**.
-Show the full file path and copy action under the selected page in **Contents**.
-This lets readers check and copy the path without opening a floating panel.
+Keep the active file and source under the **Contents** heading, outside the
+scrolling tree. Inserting them after the selected page made neighboring
+rows move as the selection changed. Give each path one line with its own
+actions and reserve the source line in libraries that use it. Favor the
+filename when a project-relative path does not fit. The reader can still
+select the whole path and copy the absolute local path with the copy button.
 
 For example, follow a link to a service with **Contents** closed. Inspect the
 card, open an attached diagram, then return. The top and bottom of the map

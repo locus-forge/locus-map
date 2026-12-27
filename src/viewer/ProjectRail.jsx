@@ -1,9 +1,12 @@
+import { ControlIcon } from './ControlIcon.jsx';
 import { destinationTitle, pageKey } from './projectNavigation.js';
 import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, location, projectFolder, actions, width, onResize, railScroll }) {
   const members = useMemo(() => new Map(catalog?.documents.map(doc => [doc.id, doc])), [catalog]);
+  // Keep room for both paths across page changes, including pages without a source.
+  const hasSources = useMemo(() => catalog?.documents.some(doc => doc.sourcePath), [catalog]);
   const rail = useRef(null);
   const drag = useRef(null);
   const [maximum, setMaximum] = useState(720);
@@ -131,7 +134,6 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
-      {selected && location && <div className="lm-document-location">{location}</div>}
       {expanded && item.children?.map(child => render(child, depth + 1))}
     </div>;
   }
@@ -142,10 +144,11 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       <h2>Contents</h2>
       {actions}
       {collapsedGroups.size > 0 && onExpandAll && <button type="button" className="lm-reveal-current"
-        onClick={onExpandAll}>Expand all</button>}
+        aria-label="Expand all" title="Expand all" onClick={onExpandAll}><ControlIcon name="expandAll" /></button>}
       {current && offscreen && <button type="button" className="lm-reveal-current" onClick={reveal}
-        title={current.item.title}>Show current page</button>}
+        aria-label="Show current page" title={`Show current page — ${current.item.title}`}><ControlIcon name="locate" /></button>}
     </div>
+    {location && <div className="lm-document-location" data-has-sources={hasSources || undefined}>{location}</div>}
     <nav ref={nav} style={{ '--tree-max-depth': contents.maxDepth }} aria-label="Contents"
       onPointerDown={event => { if (event.button === 0) pointerDownRef.current = true; setHint(null); }}
       onMouseOver={showHint} onMouseLeave={() => setHint(null)}
@@ -154,7 +157,6 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
       {contents.rows.map(item => render(item, 0))}
     </nav>
-    {(!current || hiddenBy) && location && <div className="lm-document-location">{location}</div>}
     {projectFolder && <div className="lm-project-folder">{projectFolder}</div>}
     {hint && <div className="lm-tree-hint" aria-hidden="true" style={hint.style}>{hint.text}</div>}
     <div className="lm-rail-resize" role="separator" tabIndex={0} aria-label="Diagram navigation width" aria-orientation="vertical"
