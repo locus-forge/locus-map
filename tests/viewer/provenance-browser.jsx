@@ -205,7 +205,7 @@ async function init() {
     async readCatalog() {
       return structuredClone(catalog);
     },
-    async openInZed() {},
+    async openInEditor() {},
     document(map) {
       return {
         canWrite: true,

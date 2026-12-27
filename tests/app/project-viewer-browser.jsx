@@ -800,7 +800,7 @@ async function runViewer() {
   let releasePendingZed = null;
   const libraryClient = {
     ...client, readCatalog: async () => library,
-    openInZed: async map => {
+    openInEditor: async map => {
       openedInZed.push(map);
       if (releasePendingZed) {
         const wait = releasePendingZed;
@@ -864,9 +864,9 @@ async function runViewer() {
     'an external file must show its library folder without a host prefix');
   assert(locationLabels.every(label => !label.closest('button')), 'location labels must not be clickable buttons');
   assert(!locationStrip.innerText.includes('/fixture/'), 'the host prefix does not belong in Contents');
-  assert(projectItem.querySelector('[data-path-action="copy"]') && projectItem.querySelector('[data-path-action="reveal"]') && projectItem.querySelector('[data-path-action="zed"]'),
+  assert(projectItem.querySelector('[data-path-action="copy"]') && projectItem.querySelector('[data-path-action="reveal"]') && projectItem.querySelector('[data-path-action="editor"]'),
     'project location needs copy, file manager, and Zed action icons');
-  assert(documentItem.querySelector('[data-path-action="copy"]') && documentItem.querySelector('[data-path-action="reveal"]') && documentItem.querySelector('[data-path-action="zed"]'),
+  assert(documentItem.querySelector('[data-path-action="copy"]') && documentItem.querySelector('[data-path-action="reveal"]') && documentItem.querySelector('[data-path-action="editor"]'),
     'document location needs copy, file manager, and Zed action icons');
   assert(editorButtons.every(control => control.getAttribute('aria-label').includes(control.closest('[data-editor-action]').querySelector('.lm-location-name').textContent)),
     'accessible action names must include their visible labels');
@@ -887,13 +887,13 @@ async function runViewer() {
     && locations.scrollWidth <= locations.clientWidth + 1
     && editor().getBoundingClientRect().top === canvasTop,
     'narrow Contents must keep paths and actions in one line without shifting the canvas');
-  const docZed = documentItem.querySelector('[data-path-action="zed"]');
+  const docZed = documentItem.querySelector('[data-path-action="editor"]');
   const docReveal = documentItem.querySelector('[data-path-action="reveal"]');
-  const projectZed = projectItem.querySelector('[data-path-action="zed"]');
+  const projectZed = projectItem.querySelector('[data-path-action="editor"]');
   assert(docZed.title.includes('library/' + firstMap), 'document action must identify its library path');
   assert(projectItem.querySelector('.lm-location-name').title === '/fixture/source', 'project folder path was lost');
   locations.style.removeProperty('width');
-  projectItem.querySelector('[data-path-action="zed"]').click();
+  projectItem.querySelector('[data-path-action="editor"]').click();
   await until(() => openedInZed.length === 1, 'project Zed call did not fire');
   // While a host action is in flight, both Zed and Reveal on that row disable and reject duplicate clicks.
   let resolveSlowZed;
@@ -934,7 +934,7 @@ async function runViewer() {
   row(secondMap, middle).click();
   await arrived(secondMap, middle);
   await until(() => active().querySelector('[data-editor-action="document"]')?.offsetWidth > 0, 'missing files for next document');
-  const fileZedButton = active().querySelector('[data-editor-action="document"] [data-path-action="zed"]');
+  const fileZedButton = active().querySelector('[data-editor-action="document"] [data-path-action="editor"]');
   assert(fileZedButton.title.includes('library/' + secondMap),
     'file action retained the previous page path');
   const currentRow = row(secondMap, middle);
@@ -946,7 +946,7 @@ async function runViewer() {
   await until(() => group('system-architecture').closest('.lm-tree-row').hasAttribute('data-active-branch'), 'collapsed active branch lacks a marker');
   group('system-architecture').click();
   assert(group('workspace-components').getAttribute('aria-expanded') === 'false', 'navigation reset the collapsed group');
-  active().querySelector('[data-editor-action="document"] [data-path-action="zed"]').click();
+  active().querySelector('[data-editor-action="document"] [data-path-action="editor"]').click();
   active().querySelector('[data-editor-action="document"] [data-path-action="reveal"]').click();
   assert(openedInZed.length === 3 && openedInZed[0] === undefined && openedInZed[1] === firstMap
     && openedInZed[2] === secondMap, 'Zed actions did not follow the committed document');
@@ -973,7 +973,7 @@ async function runViewer() {
   failedRoot.render(<ProjectViewChainViewer projectClient={libraryClient} />);
   await until(() => (document.querySelector('.lm-missing-screen[data-missing-map="unknown-map"]') || error()) && document.querySelector('[data-editor-action="project"]'), 'missing workspace when initial route fails');
   assert(!document.querySelector('[data-editor-action="document"]'), 'missing document must not be offered when no document is active');
-  document.querySelector('[data-editor-action="project"] [data-path-action="zed"]').click();
+  document.querySelector('[data-editor-action="project"] [data-path-action="editor"]').click();
   document.querySelector('[data-editor-action="project"] [data-path-action="reveal"]').click();
   assert(openedInZed.length === 4 && openedInZed[3] === undefined, 'could not open the project without an active document');
   assert(revealedInFileManager.length === 4 && revealedInFileManager[3] === undefined, 'could not reveal the project without an active document');

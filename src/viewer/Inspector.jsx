@@ -1,3 +1,4 @@
+import { useEditor } from './EditorPreference.jsx';
 import { citationFilePath } from '../contract/index.js';
 import { hasHtmlOriginal, isLinkedMarkdown } from '../contract/readingMaterials.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -45,10 +46,11 @@ function CitedSourceRow({ source, binding }) {
   const filePath = citationFilePath(source);
   const info = filePath
     ? (ownProp(binding?.sourceFiles, filePath)
-      ?? (!isShared && binding?.sourceFiles ? (binding.sourceActions ?? { zed: 'available', reveal: 'available' }) : undefined))
+      ?? (!isShared && binding?.sourceFiles ? (binding.sourceActions ?? { editor: 'available', reveal: 'available' }) : undefined))
     : undefined;
   const hasHost = !isShared && Boolean(filePath && info);
-  const zedAvailable = hasHost && info?.zed === 'available' && typeof binding?.client?.openSourceFile === 'function';
+  const { editor } = useEditor(binding);
+  const editorAvailable = hasHost && info?.editor === 'available' && typeof binding?.client?.openSourceFile === 'function';
   const revealAvailable = hasHost && info?.reveal === 'available' && typeof binding?.client?.revealSourceFile === 'function';
   const isHtml = Boolean(filePath && isHtmlPath(filePath));
   const reportHref = isHtml ? htmlUrlFor(binding?.originalHtmlUrls, 'source', filePath) : undefined;
@@ -65,9 +67,10 @@ function CitedSourceRow({ source, binding }) {
         onReveal={hasHost && revealAvailable ? () => binding.client.revealSourceFile(filePath) : undefined}
         revealDisabled={hasHost && !revealAvailable}
         revealReason={hasHost && !revealAvailable ? (info?.reveal || 'File unavailable under source root.') : undefined}
-        onOpenZed={hasHost && zedAvailable ? () => binding.client.openSourceFile(filePath) : undefined}
-        zedDisabled={hasHost && !zedAvailable}
-        zedReason={hasHost && !zedAvailable ? (info?.zed || 'Zed or file unavailable under source root.') : undefined}
+        editor={editor}
+        onOpenEditor={hasHost && editorAvailable ? id => binding.client.openSourceFile(filePath, id) : undefined}
+        editorDisabled={hasHost && !editorAvailable}
+        editorReason={hasHost && !editorAvailable ? (info?.editor || 'Editor or file unavailable under source root.') : undefined}
         showBrowser={showBrowser}
         browserHref={reportHref}
         browserLabel={`Open ${source} in browser`}

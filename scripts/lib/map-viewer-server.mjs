@@ -14,7 +14,7 @@ import { openProjectLibrary, projectDiagnostic, RESERVED_MAIN_DOC_ID } from './p
 import { serveWorkspaceResume } from './workspace-resume.mjs';
 import { createOriginalHtmlHandler, ORIGINAL_HTML_FRAME_PREFIX } from './original-html-server.mjs';
 import { originalMaterials } from './original-materials.mjs';
-import { findFileManager, findZed, openInFileManager, openInZed } from './zed.mjs';
+import { findHostApps, openInEditor, openInFileManager } from './host-apps.mjs';
 
 const defaultDist = fileURLToPath(new URL('../../dist/', import.meta.url));
 const appVersion = (() => {
@@ -96,13 +96,13 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   if (htmlPort !== undefined && (!Number.isInteger(htmlPort) || htmlPort < 0 || htmlPort > 65535)) {
     throw new DocumentError('INVALID_PATH', 'HTML port must be an integer from 0 to 65535.');
   }
-  const singleOriginals = await originalMaterials(sourceRoot);
+  const apps = await (registry?.hostApps?.() ?? findHostApps());
+  const singleOriginals = await originalMaterials(sourceRoot, undefined, apps);
   let closeResume;
   const assets = await staticFiles(distDir);
   const singleProject = libraryRoot ? await openProjectLibrary({ directory: libraryRoot, sourceRoot, sourceRootAuthorized, sketches: true })
     : topicPath ? await openProjectLibrary({ libraryDirectory: topicPath, sourceRoot, sourceRootAuthorized, sketches: true, scoped: true }) : null;
-  const zed = registry || singleProject?.editorPaths ? await findZed() : null;
-  const fileManager = registry || singleProject?.editorPaths ? await findFileManager() : null;
+  const { fileManager } = apps;
   const previous = previousDocumentPath === undefined ? null : await openLocalDocumentForComparison({ filePath: previousDocumentPath });
   let document;
   try {
@@ -190,6 +190,21 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
   const hasHostActionAccess = request => isWorkspaceOperator(request)
     || (request.headers['sec-fetch-site'] === 'same-origin' && request.headers['sec-fetch-dest'] === 'empty');
 
+  // Accept the previous Zed action on its original routes. Only local launchers can be selected.
+  function requestedEditor(headers) {
+    if (headers['x-locus-action'] === 'open-in-zed') return apps.editor('zed');
+    if (headers['x-locus-action'] === 'open-in-editor') return apps.editor(headers['x-locus-editor']);
+  }
+
+  function hostCapabilities(access) {
+    return {
+      ...(access && { editors: apps.choices }),
+      zedAvailable: access && Boolean(apps.editor('zed')),
+      fileManagerAvailable: access && Boolean(fileManager),
+      fileManagerName: access ? (fileManager?.name ?? null) : null,
+    };
+  }
+
   async function buildRuntimeInfo(request) {
     const base = {
       version: 1,
@@ -203,17 +218,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       pid: process.pid,
       serverReadOnly: readOnly,
       sessionWritable: canWrite(request),
-      zedAvailable: Boolean(zed),
-      fileManagerAvailable: Boolean(fileManager),
-      fileManagerName: fileManager?.name ?? null,
+      ...hostCapabilities(hasHostActions && hasHostActionAccess(request)),
     };
     if (hasHostActions && !hasHostActionAccess(request)) {
       return {
         ...base,
         ...(registry && { workspaceRecovery: closeResume ? 'available' : 'unavailable' }),
-        zedAvailable: false,
-        fileManagerAvailable: false,
-        fileManagerName: null,
         config: null,
         target: null,
         sourceRoot: null,
@@ -301,11 +311,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         }
         return json(200, await buildRuntimeInfo(request));
       }
-      if (url.pathname === '/api/runtime/zed' || url.pathname === '/api/runtime/reveal') {
+      if (['/api/runtime/editor', '/api/runtime/zed', '/api/runtime/reveal'].includes(url.pathname)) {
         const reveal = url.pathname === '/api/runtime/reveal';
-        const expectedAction = reveal ? 'open-in-file-manager' : 'open-in-zed';
+        const legacy = url.pathname === '/api/runtime/zed';
+        const expectedAction = reveal ? 'open-in-file-manager' : legacy ? 'open-in-zed' : 'open-in-editor';
         if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== expectedAction) {
-          return json(403, { message: reveal ? 'Open the file manager from this local viewer.' : 'Open Zed from this local viewer.' });
+          return json(403, { message: reveal ? 'Open the file manager from this local viewer.' : 'Open the editor from this local viewer.' });
         }
         if (!hasHostActionAccess(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to access configuration.' });
@@ -319,14 +330,15 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!assigned) {
           return json(404, { message: directory ? 'The registered folder is unavailable or has changed.' : 'No configuration file exists on disk for this launch.' });
         }
-        if (reveal ? !fileManager : !zed) {
-          return json(409, { message: reveal ? 'The file manager command is unavailable on the viewer host.' : 'The Zed command is unavailable on the viewer host.' });
+        const editor = requestedEditor(request.headers);
+        if (reveal ? !fileManager : !editor) {
+          return json(409, { message: reveal ? 'The file manager command is unavailable on the viewer host.' : 'The requested editor is unavailable on the viewer host.' });
         }
         try {
           if (reveal) await openInFileManager(fileManager, assigned, { kind: directory ? 'directory' : 'file' });
-          else await openInZed(zed, [assigned]);
+          else await openInEditor(editor, [assigned]);
         } catch {
-          return json(409, { message: `${reveal ? fileManager.name : 'Zed'} could not open the requested location.` });
+          return json(409, { message: `${reveal ? fileManager.name : editor.name} could not open the requested location.` });
         }
         return json(200, { opened: true });
       }
@@ -408,10 +420,10 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
       if (['/api/original', '/api/original/source', '/api/original/markdown'].includes(url.pathname)) {
         const markdown = url.pathname === '/api/original/markdown';
         const action = request.headers['x-locus-action'];
-        const mode = action === 'open-in-file-manager' ? 'reveal' : action === 'open-in-zed' ? 'zed' : null;
+        const reveal = action === 'open-in-file-manager';
         const secFetchSite = request.headers['sec-fetch-site'];
         if (markdown ? request.method !== 'GET' || (secFetchSite && secFetchSite !== 'same-origin')
-          : request.method !== 'POST' || request.headers.origin !== requestOrigin || !mode) {
+          : request.method !== 'POST' || request.headers.origin !== requestOrigin || (!reveal && !['open-in-zed', 'open-in-editor'].includes(action))) {
           return json(403, { message: 'Open the source from its local viewer.' });
         }
         // Check host access before resolving any original file.
@@ -419,13 +431,15 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (!markdown && !hasHostActionAccess(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to open host files.' });
         }
+        const mode = reveal ? 'reveal' : requestedEditor(request.headers)?.id;
+        if (!markdown && !mode) return json(409, { message: 'The requested editor is unavailable on the viewer host.' });
         const sourceOnly = url.pathname === '/api/original/source';
         const query = url.searchParams;
         const names = sourceOnly
           ? (projectMode ? ['project', 'map', 'source'] : ['document', 'source'])
           : (projectMode ? ['project', 'map', 'file', 'source'] : ['document', 'file', 'source']);
         let line;
-        if (!markdown && !sourceOnly && mode === 'zed' && query.has('line')) {
+        if (!markdown && !sourceOnly && !reveal && query.has('line')) {
           const value = query.get('line');
           line = Number(value);
           if (!Number.isSafeInteger(line) || line < 1 || String(line) !== value || query.getAll('line').length !== 1) {
@@ -462,11 +476,12 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           ? json(200, result)
           : json(409, { ...(result.code && { code: result.code }), message: result.reason });
       }
-      if ((registry || singleProject?.editorPaths) && (url.pathname === '/api/project/zed' || url.pathname === '/api/project/reveal')) {
+      if ((registry || singleProject?.editorPaths) && ['/api/project/editor', '/api/project/zed', '/api/project/reveal'].includes(url.pathname)) {
         const reveal = url.pathname === '/api/project/reveal';
-        const expectedAction = reveal ? 'open-in-file-manager' : 'open-in-zed';
+        const legacy = url.pathname === '/api/project/zed';
+        const expectedAction = reveal ? 'open-in-file-manager' : legacy ? 'open-in-zed' : 'open-in-editor';
         if (request.method !== 'POST' || request.headers.origin !== requestOrigin || request.headers['x-locus-action'] !== expectedAction) {
-          return json(403, { message: reveal ? 'Open the file manager from this local project viewer.' : 'Open Zed from this local project viewer.' });
+          return json(403, { message: reveal ? 'Open the file manager from this local project viewer.' : 'Open the editor from this local project viewer.' });
         }
         if (!hasHostActionAccess(request)) {
           return json(403, { code: 'WORKSPACE_REFUSED', message: 'Open the operator launch address to open project files.' });
@@ -486,15 +501,16 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
         if (query.get('project') !== project.id || !assigned) {
           return json(404, { message: 'This address is not assigned to this viewer project.' });
         }
-        if (reveal ? !fileManager : !zed) {
-          return json(409, { message: reveal ? 'The file manager command is unavailable on the viewer host.' : 'The Zed command is unavailable on the viewer host.' });
+        const editor = requestedEditor(request.headers);
+        if (reveal ? !fileManager : !editor) {
+          return json(409, { message: reveal ? 'The file manager command is unavailable on the viewer host.' : 'The requested editor is unavailable on the viewer host.' });
         }
         const paths = await project.editorPaths(map, target);
         try {
           if (reveal) await openInFileManager(fileManager, paths[0], { kind: map === null ? 'directory' : 'file' });
-          else await openInZed(zed, paths);
+          else await openInEditor(editor, paths);
         } catch {
-          return json(409, { message: reveal ? `${fileManager.name} could not open the requested location.` : 'Zed could not open the requested project or map.' });
+          return json(409, { message: reveal ? `${fileManager.name} could not open the requested location.` : `${editor.name} could not open the requested project or map.` });
         }
         return json(200, { opened: true });
       }
@@ -557,11 +573,7 @@ export async function startMapViewer({ filePath, topicPath, libraryRoot, registr
           const operator = isWorkspaceOperator(request);
           const buildAvailable = Boolean(registered && operator && canWrite(request));
           const catalog = await project.catalog(refresh, { buildAvailable, includeOutputs: operator });
-          const hostCaps = {
-            zedAvailable: hostAccess && Boolean(zed),
-            fileManagerAvailable: hostAccess && Boolean(fileManager),
-            fileManagerName: hostAccess ? (fileManager?.name ?? null) : null,
-          };
+          const hostCaps = hostCapabilities(hostAccess);
           let libraryInfo;
           if (project.library) {
             const standaloneFlag = singleProject && !registry ? { standalone: true } : {};

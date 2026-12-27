@@ -274,7 +274,7 @@ test('viewer links list both libraries and preserve the selected /?cwd=&map= des
     const redirectedCatalog = await redirectedClient.readCatalog();
     assert.equal(redirectedCatalog.workspace.shared, true);
     assert.equal(redirectedCatalog.workspace.projectPath, undefined);
-    await assert.rejects(redirectedClient.openInZed(map), { code: 'WORKSPACE_REFUSED' });
+    await assert.rejects(redirectedClient.openInEditor(map), { code: 'WORKSPACE_REFUSED' });
     await assert.rejects(redirectedClient.revealInFileManager(map), { code: 'WORKSPACE_REFUSED' });
 
     assert.equal((await fetch(url.origin + '/?tab=A&tab=B', { redirect: 'manual' })).status, 200);
@@ -669,7 +669,7 @@ test('registered <repo>/.locus-map tab without source_root infers repo root only
   assert.ok(Object.hasOwn(inferredDoc.sourceFiles, citedRel));
   if (process.platform !== 'win32') {
     assert.equal(inferredDoc.originals.note, 'available');
-    assert.equal(inferredDoc.sourceFiles[citedRel].zed, 'available');
+    assert.equal(inferredDoc.sourceFiles[citedRel].editor, 'available');
     const zedHeaders = { Origin: wsOrigin, 'X-Locus-Workspace': workspaceToken, 'X-Locus-Action': 'open-in-zed' };
     const openNote = await fetch(
       `${wsOrigin}/api/original?project=${encodeURIComponent(inferredTab.id)}&map=${encodeURIComponent(map)}&file=note&source=${encodeURIComponent(noteRel)}`,

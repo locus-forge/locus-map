@@ -1,3 +1,4 @@
+import { useEditor } from '../EditorPreference.jsx';
 import React, { useEffect, useState } from 'react';
 import { hasHtmlOriginal, isLinkedMarkdown, reportTags } from '../../contract/readingMaterials.js';
 import { PathActionButtons } from '../PathActions.jsx';
@@ -104,16 +105,16 @@ export function formatByteSize(bytes) {
 
 const ownProp = (record, key) => (record && Object.hasOwn(record, key) ? record[key] : undefined);
 
-function zedAccess(id, binding) {
+function editorAccess(id, binding) {
   const availability = ownProp(binding?.originals, id);
   const enabled = !binding?.shared && availability === 'available' && typeof binding?.client?.openOriginal === 'function';
   const reason = binding?.shared || enabled ? undefined : availability === 'available'
-    ? 'Zed is unavailable in this viewer.' : (availability || 'Open this saved document with --source-root to use Zed.');
+    ? 'The editor is unavailable in this viewer.' : (availability || 'Open this saved document with --source-root to use your editor.');
   return { availability, enabled, reason };
 }
 
 export function MaterialProvenance({ file, id, binding }) {
-  const reason = file.sourcePath && zedAccess(id, binding).reason;
+  const reason = file.sourcePath && editorAccess(id, binding).reason;
   const packaged = file.kind !== 'original' && file.name;
   const sameOriginPath = binding?.colocatedMaterialIds?.includes(id) ?? file.sourcePath === file.name;
   const showPackaged = packaged && !sameOriginPath;
@@ -130,8 +131,9 @@ export function MaterialProvenance({ file, id, binding }) {
 export function MaterialActions({ file, id, binding, selectedLine }) {
   const [message, setMessage] = useState('');
   const isShared = Boolean(binding?.shared);
-  const zed = zedAccess(id, binding);
-  const revealAvailability = ownProp(binding?.originalReveals, id) ?? zed.availability;
+  const { editor } = useEditor(binding);
+  const access = editorAccess(id, binding);
+  const revealAvailability = ownProp(binding?.originalReveals, id) ?? access.availability;
   const revealAvailable = !isShared && revealAvailability === 'available' && typeof binding?.client?.revealOriginal === 'function';
   const revealReason = isShared || revealAvailable ? undefined : revealAvailability === 'available'
     ? 'Folder access is unavailable in this viewer.' : (revealAvailability || 'Open this saved document with --source-root to open the folder.');
@@ -145,11 +147,9 @@ export function MaterialActions({ file, id, binding, selectedLine }) {
     return () => clearTimeout(timer);
   }, [message]);
 
-  function openOriginal() {
-    if (selectedLine !== undefined && (file.kind === 'markdown' || isLinkedMarkdown(file))) {
-      return binding.client.openOriginal(id, file.sourcePath, selectedLine);
-    }
-    return binding.client.openOriginal(id, file.sourcePath);
+  function openOriginal(editorId) {
+    const line = file.kind === 'markdown' || isLinkedMarkdown(file) ? selectedLine : undefined;
+    return binding.client.openOriginal(id, file.sourcePath, line, editorId);
   }
 
   return <>
@@ -160,10 +160,11 @@ export function MaterialActions({ file, id, binding, selectedLine }) {
       onReveal={revealAvailable ? () => binding.client.revealOriginal(id, file.sourcePath) : undefined}
       revealDisabled={!isShared && !revealAvailable}
       revealReason={revealReason}
-      zedAfterCopy
-      onOpenZed={zed.enabled ? openOriginal : undefined}
-      zedDisabled={!isShared && !zed.enabled}
-      zedReason={zed.reason}
+      editor={editor}
+      editorAfterCopy
+      onOpenEditor={access.enabled ? openOriginal : undefined}
+      editorDisabled={!isShared && !access.enabled}
+      editorReason={access.reason}
       showBrowser={isHtml}
       browserHref={href}
       browserLabel="Open full original HTML in browser"

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T17:33:47Z"
-source_commit: "8b95c1c611df"
+updated: "2026-12-27T17:46:34Z"
+source_commit: "90fac28ee5c6"
 update_event: "user_request"
-context: "changes=L files=11"
+context: "changes=XL files=44"
 ---
 
 # Generic official Excalidraw viewer
@@ -337,12 +337,13 @@ other sources remain, a brief note accounts for the omitted files already
 attached above. Line-range citations and all verified `evidence` records always
 remain in **Sources**.
 
-In the local viewer, the Zed icon beside **Copy path** opens the active
+In the local viewer, the editor button beside **Copy path** opens the active
 material's original under the configured source root. Hover over the icon or
-focus it to see **Open in Zed**. For a selected Markdown heading, Zed receives
-the one-based source line, including any hidden front matter. Without a selected
-heading the action opens just the file. The header also offers **Reveal**
-when supported. If Zed or the original is unavailable, the Inspector explains why.
+focus it to see the [selected editor](VIEWER-LAUNCH.md#choose-an-editor).
+For a selected Markdown heading, Zed, VS Code and PyCharm receive the one-based
+source line, including any hidden front matter. Without a selected heading the
+action opens just the file. The header also offers **Reveal** when supported.
+If the editor or the original is unavailable, the Inspector explains why.
 
 Each relationship row gives its direction, source, action and destination; selecting
 it opens its condition, endpoint controls and evidence.
@@ -705,6 +706,15 @@ and native sketches show only the viewer version. Task diagrams show their
 build information under **Options**.
 
 To reuse a card, choose the **Save layout to library** icon in the Inspector header in **View**. Keeping this action in **View** rather than **Edit** separates saving a layout for another drawing from saving changes to this map.
+
+### Open files in the preferred editor (2026-12-27)
+
+The owner wants readers to use their usual editor across projects. **Viewer
+settings → Open in** controls project, document, source, material and
+configuration actions. For example, selecting PyCharm changes the source
+button to **Open source in PyCharm**. The folder button still uses the
+system file manager. [Choose an editor](VIEWER-LAUNCH.md#choose-an-editor)
+covers detection and the local preference.
 
 ### Opening links in the workspace (2026-12-13)
 

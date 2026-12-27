@@ -474,8 +474,8 @@ test('originalHtmlMeta renders byte sizes and unavailable reasons across origina
   const unavailableReport = render(model, 'node', node.id, {
     originalBinding: {
       sourceFiles: {
-        'reports/cited.html': { zed: 'available', reveal: 'available' },
-        'reports/evidence.html': { zed: 'available', reveal: 'available' },
+        'reports/cited.html': { editor: 'available', reveal: 'available' },
+        'reports/evidence.html': { editor: 'available', reveal: 'available' },
       },
       originalHtmlMeta: {
         'file:rep': { reason: oversizeReason, size: 30_000_000 },
@@ -734,8 +734,8 @@ test('primary material path bar renders before the note with structured icon act
         'source:reports/summary.html': sourceHtmlHref,
       },
       sourceFiles: {
-        'docs/overview.md': { zed: 'available', reveal: 'available' },
-        'reports/summary.html': { zed: 'available', reveal: 'available' },
+        'docs/overview.md': { editor: 'available', reveal: 'available' },
+        'reports/summary.html': { editor: 'available', reveal: 'available' },
       },
       client: { openOriginal() {}, revealOriginal() {}, openSourceFile() {}, revealSourceFile() {} },
     },
@@ -828,6 +828,22 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
   assert(!docSlice.includes('data-path-action="copy"'), 'unbuilt document row must not offer a copy path button');
   assert(sourceSlice.includes('data-path-action="copy"'), 'unbuilt source row must offer a copy path button');
 
+  const windowsLocation = available => renderToStaticMarkup(React.createElement(ProjectLocation, {
+    workspace: { name: 'repo', projectPath: 'C:\\repo', projectAvailable: true, zedAvailable: false,
+      editors: [{ id: 'zed', name: 'Zed', available: false }, { id: 'vscode', name: 'VS Code', available }],
+      fileManagerAvailable: true, fileManagerName: 'File Explorer' },
+    library: { path: 'C:\\repo\\maps' }, documentPath: 'C:\\repo\\maps\\app.json', sourcePath: 'app.mjs',
+    onOpenProject() {}, onRevealProject() {}, onOpenDocument() {}, onRevealDocument() {}, onOpenSource() {}, onRevealSource() {},
+  }));
+  const windows = windowsLocation(true);
+  assert.match(windows, /Open in File Explorer — repo/);
+  assert.match(windows, /Reveal in File Explorer — maps\/app.json/);
+  assert.match(windows, /Open active JSON in VS Code — maps\/app.json/);
+  assert.match(windows, /Open source in VS Code — maps\/app.mjs/);
+  const missing = windowsLocation(false);
+  assert.match(missing, /data-path-action="editor"[^>]*aria-disabled="true"/);
+  assert.doesNotMatch(missing, /data-path-action="(?:copy|reveal)"[^>]*aria-disabled/);
+
   // Shared ProjectLocation hides host Finder/Zed actions while preserving selectable text and portable copy.
   const sharedLocHtml = renderToStaticMarkup(React.createElement(ProjectLocation, {
     workspace: { name: 'repo', shared: true, projectAvailable: true, zedAvailable: false, fileManagerAvailable: false },
@@ -839,7 +855,7 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
     onRevealDocument() {},
   }));
   assert(!sharedLocHtml.includes('data-path-action="reveal"'));
-  assert(!sharedLocHtml.includes('data-path-action="zed"'));
+  assert(!sharedLocHtml.includes('data-path-action="editor"'));
   assert(sharedLocHtml.includes('data-path-action="copy"'));
 
   // Shared Inspector hides host Finder/Zed controls and resists prototype keys like toString/constructor.
@@ -864,7 +880,7 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
     },
   });
   assert(!sharedInspectorHtml.includes('data-path-action="reveal"'));
-  assert(!sharedInspectorHtml.includes('data-path-action="zed"'));
+  assert(!sharedInspectorHtml.includes('data-path-action="editor"'));
   assert(!sharedInspectorHtml.includes('--source-root'));
   assert(sharedInspectorHtml.includes(`href="${htmlHref}"`));
   assert(sharedInspectorHtml.includes('data-path-action="copy"'));
@@ -935,8 +951,8 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
   tailNode.evidence = ['ev-513'];
   const tailHtml = render(tailModel, 'node', tailNode.id, {
     originalBinding: {
-      sourceFiles: { 'docs/source-0.md': { zed: 'available', reveal: 'available' } },
-      sourceActions: { zed: 'available', reveal: 'available' },
+      sourceFiles: { 'docs/source-0.md': { editor: 'available', reveal: 'available' } },
+      sourceActions: { editor: 'available', reveal: 'available' },
       fileManagerName: 'Finder',
       client: { openSourceFile() {}, revealSourceFile() {} },
     },
@@ -944,12 +960,12 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
   const citedStart = tailHtml.indexOf('docs/source-513.md');
   assert(citedStart !== -1, '513th cited source missing from Inspector HTML');
   const citedRow = tailHtml.slice(citedStart, tailHtml.indexOf('</li>', citedStart));
-  assert(citedRow.includes('data-path-action="zed"') && !citedRow.includes('aria-disabled="true"'), '513th cited source must keep enabled Zed button');
+  assert(citedRow.includes('data-path-action="editor"') && !citedRow.includes('aria-disabled="true"'), '513th cited source must keep enabled Zed button');
   assert(citedRow.includes('data-path-action="reveal"'), '513th cited source must keep enabled Reveal button');
   const evidenceStart = tailHtml.indexOf('docs/evidence-513.md');
   assert(evidenceStart !== -1, '513th evidence source missing from Inspector HTML');
   const evidenceRow = tailHtml.slice(evidenceStart, tailHtml.indexOf('</li>', evidenceStart));
-  assert(evidenceRow.includes('data-path-action="zed"') && !evidenceRow.includes('aria-disabled="true"'), '513th evidence source must keep enabled Zed button');
+  assert(evidenceRow.includes('data-path-action="editor"') && !evidenceRow.includes('aria-disabled="true"'), '513th evidence source must keep enabled Zed button');
   assert(evidenceRow.includes('data-path-action="reveal"'), '513th evidence source must keep enabled Reveal button');
 
   // Line-range citations resolve base file paths consistently while preserving displayed/copy text and rejecting non-file citations.
@@ -974,11 +990,11 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
   const rangeHtml = render(rangeModel, 'node', rangeNode.id, {
     originalBinding: {
       sourceFiles: {
-        'docs/plain.md': { zed: 'available', reveal: 'available' },
-        'src/authoring/buildDiagram.mjs': { zed: 'available', reveal: 'available' },
-        'reports/summary.html': { zed: 'available', reveal: 'available' },
+        'docs/plain.md': { editor: 'available', reveal: 'available' },
+        'src/authoring/buildDiagram.mjs': { editor: 'available', reveal: 'available' },
+        'reports/summary.html': { editor: 'available', reveal: 'available' },
       },
-      sourceActions: { zed: 'available', reveal: 'available' },
+      sourceActions: { editor: 'available', reveal: 'available' },
       originalHtmlUrls: { 'source:reports/summary.html': rangeHtmlHref },
       fileManagerName: 'Finder',
       client: { openSourceFile() {}, revealSourceFile() {} },
@@ -988,7 +1004,7 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
   assert(rangeStart !== -1, 'line-range citation text must be preserved in Inspector');
   const rangeRow = rangeHtml.slice(rangeStart, rangeHtml.indexOf('</li>', rangeStart));
   assert(rangeRow.includes('aria-label="Copy path — src/authoring/buildDiagram.mjs:60-82"'), 'Copy path must preserve line-range citation');
-  assert(rangeRow.includes('data-path-action="zed"') && !rangeRow.includes('aria-disabled="true"'), 'line-range citation must enable Zed');
+  assert(rangeRow.includes('data-path-action="editor"') && !rangeRow.includes('aria-disabled="true"'), 'line-range citation must enable Zed');
   assert(rangeRow.includes('data-path-action="reveal"'), 'line-range citation must enable Reveal');
   const htmlRangeStart = rangeHtml.indexOf('reports/summary.html:10-20');
   const htmlRangeRow = rangeHtml.slice(htmlRangeStart, rangeHtml.indexOf('</li>', htmlRangeStart));
@@ -1007,15 +1023,15 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
     onChoose() {},
     onClose() {},
     originalBinding: {
-      sourceFiles: { 'docs/plain.md': { zed: 'available', reveal: 'available' } },
-      sourceActions: { zed: 'available', reveal: 'available' },
+      sourceFiles: { 'docs/plain.md': { editor: 'available', reveal: 'available' } },
+      sourceActions: { editor: 'available', reveal: 'available' },
       fileManagerName: 'Finder',
       client: { openSourceFile() {}, revealSourceFile() {} },
     },
   }));
   const nonFileSection = nonFileHtml.slice(nonFileHtml.indexOf('lm-cited-sources'), nonFileHtml.indexOf('</ul>', nonFileHtml.indexOf('lm-cited-sources')));
   assert(nonFileSection.includes('https://example.com/spec') && nonFileSection.includes('/etc/passwd'));
-  assert(!nonFileSection.includes('data-path-action="zed"'), 'non-file citations must not render Zed buttons');
+  assert(!nonFileSection.includes('data-path-action="editor"'), 'non-file citations must not render Zed buttons');
   assert(!nonFileSection.includes('data-path-action="reveal"'), 'non-file citations must not render Reveal buttons');
 });
 
@@ -1076,7 +1092,7 @@ test('header material selector handles missing sourcePath fallbacks, initialMate
   const noSourceHtml = render(model, 'node', node.id, { initialMaterialId: 'embedded' });
   const headerSlice = noSourceHtml.slice(noSourceHtml.indexOf('lm-inspector-top'), noSourceHtml.indexOf('lm-inspector-reader'));
   assert(headerSlice.includes('data-material-active="embedded"') && headerSlice.includes('local-notes.md'));
-  assert(!headerSlice.includes('data-path-action="copy"') && !headerSlice.includes('data-path-action="zed"'),
+  assert(!headerSlice.includes('data-path-action="copy"') && !headerSlice.includes('data-path-action="editor"'),
     'file without sourcePath must not render path actions');
   const reader = noSourceHtml.slice(noSourceHtml.indexOf('lm-inspector-reader'));
   assert(reader.includes('Packaged file') && !reader.includes('<code>local-notes.md</code>'),

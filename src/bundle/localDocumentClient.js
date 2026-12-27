@@ -33,24 +33,35 @@ export async function confirmDocumentSave({ text, send, read, validateResponse }
   }
 }
 
-export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Zed could not open the original.', headers = {} } = {}) {
-  return async (id, sourcePath, line) => {
+export function editorHeaders(id) {
+  return { 'X-Locus-Action': 'open-in-editor', 'X-Locus-Editor': id };
+}
+
+async function openHostFile(url, fetcher, headers, action, editor, errorMessage) {
+  const request = action === 'open-in-editor' ? editorHeaders(editor) : { 'X-Locus-Action': action };
+  const response = await fetcher(url.href, {
+    method: 'POST', redirect: 'error', headers: { ...headers, ...request },
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.opened !== true) {
+    throw Object.assign(new Error(result?.message || errorMessage), {
+      ...(result?.code ? { code: result.code } : {}),
+      status: response.status,
+    });
+  }
+}
+
+export function originalMaterialOpener(documentEndpoint, fetcher, { action = 'open-in-editor', errorMessage = 'Could not open the original in the editor.', headers = {} } = {}) {
+  return async (id, sourcePath, line, editor = 'zed') => {
     const url = new URL(documentEndpoint);
     url.pathname = '/api/original';
     url.searchParams.set('file', id);
     url.searchParams.set('source', sourcePath);
-    if (line !== undefined && action === 'open-in-zed') {
+    if (line !== undefined && action === 'open-in-editor') {
       if (!Number.isSafeInteger(line) || line < 1) throw new Error('Invalid Markdown line.');
       url.searchParams.set('line', String(line));
     }
-    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.opened !== true) {
-      throw Object.assign(new Error(result?.message || errorMessage), {
-        ...(result?.code ? { code: result.code } : {}),
-        status: response.status,
-      });
-    }
+    return openHostFile(url, fetcher, headers, action, editor, errorMessage);
   };
 }
 
@@ -72,19 +83,12 @@ export function originalMarkdownReader(documentEndpoint, fetcher, headers) {
   };
 }
 
-export function originalSourceOpener(documentEndpoint, fetcher, { action = 'open-in-zed', errorMessage = 'Could not open the source file.', headers = {} } = {}) {
-  return async sourcePath => {
+export function originalSourceOpener(documentEndpoint, fetcher, { action = 'open-in-editor', errorMessage = 'Could not open the source file.', headers = {} } = {}) {
+  return async (sourcePath, editor = 'zed') => {
     const url = new URL(documentEndpoint);
     url.pathname = '/api/original/source';
     url.searchParams.set('source', sourcePath);
-    const response = await fetcher(url.href, { method: 'POST', redirect: 'error', headers: { ...headers, 'X-Locus-Action': action } });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.opened !== true) {
-      throw Object.assign(new Error(result?.message || errorMessage), {
-        ...(result?.code ? { code: result.code } : {}),
-        status: response.status,
-      });
-    }
+    return openHostFile(url, fetcher, headers, action, editor, errorMessage);
   };
 }
 
