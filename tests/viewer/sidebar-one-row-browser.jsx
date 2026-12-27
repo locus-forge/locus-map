@@ -126,7 +126,7 @@ async function initFixture() {
     async readCatalog() {
       return structuredClone(getCatalog());
     },
-    async openInZed(map, target) {
+    async openInEditor(map, target) {
       zedCalls.push({ map, target: target ?? 'document' });
     },
     document(map) {

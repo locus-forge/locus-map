@@ -1,3 +1,4 @@
+import { useEditor } from '../EditorPreference.jsx';
 import React, { useEffect, useState } from 'react';
 import { citationFilePath, isSafeUrl } from '../../contract/index.js';
 import { ActionIcon, PathActionButtons } from '../PathActions.jsx';
@@ -46,6 +47,7 @@ function sourceGroups(ids, indexes) {
 }
 
 function SourceReference({ id, item, originalBinding }) {
+  const { editor } = useEditor(originalBinding);
   const [message, setMessage] = useState('');
   useEffect(() => {
     if (message !== 'Path copied.') return;
@@ -63,11 +65,11 @@ function SourceReference({ id, item, originalBinding }) {
   const sourceInfo = filePath
     ? (ownProp(originalBinding?.sourceFiles, filePath)
       ?? (!isShared && originalBinding?.sourceFiles
-        ? (originalBinding.sourceActions ?? { zed: 'available', reveal: 'available' })
+        ? (originalBinding.sourceActions ?? { editor: 'available', reveal: 'available' })
         : undefined))
     : undefined;
   const hasSourceActions = !isShared && Boolean(filePath && sourceInfo);
-  const zedAvailable = hasSourceActions && sourceInfo?.zed === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
+  const editorAvailable = hasSourceActions && sourceInfo?.editor === 'available' && typeof originalBinding?.client?.openSourceFile === 'function';
   const revealAvailable = hasSourceActions && sourceInfo?.reveal === 'available' && typeof originalBinding?.client?.revealSourceFile === 'function';
   const externalHref = isSafeUrl(item.url) ? item.url : undefined;
   const isHtml = Boolean(!externalHref && filePath && isHtmlPath(filePath));
@@ -87,9 +89,10 @@ function SourceReference({ id, item, originalBinding }) {
         onReveal={hasSourceActions && revealAvailable ? () => originalBinding.client.revealSourceFile(filePath) : undefined}
         revealDisabled={hasSourceActions && !revealAvailable}
         revealReason={hasSourceActions && !revealAvailable ? (sourceInfo?.reveal || 'File unavailable under source root.') : undefined}
-        onOpenZed={hasSourceActions && zedAvailable ? () => originalBinding.client.openSourceFile(filePath) : undefined}
-        zedDisabled={hasSourceActions && !zedAvailable}
-        zedReason={hasSourceActions && !zedAvailable ? (sourceInfo?.zed || 'Zed or file unavailable under source root.') : undefined}
+        editor={editor}
+        onOpenEditor={hasSourceActions && editorAvailable ? id => originalBinding.client.openSourceFile(filePath, id) : undefined}
+        editorDisabled={hasSourceActions && !editorAvailable}
+        editorReason={hasSourceActions && !editorAvailable ? (sourceInfo?.editor || 'Editor or file unavailable under source root.') : undefined}
         showBrowser={showBrowser}
         browserHref={browserHref}
         browserLabel={`Open ${location} in browser`}

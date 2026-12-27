@@ -1041,7 +1041,7 @@ async function runProject() {
       if (!doc) return null;
       return { kind: 'map', bundle: structuredClone(doc.bundle) };
     },
-    async openInZed() {},
+    async openInEditor() {},
   };
 
   const startUrl = new URL('?project=canvas-project&map=main&view=overview&node=gateway', window.location.href).href;

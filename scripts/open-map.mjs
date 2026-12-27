@@ -79,7 +79,7 @@ export async function runOpenMap(args = process.argv.slice(2), { distDir, shutdo
     );
   }
   if (resumed) {
-    console.error(`Reusing workspace on port ${port}. Open the private address below for project tabs and Zed. Use the original launch address to save.`);
+    console.error(`Reusing workspace on port ${port}. Open the private address below for project tabs and file actions. Use the original launch address to save.`);
     process.stdout.write(`${resumed}\n`);
     return;
   }

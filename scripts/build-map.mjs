@@ -29,7 +29,7 @@ current working directory; API paths are absolute. Pass an absolute path, e.g. "
 and --previous-document. Import diagnostics may still carry the absolute source path.
 The separate research Pi workflow still requires chromiumPath.
 Native .mjs sources declare materials inline on nodes, relations, or top-level materials (with automatic sourcePath relative to --source-root or the enclosing repository above .locus-map/).
-Open an original in Zed by starting the viewer with --source-root DIR.
+Open an original in your preferred editor by starting the viewer with --source-root DIR.
 --citation-bindings is only for --source: exact citation keys map to local source scopes.
 API/stdout and check.json include citationChecks; omitted bindings are unbound. Valid ranges never verify meaning.
 The ordinary path uses --single-diagram: exactly one view without links is checked before the author and geometry run.

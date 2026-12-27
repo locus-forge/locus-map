@@ -1,3 +1,4 @@
+import { useEditor } from './EditorPreference.jsx';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PathActionButtons } from './PathActions.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
@@ -65,8 +66,8 @@ export function UnbuiltTopicScreen({
     : displaySourcePath;
   const buildCommand = unbuiltBuildCommand(doc, catalog);
   const isShared = Boolean(catalog?.workspace?.shared);
-  const zedAvailable = Boolean(catalog?.workspace?.zedAvailable);
-  const canOpenSource = Boolean(!isShared && doc?.sourcePath && onOpenSource && zedAvailable);
+  const { editor } = useEditor(catalog?.workspace);
+  const canOpenSource = Boolean(!isShared && doc?.sourcePath && onOpenSource && editor);
   const unsupported = doc?.diagnostic?.code === 'TOPIC_UNSUPPORTED';
   const generator = doc?.diagnostic?.code === 'TOPIC_GENERATOR';
   const canBuild = !isShared && !unsupported && doc?.status === 'unbuilt' && Boolean(onBuild);
@@ -158,8 +159,8 @@ export function UnbuiltTopicScreen({
                     onClick={build}>Build</button>
                   <button type="button" className="lm-unbuilt-action"
                     disabled={!canOpenSource}
-                    title={canOpenSource ? `Open ${fullSourcePath || displaySourcePath} in Zed` : 'Zed is unavailable on the viewer host.'}
-                    onClick={() => onOpenSource?.()}>Open source in Zed</button>
+                    title={canOpenSource ? `Open ${fullSourcePath || displaySourcePath} in ${editor.name}` : 'Source or editor unavailable.'}
+                    onClick={() => onOpenSource?.(editor.id)}>Open source in {editor?.name ?? 'editor'}</button>
                 </div>}
                 {building && <p role="status">{generator ? 'Running script…' : 'Building and checking the map…'}</p>}
                 {buildStatus && <p role="status">{buildStatus}</p>}

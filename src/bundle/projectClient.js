@@ -1,7 +1,7 @@
 import { isPortablePath, isReservedKey } from '../contract/safety.js';
 import { loadSketch, isSketchPath, sketchNameError, sketchTopicPath, sketchView } from './sketch.js';
 import { canonicalJson } from './safety.js';
-import { confirmDocumentSave, failure, originalMarkdownReader, originalMaterialOpener, originalSourceOpener, validRevision } from './localDocumentClient.js';
+import { confirmDocumentSave, editorHeaders, failure, originalMarkdownReader, originalMaterialOpener, originalSourceOpener, validRevision } from './localDocumentClient.js';
 
 const validId = value => typeof value === 'string' && value.length <= 128
   && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value) && !isReservedKey(value);
@@ -191,9 +191,9 @@ export function createProjectClient({ url, fetcher = globalThis.fetch }) {
       } else if (result.kind !== undefined || !validId(result.view) || !validBuildVersion(result.version)) throw invalid();
       return result;
     },
-    async openInZed(map, target) {
-      const response = await readResponse(await request(endpoint('/zed', map, target && target !== 'document' ? { target } : undefined), {
-        method: 'POST', headers: { ...workspaceAuth, 'X-Locus-Action': 'open-in-zed' },
+    async openInEditor(map, target, editor = 'zed') {
+      const response = await readResponse(await request(endpoint('/editor', map, target && target !== 'document' ? { target } : undefined), {
+        method: 'POST', headers: { ...workspaceAuth, ...editorHeaders(editor) },
       }));
       if (response?.opened !== true) throw invalid();
     },

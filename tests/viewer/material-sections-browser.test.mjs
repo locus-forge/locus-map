@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { findZed } from '../../scripts/lib/zed.mjs';
+import { findEditors } from '../../scripts/lib/host-apps.mjs';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
@@ -12,7 +12,7 @@ import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 
 const drawRequire = createRequire(import.meta.resolve('@locus-forge/locus-draw/package.json'));
 
-test('a built map opens each assigned section, restores Back and sends the original heading line to Zed', {
+test('a built map opens each assigned section, restores Back and sends the heading to the preferred editor after reload', {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
   timeout: 180_000,
 }, async t => {
@@ -61,9 +61,10 @@ test('a built map opens each assigned section, restores Back and sends the origi
   // Keep the test editor isolated through teardown, including lazy file resolution. Do not write to the system clipboard.
   const receipt = join(root, 'opened');
   await writeFile(join(root, 'zed'), '#!/bin/sh\nprintf "%s\\n" "$@" > "${0%/*}/opened"\n', { mode: 0o700 });
+  await writeFile(join(root, 'code'), '#!/bin/sh\nprintf "%s\\n" "$@" > "${0%/*}/opened"\n', { mode: 0o700 });
   const executablePath = (await resolveBrowserExecutable()).path;
   process.env.PATH = root;
-  assert.equal(await findZed(), join(root, 'zed'));
+  assert.equal((await findEditors()).find(editor => editor.id === 'zed').command, join(root, 'zed'));
   viewer = await startMapViewer({ filePath, sourceRoot: root });
   browser = await drawRequire('playwright-core').chromium.launch({
     executablePath, args: ['--disable-gpu', '--use-mock-keychain'],
@@ -97,17 +98,19 @@ test('a built map opens each assigned section, restores Back and sends the origi
         && target.contains(document.elementFromPoint(left + 2, top + 2));
     }, { id, line });
   };
-  const expectEditor = async (path, line, operator = true) => {
+  const expectEditor = async (path, line, operator = true, editor = 'zed') => {
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === '/api/original' && r.request().method() === 'POST'),
-      source.locator('[data-path-action="zed"]').click(),
+      source.locator('[data-path-action="editor"]').click(),
     ]);
     assert.equal(response.status(), 200);
     assert.equal(Boolean(response.request().headers()['x-locus-workspace']), operator);
     const query = new URL(response.url()).searchParams;
     assert.equal(query.get('source'), path);
     assert.deepEqual(query.getAll('line'), line ? [String(line)] : []);
-    assert.equal(await readFile(receipt, 'utf8'), '--\n' + join(root, path) + (line ? ':' + line : '') + '\n');
+    assert.equal(response.request().headers()['x-locus-editor'], editor);
+    const prefix = editor === 'zed' ? '--\n' : line ? '--goto\n' : '';
+    assert.equal(await readFile(receipt, 'utf8'), prefix + join(root, path) + (line ? ':' + line : '') + '\n');
   };
 
   await page.goto(viewer.url);
@@ -184,6 +187,14 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await expectEditor('docs/summary.md');
   assert.ok(page.url() === address, 'section navigation replaced the viewer address');
 
+  await page.getByRole('button', { name: 'Viewer settings' }).click();
+  const editor = page.getByRole('combobox', { name: 'Open in', exact: true });
+  assert.equal(await editor.inputValue(), 'zed');
+  await editor.selectOption('vscode');
+  await page.keyboard.press('Escape');
+  await source.getByRole('button', { name: 'Open in VS Code' }).waitFor();
+  await expectEditor('docs/summary.md', undefined, true, 'vscode');
+
   const link = new URL(address);
   link.hash = '';
   await page.goto(link.href);
@@ -191,7 +202,8 @@ test('a built map opens each assigned section, restores Back and sends the origi
   await inspect('first');
   await expectTarget('обзор', 6);
   assert.doesNotMatch(await card.innerText(), /Shared link|operator launch address/);
-  await expectEditor('guide.md', 6, false);
+  await source.getByRole('button', { name: 'Open in VS Code' }).waitFor();
+  await expectEditor('guide.md', 6, false, 'vscode');
   await picker.click();
   await page.keyboard.press('Escape');
   assert.equal(await picker.getAttribute('aria-expanded'), 'false');

@@ -109,7 +109,7 @@ async function openBoundDocument(documentClient, saved) {
     client: documentClient, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
     originals: saved.originals, originalReveals: saved.originalReveals,
     colocatedMaterialIds: saved.colocatedMaterialIds,
-    sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
+    editors: saved.editors, sourceFiles: saved.sourceFiles, sourceActions: saved.sourceActions, fileManagerName: saved.fileManagerName,
     originalHtmlUrls: saved.originalHtmlUrls, originalHtmlFrameUrls: saved.originalHtmlFrameUrls,
     originalHtmlMeta: saved.originalHtmlMeta, shared: saved.shared === true,
     linkedMarkdownAvailable: saved.linkedMarkdownAvailable,
@@ -712,8 +712,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   }, [locationCopyStatus]);
   const location = binding && (workspace ? <ProjectLocation showProject={false} workspace={workspace} library={project.catalog.library} folder={folder}
     documentPath={binding.documentPath} relativePath={binding.path} sourcePath={sourcePath}
-    onOpenDocument={project.openMapInZed} onRevealDocument={project.revealMapInFileManager}
-    onOpenSource={project.openSourceInZed} onRevealSource={project.revealSourceInFileManager} />
+    onOpenDocument={project.openMapInEditor} onRevealDocument={project.revealMapInFileManager}
+    onOpenSource={project.openSourceInEditor} onRevealSource={project.revealSourceInFileManager} />
     : <span className="lm-location-item"><LocationPath text={binding.path || folder} />
       {binding.path && <PathActionButtons copyValue={binding.path} showTooltips={false} onStatus={setLocationCopyStatus} />}
       {locationCopyStatus && <span className="lm-sr-only" role="status">{locationCopyStatus}</span>}

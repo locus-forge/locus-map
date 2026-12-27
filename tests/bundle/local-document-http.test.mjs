@@ -425,7 +425,7 @@ test('direct HTTP access to a single document with --source-root needs a workspa
   const opDoc = await opClient.read();
   assert.equal(opDoc.originals.guide, 'available');
   assert.equal(opDoc.originalReveals.guide, 'available');
-  assert.equal(opDoc.sourceFiles['docs/guide.md'].zed, 'available');
+  assert.equal(opDoc.sourceFiles['docs/guide.md'].editor, 'available');
   await opClient.openOriginal('guide', 'docs/guide.md');
   await opClient.revealOriginal('guide', 'docs/guide.md');
   await opClient.openSourceFile('docs/guide.md');
