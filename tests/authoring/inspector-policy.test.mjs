@@ -311,12 +311,13 @@ test('evaluateInspectorPolicy enforces mode = either | note | document | dedicat
     inspectorPolicy: { mode: 'dedicated', markdown_dir: 'materials' },
   }), []);
 
-  // Object.prototype node identifiers (toString, valueOf, hasOwnProperty) without reading assignments never throw.
+  // Object.prototype node identifiers (toString, valueOf, hasOwnProperty) without reading assignments never throw,
+  // including when a prototype-named node has no distinct details (triggering hasInspectorReadingMaterial + DETAILS_MISSING).
   const protoSource = {
     nodes: [
       { id: 'toString', label: 'Formatter', kind: 'component', body: 'Formats output', details: 'Explicit note on toString' },
       { id: 'valueOf', label: 'Evaluator', kind: 'component', body: 'Evaluates value' },
-      { id: 'hasOwnProperty', label: 'Guard', kind: 'component', body: 'Checks key', details: 'Guard note' },
+      { id: 'hasOwnProperty', label: 'Guard', kind: 'component', body: 'Checks key' },
     ],
     relations: [],
   };
@@ -338,6 +339,9 @@ test('evaluateInspectorPolicy enforces mode = either | note | document | dedicat
       inspectorPolicy: { mode, markdown_dir: 'materials' },
     });
     assert.ok(Array.isArray(protoEval.checks), `mode=${mode} must not crash on Object.prototype node IDs`);
+    const detailsMissing = protoEval.checks.find(row => row.code === 'DETAILS_MISSING');
+    assert.equal(detailsMissing.passed, false, `mode=${mode} must flag DETAILS_MISSING for unassigned prototype node without details`);
+    assert.deepEqual(detailsMissing.ids, ['hasOwnProperty']);
   }
   assert.equal(
     evaluateInspectorPolicy({ model: protoModel, authoredNoteNodeIds: protoAuthored, inspectorPolicy: { mode: 'either' } })[0].passed,

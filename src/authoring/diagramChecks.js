@@ -8,10 +8,16 @@ import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import { isLinkedMarkdown } from '../contract/readingMaterials.js';
 import { evaluateInspectorPolicy } from './inspectorPolicy.js';
 
-const hasInspectorReadingMaterial = (model, id) => Boolean(model.reading?.items[id]?.some(ref => {
-  const file = model.reading.files[ref];
-  return file && (file.kind !== 'original' || isLinkedMarkdown(file));
-}));
+const hasInspectorReadingMaterial = (model, id) => {
+  const items = model.reading?.items;
+  const refs = items && Object.hasOwn(items, id) ? items[id] : null;
+  if (!Array.isArray(refs)) return false;
+  const files = model.reading?.files;
+  return refs.some(ref => {
+    const file = files && Object.hasOwn(files, ref) ? files[ref] : null;
+    return Boolean(file && (file.kind !== 'original' || isLinkedMarkdown(file)));
+  });
+};
 
 const TEXT_PX = Object.freeze({
   name: 13,
