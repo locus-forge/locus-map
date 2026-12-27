@@ -135,7 +135,7 @@
       "docs": [{ "path": "docs/VIEWER.md" }]
     },
     {
-      "text": "Unsaved changes opens a component-level prompt and draft PNG download. Discard reopens the saved document without writing. Semantic views and native sketches export editable before/after scenes, group changes, diagnostics and aligned visual previews for an agent. Semantic drift still blocks invalid saves.",
+      "text": "Unsaved changes summarizes copied cards and arrow bindings in a prompt with optional reader context. Semantic views and native sketches can copy or download a draft PNG and export editable before/after scenes, changes, diagnostics and aligned visual previews. Discard reopens the saved document without writing. Semantic drift still blocks invalid saves.",
       "implementation": [{ "path": "src/viewer/SceneEditPrompt.jsx" }, { "path": "src/viewer/sceneEditPrompt.js" }, { "path": "src/viewer/editHandoff.js" }, { "path": "src/viewer/editHandoffPreview.js" }, { "path": "src/viewer/SaveStatus.jsx" }, { "path": "src/viewer/ProjectViewChainViewer.jsx" }],
       "docs": [{ "path": "docs/VIEWER.md" }]
     },

@@ -92,7 +92,7 @@ async function decodeImage(url) {
   return image;
 }
 
-async function renderPng(side, frame) {
+async function renderCanvas(side, frame) {
   const canvas = document.createElement('canvas');
   canvas.width = frame.pixelWidth;
   canvas.height = frame.pixelHeight;
@@ -140,7 +140,11 @@ async function renderPng(side, frame) {
     try { ctx.drawImage(await decodeImage(url), 0, 0); }
     finally { URL.revokeObjectURL(url); }
   }
-  const png = canvas.toDataURL('image/png');
+  return canvas;
+}
+
+async function previewDataUrl(side, frame) {
+  const png = (await renderCanvas(side, frame)).toDataURL('image/png');
   if (!png.startsWith('data:image/png;base64,')) throw new Error('The browser could not encode a PNG preview.');
   return png;
 }
@@ -153,7 +157,11 @@ function previewSide(scene) {
 
 export async function renderDraftPng(scene, model) {
   const side = previewSide(model ? { ...scene, elements: filterCanvasLegendElements(model, scene.elements) } : scene);
-  return renderPng(side, frameFor([side], { whole: true }));
+  const canvas = await renderCanvas(side, frameFor([side], { whole: true }));
+  return new Promise((resolve, reject) => canvas.toBlob(blob => {
+    if (blob) resolve(blob);
+    else reject(new Error('The browser could not encode the draft PNG.'));
+  }, 'image/png'));
 }
 
 export async function renderEditHandoffPreview({ before, after, changes }) {
@@ -162,7 +170,7 @@ export async function renderEditHandoffPreview({ before, after, changes }) {
     const area = previewArea(changes, before, after);
     const frame = frameFor(sides, area);
     return { ...frame, area: area.whole ? 'whole-scene' : 'changed-area',
-      before: await renderPng(sides[0], frame), after: await renderPng(sides[1], frame) };
+      before: await previewDataUrl(sides[0], frame), after: await previewDataUrl(sides[1], frame) };
   } catch (error) {
     return { error: error.message };
   }

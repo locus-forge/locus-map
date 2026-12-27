@@ -3,8 +3,8 @@ title: "Keep library tabs and document location on fixed rows"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-19T17:42:58Z"
-source_commit: "b3f8fc43a11d"
+updated: "2026-12-27T01:39:42Z"
+source_commit: "64af79df4e11"
 ---
 
 # Keep library tabs and document location on fixed rows
@@ -53,6 +53,21 @@ summary and attach the draft PNG. After the agent rebuilds the file,
 **Refresh library** leaves the edit visible. **Discard** opens the saved
 replacement. See [sharing a draft](../../VIEWER.md#share-or-discard-unsaved-changes)
 for scope and recovery.
+
+## Explain copied cards and share the image separately (2026-12-27)
+
+The owner found that copying one card produced a list of diagnostics for
+its individual parts. A new arrow could end at the same point in two
+drafts while only one end was attached. Show the affected names, describe
+the shared identity once and identify the actual drawing connections.
+Let the reader explain the purpose of the copy in the prompt.
+
+For example, copy a card, draw an arrow to it and open **Unsaved changes**.
+Check that the summary distinguishes the copy from the original. Paste
+the prompt, then use **Copy PNG** and paste the drawing. The separate
+actions let the reader choose the clipboard content at each step.
+Keep [download and exact edit export](../../VIEWER.md#share-or-discard-unsaved-changes)
+available when image paste is unavailable or the agent needs binding details.
 
 ## Keep the drawing still under Contents (2026-12-16)
 

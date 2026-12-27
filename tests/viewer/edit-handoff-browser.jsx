@@ -38,6 +38,26 @@ function drawing() {
 }
 
 let api, semanticLabel;
+let inClick = false;
+const unhandledRejections = [];
+window.addEventListener('click', () => { inClick = true; }, { capture: true });
+window.addEventListener('click', () => { inClick = false; });
+window.addEventListener('unhandledrejection', event => {
+  unhandledRejections.push(String(event.reason?.message ?? event.reason));
+});
+
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
+  }
+  return btoa(binary);
+}
+
+let clipboardState = null;
+const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(Navigator.prototype, 'clipboard');
+
 const pane = {
   async sketch() {
     const session = await createSketchSession({
@@ -75,6 +95,73 @@ const pane = {
     const state = api.getAppState();
     api.updateScene({ appState: { scrollX: state.scrollX + 9, scrollY: state.scrollY + 9, selectedElementIds: {} },
       captureUpdate: CaptureUpdateAction.NEVER });
+  },
+  setResizing(value) {
+    api.updateScene({ appState: { isResizing: Boolean(value) }, captureUpdate: CaptureUpdateAction.NEVER });
+  },
+  stubClipboard(mode = 'resolve') {
+    const writes = [];
+    let releaseGate = null;
+    let enteredResolve = null;
+    const entered = new Promise(resolve => { enteredResolve = resolve; });
+    clipboardState = {
+      writes,
+      entered,
+      release() { releaseGate?.(); releaseGate = null; },
+    };
+    if (mode === 'missing') {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+      return;
+    }
+    const write = async items => {
+      const record = {
+        syncInClick: inClick,
+        userActive: Boolean(navigator.userActivation?.isActive),
+        itemCount: Array.isArray(items) ? items.length : -1,
+        isClipboardItem: Boolean(items?.[0] instanceof ClipboardItem),
+        types: items?.[0]?.types ? [...items[0].types] : [],
+        blobType: null,
+        base64: null,
+        error: null,
+      };
+      writes.push(record);
+      enteredResolve?.();
+      enteredResolve = null;
+      if (mode === 'deny') {
+        const error = new DOMException('Write permission denied.', 'NotAllowedError');
+        record.error = error.name;
+        throw error;
+      }
+      if (mode === 'hold') {
+        await new Promise(resolve => { releaseGate = resolve; });
+      }
+      try {
+        const blob = await items[0].getType('image/png');
+        record.blobType = blob?.type ?? null;
+        record.base64 = blob instanceof Blob ? await blobToBase64(blob) : null;
+      } catch (error) {
+        record.error = error?.message ?? String(error);
+        throw error;
+      }
+    };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } });
+  },
+  restoreClipboard() {
+    if (originalClipboardDescriptor) Object.defineProperty(Navigator.prototype, 'clipboard', originalClipboardDescriptor);
+    delete navigator.clipboard;
+    clipboardState = null;
+  },
+  clipboardWrites() {
+    return clipboardState?.writes ?? [];
+  },
+  waitClipboardWriteStart() {
+    return clipboardState?.entered;
+  },
+  releaseClipboardWrite() {
+    clipboardState?.release();
+  },
+  unhandledRejections() {
+    return [...unhandledRejections];
   },
   async samples(png, points) {
     const image = new Image();
