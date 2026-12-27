@@ -119,6 +119,7 @@ test('viewer links open the selected page with every project tab, including afte
   const projectLabel = publicStage.locator('[data-editor-action="project"] .lm-location-name');
   async function checkLink() {
     await button(publicStage, 'Viewer settings').waitFor();
+    if (!await projectLabel.isVisible()) await button(publicStage, 'Toggle diagram navigation').click();
     await publicStage.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
     assert.deepEqual(await publicStage.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
     assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Locus Map');
@@ -197,6 +198,7 @@ test('viewer links open the selected page with every project tab, including afte
   assert.equal(page.url(), shared.url());
   assert.equal(await button(active, 'Save chain file').isDisabled(), true);
   assert.deepEqual(await active.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
+  if (!await active.locator('.lm-document-location').isVisible()) await button(active, 'Toggle diagram navigation').click();
   await active.locator('[data-editor-action="document"] [data-path-action="zed"]').waitFor();
   assert.equal(await button(active, 'Toggle diagram navigation').innerText(), '');
   assert.equal(await active.locator('.lm-page-steps, [aria-label="Previous page"], [aria-label="Next page"]').count(), 0);

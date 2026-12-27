@@ -16,7 +16,6 @@ export function UnbuiltTopicScreen({
   controls,
   openFile,
   fileMessage,
-  compactHeader = false,
   returnTo,
   canBack = false,
   onBack,
@@ -24,7 +23,7 @@ export function UnbuiltTopicScreen({
   viewerSettings,
   railToggle,
   side,
-  location,
+  libraryActions,
   isDraft = false,
   onOpenSource,
   onOpenBuilt,
@@ -62,7 +61,7 @@ export function UnbuiltTopicScreen({
   const title = doc?.title?.trim() || doc?.id || 'Unbuilt topic';
   const displaySourcePath = unbuiltSourceDisplayPath(doc, catalog);
   const fullSourcePath = doc?.sourcePath && catalog?.library?.path
-    ? `${catalog.library.path.replace(/\/+$/u, '')}/${doc.sourcePath}`
+    ? `${catalog.library.path.replace(/[\\/]+$/u, '')}/${doc.sourcePath}`
     : displaySourcePath;
   const buildCommand = unbuiltBuildCommand(doc, catalog);
   const isShared = Boolean(catalog?.workspace?.shared);
@@ -72,13 +71,6 @@ export function UnbuiltTopicScreen({
   const generator = doc?.diagnostic?.code === 'TOPIC_GENERATOR';
   const canBuild = !isShared && !unsupported && doc?.status === 'unbuilt' && Boolean(onBuild);
   const builtAvailable = doc?.status === 'available' && Boolean(doc?.views?.length);
-  const showLocation = Boolean(location || compactHeader);
-  const returnLabel = returnTo && `Return to ${returnTo.title}`;
-  const sourceBack = returnTo && <button type="button" className="lm-return-source lm-return-pill"
-    title={returnLabel} aria-label={returnLabel} onClick={returnTo.onReturn}>
-    <ControlIcon name="back" /><span className="lm-return-label">{returnTo.title}</span>
-  </button>;
-
   async function build() {
     if (!canBuild || inFlight.current || busy) return;
     inFlight.current = true;
@@ -112,7 +104,6 @@ export function UnbuiltTopicScreen({
 
   const documentControls = <>
     <nav className="lm-chain-breadcrumb" aria-label="Document title">
-      {!showLocation && sourceBack}
       <span aria-current="page" title={title}>{title}</span>
     </nav>
     {libraryWarnings}
@@ -128,19 +119,12 @@ export function UnbuiltTopicScreen({
   </>;
 
   return <article className="lm-view-chain lm-unbuilt-screen" data-map-id={doc?.id} data-view-id="unbuilt" data-unbuilt-topic={doc?.id}>
-    <ViewerHeader>
-      {controls}
-      {!compactHeader && documentControls}
+    <ViewerHeader returnTo={returnTo} projects={controls} libraryActions={libraryActions} railToggle={railToggle}>
+      {documentControls}
       {viewerSettings}
     </ViewerHeader>
-    {!showLocation && fileMessage}
-    <div className={showLocation ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
-      {showLocation && <div className="lm-document-location">{sourceBack}{location}</div>}
-      {railToggle}
-      {showLocation && (compactHeader || fileMessage) && <div className="lm-document-chrome">
-        {compactHeader && <div className="lm-chain-header lm-document-controls">{documentControls}</div>}
-        {fileMessage}
-      </div>}
+    {fileMessage}
+    <div className="lm-chain-current">
       {side}
       <div className="lm-chain-layout">
         <section ref={panelRef} tabIndex={-1} className="lm-unbuilt-panel" aria-labelledby={headingId}

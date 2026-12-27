@@ -108,13 +108,13 @@ function PathResultPanel({ api, path, message, indexes, onClear }) {
 
 /** Generic official editor host. Scene is an installation input, NOT a controlled
  * onChange value. Keep its reference stable until deliberately installing again. */
-export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, buildProvenance, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
+export function DiagramViewer({ model, scene, viewOnly = false, suspended = false, transitioning = false, initialFraming = 'fit', editSource, originalBinding, readingTree, sourceDescription, buildProvenance, initialCamera = null, assetUrls = EMPTY_URLS, toolbarTarget, toolsTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene = inspectSemanticDrift, resolveSelection = resolveSemanticSelection, onSceneChange, onReady, onInstalled, onInstallError, restoreDraft = false }) {
   const [installed, setInstalled] = useState(null), [error, setError] = useState(null);
   const retained = useRef(null);
   const callbacks = useRef(null);
-  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode };
+  callbacks.current = { suspended, transitioning, onSceneChange, onReady, onInstalled, onInstallError, detailTargets, inspectorPositions, onOpenDetails, toolbarTarget, toolsTarget, statusTarget, promptTarget, inspectActionTarget, canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode };
   useEffect(() => {
     let cancelled = false;
     async function stage() {
@@ -148,7 +148,7 @@ export function DiagramViewer({ model, scene, viewOnly = false, suspended = fals
   </div>;
 }
 
-function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, buildProvenance, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
+function InstalledViewer({ model, scene, viewOnly, suspended = false, transitioning = false, initialFraming, editSource, originalBinding, readingTree, sourceDescription, buildProvenance, initialCamera, assetUrls = EMPTY_URLS, toolbarTarget, toolsTarget, statusTarget, promptTarget, inspectActionTarget, detailTargets, inspectorPositions, replacementError, onOpenDetails,
   canvasAttachments, onOpenCanvas, resolveDetailPreview, onInspectedNode,
   inspectScene, resolveSelection, draftDrift, onDismissReplacementError, onSceneChange, onReady, onInstalled, onInstallError }) {
   const editTarget = useMemo(() => editSource?.target ?? { modelId: model.id, viewId: model.id, title: model.title }, [editSource, model]);
@@ -949,10 +949,9 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       if (panel.tagName === 'DETAILS' && panel.open) panel.open = false;
     }
   }, [panelGroup, preview, htmlPreview]);
-  const toolbar = <>
-    <div className="lm-viewer-toolbar" role="toolbar" aria-label="Diagram interaction">
-      {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={controlsDisabled} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={controlsDisabled} onClick={() => changeMode('edit')}>Edit</button></div>}
-
+  const optionsBuildTools = !toolsTarget && (viewOnly || !toolbarTarget) ? buildProvenance?.tools : null;
+  const optionsBuildCaption = buildCaption(optionsBuildTools);
+  const tools = <>
       <details name={panelGroup} className="lm-settings"><summary className="lm-icon-button" title="Options" aria-label="Options"><ControlIcon name="options" /></summary><div className="lm-settings-panel">
       <label className="lm-picker">Inspect<select aria-label="Inspect a diagram item" disabled={controlsDisabled || Boolean(drift) || Boolean(replacementError) || Boolean(indexed.error)} value={showInspector ? `${validFocus.kind}:${validFocus.id}` : ''} onChange={event => {
         if (!event.target.value) { close(); return; }
@@ -961,6 +960,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         {model.presentationProfile !== DRAW_SCENE_PROFILE && <button type="button" disabled={controlsDisabled} aria-pressed={drawingStyle === 'mixed' ? 'mixed' : drawingStyle === 'on'} title="Change native block and straight-arrow roughness. Curved routes, text and role glyphs keep their appearance. Mixed means saved styles differ or use another roughness." onClick={toggleSketch}>Sketch: {drawingStyle === 'mixed' ? 'Mixed' : drawingStyle === 'on' ? 'On' : 'Off'}</button>}
         <button className="lm-theme-toggle" type="button" disabled={controlsDisabled} aria-pressed={theme === 'dark'} aria-label="Dark theme" title="Switch the official editor between light and dark for this session" onClick={toggleTheme}>Theme: {theme === 'dark' ? 'Dark' : 'Light'}</button>
       </div>
+      {optionsBuildCaption && <section className="lm-build-provenance" aria-label="Document build versions">
+        <h4>Document build versions</h4>
+        <dl>
+          <dt>Locus Map</dt>
+          <dd><code>{optionsBuildTools.locusMap}</code></dd>
+          <dt>Locus Draw</dt>
+          <dd><code>{optionsBuildTools.locusDraw}</code></dd>
+        </dl>
+      </section>}
       </div></details>
       {!originalBinding?.compactLinks && <details name={panelGroup} className="lm-path-finder"><summary className="lm-icon-button" title="Path" aria-label="Path"><ControlIcon name="path" /></summary><div className="lm-path-controls">
         <label className="lm-picker">From<select aria-label="From" disabled={!inspectionEnabled} value={pathEndpoints.startId} onChange={event => setPathEndpoint('startId', event.target.value)}>
@@ -971,9 +979,13 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         </select></label>
         <button type="button" disabled={!hasPathChoice} onClick={clearPath}>Clear path</button>
       </div></details>}
-      <span className="lm-hint"><span className="lm-hint-measure" aria-hidden="true">Official editor · changes stay in this scene</span><span>{drift && !installedRef.current ? 'Scene could not be installed' : controlsDisabled ? 'Loading diagram…' : mode !== 'view' ? 'Official editor · changes stay in this scene' : tree ? 'Click to inspect or fold · drag to pan' : readingTree && !drift ? 'Original layout · positioned drawing elements' : 'Click to inspect · drag to pan'}</span></span>
-    </div>
   </>;
+  const toolbar = <div className="lm-viewer-toolbar" role="toolbar" aria-label="Diagram interaction">
+    {!viewOnly && <div className="lm-mode" role="group" aria-label="Mode"><button type="button" aria-pressed={mode === 'view'} disabled={controlsDisabled} onClick={() => changeMode('view')}>View</button><button type="button" aria-pressed={mode === 'edit'} disabled={controlsDisabled} onClick={() => changeMode('edit')}>Edit</button></div>}
+
+    {toolsTarget ? createPortal(tools, toolsTarget) : tools}
+    <span className="lm-hint"><span className="lm-hint-measure" aria-hidden="true">Official editor · changes stay in this scene</span><span>{drift && !installedRef.current ? 'Scene could not be installed' : controlsDisabled ? 'Loading diagram…' : mode !== 'view' ? 'Official editor · changes stay in this scene' : tree ? 'Click to inspect or fold · drag to pan' : readingTree && !drift ? 'Original layout · positioned drawing elements' : 'Click to inspect · drag to pan'}</span></span>
+  </div>;
   const warnings = sceneWarnings.length > 0 && !loading && !drift && <span className="lm-scene-warning" role="status">
     {sceneWarnings.map((item, index) => <span key={`${item.code}:${item.path}:${index}`} title={`${item.code} ${item.path ?? ''}`}>{item.message}</span>)}
   </span>;
@@ -981,15 +993,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     () => (model.presentationProfile === DRAW_SCENE_PROFILE ? null : diagramGuideTriggerLabel(model)),
     [model],
   );
-  const provenanceCaption = useMemo(() => buildCaption(buildProvenance?.tools), [buildProvenance]);
-  const provenanceNote = provenanceCaption && <div
-    className={mode === 'edit' ? 'lm-build-provenance lm-build-provenance-inline' : 'lm-build-provenance'}
-    role="note"
-    aria-label="Document build versions"
-    title={`Built with ${provenanceCaption}`}
-  >
-    <span className="lm-build-provenance-text">{provenanceCaption}</span>
-  </div>;
   const guideElements = tree
     ? nativeElementsRef.current
     : (api ? fullSceneElements(api.getSceneElementsIncludingDeleted()) : scene.elements);
@@ -1040,7 +1043,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {inspectionEnabled && hasPathChoice && <PathResultPanel key={JSON.stringify([pathEndpoints, path])} api={api} path={path} message={pathMessage} indexes={indexed.indexes} onClear={clearPath} />}
       {inspectionEnabled && path?.status === 'found' && <HighlightOverlay api={api} path={path} stageRef={stageRef} />}
       {!suspended && inspectActionTarget && createPortal(<button type="button" disabled={!inspectionEnabled || !locatedNode}
-        onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>Inspect card</button>, inspectActionTarget)}
+        aria-label="Inspect card" onClick={() => installedRef.current?.inspectLocated?.(locatedNode)}>
+          <ControlIcon name="inspect" /><span>Inspect card</span></button>, inspectActionTarget)}
       {inspectionEnabled && locatedNode && (!tree || tree.state.boxes.has(locatedNode)) && !validFocus && <HighlightOverlay api={api} indexes={indexed.indexes}
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
       {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} />
@@ -1061,9 +1065,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
         originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
-    {mode === 'view' && provenanceNote}
     </div>
-    {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}{provenanceNote}</div>}
+    {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}
     {!suspended && !loading && !transitioning && !replacementError && api && sameInstallation(installedRef.current, model, scene) &&
       (promptTarget === undefined ? mode === 'edit' || drift : promptTarget) &&
       <SceneEditPrompt key={editTarget.viewId} promptTarget={promptTarget} api={api} model={model} baseline={openedScene} target={editTarget} revision={editSource?.revision}

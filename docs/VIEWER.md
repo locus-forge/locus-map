@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T01:39:41Z"
-source_commit: "64af79df4e11"
+updated: "2026-12-27T02:54:01Z"
+source_commit: "52871d78c864"
 update_event: "user_request"
-context: "changes=M files=9"
+context: "changes=XL files=37"
 ---
 
 # Generic official Excalidraw viewer
@@ -393,9 +393,8 @@ full-screen in the same window (supporting View/Edit, Save through the outer
 document session and file lock, child **Inspector**, internal multi-view child
 traversal, and `SceneEditPrompt` provenance naming `canvasId`, `attachment`, and
 `sourcePath`) while keeping the parent viewer suspended in place so its camera,
-undo history, and selected card caption survive return. A compact single-line
-`←` return pill integrates into the existing location row (or header breadcrumb
-when no location row is shown), reserving zero extra vertical chrome rows.
+undo history, and selected card caption survive return. The
+`←` button in the header returns to the parent without moving the drawing.
 A [card link](#links-on-cards-2026-12-26) opens its target in the same tab. The destination can be a view
 in this file or a view in another registered project document. Project
 addresses, the sidebar and browser history track the active canvas. A project address with a node ID highlights the card and shows its name above the canvas.
@@ -405,7 +404,7 @@ Opening, closing or resizing **Contents** keeps the drawing still.
 Subsequent visits to the same project, document and view restore
 manual pan and zoom and pan only as far as necessary to show the target. The browser tab retains the camera on reload when session storage is available.
 A successful selection on a narrow phone closes **Contents**.
-On a linked subpage, the back arrow beside the document location returns to the source block. Hover over it to see the destination. See [link-addressed cards](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link).
+For a link to another page, the return arrow leads back to the source block. Hover over it to see the destination. See [link-addressed cards](LOCAL-DOCUMENT.md#address-a-named-card-through-a-link).
 See [Open a project](LOCAL-DOCUMENT.md#open-a-project).
 
 Expand Sources to see each linked `path:start–end` and its complete note visible once.
@@ -435,12 +434,11 @@ The canvas keeps its own zoom.
 
 Drag any edge or corner to resize the floating Inspector. The opposite edge or corner
 stays fixed. To see more of a long document, drag the lower edge of the card
-to the bottom of the viewer. This can cover the build versions. Drag the edge
-back up to reveal them. When **Dock Inspector to right** is active, drag the
-left border separator (or focus it and use `ArrowLeft`, `ArrowRight`, `Home`,
-and `End`, or adjust the **Width** slider in **Reading settings**) to resize
-the docked panel width independently of floating width (`280px` up to `1280px`,
-bounded to the stage).
+to the bottom of the viewer. Drag the same edge back up to reveal the canvas.
+When **Dock Inspector to right** is active, drag the left edge or focus it
+and use `ArrowLeft`, `ArrowRight`, `Home` or `End`. The **Width** slider in
+**Reading settings** adjusts the same docked width. It ranges from 280 to
+1280 pixels within the available space. The floating width stays unchanged.
 
 Selecting, moving or resizing the card with a pointer leaves the header free
 of a blue outline. Tab still shows which control has keyboard focus.
@@ -672,13 +670,38 @@ For editorial and C4 source diagrams, open the `ⓘ` legend button beside the mi
 
 ## Local workspace navigation (2026-12-12)
 
-The owner needs to switch projects and open sources from a single viewer. Keep project tabs at the top and the sidebar icon beside the file path. The **Contents** heading identifies the tree. The canvas starts directly below its controls in every view. Keep the title in navigation and the accessible canvas name. Omit the extra heading and question above the drawing. The document outline comes before Back in the Inspector. Select a row directly and use browser history to revisit pages. Repeating the heading on the toggle and adding previous and next buttons crowded the navigation.
+The viewer keeps one header above the canvas. **Contents** opens the page
+tree. Select a page directly or use browser history to revisit it. A card link
+shows the selected name and **Inspect card** in the same header. Opening the
+Inspector keeps the drawing in place. The outline comes before Back in the
+Inspector.
 
-For example, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer), switch project tabs, select a diagram in **Contents** and open its source in Zed. To reuse a card, choose the **Save layout to library** icon in the Inspector header in **View**. Keeping this action in **View** rather than **Edit** separates saving a layout for another drawing from saving changes to this map.
+Open **Contents** to see the selected file's full path directly below
+the page. Copy it, reveal the file or open it in Zed. The **Source** row
+identifies the author file when available. Project folder actions stay at
+the bottom of the sidebar. In narrow windows, **Projects and library**
+switches projects and **…** holds diagram options, path finding and file
+actions. Escape returns focus to the menu button.
+
+In View, press **Backspace** to return to the source of a link or leave an
+embedded diagram. A direct child can return to its parent. Select the parent
+in **Contents** when it is already visible. Otherwise the return arrow in
+the header names the destination on hover or keyboard focus. Browser history
+still follows the order in which you visited pages. Text entry and Edit
+keep their normal Backspace behavior.
+
+Open **Viewer settings** to check the running version. If the active
+document records [build versions](BUNDLE-FORMAT.md#build-provenance), the
+same panel identifies the Locus Map and Locus Draw versions that built it.
+An embedded diagram has its own record. Older documents without a record
+and native sketches show only the viewer version. Task diagrams show their
+build information under **Options**.
+
+To reuse a card, choose the **Save layout to library** icon in the Inspector header in **View**. Keeping this action in **View** rather than **Edit** separates saving a layout for another drawing from saving changes to this map.
 
 ### Opening links in the workspace (2026-12-13)
 
-The owner chose to keep the project row and local file controls available when a reader follows a link. The former one-project screen interrupted navigation and required a terminal command to open a file. A link now selects a destination in the receiving viewer. For example, follow a card link, switch to another configured library and use Back to return to the same card. The browser sends no write credentials from the link. The server still checks each requested file against its registered location before opening it.
+The owner chose to keep project switching and local file controls available when a reader follows a link. The former one-project screen interrupted navigation and required a terminal command to open a file. A link now selects a destination in the receiving viewer. For example, follow a card link, switch to another configured library and use Back to return to the same card. The browser sends no write credentials from the link. The server still checks each requested file against its registered location before opening it.
 
 ### Links on cards (2026-12-26)
 

@@ -54,7 +54,7 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
   await page.evaluate(() => window.provenanceFixture.init());
   await page.evaluate(() => window.provenanceFixture.mount('map-a/map-a.locus-map.json'));
   await page.waitForFunction(() => window.provenanceFixture.isReady());
-  await page.waitForFunction(() => document.querySelector('.lm-project-active .lm-build-provenance')?.textContent?.includes('Locus Map 0.7.5'));
+  await page.waitForFunction(() => window.provenanceFixture.isReady() && Boolean(window.provenanceFixture.cardCenter('db')));
   await settleFrames(page);
 
   const stage = page.locator('.lm-project-active .lm-viewer-stage').first();
@@ -74,12 +74,12 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
     const cardEl = active.querySelector('.lm-inspector');
     const topEl = cardEl.querySelector('.lm-inspector-top');
     const resizeEl = active.querySelector('.lm-inspector-resize');
-    const provEl = active.querySelector('.lm-build-provenance');
+    const headerEl = active.querySelector('.lm-chain-header');
     const viewerEl = active.querySelector('.lm-viewer');
     const stageEl = active.querySelector('.lm-viewer-stage');
     const cardRect = cardEl.getBoundingClientRect();
     const resizeRect = resizeEl.getBoundingClientRect();
-    const provRect = provEl.getBoundingClientRect();
+    const headerRect = headerEl.getBoundingClientRect();
     const viewerRect = viewerEl.getBoundingClientRect();
     const stageRect = stageEl.getBoundingClientRect();
     const midX = cardRect.left + cardRect.width / 2;
@@ -87,15 +87,19 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
       const hit = document.elementFromPoint(x, y);
       return hit?.dataset?.resizeEdge || hit?.className || hit?.tagName || null;
     };
+    const hitInsideStage = (x, y) => Boolean(stageEl.contains(document.elementFromPoint(x, y)));
     const topStyle = getComputedStyle(topEl);
     return {
       card: { left: cardRect.left, top: cardRect.top, right: cardRect.right, bottom: cardRect.bottom, width: cardRect.width, height: cardRect.height },
       resize: { left: resizeRect.left, top: resizeRect.top, right: resizeRect.right, bottom: resizeRect.bottom, height: resizeRect.height },
-      prov: { top: provRect.top, bottom: provRect.bottom, height: provRect.height },
+      headerBottom: headerRect.bottom,
+      hasPersistentVersion: Boolean(active.querySelector('.lm-build-provenance, .lm-viewer-version')),
       viewerBottom: viewerRect.bottom,
+      stageTop: stageRect.top,
       stageBottom: stageRect.bottom,
       gapToViewerBottom: viewerRect.bottom - cardRect.bottom,
       hitBottomCenter: hitAt(midX, viewerRect.bottom - 1),
+      hitBottomCenterInStage: hitInsideStage(midX, viewerRect.bottom - 1),
       hitBottomRight: hitAt(cardRect.right - 2, viewerRect.bottom - 1),
       hitBottomLeft: hitAt(cardRect.left + 2, viewerRect.bottom - 1),
       topOutlineStyle: topStyle.outlineStyle,
@@ -105,8 +109,10 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
   });
 
   const initial = await inspectInspector();
-  assert.ok(initial.prov.height >= 16, 'footer version strip should be present');
-  assert.ok(initial.card.bottom <= initial.stageBottom + 1, 'normal placement stays above footer strip');
+  assert.equal(initial.hasPersistentVersion, false, 'versions must stay inside Viewer settings, never in the persistent header or footer');
+  assert.ok(initial.headerBottom <= initial.stageTop + 1, 'header must stay above the diagram stage');
+  assert.ok(Math.abs(initial.viewerBottom - initial.stageBottom) <= 1, 'stage should reach the viewer bottom directly with no footer');
+  assert.ok(initial.card.bottom <= initial.stageBottom + 1, 'normal placement stays inside stage bounds');
   assert.equal(initial.topOutlineStyle, 'none', 'pointer canvas selection must not frame .lm-inspector-top');
 
   // 2. Pointer drag of .lm-inspector-top leaves no blue frame during or after drag, and keeps header focused.
@@ -123,7 +129,7 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
   assert.equal(afterMove.topOutlineStyle, 'none', 'header must not show blue frame after pointer drag');
   assert.equal(afterMove.activeClass, 'lm-inspector-top');
 
-  // 3. Drag bottom edge ('s') all the way to actual viewer bottom OVER the footer version strip.
+  // 3. Drag bottom edge ('s') all the way to actual viewer bottom.
   const midX = afterMove.card.left + afterMove.card.width / 2;
   // Grab the part of the grip outside the card. The pointer stops at the last visible pixel.
   await page.mouse.move(midX, afterMove.card.bottom + 1);
@@ -137,17 +143,16 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
 
   for (const [label, snap] of [['during bottom drag', duringBottomDrag], ['after bottom drag', atViewerBottom]]) {
     assert.ok(Math.abs(snap.gapToViewerBottom) < 1, `${label}: expected card bottom at viewer bottom, gap=${snap.gapToViewerBottom}`);
-    assert.ok(snap.card.bottom > snap.prov.top && snap.card.bottom >= snap.prov.bottom - 1, `${label}: expected card to cover footer version strip`);
     assert.ok(Math.abs(snap.card.top - afterMove.card.top) < 1, `${label}: opposite top edge must stay fixed`);
     assert.ok(Math.abs(snap.resize.bottom - snap.card.bottom) <= 1, `${label}: resize handles must stay aligned with card bottom`);
-    assert.equal(snap.hitBottomCenter, 's', `${label}: bottom edge grip must be hit-testable over footer strip`);
+    assert.equal(snap.hitBottomCenter, 's', `${label}: bottom edge grip must be hit-testable at viewer bottom`);
     assert.equal(snap.returnShown, false, `${label}: Return Inspector must not falsely appear when flush with viewer bottom`);
     assert.equal(snap.topOutlineStyle, 'none', `${label}: pointer resize must not show blue frame on header`);
   }
-  assert.deepEqual(await stage.boundingBox(), stageBefore, 'dragging over footer must not alter stage/canvas dimensions');
-  assert.deepEqual(await page.evaluate(() => window.provenanceFixture.cardCenter('db')), cardPoint, 'dragging over footer must not shift canvas camera');
+  assert.deepEqual(await stage.boundingBox(), stageBefore, 'dragging to bottom must not alter stage/canvas dimensions');
+  assert.deepEqual(await page.evaluate(() => window.provenanceFixture.cardCenter('db')), cardPoint, 'dragging to bottom must not shift canvas camera');
 
-  // Re-grab bottom edge at viewer bottom and drag back up -> shrinks cleanly and uncovers footer strip.
+  // Re-grab bottom edge at viewer bottom and drag back up -> shrinks cleanly and exposes stage/canvas at viewer bottom.
   await page.mouse.move(midX, atViewerBottom.viewerBottom - 2);
   await page.mouse.down();
   await page.mouse.move(midX, atViewerBottom.viewerBottom - 122, { steps: 4 });
@@ -156,7 +161,8 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
   const shrunk = await inspectInspector();
   assert.ok(Math.abs(shrunk.gapToViewerBottom - 120) <= 2, `expected ~120px gap after dragging up, got ${shrunk.gapToViewerBottom}`);
   assert.ok(Math.abs(shrunk.card.top - afterMove.card.top) < 1, 'opposite top edge must remain fixed on upward shrink');
-  assert.equal(shrunk.hitBottomCenter, 'lm-build-provenance', 'footer strip should be exposed again once card shrinks');
+  assert.notEqual(shrunk.hitBottomCenter, 's', 'bottom resize grip should move up with shrunk card');
+  assert.equal(shrunk.hitBottomCenterInStage, true, 'diagram stage should be exposed directly at viewer bottom once card shrinks');
 
   // 4. Tall window (1500px): drag bottom-right ('se') and bottom-left ('sw') corners all the way to viewer bottom (> 1200px height).
   await page.setViewportSize({ width: 1280, height: 1500 });

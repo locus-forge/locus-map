@@ -1,7 +1,13 @@
 import React from 'react';
 
 const strokes = {
+  inspect: 'M3 4h18v16H3zM7 8h10M7 12h7M7 16h5',
+  files: 'M14 2H5v17h14V7zM14 2v5h5M8 11h8M8 15h5',
+  more: 'M5 11a1 1 0 1 1 0 2 1 1 0 1 1 0-2M12 11a1 1 0 1 1 0 2 1 1 0 1 1 0-2M19 11a1 1 0 1 1 0 2 1 1 0 1 1 0-2',
+  refresh: 'M20 10a8 8 0 1 0-2 8M20 4v6h-6',
+  new: 'M12 5v14M5 12h14',
   discard: 'M3 11a9 9 0 1 1 2 7M3 4v7h7',
+  return: 'M9 5 3 11l6 6M4 11h11a6 6 0 0 1 6 6v2',
   back: 'M19 12H5m6-6-6 6 6 6',
   collapse: 'm7 10 5 5 5-5',
   expand: 'm7 14 5-5 5 5',

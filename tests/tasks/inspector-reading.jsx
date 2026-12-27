@@ -32,8 +32,25 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   const body = () => card()?.querySelector('.lm-commonmark-body');
   await until(() => button('T-1') && !button('T-1').disabled, 'Task viewer did not install');
   const { locusMap, locusDraw } = canvas.bundle.manifest.provenance.tools;
-  assert(host.querySelector('.lm-build-provenance')?.innerText === `Locus Map ${locusMap} · Locus Draw ${locusDraw}`,
-    'The Tasks tab must display the producing versions from its saved map');
+  const optionsDetails = host.querySelector('.lm-viewer-toolbar .lm-settings');
+  const optionsTrigger = optionsDetails?.querySelector(':scope > summary');
+  assert(!host.querySelector('.lm-viewer-toolbar > .lm-build-provenance')
+    && !host.querySelector('.lm-viewer-body .lm-build-provenance')
+    && !host.querySelector('.lm-viewer-version')
+    && optionsDetails && !optionsDetails.open,
+    'The Tasks tab must keep build versions out of its persistent toolbar and footer');
+  optionsTrigger.click();
+  const provenance = host.querySelector('.lm-viewer-toolbar .lm-settings-panel .lm-build-provenance[aria-label="Document build versions"]');
+  const provenanceEntries = provenance
+    ? [...provenance.querySelectorAll('dt')].map((dt, index) => [dt.textContent.trim(), provenance.querySelectorAll('dd')[index]?.textContent.trim()])
+    : [];
+  const provenanceRect = provenance?.getBoundingClientRect();
+  assert(provenance && provenanceRect.width > 0 && provenanceRect.height > 0
+    && provenanceEntries.length === 2
+    && provenanceEntries[0][0] === 'Locus Map' && provenanceEntries[0][1] === locusMap
+    && provenanceEntries[1][0] === 'Locus Draw' && provenanceEntries[1][1] === locusDraw,
+    'The Tasks tab must expose the producing versions inside its Diagram Options panel');
+  optionsTrigger.click();
   assert(JSON.stringify(geometry(api.getSceneElements())) === expected, 'Tasks regenerated saved card or arrow geometry');
   const initialEditor = api;
   const sameCamera = () => {
@@ -161,6 +178,18 @@ export async function checkTaskInspector({ root, host, assert, until }) {
   await until(() => section('Tasks') && !section('Tasks').disabled, 'Registered project did not open');
   section('Tasks').click();
   await until(() => button('T-1') && !button('T-1').disabled, 'Tasks section did not restore its file');
+  const header = host.querySelector('.lm-view-chain:has(.lm-task-workspace) > .lm-chain-header');
+  header.style.width = '320px';
+  for (const selector of ['.lm-settings-panel', '.lm-path-controls']) {
+    const panel = header.querySelector(selector);
+    assert(panel, 'Expected the task controls inside the header');
+    panel.parentElement.querySelector('summary').click();
+    const box = panel.getBoundingClientRect(), bounds = header.getBoundingClientRect();
+    assert(box.width > 0 && box.left >= bounds.left && box.right <= bounds.right,
+      'Task diagram controls must fit a 320px header');
+    panel.parentElement.querySelector('summary').click();
+  }
+  header.style.removeProperty('width');
   const sourcePicker = host.querySelector('[aria-label="Task source"]');
   sourcePicker.value = 'other';
   sourcePicker.dispatchEvent(new Event('change', { bubbles: true }));

@@ -34,31 +34,6 @@ export function projectRelativePath({ projectPath, documentPath, libraryPath, li
   return '';
 }
 
-export function copyableLocationPath({ projectPath, documentPath, libraryPath, libraryFolder, relativePath }) {
-  const root = normalizePath(projectPath);
-  const full = typeof documentPath === 'string' ? documentPath.trim() : '';
-  const fullNormalized = normalizePath(full);
-  if (root && fullNormalized && fullNormalized.startsWith(root + '/')) {
-    return fullNormalized.slice(root.length + 1);
-  }
-  const libRaw = typeof libraryPath === 'string' ? libraryPath.trim().replace(/[\\/]+$/u, '') : '';
-  const lib = normalizePath(libRaw);
-  const rel = typeof relativePath === 'string' ? relativePath.replace(/^\/+/u, '') : '';
-  if (rel) {
-    if (root && lib && lib.startsWith(root + '/')) {
-      return `${lib.slice(root.length + 1)}/${rel}`;
-    }
-    if (root && lib && lib === root) return rel;
-    // External library (outside workspace.projectPath): copy the real host path rather than a synthetic path.
-    if (full) return full;
-    if (libRaw) return `${libRaw}/${rel}`;
-    // Shared/public view with host paths omitted: copy the portable library-relative path.
-    return projectRelativePath({ libraryFolder, relativePath: rel });
-  }
-  if (full) return full;
-  return '';
-}
-
 export function ActionIcon({ name }) {
   switch (name) {
     case 'copy':
@@ -111,22 +86,16 @@ export function PathActionButtons({
   onStatus,
   className,
   showTooltips = true,
-  onActionHover,
 }) {
   const [copyState, setCopyState] = useState('idle');
   const [busy, setBusy] = useState(null);
   const copyTimer = useRef(null);
   const copyRequest = useRef(0);
-  const copyLabelRef = useRef(copyLabel);
-  copyLabelRef.current = copyLabel;
-  const onActionHoverRef = useRef(onActionHover);
-  onActionHoverRef.current = onActionHover;
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   useEffect(() => {
     copyRequest.current++;
     setCopyState('idle');
     if (copyTimer.current) { clearTimeout(copyTimer.current); copyTimer.current = null; }
-    onActionHoverRef.current?.('copy', copyLabelRef.current, undefined, { ifCurrent: true });
   }, [copyValue]);
 
   const manager = fileManagerName || defaultFileManagerName();
@@ -139,7 +108,6 @@ export function PathActionButtons({
     copyTimer.current = setTimeout(() => {
       setCopyState('idle');
       copyTimer.current = null;
-      onActionHoverRef.current?.('copy', copyLabelRef.current, undefined, { ifCurrent: true });
     }, delayMs);
   };
 
@@ -154,13 +122,11 @@ export function PathActionButtons({
       if (copyRequest.current !== req) return;
       setCopyState('copied');
       onStatus?.('Path copied.');
-      onActionHover?.('copy', 'Copied');
       scheduleCopyReset(1600);
     } catch {
       if (copyRequest.current !== req) return;
       setCopyState('failed');
       onStatus?.('Select the path and copy it manually.');
-      onActionHover?.('copy', 'Select and copy manually');
       scheduleCopyReset(2400);
     }
   };
@@ -188,8 +154,6 @@ export function PathActionButtons({
     aria-description={zedReason || undefined}
     aria-disabled={zedUnavailable || undefined}
     title={!showTooltips ? [zedLabel, zedReason].filter(Boolean).join(' — ') : undefined}
-    onMouseEnter={() => onActionHover?.('zed', zedLabel, zedReason)}
-    onFocus={() => onActionHover?.('zed', zedLabel, zedReason)}
     onClick={() => { if (!zedUnavailable) runAction('zed', onOpenZed); }}
   >
     <ActionIcon name="zed" />
@@ -203,8 +167,6 @@ export function PathActionButtons({
       data-path-action="copy"
       aria-label={copyLabel}
       title={!showTooltips ? copyTooltip : undefined}
-      onMouseEnter={() => onActionHover?.('copy', copyTooltip)}
-      onFocus={() => onActionHover?.('copy', copyTooltip)}
       onClick={handleCopy}
     >
       <ActionIcon name={copyState === 'copied' ? 'copied' : 'copy'} />
@@ -219,8 +181,6 @@ export function PathActionButtons({
       aria-description={revealReason || undefined}
       aria-disabled={revealUnavailable || undefined}
       title={!showTooltips ? [effectiveRevealLabel, revealReason].filter(Boolean).join(' — ') : undefined}
-      onMouseEnter={() => onActionHover?.('reveal', effectiveRevealLabel, revealReason)}
-      onFocus={() => onActionHover?.('reveal', effectiveRevealLabel, revealReason)}
       onClick={() => { if (!revealUnavailable) runAction('reveal', onReveal); }}
     >
       <ActionIcon name="finder" />
@@ -236,8 +196,6 @@ export function PathActionButtons({
         rel="noopener noreferrer"
         aria-label={browserLabel}
         title={!showTooltips ? browserTooltip : undefined}
-        onMouseEnter={() => onActionHover?.('browser', browserTooltip)}
-        onFocus={() => onActionHover?.('browser', browserTooltip)}
       >
         <ActionIcon name="browser" />
         {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{browserTooltip}</span>}
@@ -250,8 +208,6 @@ export function PathActionButtons({
         aria-description={browserReason || undefined}
         aria-disabled="true"
         title={!showTooltips ? [browserTooltip, browserReason].filter(Boolean).join(' — ') : undefined}
-        onMouseEnter={() => onActionHover?.('browser', browserTooltip, browserReason)}
-        onFocus={() => onActionHover?.('browser', browserTooltip, browserReason)}
       >
         <ActionIcon name="browser" />
         {showTooltips && <span className="lm-file-action-tip" aria-hidden="true">{browserReason ? `${browserTooltip} (${browserReason})` : browserTooltip}</span>}

@@ -643,8 +643,8 @@ async function runStandalone() {
   assert(!host.querySelector('.lm-route-context'), 'Opening embedded canvas added a .lm-route-context row');
   const headerRowsDuring = host.querySelectorAll('.lm-chain-header, .lm-document-location, .lm-route-context').length;
   assert(headerRowsDuring <= headerRowsBefore, `Header rows increased from ${headerRowsBefore} to ${headerRowsDuring}`);
-  const getReturnPill = () => host.querySelector('.lm-return-source.lm-return-pill');
-  assert(getReturnPill()?.getAttribute('aria-label') === 'Return to Overview', `Expected Return to Overview pill, got ${getReturnPill()?.getAttribute('aria-label')}`);
+  const getReturnButton = () => host.querySelector('.lm-return-source');
+  assert(getReturnButton()?.getAttribute('aria-label') === 'Return to Overview', `Expected Return to Overview pill, got ${getReturnButton()?.getAttribute('aria-label')}`);
 
   // 6b. Child readingTree rendered on Sub-Flow Root (fold button present).
   const activeChildLayer = () => host.querySelector('.lm-canvas-layer:not(.lm-canvas-suspended)');
@@ -667,7 +667,7 @@ async function runStandalone() {
     .find(btn => (btn.getAttribute('aria-label') || btn.textContent.trim()) === 'Dismiss');
   dismissAlert()?.click();
   await until(() => !host.querySelector('.lm-chain-file-message'), 'Could not dismiss failed child install error');
-  getReturnPill().click();
+  getReturnButton().click();
   await until(() => host.querySelector('.lm-chain-breadcrumb [aria-current]')?.textContent === 'Sub-Flow Root'
     && !host.querySelector('.lm-shell-controls')?.hasAttribute('inert')
     && !activeChildLayer()?.hasAttribute('inert')
@@ -680,11 +680,11 @@ async function runStandalone() {
   await until(() => card()?.querySelector('.lm-details-section .lm-details-action')?.textContent === '↘ Router Detail', 'Child drilldown action missing');
   card().querySelector('.lm-details-section .lm-details-action').click();
   await until(() => host.querySelector('.lm-chain-breadcrumb [aria-current]')?.textContent === 'Router Detail', 'Child drilldown did not navigate to Router Detail');
-  await until(() => getReturnPill()?.getAttribute('aria-label') === 'Return to Sub-Flow Root', 'Internal child return pill did not update to Return to Sub-Flow Root');
+  await until(() => getReturnButton()?.getAttribute('aria-label') === 'Return to Sub-Flow Root', 'Internal child return button did not update to Return to Sub-Flow Root');
   assert(host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sub-flow', 'Child drilldown left embedded canvas');
-  getReturnPill().click();
+  getReturnButton().click();
   await until(() => host.querySelector('.lm-chain-breadcrumb [aria-current]')?.textContent === 'Sub-Flow Root', 'Internal child ← did not return to Sub-Flow Root');
-  await until(() => getReturnPill()?.getAttribute('aria-label') === 'Return to Overview', 'Return pill did not restore Return to Overview after internal back');
+  await until(() => getReturnButton()?.getAttribute('aria-label') === 'Return to Overview', 'Return button did not restore Return to Overview after internal back');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Sub-Flow Root did not finish loading after internal back');
 
   // 7. Real UI Edit -> check SceneEditPrompt target provenance -> Save -> Return on embedded locus-map.
@@ -720,7 +720,7 @@ async function runStandalone() {
   assert(editedSketchElement?.roughness !== undefined, 'Saved sub-flow scene missing elements');
 
   // 8. Click ← Parent pill to return cleanly to Overview; verify parent never reinstalled!
-  getReturnPill().click();
+  getReturnButton().click();
   await until(() => !host.querySelector('.lm-view-chain')?.dataset.openCanvas, 'Did not return to parent diagram');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Parent diagram controls not enabled after return');
   assert(parentReadyCount === 1, `Parent DiagramViewer reinstalled on return (onReady count=${parentReadyCount})`);
@@ -751,7 +751,7 @@ async function runStandalone() {
     assert(saveButton.disabled === true, 'Save remained enabled after deferred sketch failure');
     dismissAlert()?.click();
     await until(() => !host.querySelector('.lm-chain-file-message'), 'Could not dismiss deferred sketch failure');
-    getReturnPill().click();
+    getReturnButton().click();
     await until(() => !host.querySelector('.lm-view-chain')?.dataset.openCanvas, 'Did not recover from deferred sketch failure');
     await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Parent controls remained disabled after deferred sketch failure');
   } finally {
@@ -819,10 +819,10 @@ async function runStandalone() {
     `Save masked rejected drawing error: ${host.querySelector('.lm-chain-file-message')?.textContent}`);
   assert(!host.querySelector('.lm-chain-file-path'), 'Rejected embedded drawing error must not bleed parent diagram path');
 
-  // Return pill MUST also be blocked while rejected drawing persists (proves lastSerializedRef was NOT advanced!).
-  getReturnPill().click();
+  // Return button MUST also be blocked while rejected drawing persists (proves lastSerializedRef was NOT advanced!).
+  getReturnButton().click();
   await sleep(120);
-  assert(host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sketch-notes', 'Return pill bypassed rejected drawing error');
+  assert(host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sketch-notes', 'Return button bypassed rejected drawing error');
   assert(host.querySelector('.lm-chain-file-message')?.textContent.includes('Invalid drawing geometry.'),
     'Return masked rejected drawing error');
 
@@ -835,7 +835,7 @@ async function runStandalone() {
     `Saved embedded .excalidraw did not include the newly drawn rectangle (elements=${savedSketch?.elements?.length})`);
 
   // Return cleanly from embedded Excalidraw canvas.
-  getReturnPill().click();
+  getReturnButton().click();
   await until(() => !host.querySelector('.lm-view-chain')?.dataset.openCanvas, 'Did not return from embedded Excalidraw canvas');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Parent diagram controls not active after Excalidraw return');
   assert(parentReadyCount === 1, `Parent DiagramViewer reinstalled after Excalidraw return (count=${parentReadyCount})`);
@@ -847,7 +847,7 @@ async function runStandalone() {
   await until(() => host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'heavy-sketch', '160,000-point Excalidraw canvas did not open');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, '160,000-point EmbeddedExcalidrawEditor did not finish loading');
   assert(!host.querySelector('.lm-chain-file-message'), 'Unexpected error loading 160,000-point Excalidraw canvas');
-  getReturnPill().click();
+  getReturnButton().click();
   await until(() => !host.querySelector('.lm-view-chain')?.dataset.openCanvas, 'Did not return from 160,000-point Excalidraw canvas');
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Parent controls not active after returning from 160,000-point canvas');
 
@@ -1097,26 +1097,29 @@ async function runProject() {
   await until(() => card()?.dataset.semanticId === 'gateway', 'Inspect card button did not open gateway Inspector');
   await until(() => card()?.querySelector('.lm-canvas-open-full'), 'Gateway canvas preview pop-out button missing');
 
-  const rowsBefore = active().querySelectorAll('.lm-chain-header, .lm-document-location, .lm-route-context').length;
+  const canvasBounds = () => active().querySelector('.lm-canvas-layer:not(.lm-canvas-suspended) .lm-viewer-stage').getBoundingClientRect();
+  const beforeChild = canvasBounds();
+  const header = active().querySelector('header.lm-chain-header');
+  assert(header.contains(inspectCardButton()) && header.contains(active().querySelector('.lm-located-node')),
+    'Linked card and inspection must be in the one header');
+  assert(beforeChild.top === header.getBoundingClientRect().bottom && beforeChild.bottom === innerHeight,
+    'A linked card or document build should not consume another row');
   card().querySelector('.lm-canvas-open-full').click();
   await until(() => active()?.querySelector('article')?.dataset.openCanvas === 'sub-flow', 'Embedded canvas did not open in Project mode');
   await until(() => !active()?.querySelector('.lm-mode button')?.disabled, 'Embedded canvas editor did not finish loading in Project mode');
 
-  // Verify zero extra rows, hidden .lm-route-context, single-line return pill on Row 2, and zero viewport overflow.
-  assert(!active().querySelector('.lm-route-context'), '.lm-route-context remained visible while openCanvas was active');
-  const rowsDuring = active().querySelectorAll('.lm-chain-header, .lm-document-location, .lm-route-context').length;
-  assert(rowsDuring < rowsBefore, `Expected fewer rows when .lm-route-context hides (before=${rowsBefore}, during=${rowsDuring})`);
-  const locationPill = active().querySelector('.lm-document-location .lm-return-source.lm-return-pill');
-  assert(locationPill, 'Return pill missing from Row 2 (.lm-document-location)');
+  assert(!active().querySelector('.lm-route-context'), 'Parent selection remained visible while the child was active');
+  assert(canvasBounds().top === beforeChild.top && canvasBounds().height === beforeChild.height,
+    'A nested diagram moved or shortened the drawing area');
+  const locationPill = active().querySelector('.lm-chain-header .lm-return-source');
+  assert(locationPill, 'The header did not offer a way back to the parent');
   const pillRect = locationPill.getBoundingClientRect();
-  assert(pillRect.height > 0 && pillRect.height <= 32, `Return pill height ${pillRect.height}px exceeded single-line 32px limit`);
+  assert(pillRect.height > 0 && pillRect.height <= 32, `Return button height ${pillRect.height}px exceeded single-line 32px limit`);
   assert(document.documentElement.scrollWidth <= window.innerWidth + 1,
     `Document overflowed viewport width (${document.documentElement.scrollWidth} > ${window.innerWidth})`);
-  const locationEl = active().querySelector('.lm-document-location');
-  assert(locationEl.getBoundingClientRect().right <= window.innerWidth + 1,
-    `Location row overflowed viewport right edge (${locationEl.getBoundingClientRect().right} > ${window.innerWidth})`);
+  assert(pillRect.bottom <= beforeChild.top, 'Return button covered the drawing');
 
-  // Click ← return pill: parent returns cleanly with locatedNode caption AND Inspect card intact & working!
+  // Click ← return button: parent returns cleanly with locatedNode caption AND Inspect card intact & working!
   locationPill.click();
   await until(() => !active()?.querySelector('article')?.dataset.openCanvas, 'Did not return to parent in Project mode');
   await until(() => active()?.querySelector('.lm-located-node')?.dataset.nodeId === 'gateway'

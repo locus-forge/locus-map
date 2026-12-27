@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useHeaderMenu } from './useHeaderMenu.js';
+import { buildCaption } from '../contract/provenance.js';
 import { projectBookmark } from './SavedDiagramLink.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
 import { PathActionButtons } from './PathActions.jsx';
@@ -44,20 +46,21 @@ function runtimeCacheKey(credential) {
   return `${globalThis.location?.origin ?? ''}\0${credential ?? ''}`;
 }
 
-export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject }) {
+export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject, buildTools, staticOnly = false }) {
   const cacheKey = runtimeCacheKey(workspace?.credential);
-  const [open, setOpen] = useState(false);
-  const [info, setInfo] = useState(() => runtimeCache.get(cacheKey) ?? null);
+  const { id: panelId, menu: container, trigger: triggerRef, open, close, toggle } = useHeaderMenu();
+  const [info, setInfo] = useState(() => (staticOnly ? null : (runtimeCache.get(cacheKey) ?? null)));
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState('');
-  const container = useRef(null);
   const initialPid = useRef(info?.pid);
 
   useEffect(() => {
-    setInfo(runtimeCache.get(cacheKey) ?? null);
-  }, [cacheKey]);
+    setInfo(staticOnly ? null : (runtimeCache.get(cacheKey) ?? null));
+    if (staticOnly) setError(null);
+  }, [cacheKey, staticOnly]);
 
   const loadRuntime = useCallback(async (signal) => {
+    if (staticOnly) return;
     try {
       const headers = {};
       if (workspace?.credential) headers['X-Locus-Workspace'] = workspace.credential;
@@ -74,32 +77,25 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
     } catch (failure) {
       if (failure?.name !== 'AbortError') setError('Runtime details are unavailable.');
     }
-  }, [cacheKey, workspace?.credential]);
+  }, [cacheKey, staticOnly, workspace?.credential]);
 
   useEffect(() => {
+    if (staticOnly) return;
     const controller = new AbortController();
     loadRuntime(controller.signal);
     return () => controller.abort();
-  }, [loadRuntime]);
+  }, [loadRuntime, staticOnly]);
 
   useEffect(() => {
     if (!open) return;
-    const controller = new AbortController();
-    loadRuntime(controller.signal);
-    const onKeyDown = event => { if (event.key === 'Escape') setOpen(false); };
-    const onPointerDown = event => {
-      if (container.current && !container.current.contains(event.target)) setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('pointerdown', onPointerDown, true);
-    return () => {
-      controller.abort();
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('pointerdown', onPointerDown, true);
-    };
-  }, [open, loadRuntime]);
+    const controller = staticOnly ? null : new AbortController();
+    if (controller) loadRuntime(controller.signal);
+    return () => controller?.abort();
+  }, [open, loadRuntime, staticOnly]);
 
-  if (!info && !error) return null;
+  const caption = buildCaption(buildTools);
+  const runningVersion = info?.appVersion || LOCUS_MAP_VERSION;
+  if (!info && !error && !runningVersion && !caption) return null;
   const expired = info && initialPid.current !== info.pid;
   const label = 'Viewer settings';
   const isNonDefaultPort = Boolean(info && (info.launchMode !== 'workspace' || info.port !== 8181));
@@ -133,19 +129,21 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
 
   return <div ref={container} className="lm-viewer-settings">
     <button
+      ref={triggerRef}
       type="button"
       className={triggerLabel ? 'lm-viewer-settings-trigger lm-viewer-settings-pill' : 'lm-icon-button lm-viewer-settings-trigger'}
       aria-label={label}
       title={info ? `Viewer settings (${info.host}:${info.port} · ${isWritable ? 'Writable' : 'Read-only'})` : 'Viewer settings'}
       aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
       aria-haspopup="dialog"
-      onClick={() => { setOpen(value => !value); setCopied(''); }}
+      onClick={() => { toggle(); setCopied(''); }}
     >
       {triggerLabel && <span className="lm-viewer-settings-port">{triggerLabel}</span>}
       <ControlIcon name="settings" />
       {showWarningDot && <span className="lm-viewer-settings-dot" aria-hidden="true" />}
     </button>
-    {open && <div className="lm-viewer-settings-panel" role="dialog" aria-label={label}>
+    {open && <div id={panelId} className="lm-viewer-settings-panel" role="dialog" aria-label={label}>
       <div className="lm-vs-head">
         <h3>Viewer settings</h3>
         {info && <span className={isWritable ? 'lm-vs-badge lm-vs-badge-write' : 'lm-vs-badge lm-vs-badge-ro'}>
@@ -154,13 +152,13 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
       </div>
       {expired && <p role="status">The viewer restarted. <a href="/">Open the current workspace</a> or reopen your bookmark.</p>}
       {error && <p className="lm-vs-error" role="status">{error}</p>}
-      {info && <>
+      {info ? (
         <section className="lm-vs-section" aria-label="Runtime and access">
           <h4>Runtime &amp; Access</h4>
           <dl className="lm-vs-grid">
-            {(info.appVersion || LOCUS_MAP_VERSION) && <>
+            {runningVersion && <>
               <dt>Version</dt>
-              <dd><code>v{info.appVersion || LOCUS_MAP_VERSION}</code></dd>
+              <dd><code className="lm-viewer-version">v{runningVersion}</code></dd>
             </>}
             <dt>Server</dt>
             <dd><code>{info.host}:{info.port}</code> <span className="lm-vs-muted">PID {info.pid}</span></dd>
@@ -172,7 +170,25 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
             <dd>{accessExplanation(info, isWritable)}</dd>
           </dl>
         </section>
-
+      ) : runningVersion && (
+        <section className="lm-vs-section" aria-label="Viewer version">
+          <h4>Viewer</h4>
+          <dl className="lm-vs-grid">
+            <dt>Version</dt>
+            <dd><code className="lm-viewer-version">v{runningVersion}</code></dd>
+          </dl>
+        </section>
+      )}
+      {caption && <section className="lm-vs-section lm-build-provenance" aria-label="Document build versions">
+        <h4>Document build versions</h4>
+        <dl className="lm-vs-grid">
+          <dt>Locus Map</dt>
+          <dd><code>{buildTools.locusMap}</code></dd>
+          <dt>Locus Draw</dt>
+          <dd><code>{buildTools.locusDraw}</code></dd>
+        </dl>
+      </section>}
+      {info && <>
         <section className="lm-vs-section" aria-label="Configuration source">
           <h4>Configuration</h4>
           <div className="lm-vs-config-source">
@@ -205,7 +221,7 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
               return <li key={item.id} className={current ? 'lm-vs-project lm-vs-project-current' : 'lm-vs-project'}>
                 <div className="lm-vs-project-head">
                   {onSelectProject && !current
-                    ? <button type="button" className="lm-vs-project-switch" onClick={() => { onSelectProject(item.id); setOpen(false); }}>{item.name}</button>
+                    ? <button type="button" className="lm-vs-project-switch" onClick={() => { onSelectProject(item.id); close(); }}>{item.name}</button>
                     : <strong>{item.name}</strong>}
                   {current && <span className="lm-vs-current-tag">Current</span>}
                   {item.tab && <PathActionButtons copyValue={projectBookmark(window.location.origin, item.tab).href}
