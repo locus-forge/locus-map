@@ -56,10 +56,10 @@ export function createEditHandoff({ target, before, after, model, inspectScene }
 export function downloadEditHandoff(handoff, png) {
   const name = handoff.target.title ?? handoff.target.viewId ?? 'drawing';
   const stem = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim() || 'drawing';
-  const href = png ?? URL.createObjectURL(new Blob([JSON.stringify(handoff)], { type: 'application/json' }));
+  const href = URL.createObjectURL(png ?? new Blob([JSON.stringify(handoff)], { type: 'application/json' }));
   const anchor = document.createElement('a');
   anchor.href = href;
   anchor.download = stem + (png ? '.draft.png' : '.locus-map-edits.json');
   try { anchor.click(); }
-  finally { if (!png) URL.revokeObjectURL(href); }
+  finally { URL.revokeObjectURL(href); }
 }

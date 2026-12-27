@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-26T00:21:08Z"
-source_commit: "18960e0161ef"
+updated: "2026-12-27T01:39:41Z"
+source_commit: "64af79df4e11"
 update_event: "user_request"
-context: "changes=S files=3"
+context: "changes=M files=9"
 ---
 
 # Generic official Excalidraw viewer
@@ -126,18 +126,32 @@ beside **View** and **Edit**. Viewer messages stay in English even when
 the diagram uses another language. The viewer keeps your draft in this tab.
 It sends nothing to an agent automatically.
 
-- **Copy prompt** identifies the document, source when known, model and current
-  view. It summarizes the changes since opening this view by component or
-  relation where possible. It includes text changes, approximate movement and
-  diagnostics. Check the quoted labels against the source.
-- **Download PNG** renders the full current drawing, including unsaved edits,
-  at up to 1600 pixels on its longest side. Attach it to the prompt to show
-  the surrounding layout. The image excludes viewer controls and selection.
+- **Copy prompt** summarizes the edits since opening this view. It names
+  affected components and relations, describes text and layout changes, and
+  identifies the document, view, model and source when known. Use the optional
+  field to explain what you want the agent to change. That note goes only
+  into the prompt. Paste the prompt before copying the image.
+- **Copy PNG** copies the current draft as an image. Paste it into the same
+  conversation. If clipboard access fails, use **Download PNG** and attach
+  the file. Both actions render the full drawing with unsaved edits, up to
+  1600 pixels on the longest side, without controls or selection marks.
 - **Export edits** downloads a `.locus-map-edits.json` file with the opened
   and edited scenes, exact element changes, native IDs and diagnostics. Its two
   PNG previews use the same bounds and scale around the affected area. If
   rendering fails, the file still contains the scenes. A blocked semantic edit
-  can still be shared. Native drawings also offer PNG and edit exports.
+  can still be shared. Native drawings also offer both PNG actions and edit export.
+
+For example, copying a card can leave two shapes pointing to one model item.
+Save stops because the viewer cannot tell whether the copy represents a new
+item. The panel emphasizes the affected names. Tell your agent what the copy
+should represent. For a new arrow, check which end is attached to which
+shape. An arrow that looks connected can have a free end. Share **Export edits**
+when the binding matters. The saved map does not contain the unsaved copy.
+
+For a map built from a trusted `.mjs` file, the agent compares the draft with
+the saved `.locus-map.json`, updates the authoring source and
+[rebuilds the map](LOCAL-DOCUMENT.md#source-route-updates). Check the new
+labels and connections before discarding the draft.
 
 **Discard** immediately drops the document's unsaved edits and reopens the
 saved version. A manual import returns to the opened file. With multiple edited

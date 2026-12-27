@@ -325,7 +325,7 @@ export function SketchCanvas({
     </nav>
     {libraryWarnings}
     {dirty && onDiscard ? <UnsavedChanges message={inlineStatus} onDiscard={onDiscard} disabled={!active || !ready || saving || opening}>
-      <p>Download an image of this draft or export the exact edits for your agent.</p>
+      <p>Copy or download the draft PNG, or export the exact edits for your agent.</p>
       <div className="lm-handoff-actions"><EditHandoffButton disabled={!active || !ready} readHandoff={readHandoff} /></div>
     </UnsavedChanges> : <SaveStatus message={inlineStatus} dirty={dirty} />}
     <div className="lm-viewer-toolbar" role="toolbar" aria-label="Drawing interaction">

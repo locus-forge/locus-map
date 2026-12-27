@@ -33,8 +33,17 @@ test('viewer downloads aligned edit evidence from native sketches and semantic d
   });
   const page = await browser.newPage({ viewport: { width: 1400, height: 980 } });
   page.setDefaultTimeout(10000);
-  page.on('pageerror', error => t.diagnostic(error.stack));
+  const pageErrors = [];
+  page.on('pageerror', error => {
+    pageErrors.push(error.message);
+    t.diagnostic(error.stack);
+  });
   const button = name => page.getByRole('button', { name, exact: true });
+  async function downloadPng() {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 12000 }), button('Download PNG').click()]);
+    assert.match(file.suggestedFilename(), /\.draft\.png$/);
+    return (await readFile(await file.path())).toString('base64');
+  }
   async function download({ preview = true } = {}) {
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 12000 }), button('Export edits').click()]);
     assert.match(file.suggestedFilename(), /\.locus-map-edits\.json$/);
@@ -55,12 +64,40 @@ test('viewer downloads aligned edit evidence from native sketches and semantic d
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/viewer/edit-handoff-browser.html`);
   await page.waitForFunction(() => window.handoffFixture);
   await page.evaluate(() => window.handoffFixture.sketch());
+  assert.equal(await button('Copy PNG').count(), 0);
   assert.equal(await button('Export edits').count(), 0);
   await button('Edit').click();
   await page.evaluate(() => window.handoffFixture.removePhoto());
   const { x, y } = await page.evaluate(() => window.handoffFixture.point('sketch'));
   await page.mouse.dblclick(x, y);
   await page.locator('.excalidraw-wysiwyg').fill('Exact text at export');
+
+  // Copy PNG while the text edit is active: flushes the draft, invokes clipboard.write
+  // synchronously inside the click, disables actions while pending, and matches Download PNG.
+  await page.evaluate(() => window.handoffFixture.stubClipboard('hold'));
+  await button('Copy PNG').click();
+  await page.evaluate(() => window.handoffFixture.waitClipboardWriteStart());
+  await button('Copying PNG…').waitFor();
+  assert.equal(await button('Copying PNG…').isDisabled(), true);
+  assert.equal(await button('Download PNG').isDisabled(), true);
+  assert.equal(await button('Export edits').isDisabled(), true);
+  await button('Copying PNG…').evaluate(el => el.click());
+  assert.equal((await page.evaluate(() => window.handoffFixture.clipboardWrites())).length, 1);
+  await page.evaluate(() => window.handoffFixture.releaseClipboardWrite());
+  await page.getByText('Draft PNG copied. Paste it into your prompt.', { exact: true }).waitFor();
+  assert.equal(await button('Copy PNG').isDisabled(), false);
+  assert.equal(await button('Download PNG').isDisabled(), false);
+  const [sketchCopy] = await page.evaluate(() => window.handoffFixture.clipboardWrites());
+  assert.equal(sketchCopy.syncInClick, true);
+  assert.equal(sketchCopy.userActive, true);
+  assert.equal(sketchCopy.itemCount, 1);
+  assert.equal(sketchCopy.isClipboardItem, true);
+  assert.deepEqual(sketchCopy.types, ['image/png']);
+  assert.equal(sketchCopy.blobType, 'image/png');
+  assert.equal(sketchCopy.error, null);
+  const sketchDownloadPng = await downloadPng();
+  assert.equal(sketchCopy.base64, sketchDownloadPng);
+
   const native = await download();
   assert.deepEqual(native.target, { kind: 'sketch', document: 'folder/sketch.excalidraw', projectId: 'workspace',
     mapId: 'folder/sketch.excalidraw', viewId: 'sketch', title: 'sketch', openedRevision: 'opened-sketch', knownRevision: 'opened-sketch' });
@@ -84,6 +121,31 @@ test('viewer downloads aligned edit evidence from native sketches and semantic d
   assert.deepEqual(afterCamera.preview, native.preview);
   assert.deepEqual(afterCamera.changes, native.changes);
 
+  // Fresh draft edit is reflected in a subsequent Copy PNG without stale bytes.
+  const freshPoint = await page.evaluate(() => window.handoffFixture.point('sketch'));
+  await page.mouse.dblclick(freshPoint.x, freshPoint.y);
+  if (!await page.locator('.excalidraw-wysiwyg').count()) await page.mouse.dblclick(freshPoint.x, freshPoint.y);
+  await page.locator('.excalidraw-wysiwyg').fill('Fresh draft text for copy');
+  await page.evaluate(() => window.handoffFixture.stubClipboard('resolve'));
+  await button('Copy PNG').click();
+  await page.getByText('Draft PNG copied. Paste it into your prompt.', { exact: true }).waitFor();
+  const [freshSketchCopy] = await page.evaluate(() => window.handoffFixture.clipboardWrites());
+  assert.equal(freshSketchCopy.syncInClick, true);
+  assert.equal(freshSketchCopy.blobType, 'image/png');
+  assert.notEqual(freshSketchCopy.base64, sketchCopy.base64);
+  assert.equal(freshSketchCopy.base64, await downloadPng());
+
+  // Unfinished edit aborts clipboard copy cleanly without unhandled rejections.
+  await page.evaluate(() => {
+    window.handoffFixture.stubClipboard('resolve');
+    window.handoffFixture.setResizing(true);
+  });
+  await button('Copy PNG').click();
+  await page.getByText('Finish the current edit before copying.', { exact: true }).waitFor();
+  const [unfinishedCopy] = await page.evaluate(() => window.handoffFixture.clipboardWrites());
+  assert.equal(unfinishedCopy.blobType, null);
+  await page.evaluate(() => window.handoffFixture.setResizing(false));
+
   await page.evaluate(() => window.handoffFixture.semantic());
   await button('Edit').click();
   await page.locator('.lm-edit-prompt summary').click();
@@ -105,6 +167,43 @@ test('viewer downloads aligned edit evidence from native sketches and semantic d
   assert.notEqual(semantic.preview.before, semantic.preview.after);
   await page.getByRole('textbox', { name: 'Prompt for the authoring agent' }).waitFor();
   assert.match(await page.getByRole('textbox', { name: 'Prompt for the authoring agent' }).inputValue(), /Unsupported semantic rename/);
+
+  // Semantic view: Copy PNG succeeds and matches Download PNG, then failure modes fall back to Download PNG.
+  await page.evaluate(() => window.handoffFixture.stubClipboard('resolve'));
+  await button('Copy PNG').click();
+  await page.getByText('Draft PNG copied. Paste it into your prompt.', { exact: true }).waitFor();
+  const [semanticCopy] = await page.evaluate(() => window.handoffFixture.clipboardWrites());
+  assert.equal(semanticCopy.syncInClick, true);
+  assert.equal(semanticCopy.isClipboardItem, true);
+  assert.equal(semanticCopy.blobType, 'image/png');
+  const semanticDownloadPng = await downloadPng();
+  assert.equal(semanticCopy.base64, semanticDownloadPng);
+
+  await page.evaluate(() => window.handoffFixture.stubClipboard('deny'));
+  await button('Copy PNG').click();
+  await page.getByText('Clipboard access was denied. Use Download PNG instead.', { exact: true }).waitFor();
+  assert.equal(await downloadPng(), semanticDownloadPng);
+
+  await page.evaluate(() => window.handoffFixture.stubClipboard('missing'));
+  await button('Copy PNG').click();
+  await page.getByText('Image clipboard is unavailable here. Use Download PNG instead.', { exact: true }).waitFor();
+  assert.equal(await downloadPng(), semanticDownloadPng);
+
+  await page.evaluate(() => {
+    window.handoffFixture.stubClipboard('resolve');
+    const decode = Image.prototype.decode;
+    Image.prototype.decode = function () {
+      if (!this.src.startsWith('blob:')) return decode.call(this);
+      Image.prototype.decode = decode;
+      return Promise.reject(new Error('Test renderer decode failure.'));
+    };
+  });
+  await button('Copy PNG').click();
+  await page.getByText('Could not render the draft PNG. Test renderer decode failure. Use Download PNG instead.', { exact: true }).waitFor();
+  const [renderFailedCopy] = await page.evaluate(() => window.handoffFixture.clipboardWrites());
+  assert.equal(renderFailedCopy.blobType, null);
+  assert.equal(await downloadPng(), semanticDownloadPng);
+  await page.evaluate(() => window.handoffFixture.restoreClipboard());
 
   await page.evaluate(() => {
     const decode = Image.prototype.decode;
@@ -130,4 +229,6 @@ test('viewer downloads aligned edit evidence from native sketches and semantic d
   assert.deepEqual(cases.renamed, { changedPixels: true, before: [0, 0, 255, 255], after: [0, 0, 255, 255] });
   assert.match(cases.missing.error, /no portable image data/);
   assert.deepEqual(cases.empty, { area: 'whole-scene', width: 64, error: undefined });
+  assert.deepEqual(pageErrors, []);
+  assert.deepEqual(await page.evaluate(() => window.handoffFixture.unhandledRejections()), []);
 });
