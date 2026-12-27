@@ -1,4 +1,5 @@
 import { citationFilePath } from '../contract/index.js';
+import { hasHtmlOriginal, isLinkedMarkdown } from '../contract/readingMaterials.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SourceEvidence } from './details/SourceEvidence.jsx';
 import { htmlMetaFor, htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
@@ -82,7 +83,16 @@ function CitedSources({ sources, binding }) {
   </ul>;
 }
 const NOTES_HIDDEN_KEY = 'locus-map.inspector.notesHidden';
+const FILES_HIDDEN_KEY = 'locus-map.inspector.filesHidden';
 const INSPECTOR_DOCKED_KEY = 'locus-map.inspector.docked';
+
+function materialKindTag(file) {
+  if (!file) return 'FILE';
+  if (file.kind === 'canvas') return 'MAP';
+  if (hasHtmlOriginal(file) || file.kind === 'report') return 'HTML';
+  if (file.kind === 'markdown' || isLinkedMarkdown(file)) return 'MD';
+  return 'FILE';
+}
 
 function readStorageFlag(storageKey) {
   try {
@@ -201,6 +211,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   }, [docked, stopDockDrag]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notesHidden, setNotesHidden] = useState(() => readStorageFlag(NOTES_HIDDEN_KEY));
+  const [filesHidden, setFilesHidden] = useState(() => readStorageFlag(FILES_HIDDEN_KEY));
   const [noteOnlyHidden, setNoteOnlyHidden] = useState({ focusKey: null, hidden: false });
   const [materialSelection, setMaterialSelection] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
@@ -292,6 +303,13 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       }));
     }
   };
+  const toggleFiles = () => {
+    setFilesHidden(previous => {
+      const next = !previous;
+      writeStorageFlag(FILES_HIDDEN_KEY, next);
+      return next;
+    });
+  };
   const restoredMaterialId = (restoreState?.activeMaterialId && readingIds.includes(restoreState.activeMaterialId))
     ? restoreState.activeMaterialId
     : (restoreState?.openMaterials?.find(id => readingIds.includes(id)) ?? readingIds[0]);
@@ -309,7 +327,18 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const materialEntries = readingIds
     .map(id => {
       const file = ownProp(model.reading?.files, id);
-      return file ? { id, displayPath: file.sourcePath || file.title || file.name || id, isPath: Boolean(file.sourcePath) } : null;
+      if (!file) return null;
+      const displayPath = file.sourcePath || file.title || file.name || id;
+      const isPath = Boolean(file.sourcePath);
+      const split = isPath ? displayPath.lastIndexOf('/') + 1 : 0;
+      return {
+        id,
+        displayPath,
+        isPath,
+        dirPath: split > 0 ? displayPath.slice(0, split) : '',
+        fileName: displayPath.slice(split),
+        kindTag: materialKindTag(file),
+      };
     })
     .filter(Boolean);
   function selectMaterial(id) {
@@ -445,6 +474,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
         taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden: effectiveNotesHidden, onToggleNotes: toggleNotes,
+        filesHidden, onToggleFiles: toggleFiles, materialEntries, onSelectMaterial: selectMaterial,
         readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
@@ -478,9 +508,11 @@ function attachedSourcesNote(count) {
 }
 function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
   taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden = false, onToggleNotes,
+  filesHidden = false, onToggleFiles, materialEntries = [], onSelectMaterial,
   readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
+  const filesListId = useId();
   const openDetail = () => {
     if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
   };
@@ -532,6 +564,7 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
     failedLinkedMarkdownIds,
   });
   const { citedSources, attachedCitedCount, sourceCount } = itemSources(model.reading, readingIds, item);
+  const activeMaterialIndex = Math.max(0, materialEntries.findIndex(entry => entry.id === activeReadingId));
   return <div className="lm-inspector-content">
     {activeReadingFile && <MaterialProvenance
       key={activeReadingId}
@@ -539,8 +572,42 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
       id={activeReadingId}
       binding={originalBinding}
     />}
+    {!taskPreview && materialEntries.length > 1 && <section className="lm-attached-files" data-card-section="files" data-collapsed={filesHidden ? 'true' : undefined} aria-label="Attached files">
+      <button
+        type="button"
+        className="lm-attached-files-toggle"
+        aria-expanded={!filesHidden}
+        aria-controls={filesHidden ? undefined : filesListId}
+        onClick={onToggleFiles}
+      >
+        <span className="lm-attached-files-caret" aria-hidden="true">{filesHidden ? '▸' : '▾'}</span>
+        <strong>Attached files · {materialEntries.length}</strong>
+        <span className="lm-attached-files-pos">{activeMaterialIndex + 1} / {materialEntries.length}</span>
+      </button>
+      {!filesHidden && <ul id={filesListId} className="lm-attached-files-list">
+        {materialEntries.map(entry => {
+          const active = entry.id === activeReadingId;
+          return <li key={entry.id}>
+            <button
+              type="button"
+              className="lm-attached-file"
+              data-attached-file={entry.id}
+              aria-current={active ? 'true' : undefined}
+              title={entry.displayPath}
+              onClick={() => onSelectMaterial?.(entry.id)}
+            >
+              <span className="lm-attached-file-label">
+                <span className="lm-attached-file-name">{entry.fileName}</span>
+                {entry.dirPath && <span className="lm-attached-file-dir">{entry.dirPath}</span>}
+              </span>
+              <span className="lm-attached-file-kind">{entry.kindTag}</span>
+            </button>
+          </li>;
+        })}
+      </ul>}
+    </section>}
     {missing && <p className="lm-material-notice" role="status">Section “{initialFragment}” was not found in this document.</p>}
-    {showNote && <blockquote className="lm-author-note" data-card-section="note" data-collapsed={notesHidden ? 'true' : undefined}>
+    {showNote && <blockquote className="lm-author-note" data-card-section="note" data-has-materials={readingIds.length > 0 ? 'true' : undefined} data-collapsed={notesHidden ? 'true' : undefined}>
       <button
         type="button"
         className="lm-author-note-toggle"

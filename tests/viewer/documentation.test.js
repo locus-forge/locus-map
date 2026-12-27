@@ -1238,6 +1238,31 @@ test('Inspector keeps note-only cards expanded when persisted notesHidden is set
     assert.doesNotMatch(dockedHtml, /aria-label="Move details"/);
     assert.doesNotMatch(dockedHtml, /lm-inspector-resize/);
     assert.match(dockedHtml, /class="lm-inspector-dock-resize"[^>]*role="separator"[^>]*aria-label="Docked inspector width"/);
+
+    // Multi-file cards render the header count pill and an independently collapsible Attached files section.
+    model.reading = {
+      files: {
+        guide: { kind: 'original', sourcePath: 'docs/guide.md' },
+        report: { kind: 'original', sourcePath: 'reports/summary.html' },
+      },
+      items: { [node.id]: ['guide', 'report'] },
+    };
+    const multiExpanded = render(model, 'node', node.id);
+    assert.match(multiExpanded, /class="lm-material-picker-count"[^>]*>1\/2</);
+    assert.match(multiExpanded, /class="lm-attached-files-toggle"[^>]*aria-expanded="true"/);
+    assert.match(multiExpanded, /Attached files · 2/);
+    assert.match(multiExpanded, /data-attached-file="guide"[^>]*aria-current="true"/);
+    assert.match(multiExpanded, /data-attached-file="report"/);
+    assert.match(multiExpanded, /class="lm-attached-file-kind">MD</);
+    assert.match(multiExpanded, /class="lm-attached-file-kind">HTML</);
+
+    // Persisted filesHidden collapses Attached files without affecting Note visibility.
+    store.set('locus-map.inspector.filesHidden', '1');
+    store.delete('locus-map.inspector.notesHidden');
+    const filesCollapsed = render(model, 'node', node.id);
+    assert.match(filesCollapsed, /class="lm-attached-files-toggle"[^>]*aria-expanded="false"/);
+    assert.doesNotMatch(filesCollapsed, /class="lm-attached-files-list"/);
+    assert.match(filesCollapsed, /class="lm-author-note-toggle"[^>]*aria-expanded="true"/);
   } finally {
     globalThis.localStorage = previousStorage;
   }

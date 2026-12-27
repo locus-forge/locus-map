@@ -23,6 +23,7 @@ function revealOption(menu, option) {
 
 function PathMenu({ entries, active, cardRef, headerRef, onSelect }) {
   const { id: activeId, displayPath: path } = active;
+  const activeIndex = Math.max(0, entries.findIndex(entry => entry.id === activeId));
   const listboxId = useId();
   const pickerRef = useRef(null), triggerRef = useRef(null), menuRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -110,6 +111,7 @@ function PathMenu({ entries, active, cardRef, headerRef, onSelect }) {
       aria-label={'Choose material: ' + path}
       title={path} onClick={() => setOpen(!open)}>
       <PathText entry={active} />
+      <span className="lm-material-picker-count" aria-hidden="true">{activeIndex + 1}/{entries.length}</span>
       <svg className="lm-material-picker-chevron" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M4.25 6.25 8 10l3.75-3.75" />
       </svg>

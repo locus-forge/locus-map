@@ -39,14 +39,33 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
 
   await card.locator('[data-linked-markdown="runbook"]').waitFor();
 
-  // Starts closed by default with first material active, no old tabs, no duplicate body path bar, outline before Back.
+  // Starts closed by default with first material active, count badge 1/5, collapsible Attached files list, no old tabs, no duplicate body path bar, outline before Back.
   assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
   assert.equal(await listbox.isVisible(), false);
   assert.equal(await trigger.locator('.lm-material-path-text').textContent(), 'docs/ops/runbooks/publish-score-service.md');
+  assert.equal(await trigger.locator('.lm-material-picker-count').textContent(), '1/5');
+  assert.equal(await card.locator('.lm-attached-files-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(await card.locator('.lm-attached-file').count(), 5);
+  assert.equal(await card.locator('.lm-attached-file[aria-current="true"]').getAttribute('data-attached-file'), 'runbook');
   assert.equal(await card.locator('.lm-material-tabs, .lm-material-source-top').count(), 0);
   const outlineBox = await card.locator('.lm-outline-toggle').boundingBox();
   const backBox = await card.locator('.lm-back').boundingBox();
   assert.ok(outlineBox.x < backBox.x, 'outline toggle must remain before Back');
+
+  // Attached files supports 1-click switching and independent collapse/expand from Note.
+  await card.locator('[data-attached-file="reference"]').click();
+  await card.locator('[data-linked-markdown="reference"]').waitFor();
+  assert.equal(await trigger.locator('.lm-material-picker-count').textContent(), '2/5');
+  await card.locator('.lm-attached-files-toggle').click();
+  assert.equal(await card.locator('.lm-attached-files-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(await card.locator('.lm-attached-file').count(), 0);
+  assert.equal(await card.locator('.lm-author-note-toggle').getAttribute('aria-expanded'), 'true',
+    'collapsing Attached files must not collapse Note');
+  await card.locator('.lm-attached-files-toggle').click();
+  assert.equal(await card.locator('.lm-attached-files-toggle').getAttribute('aria-expanded'), 'true');
+  await card.locator('[data-attached-file="runbook"]').click();
+  await card.locator('[data-linked-markdown="runbook"]').waitFor();
+  assert.equal(await trigger.locator('.lm-material-picker-count').textContent(), '1/5');
 
   // Click opens vertical checked list with complete paths in exact assignment order.
   await trigger.click();
@@ -209,6 +228,7 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
   await page.evaluate(() => { window.pickerFixture.setMode('local'); window.pickerFixture.inspect('worker'); });
   await card.locator('[data-linked-markdown="singleFile"]').waitFor();
   assert.equal(await card.locator('[data-material-picker]').count(), 0, 'single attachment must not render a dropdown trigger');
+  assert.equal(await card.locator('.lm-attached-files').count(), 0, 'single attachment must not render Attached files list');
   assert.equal(await card.locator('[role="listbox"]').count(), 0, 'single attachment must not render a listbox');
   const staticPath = card.locator('.lm-material-path-static');
   assert.equal(await staticPath.textContent(), 'docs/workers/single-file-worker-runbook.md');
