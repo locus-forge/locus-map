@@ -153,11 +153,13 @@
 }
 .lm-header-trigger .lm-control-icon:last-child { width: 12px; }
 .lm-file-menu > .lm-header-trigger { display: none; }
-/* Files stay outside the scrolling tree. The active file always owns the first line. */
-.lm-document-location { --file-row: 22px; --file-gap: 2px; flex: none; padding: 0 8px 5px; font-size: 12px; min-width: 0; }
+/* Only the tree scrolls. Keep the project and the selected page's files together below it. */
+.lm-rail-files {
+  --file-row: 22px; --file-gap: 2px;
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--file-gap);
+  padding: 5px 8px; border-top: 1px solid var(--lm-border); font-size: 12px;
+}
 .lm-document-location:empty { display: none; }
-.lm-project-folder { flex: none; padding: 5px 8px; border-top: 1px solid var(--lm-border); font-size: 12px; }
-.lm-project-navigation > .lm-document-location { border-bottom: 1px solid var(--lm-border); margin-bottom: 4px; }
 .lm-project-location { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--file-gap, 2px); }
 .lm-document-location[data-has-sources] .lm-project-location { grid-template-rows: repeat(2, var(--file-row)); }
 .lm-location-item { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: var(--file-row, 22px); color: var(--lm-muted); }

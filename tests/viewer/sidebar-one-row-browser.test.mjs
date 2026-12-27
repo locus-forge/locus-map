@@ -415,11 +415,18 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.deepEqual(await geometry(), beforeSave, 'Saving moved the workspace');
   });
 
-  await t.test('pinned page files keep visible rows still across source, draft and copy changes', async () => {
+  await t.test('the Contents footer keeps visible rows still across source, draft and copy changes', async () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.evaluate(() => window.sidebarFixture.mountControl());
     const aside = page.locator('.lm-project-active > article .lm-project-navigation');
-    const files = aside.getByRole('group', { name: 'Page files' });
+    const footer = aside.locator('.lm-rail-files');
+    const files = footer.getByRole('group', { name: 'Page files' });
+    const footerTop = () => footer.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const tree = el.parentElement.querySelector('nav').getBoundingClientRect();
+      const bottom = el.parentElement.getBoundingClientRect().bottom;
+      return bounds.top >= tree.bottom && bounds.bottom === bottom ? bounds.top : null;
+    });
     const current = map => rail.locator(`[aria-current="page"][data-target-map-id="${map}"]`).waitFor();
     const select = async map => {
       await rail.locator(`[data-target-map-id="${map}"]`).click();
@@ -427,6 +434,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     };
     const geometry = () => rail.evaluate(nav => ({
       top: nav.getBoundingClientRect().top,
+      height: nav.clientHeight,
       scroll: nav.scrollTop,
       rows: [...nav.querySelectorAll('.lm-tree-row')].map(row => row.getBoundingClientRect().top),
     }));
@@ -435,8 +443,13 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     const draft = 'a/api/drafts/v1/v1.locus-map.json';
     await current(first);
     assert.equal(await rail.locator('.lm-document-location').count(), 0);
+    const top = await footerTop();
+    assert.ok(top > 0, 'Paths must be pinned below the tree at the bottom of Contents');
+    assert.deepEqual(await footer.locator('[data-editor-action]').evaluateAll(items => items.map(item => item.dataset.editorAction)),
+      ['project', 'document', 'source']);
     const before = await geometry();
     await select(second);
+    assert.equal(await footerTop(), top, 'A missing source must leave the project and file in place');
     assert.deepEqual(await geometry(), before);
     assert.equal(await files.locator('[data-editor-action="source"]').count(), 0);
     await select(draft);
@@ -447,10 +460,10 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await select(first);
     assert.deepEqual(await geometry(), narrow);
     assert.deepEqual(await files.locator('code').allTextContents(), ['.locus-map/' + first, '.locus-map/a/api/api.mjs']);
-    for (const row of await files.locator('.lm-location-item').all()) {
+    for (const row of await footer.locator('.lm-location-item').all()) {
       assert.ok(await row.evaluate(item => {
         const line = item.getBoundingClientRect();
-        const label = item.querySelector('code').getBoundingClientRect();
+        const label = item.querySelector('.lm-location-name').getBoundingClientRect();
         const buttons = [...item.querySelectorAll('button')].map(b => b.getBoundingClientRect());
         return label.width > 0 && line.height <= 24 && label.height <= 20 && buttons.length === 3
           && buttons[0].left >= label.right && buttons.every(b => b.left >= line.left && b.right <= line.right
@@ -478,8 +491,11 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await select(second);
     assert.deepEqual(await geometry(), narrow);
     await page.setViewportSize({ width: 1280, height: 260 });
+    const shortTop = await footerTop();
+    assert.ok(shortTop > 0);
     await rail.evaluate(nav => { nav.scrollTop = nav.scrollHeight; });
     await page.waitForFunction(() => document.querySelector('.lm-project-active nav[aria-label="Contents"]').scrollTop > 0);
+    assert.equal(await footerTop(), shortTop, 'Scrolling the tree must leave the paths at the bottom');
     const scrolled = await geometry();
     await select('pending/pending.locus-map.json');
     assert.deepEqual(await geometry(), scrolled, 'Selecting another visible row must preserve the scroll position');
