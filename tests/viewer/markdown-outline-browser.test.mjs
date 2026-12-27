@@ -60,7 +60,9 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   assert.equal(await line(), undefined);
   await toggle.click();
   assert.deepEqual(await nav.getByRole('button').allTextContents(),
-    ['Note', 'Document start', 'Runbook', 'Обзор', 'Обзор', 'Last']);
+    ['Note', 'Runbook', 'Обзор', 'Обзор', 'Last']);
+  assert.equal(await current.textContent(), 'Note');
+  assert.equal(await nav.locator('ol > li').nth(1).evaluate(row => getComputedStyle(row).borderTopWidth), '1px');
   await nav.locator('[data-level="2"]').focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -85,9 +87,9 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await jump('Note');
   assert.equal(await line(), undefined);
   await page.keyboard.press('Space');
-  await jump('Document start');
+  await jump('Runbook');
   assert.equal(await card.locator('.lm-author-note-toggle').getAttribute('aria-expanded'), 'false');
-  assert.equal(await line(), undefined);
+  assert.equal(await line(), await page.evaluate(() => window.outlineFixture.text.split('\n').indexOf('# Runbook') + 1));
 
   await tab('local');
   await card.locator('[data-markdown-pending]').waitFor();
@@ -112,9 +114,18 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await page.waitForFunction(y => Math.abs(document.querySelector('.lm-inspector').scrollTop - y) < 2, scroll);
   assert(await sourcesSummary.evaluate(button => button === document.activeElement));
   assert.equal(await current.textContent(), 'Last');
+  await tab('single');
+  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Price forecast without dividends']);
+  assert.equal(await nav.locator('li').evaluate(row => getComputedStyle(row).borderTopWidth), '0px');
+  assert.equal(await current.textContent(), 'Price forecast without dividends');
+  assert.equal(await line(), undefined, 'the initial highlight must not select an editor line');
+  await jump('Price forecast without dividends');
+  await card.locator('h1:focus').waitFor();
+  assert.equal(await line(), 1);
   await tab('empty');
   await card.getByText('Section “missing” was not found in this document.').waitFor();
-  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Document start']);
+  assert.equal(await nav.count(), 0);
+  assert.equal(await toggle.count(), 0);
   await tab('local');
   await card.locator('[data-markdown-pending]').waitFor();
   await tab('guide');
@@ -178,4 +189,11 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
     const header = el.querySelector('.lm-inspector-top').getBoundingClientRect();
     return first.top >= header.bottom && first.bottom <= el.getBoundingClientRect().bottom;
   }), 'an offset beyond the new section length must return to the same heading');
+
+  // The same headingless document still needs a skip target after a card note.
+  await page.evaluate(() => window.outlineFixture.navigate({ kind: 'node', id: 'worker' }));
+  await nav.getByRole('button', { name: 'empty.md' }).waitFor();
+  assert.deepEqual(await nav.getByRole('button').allTextContents(), ['Note', 'empty.md']);
+  await jump('empty.md');
+  await card.locator('.lm-commonmark-body:focus').waitFor();
 });
