@@ -60,7 +60,7 @@ test('the home link recovers a stale project on the same origin and protects uns
   const home = page.getByRole('link', { name: 'Locus Map home', exact: true });
   const active = page.locator('.lm-project-active > .lm-project-active');
   const selected = name => active.locator(`[data-target-map-id="${name}/${name}.locus-map.json"][aria-current="page"]`);
-  const personal = page.getByRole('button', { name: 'Personal', exact: true });
+  const picker = page.getByRole('combobox', { name: 'Switch project' });
   const alert = page.locator('.lm-chain-file-message[role="alert"]');
 
   async function goHome() {
@@ -91,13 +91,13 @@ test('the home link recovers a stale project on the same origin and protects uns
   await selected('detail').waitFor();
 
   await page.setViewportSize({ width: 360, height: 800 });
-  await active.locator('.lm-document-controls').waitFor();
+  const files = active.getByRole('button', { name: 'Projects and library' });
   const before = await home.boundingBox();
-  assert.ok(before.x + before.width <= (await personal.boundingBox()).x);
-  assert.ok(await active.locator('.lm-project-strip').evaluate(strip => {
-    strip.scrollLeft = strip.scrollWidth;
-    return strip.scrollLeft > 0;
-  }));
+  assert.ok(before.x + before.width <= (await files.boundingBox()).x);
+  await files.click();
+  await picker.waitFor();
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
   assert.deepEqual(await home.boundingBox(), before);
   await home.click({ trial: true });
   assert.ok(await active.locator('header.lm-chain-header').evaluate(row =>
@@ -109,12 +109,12 @@ test('the home link recovers a stale project on the same origin and protects uns
   viewer = await launchWorkspace({ ...options, args: ['--port', port] });
   const current = viewer.url.searchParams.get('project');
   assert.notEqual(current, expired);
-  await personal.click();
+  await active.getByRole('button', { name: 'Personal', exact: true }).click();
   assert.match(await alert.innerText(), /PROJECT_ADDRESS_NOT_FOUND.*Unknown project for this launch.*Locus Map home/su);
   await goHome();
   assert.equal(new URL(page.url()).searchParams.get('project'), current);
-  await personal.click();
-  await active.locator('.lm-project-strip [aria-current]').filter({ hasText: 'Personal' }).waitFor();
+  await active.getByRole('button', { name: 'Personal', exact: true }).click();
+  await active.locator('.lm-project-strip button[aria-current="page"][title="Personal"]').waitFor();
   assert.equal(await alert.count(), 0);
 
   // An expired deep link fails before there is an active editor.
@@ -123,7 +123,7 @@ test('the home link recovers a stale project on the same origin and protects uns
   await goHome();
   await page.goto(`${origin}/?tab=Retired&exact=1`);
   await page.getByText('Requested project tab not found').waitFor();
-  assert.ok((await home.boundingBox()).x < (await personal.boundingBox()).x);
+  assert.ok((await home.boundingBox()).x < (await page.getByRole('navigation', { name: 'Projects' }).boundingBox()).x);
   await goHome();
 
   await page.goto(viewer.url.href);

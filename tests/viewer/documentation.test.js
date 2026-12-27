@@ -22,9 +22,9 @@ async function loadJsxModule(relPath) {
 const { Inspector } = await loadJsxModule('../../src/viewer/Inspector.jsx');
 const { HtmlPreview } = await loadJsxModule('../../src/viewer/details/HtmlPreview.jsx');
 const { htmlUrl, htmlFrameUrl, htmlMetaFor, formatByteSize } = await loadJsxModule('../../src/viewer/details/ReadingFiles.jsx');
-const { ProjectLocation, updateLocationHint } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
+const { ProjectLocation } = await loadJsxModule('../../src/viewer/ProjectLocation.jsx');
 const { UnbuiltTopicScreen } = await loadJsxModule('../../src/viewer/UnbuiltTopicScreen.jsx');
-const { copyableLocationPath, projectRelativePath } = await loadJsxModule('../../src/viewer/PathActions.jsx');
+const { projectRelativePath } = await loadJsxModule('../../src/viewer/PathActions.jsx');
 const fixture = () => JSON.parse(readFileSync(new URL('../fixtures/contract/component.json', import.meta.url)));
 const selfMap = () => {
   const model = JSON.parse(readFileSync(new URL('../fixtures/chain/model.json', import.meta.url)));
@@ -770,8 +770,8 @@ test('the location row identifies the configured project without tabs and keeps 
   assert.match(location({ name: 'topic', standalone: true }), />maps<\/span>/);
 });
 
-test('path resolution keeps display relative, copies real paths for external libraries, omits unbuilt document copy, and hides host controls on shared views', () => {
-  // Inside project root: both display and copy are project-relative.
+test('Contents shows real local paths, omits unbuilt document copy and hides host paths on shared views', () => {
+  // Portable links retain a library-relative path even on a local host.
   const inside = {
     projectPath: '/projects/repo',
     libraryPath: '/projects/repo/.locus-map',
@@ -780,9 +780,8 @@ test('path resolution keeps display relative, copies real paths for external lib
     relativePath: 'billing/billing.locus-map.json',
   };
   assert.equal(projectRelativePath(inside), '.locus-map/billing/billing.locus-map.json');
-  assert.equal(copyableLocationPath(inside), '.locus-map/billing/billing.locus-map.json');
 
-  // External library outside workspace.projectPath: display stays relative, copy returns the real host path.
+  // A portable external link can still identify its library folder.
   const external = {
     projectPath: '/projects/repo',
     libraryPath: '/libraries/maps',
@@ -791,7 +790,6 @@ test('path resolution keeps display relative, copies real paths for external lib
     relativePath: 'billing/billing.locus-map.json',
   };
   assert.equal(projectRelativePath(external), 'maps/billing/billing.locus-map.json');
-  assert.equal(copyableLocationPath(external), '/libraries/maps/billing/billing.locus-map.json');
   assert.equal(projectRelativePath({ projectPath: '/projects/repo', documentPath: '/libraries/maps/billing.json' }), '');
 
   // Unbuilt topic in ProjectLocation: no document copy button until built, source copy button present.
@@ -879,14 +877,20 @@ test('path resolution keeps display relative, copies real paths for external lib
   }));
   assert(operatorUnbuiltHtml.includes('Open source in Zed'), 'operator unbuilt screen must render body Zed button');
 
-  // ProjectLocation hover hint resets when the copy timer fires only if that copy action is still active.
-  const copiedHint = updateLocationHint(null, 'document', 'copy', 'Copied', '.locus-map/a.json', undefined);
-  assert.equal(copiedHint.label, 'Copied');
-  const resetHint = updateLocationHint(copiedHint, 'document', 'copy', 'Copy path — .locus-map/a.json', '.locus-map/a.json', undefined, { ifCurrent: true });
-  assert.equal(resetHint.label, 'Copy path');
-  const otherHint = updateLocationHint(copiedHint, 'document', 'reveal', 'Reveal in Finder — .locus-map/a.json', '.locus-map/a.json', undefined);
-  assert.equal(updateLocationHint(otherHint, 'document', 'copy', 'Copy path — .locus-map/a.json', '.locus-map/a.json', undefined, { ifCurrent: true }), otherHint);
-  assert.equal(updateLocationHint(null, 'document', 'copy', 'Copy path — .locus-map/a.json', '.locus-map/a.json', undefined, { ifCurrent: true }), null);
+  const registered = renderToStaticMarkup(React.createElement(ProjectLocation, {
+    workspace: { name: 'repo', projectPath: '/projects/repo', projectAvailable: true, zedAvailable: true },
+    library: { path: inside.libraryPath, folder: inside.libraryFolder },
+    relativePath: inside.relativePath, documentPath: inside.documentPath,
+  }));
+  assert.ok(registered.includes('>' + inside.documentPath + '</code>'));
+  assert.ok(registered.includes('Copy path — ' + inside.documentPath));
+  const shared = renderToStaticMarkup(React.createElement(ProjectLocation, {
+    workspace: { name: 'repo', projectPath: '/projects/repo', shared: true },
+    library: { path: inside.libraryPath, folder: inside.libraryFolder },
+    relativePath: inside.relativePath, documentPath: inside.documentPath, sourcePath: 'billing/billing.mjs',
+  }));
+  assert.ok(!shared.includes('/projects/repo'), 'a shared location must not expose a host path');
+  assert.match(shared, /Copy path — \.locus-map\/billing\/billing\.locus-map\.json/);
 
   // Citations and evidence sources past the 512 eager-probe cap retain enabled Zed and Reveal buttons.
   const tailModel = fixture(), tailNode = tailModel.nodes[0];

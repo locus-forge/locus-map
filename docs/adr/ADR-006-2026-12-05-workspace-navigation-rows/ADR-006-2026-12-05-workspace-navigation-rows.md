@@ -1,31 +1,36 @@
 ---
-title: "Keep library tabs and document location on fixed rows"
+title: "Keep one stable header above the canvas"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-27T01:39:42Z"
-source_commit: "64af79df4e11"
+updated: "2026-12-27T02:54:01Z"
+source_commit: "52871d78c864"
 ---
 
-# Keep library tabs and document location on fixed rows
+# Keep one stable header above the canvas
 
-## Decision
+## One workspace header (2026-12-27)
 
-Show the configured library tabs in the top row. Place the Contents toggle at
-the start of the location row, next to the path within the selected library.
-Opening or closing Contents keeps the toggle and path in place. In narrow
-windows, diagram and drawing controls use a row below the location.
+Reserve one compact header for navigation and drawing controls. This replaces
+the separate project, location and selection rows from December 5. The Home
+link and **Contents** toggle stay at the left. Keep short project lists in
+reach. Use a picker for longer lists and group secondary tools in menus when
+space runs short.
 
-## Reason
+Readers following a card link used to lose drawing space to an extra row.
+The document build caption also took space away from every map. Place the
+card name and **Inspect card** in the header. Keep the running version and
+the document's producing versions separate inside **Viewer settings**.
+Show the full file path and copy action under the selected page in **Contents**.
+This lets readers check and copy the path without opening a floating panel.
 
-Readers can switch libraries and identify the current document in a side-by-side
-window. The toggle stays where the reader clicked it.
-
-## Reader example
-
-In a narrow window, select Billing in the top row and open a map in its Releases
-folder. Open and close Contents from the start of the location row. The map's
-folder and the toggle stay in the same positions.
+For example, follow a link to a service with **Contents** closed. Inspect the
+card, open an attached diagram, then return. The top and bottom of the map
+stay in place. Open **Contents** to copy the saved path or open the source.
+When the tree already shows the return destination, its row is enough.
+Keep a compact return arrow for embedded diagrams and link origins that
+would otherwise be hard to find. **Backspace** follows that same return
+in View. Editing and text entry retain their own keyboard behavior.
 
 See [registering project tabs](../../VIEWER-LAUNCH.md#register-project-tabs) and
 [opening a project](../../LOCAL-DOCUMENT.md#open-a-project).
@@ -84,8 +89,8 @@ in place. Close Contents to see the hidden area again, or choose
 ## Return home after a restart (2026-12-16)
 
 The owner chose the Locus Map icon as a way home when a tab still points
-to a previous launch. Keep it at the far left of the project row, outside
-the scrolling tabs. The Contents toggle stays on the location row.
+to a previous launch. Keep it at the far left of the header. The **Contents**
+toggle stays next to it.
 
 For example, if opening Personal fails because its project ID expired,
 choose the icon and then Personal. [Workspace home](../../VIEWER-LAUNCH.md#recover-a-running-workspace)

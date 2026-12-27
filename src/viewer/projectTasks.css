@@ -2,8 +2,9 @@
 .lm-project-sections button { padding: 2px 8px; font: inherit; color: var(--lm-muted); border-radius: var(--lm-radius-xs); }
 .lm-view-chain:has(.lm-project-sections) .lm-project-strip button { min-height: 30px; }
 .lm-project-sections button[aria-pressed="true"], .lm-task-rail [aria-pressed="true"] { background: var(--lm-accent-soft); color: var(--lm-accent-ink); font-weight: 600; }
-.lm-task-source, .lm-task-rail-heading { display: flex; align-items: center; gap: 12px; }
-.lm-task-source { padding: 6px 16px; border-bottom: 1px solid var(--lm-border); background: var(--lm-ground); font-size: 12px; }
+.lm-task-rail-heading { display: flex; align-items: center; gap: 12px; }
+.lm-task-source { display: grid; gap: 4px; overflow-wrap: anywhere; padding: 8px 0; border-bottom: 1px solid var(--lm-border); background: var(--lm-ground); font-size: 12px; }
+.lm-task-source select { min-width: 0; }
 .lm-task-source code, .lm-task-rail nav span { color: var(--lm-muted); font-family: var(--lm-mono); }
 .lm-task-workspace { display: flex; flex: 1; min-height: 0; }
 .lm-task-rail { flex: 0 0 min(270px, 28%); padding: 14px; overflow: auto; background: var(--lm-ground); border-right: 1px solid var(--lm-border); }

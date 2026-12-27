@@ -1,4 +1,4 @@
-import { RailToggle } from './ControlIcon.jsx';
+import { ControlIcon, RailToggle } from './ControlIcon.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
@@ -22,7 +22,6 @@ import { ViewerSettings } from './ViewerSettings.jsx';
 import { savedDiagramAddress } from './SavedDiagramLink.jsx';
 import { sketchView } from '../bundle/sketch.js';
 import { attachFileErrorContext, errorHint, targetFilePath } from './fileError.js';
-import { LOCUS_MAP_VERSION } from './version.js';
 
 const EXPLICIT_FILE_PATH = Symbol('explicitFilePath');
 const offersTasks = project => Boolean(project?.legacy || project?.taskSources?.length);
@@ -175,6 +174,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const [history] = useState(() => createProjectHistory(window, projectClient.id, workspace?.credential, workspace?.initialTasks));
   const [launchUrl] = useState(() => initialUrl ?? window.location.href);
   const [catalog, setCatalog] = useState(null);
+  const [taskToolbar, setTaskToolbar] = useState(null);
   const [tasksOpen, setTasksOpen] = useState(Boolean(workspace?.initialTasks));
   const host = useRef(null), priorSection = useRef(tasksOpen);
   useLayoutEffect(() => {
@@ -201,14 +201,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const contents = useMemo(() => catalog && projectContents(catalog), [catalog]);
   const collapsedGroups = groupPreference ?? contents?.initiallyCollapsed;
   const [width, onResize] = useState(284);
-  const [narrowHeader] = useState(() => window.matchMedia('(max-width: 540px)'));
-  const [narrow, setNarrow] = useState(narrowHeader.matches);
-  useEffect(() => {
-    const resize = () => setNarrow(narrowHeader.matches);
-    narrowHeader.addEventListener('change', resize);
-    resize();
-    return () => narrowHeader.removeEventListener('change', resize);
-  }, [narrowHeader]);
   const [railOpen, setRailOpen] = useState(() => window.innerWidth > 1024);
   const railScroll = useMemo(() => ({ current: readerPreferences(selectedId).scroll }), [selectedId]);
   const input = useRef(null);
@@ -1060,20 +1052,24 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
     }
   }
-  const compactHeader = Boolean(narrow && (projects?.length || catalog?.library?.tab));
-  const libraryActions = catalog?.library && <div className="lm-library-actions">
+  const libraryButtons = catalog?.library && <div className="lm-library-actions">
     {catalog.library.sketches && <button type="button" aria-label="New drawing" title="New drawing"
-      onClick={() => transition({ project: selected.current, sketchDraft: true })}>New<span> drawing</span></button>}
+      onClick={() => transition({ project: selected.current, sketchDraft: true })}><ControlIcon name="new" /><span>New drawing</span></button>}
     <button type="button" aria-label="Refresh library" title="Refresh library" disabled={refreshing || Boolean(pending)}
-      onClick={refreshLibrary}>Refresh<span> library</span></button>
+      onClick={refreshLibrary}><ControlIcon name="refresh" /><span>Refresh library</span></button>
   </div>;
-  const libraryRail = { contents, width, onResize, railScroll, collapsedGroups, onToggleGroup: toggleGroup,
+  const libraryActions = !railOpen && libraryButtons;
+  const libraryRail = {
+    actions: libraryButtons,
+    projectFolder: catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
+      onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()} />,
+    contents, width, onResize, railScroll, collapsedGroups, onToggleGroup: toggleGroup,
     onExpandAll: () => setCollapsedGroups(new Set()) };
   function libraryRailToggle(id, index) {
     return index ? <RailToggle open={railOpen} controls={id} onClick={toggleRail} /> : null;
   }
-  function libraryRailPanel(id, index, route, tree, visible) {
-    return index && railOpen ? <ProjectRail id={id} catalog={index} route={route} active={visible} onNavigate={navigate}
+  function libraryRailPanel(id, index, route, tree, visible, location) {
+    return index && railOpen ? <ProjectRail id={id} catalog={index} route={route} active={visible} onNavigate={navigate} location={location}
       {...libraryRail} contents={tree} collapsedGroups={visible ? collapsedGroups : tree.initiallyCollapsed} /> : null;
   }
   const openDetail = (slot, destination) => {
@@ -1162,16 +1158,14 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       taskSources: catalog.library.taskSources,
       inputMaps: catalog.library.inputMaps,
     } : null);
-  const projectTabs = <><ProjectTabs projects={projects} selected={selected.current} onSelect={selectProjectTab} />{effectiveWorkspace && offersTasks(currentProject) && <nav className="lm-project-sections" aria-label="Project sections">
+  const projectTabs = Boolean(projects?.length || (effectiveWorkspace && offersTasks(currentProject))) && <><ProjectTabs projects={projects} selected={selected.current} onSelect={selectProjectTab} />{effectiveWorkspace && offersTasks(currentProject) && <nav className="lm-project-sections" aria-label="Project sections">
     <button type="button" aria-pressed={!tasksOpen} onClick={() => showTasks(false)}>Maps</button>
     <button type="button" aria-pressed={tasksOpen} disabled={Boolean(prompt || pending)} onClick={() => showTasks(true)}>Tasks</button>
   </nav>}</>;
-  const versionBadge = LOCUS_MAP_VERSION
-    ? <span className="lm-viewer-version" title={`Locus Map v${LOCUS_MAP_VERSION}`}>v{LOCUS_MAP_VERSION}</span>
-    : null;
-  const viewerSettings = <><ViewerSettings workspace={workspace} selectedProjectId={selectedId}
+  const renderSettings = buildTools => <ViewerSettings workspace={workspace} selectedProjectId={selectedId}
     canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
-    onSelectProject={workspace ? selectProjectTab : undefined} />{versionBadge}</>;
+    onSelectProject={workspace ? selectProjectTab : undefined} buildTools={buildTools} />;
+  const viewerSettings = renderSettings();
   const libraryWarnings = contents?.diagnostics.length
     ? <LibraryWarnings key={selectedId} diagnostics={contents.diagnostics} />
     : null;
@@ -1179,7 +1173,12 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const slotCatalog = visible ? catalog : slot.catalog;
     const slotContents = visible ? contents : slot.contents;
     const slotReturnTo = projectReturnTarget(slotCatalog, slot.entry.route, slot.entry.returnTo, slotContents, slot.installation);
+    const destination = visible && railOpen && slotReturnTo && slotContents?.destination(slot.entry.route);
+    const parent = destination && slotContents.rowByKey.get(destination.ancestors.at(-1));
+    const returnInTree = Boolean(parent && !slotReturnTo.route.node && sameProjectRoute(parent, slotReturnTo.route)
+      && !destination.ancestors.some(key => collapsedGroups.has(key)));
     const sketchReturn = slotReturnTo ? {
+      inTree: returnInTree,
       title: destinationTitle(slotCatalog?.documents?.find(doc => doc.id === slotReturnTo.route.map), slotReturnTo.route.view, slotReturnTo.title),
       onReturn: () => navigate(slotReturnTo.route),
     } : null;
@@ -1208,7 +1207,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         catalog={slotCatalog} contents={slotContents} active={visible}
         onInstalled={editor => slot.onInstalled(editor)} controls={projectTabs} openFile={openFile}
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
-        compactHeader={compactHeader}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
         libraryWarnings={visible && !tasksOpen ? libraryWarnings : null}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
@@ -1217,57 +1215,46 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         refreshing={refreshing} busy={Boolean(pending)}
         onRefresh={slotCatalog?.library ? refreshLibrary : undefined}
         onNavigate={navigate}
-        location={visible && Boolean(catalog?.workspace || libraryActions) && <>
-          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
-            onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()} />}
-          {libraryActions}
-        </>} />
+        libraryActions={visible && libraryActions} />
       : slot.unbuilt ? <UnbuiltTopicScreen doc={unbuiltDoc} catalog={slotCatalog} active={visible}
         onInstalled={editor => slot.onInstalled(editor)} controls={projectTabs} openFile={openFile}
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
-        compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
+        returnTo={visible ? sketchReturn : null}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back}
         libraryWarnings={visible && !tasksOpen ? libraryWarnings : null}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
         railToggle={libraryRailToggle('lm-unbuilt-contents-' + slot.key, slotCatalog)}
-        side={libraryRailPanel('lm-unbuilt-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
+        side={libraryRailPanel('lm-unbuilt-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible,
+          visible && catalog?.workspace && <ProjectLocation showProject={false} workspace={catalog.workspace} library={catalog.library}
+            folder={unbuiltFolder} isDraft={unbuiltIsDraft}
+            sourcePath={unbuiltDoc?.sourcePath} documentLabel="Built map not created yet"
+            onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />)}
         isDraft={unbuiltIsDraft}
         onOpenSource={() => openInZed(unbuiltMapId, 'source')}
         onBuild={visible && !tasksOpen && unbuiltDoc?.buildVersion && slotCatalog?.workspace?.buildAvailable
           ? () => buildTopic(slot, unbuiltDoc) : undefined}
         busy={refreshing || Boolean(pending)}
         onOpenBuilt={viewId => navigate({ map: unbuiltMapId, view: viewId })}
-        location={visible && <>
-          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
-            folder={unbuiltFolder} isDraft={unbuiltIsDraft}
-            sourcePath={unbuiltDoc?.sourcePath} documentLabel="Built map not created yet"
-            onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()}
-            onOpenSource={() => openInZed(unbuiltMapId, 'source')} onRevealSource={() => revealInFileManager(unbuiltMapId, 'source')} />}
-          {libraryActions}
-        </>} />
+        libraryActions={visible && libraryActions} />
       : slot.sketch ? <SketchCanvas session={slot.session} onDiscard={() => discard(slot)} opening={Boolean(pending)} initialCamera={slot.camera} active={visible} onInstalled={editor => slot.onInstalled(editor)}
         onInstallError={slot.onInstallError} controls={projectTabs} route={slot.entry.route} openFile={openFile} error={visible ? message : null} onFileError={reportDocumentError}
         fileMessage={visible ? <FileMessage error={message} onOpenLatest={openLatest} rebuildAvailable={Boolean(rebuildInput)} onRebuild={rebuild} onDismiss={dismissMessage} /> : null}
-        compactHeader={compactHeader} returnTo={visible ? sketchReturn : null}
+        returnTo={visible ? sketchReturn : null}
         canBack={visible ? history.canBack : slot.canBack} onBack={history.back} savedAddress={sketchSavedAddress}
         libraryWarnings={visible && !tasksOpen ? libraryWarnings : null}
         viewerSettings={visible && !tasksOpen ? viewerSettings : null}
         railToggle={libraryRailToggle('lm-sketch-contents-' + slot.key, slotCatalog)}
-        side={libraryRailPanel('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible)}
-        location={visible && <>
-          {catalog?.workspace && <ProjectLocation workspace={catalog.workspace} library={catalog.library}
+        side={libraryRailPanel('lm-sketch-contents-' + slot.key, slotCatalog, slot.entry.route, slotContents, visible,
+          visible && catalog?.workspace && <ProjectLocation showProject={false} workspace={catalog.workspace} library={catalog.library}
             documentPath={slot.session.binding?.documentPath} relativePath={slot.session.binding?.path ?? slot.entry.route?.map}
             folder={sketchFolder || slot.session.binding?.path} isDraft={sketchIsDraft}
             documentLabel="Open drawing in Zed"
-            onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()}
-            onOpenDocument={() => openInZed(slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />}
-          {libraryActions}
-        </>} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session} onDiscard={(_session, viewId) => discard(slot, viewId)}
+            onOpenDocument={() => openInZed(slot.entry.route?.map)} onRevealDocument={() => revealInFileManager(slot.entry.route?.map)} />)}
+        libraryActions={visible && libraryActions} /> : <InstalledViewChain installation={slot.installation} editorSession={slot.session} onDiscard={(_session, viewId) => discard(slot, viewId)}
         stage={{ viewId: slot.viewId, camera: slot.camera, active: visible, restoreDraft: slot.restoreDraft,
           onInstalled: editor => slot.onInstalled(editor), onInstallError: slot.onInstallError }}
-        project={{ projectTabs, openLatest: visible ? openLatest : undefined, libraryWarnings: visible && !tasksOpen ? libraryWarnings : null, viewerSettings: visible && !tasksOpen ? viewerSettings : null, libraryActions: visible ? libraryActions : null, compactHeader, returnTo: slotReturnTo, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
+        project={{ projectTabs, openLatest: visible ? openLatest : undefined, libraryWarnings: visible && !tasksOpen ? libraryWarnings : null, renderSettings: visible && !tasksOpen ? renderSettings : null, libraryActions: visible && (!railOpen || !slot.entry.route) ? libraryButtons : null, returnTo: slotReturnTo && { ...slotReturnTo, inTree: returnInTree }, route: slot.entry.route, contents: slotContents, catalog: slotCatalog, railOpen, toggleRail, navigate, back: history.back,
           libraryRail: visible ? libraryRail : { ...libraryRail, contents: slot.contents, collapsedGroups: slot.contents?.initiallyCollapsed },
-          openProjectInZed: () => openInZed(), revealProjectInFileManager: () => revealInFileManager(),
           openMapInZed: () => openInZed(slot.entry.route?.map), revealMapInFileManager: () => revealInFileManager(slot.entry.route?.map),
           openSourceInZed: () => openInZed(slot.entry.route?.map, 'source'), revealSourceInFileManager: () => revealInFileManager(slot.entry.route?.map, 'source'),
           canBack: visible ? history.canBack : slot.canBack, openDetail: destination => openDetail(slot, destination),
@@ -1305,19 +1292,14 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }} />
     <div className={tasksOpen ? 'lm-project-staged' : 'lm-project-active'} inert={tasksOpen ? '' : undefined}>
     {!active && <article className="lm-view-chain">
-      <ViewerHeader>
-        {projectTabs}
+      <ViewerHeader projects={projectTabs} railToggle={catalog && <RailToggle open={railOpen} controls="lm-startup-contents" onClick={toggleRail} />}
+        libraryActions={libraryActions}>
         {!tasksOpen && libraryWarnings}
         <div className="lm-chain-actions"><button type="button" disabled={!catalog} onClick={openFile}>Open chain file</button></div>
         {!tasksOpen && viewerSettings}
       </ViewerHeader>
-      {!catalog?.workspace && startupFileMessage}
-      <div className={catalog?.workspace ? 'lm-chain-current lm-current-with-location' : 'lm-chain-current'}>
-        {catalog?.workspace && <div className="lm-document-location">
-          <ProjectLocation workspace={catalog.workspace} library={catalog.library} onOpenProject={() => openInZed()} onRevealProject={() => revealInFileManager()} />{libraryActions}
-        </div>}
-        {catalog && <RailToggle open={railOpen} controls="lm-startup-contents" onClick={toggleRail} />}
-        {catalog?.workspace && message && <div className="lm-document-chrome">{startupFileMessage}</div>}
+      {startupFileMessage}
+      <div className="lm-chain-current">
         {catalog && railOpen && <ProjectRail id="lm-startup-contents" catalog={catalog} onNavigate={navigate} {...libraryRail} />}
         <div className="lm-chain-layout">
           {!message && <div className="lm-empty" role="status">{pending ? `Opening ${pending}…` : projectProblem ? projectProblem.message : catalog?.library && !catalog.entry ? 'No saved maps found in this library.' : catalog ? 'Open a saved project map.' : 'Loading project…'}</div>}
@@ -1327,9 +1309,13 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     {[active && renderSlot(active, true), staged && staged !== active && renderSlot(staged, false)]}
     </div>
     {tasksOpen && <article className="lm-view-chain">
-      <ViewerHeader>{projectTabs}{libraryWarnings}{viewerSettings}</ViewerHeader>
+      <ViewerHeader projects={projectTabs}>
+        {libraryWarnings}
+        <div className="lm-shell-controls" ref={setTaskToolbar} />
+        {viewerSettings}
+      </ViewerHeader>
       <FileMessage error={message} onOpenLatest={openLatest} onDismiss={dismissMessage} />
-      {(projects || currentProject) ? <ProjectTasks key={selectedId} project={currentProject} workspace={effectiveWorkspace} />
+      {(projects || currentProject) ? <ProjectTasks key={selectedId} project={currentProject} workspace={effectiveWorkspace} toolbarTarget={taskToolbar} />
         : !error && <p className="lm-task-message" role="status">Loading projects…</p>}
     </article>}
     {active && pending && !prompt && <p className="lm-project-pending" role="status">Opening {pending}…</p>}

@@ -1,15 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { PathActionButtons, copyableLocationPath, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
-
-export function updateLocationHint(prev, action, kindKey, label, text, reason, options) {
-  if (options?.ifCurrent && (prev?.action !== action || prev?.kind !== kindKey)) return prev;
-  return {
-    action,
-    kind: kindKey,
-    label: label.replace(` — ${text}`, ''),
-    reason,
-  };
-}
+import { PathActionButtons, defaultFileManagerName, projectRelativePath } from './PathActions.jsx';
 
 function LocationItem({
   action,
@@ -27,15 +17,9 @@ function LocationItem({
   zedLabel,
   zedUnavailable,
   onOpenZed,
-  activeHint,
-  onHoverAction,
   onStatus,
   className,
 }) {
-  const hintMatches = activeHint && activeHint.action === action;
-  const hintText = hintMatches
-    ? [activeHint.label, text, fullPath, activeHint.reason].filter((part, index, list) => part && list.indexOf(part) === index).join('\n')
-    : '';
   const manager = fileManagerName || defaultFileManagerName();
   const effectiveRevealLabel = revealLabel || (kind === 'directory' ? `Open in ${manager}` : `Reveal in ${manager}`);
 
@@ -59,16 +43,14 @@ function LocationItem({
       onOpenZed={hideHostActions ? undefined : onOpenZed}
       showTooltips={false}
       onStatus={onStatus}
-      onActionHover={(kindKey, label, reason, options) => onHoverAction(prev =>
-        updateLocationHint(prev, action, kindKey, label, text, reason, options))}
     />
-    {hintMatches && <span className="lm-editor-hint" aria-hidden="true">{hintText}</span>}
   </span>;
 }
 
 export function ProjectLocation({
   workspace,
   library,
+  showProject = true,
   documentPath,
   relativePath,
   folder,
@@ -82,7 +64,6 @@ export function ProjectLocation({
   onOpenSource,
   onRevealSource,
 }) {
-  const [activeHint, setActiveHint] = useState(null);
   const [statusMessage, setStatusMessage] = useState('');
   useEffect(() => {
     if (!statusMessage) return;
@@ -97,67 +78,28 @@ export function ProjectLocation({
   const editorUnavailable = !workspace.zedAvailable && 'Zed is unavailable on the viewer host.';
   const fileManagerUnavailable = workspace.fileManagerAvailable === false && `${manager} is unavailable on the viewer host.`;
 
-  const displayDocumentPath = projectRelativePath({
-    projectPath: workspace.projectPath,
-    documentPath,
-    libraryPath: library?.path,
-    libraryFolder: library?.folder ?? '.locus-map',
-    relativePath,
-  }) || folder || '';
-
-  const documentCopyValue = (documentPath || relativePath)
-    ? copyableLocationPath({
-      projectPath: workspace.projectPath,
-      documentPath,
-      libraryPath: library?.path,
-      libraryFolder: library?.folder ?? '.locus-map',
-      relativePath,
-    })
-    : undefined;
-
-  const displaySourcePath = sourcePath
-    ? projectRelativePath({
-      projectPath: workspace.projectPath,
-      libraryPath: library?.path,
-      libraryFolder: library?.folder ?? '.locus-map',
-      relativePath: sourcePath,
-    })
-    : '';
-  const sourceCopyValue = sourcePath
-    ? copyableLocationPath({
-      projectPath: workspace.projectPath,
-      libraryPath: library?.path,
-      libraryFolder: library?.folder ?? '.locus-map',
-      relativePath: sourcePath,
-    })
-    : undefined;
-  const fullSourcePath = sourcePath && library?.path
-    ? `${library.path.replace(/[\\/]+$/u, '')}/${sourcePath}`
-    : displaySourcePath;
-
-  const hasDocument = Boolean(displayDocumentPath || documentPath);
+  // A shared workspace exposes portable paths only, even when the host knows an absolute path.
+  const filePath = (relative, absolute) => {
+    if (!hideHostActions && absolute) return absolute;
+    if (!relative) return '';
+    if (!hideHostActions && library?.path) return `${library.path.replace(/[\\/]+$/u, '')}/${relative}`;
+    return projectRelativePath({ libraryFolder: library?.folder ?? '.locus-map', relativePath: relative });
+  };
+  const savedPath = filePath(relativePath, documentPath);
+  const authorPath = filePath(sourcePath);
+  const hasDocument = Boolean(savedPath || folder);
   const projectLabel = workspace.sourceDeclared ? 'Open source project in Zed' : 'Open project in Zed';
   const projectUnavailable = !workspace.projectAvailable && 'Project directory unavailable.';
   const docUnavailable = !documentPath && 'No registered document.';
 
-  const clearIfUnfocused = event => {
-    if (!event.currentTarget.contains(document.activeElement)) setActiveHint(null);
-  };
-
-  return <div className="lm-project-location" role="group" aria-label="Project and map location"
-    onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.querySelector('button:hover')) {
-        setActiveHint(null);
-      }
-    }}
-    onMouseLeave={clearIfUnfocused}
-    onKeyDown={event => { if (event.key === 'Escape') setActiveHint(null); }}>
-    <LocationItem
+  if (!showProject && !hasDocument && !sourcePath) return null;
+  return <div className="lm-project-location" role="group" aria-label={showProject ? 'Project location' : 'Page files'}>
+    {showProject && <LocationItem
       action="project"
       className="lm-location-project-item"
       text={library?.standalone ? workspace.name : library?.name ?? workspace.name}
-      fullPath={workspace.projectPath}
-      copyValue={workspace.projectPath}
+      fullPath={hideHostActions ? undefined : workspace.projectPath}
+      copyValue={hideHostActions ? undefined : workspace.projectPath}
       kind="directory"
       fileManagerName={manager}
       hideHostActions={hideHostActions}
@@ -167,18 +109,15 @@ export function ProjectLocation({
       zedLabel={projectLabel}
       zedUnavailable={editorUnavailable || projectUnavailable}
       onOpenZed={onOpenProject}
-      activeHint={activeHint}
-      onHoverAction={setActiveHint}
       onStatus={setStatusMessage}
-    />
+    />}
     {hasDocument && <LocationItem
       action="document"
       className="lm-location-document-item"
-      text={displayDocumentPath}
+      text={savedPath || folder}
       isCode
       badge={isDraft ? 'DRAFT' : null}
-      fullPath={documentPath}
-      copyValue={documentCopyValue || undefined}
+      copyValue={savedPath || undefined}
       kind="file"
       fileManagerName={manager}
       hideHostActions={hideHostActions}
@@ -188,16 +127,14 @@ export function ProjectLocation({
       zedLabel={documentLabel}
       zedUnavailable={editorUnavailable || docUnavailable}
       onOpenZed={onOpenDocument}
-      activeHint={activeHint}
-      onHoverAction={setActiveHint}
       onStatus={setStatusMessage}
     />}
     {sourcePath && (hideHostActions || onOpenSource || onRevealSource) && <LocationItem
       action="source"
       className="lm-location-source-item"
-      text="Source"
-      fullPath={fullSourcePath}
-      copyValue={sourceCopyValue || undefined}
+      text={`Source · ${sourcePath.split('/').at(-1)}`}
+      fullPath={authorPath}
+      copyValue={authorPath || undefined}
       kind="file"
       fileManagerName={manager}
       hideHostActions={hideHostActions}
@@ -207,10 +144,8 @@ export function ProjectLocation({
       zedLabel="Open source in Zed"
       zedUnavailable={editorUnavailable}
       onOpenZed={onOpenSource}
-      activeHint={activeHint}
-      onHoverAction={setActiveHint}
       onStatus={setStatusMessage}
     />}
-    {statusMessage && <span className="lm-sr-only" role="status">{statusMessage}</span>}
+    {statusMessage && <span className="lm-location-status" role="status">{statusMessage}</span>}
   </div>;
 }

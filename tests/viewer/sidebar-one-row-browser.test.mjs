@@ -244,7 +244,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
 
     // Narrow viewport (320x480): no header overflow, no panel clipping, and list scrolls cleanly
     await page.setViewportSize({ width: 320, height: 480 });
-    await active.locator('.lm-document-controls').waitFor({ state: 'visible' });
+    assert.equal(await active.locator('.lm-chain-header').count(), 1);
     const narrowHeader = active.locator('.lm-chain-header:has(.lm-mode)');
     assert.ok(await narrowHeader.evaluate(row => row.scrollWidth <= row.clientWidth),
       'Narrow header with Library warnings must not overflow');
@@ -324,7 +324,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     }
   });
 
-  await t.test('editing, reverting and saving keep the workspace still with Back and both header layouts', async () => {
+  await t.test('editing, reverting and saving keep the workspace still with Back and optional project tabs', async () => {
     const active = page.locator('.lm-project-active > .lm-view-chain');
     const mode = active.locator('.lm-mode');
     const status = active.locator('.lm-save-status');
@@ -338,7 +338,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
       await active.locator('.lm-chain-back').waitFor();
       for (const width of [320, 390, 1360]) {
         await page.setViewportSize({ width, height: 900 });
-        await active.locator('.lm-document-controls').waitFor({ state: tab && width <= 540 ? 'visible' : 'detached' });
+        assert.equal(await active.locator('.lm-chain-header').count(), 1);
         await mode.getByText('Edit', { exact: true }).click();
         assert.equal(await active.locator('.lm-edit-prompt').count(), 0);
         const initial = await geometry();
@@ -372,7 +372,9 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
           await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
             value: { writeText: async value => { window.copiedEditPrompt = value; } } }));
           const intent = body.getByRole('textbox', { name: /What did you intend/ });
-          await intent.fill('Show the new background');
+          await intent.fill('Show the new background!');
+          await intent.press('Backspace');
+          assert.equal(await intent.inputValue(), 'Show the new background');
           await body.getByRole('button', { name: 'Copy prompt' }).click();
           await body.getByText(/Prompt copied/).waitFor();
           const copied = await page.evaluate(() => window.copiedEditPrompt);
@@ -457,7 +459,8 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await aside.locator('.lm-tree-hint').waitFor();
     assert.ok((await aside.locator('.lm-tree-hint').textContent()).includes(await title('gateway').getAttribute('aria-label')));
     await title('platform').focus();
-    for (const button of [toggle('gateway'), title('gateway')]) {
+    const fileButtons = await rail.locator('.lm-document-location button').all();
+    for (const button of [...fileButtons, toggle('gateway'), title('gateway')]) {
       await page.keyboard.press('Tab');
       assert.ok(await button.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'));
     }
@@ -486,10 +489,31 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await selected('gateway');
     await title('tokens').click();
     await selected('tokens');
-    await page.locator('.lm-project-active .lm-return-source').click();
+    assert.equal(await page.locator('.lm-project-active .lm-return-source').count(), 0, 'visible parent needs no duplicate action');
+    await page.setViewportSize({ width: 660, height: 780 });
+    const header = page.locator('.lm-project-active .lm-chain-header');
+    const actions = header.getByRole('button', { name: 'Chain file actions' });
+    await actions.click();
+    await header.locator('summary[aria-label="Options"]').click();
+    await header.getByLabel('Inspect a diagram item').waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await header.locator('details[open]').count(), 0, 'Hidden options must not block Backspace');
+    assert.ok(await actions.evaluate(el => el === document.activeElement));
+    await actions.click();
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await header.locator('.lm-file-menu > button[aria-expanded="false"]').waitFor({ state: 'attached' });
+    // A non-modal disclosure outside the header must not consume navigation keys.
+    await aside.evaluate(el => {
+      const disclosure = document.createElement('details');
+      disclosure.open = true;
+      el.append(disclosure);
+    });
+    await page.locator('.lm-project-active .lm-viewer-stage').focus();
+    await page.keyboard.press('Backspace');
     await selected('gateway');
     assert.equal(await toggle('gateway').getAttribute('aria-expanded'), 'true');
 
+    await page.setViewportSize({ width: 1360, height: 900 });
     // A library without groups needs no chevron column, and zero diagnostics hides the warnings button.
     await page.evaluate(() => window.sidebarFixture.mountTopics(false));
     await selected('platform');
