@@ -9,7 +9,7 @@ context: "changes=XL files=44"
 
 Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` with the installed Locus Forge Locus Draw skill, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
 
-A source build prints both producing package versions in the lower margin of the 1600 × 1000 PNG.
+A source build prints both producing package versions in a separate strip below the drawing.
 The reopened document displays the same caption from `manifest.provenance.tools` outside the drawing.
 The running viewer can be newer. Documents with no recorded versions stay unlabelled.
 
@@ -330,11 +330,14 @@ The research `--author` route admits a reviewed research packet. It rejects
 
 The output directory must not exist and is never overwritten. A successful
 build contains `<id>.locus-map.json`, `<id>.png` and `check.json`; PlantUML input
-also writes the admitted `source.map.json`. The PNG is a 1600×1000 light canvas
-at device scale 1. It fits the entire official scene, including maps that extend
-beyond the interactive camera's minimum zoom.
+also writes the admitted `source.map.json`. For interactive builds, `<id>.png` follows the restored
+drawing at one pixel per scene unit. It includes 16 units of padding on each side. The version strip
+can widen a narrow image. A tall scene stays tall and a wide scene stays wide. If the raster including
+the strip exceeds Draw's limits, only the preview scales down. The document keeps all scene coordinates.
+Read `check.json` for the actual `png.width`, `png.height` and `png.scale`. These are separate from
+the browser's reference `viewport` and its `fit` statistics.
 
-To inspect the full drawing at one pixel per scene unit, retain a second PNG with an interactive source build.
+To require a one-to-one PNG with a separate reading filename, use the optional flag below.
 Run from the project root and choose a new output directory with an existing parent.
 
 ```sh
@@ -343,15 +346,14 @@ out="$(mktemp -d)"
 locus-map build --source .locus-map/review/review.mjs --out-dir "$out/build" --reading-png
 ```
 
-`--reading-png` (API `readingPng: true`) renders `<id>.reading.png` from the same restored scene.
-It keeps the overview intact. Both images include the Map and Draw versions below the drawing.
+`--reading-png` (API `readingPng: true`) also saves the same full-size image as `<id>.reading.png`.
+Both files include the Map and Draw versions. Existing scripts can keep using that filename.
 `check.json.outputs.readingPng` names the extra file. The CLI returns `readingPngPath` relative
 to the working directory. Without the flag both fields are absent. An explicit `--out-dir` retains
 the file even for a namesake module. The flag accepts `--multi-screen` and excludes
 `--single-screen`, `--tasks-dir` and `--author`.
 
-The extra export costs memory. Draw's raster limits include padding and the version strip.
-If the full image exceeds them, the build fails with `RASTER_LIMIT` and publishes no document or
+With the flag, if the full image exceeds Draw's raster limits, the build fails with `RASTER_LIMIT` and publishes no document or
 reading PNG. Rebuild without the flag in a fresh directory and inspect each region in the viewer at 100%.
 
 The bundle uses the [feature-selected version](BUNDLE-FORMAT.md) and is reopened through a separate official restore
@@ -515,13 +517,13 @@ refused.
 
 ## Checks and Inspector warnings
 
-Choose a reading mode for `build --source`. The overview PNG and `fit` measurements always refer to the whole scene in a 1600×1000 preview.
+Choose a reading mode for `build --source`. A reference camera measures Fit without constraining scene layout.
 The mode changes the acceptance checks. It does not set the viewer's opening zoom.
 
 | Output | Invocation | Required reading size |
 | --- | --- | --- |
 | Interactive map | Default, or `--multi-screen` for compatibility | Inspect regions at 100%. `readingMode` is `interactive` and `readingZoom` is 1. |
-| Fixed preview | `--single-screen` | Everything must be readable at Fit. `readingMode` is `single-screen`. Inspect the actual slide or print size separately. |
+| Fixed preview | `--single-screen` | The PNG uses the 1600×1000 reference frame. Everything must be readable at Fit. `readingMode` is `single-screen`. Inspect the actual slide or print size separately. |
 
 The flags are mutually exclusive and apply only to `--source`. In the JavaScript API, `singleScreen: true` or legacy `multiScreen: false`
 selects fixed output. If both are provided they must describe the same mode. To keep a formerly implicit fixed-size check, opt in explicitly.

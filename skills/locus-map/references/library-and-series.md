@@ -44,11 +44,19 @@ Scaffold `.locus-map/main/main.mjs` with `"$MAP_BIN" init main` (`assets/main-pa
 The builder injects `{ project }` (`{ name, title, folder, topics }`, where each `topic` has `{ slug, title, question, mapPath, rootViewId, kind, status, children }`).
 Any `main` node whose `sources` resolves to one available diagram path (e.g. `...(topic.mapPath && { sources: [topic.mapPath] })` or `sources: ['checkout/orders/orders.locus-map.json']`) receives automatic canvas links and Inspector previews without `[[links]]`.
 
+## Plan linked views
+
+For each related view, name the question, expected inference, decisive visual evidence and what another view receives. Reuse the design document when available.
+An existing map supplies names and relationships to verify against code. Reuse its layout only when it still fits. Avoid duplicate pages. Keep every requested deliverable.
+Check each page alone first. Then follow the same entity across pages and verify matching identity, versions, quantities and units. Explicitly separate alternative scenarios.
+After feedback, find every view using the disputed assumption, even when the files do not share a helper. Recheck those views and their links before handover.
+For example, correcting who issues a booking confirmation on a component map also reopens that exchange on the sequence diagram. A local label move leaves other readings intact.
+
 ## Series workflow (`>= 3` maps)
 
 Author 1–2 maps sequentially yourself. For a series of **3 or more** maps:
 
-1. **Shared first page:** settle topic slugs, shared identifiers, `parent` hierarchy, and `[[links]]` targets, then author, build, and verify **one complete representative page first** on real sources.
+1. **Shared first page:** settle topic slugs, shared identifiers, `parent` hierarchy, and `[[links]]` targets, then author, build, and verify **one complete representative page first** on real sources. Test the most consequential shared choice before repeating it. Choose the form again for each different question.
 2. **Disjoint topic folders:** author remaining pages in separate `<library>/<topic>/` folders. Authorized parallel workers write **only** their assigned `<topic>/` folder and never edit `locus-map.toml`, `main/main.mjs`, or helpers.
 3. **Single integrator pass:** one integrator updates `locus-map.toml` and `main/main.mjs`, builds every topic into `"$tmp/<topic>"` (`main/main.mjs` **last** so `{ project }` sees all built pages),
    refreshes `:8181` in the built-in browser, and verifies **Contents** folding (`INVALID_TOPIC_PARENT` absent), card links, and **Return to** paths.

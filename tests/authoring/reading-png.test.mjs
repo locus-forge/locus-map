@@ -89,7 +89,7 @@ test('one renderer serves a neutral template and reloads only the instance data 
   assert.deepEqual(await load(template), base);
 });
 
-test('the CLI exports the same measured vertical scene at Fit and one pixel per unit with a separate footer', browser, async t => {
+test('the CLI keeps portrait dimensions and writes the exact reading copy without a slide frame', browser, async t => {
   const { root, instance } = await createLibrary(t);
   const out = join(root, 'out');
   const { stdout } = await cli(['--source', instance, '--reading-png', '--out-dir', out]);
@@ -114,7 +114,11 @@ test('the CLI exports the same measured vertical scene at Fit and one pixel per 
     const bytes = await readFile(file);
     return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
   };
-  assert.deepEqual(await dimensions(result.pngPath), [1600, 1000]);
+  assert.deepEqual(await dimensions(result.pngPath), [widthPx, heightPx]);
+  assert.deepEqual(report.png, { width: widthPx, height: heightPx, scale: 1 });
+  assert.deepEqual(await readFile(result.pngPath), await readFile(result.readingPngPath));
+  const normal = await buildDiagram({ sourcePath: instance, outputDir: join(root, 'normal') });
+  assert.deepEqual(await dimensions(normal.pngPath), [widthPx, heightPx]);
   assert.deepEqual(await dimensions(result.readingPngPath), [widthPx, heightPx]);
 });
 
@@ -128,6 +132,8 @@ const nodes = [0, 8300].map((y, i) => ({
 }));
 export default { id: 'tall', title: 'Tall canvas', scene, nodes };`);
   const normal = await buildDiagram({ sourcePath, outputDir: join(root, 'overview') });
+  const { png } = await json(normal.checkPath);
+  assert.ok(png.height > png.width && png.scale < 1 && png.scale > 0);
   assert.ok(!('readingPngPath' in normal));
   assert.ok(!('readingPng' in (await json(normal.checkPath)).outputs));
   const outputDir = join(root, 'full');
@@ -135,4 +141,27 @@ export default { id: 'tall', title: 'Tall canvas', scene, nodes };`);
     error => error.diagnostics.some(row => row.code === 'RASTER_LIMIT'));
   assert.ok(!(await readdir(outputDir)).some(name => /\.(reading\.png|locus-map\.json)$/.test(name)));
   assert.ok(!('readingPng' in (await json(join(outputDir, 'check.json'))).outputs));
+});
+
+
+test('wide exports grow with content and only a requested slide uses the reference frame', browser, async t => {
+  const { root } = await createLibrary(t);
+  const sourcePath = join(root, 'wide.mjs');
+  await writeFile(sourcePath, `import { Scene } from '@locus-forge/locus-draw';
+const scene = new Scene({ style: 'default' });
+const nodes = [0, 1800].map((x, i) => ({
+  id: 'card-' + i, label: 'Card ' + i, elements: [scene.rect(x, 0, 200, 60)],
+}));
+export default { id: 'wide', title: 'Parallel cases', scene, nodes };`);
+  for (const singleScreen of [false, true]) {
+    const build = await buildDiagram({ sourcePath, outputDir: join(root, String(singleScreen)), singleScreen });
+    const report = await json(build.checkPath);
+    const image = await readFile(build.pngPath);
+    const frame = captionFrame(2032, 92);
+    const size = singleScreen ? [1600, 1000] : [frame.widthPx, frame.heightPx];
+    assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], size);
+    assert.deepEqual([report.png.width, report.png.height], size);
+    assert.equal(report.checks.some(row => row.code === 'PNG_VIEWPORT'), singleScreen);
+    assert.equal(report.checks.some(row => row.code === 'PNG_DIMENSIONS'), !singleScreen);
+  }
 });

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { runBrowserBuild, admitBrowserWorkerInput, admitBrowserWorkerReply } from '../../src/authoring/browserBuild.mjs';
 import { createBuildProvenance } from '../../src/contract/provenance.js';
+import { pngFixture } from '../adapter/static-delivery-helpers.js';
 import { admitBuiltDelivery } from '../../src/authoring/buildDelivery.mjs';
 import { execFileBounded } from '../../src/authoring/boundedProcess.mjs';
 import { root, has, alive, result, fakeBrowser, cleaned } from '../helpers/fake-browser-transport.mjs';
@@ -112,7 +113,7 @@ test('реальный worker отказывает лишним и отсутс�
   const value = { mode: 'build', projectRoot: root, model: {}, chromiumPath: process.execPath, viewport: { width: 1440, height: 900 }, timeoutMs: 5000, ownerToken: randomUUID() };
   const missing = key => Object.fromEntries(Object.entries(value).filter(([field]) => field !== key));
   for (const input of [{ ...value, extra: true }, missing('model'), missing('viewport'), missing('ownerToken'), { ...value, chain: [] },
-    { ...value, staticDelivery: 'yes' }, { ...value, frameToViewport: 'yes' }, { ...value, staticDelivery: true, frameToViewport: true },
+    { ...value, staticDelivery: 'yes' }, { ...value, pngFrame: 'yes' }, { ...value, staticDelivery: true, pngFrame: 'scene' },
     { ...value, readingPng: true }, { ...value, frameToViewport: true, readingPng: 'yes' },
     { ...value, viewport: { ...value.viewport, extra: true } }]) {
     const profile = resolve(tmpdir(), 'locus-map-build-browser-' + randomUUID());
@@ -137,30 +138,35 @@ test('закрытый browser result требует export snapshot тольк�
     { ...result, exportScenes: {} },
   ]) assert.throws(() => admitBrowserWorkerReply({ ok: true, result: changed }, '--run'));
 });
-test('viewport-framed result carries closed browser measurements', () => {
+test('source delivery binds the frame, dimensions and reading scale to the actual PNG', () => {
+  const png = pngFixture(490, 2100);
   const measurement = {
-    viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, fitZoom: 0.8, png: { width: 1600, height: 1000 }, fontsAvailable: true,
-    text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 14.4 } }, overflows: [],
+    viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1, fitZoom: 0.4, png: { width: 490, height: 2100, scale: 1 },
+    fontsAvailable: true, text: { name: { count: 1, minSceneUnits: 18, minRenderedPx: 7.2 } }, overflows: [],
   };
   const framed = { ...result, viewport: measurement.viewport, diagramMeasurements: { view: measurement },
-    checks: [{ viewId: 'view', officialScene: true, officialRestore: true, pngBytes: 8, viewportFramed: true }],
-    scenes: { view: {} }, images: { view: 'cG5n' }, layoutDiagnostics: [{ viewId: 'view', diagnostics: [] }] };
-  assert.deepEqual(admitBrowserWorkerReply({ ok: true, result: framed }, '--run'), framed);
-  const signature = Buffer.from('89504e470d0a1a0a', 'hex');
-  const images = { view: signature.toString('base64') };
-  const pair = { ...framed, images, readingImages: images, checks: [{ ...framed.checks[0], readingPngBytes: signature.length }] };
-  const accept = (reply, readingPng = true) => admitBuiltDelivery(
-    admitBrowserWorkerReply({ ok: true, result: reply }, '--run'), ['view'], { viewportFramed: true, readingPng });
-  assert.deepEqual(accept(pair).readingBuffers.view, signature);
-  assert.throws(() => accept(pair, false), has('BROWSER_OUTPUT_INCOMPLETE'));
-  assert.throws(() => accept({ ...framed, images }), has('BROWSER_OUTPUT_INCOMPLETE'));
-  assert.throws(() => accept({ ...pair, checks: framed.checks }), has('BROWSER_RESULT_SHAPE'));
-  assert.throws(() => accept({ ...pair, readingImages: { view: Buffer.alloc(8).toString('base64') } }), has('BROWSER_PROOF_INCOMPLETE'));
-  assert.throws(() => accept({ ...pair, checks: [{ ...pair.checks[0], readingPngBytes: 9 }] }), has('BROWSER_PROOF_INCOMPLETE'));
+    checks: [{ viewId: 'view', officialScene: true, officialRestore: true, pngBytes: png.length, pngFrame: 'exact' }],
+    scenes: { view: {} }, images: { view: png.toString('base64') }, layoutDiagnostics: [{ viewId: 'view', diagnostics: [] }] };
+  const accept = (reply, pngFrame = 'exact') => admitBuiltDelivery(
+    admitBrowserWorkerReply({ ok: true, result: reply }, '--run'), ['view'], { pngFrame });
+  assert.deepEqual(accept(framed).imageBuffers.view, png);
+  const badHeader = Buffer.from(png);
+  badHeader.writeUInt32BE(0, 8);
+  assert.throws(() => accept({ ...framed, images: { view: badHeader.toString('base64') } }), has('BROWSER_PROOF_INCOMPLETE'));
+  assert.throws(() => accept(framed, 'slide'), has('BROWSER_PROOF_INCOMPLETE'));
+  for (const change of [{ width: 491 }, { height: 2099 }, { scale: 0.5 }]) {
+    assert.throws(() => accept({ ...framed, diagramMeasurements: { view: {
+      ...measurement, png: { ...measurement.png, ...change },
+    } } }), has('BROWSER_PROOF_INCOMPLETE'));
+  }
+  assert.throws(() => accept({ ...framed, images: { view: Buffer.alloc(png.length).toString('base64') } }), has('BROWSER_PROOF_INCOMPLETE'));
+  assert.throws(() => accept({ ...framed, checks: [{ ...framed.checks[0], pngBytes: 9 }] }), has('BROWSER_PROOF_INCOMPLETE'));
   for (const changed of [
     { ...framed, diagramMeasurements: { view: { ...measurement, extra: true } } },
     { ...framed, diagramMeasurements: { view: { ...measurement, fitZoom: null } } },
-    { ...framed, checks: [{ ...framed.checks[0], viewportFramed: false }] },
+    { ...framed, diagramMeasurements: { view: { ...measurement, viewport: { width: 222, height: 555 } } } },
+    { ...framed, checks: [{ ...framed.checks[0], pngFrame: 'bogus' }] },
+    { ...framed, readingImages: framed.images },
   ]) assert.throws(() => admitBrowserWorkerReply({ ok: true, result: changed }, '--run'));
 });
 test('родитель отказывает фактическому stdout worker с лишним полем и сохраняет cleanup', async t => {
