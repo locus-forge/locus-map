@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as draw from '@locus-forge/locus-draw/source';
+import * as legacy from '@locus-forge/locus-draw-legacy/source';
 import { parseDiagramSourceText, validateDiagramSource } from '../../src/authoring/diagramSource.js';
 import { parsePlantumlSource } from '../../src/authoring/plantumlSource.js';
 import { printPlantumlSource } from '../../src/authoring/printPlantumlSource.js';
@@ -10,16 +11,17 @@ import { parseRelationshipBody } from '../../src/contract/relationshipBody.js';
 import { copyJson, isPlainText, isPortablePath, isSafeUrl } from '../../src/contract/safety.js';
 
 test('Map source adapters preserve its error class and every installed-owner diagnostic', () => {
+  assert.notEqual(legacy.DrawSourceError, draw.DrawSourceError);
   const cases = [
-    [parseDiagramSourceText, draw.parseDiagramSourceText, '{"id":1,"id":2}'],
-    [validateDiagramSource, draw.validateDiagramSource, null],
-    [parsePlantumlSource, draw.parsePlantumlSource, '@startuml sample\n!include /tmp/secret\n@enduml'],
-    [printPlantumlSource, draw.printPlantumlSource, null],
+    [draw, parseDiagramSourceText, draw.parseDiagramSourceText, '{"id":1,"id":2}'],
+    [draw, validateDiagramSource, draw.validateDiagramSource, null],
+    [legacy, parsePlantumlSource, legacy.parsePlantumlSource, '@startuml sample\n!include /tmp/secret\n@enduml'],
+    [legacy, printPlantumlSource, legacy.printPlantumlSource, null],
   ];
-  for (const [map, standalone, input] of cases) {
+  for (const [provider, map, standalone, input] of cases) {
     let expected;
     assert.throws(() => standalone(input), error => {
-      assert.ok(error instanceof draw.DrawSourceError);
+      assert.ok(error instanceof provider.DrawSourceError);
       expected = error.diagnostics;
       return true;
     });

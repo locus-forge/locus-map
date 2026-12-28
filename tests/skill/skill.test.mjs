@@ -15,7 +15,7 @@ import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
 import { compileDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
 import { inspectDiagramLayout } from '../../src/authoring/diagramLayoutChecks.js';
 import { buildProjectCatalogSnapshot } from '../../scripts/lib/project-catalog.mjs';
-import * as drawSource from '@locus-forge/locus-draw/source';
+import { parsePlantumlSource, printPlantumlSource } from '@locus-forge/locus-draw-legacy/source';
 
 const createSceneSkeleton = input => createSceneSkeletonRaw(input, layoutEngines);
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -420,22 +420,26 @@ test('excluded folders and draft variants stay out of top-level series topics in
 });
 
 test('installed Draw skill examples and plain-text / C4 profile guards enforce compiler admissions and refusals', async () => {
-  const { parsePlantumlSource, printPlantumlSource } = drawSource;
+  const plantumlSkill = new URL(import.meta.resolve('@locus-forge/locus-draw-legacy/skill'));
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
   for (const reference of [
     'references/index.md',
     'references/composition-types/index.md',
     'references/diagrams-js/authoring.md',
     'references/diagrams-js/layout.md',
+  ]) {
+    assert.ok(await isRegularFile(fileURLToPath(new URL(reference, drawSkill))), `Missing Draw reference: ${reference}`);
+  }
+  for (const reference of [
     'references/legacy/plantuml-macros.md',
     'references/legacy/source-schema.md',
     'assets/locus-map.puml',
   ]) {
-    assert.ok(await isRegularFile(fileURLToPath(new URL(reference, drawSkill))), `Missing Draw reference: ${reference}`);
+    assert.ok(await isRegularFile(fileURLToPath(new URL(reference, plantumlSkill))), `Missing PlantUML reference: ${reference}`);
   }
 
   for (const name of ['c4', 'editorial', 'minimal']) {
-    const text = await read(new URL(`assets/examples/${name}.puml`, drawSkill));
+    const text = await read(new URL(`assets/examples/${name}.puml`, plantumlSkill));
     const imported = parsePlantumlSource(text);
     assert.deepEqual(imported.diagnostics, [], name);
     if (name === 'editorial') {

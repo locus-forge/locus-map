@@ -1,8 +1,9 @@
-import { requirePlantumlSource } from './plantumlSyntax.js';
-import { requireAuthoringProfile, withMapSourceErrors } from './diagramSource.js';
+import { withPlantumlSource } from './plantumlSyntax.js';
+import { requireAuthoringProfile } from './diagramSource.js';
 
 export function printPlantumlSource(input) {
-  const { printPlantumlSource: printSource } = requirePlantumlSource();
-  requireAuthoringProfile(input?.profile);
-  return withMapSourceErrors(() => printSource(input));
+  return withPlantumlSource(api => {
+    requireAuthoringProfile(input?.profile);
+    return api.printPlantumlSource(input);
+  });
 }

@@ -32,9 +32,11 @@ for(const format of ['json','puml'])test(`Map ${format} defaults compile and bui
   assert.deepEqual(loaded.scenes[loaded.chain.rootViewId].elements.find(e=>e.type==='arrow'&&e.id.includes(':edge:ab:')).roundness,{type:2});
 });
 for (const format of ['puml', 'json']) test(`Map ${format} refuses an unreadable default curve without publishing a square replacement`, async t => {
-  const {report, out} = await run(t, source(), format, {}, true);
+  const {report, out, stderr} = await run(t, source(), format, {}, true);
   assert.equal(report.status, 'failed');
-  assert.ok(report.diagnostics.some(d => d.code === 'CURVE_UNREADABLE'));
+  const refusal = report.diagnostics.find(d => d.code === 'CURVE_UNREADABLE');
+  assert.ok(refusal && stderr.includes(refusal.message));
+  assert.equal(refusal.message.includes('LM_LineShape(rounded)'), format === 'puml');
   await assert.rejects(readFile(join(out, 'default-routing.locus-map.json')), {code:'ENOENT'});
 });
 test('an explicitly authored orthogonal default keeps its explicit curved override', async t => {
@@ -69,13 +71,14 @@ test('explicit curves retain their original refusal',async()=>{
 });
 
 const noPrefix=report=>report.diagnostics.forEach(d=>assert.doesNotMatch(d.message,/(Default curved|Orthogonal fallback) attempt:/));
-test('Map publishes the original routing refusal once',async t=>{
+for (const format of ['puml', 'json']) test(`Map publishes the original ${format} routing refusal once`,async t=>{
   const value=simpleSource();value.layout.positions.b={x:50,y:0};
   value.relations[0].ports={from:{side:'right'},to:{side:'left'}};
-  const {report,stderr}=await run(t,value,'json',{},true);
+  const {report,stderr}=await run(t,value,format,{},true);
   assert.equal(report.status,'failed');
   assert.deepEqual(report.diagnostics.map(d=>[d.code,d.path]),[['DECLARED_ROUTE_OBSTRUCTED','/relations/ab']]);
   noPrefix(report);assert.ok(stderr.includes(report.diagnostics[0].message));
+  assert.equal(report.diagnostics[0].message.includes('LM_Shape("ab", rounded)'), format === 'puml');
 });
 test('Map publishes the original reader refusal once',async t=>{
   const {report,stderr}=await run(t,simpleSource('editorial-v5'),'json',{T15_TEST_READER_REFUSAL:'both'},true,['--single-screen']);

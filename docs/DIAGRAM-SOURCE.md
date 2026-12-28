@@ -1,13 +1,13 @@
 ---
-updated: "2026-12-28T01:29:20Z"
-source_commit: "4f22b825d7bc"
+updated: "2026-12-28T11:46:00Z"
+source_commit: "934f46e86b51"
 update_event: "user_request"
-context: "changes=L files=12"
+context: "changes=XL files=34"
 ---
 
 # Draw sources as Locus Map documents
 
-Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` when [PlantUML support](PLANTUML-SOURCE.md) is available, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. The language, schema, profiles, restrictions and examples have one owner in `@locus-forge/locus-draw/skill`; see [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
+Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` when [PlantUML support](PLANTUML-SOURCE.md) is available, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. Use `drawSkillPath` for JavaScript and `plantumlSkillPath` for legacy syntax and examples. See [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
 
 A source build prints both producing package versions in a separate strip below the drawing.
 The reopened document displays the same caption from `manifest.provenance.tools` outside the drawing.
@@ -77,7 +77,7 @@ For an explicit Editorial request, select `editorial-v5`. An ordinary component 
 any authored technology, with an optional responsibility below, while keeping neutral base cards unless explicit emphasis is warranted.
 Use `c4-modern-v2` when the user explicitly opts into colored modern C4 presentation cards with bracketed role and technology. The title-first editorial and modern C4 profiles accept decision nodes,
 as does `c4-modern-v1`. These profiles accept per-node
-`iconId`, `shape` and `badge` overrides. Draw releases with PlantUML support include examples in `assets/examples/presentation-profiles/`.
+`iconId`, `shape` and `badge` overrides. Find examples in `assets/examples/presentation-profiles/` relative to `plantumlSkillPath`.
 Find the icon guide at `references/setup/icon-catalog.md` relative to the
 [installed Draw skill](PLANTUML-SOURCE.md#locate-the-installed-language-contract).
 
