@@ -125,7 +125,7 @@ for (const name of ['minimal', 'c4', 'library-flow', 'library-c4', 'curved']) te
   const output = join(directory, 'output');
   const source = name.startsWith('library-')
     ? join(root, 'tests/fixtures/authoring/plantuml', `${name}.puml`)
-    : join(drawRoot, 'skills/locus-draw/assets/examples', `${name}.puml`);
+    : fileURLToPath(new URL(`assets/examples/${name}.puml`, import.meta.resolve('@locus-forge/locus-draw-legacy/skill')));
   await promisify(execFile)(process.execPath, ['scripts/build-map.mjs',
     '--source', source,
     '--out-dir', output], { cwd: root, timeout: 210_000, maxBuffer: 8 * 1024 * 1024 });

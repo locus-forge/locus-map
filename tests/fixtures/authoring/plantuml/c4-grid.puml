@@ -1,6 +1,6 @@
 @startuml greenhouse-keeper-c4
 !include <C4/C4_Component>
-!include ../../../../node_modules/@locus-forge/locus-draw/skills/locus-draw/assets/locus-map.puml
+!include ../../../../node_modules/@locus-forge/locus-draw-legacy/skills/locus-draw/assets/locus-map.puml
 LM_Question("Как показания датчиков становятся проверенной командой полива?")
 LM_Profile("c4-reference-v1")
 LM_Language("ru")

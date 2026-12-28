@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { plantumlAvailable } from '../../src/authoring/plantumlSyntax.js';
+import { plantumlRouteDiagnostic } from '../../src/authoring/plantumlSyntax.js';
+import { printPlantumlSource } from '../../src/authoring/printPlantumlSource.js';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { compileDiagramSource, parseDiagramSourceText } from '../../src/authoring/diagramSource.js';
 import { buildInstalledScene, runBrowserBuild } from '../helpers/route-refusal-browser.mjs';
@@ -78,7 +79,7 @@ test('a rendered native loop keeps its measured refusal through installed Draw, 
     diagnostic=error.diagnostics[0];
     assert.equal(diagnostic.code,'CURVE_UNREADABLE');assert.equal(diagnostic.path,'/relations/parcel-transfer');
     assert.match(diagnostic.message,/returns to within 0\.2 units of itself/);
-    if (plantumlAvailable) assert.match(diagnostic.message,/LM_LineShape\(rounded\)/);
+    assert.doesNotMatch(diagnostic.message,/LM_LineShape/);
     assert.match(diagnostic.message,/"routing":"rounded"/);
     return true;
   });
@@ -87,4 +88,37 @@ test('a rendered native loop keeps its measured refusal through installed Draw, 
   value.relations[0].route.waypoints[1].y=656;
   const repaired=await buildInstalledScene(compileDiagramSource(parseDiagramSourceText(JSON.stringify(value))));
   assert.ok(repaired.elements.some(e=>e.id==='lm:edge:parcel-transfer:arrow'&&e.roundness?.type===2));
+});
+
+test('PlantUML label budget advice follows the actual Draw repair for mixed and rounded routes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'map-budget-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const fixture = new URL('../fixtures/authoring/diagram-source-editorial-grid.map.json', import.meta.url);
+  const value = JSON.parse(await readFile(fixture, 'utf8'));
+  value.page.legend = false;
+  value.layout.routing = 'rounded';
+  value.relations = Array.from({ length: 45 }, (_, i) => ({
+    id: `dense-${i}`, from: 'sender', to: 'budget', label: `Dense visible relation ${i}`,
+    ports: { from: { side: 'right' }, to: { side: 'left' } },
+  }));
+  for (const mixed of [false, true]) {
+    if (mixed) value.relations.push({ id: 'other', from: 'station', to: 'reader', shape: 'curved' });
+    const sourcePath = join(dir, 'budget.puml'), outputDir = join(dir, mixed ? 'mixed' : 'rounded');
+    await writeFile(sourcePath, printPlantumlSource(value));
+    await assert.rejects(buildDiagram({ sourcePath, outputDir }, { browserBuilder: runBrowserBuild }), error => {
+      const limit = error.diagnostics.find(row => row.code === 'LAYOUT_RESOURCE_LIMIT');
+      assert.match(limit.path, /^\/layout\/labels\/dense-/u);
+      assert.equal(limit.message.includes('LM_LineShape(rounded)'), mixed);
+      assert.doesNotMatch(limit.message, /LM_Shape\(/u);
+      return true;
+    });
+  }
+});
+
+test('a manual route removal has its own PlantUML repair, independent of the shape', () => {
+  const row = { code: 'CURVE_UNREADABLE', path: '/relations/parcel-transfer',
+    message: 'Shorten that label, or remove its waypoints so the route search can make room (delete its "route" property).' };
+  const { message } = plantumlRouteDiagnostic(row);
+  assert.match(message, /LM_Route/u);
+  assert.doesNotMatch(message, /LM_LineShape/u);
 });
