@@ -3,10 +3,10 @@ title: "Admit custom Draw Scene sources as first-class interactive maps"
 type: adr
 status: active
 accepted: "2026-12-10"
-updated: "2026-12-25T21:40:46Z"
-source_commit: "bdfecb4c17a4"
+updated: "2026-12-28T09:33:24Z"
+source_commit: "e63139022468"
 update_event: "user_request"
-context: "changes=XL files=99"
+context: "changes=L files=11"
 ---
 
 # Admit custom Draw Scene sources as first-class interactive maps
@@ -28,6 +28,15 @@ keeping a separate `locus-map-draft` skill. Approved `drafts/<variant>/<variant>
 scenes are promoted directly into `<topic>/<topic>.mjs` and built into
 `<topic>/<topic>.locus-map.json`, preserving the original `draw-scene-v1` decision.
 
+## Match body text to Contents (2026-12-28)
+
+The owner found that **Readable** enlarged compact maps too much on wide
+screens. Use the size of a page name in **Contents** as the reference for
+[reading card text](../../VIEWER.md#zoom-and-framing). A card with a 28-unit
+title and a 20-unit description reads at 65% on any canvas. The title stays
+larger. **Fit** still shows the overview. This viewer choice leaves the
+[source checks](#interactive-reading-scale-2026-12-22) unchanged.
+
 ## Interactive reading scale (2026-12-22)
 
 The owner reported that failing overview warnings encouraged authors to compress branching
@@ -35,7 +44,7 @@ processes into one screen. Keep the full path scrollable and check its text at 1
 A long process with 12 px labels can be readable even when its overview uses a quarter of
 the original size. Reserve Fit thresholds for explicit fixed output. The
 [source reading modes](../../DIAGRAM-SOURCE.md#checks-and-inspector-warnings) apply to
-custom scenes and standard card profiles alike. Viewer zoom controls are unchanged.
+custom scenes and standard card profiles alike. The [viewer reading scale](#match-body-text-to-contents-2026-12-28) is independent of these checks.
 
 ## Composition and named styles
 

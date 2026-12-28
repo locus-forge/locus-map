@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, WHEEL_ZOOM_SETTLE_MS, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableFrame, readableZoomFloor, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
+import { MIN_ZOOM, MAX_ZOOM, OPEN_ZOOM_MARGIN, ZOOM_STEP, WHEEL_ZOOM_SETTLE_MS, WHEEL_ZOOM_STEP, attachWheelZoom, fitCamera, fitZoomForBounds, readableCamera, revealCamera, sceneBounds, wheelZoomTarget, zoomAtCenter, zoomAtViewportPoint } from '../../src/viewer/camera.js';
 
 test('step zoom preserves the viewport centre in scene coordinates and returns camera state only', () => {
   for (const zoom of [0.1, 0.67, 1, 4, 29.9]) {
@@ -24,39 +24,59 @@ test('camera zoom clamps to official bounds without accumulated floating point s
   assert.equal(zoomAtCenter({ ...state, zoom: { value: MIN_ZOOM } }, MIN_ZOOM).scrollX, 0);
 });
 
-test('Readable keeps primary live node names at 14px and card body text at 12.5px', () => {
-  const text = (fontSize, role = 'name', kind = 'node') => ({ type: 'text', fontSize, customData: { locusMap: { kind, role } } });
-  assert.equal(readableZoomFloor([text(24), text(15, 'type'), text(10, 'label', 'edge')]), 0.6);
-  assert.equal(readableZoomFloor([text(10, 'label'), text(20)]), 1.4);
-  assert.equal(readableZoomFloor([text(10), { ...text(1), isDeleted: true }]), 1.4);
-  assert.equal(readableZoomFloor([]), 0.6);
-  assert.equal(readableZoomFloor(null), 0.6);
-  assert.equal(readableZoomFloor([text(1)]), 14);
-  assert.equal(readableZoomFloor([text(0.1)]), MAX_ZOOM);
-  // Editorial (20/14) and C4 (24/16, 20/15, 28/24) profiles.
-  assert.equal(readableZoomFloor([text(20, 'name'), text(14, 'responsibility')]), 12.5 / 14);
-  assert.equal(readableZoomFloor([text(20, 'name'), text(14, 'outcome')]), 12.5 / 14);
-  assert.equal(readableZoomFloor([text(24, 'name'), text(16, 'body')]), 12.5 / 16);
-  assert.equal(readableZoomFloor([text(20, 'name'), text(15, 'responsibility')]), 12.5 / 15);
-  assert.equal(readableZoomFloor([text(28, 'name'), text(24, 'responsibility')]), 0.6);
-  assert.equal(readableZoomFloor([text(20, 'name'), { ...text(10, 'description'), isDeleted: true }]), 0.7);
-  // Non-finite, non-positive, or malformed elements are ignored safely.
-  assert.equal(readableZoomFloor([null, text(NaN, 'name'), text(0, 'responsibility'), text(-12, 'body'), text(Infinity, 'name'), text(20, 'name')]), 0.7);
+const text = (fontSize, role, value = 'Example') => ({
+  type: 'text', text: value, x: 20, y: 20, width: 120, height: 40, fontSize,
+  customData: { locusMap: { kind: 'node', role } },
 });
 
-test('first framing fits a readable whole view and otherwise anchors its top-left start', () => {
-  const name = { type: 'text', x: 20, y: 20, width: 120, height: 40, fontSize: 20, customData: { locusMap: { kind: 'node', role: 'name' } } };
-  const small = [name, { type: 'rectangle', x: 0, y: 0, width: 400, height: 240 }];
-  const viewport = { width: 1000, height: 600 };
-  assert.equal(readableFrame(small, viewport).mode, 'fit');
+test('Readable matches typical body text to Contents, falling back to primary names', () => {
+  const zoom = (...elements) => readableCamera(elements, { width: 1000, height: 600 }).zoom.value;
+  for (const role of ['responsibility', 'outcome', 'body', 'description']) {
+    assert.equal(zoom(text(28, 'name'), text(24, role), text(10, 'type')), 13 / 24);
+  }
+  assert.equal(zoom(text(10, 'body'), text(16, 'body'), text(16, 'body'), text(32, 'body')), 13 / 16);
+  assert.equal(zoom(text(20, 'label'), text(10, 'name'), text(20, 'name')), 13 / 20);
+  assert.equal(zoom(null, text(NaN, 'body'), text(0, 'body'), text(-1, 'body'), text(Infinity, 'body'),
+    { ...text(14, 'body'), isDeleted: true }, { ...text(12, 'body'), opacity: 0 }, text(20, 'name')), 13 / 20);
+  assert.equal(zoom(text(12, 'body')), 13 / 12);
+  assert.equal(zoom(text(0.1, 'body')), MAX_ZOOM);
+  assert.equal(zoom(text(200, 'name')), MIN_ZOOM);
+});
 
-  const large = [name, { type: 'rectangle', x: -100, y: 50, width: 3200, height: 1200 }];
-  const frame = readableFrame(large, viewport);
-  assert.equal(frame.mode, 'anchor');
-  assert.equal(frame.floor, 0.7);
-  assert.ok(Math.abs((frame.bounds.minX + frame.camera.scrollX) * frame.floor - 24) < 1e-9);
-  assert.ok(Math.abs((frame.bounds.minY + frame.camera.scrollY) * frame.floor - 24) < 1e-9);
-  assert.ok(frame.fitZoom < frame.floor);
+test('Readable weighs Draw card text by characters, ignoring badges, free notes and edge labels', () => {
+  const graph = [
+    { ...text(37, 'part', 'A large page heading outside any card'), customData: {} },
+    { ...text(12, 'label', 'A long relationship description'), customData: { locusMap: { kind: 'edge', role: 'label' } } },
+    text(9, 'part', 'A very small badge that should not drive the camera'),
+    text(28, 'part', 'News'), text(20, 'part', 'A single issuer'),
+    text(30, 'part', '4'), text(30, 'part', '6'), text(30, 'part', '10'),
+  ];
+  assert.equal(readableCamera(graph, { width: 1600, height: 900 }).zoom.value, 13 / 20);
+  assert.equal(readableCamera([...graph].reverse(), { width: 320, height: 480 }).zoom.value, 13 / 20);
+});
+
+test('Readable centers a small graph and anchors an oversized one at the same text size', () => {
+  const graph = [text(22, 'body'), { type: 'rectangle', x: -100, y: -20, width: 1320, height: 810 }];
+  const before = structuredClone(graph);
+  const wide = { width: 1800, height: 1200 };
+  const centered = readableCamera(graph, wide);
+  assert.equal(centered.zoom.value, 13 / 22);
+  assert.ok(Math.abs((560 + centered.scrollX) * centered.zoom.value - wide.width / 2) < 1e-9);
+  assert.ok(Math.abs((385 + centered.scrollY) * centered.zoom.value - wide.height / 2) < 1e-9);
+  const narrow = { width: 500, height: 320, ...centered };
+  const anchored = readableCamera(graph, narrow);
+  assert.equal(anchored.zoom.value, centered.zoom.value);
+  assert.ok(Math.abs((-100 + anchored.scrollX) * anchored.zoom.value - 24) < 1e-9);
+  assert.ok(Math.abs((-20 + anchored.scrollY) * anchored.zoom.value - 24) < 1e-9);
+  assert.deepEqual(readableCamera(graph, { ...narrow, ...anchored }), anchored);
+  assert.deepEqual(graph, before);
+});
+
+test('without eligible text Readable retains the bounded overview', () => {
+  const state = { width: 1000, height: 600, zoom: { value: 1 }, scrollX: 0, scrollY: 0 };
+  assert.deepEqual(readableCamera([], state), zoomAtCenter(state, 0.6));
+  assert.equal(readableCamera([text(15, 'type')], state).zoom.value, 1);
+  assert.equal(readableCamera([{ type: 'rectangle', x: 0, y: 0, width: 4000, height: 500 }], state).zoom.value, 0.6);
 });
 
 test('scene bounds include polyline points and drive the shared fit calculation', () => {
@@ -84,7 +104,7 @@ test('main framing subtracts percentage points from full fit, with stable center
     assert.ok(Math.abs((820 + frame.scrollX) * frame.zoom.value - 610) < 1e-8);
     assert.ok(Math.abs((500 + frame.scrollY) * frame.zoom.value - 360) < 1e-8);
   }
-  assert.equal(readableFrame(elements, state).fitZoom, full.zoom.value);
+  assert.deepEqual(readableCamera(elements, state), full);
   assert.equal(fitZoomForBounds(sceneBounds(elements), state, 0), full.zoom.value);
   for (const zoomMargin of [OPEN_ZOOM_MARGIN, ZOOM_STEP]) {
     assert.equal(fitCamera(elements, { ...state, width: 240 }, { zoomMargin }).zoom.value, MIN_ZOOM);
@@ -111,7 +131,7 @@ test('Fit and Readable use painted bound-label geometry after an arrow reshape, 
   assert.deepEqual(sceneBounds(elements),{minX:950,minY:0,maxX:1050,maxY:500});
   const state={width:800,height:600,scrollX:0,scrollY:0,zoom:{value:1}};
   assert.ok(Math.abs(fitCamera(elements,state).zoom.value-1.128)<1e-9);
-  assert.deepEqual(readableFrame(elements,state).bounds,sceneBounds(elements));
+  assert.deepEqual(readableCamera(elements,state), { zoom: { value: 1 }, scrollX: -600, scrollY: 50 });
   assert.equal(JSON.stringify(elements),before);
 });
 
@@ -129,7 +149,7 @@ test('readable task framing leaves the first title at the leading edge despite d
   const card = { type: 'rectangle', x: 0, y: 0, width: 800, height: 120 };
   const far = { type: 'rectangle', x: -2100, y: 8500, width: 10, height: 50 };
   for (const width of [390, 768, 1440]) {
-    const { camera } = readableFrame([card, far], { width, height: 650 }, card);
+    const camera = readableCamera([card, far], { width, height: 650 }, card);
     const left = (card.x + camera.scrollX) * camera.zoom.value;
     assert(left >= 0 && left <= 72);
     if (card.width * camera.zoom.value <= width - 24) assert(left + card.width * camera.zoom.value <= width - 12);
@@ -382,7 +402,7 @@ test('Readable ignores peripheral captions and preserves a five-card reading row
     ...card, type: 'text', fontSize, customData: { locusMap: { kind: 'node', role: 'part' } },
   })));
   const elements = [...cards, ...parts, { type: 'text', fontSize: 11, x: 3040, y: 0, width: 40, height: 14 }];
-  const { camera } = readableFrame(elements, { width: 1356, height: 912 }, cards[0]);
-  assert.equal(camera.zoom.value * 18, 14);
+  const camera = readableCamera(elements, { width: 1356, height: 912 }, cards[0]);
+  assert.equal(camera.zoom.value * 18, 13);
   assert.ok((cards[4].x + cards[4].width + camera.scrollX) * camera.zoom.value <= 1356);
 });
