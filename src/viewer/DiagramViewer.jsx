@@ -13,12 +13,13 @@ import { indexModel } from '../contract/index.js';
 import { inspectSemanticDrift, resolveSemanticSelection, semanticElementId, findSemanticElement, isGuideElement, admitCueModel, boundTextBox } from '../adapter/index.js';
 import { createClickableHitCache, createGestureTracker, resolveHit, singleSelection } from './interaction.js';
 import { captureSceneIdentity, currentScene, documentDraftElements, sameInstallation, samePersistedScene } from './sceneState.js';
-import { OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, observeCanvasResize, revealCamera, readableFrame, sceneBounds, zoomAtCenter } from './camera.js';
+import { OPEN_ZOOM_MARGIN, ZOOM_STEP, attachWheelZoom, fitCamera, matchesCamera, observeCanvasResize, revealCamera, readableCamera, sceneBounds, zoomAtCenter } from './camera.js';
 import { ZoomButtons } from './ZoomButtons.jsx';
 import { hasHtmlOriginal } from '../contract/readingMaterials.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
 import { ItemMenu } from './ItemMenu.jsx';
+import { useLinkedDiagramPreviews } from './linkedDiagramPreviews.js';
 import { itemMaterials, primaryPreview } from './itemReading.js';
 import { addCardTemplate } from './sketchLibrary.js';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
@@ -51,17 +52,6 @@ const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-dock-resize:fo
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
 const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: true }, tools: { image: false } };
-
-function frameReadableGraph(api, graph, firstNodeId) {
-  const viewport = api.getAppState();
-  const first = firstNodeId && findSemanticElement(graph, 'node', firstNodeId);
-  const frame = readableFrame(graph, viewport, first);
-  const camera = frame.mode === 'fit'
-    ? fitCamera(graph, viewport, { minZoom: frame.floor, maxZoom: Math.max(1, frame.floor) })
-    : frame.camera;
-  api.updateScene({ appState: camera, captureUpdate: CaptureUpdateAction.NEVER });
-  return camera;
-}
 
 function PathResultPanel({ api, path, message, indexes, onClear }) {
   const panelRef = useRef(null), stepsId = useId();
@@ -177,6 +167,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
   const { focus, preview, htmlPreview, menu } = inspection;
+  const previewLinks = useLinkedDiagramPreviews() && Boolean(resolveDetailPreview);
   const [locatedNode, setLocatedNode] = useState(null);
   const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
   const [areaWarnings, setAreaWarnings] = useState([]);
@@ -270,7 +261,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const prepared = prepareReadingTree(model, readingTree, elements);
     if (prepared) showTree(prepared, prepared.project());
   }, [model, readingTree, showTree]);
-  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
+  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError };
   const indexed = useMemo(() => {
     try { return { indexes: indexModel(model), error: null }; }
     catch (error) { return { indexes: null, error }; }
@@ -515,6 +506,15 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       const state = api.getAppState();
       return fitMargin !== null && matchesCamera(state, entryCamera) ? null : cameraFromAppState(state);
     };
+    const readVisit = () => {
+      wheelZoomRef.current?.cancel();
+      entryNode = null;
+      fitMargin = null;
+      const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
+      const first = initialFraming === 'readable' && model.nodes[0] && findSemanticElement(graph, 'node', model.nodes[0].id);
+      entryCamera = readableCamera(graph, currentViewport(), first);
+      api.updateScene({ appState: entryCamera, captureUpdate: CaptureUpdateAction.NEVER });
+    };
     const fitVisit = () => {
       wheelZoomRef.current?.cancel();
       entryNode = null;
@@ -596,7 +596,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
           }
           return choose({ kind: 'node', id });
         };
-        installedRef.current = { model, scene, flush, inspectLocated, fitVisit };
+        installedRef.current = { model, scene, flush, inspectLocated, fitVisit, readVisit };
         const elements = mergeRetainedLegend(model, api.getSceneElementsIncludingDeleted(), retainedLegend);
         const result = inspectScene(model, draftElements(elements));
         if (!result.valid && !draftDrift && latestRef.current.onInstalled) {
@@ -616,8 +616,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
           try {
             if (!initialCamera) {
               if (initialFraming === 'readable') {
-                const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
-                frameReadableGraph(api, graph, model.nodes[0]?.id);
+                readVisit();
               } else {
                 fitMargin = OPEN_ZOOM_MARGIN;
                 entryCamera = frameVisit();
@@ -738,13 +737,6 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     clearInspection(); clearPathState(); setMode(next); gestureRef.current.reset();
     api?.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {}, viewModeEnabled: next === 'view', zenModeEnabled: next === 'view' }, captureUpdate: CaptureUpdateAction.NEVER });
   };
-  const frameDiagram = readable => {
-    if (!api || loading) return;
-    wheelZoomRef.current?.cancel();
-    const graph = api.getSceneElements().filter(element => !isGuideElement(model, element));
-    if (readable) frameReadableGraph(api, graph, initialFraming === 'readable' ? model.nodes[0]?.id : undefined);
-    else installedRef.current?.fitVisit();
-  };
   const stepZoom = direction => {
     if (!api || loading) return;
     wheelZoomRef.current?.cancel();
@@ -821,7 +813,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     if (!result.focus) return clearInspection();
     const id = result.focus.id;
     const primary = originalBinding?.previews?.has(id) ? null
-      : primaryPreview(model.reading, id, resolveDetailPreview && detailTargets?.get(id));
+      : primaryPreview(model.reading, id, detailTargets?.get(id), previewLinks);
     choose(result.focus, undefined, stageRef.current, { preview: primary });
   };
   const openItemMenu = event => {
@@ -1002,8 +994,8 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       aria-label={expandsAll ? 'Expand all branches' : 'Collapse all branches'} title={expandsAll ? 'Expand all branches' : 'Collapse all branches'}
       onClick={foldAllBranches}><ControlIcon name={expandsAll ? 'expandAll' : 'collapseAll'} /></button>}
     <div className="lm-zoom" role="group" aria-label="Zoom"><ZoomButtons api={api} disabled={controlsDisabled} onStep={stepZoom} vertical={mode === 'view'} /></div>
-    <button type="button" disabled={controlsDisabled} title="Readable · zoom to read card text" onClick={() => frameDiagram(true)}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
-    <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => frameDiagram(false)}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
+    <button type="button" disabled={controlsDisabled} title="Readable · match body text to Contents" onClick={() => installedRef.current?.readVisit()}><ControlIcon name="readable" /><span className="lm-sr-only">Readable</span></button>
+    <button type="button" disabled={controlsDisabled} title={initialFraming === 'readable' ? 'Fit to available zoom' : 'Fit the whole graph'} onClick={() => installedRef.current?.fitVisit()}><ControlIcon name="fit" /><span className="lm-sr-only">Fit</span></button>
   </div>;
   const navigationControls = <div ref={legendAnchorRef} className="lm-map-controls-anchor">
     {!suspended && legendOpen && legendTriggerLabel && <div className="lm-diagram-guide-popover" style={legendMaxHeight ? { '--lm-legend-max-height': `${legendMaxHeight}px` } : undefined}>
@@ -1049,7 +1041,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
       {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} />
       {menu && <ItemMenu point={menu} reading={visibleModel.reading} focus={validFocus} item={selectedItem}
-        target={selectedTarget} originalBinding={originalBinding} onOpenCanvas={onOpenCanvas} onOpenDetails={onOpenDetails}
+        target={previewLinks && selectedTarget} originalBinding={originalBinding} onOpenCanvas={onOpenCanvas}
         onDismiss={clearInspection} onSelect={opening => choose(validFocus, undefined, stageRef.current, opening)} />}
       {preview && <CanvasPreview key={JSON.stringify([validFocus.kind, validFocus.id, preview.file?.canvasId, preview.target?.viewId, preview.target?.destination?.to])}
         title={preview.file?.title || preview.file?.name || preview.target?.title} item={selectedItem} kind={validFocus.kind}
@@ -1063,7 +1055,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {showInspector && <Inspector initialMaterialId={inspection.initialMaterialId} showSources={inspection.showSources}
         onPreview={previewFromInspector} onPreviewHtml={htmlPreviewFromInspector}
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
-        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
+        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} previewLinks={previewLinks} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}

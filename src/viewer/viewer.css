@@ -218,8 +218,6 @@
 .lm-path-result button + button { margin-left: 8px; }
 @container (max-width: 600px) { .lm-path-result { max-height: min(50%, calc(100% - 80px)); } }
 
-.lm-details-destination { display: flex; align-items: center; gap: 8px; }
-.lm-details-destination button:last-child { flex: none; padding: 2px 8px; }
 
 .lm-edit-prompt { flex: none; padding: 0 14px; border-top: 1px solid var(--lm-border); background: var(--lm-surface); color: var(--lm-text); font-size: 12px; }
 .lm-edit-prompt > summary { width: fit-content; padding: 6px 0; font-weight: 600; cursor: pointer; }

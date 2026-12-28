@@ -10,7 +10,15 @@ Workspace tabs (`port`, `[[projects]]` with `name`, `folder`, `source_root`) liv
 
 ## Hierarchy and cross-map links (`locus-map.toml`)
 
-Keep **Contents** nesting (`parent` or nested folders) separate from canvas drilldowns (`[[links]]`).
+For a new tree, nest namesake topics up to eight levels deep. Give each visible parent a page of its own and use `title` for the descriptive name.
+A folder without a page groups files on disk but contributes no row. Keep `main/` at the library root. Reserve `archive/` for excluded work.
+
+For existing pages, keep paths stable and use `parent` for display-only grouping. It overrides physical nesting. Neither arrangement creates a canvas link.
+Only move a topic on request. First protect open edits and save a backup of the complete topic and manifest. List every old and new address.
+Update topic keys, ordering, entries, parents, model pins, `[[links]]`, source references, imports, material paths, bookmarks and the overview.
+Check the old links with their owners before retiring them. Keep the saved document and reconcile any new build candidate with its manual edits.
+See **Choosing physical folders or a display parent** and **Source-route updates** in `docs/LOCAL-DOCUMENT.md` under the Map package root.
+
 Root `entry.map`, `[models]` keys, `[[links]]` `map` paths, `[topics."<folder>"]` names, and `parent` resolve from the library root (`.locus-map/`).
 Inside `[topics."<folder>"]`, `order` lists immediate child folder names (no slashes) and topic `entry.map` / `models` keys resolve relative to `<folder>/`.
 
@@ -42,7 +50,9 @@ On a child canvas, add at most one link back on an entry context card when helpf
 
 Scaffold `.locus-map/main/main.mjs` with `"$MAP_BIN" init main` (`assets/main-page.mjs`) and build via `"$MAP_BIN" build --source .locus-map/main/main.mjs --out-dir "$tmp/main"`.
 The builder injects `{ project }` (`{ name, title, folder, topics }`, where each `topic` has `{ slug, title, question, mapPath, rootViewId, kind, status, children }`).
-Any `main` node whose `sources` resolves to one available diagram path (e.g. `...(topic.mapPath && { sources: [topic.mapPath] })` or `sources: ['checkout/orders/orders.locus-map.json']`) receives automatic canvas links and Inspector previews without `[[links]]`.
+Any `main` node whose `sources` resolves to one available diagram path (e.g. `...(topic.mapPath && { sources: [topic.mapPath] })` or `sources: ['checkout/orders/orders.locus-map.json']`) gets a link marker without `[[links]]`.
+The generated row uses the topic question or status as a starting point. Replace it with an explanation on the source card before delivery. The reader clicks the card for its own note or Markdown and the corner for the other page. Check both actions.
+For example, the Orders card in the overview explains where requests enter. Its destination can explain the retry policy in detail.
 
 ## Plan linked views
 

@@ -419,6 +419,7 @@
 .lm-vs-badge-warn { background: var(--lm-warn-bg); color: var(--lm-warn-text); border: 1px solid var(--lm-warn-border); }
 .lm-vs-section { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--lm-border); }
 .lm-vs-section:first-of-type { padding-top: 0; margin-top: 0; border-top: 0; }
+.lm-vs-preview-links { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .lm-vs-section h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--lm-muted); }
 .lm-vs-grid { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 4px 10px; margin: 0; }
 .lm-vs-editor { box-sizing: border-box; max-width: 100%; padding: 2px 6px; font: inherit; color: var(--lm-text); background: var(--lm-surface); border: 1px solid var(--lm-border); border-radius: 4px; }

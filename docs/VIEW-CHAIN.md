@@ -1,3 +1,10 @@
+---
+updated: "2026-12-28T01:20:13Z"
+source_commit: "83bd4e539026"
+update_event: "user_request"
+context: "changes=L files=25"
+---
+
 # View-chain contract: versions 1, 2 and 3
 
 A chain selects linked views of one canonical model without adding semantic
@@ -111,9 +118,9 @@ Selection and camera state remain outside the model and chain.
 Back uses the actual navigation stack and restores the previous view camera.
 The header path and sidebar use the declared hierarchy: shortest path from root,
 with equal paths resolved in link order. Clicking an ancestor is an ordinary
-navigation step. The chain panel and inspector share the same navigation owner.
-A card that is a current-view trigger shows **Details → target title**; other
-cards do not. Trigger IDs are routing data, not card copy.
+navigation step. Use the [link marker](VIEWER.md#links-on-cards-2026-12-26) on the drawing to follow a card link.
+Hover over the marker or focus it to identify the target. Selecting the
+card body opens the current item's reading material.
 
 There is no built-in default chain. An actual document opens from the [result file address](LOCAL-DOCUMENT.md).
 Save/Open preserves every admitted scene, including manual presentation moves;
