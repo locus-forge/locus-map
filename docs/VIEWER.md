@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T01:29:20Z"
-source_commit: "4f22b825d7bc"
+updated: "2026-12-28T09:33:24Z"
+source_commit: "e63139022468"
 update_event: "user_request"
-context: "changes=L files=12"
+context: "changes=L files=11"
 ---
 
 # Generic official Excalidraw viewer
@@ -667,15 +667,18 @@ Every model receives the same public camera controls:
   full five points from that limit.
 - These margins apply to the main canvas, including a drawing opened in full.
   Floating previews, **Readable** and image export use their own framing.
-- **Readable** keeps primary node names at least 14 CSS pixels and card body
-  text (`responsibility`, `outcome`, `body`, `description`) at least 12.5 CSS
-  pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
-  scale is shown whole, no larger than 100% unless the floor is higher;
-  otherwise the graph is framed from its top-left corner at the floor and may
-  require panning. In custom Draw scenes the reader uses the upper median
-  font size of mapped card text at least 10.5 units tall, targeting 14 CSS
-  pixels with a 125% zoom cap. Arrow captions and unrelated notes cannot
-  force the entire diagram to zoom in.
+- **Readable** (Aa) matches typical card text to a page name in **Contents**
+  (13 CSS pixels). For example, a body size of 20 gives 65% zoom on both a
+  laptop and a large monitor. Headings stay proportionally larger and captions
+  smaller. The viewer centers a diagram that fits at this size. For a larger
+  diagram, start at the upper left and pan to read the rest.
+- The reference size is the upper median of the visible node descriptions
+  (`responsibility`, `outcome`, `body`, `description`), falling back to node names.
+  Custom Draw scenes have no text tiers. The viewer takes the upper median
+  across non-space characters in mapped node text of at least 10.5 units.
+  This gives a sentence more weight than a short number. Arrow labels and
+  unrelated notes do not set the scale. With no eligible text, **Readable**
+  uses the fitted zoom limited to 60%–100%.
 - `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
   pinch zoom stay native editor gestures; the percentage follows them.
 - Both framings exclude the native guide. Camera choices are temporary and emit
