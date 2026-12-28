@@ -16,11 +16,10 @@ Legacy `allow_note` and `markdown` keys remain readable as deprecated aliases wh
 
 Cover every semantic node and relation in interactive maps unless narrowed. Keep the decisive action, direction, and branch guard visible with Inspector closed, using the reader's requested language.
 
-Explain what this specific card means here and how it participates in the current view. A destination link supplies navigation only.
-For a brief answer use `details`. When readers need supporting documents, start with a focused `materials/<slug>.md` beside the source diagram, then attach relevant documentation and ADRs.
-For example, the Orders card in `overview/overview.mjs` can use `materials/orders.md` to explain which requests it accepts and who owns retries. Attach the decision that sets the retry limit next.
-Use a separate note in a detail view if it answers a different question. Never attach a destination drawing as a substitute for the explanation.
+Explain what the selected card means in the current view. The link leads to another drawing. It cannot supply this explanation.
 
+- **Choose the original first.** When an existing Markdown file or section answers the question, open it directly. For a task, put its actual source-root-relative `task.md` in `materials[0]` as `{ sourcePath: taskPath }`. Listing it only in `sources` hides the statement behind **Sources**. Use the canvas label as the card name.
+- **Write a focused note when needed.** For a brief answer without supporting Markdown, use `details` without repeating the title. If readers need supporting documents, put a card-specific `materials/<slug>.md` first and attach relevant documentation and ADRs after it. For example, the Orders card in `overview/overview.mjs` can use `materials/orders.md` to explain who owns retries, followed by the decision that sets the limit. Write a separate note in another view when it answers a different question.
 - **One text owner per element (`details` XOR `.md`):** give each node or relation **either** inline `details` (`detailsFormat: "commonmark-v1"`, with zero `.md` files in `materials` — ideal for compact `.mjs` maps and almost all `relations`) **or** a primary Markdown file in `materials[0]` without `details`. Never duplicate prose across `details` and `.md`. Inline `details` alongside `materials` is valid only when every attachment is non-Markdown (`canvas` or `.html`).
 - **`materials[0]`:** primary `.md` opened on click (`materials/<slug>.md` or a qualifying repo doc). Free-form Markdown of any natural length is valid — even a 4–6 line element-specific note in `materials[0]` ahead of a shared ADR or spec in `materials[1]` — without forcing boilerplate section headings.
 - **`materials[1..n]`:** optional supporting repo docs, ADRs, HTML reports, or child diagrams (`{ sourcePath: "docs/adr/ADR-001.md" }`, max `12` per element, `128` files per bundle) listed in **Attached files · N** and the sticky header `1/N` picker.

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T01:20:12Z"
-source_commit: "83bd4e539026"
+updated: "2026-12-28T01:29:20Z"
+source_commit: "4f22b825d7bc"
 update_event: "user_request"
-context: "changes=L files=25"
+context: "changes=L files=12"
 ---
 
 # Draw sources as Locus Map documents
@@ -247,6 +247,13 @@ Put the file that best answers the question on **this card** first. The
 and lists the files in assignment order. For example, a review card can open
 the checks and offer a general overview as the second file. A decision card
 can start at a different heading in the same file.
+
+When a Markdown file or section already answers the question, open it directly.
+For a task card, put the task's actual `task.md` path in `materials[0]` as
+`{ sourcePath: taskPath }`, relative to the source root. Omit `details`.
+A citation in `sources` alone leaves the statement behind **Sources**.
+Use a standalone note for an explanation specific to the diagram when there
+is no suitable document. Start with the explanation and skip a repeated title.
 
 In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, the editor action, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` without overwriting manual Viewer Save edits: a rebuild preserves the existing document and returns a separate `candidate` (`candidateBundlePath` in `--out-dir`, or under `artifacts/` when `--out-dir` is omitted) to keep until the user chooses.
 
