@@ -88,7 +88,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     const member = members.get(item.map);
     const target = item.available && item.map !== route?.map ? destinationTitle(member, item.view) : '';
     const statusHint = [item.isDraft && 'Draft', item.unbuilt && 'Unbuilt topic source'].filter(Boolean).join(' · ');
-    const caption = item.disambiguator || item.folderLabel;
+    const caption = item.disambiguator || item.caption;
     const description = [
       contents.describe(item),
       statusHint,
@@ -109,7 +109,9 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
         {item.unbuilt && <span className="lm-draft-pill lm-unbuilt-pill">UNBUILT</span>}
         {containsCurrent && <span className="lm-active-branch-dot" aria-hidden="true" />}
       </span>
-      {caption && <small className="lm-tree-disambiguator" dir="ltr">{caption}</small>}
+      {caption && <small className="lm-tree-disambiguator" dir={item.sourcePath ? 'rtl' : 'ltr'}>
+        <bdi dir="ltr">{caption}</bdi>
+      </small>}
     </span>;
     return <div key={key} className={toggle ? 'lm-library-group' : 'lm-library-leaf'}>
       <div className="lm-tree-row" style={{ '--tree-depth': item.depth }}

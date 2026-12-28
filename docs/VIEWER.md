@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T10:02:13Z"
-source_commit: "8634d0e5254a"
+updated: "2026-12-28T15:01:01Z"
+source_commit: "31ddff9c21c3"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=10"
 ---
 
 # Generic official Excalidraw viewer
@@ -226,7 +226,8 @@ notes stay primary:
   or addressable `unbuilt` `.mjs` / `.puml` topic) with `aria-current="page"`
   when selected, zero empty folder wrappers, and no `groupFallback` jumps.
   Folder depth determines topic indentation, including folders without a page
-  and `drafts/`. Each title has a folder caption. Matching titles and captions
+  and `drafts/`. The [caption under each title](LOCAL-DOCUMENT.md#find-a-page-and-its-files)
+  shows the folder and available source filename. Matching titles and folders
   gain more path detail for keyboard and pointer users. Active drafts appear inline with
   individual `DRAFT` pills sorted to the end of their nearest real parent page
   (or at top level when no final parent exists). Unbuilt topics open a dedicated

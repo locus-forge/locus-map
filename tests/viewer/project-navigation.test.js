@@ -237,10 +237,54 @@ test('folder captions use the real root, physical depth and own folder even for 
   assert.equal(contents.maxDepth, 2);
   const scoped = projectContents({
     library: { folder: 'billing', scoped: true },
-    documents: [{ ...docs[0], id: 'billing.locus-map.json' }, { ...docs[1], id: 'child/child.locus-map.json' }],
+    documents: [{ ...docs[0], id: 'billing.locus-map.json', sourcePath: 'billing.mjs' }, { ...docs[1], id: 'child/child.locus-map.json' }],
   });
   assert.equal(scoped.rows[0].folderLabel, 'billing/');
+  assert.equal(scoped.rows[0].caption, 'billing/billing.mjs');
   assert.equal(scoped.rows[0].children[0].depth, 1);
+});
+
+test('a scoped root and namesake child keep distinct captions with or without sources', () => {
+  for (const source of ['', 'api.mjs']) {
+    const contents = projectContents({
+      library: { folder: 'api', scoped: true },
+      documents: ['', 'api/'].map(dir => ({
+        id: dir + 'api.locus-map.json', status: 'available', title: 'API', views: [{ id: 'root' }],
+        ...(source && { sourcePath: dir + source }),
+      })),
+    });
+    const [root] = contents.rows;
+    assert.equal(root.disambiguator, 'api/' + source);
+    assert.equal(root.children[0].disambiguator, 'api/api/' + source);
+  }
+});
+
+test('matching views identify the author source and view without changing the map address', () => {
+  const map = 'docs/api/api.locus-map.json';
+  const api = {
+    id: map, sourcePath: 'docs/api/api.puml', status: 'available', title: 'API',
+    views: [{ id: 'first', title: 'API' }, { id: 'second', title: 'API' }],
+  };
+  const contents = projectContents({ library: { folder: 'maps' }, documents: [api] });
+  for (const view of ['first', 'second']) {
+    const { item } = contents.destination({ map, view });
+    assert.equal(item.disambiguator, `api/api.puml · ${view}`);
+    assert.equal(contents.describe(item), `Document: docs/api/api.puml (view: ${view})`);
+  }
+  assert.equal(contents.locations.get(map), 'maps/docs/api');
+
+  const sibling = 'other/api/api.locus-map.json';
+  const mixed = projectContents({
+    library: { folder: 'maps' },
+    documents: [
+      api,
+      { id: sibling, status: 'available', title: 'API', views: [{ id: 'first', title: 'API' }] },
+    ],
+  });
+  const { item } = mixed.destination({ map: sibling, view: 'first' });
+  assert.equal(item.disambiguator, 'other/api/');
+  assert.equal(mixed.describe(item), 'maps/other/api');
+  assert.equal(mixed.destination({ map, view: 'second' }).item.disambiguator, 'docs/api/api.puml · second');
 });
 
 test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores legacy section.navigation, and shows visible disambiguators', () => {
@@ -297,7 +341,7 @@ test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores
     ],
   });
   assert.deepEqual(
-    grouped.rows.map(row => [row.title, row.disambiguator || row.folderLabel]),
+    grouped.rows.map(row => [row.title, row.disambiguator || row.caption]),
     [
       ['Auth', 'payments/auth/'],
       ['Retry', 'retry/'],
@@ -819,6 +863,7 @@ test('projectContents makes unbuilt .mjs/.puml topics routable pages with build 
   assert.equal(mjsRow.available, true);
   assert.equal(mjsRow.view, unbuiltView);
   assert.equal(mjsRow.sourcePath, 'pending/pending.mjs');
+  assert.equal(result.rows.find(row => row.title === 'My Topic').caption, 'my topic/my topic.puml');
   assert.equal(mjsRow.children.length, 1);
   assert.equal(mjsRow.children[0].title, 'Draft V1');
   assert.equal(mjsRow.children[0].isDraft, true);

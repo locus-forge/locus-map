@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T09:34:38Z"
-source_commit: "e63139022468"
+updated: "2026-12-28T15:01:01Z"
+source_commit: "31ddff9c21c3"
 update_event: "user_request"
-context: "changes=L files=20"
+context: "changes=L files=10"
 ---
 
 # Viewing and saving the result file
@@ -82,7 +82,9 @@ locus-map build --source .locus-map/main/main.mjs
 
 ### Find a page and its files
 
-**Contents** keeps the project name and library folder above the scrolling tree. A tab named Platform with `folder = "diagrams/maps"` shows Platform over `maps/`. Each page shows its own folder under the title. The viewer expands ambiguous captions, for example from `api/` to `billing/api/` and `orders/api/` for two pages titled API.
+**Contents** keeps the project name and library folder above the scrolling tree. A tab named Platform with `folder = "diagrams/maps"` shows Platform over `maps/`.
+
+The second line of each row shows the topic folder and source filename, such as `billing/billing.mjs` or `orders/orders.puml`. If the library cannot identify a single source, the folder stands alone. Two pages titled API in different `api/` folders include their parent folders, for example `billing/api/api.mjs` and `orders/api/api.mjs`. Hover or focus the row to read the full path from the library root.
 
 The fixed line at the bottom shows the selected page's source filename, such as `billing.mjs` or `billing.puml`. Choose **Show saved map** to use the saved document's actions and **Show source** to return. A page with one file shows that file directly.
 
