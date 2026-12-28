@@ -143,6 +143,12 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   // 2. Note-only cards render unwrapped primary prose without a collapsible Note wrapper or blockquote left border.
   assert.equal(await card.locator('.lm-note-primary').count(), 1, 'Note-only card must render unwrapped .lm-note-primary');
   assert.equal(await card.locator('.lm-author-note-toggle').count(), 0, 'Note-only card must not render collapsible Note toggle');
+  const marker = card.locator('.lm-inspector-top .lm-note-badge');
+  assert.equal(await marker.innerText(), 'Note');
+  assert.equal(await marker.getAttribute('title'), 'Reader');
+  assert.equal(await marker.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 240, 173)');
+  assert.equal(await page.getByRole('dialog', { name: 'Note — Reader' }).count(), 1);
+  assert.equal(await card.locator('h2.lm-inspector-title').innerText(), 'Note');
   const noteLeftBorder = await card.locator('.lm-note-primary').evaluate(el => getComputedStyle(el).borderLeftWidth);
   assert.equal(noteLeftBorder, '0px', 'Note-only card must not render blockquote left border');
 
@@ -227,6 +233,8 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   await page.evaluate(() => window.fitFixture.setFocus({ kind: 'node', id: 'long-doc' }));
   await page.waitForFunction(() => document.querySelector('.lm-inspector')?.dataset.semanticId === 'long-doc');
   await page.waitForFunction(() => document.querySelector('.lm-inspector').getBoundingClientRect().height > 820);
+  assert.equal(await marker.count(), 0);
+  assert.equal(await card.locator('h2.lm-inspector-title').innerText(), 'Long document');
   const longHeight = (await card.boundingBox()).height;
   assert.ok(longHeight > 820 && longHeight <= 900 - 24 + 1, `Long document should use available height, got ${longHeight}px`);
   // On cards with attached materials, collapsing and expanding Note never shifts Note toggle or changes content width.

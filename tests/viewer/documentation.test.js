@@ -76,7 +76,7 @@ test('simplified node inspector shows note, drilldown and sources without diagra
   assert.ok(html.includes('data-fit-height="true"'));
 });
 
-test('relationship inspector keeps its title and authored note without auto-generated endpoints or diagram details', () => {
+test('relationship header identifies the action and marks only a standalone note', () => {
   const model = selfMap(), chain = selfChain();
   const view = projectView(model, chain, 'request-sequence');
   const edge = view.edges.find(item => item.id === 'message-store');
@@ -84,6 +84,13 @@ test('relationship inspector keeps its title and authored note without auto-gene
   assert.ok(sectionPosition(html, 'header') >= 0);
   assert.ok(visibleText(html).includes(edge.label));
   assert.equal(html.split(edge.label).length - 1, 1, 'action appears once');
+  assert.doesNotMatch(html, /lm-note-badge/);
+  const annotated = structuredClone(view);
+  annotated.edges.find(item => item.id === edge.id).body = 'Write the first request to storage.';
+  const note = render(annotated, 'edge', edge.id);
+  assert.ok(note.includes(`aria-label="Note — ${edge.label}"`));
+  assert.ok(visibleText(note).includes('Write the first request to storage.'));
+  assert.ok(!visibleText(note).includes(edge.label));
   for (const removed of ['Diagram details', 'Connections in this diagram', 'lm-endpoints', 'lm-condition', 'Other outcomes', 'Save layout to library']) {
     assert.equal(html.includes(removed), false, removed);
   }
@@ -1256,6 +1263,25 @@ test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapp
   assert.match(edgeHtml, /<math\b/);
 });
 
+test('standalone notes show a marker and keep an authored opening title exactly once', () => {
+  const model = fixture(), node = model.nodes[0];
+  node.label = 'Import archived quotes';
+  node.body = `**${node.label}**\n\nKeep the original frame order.`;
+  node.bodyFormat = 'commonmark-v1';
+  const html = render(model, 'node', node.id);
+  assert.ok(html.includes('aria-label="Note — Import archived quotes"'));
+  assert.match(html, /class="lm-note-badge"[^>]*>Note<\/span>/);
+  assert.equal(visibleText(html).split(node.label).length - 1, 1);
+  assert.ok(html.includes('<strong>Import archived quotes</strong>'));
+
+  const preview = { id: node.id, title: 'Task statement', references: [] };
+  const task = render(model, 'node', node.id, { originalBinding: { previews: new Map([[node.id, preview]]) } });
+  assert.doesNotMatch(task, /lm-note-badge|lm-note-primary/);
+  assert.match(task, /Task statement/);
+  node.body = ' ';
+  assert.doesNotMatch(render(model, 'node', node.id), /lm-note-badge/);
+});
+
 test('Inspector renders unwrapped prose on note-only cards, scopes Card note to materials[0], and exposes Dock right toggle', () => {
   const previousStorage = globalThis.localStorage;
   const store = new Map([['locus-map.inspector.notesHidden', '1']]);
@@ -1281,6 +1307,7 @@ test('Inspector renders unwrapped prose on note-only cards, scopes Card note to 
       items: { [node.id]: ['guide'] },
     };
     const withMaterialHtml = render(model, 'node', node.id);
+    assert.doesNotMatch(withMaterialHtml, /lm-note-badge/);
     assert.match(withMaterialHtml, /class="lm-author-note-toggle"[^>]*aria-expanded="false"/);
     assert.doesNotMatch(withMaterialHtml, /Primary note on a note-only card\./);
 

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T17:46:34Z"
-source_commit: "90fac28ee5c6"
+updated: "2026-12-28T01:18:13Z"
+source_commit: "83bd4e539026"
 update_event: "user_request"
-context: "changes=XL files=44"
+context: "changes=L files=12"
 ---
 
 # Generic official Excalidraw viewer
@@ -214,7 +214,8 @@ notes stay primary:
   appears with **Discard** to the left of **View** and **Edit**. On narrow screens,
   hover over the indicator to read the full message. Saving or undoing the
   last edit clears the warning without shifting the canvas or **Contents**.
-- **Inspector header:** show the selected node, relation or task title.
+- The **Inspector header** identifies a standalone note with a yellow **Note** badge.
+  Other selections show the node, relation or task title.
   The [active material](#inspector-reading-order) sits beside the title when
   space permits. Keep the compact, circular, borderless icon controls
   (**Back**, **Reading settings**, **Close**) with a subtle hover tint and clear
@@ -254,9 +255,12 @@ For example, select a trusted billing module and build it. The button stays disa
 
 In View, selecting an element opens the first assigned material. A primary
 diagram opens on a [floating canvas](#floating-diagrams). For text, the
-Inspector opens with the selected item's title in its sticky header,
-followed by the author's note, when present, and the first assigned reading
-file. A local task uses its own `task.md` as the primary document, showing the
+Inspector shows the selected item's title and the active file in the sticky
+header. A standalone note has a yellow **Note** badge in place of the title.
+Hover over the badge for the selected item's name. Screen readers announce
+both the type and the name. The note body keeps any headings its author wrote.
+
+A local task uses its own `task.md` as the primary document, showing the
 task title in the header, any textual frontmatter `description` as plain text,
 and the complete rendered Markdown body. See the
 [accepted viewer design decisions](decisions.md) for the rationale.
