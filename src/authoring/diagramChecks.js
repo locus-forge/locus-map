@@ -32,6 +32,7 @@ const TEXT_PX = Object.freeze({
 });
 
 export const DIAGRAM_READABILITY = Object.freeze({
+  // Reference camera for Fit statistics. Only explicit single-screen output uses its dimensions.
   viewport: Object.freeze({ width: 1600, height: 1000 }),
   fit: Object.freeze({ warnBelow: 0.70, failBelow: 0.55 }),
   textPx: TEXT_PX,
@@ -325,15 +326,16 @@ export function inspectCardSlotOverload(model) {
 const positiveFinite = value => (Number.isFinite(value) && value > 0 ? value : null);
 
 function viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingleScreen }) {
-  const viewport = browserMeasurement?.viewport;
+  const viewport = browserMeasurement?.viewport, png = browserMeasurement?.png;
   const zoom = positiveFinite(browserMeasurement?.fitZoom);
   const rows = [
     check('OFFICIAL_RENDER', 'error', officialBrowser === true, [], officialBrowser === true, true),
-    check('PNG_VIEWPORT', 'error', viewport?.width === DIAGRAM_READABILITY.viewport.width
-      && viewport?.height === DIAGRAM_READABILITY.viewport.height
-      && browserMeasurement?.png?.width === DIAGRAM_READABILITY.viewport.width
-      && browserMeasurement?.png?.height === DIAGRAM_READABILITY.viewport.height, [],
-    browserMeasurement?.png ?? null, DIAGRAM_READABILITY.viewport),
+    strictSingleScreen
+      ? check('PNG_VIEWPORT', 'error', viewport?.width === DIAGRAM_READABILITY.viewport.width
+        && viewport?.height === DIAGRAM_READABILITY.viewport.height
+        && png?.width === viewport.width && png?.height === viewport.height, [], png ?? null, DIAGRAM_READABILITY.viewport)
+      : check('PNG_DIMENSIONS', 'error', Number.isSafeInteger(png?.width) && png.width > 0
+        && Number.isSafeInteger(png?.height) && png.height > 0, [], png ?? null, { minSide: 1 }),
     check('DEVICE_SCALE', 'error', browserMeasurement?.deviceScaleFactor === 1, [],
       browserMeasurement?.deviceScaleFactor ?? null, 1),
   ];
@@ -538,7 +540,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit };
 }
 
-export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, fit, outputs, diagnostics = [], citationChecks = [], inspectorPolicy }) {
+export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, fit, png, outputs, diagnostics = [], citationChecks = [], inspectorPolicy }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   const retained = diagnostics.slice(0, 100);
   return {
@@ -549,6 +551,7 @@ export function diagramCheckReport({ multiScreen, singleScreen, status, render, 
     ...(inspectorPolicy ? { inspectorPolicy } : {}),
     render,
     viewport: DIAGRAM_READABILITY.viewport,
+    ...(png && { png }),
     readingMode: strictSingleScreen ? 'single-screen' : 'interactive',
     ...(strictSingleScreen ? {} : { readingZoom: 1 }),
     fit: fit ?? { zoom: null, minTextPxByRole: {} },

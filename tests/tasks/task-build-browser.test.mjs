@@ -40,8 +40,9 @@ for (const count of [65, 500]) test(`public build exports a vertical map of ${co
   const positions = Object.values(bundle.scenes)[0].elements.filter(el => el.customData?.locusMap?.kind === 'node').map(el => el.y);
   const span = Math.max(...positions) - Math.min(...positions);
   assert(span > 8192);
-  const { fit } = JSON.parse(await readFile(join(root, result.checkPath)));
-  assert(span * fit.zoom > 900 && span * fit.zoom < 1000, 'The PNG fits both ends of the saved column');
+  const { fit, png: size } = JSON.parse(await readFile(join(root, result.checkPath)));
+  assert(span * fit.zoom > 900 && span * fit.zoom < 1000, 'The reference camera sees both ends of the saved column');
   const png = await readFile(join(root, result.pngPath));
-  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1600, 1000]);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size.width, size.height]);
+  assert.ok(size.height > size.width && size.scale < 1 && span * size.scale < size.height);
 });

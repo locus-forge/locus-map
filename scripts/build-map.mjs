@@ -14,7 +14,8 @@ const HELP = `Usage:
 --record-for LIBRARY-DOCUMENT records the declared inputs of a successful ordinary build for its local project viewer.
 The packet-free --source path accepts native namesake <topic>/<topic>.mjs modules (with inline materials), schema-v1 JSON, or the documented C4-PlantUML subset.
 By default --source checks text at 100% zoom. Fit is an overview only.
-Add --reading-png with --out-dir for a second <id>.reading.png at 100% on interactive source builds.
+The PNG follows the scene at 100% unless raster limits require a smaller preview.
+Add --reading-png with --out-dir to require 100% and retain a matching <id>.reading.png.
 Use --single-screen to require readability at 1600x1000 Fit. The legacy --multi-screen flag selects the default interactive mode.
 Native <topic>/<topic>.mjs builds publish <topic>/<topic>.locus-map.json beside the source while protecting manual Viewer Save edits (retaining a candidate instead of overwriting); --out-dir is optional for namesake .mjs topics.
 PlantUML import never evaluates includes and writes source.map.json beside the result.
