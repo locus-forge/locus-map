@@ -48,6 +48,10 @@ secret scanning, and dependency advisory reporting.
 
 Use Node.js 22.16 or later and npm. The lockfile pins the published
 [Locus Draw package](https://www.npmjs.com/package/@locus-forge/locus-draw).
+The `@locus-forge/locus-draw-legacy` npm alias pins the public 0.9.12 release
+for the [PlantUML adapter and reference files](docs/PLANTUML-SOURCE.md).
+Keep this pin separate when updating the Draw engine. Use the regular
+`@locus-forge/locus-draw` imports for validation, layout, assets and rendering.
 
 ```sh
 npm ci --no-audit --no-fund

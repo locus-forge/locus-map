@@ -1,7 +1,7 @@
-import { requirePlantumlSource } from './plantumlSyntax.js';
+import { locatePlantumlDiagnostics, withPlantumlSource } from './plantumlSyntax.js';
 import { RETIRED_RESEARCH_PROFILES } from '../contract/presentationProfile.js';
 import { MapAuthoringError } from './mapAuthoring.js';
-import { requireAuthoringProfile, withMapSourceErrors } from './diagramSource.js';
+import { requireAuthoringProfile, validateDiagramSource } from './diagramSource.js';
 
 function declaredPlantumlProfile(text) {
   if (typeof text !== 'string') return undefined;
@@ -15,10 +15,9 @@ function declaredPlantumlProfile(text) {
 }
 
 export function parsePlantumlSource(text, options) {
-  const { parsePlantumlSource: parseSource } = requirePlantumlSource();
   let parsed;
   try {
-    parsed = withMapSourceErrors(() => parseSource(text, options));
+    parsed = withPlantumlSource(api => api.parsePlantumlSource(text, options));
   } catch (error) {
     if (
       error instanceof MapAuthoringError
@@ -29,6 +28,12 @@ export function parsePlantumlSource(text, options) {
     }
     throw error;
   }
-  requireAuthoringProfile(parsed.source.profile);
-  return parsed;
+  // The legacy grammar produces schema-v1 data. Admit it with the current
+  // validator before any consumer (including conversion) receives the source.
+  try {
+    return { ...parsed, source: validateDiagramSource(parsed.source) };
+  } catch (error) {
+    if (!(error instanceof MapAuthoringError)) throw error;
+    throw new MapAuthoringError(locatePlantumlDiagnostics(error.diagnostics, parsed.locations, options?.sourcePath ?? '<input>'));
+  }
 }

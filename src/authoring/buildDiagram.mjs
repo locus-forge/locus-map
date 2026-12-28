@@ -15,7 +15,7 @@ import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { compileDiagramSource, parseDiagramSourceText } from './diagramSource.js';
 import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
-import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
+import { locatePlantumlDiagnostics, plantumlRouteDiagnostic } from './plantumlSyntax.js';
 import { DIAGRAM_READABILITY, diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
 import { captureAuthoredNoteNodeIds, inspectorPolicyWarnings } from './inspectorPolicy.js';
 import { checkCitationRanges } from './citationChecks.mjs';
@@ -267,15 +267,28 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   });
   const pngFrame = strictSingleScreen ? 'slide' : readingPng ? 'exact' : 'scene';
   const viewport = DIAGRAM_READABILITY.viewport;
-  const buildInBrowser = async (model, chain, scenes, frame = 'scene') => browserBuilder({
-    pngFrame: frame,
-    projectRoot, model, chain, provenance: createBuildProvenance('source', tools, chain),
-    ...(scenes ? { scenes } : {}), staticDelivery: false, style, handwrittenCardFill,
-    browser: await ensureBrowser(), chromiumPath, viewport, timeoutMs,
-  });
-  const buildCanvas = async ({ name, model, chain, scene }) => {
+  const buildInBrowser = async ({ model, chain, scene, sourceFormat }, frame = 'scene') => {
     try {
-      const child = await buildInBrowser(model, chain, scene ? { [chain.rootViewId]: scene } : undefined);
+      return await browserBuilder({
+        pngFrame: frame,
+        projectRoot, model, chain, provenance: createBuildProvenance('source', tools, chain),
+        ...(scene ? { scenes: { [chain.rootViewId]: scene } } : {}), staticDelivery: false, style, handwrittenCardFill,
+        browser: await ensureBrowser(), chromiumPath, viewport, timeoutMs,
+      });
+    } catch (error) {
+      if (sourceFormat === 'puml' && Array.isArray(error?.diagnostics)) {
+        const diagnostics = error.diagnostics.map(plantumlRouteDiagnostic);
+        if (diagnostics.every((row, i) => row === error.diagnostics[i])) throw error;
+        if (error instanceof MapAuthoringError) throw new MapAuthoringError(diagnostics);
+        error.diagnostics = diagnostics;
+      }
+      throw error;
+    }
+  };
+  const buildCanvas = async canvas => {
+    const { name, chain } = canvas;
+    try {
+      const child = await buildInBrowser(canvas);
       admitBuiltDelivery(child, chain.views.map(view => view.id), { pngFrame: 'scene' });
       const errors = child.layoutDiagnostics.flatMap(row => row.diagnostics
         .filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning')
@@ -362,7 +375,9 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   try {
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
     if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
-    browser = structuredClone(await buildInBrowser(model, chain, authoredScene ? { [viewId]: authoredScene } : undefined, pngFrame));
+    browser = structuredClone(await buildInBrowser({
+      model, chain, scene: authoredScene, sourceFormat: imported ? 'puml' : undefined,
+    }, pngFrame));
     const delivery = admitBuiltDelivery(browser, [viewId], { pngFrame });
     imageBuffer = delivery.imageBuffers[viewId];
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;

@@ -45,6 +45,7 @@ test('doctor reports optional PlantUML separately and the CLI refuses builds and
   const report = JSON.parse(doctor.stdout);
   assert.equal(report.drawSkillPath, import.meta.resolve('@locus-forge/locus-draw/skill'));
   assert.equal(report.plantumlAvailable, false);
+  assert.equal(report.plantumlSkillPath, null);
   assert.equal(report.buildReady, Boolean(report.browser));
   assert.ok(report.reasons.every(reason => !reason.includes('PlantUML')));
   for (const args of [
@@ -59,4 +60,24 @@ test('doctor reports optional PlantUML separately and the CLI refuses builds and
     });
   }
   assert.deepEqual(await readdir(out), []);
+});
+
+test('a converter that fails to load leaves doctor, project browsing and JSON compilation usable', async () => {
+  const args = ['--import', preload.href + '?broken'];
+  const doctor = await promisify(execFile)(process.execPath, [...args, 'scripts/locus-map.mjs', 'doctor', '--json'])
+    .catch(error => { assert.equal(error.code, 2); return error; });
+  const report = JSON.parse(doctor.stdout);
+  assert.equal(report.plantumlAvailable, false);
+  assert.equal(report.plantumlError, 'Damaged converter');
+  assert.equal(report.drawSkillPath, import.meta.resolve('@locus-forge/locus-draw/skill'));
+  assert.equal(report.buildReady, Boolean(report.browser));
+  const result = await promisify(execFile)(process.execPath, [...args, '--input-type=module', '-e', `
+    import './scripts/lib/project-catalog.mjs';
+    import { readFile } from 'node:fs/promises';
+    import { compileCanvasSourceFile } from './src/authoring/canvasSource.mjs';
+    const filePath = process.argv[1];
+    const { model } = await compileCanvasSourceFile({ filePath, sourceFormat: 'map-json', bytes: await readFile(filePath) });
+    console.log(model.nodes.length);
+  `, json]);
+  assert.equal(result.stdout.trim(), '12');
 });

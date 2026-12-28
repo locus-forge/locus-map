@@ -17,7 +17,7 @@ const puml = body => preamble + body + '\n@enduml\n';
 const parse = body => parsePlantumlSource(puml(body), { sourcePath: 'shop.puml' });
 const has = code => error => error.diagnostics?.some(row => row.code === code && Number.isInteger(row.line) && row.column >= 1);
 const basic = 'Component(api, "API")\nContainerDb(db, "Orders")\nRel(api, db, "writes")';
-const drawSkill = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
+const plantumlSkill = new URL(import.meta.resolve('@locus-forge/locus-draw-legacy/skill'));
 
 // Compare every source field and array, including fields invisible in the compiled scene.
 function defaults(input) {
@@ -56,9 +56,9 @@ for (const name of fixtures) test('round trip preserves all source data and comp
 });
 for (const name of ['c4', 'editorial']) test('installed Draw example equals the retained JSON example: ' + name, async () => {
   const source = JSON.parse(await readFile(new URL('../fixtures/authoring/skill-' + name + '.map.json', import.meta.url), 'utf8'));
-  const text = await readFile(new URL('assets/examples/' + name + '.puml', drawSkill), 'utf8');
+  const text = await readFile(new URL('assets/examples/' + name + '.puml', plantumlSkill), 'utf8');
   if (name === 'editorial') {
-    const draw = await import('@locus-forge/locus-draw/source');
+    const draw = await import('@locus-forge/locus-draw-legacy/source');
     assert.deepEqual(defaults(draw.parsePlantumlSource(text).source), defaults(source));
     assert.throws(() => parsePlantumlSource(text), e => e.diagnostics?.some(row => row.code === 'PROFILE_RETIRED'));
     return;
@@ -273,7 +273,7 @@ test('presentation-only statements warn and cannot define semantic tags', () => 
 });
 
 test('ignored style calls admit extended arguments without evaluating nested values and retain syntax checks', async () => {
-  const stub = await readFile(new URL('assets/locus-map.puml', drawSkill), 'utf8');
+  const stub = await readFile(new URL('assets/locus-map.puml', plantumlSkill), 'utf8');
   const tagCalls = stub.split('\n').filter(line => /^Add(?:Element|Boundary|Rel)Tag\(/u.test(line));
   const result = parse(tagCalls.join('\n') + '\n' + basic + '\nUpdateBoundaryStyle()\nSHOW_PERSON_SPRITE("person")\nSHOW_PERSON_PORTRAIT()\nSHOW_PERSON_OUTLINE()');
   assert.equal(result.diagnostics.length, tagCalls.length + 4);
