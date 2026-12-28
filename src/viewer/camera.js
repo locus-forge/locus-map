@@ -155,42 +155,36 @@ export function zoomAtCenter(appState, requestedZoom) {
   };
 }
 
-const READABLE_NAME_PX = 14;
-const READABLE_BODY_PX = 12.5;
-const READABLE_NAME_ROLES = new Set(['name', 'label']);
-const READABLE_BODY_ROLES = new Set(['responsibility', 'outcome', 'body', 'description']);
+// Match the ordinary Contents row, independent of the canvas and device pixel ratio.
+const READING_TEXT_PX = 13;
+const NAME_ROLES = new Set(['name', 'label']);
+const BODY_ROLES = new Set(['responsibility', 'outcome', 'body', 'description']);
 
-/** Keep primary node names at least 14 CSS pixels and card body text at least 12.5 CSS pixels in the reading frame. */
-export function readableZoomFloor(elements) {
-  let floor = 0.6;
-  let hasCardRoleText = false;
-  const drawCardSizes = [];
-  let hasDrawSceneMapping = false;
-  for (const element of elements ?? []) {
-    if (!element || element.isDeleted) continue;
-    const mapping = element.customData?.locusMap;
-    if (mapping?.kind === 'node' && (mapping.role === 'part' || (mapping.role === 'shape' && !element.id?.startsWith('lm:')))) {
-      hasDrawSceneMapping = true;
-    }
-    if (element.type !== 'text' || !Number.isFinite(element.fontSize) || element.fontSize <= 0) continue;
-    if (mapping?.kind === 'node' && READABLE_NAME_ROLES.has(mapping.role)) {
-      hasCardRoleText = true;
-      floor = Math.max(floor, READABLE_NAME_PX / element.fontSize);
-    } else if (mapping?.kind === 'node' && READABLE_BODY_ROLES.has(mapping.role)) {
-      hasCardRoleText = true;
-      floor = Math.max(floor, READABLE_BODY_PX / element.fontSize);
-    } else if (mapping?.kind === 'node' && element.fontSize >= 10.5) {
-      drawCardSizes.push(element.fontSize);
+function readingFontSize(elements) {
+  const body = [], names = [], parts = [];
+  for (const element of elements) {
+    if (element?.type !== 'text' || element.isDeleted || element.opacity === 0) continue;
+    const { fontSize, customData } = element;
+    const mapping = customData?.locusMap;
+    if (mapping?.kind !== 'node' || !Number.isFinite(fontSize) || fontSize <= 0) continue;
+    if (BODY_ROLES.has(mapping.role)) body.push(fontSize);
+    else if (NAME_ROLES.has(mapping.role)) names.push(fontSize);
+    else if ((mapping.role === 'part' || mapping.role === 'shape') && fontSize >= 10.5) {
+      // Draw parts have no text tiers. Count printed characters so a row of
+      // short chart values does not outweigh the explanation beside it.
+      const weight = element.text?.replace(/\s/g, '').length ?? 1;
+      if (weight) parts.push({ fontSize, weight });
     }
   }
-  if (!hasCardRoleText && hasDrawSceneMapping && drawCardSizes.length) {
-    // Custom scenes lack tier roles. A small badge or caption should not
-    // determine the zoom of every card. Use the upper median of card text.
-    drawCardSizes.sort((a, b) => a - b);
-    const typical = drawCardSizes[Math.floor(drawCardSizes.length / 2)];
-    floor = Math.max(floor, Math.min(1.25, READABLE_NAME_PX / typical));
+  const sizes = body.length ? body : names;
+  if (sizes.length) return sizes.sort((a, b) => a - b)[Math.floor(sizes.length / 2)];
+
+  let remaining = parts.reduce((sum, part) => sum + part.weight, 0) / 2;
+  for (const { fontSize, weight } of parts.sort((a, b) => a.fontSize - b.fontSize)) {
+    remaining -= weight;
+    if (remaining < 0) return fontSize;
   }
-  return Math.min(MAX_ZOOM, floor);
+  return null;
 }
 
 const rotate = (point, centre, angle) => {
@@ -252,42 +246,42 @@ export function sceneBounds(elements) {
   return hasPoint ? { minX, minY, maxX, maxY } : null;
 }
 
-/** Choose whole-view fit when it remains readable; otherwise anchor the
- * readable floor at the content start instead of centring an oversized bbox. */
-export function readableFrame(elements, appState, firstCard) {
-  const bounds = sceneBounds(elements);
-  const floor = readableZoomFloor(elements);
-  const fitZoom = fitZoomForBounds(bounds, appState);
-  if (!bounds || fitZoom >= floor) return { mode: 'fit', bounds, floor, fitZoom };
-  let scrollX = ANCHOR_PADDING / floor - bounds.minX;
-  if (firstCard && (bounds.maxX - bounds.minX) * floor + 2 * ANCHOR_PADDING > appState.width) {
-    // Leave a little room for hierarchy arrows without letting a wide routing
-    // gutter push the first task title to the far right of a narrow canvas.
-    const inset = Math.max(12, Math.min(72, appState.width - firstCard.width * floor - 12));
-    scrollX = Math.min(scrollX, inset / floor - firstCard.x);
-  }
+function centeredCamera(bounds, appState, zoom) {
   return {
-    mode: 'anchor', bounds, floor, fitZoom,
-    camera: {
-      zoom: { value: floor },
-      scrollX,
-      scrollY: ANCHOR_PADDING / floor - bounds.minY,
-    },
+    zoom: { value: zoom },
+    scrollX: appState.width / (2 * zoom) - (bounds.minX + bounds.maxX) / 2,
+    scrollY: appState.height / (2 * zoom) - (bounds.minY + bounds.maxY) / 2,
   };
 }
 
+/** Read at the same text size on every canvas. Extra space changes only the placement. */
+export function readableCamera(elements, appState, firstCard) {
+  const bounds = sceneBounds(elements);
+  const fontSize = readingFontSize(elements);
+  const zoom = fontSize
+    ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, READING_TEXT_PX / fontSize))
+    : Math.max(0.6, Math.min(1, fitZoomForBounds(bounds, appState)));
+  if (!bounds) return zoomAtCenter(appState, zoom);
+  const width = (bounds.maxX - bounds.minX) * zoom;
+  const height = (bounds.maxY - bounds.minY) * zoom;
+  if (width <= appState.width && height <= appState.height) return centeredCamera(bounds, appState, zoom);
+
+  let scrollX = ANCHOR_PADDING / zoom - bounds.minX;
+  if (firstCard && width + 2 * ANCHOR_PADDING > appState.width) {
+    // Leave a little room for hierarchy arrows without letting a wide routing
+    // gutter push the first task title to the far right of a narrow canvas.
+    const inset = Math.max(12, Math.min(72, appState.width - firstCard.width * zoom - 12));
+    scrollX = Math.min(scrollX, inset / zoom - firstCard.x);
+  }
+  return { zoom: { value: zoom }, scrollX, scrollY: ANCHOR_PADDING / zoom - bounds.minY };
+}
 
 /** Apply any viewer margin in percentage points to a fresh fit, before centering. */
 export function fitCamera(elements, appState, { minZoom = MIN_ZOOM, maxZoom = MAX_ZOOM, zoomMargin = 0 } = {}) {
   const bounds = sceneBounds(elements);
   if (!bounds) return zoomAtCenter(appState, minZoom);
   const full = Math.min(maxZoom, fitZoomForBounds(bounds, appState));
-  const zoom = Math.max(minZoom, full - zoomMargin);
-  return {
-    zoom: { value: zoom },
-    scrollX: appState.width / (2 * zoom) - (bounds.minX + bounds.maxX) / 2,
-    scrollY: appState.height / (2 * zoom) - (bounds.minY + bounds.maxY) / 2,
-  };
+  return centeredCamera(bounds, appState, Math.max(minZoom, full - zoomMargin));
 }
 
 export function matchesCamera(state, camera) {

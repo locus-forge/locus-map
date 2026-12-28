@@ -14,7 +14,7 @@ import { RelationshipBody } from './details/RelationshipBody.jsx';
 import { MarkdownReader } from './details/MarkdownDocument.jsx';
 import { useMarkdownOutline } from './details/MarkdownOutline.jsx';
 import './details/details.css';
-import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, isCardFaceFallbackNote, itemMaterials, itemSources } from './itemReading.js';
+import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, isCardFaceFallbackNote, itemMaterials, itemSources, primaryMaterialId } from './itemReading.js';
 import { ResizeHandles } from './ResizeHandles.jsx';
 import { inspectorSizeLimits } from './inspectorPosition.js';
 import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointerFocus.js';
@@ -145,7 +145,7 @@ function SaveCardTemplateButton({ onSave, saved }) {
 
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, onSetPathEndpoint, onOpenDetails, onBack, onClose, onOpenCanvas, onPreview, onPreviewHtml, initialMaterialId, showSources }) {
+export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, onSetPathEndpoint, previewLinks, onBack, onClose, onOpenCanvas, onPreview, onPreviewHtml, initialMaterialId, showSources }) {
   const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
@@ -301,9 +301,10 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       return next;
     });
   };
+  const primaryId = primaryMaterialId(model.reading, item?.id, detailTarget);
   const restoredMaterialId = (restoreState?.activeMaterialId && readingIds.includes(restoreState.activeMaterialId))
     ? restoreState.activeMaterialId
-    : (restoreState?.openMaterials?.find(id => readingIds.includes(id)) ?? readingIds[0]);
+    : (restoreState?.openMaterials?.find(id => readingIds.includes(id)) ?? primaryId);
   // A new visit starts from its explicit file or history, even when it revisits the same card.
   const userSelectedMaterialId = (materialSelection
     && materialSelection.focusKey === focusKey
@@ -313,7 +314,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     : null;
   if (materialSelection && !userSelectedMaterialId) setMaterialSelection(null);
   const selectedMaterialId = userSelectedMaterialId ?? initialMaterialId ?? restoredMaterialId;
-  const activeReadingId = (selectedMaterialId && readingIds.includes(selectedMaterialId)) ? selectedMaterialId : readingIds[0];
+  const activeReadingId = (selectedMaterialId && readingIds.includes(selectedMaterialId)) ? selectedMaterialId : primaryId;
   const activeReadingFile = activeReadingId ? ownProp(model.reading?.files, activeReadingId) : undefined;
   const materialEntries = readingIds
     .map(id => {
@@ -469,9 +470,9 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     <div className="lm-inspector-reader" data-outlined={Boolean(outline.panel) || undefined}>
       {outline.panel}
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-        taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
+        taskPreview, taskDocument, previewLinks, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
         filesHidden, onToggleFiles: toggleFiles, materialEntries, onSelectMaterial: selectMaterial,
-        readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
+        readingIds, primaryId, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
     </div>
     </section>
     {!parked && saveMessage && <div className="lm-save-template-layer" data-docked={docked ? 'right' : undefined} style={docked ? dockStyle : handleGeometry}>
@@ -503,27 +504,18 @@ function attachedSourcesNote(count) {
     : `${count} other cited files are attached in materials above.`;
 }
 function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
-  taskPreview, taskDocument, onOpenDetails, onOpenCanvas, onPreview, onPreviewHtml, notesHidden = false, onToggleNotes,
+  taskPreview, taskDocument, previewLinks, onOpenCanvas, onPreview, onPreviewHtml, notesHidden = false, onToggleNotes,
   filesHidden = false, onToggleFiles, materialEntries = [], onSelectMaterial,
-  readingIds, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
+  readingIds, primaryId, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
   const filesListId = useId();
-  const openDetail = () => {
-    if (!detailTarget.disabled) onOpenDetails(detailTarget.destination ?? detailTarget.viewId);
-  };
-  const detailsAction = detailTarget && typeof onOpenDetails === 'function'
+  const canPreview = previewLinks && detailTarget && !detailTarget.disabled && onPreview;
+  const detailsAction = (detailTarget?.diagnostic || canPreview)
     && <section className="lm-card-section lm-details-section" data-card-section="details">
-      {detailTarget.destination
-        ? <div className="lm-details-destination">
-          <button type="button" className="lm-details-action" aria-disabled={detailTarget.disabled || undefined} onClick={openDetail}>{detailTarget.title}</button>
-          <button type="button" aria-label={`Open diagram: ${detailTarget.title}`} aria-disabled={detailTarget.disabled || undefined} onClick={openDetail}>↘</button>
-        </div>
-        : <button type="button" className="lm-details-action" title={detailTarget.question || detailTarget.title} onClick={openDetail}>↘ {detailTarget.title}</button>}
-      {detailTarget.question && <p className="lm-detail-question">{detailTarget.question}</p>}
       {detailTarget.diagnostic && <p className="lm-detail-question">{detailTarget.diagnostic}</p>}
-      {onPreview && !detailTarget.disabled && <button type="button" className="lm-preview-action"
-        onClick={event => onPreview(null, event.currentTarget)}>Preview diagram</button>}
+      {canPreview && <button type="button" className="lm-preview-action"
+        onClick={event => onPreview(null, event.currentTarget)}>Preview diagram: {detailTarget.title}</button>}
     </section>;
   const initialFragment = ownProp(ownProp(model.reading?.fragments, item.id), activeReadingId);
   const restore = !userSelectedMaterial ? restoreState : null;
@@ -559,7 +551,7 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
     && (!canReadLinkedMarkdown || failedLinkedMarkdownIds?.has(activeReadingId)),
   );
   const onPrimaryOrFallback = !hasMaterials
-    || activeReadingId === readingIds[0]
+    || activeReadingId === primaryId
     || secondaryFallbackNeeded;
   const showNote = !taskPreview && Boolean(textField(item.body)) && onPrimaryOrFallback && !hasRedundantCardFaceNote({
     model,

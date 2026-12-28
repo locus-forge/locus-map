@@ -51,21 +51,21 @@ test('every view uses the full canvas and keeps its accessible diagram name', ()
   assert.match(source, /<section\s+className="lm-chain-canvas"[^<>]*?aria-label=\{`\$\{view\.title\} diagram`\}>/);
 });
 
-test('simplified node inspector shows note, drilldown and sources without diagram metadata or connections', () => {
+test('linked card shows its note and sources without duplicate link controls', () => {
   const model = selfMap(), chain = selfChain();
   const overview = projectView(model, chain, chain.rootViewId);
   const node = overview.nodes.find(item => item.id === 'node-system');
   const link = chain.links.find(item => item.trigger === node.id);
   const target = chain.views.find(view => view.id === link.toViewId);
-  const html = render(overview, 'node', node.id, { detailTarget: { viewId: target.id, title: target.title }, onOpenDetails() {}, onSaveTemplate() {} });
-  const order = ['header', 'note', 'details', 'sources'].map(name => sectionPosition(html, name));
+  const html = render(overview, 'node', node.id, { detailTarget: { viewId: target.id, title: target.title }, onPreview() {}, onSaveTemplate() {} });
+  const order = ['header', 'note', 'sources'].map(name => sectionPosition(html, name));
   assert.ok(order.every(position => position >= 0));
   assert.deepEqual(order, [...order].sort((left, right) => left - right));
   assert.ok(html.includes(node.body), 'authored note stays visible');
   assert.ok(html.includes('<div class="lm-note-primary" data-card-section="note">'));
   assert.ok(!html.includes('lm-author-note-toggle'));
   assert.equal(html.includes('lm-body-paragraphs'), false);
-  assert.ok(html.indexOf(node.body) < sectionPosition(html, 'details'));
+  assert.equal(sectionPosition(html, 'details'), -1);
   assert.ok(!html.includes('lm-document-type') && !html.includes('data-status="current">Current'));
   for (const removed of ['Diagram details', 'Connections in this diagram', 'lm-connections', 'lm-responsibility', 'lm-card-library', 'Essence', 'Role in this view', '>Conditions<', '>Relations<']) {
     assert.equal(html.includes(removed), false, removed);
@@ -97,19 +97,24 @@ test('relationship header identifies the action and marks only a standalone note
   assert.equal(sectionPosition(html, 'context'), -1);
 });
 
-test('trigger cards expose one Details action and non-trigger cards expose none', () => {
+test('only an opted-in available target exposes a preview, never a second navigation action', () => {
   const model = selfMap(), chain = selfChain(), overview = projectView(model, chain, chain.rootViewId);
   const link = chain.links[0], target = chain.views.find(view => view.id === link.toViewId);
-  const trigger = render(overview, 'node', link.trigger, { detailTarget: { viewId: target.id, title: target.title }, onOpenDetails() {} });
-  const nonTrigger = render(overview, 'node', 'node-store');
-  assert.equal((trigger.match(/class="lm-details-action"/gu) || []).length, 1);
-  assert.ok(trigger.includes(`↘ ${target.title}`));
-  assert.equal(nonTrigger.includes('lm-details-action'), false);
+  const detailTarget = { viewId: target.id, title: target.title };
+  const inspect = props => render(overview, 'node', link.trigger, { detailTarget, onPreview() {}, ...props });
+  const disabled = inspect({ previewLinks: true, detailTarget: { ...detailTarget, disabled: true, diagnostic: 'Ambiguous link' } });
+  const enabled = inspect({ previewLinks: true });
+  assert.ok(enabled.includes(`Preview diagram: ${target.title}`));
+  assert.ok(disabled.includes('Ambiguous link'));
+  for (const html of [inspect(), disabled, inspect({ previewLinks: true, detailTarget: undefined })]) {
+    assert.equal(html.includes('lm-preview-action'), false);
+  }
+  assert.equal(enabled.includes('lm-details-action'), false);
 });
 
 test('contract card text contains no model, edge or view IDs and no legacy display codes', () => {
   const model = selfMap(), chain = selfChain(), overview = projectView(model, chain, chain.rootViewId);
-  const nodeText = visibleText(render(overview, 'node', 'node-system', { detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' }, onOpenDetails() {} }));
+  const nodeText = visibleText(render(overview, 'node', 'node-system', { detailTarget: { viewId: 'request-sequence', title: 'Source-backed authoring' } }));
   const detail = projectView(model, chain, 'request-sequence');
   const edgeText = visibleText(render(detail, 'edge', 'message-store'));
   for (const text of [nodeText, edgeText]) {
@@ -295,7 +300,6 @@ test('public camera controls exclude annotation and Escape remains owned by the 
   assert.ok(viewer.includes('getSceneElements().filter(element => !isGuideElement(model, element))'));
   assert.ok(viewer.includes("initialFraming = 'fit'"));
   assert.ok(viewer.includes("initialFraming === 'readable'"));
-  assert.ok(viewer.includes('frameReadableGraph(api, graph, model.nodes[0]?.id)'));
   assert.ok(viewer.includes('<ZoomButtons'));
   for (const label of ['Diagram framing', '>Readable<', '>Fit<']) assert.ok(viewer.includes(label), label);
   for (const label of ['Current zoom', 'Zoom out', 'Zoom in']) assert.ok(zoomButtons.includes(label), label);

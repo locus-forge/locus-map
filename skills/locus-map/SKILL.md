@@ -17,7 +17,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    Read `.locus-map/preferences.md`, prior maps and feedback. Respect the request. On revision check `<topic>.feedback.md` and `git diff`.
    For each new or changed view, state the reader's question, expected answer, visible evidence and a plausible wrong reading. Use the existing design document or working context.
    Trace real owners, calls, branches and returns to `path:line`. For architecture changes separate the current path, proposed intervention and what stays unchanged.
-   - **Read** For notes or documents → [Inspector and materials](references/inspector-and-materials.md) → Apply settings and relevance rules.
+   - **Read** For interactive maps → [Inspector and materials](references/inspector-and-materials.md) → Use a note or Markdown. Never attach diagrams as materials.
    - **Read** For related maps, nesting, `locus-map.toml` or `main/main.mjs` → [library and series](references/library-and-series.md) → Plan views and shared identities.
    - **Result** Library, readiness, reader task, supported facts and gaps.
    - **Next** Stop for audits, how-to answers or environment blocks. Otherwise go to step 2.
@@ -32,7 +32,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    - **Result** A reading path and matching route per view. Use an example across views when it makes a condition observable.
    - **Next** Wait on unresolved edits or a requested draft choice. Finish explicit visual-only `.excalidraw` via `sketch`. Build `--tasks-dir` via the guide and go to 4. Otherwise go to 3.
 
-3. **Build and inspect.** Write trusted `<library>/<topic>/<topic>.mjs` with neutral cards, real relations, `details` and `sources`. This two-card example demonstrates syntax only.
+3. **Build and inspect.** Write trusted `<library>/<topic>/<topic>.mjs` with neutral cards, real relations and `sources`. This example shows syntax only.
 
    ```js
    import { Scene, layout, nodeCard } from '@locus-forge/locus-draw';
@@ -72,7 +72,8 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
 
 4. **Verify the explanation before delivery.** In a source checkout run `npm run build` once before viewing.
    When `viewReady` is true run `"$MAP_BIN" view` (or `--local`) and open its private address in the **built-in browser**. State if headless.
-   Never share or save private launch links. Click **Refresh library**. Test cards, arrow lines and captions, materials, sources and links.
+   Never share or save private launch links. Click **Refresh library**. Test cards, arrows, captions, materials and sources.
+   Check that clicks show text in place without a diagram preview. Test link corners separately.
    - **Read** For new or changed explanations → [reader check](references/scene-and-profiles.md#reader-check) → Get an independent reading when authorized. Check each answer without Inspector.
    - **Gate** Fix wrong owners, missing returns and ambiguous conditions even on a clean build. Recheck affected views together after repairs.
    - **Result** Record technical, reader and live Viewer outcomes separately, including any untested step.

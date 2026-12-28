@@ -761,8 +761,9 @@ try {
 
   await showSelfMapView(selfChain.rootViewId);
   await choose('node:system');
-  assertSectionOrder(['header', 'note', 'details'], 'Overview Browser editor');
-  assert(card().querySelectorAll('.lm-details-action').length === 1 && card().querySelector('.lm-details-action').textContent === '↘ ' + selfChain.views.find(view => view.id === 'support-components').title, 'Browser editor lost its real chain Details action');
+  assertSectionOrder(['header', 'note'], 'Overview Browser editor');
+  const title = selfChain.views.find(view => view.id === 'support-components').title;
+  await until(() => document.querySelector(`.lm-drilldown button[aria-label="Open diagram: ${title}"]`), 'Missing chain link on the drawing');
   await choose('node:store');
   assert(!card().querySelector('.lm-details-action'), 'Official Excalidraw invented a Details action in Overview');
   const headerTitle = card().querySelector('h2.lm-inspector-title');

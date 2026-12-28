@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T01:18:13Z"
-source_commit: "83bd4e539026"
+updated: "2026-12-28T09:33:24Z"
+source_commit: "e63139022468"
 update_event: "user_request"
-context: "changes=L files=12"
+context: "changes=L files=11"
 ---
 
 # Generic official Excalidraw viewer
@@ -90,7 +90,7 @@ replacement it keeps the values installed with the current document.
   these warnings render inside the viewer.
 - `detailTargets`, `onOpenDetails`: optional map from a semantic ID to its linked
   detail view, and the callback that opens it. Together they show drill-down
-  markers and the card's **Details → target title** action.
+  markers with the destination name available on hover and keyboard focus.
 
 The parent supplies a sized container (recommended height at least 440px), file
 loading and export controls. The viewer owns only view/edit mode and inspection.
@@ -253,12 +253,16 @@ For example, select a trusted billing module and build it. The button stays disa
 
 ### Inspector reading order
 
-In View, selecting an element opens the first assigned material. A primary
-diagram opens on a [floating canvas](#floating-diagrams). For text, the
-Inspector shows the selected item's title and the active file in the sticky
-header. A standalone note has a yellow **Note** badge in place of the title.
-Hover over the badge for the selected item's name. Screen readers announce
-both the type and the name. The note body keeps any headings its author wrote.
+In View, selecting a [linked card](#links-on-cards-2026-12-26) opens its
+own note or first assigned Markdown, including a linked original. If the
+card has only other attachments, the first is available in the Inspector.
+The picker retains the authored order. Selecting an unlinked element opens
+its first material, including a [floating canvas](#floating-diagrams) for
+a primary diagram. For text, the Inspector shows the selected item's
+title and the active file in the sticky header. A standalone note has a
+yellow **Note** badge in place of the title. Hover over the badge for
+the selected item's name. Screen readers announce both the type and
+the name. The note body keeps any headings its author wrote.
 
 A local task uses its own `task.md` as the primary document, showing the
 task title in the header, any textual frontmatter `description` as plain text,
@@ -319,8 +323,8 @@ note-only cards, rendered directly as unwrapped primary prose without a
 collapsible **Note** wrapper or left blockquote border) or a primary Markdown
 document in `materials[0]`. When a saved document or non-Markdown attachment
 carries both an authored note and assigned materials, the collapsible **Note**
-callout appears on its soft stone surface only on the primary material
-(`materials[0]`) and does not repeat above `materials[1..n]`.
+callout appears only with the primary material (the first Markdown on a
+linked card when present, otherwise the first file).
 On diagram card profiles, when a node has no `bodyFormat` and its `body` simply
 repeats `technical.responsibility`, the Inspector and floating canvas preview
 hide that redundant `Note` above readable non-canvas documentation (packaged
@@ -363,9 +367,18 @@ revisits cards inspected on that canvas.
 
 ### Floating diagrams
 
-Click a node or arrow whose first material is a diagram. If the element has
-no assigned file, an available linked diagram opens the same way. The diagram
-floats over the parent map without a border, title or document toolbar.
+Click an unlinked node or arrow whose first material is a diagram, or
+select an attached diagram in the Inspector and choose **Preview diagram**.
+
+**Viewer settings → Preview linked diagrams** is off by default. When enabled,
+a click on a linked element without files previews its available destination.
+With files, the first attachment still takes precedence for automatic canvas
+previews. Explicit **Inspect** opens the reader. The Inspector and context
+menu offer destination previews only while this preference is on. The browser
+stores the choice for this origin (`locus-map.previewLinkedDiagrams` set to
+`1`). With storage blocked the choice lasts for the current tab session.
+
+The diagram floats over the parent map without a border, title or document toolbar.
 The parent map stays in place. Click **×** or press Escape to close the preview.
 
 - Drag the thin top strip to move the window. With the strip focused, use the
@@ -383,11 +396,9 @@ stays in place and the text keeps its size. Click **Note** to hide it.
 Each new preview starts with the note closed, independently of the Inspector
 preference.
 
-To reach other materials, sources or the full diagram, right-click the
-element in View or choose **Options → Inspect**. Choose the diagram from
-the Inspector header and select **Preview diagram**. Closing that
-preview returns to the same place in the reader. If Markdown comes first,
-a regular click still opens its assigned section.
+To reach other materials or sources, right-click the element in View or
+choose **Options → Inspect**. Closing a preview opened from the Inspector
+returns to the same place in the reader.
 
 The preview uses the official read-only Excalidraw canvas. Same-file views
 use current session drafts. Cross-document previews use a read-only
@@ -422,7 +433,7 @@ The plain-language freshness caveat appears once; unchanged source bytes never
 imply semantic truth. Missing evidence remains explicit without exposing evidence
 IDs. Text is rendered as plain React text and links use the contract's HTTPS guard.
 
-Each card keeps its reading body focused on authored **Note**, assigned **Markdown** or reading documents, any cross-diagram drill-down action, and **Sources** with evidence — showing each only when present and omitting auto-generated diagram metadata, neighboring connection lists, and related-link blocks. Selecting another item on the canvas while the Inspector is open records session-only inspection history so **Back** restores the preceding card, its scroll position, active material, disclosures, and focus without reframing the canvas or persisting camera state.
+Each card keeps its reading body focused on authored **Note**, assigned **Markdown** or reading documents, and **Sources** with evidence — showing each only when present and omitting auto-generated diagram metadata, neighboring connection lists, and related-link blocks. Selecting another item on the canvas while the Inspector is open records session-only inspection history so **Back** restores the preceding card, its scroll position, active material, disclosures, and focus without reframing the canvas or persisting camera state.
 
 X closes details; Escape closes them while focus is inside the canvas stage.
 Both clear inspection history and restore the original external opener. Mode,
@@ -656,15 +667,18 @@ Every model receives the same public camera controls:
   full five points from that limit.
 - These margins apply to the main canvas, including a drawing opened in full.
   Floating previews, **Readable** and image export use their own framing.
-- **Readable** keeps primary node names at least 14 CSS pixels and card body
-  text (`responsibility`, `outcome`, `body`, `description`) at least 12.5 CSS
-  pixels (with a minimum floor of 60%). A graph whose Fit zoom reaches that
-  scale is shown whole, no larger than 100% unless the floor is higher;
-  otherwise the graph is framed from its top-left corner at the floor and may
-  require panning. In custom Draw scenes the reader uses the upper median
-  font size of mapped card text at least 10.5 units tall, targeting 14 CSS
-  pixels with a 125% zoom cap. Arrow captions and unrelated notes cannot
-  force the entire diagram to zoom in.
+- **Readable** (Aa) matches typical card text to a page name in **Contents**
+  (13 CSS pixels). For example, a body size of 20 gives 65% zoom on both a
+  laptop and a large monitor. Headings stay proportionally larger and captions
+  smaller. The viewer centers a diagram that fits at this size. For a larger
+  diagram, start at the upper left and pan to read the rest.
+- The reference size is the upper median of the visible node descriptions
+  (`responsibility`, `outcome`, `body`, `description`), falling back to node names.
+  Custom Draw scenes have no text tiers. The viewer takes the upper median
+  across non-space characters in mapped node text of at least 10.5 units.
+  This gives a sentence more weight than a short number. Arrow labels and
+  unrelated notes do not set the scale. With no eligible text, **Readable**
+  uses the fitted zoom limited to 60%–100%.
 - `−` and `+` step by 5 percentage points around the viewport centre. Wheel and
   pinch zoom stay native editor gestures; the percentage follows them.
 - Both framings exclude the native guide. Camera choices are temporary and emit
@@ -728,7 +742,9 @@ The owner chose to keep project switching and local file controls available when
 
 Hover over a folded corner or focus it with Tab to see the destination.
 Click the corner or press Enter to follow the link. Click the body of the
-card to open its usual material. For example, on **How Locus Map works**,
+card to [read its own explanation](#inspector-reading-order). Only the
+marker follows the card link. This applies to links inside a document,
+`[[links]]` and automatic links from `main`. For example, on **How Locus Map works**,
 the corner of **System Architecture** opens the architecture map directly.
 
 The owner chose a fold over the rectangle so existing drawings keep their
@@ -747,7 +763,7 @@ header to revisit the originating card even if the map has no link back.
 Keep one current page per revised diagram. The reader can bookmark it and
 follow the same incoming links after a rebuild. Reserve visible drafts for
 intentional alternatives. Keep **Contents** a simple page tree. Follow
-a [card link](#links-on-cards-2026-12-26) on the canvas or open the destination from its Inspector.
+a [card link](#links-on-cards-2026-12-26) on the canvas.
 Use the return action to revisit the originating card. Keep those links out
 of the sidebar so the page names stay together.
 

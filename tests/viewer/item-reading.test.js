@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, primaryPreview, itemSources } from '../../src/viewer/itemReading.js';
+import { canReadLinkedMarkdownBinding, hasRedundantCardFaceNote, primaryPreview, primaryMaterialId, itemSources } from '../../src/viewer/itemReading.js';
 
 const target = { viewId: 'detail' };
 const file = { kind: 'canvas', canvasId: 'child', sourcePath: 'child.mjs' };
@@ -9,15 +9,24 @@ const reading = {
   files: { drawing: file, guide: { kind: 'markdown' } },
 };
 
-test('a first attachment wins over a link, a secondary attachment does not override text', () => {
-  assert.deepEqual(primaryPreview(reading, 'map', target), { file });
-  assert.equal(primaryPreview(reading, 'text', target), null);
+test('links default to the reader, even when a canvas precedes the first Markdown', () => {
+  assert.equal(primaryPreview(undefined, 'map', target), null);
+  assert.equal(primaryPreview(reading, 'map', target), null);
+  assert.equal(primaryMaterialId(reading, 'map', target), 'guide');
+  assert.equal(primaryMaterialId(reading, 'map', null), 'drawing');
+  assert.equal(primaryMaterialId(undefined, 'map', target), undefined);
+  assert.deepEqual(primaryPreview(reading, 'map', null), { file });
+  const linked = { ...reading, files: { ...reading.files, guide: { kind: 'original', sourcePath: 'docs/orders.md' } } };
+  assert.equal(primaryMaterialId(linked, 'map', target), 'guide');
+  assert.equal(primaryMaterialId(reading, 'constructor', target), undefined);
 });
 
-test('only available diagram links can stand in for an absent primary material', () => {
-  assert.deepEqual(primaryPreview(undefined, 'map', target), { target });
-  assert.equal(primaryPreview(reading, 'other', { ...target, disabled: true }), null);
-  assert.equal(primaryPreview(reading, 'constructor', null), null);
+test('explicit preview preference respects file order and unavailable targets', () => {
+  assert.deepEqual(primaryPreview(undefined, 'map', target, true), { target });
+  assert.deepEqual(primaryPreview(reading, 'map', target, true), { file });
+  assert.equal(primaryPreview(reading, 'text', target, true), null);
+  assert.equal(primaryPreview(reading, 'other', { ...target, disabled: true }, true), null);
+  assert.equal(primaryPreview(reading, 'constructor', null, true), null);
 });
 
 test('the reader and menu omit duplicate file paths but retain citations and verified evidence', () => {

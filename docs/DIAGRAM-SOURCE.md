@@ -1,6 +1,6 @@
 ---
-updated: "2026-12-28T01:18:13Z"
-source_commit: "83bd4e539026"
+updated: "2026-12-28T01:29:20Z"
+source_commit: "4f22b825d7bc"
 update_event: "user_request"
 context: "changes=L files=12"
 ---
@@ -257,7 +257,7 @@ is no suitable document. Start with the explanation and skip a repeated title.
 
 In a native `<topic>/<topic>.mjs` topic module, declare `materials` **inline** on individual nodes or relations, on the root diagram object, or via `export const materials = ...` — no separate `details-files.json` file is needed. File paths resolve relative to `<topic>/` (for example `materials/note.md` or `direction/experiment/note.md`), and portable `sourcePath` values are computed automatically relative to `--source-root` (or the enclosing repository above `.locus-map/`) so sandboxed HTML viewing, the editor action, and **Copy path** work automatically. Native namesake `<topic>/<topic>.mjs` builds publish `<topic>/<topic>.locus-map.json` beside `<topic>.mjs` without overwriting manual Viewer Save edits: a rebuild preserves the existing document and returns a separate `candidate` (`candidateBundlePath` in `--out-dir`, or under `artifacts/` when `--out-dir` is omitted) to keep until the user chooses.
 
-When a `.mjs` source lives inside a library and exports a default function, `locus-map build` passes a deeply frozen read-only `project` catalog snapshot alongside `sourcePrimitives` (`export default ({ project, measureCards, checkGeometry }) => ...`). The snapshot is produced by the same `discoverLibrary` scanner as `Contents` (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`) and exposes portable topic records (`slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, `children`) without host absolute paths. Run `locus-map init main` to scaffold the default editable `<folder>/main/main.mjs` overview template (`skills/locus-map/assets/main-page.mjs`); cards on `main` whose `sources` point unambiguously to one library `.locus-map.json` or `.excalidraw` document automatically gain [canvas links](VIEWER.md#links-on-cards-2026-12-26) and Inspector previews in the viewer without mutating `locus-map.toml`.
+When a `.mjs` source lives inside a library and exports a default function, `locus-map build` passes a deeply frozen read-only `project` catalog snapshot alongside `sourcePrimitives` (`export default ({ project, measureCards, checkGeometry }) => ...`). The snapshot is produced by the same `discoverLibrary` scanner as `Contents` (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`) and exposes portable topic records (`slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, `children`) without host absolute paths. Run `locus-map init main` to scaffold the default editable `<folder>/main/main.mjs` overview template (`skills/locus-map/assets/main-page.mjs`); cards on `main` whose `sources` point unambiguously to one library `.locus-map.json` or `.excalidraw` document automatically gain [canvas links](VIEWER.md#links-on-cards-2026-12-26) in the viewer without mutating `locus-map.toml`.
 
 ```js
 export default {

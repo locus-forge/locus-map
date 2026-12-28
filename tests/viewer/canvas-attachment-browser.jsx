@@ -173,7 +173,7 @@ async function buildSharedFixtures() {
     profile: 'c4-reference-v1',
     nodes: [
       { id: 'gateway', label: 'API Gateway', body: 'Entry point with attached canvas diagrams.', sources: ['gateway.js:20'] },
-      { id: 'service', label: 'Order Service', body: 'Drills down into the detail view.' },
+      { id: 'service', label: 'Order Service', body: 'Dispatches orders.', details: 'Routes each order to a free worker.' },
       { id: 'worker', label: 'Order Worker', body: 'Processes background jobs.' },
     ],
     relations: [
@@ -408,6 +408,7 @@ async function runStandalone() {
     items: {
       ...parentModel.reading.items,
       worker: ['guide', 'canvas-sketch'],
+      service: ['canvas-sketch', 'guide'],
       forward: ['canvas-sketch'],
       gateway: [...parentModel.reading.items.gateway, 'canvas-heavy'],
     },
@@ -652,9 +653,9 @@ async function runStandalone() {
 
   // 6b-fail. Simulated child view install failure must lock the canvas/toolbar/Save until returning.
   await selectInspectorItem(host, 'node:router');
-  await until(() => card()?.querySelector('.lm-details-section .lm-details-action')?.textContent === '↘ Router Detail', 'Child drilldown action missing');
+  await until(() => activeChildLayer().querySelector('.lm-drilldown button[aria-label="Open diagram: Router Detail"]'), 'Child corner missing');
   failNextSubDetail = true;
-  card().querySelector('.lm-details-section .lm-details-action').click();
+  activeChildLayer().querySelector('.lm-drilldown button[aria-label="Open diagram: Router Detail"]').click();
   await until(() => Boolean(host.querySelector('.lm-chain-file-message')),
     'Failed child install error did not surface via FileMessage');
   assert(!host.querySelector('.lm-chain-file-path'), 'Failed child canvas install error must not bleed parent diagram path');
@@ -677,8 +678,8 @@ async function runStandalone() {
 
   // 6c. Drill down ↘ inside child locus-map to Router Detail, then return via internal ← pill to Sub-Flow Root.
   await selectInspectorItem(host, 'node:router');
-  await until(() => card()?.querySelector('.lm-details-section .lm-details-action')?.textContent === '↘ Router Detail', 'Child drilldown action missing');
-  card().querySelector('.lm-details-section .lm-details-action').click();
+  await until(() => activeChildLayer().querySelector('.lm-drilldown button[aria-label="Open diagram: Router Detail"]'), 'Child corner missing');
+  activeChildLayer().querySelector('.lm-drilldown button[aria-label="Open diagram: Router Detail"]').click();
   await until(() => host.querySelector('.lm-chain-breadcrumb [aria-current]')?.textContent === 'Router Detail', 'Child drilldown did not navigate to Router Detail');
   await until(() => getReturnButton()?.getAttribute('aria-label') === 'Return to Sub-Flow Root', 'Internal child return button did not update to Return to Sub-Flow Root');
   assert(host.querySelector('.lm-view-chain')?.dataset.openCanvas === 'sub-flow', 'Child drilldown left embedded canvas');
@@ -852,13 +853,13 @@ async function runStandalone() {
   await until(() => !host.querySelector('.lm-mode button')?.disabled, 'Parent controls not active after returning from 160,000-point canvas');
 
   selectNode(parentApi, 'service');
-  await waitForPreview('service');
-  assert(!card(), 'Direct link click opened both surfaces');
-  await dismissPreview();
-  await selectInspectorItem(host, 'node:service');
-  assert(card().querySelectorAll('.lm-details-action').length === 1, 'Detail link duplicated .lm-details-action');
-  assert(card().querySelector('.lm-details-action').textContent === '↘ Order Detail', 'Detail link textContent changed');
-  card().querySelector('.lm-details-section .lm-details-action').click();
+  await until(() => card()?.dataset.semanticId === 'service', 'Same-file link hid the card');
+  assert(!popup() && !card().querySelector('.lm-details-section'), 'Linked card offered a second destination');
+  await until(() => card().querySelector('[aria-label="Primary document"]')?.textContent.includes('Primary document'),
+    'A preceding sketch displaced the linked card’s Markdown');
+  assert(card().querySelector('.lm-author-note-body')?.textContent.includes('Routes each order'), 'Lost note above the first Markdown');
+  assert(card().querySelector('[data-material-picker]')?.dataset.materialActive === 'guide', 'File picker lost its current file');
+  host.querySelector('.lm-drilldown button[aria-label="Open diagram: Order Detail"]').click();
   await until(() => host.querySelector('.lm-view-chain')?.dataset.viewId === 'detail', 'Explicit detail navigation failed');
 
   return {
@@ -877,7 +878,7 @@ async function runStandalone() {
     parentPreservedWithoutReinstall: true,
     rejectedExcalidrawBlockedAndSurfaced: true,
     validExcalidrawSavedAndClearedDirty: true,
-    detailLinkFloatingPreview: true,
+    linkedCardMarkdownAndCorner: true,
   };
 }
 
@@ -1061,7 +1062,29 @@ async function runProject() {
   assert(active().querySelector('.lm-located-node').textContent.includes('Selected card: API Gateway'),
     `Unexpected locatedNode caption: ${active().querySelector('.lm-located-node').textContent}`);
 
-  // Cross-document ↘ preview must use previewDocument(target) and NOT document(target).read().
+  // Reading a linked card must not fetch the target or take a write lock.
+  selectNode(readyApi, 'worker');
+  await until(() => card()?.dataset.semanticId === 'worker', 'Linked worker note did not open');
+  assert(card().textContent.includes('Processes background jobs.'), 'The source note is missing');
+  assert(!popup() && !card().querySelector('.lm-details-section'), 'Target displaced the worker note');
+  assert(!previewDocumentCalls.get('target') && !documentReadCalls.get('target'), 'Reading loaded the destination');
+  card().querySelector('[aria-label="Close details"]').click();
+  selectNode(readyApi, 'worker', true);
+  await until(() => active().querySelector('.lm-item-menu'), 'The worker menu did not open');
+  assert(active().querySelector('.lm-item-menu').textContent === 'Inspect', 'Menu bypassed the preview preference or the link corner');
+  active().querySelector('.lm-item-menu button').click();
+  await until(() => card()?.dataset.semanticId === 'worker', 'Inspect did not return to the worker');
+  card().querySelector('.lm-close').click();
+  const settings = active().querySelector('button[aria-label="Viewer settings"]');
+  settings.click();
+  const checkbox = () => active().querySelector('.lm-vs-preview-links input');
+  await until(checkbox, 'Preview preference missing');
+  assert(!checkbox().checked, 'First visit opted in to previews');
+  checkbox().click();
+  await until(() => checkbox().checked, 'Preview preference did not change');
+  settings.click();
+
+  // Opted-in previews read the destination without opening it for editing.
   selectNode(readyApi, 'worker');
   await waitForPreview('worker');
   const popupBox = popup().getBoundingClientRect();

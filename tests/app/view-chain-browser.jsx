@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { inspectSavedSemanticScene, isGuideElement, projectView, semanticElementId } from '../../src/adapter/index.js';
-import { readableZoomFloor, REFERENCE_CANVAS, sceneBounds } from '../../src/viewer/camera.js';
+import { readableCamera, REFERENCE_CANVAS, sceneBounds } from '../../src/viewer/camera.js';
 import { drilldownSizing } from '../../src/viewer/geometry.js';
 import { ViewChainViewer } from '../../src/viewer/ViewChainViewer.jsx';
 import { exportImageBlob } from '../../src/bundle/browser.js';
@@ -64,7 +64,9 @@ function assertRemovedControlsAbsent() {
 
 async function waitForView(viewId) {
   await until(() => viewerApi && viewerApi.getSceneElements().some(element => element.customData?.locusMap?.modelId === viewId)
-    && document.querySelector('.lm-viewer-toolbar button:not(:disabled)'), `${viewId} did not finish installing`);
+    && document.querySelector('.lm-camera button:not(:disabled)'), `${viewId} did not finish installing`);
+  // onInstalled publishes the active editor on the frame after it enables the camera.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
 function assertFirstFrame(model, chain, viewId) {
@@ -86,10 +88,10 @@ function assertFirstFrame(model, chain, viewId) {
     assert(icons.length > 0, `${viewId}: ${node.id} has no role glyph`);
     if (node.kind === 'decision') assert(graph.some(e => e.id === `lm:node:${node.id}:card-outline`), `${viewId}: missing decision hexagon`);
   }
-  const floor = readableZoomFloor(graph);
+  const readingZoom = readableCamera(graph, state).zoom.value;
   assert(wholeVisible, `${viewId}: default framing does not fit the whole graph`);
   assert(nodeShapes.some(visible), `${viewId}: first frame contains no complete node box`);
-  return { viewId, zoom, floor, wholeVisible };
+  return { viewId, zoom, readingZoom, wholeVisible };
 }
 
 async function assertCanvasPointerAlignment(viewId) {
@@ -209,7 +211,9 @@ try {
   const nav = document.querySelector('[aria-label="All diagrams"]');
   assert(nav?.querySelectorAll('button').length === chain.views.length, 'tree omits an admitted diagram');
   assert(!document.querySelector('[aria-label="Views in this chain"]'), 'retired tiles remain');
-  assertOneRow([document.querySelector('.lm-chain-brand'), document.querySelector('.lm-shell-controls'), document.querySelector('.lm-chain-actions')], 'desktop header');
+  // Compact headers hide the brand but keep the navigation toggle beside the controls.
+  const leadingControl = narrow ? railToggle : document.querySelector('.lm-chain-brand');
+  assertOneRow([leadingControl, document.querySelector('.lm-shell-controls'), document.querySelector('.lm-chain-actions')], 'viewer header');
   assertKeyboardButton(document.querySelector('[aria-label="Download a copy"]'), 'Save');
   assertKeyboardButton(document.querySelector('[aria-label="Open chain file"]'), 'Open');
   const hierarchyPath = id => [chain.rootViewId,
@@ -264,7 +268,7 @@ try {
   const target = chain.links.find(link => link.fromViewId === chain.rootViewId);
   await assertDrilldownAttachment(chain);
   buttonNamed('Readable').click();
-  await until(() => viewerApi.getAppState().zoom.value >= .6, 'Readable camera did not apply');
+  await until(() => Math.abs(viewerApi.getAppState().zoom.value - openingFrame.readingZoom) < 1e-6, 'Readable camera did not apply');
   await assertDrilldownAttachment(chain);
   const panned = {scrollX:viewerApi.getAppState().scrollX+30,scrollY:viewerApi.getAppState().scrollY+12};
   viewerApi.updateScene({appState:panned});
@@ -287,8 +291,9 @@ try {
   await until(() => Math.abs(inspectorX() - positionBeforeDrag - dx) < 1, 'Inspector drag did not settle');
   const rememberedX = inspectorX();
   assert(!card.querySelector('[data-card-section="description"]') && !card.querySelector('[data-card-section="connections"]'), 'Simplified Inspector must omit Diagram details and Connections');
-  const detail = card.querySelector('.lm-details-action');
-  assert(detail?.textContent === `↘ ${targetView.title}`, 'drilldown does not name its destination');
+  assert(!card.querySelector('.lm-details-section'), 'Inspector duplicated link navigation');
+  const detail = document.querySelector(`.lm-drilldown button[aria-label="Open diagram: ${targetView.title}"]`);
+  assert(detail, 'drilldown does not name its destination');
   detail.click(); await waitForView(targetView.id);
   const conditioned = projectView(model, chain, targetView.id).edges.find(edge => edge.condition);
   await pickerChoose(`edge:${conditioned.id}`);
