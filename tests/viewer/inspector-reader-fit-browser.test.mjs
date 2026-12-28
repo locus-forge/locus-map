@@ -71,7 +71,6 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
                 model={model}
                 indexes={indexes}
                 focus={focus}
-                onSetPathEndpoint={() => {}}
                 onSaveTemplate={async id => {
                   saveCalls.push(id);
                   return saveCalls.length === 1 ? 'added' : 'duplicate';
@@ -191,6 +190,7 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
     const r = document.querySelector('.lm-inspector-resize').getBoundingClientRect();
     return c.height > prevH + 10 && Math.abs(r.height - c.height) <= 1;
   }, beforeNarrow.height);
+
   // Restore comfortable width for threshold check.
   const afterNarrow = await card.boundingBox();
   await page.mouse.move(afterNarrow.x + afterNarrow.width - 2, afterNarrow.y + afterNarrow.height / 2);
@@ -198,6 +198,58 @@ test('T-23: simplified text Inspector fits short notes, uses available height fo
   await page.mouse.move(afterNarrow.x + afterNarrow.width + 280, afterNarrow.y + afterNarrow.height / 2);
   await page.mouse.up();
   await page.waitForFunction(expectedW => Math.abs(document.querySelector('.lm-inspector').getBoundingClientRect().width - expectedW) <= 4, beforeNarrow.width);
+
+  // The title and every control share a row, including at the minimum width.
+  async function checkNoteHeader(dockAction) {
+    const layout = await card.evaluate(el => {
+      const title = el.querySelector('.lm-inspector-title');
+      const badge = title.querySelector('.lm-note-badge').getBoundingClientRect();
+      const center = badge.top + badge.height / 2;
+      const buttons = [...el.querySelectorAll('.lm-inspector-top button')].filter(button => button.offsetWidth);
+      return {
+        oneRow: buttons.every(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.top < center && rect.bottom > center;
+        }),
+        badgeFits: title.scrollWidth <= title.clientWidth,
+        fits: el.scrollWidth <= el.clientWidth + 1,
+        actions: buttons.map(button => button.getAttribute('aria-label')),
+      };
+    });
+    assert.deepEqual(layout, {
+      oneRow: true, badgeFits: true, fits: true,
+      actions: ['Back to previous details', 'Save layout to library', dockAction, 'Reading settings', 'Close details'],
+    });
+  }
+  for (const width of [384, 280]) {
+    await page.setViewportSize({ width: width + 24, height: 900 });
+    assert.equal((await card.boundingBox()).width, width);
+    await checkNoteHeader('Dock Inspector to right');
+  }
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await card.locator('.lm-dock-toggle').click();
+  await page.getByRole('separator', { name: 'Docked inspector width' }).press('Home');
+  assert.equal((await card.boundingBox()).width, 280);
+  await checkNoteHeader('Float Inspector');
+
+  // Open Contents can leave only half a phone screen for the viewer.
+  await page.setViewportSize({ width: 195, height: 900 });
+  const more = card.getByRole('button', { name: 'More Inspector actions' });
+  const badgeFits = () => marker.evaluate(el => el.parentElement.scrollWidth <= el.parentElement.clientWidth);
+  assert.ok(await badgeFits(), 'The docked badge was clipped');
+  await more.click();
+  await card.locator('.lm-dock-toggle').click();
+  assert.ok(await badgeFits(), 'The floating badge was clipped');
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  await more.press('Enter');
+  await page.keyboard.press('Tab');
+  assert.ok(await saveButton.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Escape');
+  assert.ok(await more.evaluate(el => el === document.activeElement));
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  await more.click();
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await checkNoteHeader('Dock Inspector to right');
 
   // 5. Threshold card on a shorter viewport: expanding Sources triggers vertical overflow,
   //    yet clientWidth, contentWidth, and every paragraph line break remain identical.

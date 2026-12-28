@@ -4,10 +4,10 @@ type: adr
 status: active
 accepted: "2026-12-03"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
-updated: "2026-12-28T01:29:21Z"
-source_commit: "4f22b825d7bc"
+updated: "2026-12-28T10:02:13Z"
+source_commit: "8634d0e5254a"
 update_event: "user_request"
-context: "changes=L files=12"
+context: "changes=L files=17"
 ---
 
 # Open the primary document on selection
@@ -156,6 +156,17 @@ A standalone note now shows a yellow **Note** badge in the sticky header.
 Keep the selected name available on hover and to assistive technology.
 Preserve the authored text. A file, a task preview and a selection without
 text keep their existing headers. See [Inspector reading order](../../VIEWER.md#inspector-reading-order).
+
+## Keep Inspector actions beside the title (2026-12-28)
+
+The owner chose a single line for the title and buttons. On a narrow note,
+the extra **Path** controls pushed even the save and dock buttons below the
+badge. Choose [path endpoints](../../VIEWER.md#directed-path) on the diagram
+toolbar. Shrink a note to 280 pixels and its badge and actions still fit on
+one line. A long title uses an ellipsis. When **Contents** leaves too little
+space for the minimum width, group actions under **More Inspector actions**
+so the title and **Close** stay visible. The [file picker](#choose-files-by-path-2026-12-16)
+keeps its own space so readers can still distinguish files by folder.
 
 ## Reason
 
