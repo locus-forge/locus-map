@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-28T09:34:38Z"
-source_commit: "e63139022468"
+updated: "2026-12-28T09:52:40Z"
+source_commit: "a27a364543b1"
 update_event: "user_request"
-context: "changes=L files=20"
+context: "changes=L files=14"
 ---
 
 # Accepted viewer design decisions
@@ -24,6 +24,9 @@ context: "changes=L files=20"
 
 The [2026-12-26 draft promotion clarification](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#draft-variants-in-the-main-skill-2026-12-26)
 folds draft exploration into the main Map skill and promotes approved `drafts/<variant>/<variant>.mjs` scenes directly into `<topic>/<topic>.mjs` and `<topic>/<topic>.locus-map.json`.
+
+The [viewer reading decision](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#match-body-text-to-contents-2026-12-28)
+sets the **Readable** scale from body text so that extra space cannot enlarge a small map.
 
 The [interactive reading decision](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#interactive-reading-scale-2026-12-22)
 separates a whole-map overview from the scale used to check process labels.

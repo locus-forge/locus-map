@@ -310,8 +310,15 @@ async function runViewer() {
     await until(() => Boolean(active().querySelector('aside')) === open, 'Contents toggle did not settle');
     await checkStationary(opening);
   }
+  stage = 'Readable matches the page list before returning to Fit';
+  const contentsSize = parseFloat(getComputedStyle(row('overview', detail).querySelector('strong')).fontSize);
+  const bodyText = api.getSceneElements().find(element => element.customData?.locusMap?.role === 'responsibility');
+  assert(bodyText && contentsSize === 13, 'Expected body text and a standard Contents row');
+  button('Readable').click();
+  await until(() => Math.abs(bodyText.fontSize * camera()[2] - contentsSize) < 1e-5, 'Card body size differs from Contents');
+  const readingZoom = camera()[2];
   button('Fit').click();
-  await until(() => camera()[2] !== opening[2], 'explicit Fit did not use the available width');
+  await until(() => camera()[2] !== readingZoom && camera()[2] !== opening[2], 'explicit Fit did not use the available width');
   const card = await clickNode('api');
   assert(route() === `overview/${home}` && card.getAttribute('aria-modal') === 'false'
     && document.activeElement.getAttribute('aria-label') === 'Close details', 'ordinary click changed route or lost Inspector focus');

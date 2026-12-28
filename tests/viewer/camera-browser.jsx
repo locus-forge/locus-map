@@ -5,7 +5,7 @@ import { createScene, inspectSemanticDrift, inspectSavedSemanticScene, resolveSa
 import { parseAndValidate } from '../../src/contract/index.js';
 import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
 import { createSketchSession } from '../../src/viewer/SketchCanvas.jsx';
-import { readableZoomFloor, fitZoomForBounds, sceneBounds } from '../../src/viewer/camera.js';
+import { fitZoomForBounds, sceneBounds } from '../../src/viewer/camera.js';
 import { saveBundle, loadBundle } from '../../src/bundle/index.js';
 import { exportSceneBlob } from '../../src/bundle/browser.js';
 
@@ -119,6 +119,9 @@ try {
   await until(() => camera().zoom > beforeWheel * 1.1 && api.getAppState().shouldCacheIgnoreZoom === true, 'Coalesced ctrl-wheel did not zoom with element cache reuse'); await synchronized();
   await until(() => api.getAppState().shouldCacheIgnoreZoom === false, 'Wheel zoom did not restore crisp rendering after settling');
   assert(callbacks.length === callbackCount, 'Ctrl-wheel burst emitted persistent scene');
+  const body = graph().find(element => element.type === 'text' && element.customData?.locusMap?.role === 'responsibility');
+  assert(body, 'The camera fixture needs a card description');
+  const atReadingSize = () => Math.abs(body.fontSize * camera().zoom - 13) < 1e-5;
   // Queued wheel input must not override immediately following Fit, Readable, or step commands.
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
   action('Fit').click();
@@ -129,7 +132,7 @@ try {
   action('Readable').click();
   await sleep(60);
   await synchronized();
-  assert(camera().zoom + 1e-6 >= readableZoomFloor(graph()), 'Queued wheel event overrode subsequent Readable command');
+  assert(atReadingSize(), 'Queued wheel event overrode subsequent Readable command');
   const beforeStep = camera().zoom;
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: 120, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
   button('Zoom in').click();
@@ -209,12 +212,16 @@ try {
   const state = api.getAppState(), bounds = getCommonBounds(graph());
   const tl = sceneCoordsToViewportCoords({ sceneX: bounds[0], sceneY: bounds[1] }, state), br = sceneCoordsToViewportCoords({ sceneX: bounds[2], sceneY: bounds[3] }, state);
   assert(tl.x >= state.offsetLeft && tl.y >= state.offsetTop && br.x <= state.offsetLeft + state.width && br.y <= state.offsetTop + state.height, 'Fit cropped graph elements');
-  action('Readable').click(); await until(() => camera().zoom + 1e-6 >= readableZoomFloor(graph()), 'Readable did not recover a readable scale'); await synchronized(); await sleep(30);
-  const names = graph().filter(element => element.type === 'text' && element.customData?.locusMap.kind === 'node' && ['name', 'label'].includes(element.customData.locusMap.role));
-  assert(names.every(element => element.fontSize * camera().zoom >= 14), 'Readable has a primary node label below 14 CSS pixels');
+  action('Readable').click();
+  await until(atReadingSize, 'Readable did not match the 13px Contents text');
+  await synchronized();
+  const reading = camera();
+  action('Readable').click();
+  await sleep(30);
+  assert(JSON.stringify(camera()) === JSON.stringify(reading), 'Repeated Readable changed the camera');
   assert(JSON.stringify(api.getSceneElements()) === initialElements && JSON.stringify(scene) === original, 'Camera changed scene elements/input');
   assert(callbacks.length === callbackCount, 'Camera-only action emitted persistent scene');
-  results.push({ nativeWheelSync: true, nativeTrackpadGestureSync: true, nativeFractionalSync: true, boundsGuarded: true, fitContainsGraph: true, readableFloor: true, cameraSessionOnly: true });
+  results.push({ nativeWheelSync: true, nativeTrackpadGestureSync: true, nativeFractionalSync: true, boundsGuarded: true, fitContainsGraph: true, readableBody: true, cameraSessionOnly: true });
 
   const beforeCard = camera(), select = document.querySelector('[aria-label="Inspect a diagram item"]');
   select.value = `node:${model.nodes[0].id}`; select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -236,8 +243,10 @@ try {
     const reopened=await loadBundle(await saveBundle(retained));
     api=null;
     let emitted = null;
-    root.render(<DiagramViewer key={name} model={reopened.model} scene={reopened.scene} onReady={value=>{api=value;}} onSceneChange={value=>{emitted=value;}} />);
+    root.render(<DiagramViewer key={name} initialFraming="readable" model={reopened.model} scene={reopened.scene} onReady={value=>{api=value;}} onSceneChange={value=>{emitted=value;}} />);
     await until(()=>api && emitted && !button('Zoom in')?.disabled, `Retained ${name} viewer did not install`);
+    const description = api.getSceneElements().find(element => element.customData?.locusMap?.role === 'responsibility');
+    await until(() => Math.abs(description.fontSize * camera().zoom - 13) < 1e-5, `Initial Readable scale did not apply to ${name}`);
     assert(!api.getSceneElements().some(e => isGuideKeyElement(reopened.model, e)), `Retained ${name} still painted native guide key on canvas`);
     assert(inspectSemanticDrift(reopened.model, emitted).valid, `Retained ${name} drifted in official editor`);
     assert(emitted.elements.some(e => isGuideKeyElement(reopened.model, e)), `Retained ${name} lost hidden native guide key in emitted scene`);
@@ -260,6 +269,11 @@ try {
   api = null;
   installContext(oldModel, oldScene, 'Old source context');
   await until(() => api && !button('Zoom in')?.disabled, 'Old context did not install');
+  const singleBody = api.getSceneElements().find(element => element.customData?.locusMap?.role === 'responsibility');
+  assert(singleBody && singleBody.fontSize * camera().zoom > 13, 'The single card must start above the reading size');
+  action('Readable').click();
+  await until(() => Math.abs(singleBody.fontSize * camera().zoom - 13) < 1e-5, 'Readable enlarged a single card to fill spare space');
+  await synchronized();
   legendToggle().click();
   await until(() => document.querySelector('.lm-diagram-scope'), 'Initial HTML context did not open');
   const scopeText = () => document.querySelector('.lm-diagram-scope')?.textContent;
