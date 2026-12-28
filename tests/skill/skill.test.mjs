@@ -15,7 +15,7 @@ import { runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
 import { compileDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
 import { inspectDiagramLayout } from '../../src/authoring/diagramLayoutChecks.js';
 import { buildProjectCatalogSnapshot } from '../../scripts/lib/project-catalog.mjs';
-import { parsePlantumlSource, printPlantumlSource } from '@locus-forge/locus-draw/source';
+import * as drawSource from '@locus-forge/locus-draw/source';
 
 const createSceneSkeleton = input => createSceneSkeletonRaw(input, layoutEngines);
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -420,6 +420,7 @@ test('excluded folders and draft variants stay out of top-level series topics in
 });
 
 test('installed Draw skill examples and plain-text / C4 profile guards enforce compiler admissions and refusals', async () => {
+  const { parsePlantumlSource, printPlantumlSource } = drawSource;
   assert.match(await read(drawSkill), /^name: locus-draw$/m);
   for (const reference of [
     'references/index.md',

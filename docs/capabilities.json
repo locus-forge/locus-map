@@ -23,7 +23,7 @@
         "arguments": "--source <topic.mjs|diagram.puml|diagram.map.json> --out-dir <new-directory>"
       },
       "families": ["semantic"],
-      "description": "Ordinary packet-free Draw source build. Native <topic>.mjs modules support both custom @locus-forge/locus-draw Scene compositions (draw-scene-v1) and schema-v1 card profiles; PlantUML (.puml) is the text input and schema-v1 .map.json is the compatibility input. Built-in card profiles are recommendations for common scenarios, not restrictions.",
+      "description": "Ordinary packet-free Draw source build. Native <topic>.mjs modules support both custom @locus-forge/locus-draw Scene compositions (draw-scene-v1) and schema-v1 card profiles; Schema-v1 .map.json works independently of PlantUML. Building .puml sources and canvas attachments or converting in either direction requires plantumlAvailable in locus-map doctor --json. Built-in card profiles are recommendations for common scenarios, not restrictions.",
       "limits": [
         "Custom @locus-forge/locus-draw Scene modules (profile draw-scene-v1) compile directly from <topic>/<topic>.mjs into standard .locus-map.json bundles with full clickable Inspector (details, inline materials, sources, and [[links]]), official Chromium restore/PNG checks, and semantic Edit/Save protection (cosmetic moves/resizes/restyles and decorative elements save cleanly; deleting or duplicating mapped parts, editing mapped text, reversing mapped arrowheads, or adding frames/images/links are rejected; rebuildAvailable is false).",
         "Draw bounds actual label placement work. A label-search refusal identifies the exhausted resource, the relationship being processed and diagram-wide label counts; see the source guide linked below.",
@@ -174,7 +174,7 @@
       "docs": [{ "path": "docs/VIEWER-LAUNCH.md" }, { "path": "docs/LOCAL-DOCUMENT.md" }]
     },
     {
-      "text": "Build creates and opens an unbuilt namesake map in a registered library with workspace and write access. PlantUML and trusted JavaScript modules with explicit map exports use the existing checked build. Browsing never executes modules. Build can run a trusted script without a map export, including drafts. The viewer refreshes local output paths without granting HTML access or claiming a verified map.",
+      "text": "Build creates and opens an unbuilt namesake map in a registered library with workspace and write access. Trusted JavaScript modules with explicit map exports and supported PlantUML sources use the checked build. Without PlantUML support, an unbuilt .puml topic shows recovery instructions with Build disabled. Browsing never executes modules. Build can run a trusted script without a map export, including drafts. The viewer refreshes local output paths without granting HTML access or claiming a verified map.",
       "implementation": [
         { "path": "scripts/lib/project-catalog.mjs" },
         { "path": "scripts/lib/topic-map-build.mjs" },

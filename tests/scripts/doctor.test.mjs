@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import * as source from '@locus-forge/locus-draw/source';
 
 const exec = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -66,6 +67,8 @@ test('checkout doctor emits only active skills and resolves the pinned Draw expo
   assert.equal('draftSkillPath' in report || 'primitivesSkillPath' in report, false);
   assert.equal(report.drawSkillPath, import.meta.resolve('@locus-forge/locus-draw/skill'));
   assert.equal(report.draw?.status, 'npm-version');
+  assert.equal(report.plantumlAvailable, typeof source.parsePlantumlSource === 'function'
+    && typeof source.printPlantumlSource === 'function' && typeof source.locatePlantumlDiagnostics === 'function');
 });
 
 test('doctor passes without legacy card profiles (local and hoisted) and diagnoses incomplete installations', async t => {

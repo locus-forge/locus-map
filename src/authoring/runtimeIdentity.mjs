@@ -56,7 +56,7 @@ const requiredApi = {
   scene: ['buildScene', 'handwrittenElement', 'hasHandwrittenText', 'cardHatchStyles', 'matchesPresentationFont'],
   'scene/browser': ['convertScene', 'loadSceneFonts', 'svgExportFiles'],
   'assets/browser': ['loadIconFile', 'isIconId', 'catalogIconForFile'],
-  source: ['parseDiagramSourceText', 'parsePlantumlSource', 'cardSizesForProfile', 'supportsCardWidthControl'],
+  source: ['parseDiagramSourceText', 'validateDiagramSource', 'toDrawing', 'duplicateJsonKeys', 'cardSizesForProfile', 'supportsCardWidthControl'],
   'graph-layout': ['layoutGraph', 'layoutComponent', 'layoutSequence', 'enumerateSeedLayouts'],
   'graph-layout/engines': ['createLayoutRuntime'],
   'graph-layout/prepare-assets': ['prepareLayoutAssets'],

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePlantumlSource } from '@locus-forge/locus-draw/source';
+import { parsePlantumlSource } from '../../src/authoring/plantumlSource.js';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { projectedModel } from '../../src/chain/projection.js';
 import { inspectSavedSemanticScene } from '../../src/adapter/semanticAdmission.js';
