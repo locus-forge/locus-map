@@ -177,8 +177,8 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
   if (!route || !catalog) return null;
   if (origin && !sameProjectRoute(origin.route, route)) return origin;
   const destination = contents?.destination?.(route);
-  if (destination?.item.hasDeclaredParent) {
-    const parent = contents.rowByKey.get(destination.ancestors.at(-1));
+  if (destination?.item.declaredParent) {
+    const parent = contents.pagesByFolder.get(destination.item.declaredParent);
     if (parent) return { route: { map: parent.map, view: parent.view }, title: parent.title };
   }
   const root = sectionEntry(catalog, route, contents);

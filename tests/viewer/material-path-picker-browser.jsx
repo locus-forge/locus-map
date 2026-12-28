@@ -188,7 +188,8 @@ function Harness() {
         restoreState={current.restoreState}
         captureStateRef={captureStateRef}
         onSaveTemplate={() => 'added'}
-        onSetPathEndpoint={() => {}}
+        onToggleBranch={id => { calls.branch = id; }}
+        branchExpanded
         onPreviewHtml={(file, frameHref, href) => calls.previewHtml.push({ sourcePath: file.sourcePath, frameHref, href })}
         onBack={() => setEntries(prev => prev.length > 1 ? prev.slice(0, -1) : prev)}
       />

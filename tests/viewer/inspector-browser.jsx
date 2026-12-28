@@ -769,9 +769,7 @@ try {
   const headerTitle = card().querySelector('h2.lm-inspector-title');
   assert(headerTitle && headerTitle.getBoundingClientRect().width > 1 && getComputedStyle(headerTitle).fontSize === '14px'
     && getComputedStyle(card().querySelector('.lm-body')).fontSize === '14px', 'Minimalist header title or body type sizes changed');
-  assert(getComputedStyle(card().querySelector('.lm-close')).borderTopWidth === '0px'
-    && getComputedStyle(card().querySelector('.lm-path-actions')).backgroundColor === 'rgb(241, 245, 249)',
-    'Minimalist Variant B borderless icon buttons or soft Path pill missing');
+  assert(getComputedStyle(card().querySelector('.lm-close')).borderTopWidth === '0px', 'Close button should be borderless');
   // Use the actual hit targets before any header drag. Orthogonal motion must not affect an edge.
   const startBox = card().getBoundingClientRect();
   await resizeFrom('se', 700 - startBox.width, 420 - startBox.height);

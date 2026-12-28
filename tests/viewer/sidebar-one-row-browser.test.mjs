@@ -62,11 +62,11 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
   assert.deepEqual(
     rowSummary.map(row => [row.title, row.disambiguator, row.pills.join(',')]),
     [
-      ['API', 'a/', ''],
-      ['Subtopic', null, ''],
-      ['V1', null, 'DRAFT'],
-      ['API', 'b/', ''],
-      ['pending', null, 'UNBUILT'],
+      ['API', 'a/api/', ''],
+      ['Subtopic', 'sub/', ''],
+      ['V1', 'v1/', 'DRAFT'],
+      ['API', 'b/api/', ''],
+      ['pending', 'pending/', 'UNBUILT'],
     ],
     JSON.stringify(rowSummary),
   );
@@ -445,8 +445,15 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.equal(await rail.locator('.lm-document-location').count(), 0);
     const top = await footerTop();
     assert.ok(top > 0, 'Paths must be pinned below the tree at the bottom of Contents');
-    assert.deepEqual(await footer.locator('[data-editor-action]').evaluateAll(items => items.map(item => item.dataset.editorAction)),
-      ['project', 'document', 'source']);
+    const project = aside.locator('[data-editor-action="project"]');
+    const root = aside.locator('.lm-rail-root');
+    assert.equal(await project.locator('.lm-location-name').innerText(), 'demo');
+    assert.equal(await root.innerText(), '.locus-map/');
+    assert.ok((await project.boundingBox()).y < (await root.boundingBox()).y);
+    assert.ok((await root.boundingBox()).y < (await rail.boundingBox()).y);
+    assert.equal(await footer.locator('[data-editor-action]').count(), 1);
+    assert.equal(await footer.locator('.lm-location-filename').innerText(), 'api.mjs');
+    assert.equal(await footer.locator('.lm-location-prefix').evaluate(el => el.getBoundingClientRect().width), 0);
     const before = await geometry();
     await select(second);
     assert.equal(await footerTop(), top, 'A missing source must leave the project and file in place');
@@ -459,7 +466,10 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     const narrow = await geometry();
     await select(first);
     assert.deepEqual(await geometry(), narrow);
-    assert.deepEqual(await files.locator('code').allTextContents(), ['.locus-map/' + first, '.locus-map/a/api/api.mjs']);
+    assert.deepEqual(await files.locator('code').allTextContents(), ['.locus-map/a/api/api.mjs']);
+    await files.getByRole('button', { name: 'Show saved map — .locus-map/' + first }).click();
+    assert.equal(await files.locator('.lm-location-filename').innerText(), 'api.locus-map.json');
+    assert.deepEqual(await geometry(), narrow);
     for (const row of await footer.locator('.lm-location-item').all()) {
       assert.ok(await row.evaluate(item => {
         const line = item.getBoundingClientRect();
@@ -475,6 +485,9 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
       'The entire relative path must select as one line even when both ends are clipped');
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
       value: { writeText: async value => { window.copiedFile = value; } } }));
+    await files.locator('[data-editor-action="document"] [data-path-action="copy"]').click();
+    assert.equal(await page.evaluate(() => window.copiedFile), '/fixture/.locus-map/' + first);
+    await files.getByRole('button', { name: 'Show source — .locus-map/a/api/api.mjs' }).click();
     const copy = files.locator('[data-editor-action="source"] [data-path-action="copy"]');
     await copy.click();
     await files.getByRole('status').waitFor({ state: 'attached' });
@@ -492,10 +505,12 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.deepEqual(await geometry(), narrow);
     await page.setViewportSize({ width: 1280, height: 260 });
     const shortTop = await footerTop();
+    const rootTop = (await root.boundingBox()).y;
     assert.ok(shortTop > 0);
     await rail.evaluate(nav => { nav.scrollTop = nav.scrollHeight; });
     await page.waitForFunction(() => document.querySelector('.lm-project-active nav[aria-label="Contents"]').scrollTop > 0);
     assert.equal(await footerTop(), shortTop, 'Scrolling the tree must leave the paths at the bottom');
+    assert.equal((await root.boundingBox()).y, rootTop);
     const scrolled = await geometry();
     await select('pending/pending.locus-map.json');
     assert.deepEqual(await geometry(), scrolled, 'Selecting another visible row must preserve the scroll position');
@@ -505,13 +520,14 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await page.setViewportSize({ width: 1360, height: 900 });
     await page.evaluate(() => window.sidebarFixture.mountTopics(true));
     const aside = page.locator('.lm-project-active aside.lm-project-navigation');
-    const title = name => rail.locator(`[data-target-map-id="${name}/${name}.locus-map.json"]`);
-    const toggle = name => rail.locator('.lm-tree-row').filter({ has: page.locator(`[data-target-map-id^="${name}/"]`) })
+    const title = name => rail.locator(`[data-target-map-id$="/${name}.locus-map.json"]`);
+    const toggle = name => rail.locator('.lm-tree-row').filter({ has: page.locator(`[data-target-map-id$="/${name}.locus-map.json"]`) })
       .locator('.lm-library-group-toggle');
     const selected = name => title(name).and(rail.locator('[aria-current="page"]')).waitFor();
     await selected('platform');
     await aside.getByRole('separator', { name: 'Diagram navigation width' }).press('Home');
     await page.waitForFunction(() => document.querySelector('.lm-project-active aside.lm-project-navigation')?.offsetWidth === 160);
+    await aside.getByRole('button', { name: 'Expand all' }).click();
     await title('tokens').waitFor();
     const rows = await rail.evaluate(nav => [...nav.querySelectorAll('.lm-tree-row')].map(row => {
       const label = row.querySelector('strong');
@@ -531,19 +547,21 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     }));
     const [platform, gateway, tokens, storage, operations] = rows;
     assert.ok(await rail.evaluate(nav => nav.scrollWidth <= nav.clientWidth));
-    assert.ok(rows.every(row => row.clipped && row.height >= 28 && row.height <= 30), JSON.stringify(rows));
+    assert.ok(rows.every(row => row.clipped && row.height >= 40 && row.height <= 46), JSON.stringify(rows));
     assert.equal(platform.x, operations.x);
     assert.equal(gateway.x, storage.x);
     assert.ok(platform.x < gateway.x && gateway.x < tokens.x && gateway.x - platform.x <= 14, JSON.stringify(rows));
     assert.ok([tokens, storage, operations].every(row => !row.toggle));
     for (const { x, toggle: button } of [platform, gateway]) {
-      assert.ok(button.visible && button.width >= 18 && button.width <= 20 && button.height >= 28 && button.height <= 30, JSON.stringify(button));
+      assert.ok(button.visible && button.width >= 18 && button.width <= 20 && button.height >= 40 && button.height <= 46, JSON.stringify(button));
       assert.equal(button.iconSize, 12);
       assert.ok(button.right <= x && button.gap <= 6, JSON.stringify({ x, button }));
     }
     await title('gateway').hover();
     await aside.locator('.lm-tree-hint').waitFor();
-    assert.ok((await aside.locator('.lm-tree-hint').textContent()).includes(await title('gateway').getAttribute('aria-label')));
+    const hint = await aside.locator('.lm-tree-hint').textContent();
+    assert.ok(hint.includes(await title('gateway').locator('strong').innerText()));
+    assert.ok(hint.includes('.locus-map/platform/gateway'));
     await title('platform').focus();
     for (const button of [toggle('gateway'), title('gateway')]) {
       await page.keyboard.press('Tab');
@@ -607,7 +625,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.ok(await aside.evaluate(el => {
       const heading = el.querySelector('h2').getBoundingClientRect().left;
       return [...el.querySelectorAll('.lm-tree-row')].every(row =>
-        row.offsetHeight >= 28 && row.offsetHeight <= 30 && Math.abs(row.querySelector('strong').getBoundingClientRect().left - heading) < 1);
+        row.offsetHeight >= 40 && row.offsetHeight <= 46 && Math.abs(row.querySelector('strong').getBoundingClientRect().left - heading) < 1);
     }));
   });
 });

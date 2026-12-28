@@ -82,8 +82,7 @@ test('relationship header identifies the action and marks only a standalone note
   const edge = view.edges.find(item => item.id === 'message-store');
   const html = render(view, 'edge', edge.id, { onSaveTemplate() {} });
   assert.ok(sectionPosition(html, 'header') >= 0);
-  assert.ok(visibleText(html).includes(edge.label));
-  assert.equal(html.split(edge.label).length - 1, 1, 'action appears once');
+  assert.equal(visibleText(html).split(edge.label).length - 1, 1, 'action appears once');
   assert.doesNotMatch(html, /lm-note-badge/);
   const annotated = structuredClone(view);
   annotated.edges.find(item => item.id === edge.id).body = 'Write the first request to storage.';
@@ -785,13 +784,13 @@ test('an external library and its namesake subfolder remain distinct in local an
   for (const shared of [false, true]) {
     for (const prefix of ['', 'maps/']) {
       const topic = prefix + 'billing/billing';
-      const html = renderToStaticMarkup(React.createElement(ProjectLocation, {
-        workspace: { projectPath: '/repo', shared }, showProject: false,
-        library: { path: '/data/maps', folder: 'maps' },
-        relativePath: topic + '.locus-map.json', documentPath: '/data/maps/' + topic + '.locus-map.json',
-        sourcePath: topic + '.mjs',
-      }));
       for (const extension of ['.locus-map.json', '.mjs']) {
+        const html = renderToStaticMarkup(React.createElement(ProjectLocation, {
+          workspace: { projectPath: '/repo', shared }, showProject: false,
+          library: { path: '/data/maps', folder: 'maps' },
+          relativePath: topic + '.locus-map.json', documentPath: '/data/maps/' + topic + '.locus-map.json',
+          sourcePath: extension === '.mjs' ? topic + extension : undefined,
+        }));
         const path = 'maps/' + topic + extension;
         assert.ok(html.includes(`title="${path}"`), path);
         if (shared) assert.ok(html.includes(`Copy path — ${path}`));
@@ -834,23 +833,22 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
     onOpenSource() {},
     onRevealSource() {},
   }));
-  const docSlice = unbuiltHtml.slice(unbuiltHtml.indexOf('data-editor-action="document"'), unbuiltHtml.indexOf('data-editor-action="source"'));
+  assert.doesNotMatch(unbuiltHtml, /data-editor-action="document"|Show saved map/);
   const sourceSlice = unbuiltHtml.slice(unbuiltHtml.indexOf('data-editor-action="source"'));
-  assert(!docSlice.includes('data-path-action="copy"'), 'unbuilt document row must not offer a copy path button');
   assert(sourceSlice.includes('data-path-action="copy"'), 'unbuilt source row must offer a copy path button');
 
-  const windowsLocation = available => renderToStaticMarkup(React.createElement(ProjectLocation, {
+  const windowsLocation = (available, sourcePath) => renderToStaticMarkup(React.createElement(ProjectLocation, {
     workspace: { name: 'repo', projectPath: 'C:\\repo', projectAvailable: true, zedAvailable: false,
       editors: [{ id: 'zed', name: 'Zed', available: false }, { id: 'vscode', name: 'VS Code', available }],
       fileManagerAvailable: true, fileManagerName: 'File Explorer' },
-    library: { path: 'C:\\repo\\maps' }, documentPath: 'C:\\repo\\maps\\app.json', sourcePath: 'app.mjs',
+    library: { path: 'C:\\repo\\maps' }, documentPath: 'C:\\repo\\maps\\app.json', sourcePath,
     onOpenProject() {}, onRevealProject() {}, onOpenDocument() {}, onRevealDocument() {}, onOpenSource() {}, onRevealSource() {},
   }));
   const windows = windowsLocation(true);
   assert.match(windows, /Open in File Explorer — repo/);
   assert.match(windows, /Reveal in File Explorer — maps\/app.json/);
   assert.match(windows, /Open active JSON in VS Code — maps\/app.json/);
-  assert.match(windows, /Open source in VS Code — maps\/app.mjs/);
+  assert.match(windowsLocation(true, 'app.mjs'), /Open source in VS Code — maps\/app.mjs/);
   const missing = windowsLocation(false);
   assert.match(missing, /data-path-action="editor"[^>]*aria-disabled="true"/);
   assert.doesNotMatch(missing, /data-path-action="(?:copy|reveal)"[^>]*aria-disabled/);
@@ -936,7 +934,7 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
     library: { path: '/projects/repo/diagrams/maps', folder: 'maps' },
     relativePath: inside.relativePath, sourcePath: 'billing/billing.mjs',
   }));
-  assert.ok(nested.includes('title="diagrams/maps/billing/billing.locus-map.json"'));
+  assert.ok(nested.includes('title="Show saved map — diagrams/maps/billing/billing.locus-map.json"'));
   assert.ok(nested.includes('title="diagrams/maps/billing/billing.mjs"'));
   assert.ok(!nested.includes('/projects/repo'));
   assert.equal(projectRelativePath({ projectPath: 'C:\\repo', libraryPath: 'C:\\repo\\diagrams\\maps', relativePath: 'a/a.mjs' }), 'diagrams/maps/a/a.mjs');
@@ -948,7 +946,8 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
     relativePath: inside.relativePath, documentPath: inside.documentPath, sourcePath: 'billing/billing.mjs',
   }));
   assert.ok(!shared.includes('/projects/repo'), 'a shared location must not expose a host path');
-  assert.match(shared, /Copy path — \.locus-map\/billing\/billing\.locus-map\.json/);
+  assert.match(shared, /Copy path — \.locus-map\/billing\/billing\.mjs/);
+  assert.match(shared, /Show saved map — \.locus-map\/billing\/billing\.locus-map\.json/);
 
   // Citations and evidence sources past the 512 eager-probe cap retain enabled Zed and Reveal buttons.
   const tailModel = fixture(), tailNode = tailModel.nodes[0];
@@ -1048,12 +1047,12 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
 
 test('the compact header names nodes and unnamed relations, with header Save layout icon and collapsed Sources', () => {
   const model = fixture(), node = model.nodes[0];
-  const nodeHtml = render(model, 'node', node.id, { onSetPathEndpoint() {}, onSaveTemplate() {} });
+  const nodeHtml = render(model, 'node', node.id, { onSaveTemplate() {} });
   assert.equal(nodeHtml.includes('lm-connections'), false);
   assert.equal(nodeHtml.includes('Diagram details'), false);
   assert.equal(nodeHtml.includes('lm-card-library'), false);
   assert.match(nodeHtml, /<details class="lm-card-section lm-evidence-section"[^>]*><summary>Sources/);
-  assert.equal(nodeHtml.includes('>From</button>') && nodeHtml.includes('>To</button>'), true);
+  assert.doesNotMatch(nodeHtml, /Path endpoints|Path from here|Path to here/);
   assert.ok(nodeHtml.includes('class="lm-save-template"') && nodeHtml.includes('aria-label="Save layout to library"') && nodeHtml.includes('title="Save layout to library"'));
   assert(nodeHtml.indexOf(node.label) < nodeHtml.indexOf('lm-inspector-controls'));
   assert(nodeHtml.indexOf('lm-save-template') > nodeHtml.indexOf('lm-inspector-controls') && nodeHtml.indexOf('lm-save-template') < nodeHtml.indexOf('lm-settings-toggle'));

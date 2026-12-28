@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T01:20:13Z"
-source_commit: "83bd4e539026"
+updated: "2026-12-28T09:34:38Z"
+source_commit: "e63139022468"
 update_event: "user_request"
-context: "changes=L files=25"
+context: "changes=L files=20"
 ---
 
 # Viewing and saving the result file
@@ -17,7 +17,7 @@ For all registered projects, [open the workspace](VIEWER-LAUNCH.md#open-a-viewer
 locus-map view --local
 ```
 
-Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `settings.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as an [UNBUILT topic](#build-an-unbuilt-topic) with source details and the available actions. Folders without their own namesake primary page are flattened (lifting their real descendant pages while keeping former siblings grouped and showing visible, keyboard-accessible path disambiguators when titles collide); nesting in `Contents` appears only beneath real parent pages, and empty non-topic folders stay hidden. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
+Open the address printed by the launcher. The library uses a **namesake topic whitelist**: a folder `<dir>/<name>/` (up to eight levels deep under `.locus-map/`) is a **topic** iff it contains at least one namesake primary file: `<name>.locus-map.json`, `<name>.mjs`, `<name>.excalidraw`, or `<name>.puml`. Only `locus-map.toml`, optional `settings.toml`, optional `preferences.md`, and topic/group folders belong at the library root — loose files at root are ignored. Every row in `Contents` maps directly to a real page: a source (`.mjs` / `.puml`) paired with its built `<name>.locus-map.json` collapses into a single sidebar row, while a source without a built `.locus-map.json` renders as an [UNBUILT topic](#build-an-unbuilt-topic) with source details and the available actions. A folder without its own page contributes to the indentation of its descendants but has no row. Pages from the same folder stay together. Nested subtopics live directly under `<topic>/<subtopic>/` (no `pages/` wrapper).
 
 Open **Library warnings** in the header to check the paths of unavailable files, competing files or configuration errors. The warning count is visible even in an empty library. If a file changed on disk, select **Refresh library** to read it again. If the viewer cannot find a file listed in `locus-map.toml`, check the relative path or restore the file.
 
@@ -80,9 +80,13 @@ locus-map build --source .locus-map/main/main.mjs
 - **Automatic card links.** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for [canvas links](VIEWER.md#links-on-cards-2026-12-26) without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
 - **Freshness notice (no auto-execution):** Opening or refreshing the library never executes `main.mjs`. Publishing `main/main.locus-map.json` records the built `project.topics` snapshot in the machine-local `.build-inputs.json` state directory outside Git. When topics are added, removed, or renamed, they appear immediately in `Contents` after **Refresh library** and `main` shows a non-blocking banner (`Project pages changed — rebuild main`) with a copyable rebuild command. Manual Viewer Save layout edits on `main.locus-map.json` are protected by the same candidate/baseline flow as every other `.mjs` topic.
 
-At the bottom of **Contents**, the project folder comes first, followed by the current file and its author source when available. Only the page list scrolls. Each path shares one line with its actions. Switching pages leaves the other rows in place. A `DRAFT` badge marks variants in the tree.
+### Find a page and its files
 
-Paths start at the project directory (`source_root` when configured). For example, a map in the project's library shows `.locus-map/billing/billing.locus-map.json`. A library outside that directory uses its own folder name as the prefix. See **Viewer settings** for the full roots. Hover over a shortened path to read it or select the text to copy the entire relative path. **Copy full path** copies the absolute local path. Shared views without host access show and copy only the portable path.
+**Contents** keeps the project name and library folder above the scrolling tree. A tab named Platform with `folder = "diagrams/maps"` shows Platform over `maps/`. Each page shows its own folder under the title. The viewer expands ambiguous captions, for example from `api/` to `billing/api/` and `orders/api/` for two pages titled API.
+
+The fixed line at the bottom shows the selected page's source filename, such as `billing.mjs` or `billing.puml`. Choose **Show saved map** to use the saved document's actions and **Show source** to return. A page with one file shows that file directly.
+
+Hover over the filename or select it to read or copy the relative path, such as `.locus-map/billing/billing.mjs`. Paths start at the project directory (`source_root` when configured). An external library uses its own folder name as the prefix. **Copy full path** copies the absolute local path. Shared views without host access show and copy only the portable path.
 
 Use the folder icon to reveal a file or the editor icon to open it. The controls beside the project name act on the declared source directory or, without one, the library folder. A missing source directory leaves document actions available. Opening a copied link or disabling saving keeps available local file actions. A manual import has no registered project path.
 
@@ -135,13 +139,13 @@ locus-map view billing
 locus-map view .locus-map/locus-map.toml
 ```
 
-Open the printed address (or open the registered tab on `127.0.0.1:8181`). Every row in **Contents** opens its own real page; its arrow shows or hides nested subviews, subtopics, or drafts. Drag the sidebar border or focus it and use the arrow keys to adjust its width. The sidebar icon restores the chosen width. Use **Expand all** to expose hidden descendants, then select a page by name. The header shows the saved document title, and breadcrumbs reflect only real ancestor pages. The rail identifies the active page or its collapsed branch. Following a deep link opens the necessary real ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload using stable page-address keys so adding or building pages never collapses unrelated branches. For repeated titles, the row shows a visible, keyboard-accessible path disambiguator directly beneath the title, and hover or focus reveals full location context. Click a mapped node or relation to open its floating Inspector. Activate the named diagram action to open its target in this tab. Browser Back and Forward return to visited canvases and unbuilt topic screens. Links inside a single file continue to come from its own view chain.
+Open the printed address (or open the registered tab on `127.0.0.1:8181`). Every row in **Contents** opens its own real page; its arrow shows or hides nested subviews, subtopics, or drafts. Drag the sidebar border or focus it and use the arrow keys to adjust its width. The sidebar icon restores the chosen width. Use **Expand all** to expose hidden descendants, then select a page by name. The header shows the saved document title, and breadcrumbs reflect only real ancestor pages. The rail identifies the active page or its collapsed branch. Following a deep link opens the necessary real ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload using stable page-address keys so adding or building pages never collapses unrelated branches. Hover over a page or focus it with the keyboard for its location. Click a mapped node or relation to open its floating Inspector. Activate the named diagram action to open its target in this tab. Browser Back and Forward return to visited canvases and unbuilt topic screens. Links inside a single file continue to come from its own view chain.
 
 To reopen a page after a workspace restart, [copy a read-only link](VIEWER-LAUNCH.md#copy-a-read-only-link) for the exact project or page. A folder address such as `?tab=Platform&map=architecture` lists the pages in that folder when it exists. A missing card opens its view with a notice. A malformed address shows an error and leaves Contents available. The header keeps project switching available throughout. The server verifies the path, parent chain, and file identity (`nlink === 1`, no symbolic links) of each registered file. If an external builder atomically replaces a library member at the same path with the same model ID, **Refresh library** (or reloading the browser tab) revalidates the replacement and loads the updated content without restarting the project server. If a bookmarked map address (`/?tab=...&map=...`, `/?cwd=...&map=...`, `/?project=...&map=...`, or `/?map=...`) is missing or unavailable, the viewer keeps the requested address visible in the URL and page instead of silently redirecting to the project entry, and offers **Refresh library** alongside available maps and the **Contents** sidebar; restoring the file and refreshing opens the requested map directly.
 
 ### Group pages without moving files
 
-In `locus-map.toml`, give a topic one `parent` to place it below another page in **Contents**. Both names are folder paths relative to the library root. For example, keep three sibling folders on disk and show Deployment under Gates under Lifecycle.
+In `locus-map.toml`, use `parent` to group pages in the overview author's `project.topics` snapshot and set the return destination for a direct visit. Both names are folder paths relative to the library root. These three folders remain siblings in **Contents**.
 
 ```toml
 [topics."gates"]
@@ -151,22 +155,15 @@ parent = "lifecycle"
 parent = "gates"
 ```
 
-Choose **Refresh library**. Select a title to open the page. The small arrow on its left only folds or expands the branch. A dot on a closed branch marks the current page inside it. At narrow widths the title shortens and the arrow stays visible.
-
-The page takes its subtree with it. Use the parent's `order` to sort children by folder name. Document addresses, source paths, model pins and cross-map links stay unchanged. The author snapshot (`project.topics`) reflects the same grouping. Remove `parent` to restore the folder relationship.
+Choose **Refresh library**. Open Deployment directly and press **Backspace** in View to return to Gates. Following a card link preserves the originating card as the return destination. Changing `parent` preserves document addresses, source paths, model pins and cross-map links.
 
 Both folders must have a page of their own outside `main/` and `drafts/`. A missing or unavailable endpoint leaves that assignment inactive. A cycle or a hierarchy deeper than eight levels disables the parent assignments as a group. **Library warnings** explains the problem. The available pages stay in **Contents**.
 
-### Choosing physical folders or a display parent
+### Nest pages in Contents
 
-For a new library, a path such as `checkout/orders/retry/retry.mjs` gives
-Retry a natural place under Orders. Give each visible level its own page.
-Contents flattens grouping folders without a page. Set
-`[topics."checkout/orders/retry"].title` for the reader. A second line
-disambiguates repeated titles and may include a longer path. The path
-below Contents identifies the actual file.
+With `checkout/orders/orders.mjs` and `checkout/orders/retry/retry.mjs`, Retry appears under Orders. Give each visible parent a page of its own. Set `[topics."checkout/orders/retry"].title` to name the page. Use `order` to sort sibling folders. A title opens the page, its arrow folds or expands the branch, and a dot marks a closed branch containing the current page.
 
-For existing pages, use `parent` to preserve addresses. Moving a folder changes
+Moving an existing folder changes
 its library-relative identity, even when its model and view IDs stay the same.
 Old bookmarks have no automatic redirect. Moving the document alone does not
 transfer [local build state](#source-route-updates).
@@ -247,7 +244,7 @@ Viewer Save writes the diagram only. For map revisions, agents update the namesa
 
 ## What Save does
 
-**Save** writes edits to the active file shown above the map. The server checks the whole document (including any embedded canvas attachments), the original scenes of semantic admission, and that the model, embedded assets, and semantic chain structure are unchanged (while deriving updated page geometry and below-note offsets from admitted scenes when page elements move). Moves and style are permitted; substituting a label, role, direction, or model does not become an admissible edit.
+**Save** writes edits to the active saved document. The author source stays unchanged. The server checks the whole document (including any embedded canvas attachments), the original scenes of semantic admission, and that the model, embedded assets, and semantic chain structure are unchanged (while deriving updated page geometry and below-note offsets from admitted scenes when page elements move). Moves and style are permitted; substituting a label, role, direction, or model does not become an admissible edit.
 
 A temporary file is created in the same directory and replaces the previous one through `rename`. Before the replacement, a separate restore copy is kept; it is not rolled back automatically. Success appears after readback of the written result. A second Save uses the new revision. Edits made while waiting for the response remain on screen and are marked unsaved.
 

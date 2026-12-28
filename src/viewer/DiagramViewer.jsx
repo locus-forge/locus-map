@@ -47,7 +47,7 @@ import './diagramControls.css';
 
 const READER_SURFACE = '.lm-inspector, .lm-inspector-dock-resize, .lm-canvas-preview, .lm-html-preview, .lm-item-menu';
 // Nested controls handle Escape before the viewer closes the surrounding Inspector.
-const LOCAL_ESCAPE = '.lm-canvas-preview, .lm-html-preview, .lm-inspector-return[data-preview], .lm-material-picker[data-menu-open]';
+const LOCAL_ESCAPE = '.lm-canvas-preview, .lm-html-preview, .lm-inspector-return[data-preview], .lm-material-picker[data-menu-open], .lm-inspector-actions[data-menu-open]';
 const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-dock-resize:focus, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-html-preview:focus-within, .lm-item-menu:focus-within';
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
@@ -1055,7 +1055,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {showInspector && <Inspector initialMaterialId={inspection.initialMaterialId} showSources={inspection.showSources}
         onPreview={previewFromInspector} onPreviewHtml={htmlPreviewFromInspector}
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
-        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} previewLinks={previewLinks} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
+        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} previewLinks={previewLinks} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}

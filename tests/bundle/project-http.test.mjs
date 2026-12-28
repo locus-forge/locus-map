@@ -116,7 +116,7 @@ async function setup(t) {
   };
 }
 
-test('topic parents group pages in Contents and the author snapshot without rewriting links or addresses', async t => {
+test('topic parents guide returns and the author snapshot while Contents follows folders', async t => {
   const fixture = await setup(t);
   const delivery = 'delivery/delivery.locus-map.json';
   const gates = 'gates/gates.locus-map.json';
@@ -134,12 +134,12 @@ test('topic parents group pages in Contents and the author snapshot without rewr
   const catalog = await viewer.client.readCatalog();
   const contents = projectContents(catalog);
   const route = { map: delivery, view: 'overview' };
-  assert.deepEqual(contents.rows.map(row => row.map), [overviewMap]);
-  assert.deepEqual(contents.rows[0].children.map(row => row.map), [detailMap, gates]);
-  assert.equal(contents.breadcrumbs.get(delivery), 'Lifecycle › Gates › Delivery');
+  assert.deepEqual(contents.rows.map(row => row.map).sort(), [delivery, gates, overviewMap].sort());
+  assert.deepEqual(contents.rows.find(row => row.map === overviewMap).children.map(row => row.map), [detailMap]);
+  assert.equal(contents.breadcrumbs.get(delivery), 'Delivery');
   assert.equal(contents.locations.get(delivery), '.locus-map/delivery');
-  assert.equal(contents.destination(route).ancestors.length, 2);
-  assert.equal(contents.initiallyCollapsed.size, 0, 'the declared three-level branch is visible on first visit');
+  assert.deepEqual(contents.destination(route).ancestors, []);
+  assert.equal(contents.initiallyCollapsed.size, 0);
   assert.deepEqual(projectReturnTarget(catalog, route, null, contents),
     { route: { map: gates, view: 'overview' }, title: 'Gates' });
   const origin = { route: { map: overviewMap, view: 'overview', node: 'gate' }, title: 'Source card' };
@@ -149,7 +149,7 @@ test('topic parents group pages in Contents and the author snapshot without rewr
   assert.deepEqual(snapshot.topics[0].children.map(item => item.slug), ['overview/nested', 'gates']);
   assert.equal(snapshot.topics[0].children[1].children[0].mapPath, '.locus-map/' + delivery);
 
-  // The same map can return to the top level on refresh without breaking a bookmark.
+  // Removing the parent changes only the return target on refresh.
   delete fixture.manifest.topics.delivery.parent;
   await fs.writeFile(fixture.manifestFile, serializeManifest(fixture.manifest));
   const refreshed = await viewer.client.readCatalog({ refresh: true });

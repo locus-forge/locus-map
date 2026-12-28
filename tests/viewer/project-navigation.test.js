@@ -196,24 +196,51 @@ test('misconfigured parents preserve reachable pages and diagnose cycles, missin
   assert.equal(deep.rows.length, 9);
   assert.match(deep.diagnostics[0].message, /more than 8 levels/);
   const valid = projectContents({ documents: chain, sections: sections.slice(0, 7) });
-  assert.equal(valid.maxDepth, 7);
+  assert.equal(valid.maxDepth, 1, 'declared parents must not create indentation');
   assert.equal(valid.rowByKey.size, 9);
 });
 
-test('equal child folder names retain their own pages, drafts and paths after grouping', () => {
+test('declared parents keep their return target without moving pages out of their physical folders', () => {
   const documents = ['a', 'a/api', 'b/api', 'b/api/drafts/new'].map(folder => ({
     id: `${folder}/${folder.split('/').at(-1)}.locus-map.json`, title: folder.split('/').at(-1),
     status: 'available', views: [{ id: 'root' }],
   }));
   const sections = [{ folder: 'b/api', parent: 'a' }];
   const tree = projectContents({ documents, sections });
-  assert.equal(tree.rows.length, 1);
-  assert.deepEqual(tree.rows[0].children.map(row => row.map), [documents[1].id, documents[2].id]);
-  assert.equal(tree.rows[0].children[1].children[0].isDraft, true);
+  assert.deepEqual(tree.rows.map(row => row.map), [documents[0].id, documents[2].id]);
+  assert.deepEqual(tree.rows[0].children.map(row => row.map), [documents[1].id]);
+  assert.equal(tree.rows[1].children[0].isDraft, true);
+  assert.deepEqual(projectReturnTarget({ documents, sections }, tree.rows[1], null, tree),
+    { route: { map: documents[0].id, view: 'root' }, title: 'a' });
   assert.equal(tree.rowByKey.size, 4);
   const rejected = projectContents({ documents: [{ ...documents[0], pinUnavailable: true }, ...documents.slice(1)], sections });
   assert.equal(rejected.rows.length, 2);
   assert.equal(rejected.diagnostics[0].code, 'INVALID_TOPIC_PARENT');
+});
+
+test('folder captions use the real root, physical depth and own folder even for unique titles', () => {
+  const docs = ['now-containers', 'now-containers/now-components', 'next-components', 'team/api/flow']
+    .map((dir, i) => ({
+      id: `${dir}/${dir.split('/').at(-1)}.locus-map.json`,
+      title: ['Containers', 'Components', 'Components', 'Flow'][i],
+      status: 'available', views: [{ id: 'root' }],
+    }));
+  const contents = projectContents({
+    library: { folder: 'architecture' }, documents: docs,
+    sections: [{ folder: 'next-components', parent: 'now-containers' }],
+  });
+  assert.deepEqual(docs.map(doc => {
+    const { item } = contents.destination({ map: doc.id, view: 'root' });
+    return [item.folderLabel, item.depth];
+  }), [['now-containers/', 0], ['now-components/', 1], ['next-components/', 0], ['flow/', 2]]);
+  assert.equal(contents.locations.get(docs[3].id), 'architecture/team/api/flow');
+  assert.equal(contents.maxDepth, 2);
+  const scoped = projectContents({
+    library: { folder: 'billing', scoped: true },
+    documents: [{ ...docs[0], id: 'billing.locus-map.json' }, { ...docs[1], id: 'child/child.locus-map.json' }],
+  });
+  assert.equal(scoped.rows[0].folderLabel, 'billing/');
+  assert.equal(scoped.rows[0].children[0].depth, 1);
 });
 
 test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores legacy section.navigation, and shows visible disambiguators', () => {
@@ -244,7 +271,7 @@ test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores
   });
   assert.equal(control.rows.length, 2, 'empty cardless folders a/ and b/ must be flattened');
   assert.deepEqual(control.rows.map(row => row.title), ['API', 'API']);
-  assert.deepEqual(control.rows.map(row => row.disambiguator), ['a/', 'b/']);
+  assert.deepEqual(control.rows.map(row => row.disambiguator), ['a/api/', 'b/api/']);
   assert.deepEqual(control.rows.map(row => control.describe(row)), ['.locus-map/a/api', '.locus-map/b/api']);
   assert.equal(control.rows[0].groupFallback, undefined);
   assert.equal(control.rows[1].groupFallback, undefined);
@@ -270,12 +297,12 @@ test('1-row = 1-page Contents flattens cardless folders, inlines DRAFTs, ignores
     ],
   });
   assert.deepEqual(
-    grouped.rows.map(row => [row.title, row.disambiguator ?? null]),
+    grouped.rows.map(row => [row.title, row.disambiguator || row.folderLabel]),
     [
-      ['Auth', 'payments/'],
-      ['Retry', null],
-      ['Auth', 'shipping/'],
-      ['Tracking', null],
+      ['Auth', 'payments/auth/'],
+      ['Retry', 'retry/'],
+      ['Auth', 'shipping/auth/'],
+      ['Tracking', 'tracking/'],
     ],
   );
 

@@ -560,7 +560,7 @@ export function buildProjectTopicsTree({ documents, sections = [], summaries, gl
     return rel && !isMainFolderPath(rel) && !isDraftRelativePath(rel);
   });
   const rootNode = topicFolders(included, sections, doc => !globalUnavailable.has(doc.id)
-    && (doc.unbuilt || summaries.get(doc.id)?.row.status === 'available'));
+    && (doc.unbuilt || summaries.get(doc.id)?.row.status === 'available'), { groupByParent: true });
 
   function topicFromDoc(doc, folderPath, section) {
     const docId = doc.id;
