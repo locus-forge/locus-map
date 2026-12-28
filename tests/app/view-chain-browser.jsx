@@ -287,8 +287,9 @@ try {
   await until(() => Math.abs(inspectorX() - positionBeforeDrag - dx) < 1, 'Inspector drag did not settle');
   const rememberedX = inspectorX();
   assert(!card.querySelector('[data-card-section="description"]') && !card.querySelector('[data-card-section="connections"]'), 'Simplified Inspector must omit Diagram details and Connections');
-  const detail = card.querySelector('.lm-details-action');
-  assert(detail?.textContent === `↘ ${targetView.title}`, 'drilldown does not name its destination');
+  assert(!card.querySelector('.lm-details-section'), 'Inspector duplicated link navigation');
+  const detail = document.querySelector(`.lm-drilldown button[aria-label="Open diagram: ${targetView.title}"]`);
+  assert(detail, 'drilldown does not name its destination');
   detail.click(); await waitForView(targetView.id);
   const conditioned = projectView(model, chain, targetView.id).edges.find(edge => edge.condition);
   await pickerChoose(`edge:${conditioned.id}`);

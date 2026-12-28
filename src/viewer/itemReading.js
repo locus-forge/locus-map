@@ -47,8 +47,18 @@ export function hasRedundantCardFaceNote({
   });
 }
 
-/** Direct selection respects author order. Explicit Inspect always opens the reader. */
-export function primaryPreview(reading, id, target) {
+/** Keep the file picker in assignment order even when a linked card leads with Markdown. */
+export function primaryMaterialId(reading, id, target) {
+  const ids = itemMaterials(reading, id);
+  if (!target) return ids[0];
+  return ids.find(key => {
+    const file = own(reading.files, key);
+    return file?.kind === 'markdown' || isLinkedMarkdown(file);
+  }) ?? ids[0];
+}
+
+export function primaryPreview(reading, id, target, previewLinkedDiagrams = false) {
+  if (target && !previewLinkedDiagrams) return null;
   const [first] = itemMaterials(reading, id);
   if (first !== undefined) {
     const file = own(reading.files, first);

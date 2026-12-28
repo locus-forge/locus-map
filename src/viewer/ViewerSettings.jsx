@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { editorHeaders } from '../bundle/localDocumentClient.js';
+import { setLinkedDiagramPreviews, useLinkedDiagramPreviews } from './linkedDiagramPreviews.js';
 import { useEditor } from './EditorPreference.jsx';
 import { useHeaderMenu } from './useHeaderMenu.js';
 import { buildCaption } from '../contract/provenance.js';
@@ -49,6 +50,7 @@ function runtimeCacheKey(credential) {
 }
 
 export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject, buildTools, staticOnly = false }) {
+  const previewLinks = useLinkedDiagramPreviews();
   const cacheKey = runtimeCacheKey(workspace?.credential);
   const { id: panelId, menu: container, trigger: triggerRef, open, close, toggle } = useHeaderMenu();
   const [info, setInfo] = useState(() => (staticOnly ? null : (runtimeCache.get(cacheKey) ?? null)));
@@ -196,6 +198,13 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
           </dl>
         </section>
       )}
+      <div className="lm-vs-section">
+        <label className="lm-vs-preview-links">
+          <input type="checkbox" checked={previewLinks} onChange={event => setLinkedDiagramPreviews(event.target.checked)} />
+          Preview linked diagrams
+        </label>
+        <div className="lm-vs-note">On cards without attachments, show the linked diagram on click.</div>
+      </div>
       {caption && <section className="lm-vs-section lm-build-provenance" aria-label="Document build versions">
         <h4>Document build versions</h4>
         <dl className="lm-vs-grid">

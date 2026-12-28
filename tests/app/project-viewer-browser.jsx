@@ -406,9 +406,8 @@ async function runViewer() {
   originalAvailable = true;
   assert(!active().querySelector('.lm-project-navigation [aria-label="Map links"]'), 'Contents duplicated cross-map links');
   assert(!active().querySelector('.lm-chain-heading'), 'a page header displaced the canvas');
-  const action = card.querySelector('.lm-details-action');
-  const arrow = card.querySelector('[aria-label^="Open diagram:"]');
-  assert(action?.textContent === 'Details file › Support map' && arrow?.textContent === '↘', 'Inspector must expose both target controls');
+  assert(!card.querySelector('.lm-details-section') && !active().querySelector('.lm-canvas-preview'),
+    'Reading a linked card exposed the destination in the Inspector');
   const drilldown = active().querySelector('.lm-drilldown button[aria-label="Open diagram: Details file › Support map"]');
   assert(drilldown, 'overlay lacks equivalent accessible action');
   const fold = drilldown.querySelector('svg.lm-page-corner');
@@ -473,12 +472,12 @@ async function runViewer() {
 
   stage = 'same-file navigation and draft';
   await paint('#eeeeef');
-  const local = await choose('system');
-  assert(local.querySelector('.lm-details-action').textContent === 'Support components', 'external link displaced an in-file link');
-  local.querySelector('.lm-details-action').click();
+  const corner = title => active().querySelector(`.lm-drilldown button[aria-label="Open diagram: ${title}"]`);
+  await until(() => corner('Support components'), 'external link displaced an in-file link');
+  corner('Support components').click();
   await arrived('overview', middle);
-  const onward = await choose('api');
-  onward.querySelector('.lm-details-action').click();
+  await until(() => corner('Request sequence'), 'missing second in-file destination');
+  corner('Request sequence').click();
   await arrived('overview', detail);
   active().querySelector('.lm-return-source').click();
   await arrived('overview', middle);
@@ -520,7 +519,7 @@ async function runViewer() {
   let detailReads = 0;
   const targetGate = deferred();
   readHook = map => map === 'details' && ++detailReads === 2 ? targetGate.promise : undefined;
-  cap.querySelector('.lm-details-action').click();
+  corner('Details file › Support map').click();
   await until(() => detailReads === 2 && document.querySelector('.lm-project-staged .lm-camera button:not(:disabled)'), 'target did not stage a framed official editor');
   assert(current().mapId === 'overview' && route() === `overview/${home}` && cap.isConnected, 'unconfirmed target replaced source');
   targetGate.resolve();
@@ -777,8 +776,8 @@ async function runViewer() {
   button('Discard and open', prompt()).click();
   await arrived('details', home);
   assert(active().querySelector('.lm-return-source').getAttribute('aria-label').includes(renamedLabel), 'return kept the source label from the old revision');
-  const reverse = await choose('api');
-  assert(reverse.querySelector('.lm-details-action').textContent.includes(renamedLabel), 'next action kept the target label from the old revision');
+  await until(() => active().querySelector(`.lm-drilldown button[aria-label*="${renamedLabel}"]`),
+    'next action kept the target label from the old revision');
   cardRoot.unmount();
 
   const firstMap = 'workspace-components/workspace-components.locus-map.json';

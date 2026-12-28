@@ -3,8 +3,8 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-28T01:18:13Z"
-source_commit: "83bd4e539026"
+updated: "2026-12-28T01:29:21Z"
+source_commit: "4f22b825d7bc"
 update_event: "user_request"
 context: "changes=L files=12"
 ---
@@ -35,8 +35,11 @@ The [2026-12-12 clarification](adr/ADR-001-2026-12-03-inspector-original-documen
 
 When the owner accepts a lasting change to a viewer interaction, record the decision, reason and reader example in a dated ADR under `docs/adr/` (or in `VIEWER.md` while new `docs/adr/` entries stay local). Add it to this ledger and update the affected viewer or authoring contract. Link any superseded decision to its replacement.
 
+The [2026-12-28 linked card decision](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#read-the-linked-card-first-2026-12-28)
+supersedes the destination fallback. The card opens its text, and its corner opens the diagram.
+
 The [2026-12-16 clarification](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#diagram-materials-2026-12-16)
-keeps the first material primary and opens diagrams on a [floating canvas](VIEWER.md#floating-diagrams).
+covers unlinked elements whose first material opens on a [floating canvas](VIEWER.md#floating-diagrams).
 The window moves and resizes independently of the diagram zoom.
 
 The [Inspector file picker](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#choose-files-by-path-2026-12-16)
@@ -84,7 +87,7 @@ The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-0
 
 [Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers extend long documents to the bottom of the viewer and adjust the left edge of a right-docked Inspector. Pointer gestures leave the header clear while keyboard focus stays visible.
 
-[Links on cards](VIEWER.md#links-on-cards-2026-12-26) records how a folded corner opens a linked map while the card body keeps its usual action.
+[Links on cards](VIEWER.md#links-on-cards-2026-12-26) records how a folded corner opens a linked map while the card body opens the source explanation by default.
 
 [Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, edit handoff and template boundary.
 
@@ -92,6 +95,6 @@ The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-0
 
 [Distinguish standalone notes from documents](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#distinguish-standalone-notes-from-documents-2026-12-28) gives an existing task statement priority and identifies standalone notes with a yellow **Note** badge.
 
-[One text owner per element and unwrapped note cards](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27) separates inline note cards from Markdown-backed document cards, renders note-only cards directly as unwrapped prose, scopes legacy `Note` callouts to `materials[0]`, and pairs the sticky header `1/N` path picker with a collapsible **Attached files · N** list.
+[One text owner per element and unwrapped note cards](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27) separates inline note cards from Markdown-backed document cards, renders note-only cards directly as unwrapped prose, scopes legacy `Note` callouts to the primary material, and pairs the sticky header `1/N` path picker with a collapsible **Attached files · N** list.
 
 [Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) limits new Editorial builds to the current version. Saved documents keep their profile. [Composition and named styles](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#composition-and-named-styles) puts the reader’s question first.

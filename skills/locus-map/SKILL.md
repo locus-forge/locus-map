@@ -17,7 +17,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    Read `.locus-map/preferences.md`, prior maps and feedback. Respect the request. On revision check `<topic>.feedback.md` and `git diff`.
    For each new or changed view, state the reader's question, expected answer, visible evidence and a plausible wrong reading. Use the existing design document or working context.
    Trace real owners, calls, branches and returns to `path:line`. For architecture changes separate the current path, proposed intervention and what stays unchanged.
-   - **Read** For notes or documents → [Inspector and materials](references/inspector-and-materials.md) → Apply settings and relevance rules.
+   - **Read** For linked cards, notes or documents → [Inspector and materials](references/inspector-and-materials.md) → Explain each card in its own view.
    - **Read** For related maps, nesting, `locus-map.toml` or `main/main.mjs` → [library and series](references/library-and-series.md) → Plan views and shared identities.
    - **Result** Library, readiness, reader task, supported facts and gaps.
    - **Next** Stop for audits, how-to answers or environment blocks. Otherwise go to step 2.
@@ -72,7 +72,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
 
 4. **Verify the explanation before delivery.** In a source checkout run `npm run build` once before viewing.
    When `viewReady` is true run `"$MAP_BIN" view` (or `--local`) and open its private address in the **built-in browser**. State if headless.
-   Never share or save private launch links. Click **Refresh library**. Test cards, arrow lines and captions, materials, sources and links.
+   Never share or save private launch links. Click **Refresh library**. Test card text, materials, sources, arrows and captions. Check link corners separately.
    - **Read** For new or changed explanations → [reader check](references/scene-and-profiles.md#reader-check) → Get an independent reading when authorized. Check each answer without Inspector.
    - **Gate** Fix wrong owners, missing returns and ambiguous conditions even on a clean build. Recheck affected views together after repairs.
    - **Result** Record technical, reader and live Viewer outcomes separately, including any untested step.
