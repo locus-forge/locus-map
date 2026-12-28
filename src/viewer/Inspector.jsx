@@ -5,6 +5,8 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import { SourceEvidence } from './details/SourceEvidence.jsx';
 import { htmlMetaFor, htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
 import { MaterialPathPicker } from './details/MaterialPathPicker.jsx';
+import { ControlIcon } from './ControlIcon.jsx';
+import { useHeaderMenu } from './useHeaderMenu.js';
 import { PathActionButtons } from './PathActions.jsx';
 import { TaskDocument, useTaskDocument } from './details/TaskDocument.jsx';
 import { NodeNoteBody } from './details/MeaningFirst.jsx';
@@ -126,6 +128,21 @@ const SAVE_TEMPLATE_MESSAGES = {
   failed: 'Could not save the card layout. Check browser storage.',
 };
 
+function InspectorActions({ children }) {
+  const { id, menu, trigger, open, close, toggle } = useHeaderMenu({ responsive: true });
+  return <div className="lm-inspector-actions" ref={menu} data-menu-open={open || undefined}>
+    <button type="button" ref={trigger} className="lm-inspector-more" title="More Inspector actions"
+      aria-label="More Inspector actions" aria-expanded={open} aria-controls={id} onClick={toggle}>
+      <ControlIcon name="more" />
+    </button>
+    <div className="lm-inspector-controls" id={id} onClick={event => {
+      if (!open || !event.target.closest('button')) return;
+      close();
+      trigger.current.focus({ preventScroll: true });
+    }}>{children}</div>
+  </div>;
+}
+
 function SaveCardTemplateButton({ onSave, saved }) {
   return <button
     type="button"
@@ -145,7 +162,7 @@ function SaveCardTemplateButton({ onSave, saved }) {
 
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
-export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, onSetPathEndpoint, previewLinks, onBack, onClose, onOpenCanvas, onPreview, onPreviewHtml, initialMaterialId, showSources }) {
+export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, previewLinks, onBack, onClose, onOpenCanvas, onPreview, onPreviewHtml, initialMaterialId, showSources }) {
   const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
@@ -366,6 +383,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   });
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
+  const branchAction = branchExpanded ? 'Collapse branch' : 'Expand branch';
   const standaloneNote = !taskPreview && !readingIds.length && Boolean(textField(item.body));
   const activeDockWidth = dockDragWidth ?? reading.dockWidth;
   const dockMinWidth = Math.min(inspectorSizeLimits.width.min, dockMaxWidth);
@@ -421,7 +439,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
         </button>
       </div>
-      <h2 id={titleId} className="lm-inspector-title" data-card-section="header"
+      <h2 id={titleId} className="lm-inspector-title" data-card-section="header" title={standaloneNote ? undefined : title}
         aria-label={standaloneNote ? `Note — ${title}` : undefined}>
         {standaloneNote ? <span className="lm-note-badge" title={title}>Note</span> : title}
       </h2>
@@ -436,13 +454,12 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         headerRef={headerRef}
         onSelect={selectMaterial}
       />}
-      <div className="lm-inspector-controls">
-        {focus.kind === 'node' && onSetPathEndpoint && <div className="lm-path-actions" role="group" aria-label="Path endpoints">
-          <span className="lm-path-label">Path</span>
-          <button type="button" aria-label="Path from here" title="Path from here" onClick={() => onSetPathEndpoint('startId', item.id)}>From</button>
-          <button type="button" aria-label="Path to here" title="Path to here" onClick={() => onSetPathEndpoint('endId', item.id)}>To</button>
-        </div>}
-        {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded} onClick={() => onToggleBranch(item.id)}>{branchExpanded ? 'Collapse branch' : 'Expand branch'}</button>}
+      <InspectorActions key={`actions:${focusKey}`}>
+        {onToggleBranch && <button type="button" className="lm-details-action" aria-expanded={branchExpanded}
+          title={branchAction} aria-label={branchAction} onClick={() => onToggleBranch(item.id)}>
+          <span>{branchAction}</span>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" />{!branchExpanded && <path d="M8 3v10" />}</svg>
+        </button>}
         {focus.kind === 'node' && onSaveTemplate && <SaveCardTemplateButton
           saved={saveResult === 'added'}
           onSave={async () => {
@@ -460,7 +477,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
         <button type="button" className="lm-settings-toggle" title="Reading settings" aria-label="Reading settings" aria-controls={settingsId} aria-expanded={settingsOpen} onClick={() => setSettingsOpen(open => !open)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" /><path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" /></svg>
         </button>
-      </div>
+      </InspectorActions>
       <button ref={closeRef} type="button" className="lm-close" title="Close details" aria-label="Close details" onClick={onClose}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
       </button>

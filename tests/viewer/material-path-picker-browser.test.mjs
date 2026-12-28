@@ -168,7 +168,7 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
       const triggerRect = triggerEl.getBoundingClientRect();
       const textStyle = getComputedStyle(triggerEl.querySelector('.lm-material-path-text'));
       const controls = ['.lm-outline-toggle', '.lm-back', '[data-path-action="copy"]', '[data-path-action="editor"]',
-        '[data-path-action="reveal"]', '.lm-path-actions', '.lm-save-template', '.lm-settings-toggle', '.lm-close'];
+        '[data-path-action="reveal"]', '.lm-details-action', '.lm-save-template', '.lm-dock-toggle', '.lm-settings-toggle', '.lm-close'];
       const clippedControls = controls.filter(selector => {
         const node = el.querySelector(selector);
         if (!node) return true;
@@ -192,6 +192,28 @@ test('Inspector header path picker supports long paths, keyboard, Escape-only di
     await page.keyboard.press('Escape');
     await listbox.waitFor({ state: 'hidden' });
   }
+
+  // At 280px the title yields to controls, including the optional branch action.
+  const title = card.locator('.lm-inspector-title');
+  assert.equal(await title.getAttribute('title'), 'Check the scoring service');
+  assert.ok(await title.evaluate(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth
+    && getComputedStyle(el).textOverflow === 'ellipsis' && getComputedStyle(el).whiteSpace === 'nowrap'));
+  const titleBox = await title.boundingBox();
+  const center = titleBox.y + titleBox.height / 2;
+  for (const button of await card.locator('.lm-inspector-navigation button, .lm-inspector-controls button, .lm-close').all()) {
+    const box = await button.boundingBox();
+    assert.ok(box.y < center && center < box.y + box.height, 'Header action wrapped below the title');
+  }
+  await card.getByRole('button', { name: 'Collapse branch' }).click();
+  assert.equal(await page.evaluate(() => window.pickerFixture.calls.branch), 'api');
+
+  // Even below the normal minimum, the title and Close must remain reachable.
+  await page.setViewportSize({ width: 180, height: 760 });
+  assert.ok((await title.boundingBox()).width > 16);
+  await card.locator('.lm-close').click({ trial: true });
+  await card.getByRole('button', { name: 'More Inspector actions' }).click();
+  await card.getByRole('button', { name: 'Collapse branch' }).click();
+  await card.locator('.lm-details-action').waitFor({ state: 'hidden' });
 
   // File without sourcePath shows fallback name in header and packaged provenance without path actions.
   await page.setViewportSize({ width: 960, height: 760 });

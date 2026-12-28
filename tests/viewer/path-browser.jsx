@@ -188,8 +188,8 @@ try {
   pass('partialStartMessage', status()?.textContent === 'Choose a start node.');
   await clear();
 
-  // Canvas clicks open the real node Inspector, whose endpoint buttons do not
-  // change native selection. The selects above provide the no-pointer route.
+  // Opening a card keeps the toolbar path and its highlights intact.
+  await selectPath('alpha', 'delta');
   document.querySelector('.lm-path-finder').open = false;
   async function inspectNode(id) {
     const shape = api.getSceneElements().find(element => element.id === semanticElementId('node', id));
@@ -199,20 +199,17 @@ try {
     await until(() => document.querySelector('.lm-inspector')?.dataset.semanticId === id, `Inspector did not open ${id}`);
   }
   await inspectNode('alpha');
-  const pathFrom = button(document.querySelector('.lm-inspector'), 'Path from here');
-  pass('inspectorFocusVisible', outlined(pathFrom) && outlined(button(document.querySelector('.lm-inspector'), 'Path to here')));
-  pathFrom.click(); await until(() => from().value === 'alpha', 'Inspector did not set start');
-  document.querySelector('.lm-close').click(); await sleep(30);
-  await inspectNode('delta'); button(document.querySelector('.lm-inspector'), 'Path to here').click();
-  await until(() => status()?.textContent.includes('Path from Alpha to Delta'), 'Inspector did not set end');
-  pass('setViaInspector', from().value === 'alpha' && to().value === 'delta');
+  const inspector = document.querySelector('.lm-inspector');
+  pass('noNodeEndpointButtons', !inspector.querySelector('[aria-label="Path endpoints"], [aria-label^="Path from"], [aria-label^="Path to"]'));
+  pass('inspectorFocusVisible', outlined(button(inspector, 'Reading settings')) && outlined(button(inspector, 'Close details')));
+  assert(from().value === 'alpha' && to().value === 'delta', 'Inspecting a node changed the toolbar path');
   await until(() => document.querySelectorAll('.lm-highlights').length === 2, 'Path and focus do not coexist');
   pass('focusAndPathCoexist', document.querySelectorAll('.lm-highlights').length === 2);
   document.querySelector('.lm-close').click(); await sleep(50);
   const inspect = document.querySelector('[aria-label="Inspect a diagram item"]');
   document.querySelector('.lm-settings').open = true; inspect.value = 'edge:a-alpha-beta'; inspect.dispatchEvent(new Event('change', { bubbles: true }));
   await until(() => document.querySelector('.lm-inspector')?.dataset.semanticKind === 'edge', 'Relation Inspector did not open');
-  pass('noRelationEndpointButtons', !document.querySelector('.lm-inspector .lm-path-actions'));
+  pass('noRelationEndpointButtons', !document.querySelector('.lm-inspector [aria-label="Path endpoints"]'));
   document.querySelector('.lm-close').click(); await sleep(30);
   pass('noPathSceneEmissions', callbacks.length === callbackCount && elements() === baselineElements && JSON.stringify(callbacks.at(-1)) === baselineSnapshot);
 

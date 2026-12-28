@@ -88,7 +88,7 @@ test('official Excalidraw 0.18.1 converts, restores, exports and preserves seman
     assert.equal(fonts.saveReload, true);
     const path = await runPage(server, receivers, '/tests/viewer/path-browser.html');
     assert.equal(path.ok, true, JSON.stringify(path, null, 2));
-    for (const flag of ['emptyClearDisabled', 'foundViaSelects', 'setViaInspector', 'noneMessage', 'sameMessage',
+    for (const flag of ['emptyClearDisabled', 'foundViaSelects', 'noNodeEndpointButtons', 'noneMessage', 'sameMessage',
       'alternativesMessage', 'fullCondition', 'relationDetails', 'liveRegionUpdated', 'keyboardOnly',
       'focusVisible', 'inspectorFocusVisible', 'highlightPainted', 'highlightCleared',
       'sceneUnchangedAfterSelection', 'sceneUnchangedAfterClear', 'noPathSceneEmissions', 'svgUnchanged',

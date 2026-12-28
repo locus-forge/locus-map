@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-28T09:33:24Z"
-source_commit: "e63139022468"
+updated: "2026-12-28T10:02:13Z"
+source_commit: "8634d0e5254a"
 update_event: "user_request"
-context: "changes=L files=11"
+context: "changes=L files=17"
 ---
 
 # Accepted viewer design decisions
@@ -64,6 +64,8 @@ The [single header decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/AD
 keeps the drawing area stable when readers open a card link, inspect a file
 path or check the document's build versions.
 
+The [Contents folder decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#show-the-library-root-and-topic-folders-2026-12-28) pins the library root and selected filename around a tree that follows folders on disk.
+
 The [Contents hierarchy decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#open-a-page-or-fold-its-branch-2026-12-18) keeps parent pages navigable and the fold control visible beside a truncated title.
 
 The [Contents sizing decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#keep-the-drawing-still-under-contents-2026-12-16)
@@ -97,6 +99,8 @@ The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-0
 [Redundant card-face Note suppression](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#redundant-card-face-note-suppression-2026-12-20) hides fallback card-face `Note` text above readable non-canvas documentation while keeping it invariant across material switches and restoring it when linked Markdown is unavailable.
 
 [Distinguish standalone notes from documents](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#distinguish-standalone-notes-from-documents-2026-12-28) gives an existing task statement priority and identifies standalone notes with a yellow **Note** badge.
+
+[Keep Inspector actions beside the title](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#keep-inspector-actions-beside-the-title-2026-12-28) keeps a narrow note on one header line and leaves path selection on the diagram toolbar.
 
 [One text owner per element and unwrapped note cards](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27) separates inline note cards from Markdown-backed document cards, renders note-only cards directly as unwrapped prose, scopes legacy `Note` callouts to the primary material, and pairs the sticky header `1/N` path picker with a collapsible **Attached files · N** list.
 
