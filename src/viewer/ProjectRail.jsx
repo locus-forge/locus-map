@@ -5,8 +5,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 
 export function ProjectRail({ id, catalog, contents, route, active = true, onNavigate, collapsedGroups, onToggleGroup, onExpandAll, location, projectFolder, actions, width, onResize, railScroll }) {
   const members = useMemo(() => new Map(catalog?.documents.map(doc => [doc.id, doc])), [catalog]);
-  // Keep room for both paths across page changes, including pages without a source.
-  const hasSources = useMemo(() => catalog?.documents.some(doc => doc.sourcePath), [catalog]);
+  const rootFolder = catalog?.library?.folder ?? catalog?.folder;
   const rail = useRef(null);
   const drag = useRef(null);
   const [maximum, setMaximum] = useState(720);
@@ -80,7 +79,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
   }
   const chevron = <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4.25 2.5 3.5 3.5-3.5 3.5" /></svg>;
 
-  function render(item, depth) {
+  function render(item) {
     const key = pageKey(item);
     const expanded = !collapsedGroups.has(key);
     const selected = current?.item === item;
@@ -89,6 +88,7 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
     const member = members.get(item.map);
     const target = item.available && item.map !== route?.map ? destinationTitle(member, item.view) : '';
     const statusHint = [item.isDraft && 'Draft', item.unbuilt && 'Unbuilt topic source'].filter(Boolean).join(' · ');
+    const caption = item.disambiguator || item.folderLabel;
     const description = [
       contents.describe(item),
       statusHint,
@@ -109,11 +109,11 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
         {item.unbuilt && <span className="lm-draft-pill lm-unbuilt-pill">UNBUILT</span>}
         {containsCurrent && <span className="lm-active-branch-dot" aria-hidden="true" />}
       </span>
-      {item.disambiguator && <small className="lm-tree-disambiguator">{item.disambiguator}</small>}
+      {caption && <small className="lm-tree-disambiguator" dir="ltr">{caption}</small>}
     </span>;
     return <div key={key} className={toggle ? 'lm-library-group' : 'lm-library-leaf'}>
-      <div className="lm-tree-row" style={{ '--tree-depth': depth + (item.depth || 0) }}
-        data-root={depth === 0 || undefined}
+      <div className="lm-tree-row" style={{ '--tree-depth': item.depth }}
+        data-root={item.depth === 0 || undefined}
         data-main={Boolean(item.isMain) || undefined}
         data-group={toggle || undefined}
         data-draft={Boolean(item.isDraft) || undefined}
@@ -134,14 +134,17 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
           aria-current={selected ? 'page' : undefined}
           onClick={() => onNavigate({ map: item.map, view: item.view })}>{label}</button>
       </div>
-      {expanded && item.children?.map(child => render(child, depth + 1))}
+      {expanded && item.children?.map(render)}
     </div>;
   }
 
   return <aside ref={rail} id={id} className="lm-chain-navigation lm-project-navigation" aria-label="Project diagrams"
     style={{ '--rail-width': Math.min(width, maximum) + 'px' }}>
+    {projectFolder}
     <div className="lm-rail-heading">
-      <h2>Contents</h2>
+      {rootFolder
+        ? <h2 className="lm-rail-root" dir="ltr" title={rootFolder + '/'}>{rootFolder}/</h2>
+        : <h2>Contents</h2>}
       {actions}
       {collapsedGroups.size > 0 && onExpandAll && <button type="button" className="lm-reveal-current"
         aria-label="Expand all" title="Expand all" onClick={onExpandAll}><ControlIcon name="expandAll" /></button>}
@@ -154,11 +157,10 @@ export function ProjectRail({ id, catalog, contents, route, active = true, onNav
       onFocus={showHint} onBlur={() => setHint(null)} onClick={() => setHint(null)}
       onKeyDown={event => { pointerDownRef.current = false; if (event.key === 'Escape') setHint(null); }}
       onScroll={event => { if (active) railScroll.current = event.currentTarget.scrollTop; setHint(null); }}>
-      {contents.rows.map(item => render(item, 0))}
+      {contents.rows.map(render)}
     </nav>
-    {(projectFolder || location) && <div className="lm-rail-files">
-      {projectFolder}
-      {location && <div className="lm-document-location" data-has-sources={hasSources || undefined}>{location}</div>}
+    {location && <div className="lm-rail-files">
+      <div className="lm-document-location" key={route?.map}>{location}</div>
     </div>}
     {hint && <div className="lm-tree-hint" aria-hidden="true" style={hint.style}>{hint.text}</div>}
     <div className="lm-rail-resize" role="separator" tabIndex={0} aria-label="Diagram navigation width" aria-orientation="vertical"

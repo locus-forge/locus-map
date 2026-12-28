@@ -11,9 +11,9 @@ export const isIgnoredLibraryDirectory = name => typeof name === 'string'
 
 const isReserved = path => /^main(?:\/|$)/u.test(path) || /(?:^|\/)drafts(?:\/|$)/iu.test(path);
 
-// The viewer and the main-page author see the same topic hierarchy. Only the
-// display parent changes. Physical paths still address documents and sections.
-export function topicFolders(documents, sections, isPage, diagnostics = []) {
+// Validate parent relationships once. Contents follows the disk, while
+// the main-page author can organize the snapshot by the declared parents.
+export function topicFolders(documents, sections, isPage, { diagnostics = [], groupByParent = false } = {}) {
   const root = { name: '', fullPath: '', docs: [], subfolders: [] };
   const folders = new Map([['', root]]);
   const physicalParents = new Map();
@@ -69,8 +69,9 @@ export function topicFolders(documents, sections, isPage, diagnostics = []) {
     }
   }
   for (const [folder, physicalParent] of physicalParents) {
-    const parent = parents.get(folder) ?? physicalParent;
-    folder.hasDeclaredParent = parents.has(folder);
+    const declared = parents.get(folder);
+    if (declared) folder.declaredParent = declared.fullPath;
+    const parent = groupByParent && declared ? declared : physicalParent;
     parent.subfolders.push(folder);
   }
   return root;

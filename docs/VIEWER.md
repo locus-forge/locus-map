@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T01:29:20Z"
-source_commit: "4f22b825d7bc"
+updated: "2026-12-28T09:34:37Z"
+source_commit: "e63139022468"
 update_event: "user_request"
-context: "changes=L files=12"
+context: "changes=L files=20"
 ---
 
 # Generic official Excalidraw viewer
@@ -226,9 +226,9 @@ notes stay primary:
   directly to a real page (built `.locus-map.json` view, `.excalidraw` sketch,
   or addressable `unbuilt` `.mjs` / `.puml` topic) with `aria-current="page"`
   when selected, zero empty folder wrappers, and no `groupFallback` jumps.
-  Cardless grouping folders and `drafts/` wrappers are flattened while keeping
-  former siblings grouped; colliding titles show visible, keyboard-accessible
-  path disambiguators directly in the row. Active drafts appear inline with
+  Folder depth determines topic indentation, including folders without a page
+  and `drafts/`. Each title has a folder caption. Matching titles and captions
+  gain more path detail for keyboard and pointer users. Active drafts appear inline with
   individual `DRAFT` pills sorted to the end of their nearest real parent page
   (or at top level when no final parent exists). Unbuilt topics open a dedicated
   [source and build screen](#local-topic-builds). When a reserved
@@ -698,11 +698,11 @@ shows the selected name and **Inspect card** in the same header. Opening the
 Inspector keeps the drawing in place. The outline comes before Back in the
 Inspector.
 
-Open **Contents** and look below the page list for the project folder,
-current file and author source, when available. They stay at the bottom
-as you scroll. Each [path and its actions](LOCAL-DOCUMENT.md#open-a-project)
-share one line. Select the text to copy the relative path or choose
-**Copy full path** for the local file. In narrow windows, **Projects and library**
+In **Contents**, the project name and library folder stay above the tree.
+The [selected file](LOCAL-DOCUMENT.md#find-a-page-and-its-files) stays below it.
+When a page has both a source and a saved map, the source appears first.
+Use **Show saved map** to switch files. Select the filename to copy the
+relative path or choose **Copy full path** for the local file. In narrow windows, **Projects and library**
 switches projects and **…** holds diagram options, path finding and file
 actions. Escape returns focus to the menu button.
 

@@ -288,18 +288,18 @@ async function initFixture() {
         ['operations', 'Operations Runbook and Incident Escalation Overview'],
       ];
       const documents = [];
+      const folders = { gateway: 'platform/gateway', tokens: 'platform/gateway/tokens', storage: 'platform/storage' };
       for (const [name, title] of specs) {
-        const map = `${name}/${name}.locus-map.json`;
+        const dir = grouped ? folders[name] ?? name : name;
+        const map = `${dir}/${name}.locus-map.json`;
         maps[map] = await makeBundle(name, title, name);
         bundlesByMap.set(map, maps[map]);
         documents.push(docRow(map, title));
       }
       const entry = { map: documents[0].id, view: documents[0].views[0].id };
       const sections = grouped ? [
-        { folder: 'gateway', parent: 'platform' },
-        { folder: 'tokens', parent: 'gateway' },
-        { folder: 'storage', parent: 'platform' },
-      ] : [];
+        { folder: 'platform/gateway/tokens', parent: 'platform/gateway' },
+      ] : [{ folder: 'gateway', parent: 'platform' }];
       catalogState = {
         project, library: baseCatalog.library, workspace: baseCatalog.workspace, entry, documents,
         sections: [{ folder: '', order: ['platform', 'operations'] }, ...sections],

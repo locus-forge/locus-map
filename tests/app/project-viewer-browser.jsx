@@ -856,8 +856,8 @@ async function runViewer() {
   const canvasTop = editor().getBoundingClientRect().top;
   await until(() => locations.offsetWidth > 0, 'file locations did not open');
   assert(locationStrip.parentElement.previousElementSibling?.getAttribute('aria-label') === 'Contents'
-    && locationStrip.previousElementSibling?.contains(projectItem),
-    'page files must follow the project folder below the scrolling list');
+    && projectItem.closest('.lm-project-location').nextElementSibling?.querySelector('h2')?.textContent === 'library/',
+    'the named root must precede the tree and the current file must follow it');
   assert(projectItem.querySelector('.lm-location-name').textContent === 'test library project'
     && documentItem.querySelector('.lm-location-name').textContent === 'library/' + firstMap,
     'an external file must show its library folder without a host prefix');
