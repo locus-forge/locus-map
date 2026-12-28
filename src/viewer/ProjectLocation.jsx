@@ -9,7 +9,7 @@ export function LocationPath({ text, source = false }) {
   return <>
     <ControlIcon name={source ? 'source' : 'files'} />
     <code className="lm-location-name lm-location-path" title={text}>
-      <bdi dir="ltr">{text.slice(0, fileStart)}<span className="lm-location-filename">{text.slice(fileStart)}</span></bdi>
+      <bdi dir="ltr"><span className="lm-location-prefix">{text.slice(0, fileStart)}</span><span className="lm-location-filename">{text.slice(fileStart)}</span></bdi>
     </code>
   </>;
 }
@@ -76,6 +76,7 @@ export function ProjectLocation({
   onRevealSource,
 }) {
   const [statusMessage, setStatusMessage] = useState('');
+  const [showSaved, setShowSaved] = useState(false);
   useEffect(() => {
     if (!statusMessage) return;
     const timer = setTimeout(() => setStatusMessage(''), 2400);
@@ -106,7 +107,10 @@ export function ProjectLocation({
   };
   const saved = filePath(relativePath, documentPath);
   const source = filePath(sourcePath);
-  const hasDocument = Boolean(saved.text || folder);
+  const hasDocument = Boolean(saved.text || (folder && !source.text));
+  const canSwitch = Boolean(saved.text && source.text);
+  const showingSource = source.text && !(canSwitch && showSaved);
+  const switchLabel = showingSource ? `Show saved map — ${saved.text}` : `Show source — ${source.text}`;
   const projectLabel = workspace.sourceDeclared ? 'Open source project' : 'Open project';
   const projectUnavailable = !workspace.projectAvailable && 'Project directory unavailable.';
   const docUnavailable = !documentPath && 'No registered document.';
@@ -131,7 +135,7 @@ export function ProjectLocation({
       onOpenEditor={onOpenProject}
       onStatus={setStatusMessage}
     />}
-    {hasDocument && <LocationItem
+    {hasDocument && !showingSource && <LocationItem
       action="document"
       className="lm-location-document-item"
       text={saved.text || folder}
@@ -148,7 +152,7 @@ export function ProjectLocation({
       onOpenEditor={onOpenDocument}
       onStatus={setStatusMessage}
     />}
-    {source.text && <LocationItem
+    {showingSource && <LocationItem
       action="source"
       className="lm-location-source-item"
       text={source.text}
@@ -165,6 +169,10 @@ export function ProjectLocation({
       onOpenEditor={onOpenSource}
       onStatus={setStatusMessage}
     />}
+    {canSwitch && <button type="button" className="lm-switch-file" title={switchLabel} aria-label={switchLabel}
+      onClick={() => setShowSaved(showingSource)}>
+      <ControlIcon name={showingSource ? 'files' : 'source'} />
+    </button>}
     {statusMessage && <span className="lm-sr-only" role="status">{statusMessage}</span>}
   </div>;
 }

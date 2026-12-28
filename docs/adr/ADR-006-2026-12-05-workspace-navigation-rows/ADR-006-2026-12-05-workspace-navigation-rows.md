@@ -3,13 +3,28 @@ title: "Keep one stable header above the canvas"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-27T17:33:48Z"
-source_commit: "8b95c1c611df"
+updated: "2026-12-28T09:34:39Z"
+source_commit: "e63139022468"
 update_event: "user_request"
-context: "changes=L files=11"
+context: "changes=L files=20"
 ---
 
 # Keep one stable header above the canvas
+
+## Show the library root and topic folders (2026-12-28)
+
+The owner wants readers to find the files behind a page directly from
+**Contents**. Pin the project name over the registered library folder.
+Indent topics by physical folder depth and put the folder name below each
+title. For example, `billing/orders/orders.mjs` appears one level deeper
+than `billing/billing.mjs`. A manifest parent still guides direct return and
+the overview author. It cannot make sibling folders look nested.
+
+Keep one filename and its actions below the tree. Show `orders.mjs` first
+when available and keep the saved document one click away. This replaces
+the [three footer rows](#one-workspace-header-2026-12-27) and the former
+[placement by declared parent](#open-a-page-or-fold-its-branch-2026-12-18).
+See [nesting pages](../../LOCAL-DOCUMENT.md#nest-pages-in-contents).
 
 ## One workspace header (2026-12-27)
 
@@ -23,13 +38,10 @@ Readers following a card link used to lose drawing space to an extra row.
 The document build caption also took space away from every map. Place the
 card name and **Inspect card** in the header. Keep the running version and
 the document's producing versions separate inside **Viewer settings**.
-Group the project folder, active file and available source at the foot of
-**Contents** so the tree starts directly below its heading. Only the tree
-scrolls. Inserting file paths after the selected page made neighboring
-rows move as the selection changed. Give each path one line with its own
-actions and reserve the source line in libraries that use it. Favor the
-filename when a project-relative path does not fit. The reader can still
-select the whole path and copy the absolute local path with the copy button.
+The [folder layout](#show-the-library-root-and-topic-folders-2026-12-28)
+replaces the fixed block of project, document and source paths below the
+tree. Only the tree scrolls. Inserting file paths after the selected page
+made neighboring rows move as the selection changed.
 
 For example, follow a link to a service with **Contents** closed. Inspect the
 card, open an attached diagram, then return. The top and bottom of the map
@@ -125,9 +137,9 @@ short. Folding preserves the open page.
 
 For example, open Deployment under Gates, then collapse Gates. Deployment
 stays open and the closed branch marks its location. Select Gates to read
-the parent page without expanding its children. A page can have several
-incoming links, so only the [explicit parent](../../LOCAL-DOCUMENT.md#group-pages-without-moving-files)
-or the folder hierarchy determines its place in Contents.
+the parent page without expanding its children. The [folder layout](#show-the-library-root-and-topic-folders-2026-12-28)
+supersedes the earlier option to place a page under a declared parent in
+Contents. The separate title and fold controls still apply.
 
 ## Inspect library warnings in the header (2026-12-19)
 

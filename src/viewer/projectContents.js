@@ -55,7 +55,7 @@ function sortChildEntries(entries, order) {
   });
 }
 
-function documentRows(doc, seen, { includeRoot = true, isDraft = false, topicRoots } = {}) {
+function documentRows(doc, seen, { includeRoot = true, isDraft = false } = {}) {
   const out = [];
   if (doc.status === 'unbuilt') {
     const target = { map: doc.id, view: unbuiltView };
@@ -72,7 +72,6 @@ function documentRows(doc, seen, { includeRoot = true, isDraft = false, topicRoo
       ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
       diagnostic: doc.diagnostic?.message ?? doc.message ?? 'Topic source has not been built yet.',
     };
-    topicRoots?.add(row);
     out.push(row);
     return out;
   }
@@ -93,7 +92,6 @@ function documentRows(doc, seen, { includeRoot = true, isDraft = false, topicRoo
       depth: 0,
       ...(isDraft && { isDraft: true }),
     };
-    topicRoots?.add(rootItem);
     if (extraViews.length) {
       rootItem.children = extraViews.map(view => {
         const target = { map: doc.id, view: view.id };
@@ -127,42 +125,29 @@ function documentRows(doc, seen, { includeRoot = true, isDraft = false, topicRoo
   return out;
 }
 
-function parentDisambiguator(item, topicRoots) {
-  const dir = docDir(item.map);
-  if (!dir) return '';
-  if (topicRoots.has(item)) {
-    const slash = dir.lastIndexOf('/');
-    if (slash !== -1) {
-      let parent = dir.slice(0, slash);
-      if (parent.toLowerCase().endsWith('/drafts')) {
-        parent = parent.slice(0, -'/drafts'.length);
-      }
-      if (parent) return `${parent}/`;
-    }
+// Keep the immediate folder visible. Extend only captions that would still
+// identify more than one page, including repeated views inside a single file.
+function distinguishPages(group, directories) {
+  if (group.length < 2) return;
+  const byFolder = new Map();
+  for (const item of group) {
+    item.disambiguator = item.folderLabel;
+    if (!byFolder.has(item.folderLabel)) byFolder.set(item.folderLabel, []);
+    byFolder.get(item.folderLabel).push(item);
   }
-  return `${dir}/`;
-}
-
-function assignDisambiguators(titleGroups, topicRoots) {
-  for (const group of titleGroups.values()) {
-    if (group.length <= 1) continue;
-    const tier1 = group.map(item => parentDisambiguator(item, topicRoots));
-    if (tier1.every(Boolean) && new Set(tier1).size === group.length) {
-      group.forEach((item, index) => { item.disambiguator = tier1[index]; });
+  for (const matches of byFolder.values()) {
+    if (matches.length < 2) continue;
+    const paths = matches.map(item => directories.get(item.map));
+    if (paths.every(Boolean) && new Set(paths).size === matches.length) {
+      matches.forEach((item, i) => { item.disambiguator = `${paths[i]}/`; });
       continue;
     }
-    const tier2 = group.map(item => {
-      const dir = docDir(item.map);
-      return dir ? `${dir}/` : item.map;
-    });
-    if (tier2.every(Boolean) && new Set(tier2).size === group.length) {
-      group.forEach((item, index) => { item.disambiguator = tier2[index]; });
-      continue;
+    const sameMap = matches.every(item => item.map === matches[0].map);
+    for (const item of matches) {
+      item.disambiguator = sameMap
+        ? [item.folderLabel, item.view].filter(Boolean).join(' · ')
+        : `${item.map} (${item.view})`;
     }
-    const sameMap = group.every(item => item.map === group[0].map);
-    group.forEach(item => {
-      item.disambiguator = sameMap ? item.view : `${item.map} (${item.view})`;
-    });
   }
 }
 
@@ -217,7 +202,7 @@ function collectDiagnostics(catalog) {
 // Derive the rail, diagnostics, locations, and real-ancestor breadcrumbs from the admitted catalog.
 // Every Contents row maps 1:1 to a real page (built map view, sketch, or unbuilt source topic).
 // Cardless folders and drafts/ wrappers are flattened while preserving sibling grouping order;
-// optional locus-map.toml manifests overlay titles, parents, entries and sibling ordering.
+// manifest titles, entries and sibling ordering do not change physical folder placement.
 export function projectContents(catalog) {
   const locations = new Map();
   const breadcrumbs = new Map();
@@ -227,14 +212,16 @@ export function projectContents(catalog) {
   const rootLabel = catalog.library?.folder ?? catalog.folder ?? '.locus-map';
   const diagnostics = collectDiagnostics(catalog);
   const seen = new Set();
-  const topicRoots = new Set();
+  const pagesByFolder = new Map();
+  const directories = new Map();
 
   const tree = topicFolders(catalog.documents ?? [], catalog.sections ?? [],
-    doc => isPageDoc(doc) && !doc.pinUnavailable && !doc.pinConflict, diagnostics);
+    doc => isPageDoc(doc) && !doc.pinUnavailable && !doc.pinConflict, { diagnostics });
   for (const doc of catalog.documents ?? []) {
     const rel = doc.relativePath ?? doc.id;
     if (isDraftPath(rel)) isDraft.add(doc.id);
     const folder = docDir(rel);
+    directories.set(doc.id, folder);
     locations.set(doc.id, folder ? `${rootLabel}/${folder}` : rootLabel);
   }
 
@@ -285,7 +272,7 @@ export function projectContents(catalog) {
       primaryRow = {
         map: validEntry.map,
         view: validEntry.view,
-        ...(node.hasDeclaredParent && { hasDeclaredParent: true }),
+        ...(node.declaredParent && { declaredParent: node.declaredParent }),
         title: rowTitle,
         available: true,
         depth: 0,
@@ -296,9 +283,9 @@ export function projectContents(catalog) {
           diagnostic: entryMember.diagnostic?.message ?? entryMember.message ?? 'Topic source has not been built yet.',
         }),
       };
-      topicRoots.add(primaryRow);
+      pagesByFolder.set(node.fullPath, primaryRow);
       if (!isEntryUnbuilt) {
-        extraViewRows = documentRows(entryMember, seen, { includeRoot: false, isDraft: draftScope, topicRoots });
+        extraViewRows = documentRows(entryMember, seen, { includeRoot: false, isDraft: draftScope });
       }
     }
 
@@ -306,7 +293,7 @@ export function projectContents(catalog) {
     for (const doc of node.docs) {
       if (validEntry && doc.id === validEntry.map) continue;
       const docIsDraft = draftScope || isDraftPath(doc.relativePath ?? doc.id);
-      const docRows = documentRows(doc, seen, { includeRoot: true, isDraft: docIsDraft, topicRoots });
+      const docRows = documentRows(doc, seen, { includeRoot: true, isDraft: docIsDraft });
       const stem = docStem(doc.relativePath ?? doc.id);
       docRows.forEach((row, idx) => {
         childEntries.push({
@@ -377,7 +364,16 @@ export function projectContents(catalog) {
   function index(items, ancestors = [], ancestorTitles = []) {
     for (const item of items) {
       const key = pageKey(item);
-      maxDepth = Math.max(maxDepth, ancestors.length + (item.depth || 0));
+      const dir = directories.get(item.map);
+      const parts = dir ? dir.split('/') : [];
+      const folder = parts.at(-1) || (catalog.library && rootLabel);
+      if (folder) item.folderLabel = `${folder}/`;
+      // A directory without a page still contributes to the physical indent.
+      // A view chain within one document retains its own relative levels.
+      const parent = rowByKey.get(ancestors.at(-1));
+      if (parent?.map === item.map) item.depth += parent.depth + 1;
+      else item.depth = Math.max(0, parts.length - (scopedRoot ? 0 : 1));
+      maxDepth = Math.max(maxDepth, item.depth);
       const trail = [...ancestorTitles, item.title];
       if (!breadcrumbs.has(item.map)) {
         breadcrumbs.set(item.map, trail.join(' › '));
@@ -390,7 +386,7 @@ export function projectContents(catalog) {
         destinations.set(addressKey(item), { item, ancestors });
       }
       if (item.children?.length) {
-        if (catalog.library && ancestors.length > 0 && !item.children.some(child => child.hasDeclaredParent)) {
+        if (catalog.library && ancestors.length > 0) {
           initiallyCollapsed.add(key);
         }
         index(item.children, [...ancestors, key], trail);
@@ -398,7 +394,7 @@ export function projectContents(catalog) {
     }
   }
   index(rows);
-  assignDisambiguators(titleGroups, topicRoots);
+  for (const group of titleGroups.values()) distinguishPages(group, directories);
 
   // Ensure every document has a readable breadcrumb fallback.
   for (const doc of catalog.documents ?? []) {
@@ -416,9 +412,10 @@ export function projectContents(catalog) {
       }
       return `Document: ${item.map} (view: ${item.view}${item.node ? ', card: ' + item.node : ''})`;
     }
+    if (item.folderLabel) return locations.get(item.map);
   }
   function destination(route) {
     return destinations.get(addressKey(route)) ?? destinations.get(addressKey({ map: route.map, view: route.view }));
   }
-  return { rows, diagnostics, locations, breadcrumbs, isDraft, describe, destination, rowByKey, initiallyCollapsed, maxDepth };
+  return { rows, diagnostics, locations, breadcrumbs, isDraft, describe, destination, rowByKey, pagesByFolder, initiallyCollapsed, maxDepth };
 }

@@ -104,8 +104,11 @@ test('viewer links open the selected page with every project tab, including afte
     };
   });
   assert.equal(insets.titles.length, architecture.length + 1);
-  assert.ok(insets.heading <= 14 && insets.titles.every(left => left === insets.heading),
-    'flat Contents titles should align with the heading without reserving a disclosure column');
+  assert.ok(insets.heading <= 14 && insets.titles[0] === insets.heading,
+    'main/ aligns with the heading without reserving a disclosure column');
+  assert.ok(insets.titles.slice(1).every(left => left === insets.heading + 12),
+    'topics inside architecture/ share one extra indent even without an architecture page');
+  assert.equal(await active.locator('.lm-rail-root').innerText(), '.locus-map/');
   assert.deepEqual(await active.locator('.lm-project-strip button').allTextContents(), ['Personal', 'Locus Map']);
   assert.equal(new URL(page.url()).hash, '');
   await button(active, 'Viewer settings').click();
@@ -203,6 +206,7 @@ test('viewer links open the selected page with every project tab, including afte
   assert.equal(await button(publicStage, 'Save chain file').isDisabled(), true);
   assert.equal(await publicStage.locator('.lm-project-strip [aria-current]').innerText(), 'Personal');
   assert.equal(await projectLabel.innerText(), 'Personal');
+  assert.equal(await publicStage.locator('.lm-rail-root').innerText(), 'personal/');
   await shared.goBack();
   await publicStage.locator('.lm-located-node[data-node-id="admission"]').waitFor();
   assert.equal(shared.url(), cardUrl);

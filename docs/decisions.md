@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-28T09:33:24Z"
-source_commit: "e63139022468"
+updated: "2026-12-28T09:52:40Z"
+source_commit: "a27a364543b1"
 update_event: "user_request"
-context: "changes=L files=11"
+context: "changes=L files=14"
 ---
 
 # Accepted viewer design decisions
@@ -63,6 +63,8 @@ uses the opening heading and separates an optional note.
 The [single header decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#one-workspace-header-2026-12-27)
 keeps the drawing area stable when readers open a card link, inspect a file
 path or check the document's build versions.
+
+The [Contents folder decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#show-the-library-root-and-topic-folders-2026-12-28) pins the library root and selected filename around a tree that follows folders on disk.
 
 The [Contents hierarchy decision](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-006-2026-12-05-workspace-navigation-rows.md#open-a-page-or-fold-its-branch-2026-12-18) keeps parent pages navigable and the fold control visible beside a truncated title.
 
