@@ -64,6 +64,7 @@
 .lm-inspector-top[data-focus-origin="pointer"]:focus { outline: none; }
 .lm-inspector[data-dragging] .lm-inspector-top { cursor: grabbing; }
 .lm-inspector-top .lm-inspector-title { grid-area: title; margin: 0; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--lm-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-note-badge { display: inline-block; padding: 0 8px; border-radius: var(--lm-radius-sm); background: #fff0ad; color: #704500; font-size: 12px; font-weight: 600; vertical-align: top; }
 .lm-inspector .lm-inspector-top button { border: 0; background: transparent; color: var(--lm-muted); padding: 0; display: inline-flex; align-items: center; justify-content: center; transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease; }
 .lm-inspector .lm-inspector-top button:hover:not(:disabled) { background: var(--lm-subtle); color: var(--lm-text); }
 .lm-inspector .lm-inspector-top button:disabled { opacity: .3; }

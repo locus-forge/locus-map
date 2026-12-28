@@ -520,7 +520,7 @@ try {
   assert(top.top >= cardBounds.top && top.bottom <= cardBounds.bottom, 'Back/Close header is not sticky while content scrolls');
   await choose('edge:queues-work'); await waitForItem('queues-work');
   assertSectionOrder(['header', 'note', 'sources'], 'Relation card');
-  assert(card().querySelector('h2').textContent === navigationEdge.label, 'Relationship header must use its own title');
+  assert(card().querySelector('h2 .lm-note-badge')?.title === navigationEdge.label, 'Relationship note must identify its action');
   assert(!card().querySelector('.lm-endpoints') && !card().querySelector('.lm-condition') && !card().querySelector('[data-card-section="notation"]'), 'Relation card must omit auto-generated endpoints, condition, and diagram details');
   card().querySelector('.lm-evidence-section > summary').click();
   assert(card().querySelector('.lm-relationship-body pre').textContent.includes('manifest.json'), 'Visible storage tree is missing');
