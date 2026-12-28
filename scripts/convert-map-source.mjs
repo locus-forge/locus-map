@@ -8,7 +8,10 @@ import { printPlantumlSource } from '../src/authoring/printPlantumlSource.js';
 
 try {
   const { values } = parseArgs({ options: { source: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean' } } });
-  if (values.help) console.log('Usage: node scripts/convert-map-source.mjs --source diagram.map.json --out NEW.puml\n       node scripts/convert-map-source.mjs --source diagram.puml --out NEW.map.json\nThe output must not exist. Includes are never read or evaluated.');
+  if (values.help) console.log(`Usage: node scripts/convert-map-source.mjs --source diagram.map.json --out NEW.puml
+       node scripts/convert-map-source.mjs --source diagram.puml --out NEW.map.json
+Both directions require PlantUML support (check locus-map doctor).
+The output must not exist. Includes are never read or evaluated.`);
   else {
     if (!values.source || !values.out) throw new Error('--source and --out are required.');
     const sourcePath = resolve(values.source), outputPath = resolve(values.out);

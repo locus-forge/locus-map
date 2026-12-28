@@ -18,6 +18,10 @@ npm install -g @locus-forge/locus-map
 
 ## Create your first map
 
+Run `locus-map doctor` to check PlantUML support for this example. If unavailable,
+open the [saved map](https://raw.githubusercontent.com/locus-forge/locus-map/dev/.locus-map/architecture/map/map.locus-map.json)
+with `locus-map view map.locus-map.json` after downloading it, or [build from JavaScript](docs/DIAGRAM-SOURCE.md).
+
 Save [map.puml](https://raw.githubusercontent.com/locus-forge/locus-map/dev/.locus-map/architecture/map/map.puml)
 in an empty folder. It’s the source for the C4 diagram above. Try changing
 `"Reader"` to your team’s name, then run these commands in that folder.

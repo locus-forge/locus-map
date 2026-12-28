@@ -1,5 +1,6 @@
 import { opendir, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { plantumlAvailable, plantumlUnavailableMessage } from '../../src/authoring/plantumlSyntax.js';
 import { BUNDLE_LIMITS } from '../../src/bundle/safety.js';
 import { DocumentError, stamp } from '../../src/bundle/stableDocumentFile.mjs';
 import { isPortablePath } from '../../src/contract/safety.js';
@@ -41,6 +42,7 @@ function exportsDiagram(statement) {
 export async function inspectUnbuiltSource(root, source) {
   try {
     if (source.endsWith('.puml')) {
+      if (!plantumlAvailable) return { message: plantumlUnavailableMessage };
       const version = await localFileVersion(root, source, BUNDLE_LIMITS.bundleBytes);
       if (version) return { version };
     } else {

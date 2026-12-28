@@ -18,7 +18,8 @@ The PNG follows the scene at 100% unless raster limits require a smaller preview
 Add --reading-png with --out-dir to require 100% and retain a matching <id>.reading.png.
 Use --single-screen to require readability at 1600x1000 Fit. The legacy --multi-screen flag selects the default interactive mode.
 Native <topic>/<topic>.mjs builds publish <topic>/<topic>.locus-map.json beside the source while protecting manual Viewer Save edits (retaining a candidate instead of overwriting); --out-dir is optional for namesake .mjs topics.
-PlantUML import never evaluates includes and writes source.map.json beside the result.
+PlantUML input and .puml attachments require PlantUML support (check locus-map doctor).
+Import never evaluates includes and writes source.map.json beside the result.
 Task-source mode builds the selected trusted project module and publishes its verified sibling .locus-map.json.
 Supply --out-dir outside the task directory to retain the generated source, PNG and checks.
 Source, task-source and research modes are exclusive. All accept --style default|handwritten. Omission follows the Draw project/user preference. For handwritten cards use --handwritten-card-fill solid|hachure.
