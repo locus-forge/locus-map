@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseToml } from 'smol-toml';
+import { plantumlUnavailableMessage } from '../../src/authoring/plantumlSyntax.js';
 import { loadChainBundle } from '../../src/bundle/chain.js';
 import { isIgnoredLibraryDirectory, MAX_TOPIC_DEPTH, topicFolders } from '../../src/bundle/topicFolders.js';
 import { DocumentError, openLocalDocument, openStableDocumentFile, openSketchWriter } from '../../src/bundle/localDocument.mjs';
@@ -55,6 +56,7 @@ export function projectDiagnostic(error) {
       return diagnostic('BUILD_FAILED', error.message);
     case 'MAP_AUTHORING_FAILED': {
       const code = error.diagnostics?.[0]?.code;
+      if (code === 'PLANTUML_UNAVAILABLE') return diagnostic('BUILD_FAILED', plantumlUnavailableMessage);
       const message = code === 'SOURCE_EXECUTION_FAILED'
         ? 'The source module failed. Check its code and imports, then refresh the library.'
         : code?.startsWith('BROWSER_')

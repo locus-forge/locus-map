@@ -50,6 +50,7 @@ async function doctor(json) {
     drawSkillPath: null,
     node: process.versions.node,
     draw: null,
+    plantumlAvailable: false,
     browser: null,
     buildReady: false,
     viewReady: false,
@@ -63,6 +64,8 @@ async function doctor(json) {
 
   try {
     result.draw = await checkInstalledDraw(root);
+    const { plantumlAvailable } = await import('../src/authoring/plantumlSyntax.js');
+    result.plantumlAvailable = plantumlAvailable;
     const skill = import.meta.resolve('@locus-forge/locus-draw/skill');
     const { inspectDrawSkill } = await import('./lib/draw-skill.mjs');
     await inspectDrawSkill(skill);
@@ -97,6 +100,7 @@ async function doctor(json) {
   else {
     console.log(`Locus Map at ${root}`);
     console.log(`Build: ${result.buildReady ? 'ready' : 'unavailable'}; viewer: ${result.viewReady ? 'ready' : 'unavailable'}`);
+    console.log(`PlantUML: ${result.plantumlAvailable ? 'available' : 'unavailable (optional)'}`);
     result.reasons.forEach(reason => console.log(reason));
   }
   return result.buildReady && result.viewReady ? 0 : 2;

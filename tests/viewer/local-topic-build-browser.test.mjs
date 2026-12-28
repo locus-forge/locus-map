@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { resolveBrowserExecutable } from '../../src/authoring/browserExecutable.mjs';
+import { plantumlAvailable } from '../../src/authoring/plantumlSyntax.js';
 import { startMapViewer } from '../../scripts/lib/map-viewer-server.mjs';
 import { readWorkspaceRegistry } from '../../scripts/lib/project-registry.mjs';
 import { installSuiteStateDir } from '../helpers/local-state.mjs';
@@ -180,8 +181,16 @@ Component(one, "Viewer", "Local", "Opens a saved map")
   await active.locator('summary[aria-label="Options"]').waitFor();
   assert.equal(new URL(page.url()).searchParams.get('view'), saved.chain.rootViewId);
 
-  // Hold the real successful reply while the reader moves to a different topic.
   await select('sample');
+  if (!plantumlAvailable) {
+    assert.match(await panel.innerText(), /PlantUML.*\.locus-map\.json.*\.map\.json/u);
+    assert.ok(await build.isDisabled());
+    assert.equal(await panel.getByRole('button', { name: 'Copy command' }).count(), 0);
+    assert.equal(posts.length, 4);
+    await assert.rejects(fs.stat(join(lib, id('sample'))), { code: 'ENOENT' });
+    return;
+  }
+  // Hold the real successful reply while the reader moves to a different topic.
   const received = Promise.withResolvers();
   const release = Promise.withResolvers();
   await page.route('**/api/project/build?*', async route => {
