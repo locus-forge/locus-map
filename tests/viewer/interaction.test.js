@@ -524,7 +524,6 @@ test('minimalist Inspector chrome, 1-row = 1-page Contents rail, top-bar Library
   assert.match(viewer, /mode === 'edit' && areaWarnings\.length > 0 && <details className="lm-area-warning">/);
   assert.doesNotMatch(inspector, /'--lm-inspector-max-(?:width|height)'/);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top button\s*\{[^}]*border: 0; background: transparent/s);
-  assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);
   assert.match(rail, /aria-current=\{selected \? 'page' : undefined\}/);
   assert.match(rail, /className="lm-tree-disambiguator"/);
   assert.doesNotMatch(rail, /lm-rail-diagnostics/);

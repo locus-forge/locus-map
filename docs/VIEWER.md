@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T09:52:39Z"
-source_commit: "a27a364543b1"
+updated: "2026-12-28T10:02:13Z"
+source_commit: "8634d0e5254a"
 update_event: "user_request"
-context: "changes=L files=14"
+context: "changes=L files=17"
 ---
 
 # Generic official Excalidraw viewer
@@ -200,10 +200,7 @@ moves beside the selection while keeping the reader's preferred size. If the
 anchor is unavailable, the Inspector opens at the canvas edge. You can
 [resize it immediately](#resizing-the-inspector-2026-12-26) or drag it over
 the diagram. `Home` or **Return Inspector** clears the saved position and
-places the card beside the current selection at its preferred size. Its sticky
-header shows the selected item title alongside borderless
-circular Back/Settings/Close controls and a soft **Path** pill while content
-scrolls.
+places the card beside the current selection at its preferred size. The [header](#minimalist-viewer-chrome) stays visible as you scroll.
 
 ### Minimalist viewer chrome
 
@@ -214,14 +211,16 @@ notes stay primary:
   appears with **Discard** to the left of **View** and **Edit**. On narrow screens,
   hover over the indicator to read the full message. Saving or undoing the
   last edit clears the warning without shifting the canvas or **Contents**.
-- The **Inspector header** identifies a standalone note with a yellow **Note** badge.
-  Other selections show the node, relation or task title.
-  The [active material](#inspector-reading-order) sits beside the title when
-  space permits. Keep the compact, circular, borderless icon controls
-  (**Back**, **Reading settings**, **Close**) with a subtle hover tint and clear
-  `:focus-visible` outline. Group **Path** (**From** / **To**) inside one soft
-  borderless pill (`#f1f5f9`) whose buttons lift onto a white pill on hover or
-  focus.
+- The **Inspector header** keeps the yellow **Note** badge or the selection
+  title on the same line as navigation and actions. Long titles end in an
+  ellipsis. Hover to read the full name. At the minimum width of 280 pixels,
+  a standalone note still fits **Back**, **Save layout to library** (for nodes),
+  **Dock Inspector to right**, **Reading settings** and **Close**. A narrow
+  tree card uses a plus or minus icon to expand or collapse its branch.
+  If the canvas leaves too little room for these buttons, open **More Inspector
+  actions** (…). **Close** stays visible. Press Escape to dismiss the actions.
+  The [active file](#inspector-reading-order) sits beside the title when
+  space permits and below it otherwise. Buttons retain visible keyboard focus.
 - **Strict 1-row = 1-page `Contents` sidebar:** every row in `Contents` maps
   directly to a real page (built `.locus-map.json` view, `.excalidraw` sketch,
   or addressable `unbuilt` `.mjs` / `.puml` topic) with `aria-current="page"`
@@ -443,7 +442,7 @@ picker reaches every node/relation, the close button receives focus on a new
 inspection, and closing restores prior focus. The popup is nonmodal, so it does
 not trap Tab. On narrow screens the card opens within the viewer.
 
-The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. **Sources** starts collapsed and reserves scrollbar space so expanding **Note** or **Sources** never reflows wrapped lines. By default, the Inspector fits short notes tightly without empty whitespace and expands longer documents up to the available canvas height at a 760-pixel reading width. The header carries **Save layout to library** as an icon button beside **Path**, **Reading settings**, and **Close** for node cards in **View**. The gear opens **Reading settings** to adjust width, fixed height (with **Fit height to content** to return to automatic height), and text zoom.
+The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. **Sources** starts collapsed and reserves scrollbar space so expanding **Note** or **Sources** never reflows wrapped lines. By default, the Inspector fits short notes tightly without empty whitespace and expands longer documents up to the available canvas height at a 760-pixel reading width. The header carries **Save layout to library** as an icon button beside **Dock Inspector to right**, **Reading settings**, and **Close** for node cards in **View**. The gear opens **Reading settings** to adjust width, fixed height (with **Fit height to content** to return to automatic height), and text zoom.
 The canvas keeps its own zoom.
 
 ### Resizing the Inspector (2026-12-26)
@@ -513,8 +512,8 @@ restores the previous file and reading position without repeating the jump.
 
 ## Directed path
 
-Open **Path** beside **Options** and choose **From** and **To** from the current
-view's nodes, or use **Path** → **From** / **To** in a node's Inspector.
+On the diagram toolbar, open **Path** beside **Options** and choose **From**
+and **To** from the current view's nodes. Opening the Inspector preserves the path.
 Native selects and buttons support keyboard operation with visible focus. A
 permanent polite live region announces the result. The stage panel lists
 alternating nodes and relations, including kind when distinct from the label,

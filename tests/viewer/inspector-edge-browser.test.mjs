@@ -354,6 +354,15 @@ test('Inspector reaches the viewer bottom and drag controls show focus only for 
     assert.equal(narrowSlider.stored, 760, `viewport ${narrowViewport}: passive viewport shrink must preserve saved 760px dockWidth preference`);
   }
 
+  // Escape belongs to the open actions first, even inside the real viewer.
+  const more = card.getByRole('button', { name: 'More Inspector actions' });
+  await more.click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  assert.ok(await more.evaluate(el => document.activeElement === el));
+  await card.locator('.lm-close').click({ trial: true });
+
   await page.setViewportSize({ width: 1280, height: 800 });
   await settleFrames(page);
   assert.equal(Number(await dockWidthSlider.inputValue()), 760, 'widening viewport must restore saved 760px dockWidth');

@@ -82,8 +82,7 @@ test('relationship header identifies the action and marks only a standalone note
   const edge = view.edges.find(item => item.id === 'message-store');
   const html = render(view, 'edge', edge.id, { onSaveTemplate() {} });
   assert.ok(sectionPosition(html, 'header') >= 0);
-  assert.ok(visibleText(html).includes(edge.label));
-  assert.equal(html.split(edge.label).length - 1, 1, 'action appears once');
+  assert.equal(visibleText(html).split(edge.label).length - 1, 1, 'action appears once');
   assert.doesNotMatch(html, /lm-note-badge/);
   const annotated = structuredClone(view);
   annotated.edges.find(item => item.id === edge.id).body = 'Write the first request to storage.';
@@ -1048,12 +1047,12 @@ test('Contents uses project paths, omits unbuilt document copy and hides host pa
 
 test('the compact header names nodes and unnamed relations, with header Save layout icon and collapsed Sources', () => {
   const model = fixture(), node = model.nodes[0];
-  const nodeHtml = render(model, 'node', node.id, { onSetPathEndpoint() {}, onSaveTemplate() {} });
+  const nodeHtml = render(model, 'node', node.id, { onSaveTemplate() {} });
   assert.equal(nodeHtml.includes('lm-connections'), false);
   assert.equal(nodeHtml.includes('Diagram details'), false);
   assert.equal(nodeHtml.includes('lm-card-library'), false);
   assert.match(nodeHtml, /<details class="lm-card-section lm-evidence-section"[^>]*><summary>Sources/);
-  assert.equal(nodeHtml.includes('>From</button>') && nodeHtml.includes('>To</button>'), true);
+  assert.doesNotMatch(nodeHtml, /Path endpoints|Path from here|Path to here/);
   assert.ok(nodeHtml.includes('class="lm-save-template"') && nodeHtml.includes('aria-label="Save layout to library"') && nodeHtml.includes('title="Save layout to library"'));
   assert(nodeHtml.indexOf(node.label) < nodeHtml.indexOf('lm-inspector-controls'));
   assert(nodeHtml.indexOf('lm-save-template') > nodeHtml.indexOf('lm-inspector-controls') && nodeHtml.indexOf('lm-save-template') < nodeHtml.indexOf('lm-settings-toggle'));
