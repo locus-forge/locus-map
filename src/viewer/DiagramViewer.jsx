@@ -19,6 +19,7 @@ import { hasHtmlOriginal } from '../contract/readingMaterials.js';
 import { HighlightOverlay, DrilldownOverlay } from './HighlightOverlay.jsx';
 import { Inspector } from './Inspector.jsx';
 import { ItemMenu } from './ItemMenu.jsx';
+import { useLinkedDiagramPreviews } from './linkedDiagramPreviews.js';
 import { itemMaterials, primaryPreview } from './itemReading.js';
 import { addCardTemplate } from './sketchLibrary.js';
 import { CanvasPreview } from './details/CanvasPreview.jsx';
@@ -177,6 +178,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
   const [inspection, setInspectionState] = useState({ focus: null, history: [], restore: null });
   const [pathEndpoints, setPathEndpoints] = useState({ startId: '', endId: '' });
   const { focus, preview, htmlPreview, menu } = inspection;
+  const previewLinks = useLinkedDiagramPreviews() && Boolean(resolveDetailPreview);
   const [locatedNode, setLocatedNode] = useState(null);
   const [drift, setDrift] = useState(null), [loading, setLoading] = useState(true);
   const [areaWarnings, setAreaWarnings] = useState([]);
@@ -270,7 +272,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     const prepared = prepareReadingTree(model, readingTree, elements);
     if (prepared) showTree(prepared, prepared.project());
   }, [model, readingTree, showTree]);
-  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError, onOpenDetails };
+  latestRef.current = { model, scene, mode, focus, draftElements, inspectScene, resolveSelection, onSceneChange, onReady, onInstalled, onInstallError, replacementError };
   const indexed = useMemo(() => {
     try { return { indexes: indexModel(model), error: null }; }
     catch (error) { return { indexes: null, error }; }
@@ -821,7 +823,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
     if (!result.focus) return clearInspection();
     const id = result.focus.id;
     const primary = originalBinding?.previews?.has(id) ? null
-      : primaryPreview(model.reading, id, resolveDetailPreview && detailTargets?.get(id));
+      : primaryPreview(model.reading, id, detailTargets?.get(id), previewLinks);
     choose(result.focus, undefined, stageRef.current, { preview: primary });
   };
   const openItemMenu = event => {
@@ -1049,7 +1051,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
         focus={{ kind: 'node', id: locatedNode }} stageRef={stageRef} />}
       {!suspended && validFocus && <><HighlightOverlay api={api} indexes={indexed.indexes} focus={validFocus} stageRef={stageRef} />
       {menu && <ItemMenu point={menu} reading={visibleModel.reading} focus={validFocus} item={selectedItem}
-        target={selectedTarget} originalBinding={originalBinding} onOpenCanvas={onOpenCanvas} onOpenDetails={onOpenDetails}
+        target={previewLinks && selectedTarget} originalBinding={originalBinding} onOpenCanvas={onOpenCanvas}
         onDismiss={clearInspection} onSelect={opening => choose(validFocus, undefined, stageRef.current, opening)} />}
       {preview && <CanvasPreview key={JSON.stringify([validFocus.kind, validFocus.id, preview.file?.canvasId, preview.target?.viewId, preview.target?.destination?.to])}
         title={preview.file?.title || preview.file?.name || preview.target?.title} item={selectedItem} kind={validFocus.kind}
@@ -1063,7 +1065,7 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {showInspector && <Inspector initialMaterialId={inspection.initialMaterialId} showSources={inspection.showSources}
         onPreview={previewFromInspector} onPreviewHtml={htmlPreviewFromInspector}
         onSaveTemplate={mode === 'view' ? id => addCardTemplate(api.getSceneElements(), id) : undefined}
-        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} onOpenDetails={latestRef.current.onOpenDetails} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
+        originalBinding={originalBinding} model={visibleModel} diagramKey={JSON.stringify([editTarget.canvasId ?? null, editTarget.modelId ?? model.id, editTarget.viewId ?? model.id])} branchExpanded={tree ? !tree.state.collapsed.has(validFocus.id) : undefined} onToggleBranch={tree?.prepared.owners.has(validFocus.id) && validFocus.kind === 'node' ? toggleBranch : undefined} indexes={indexed.indexes} focus={validFocus} assetUrls={assetUrls} getPlacement={inspectorPlacement} positions={inspectorPositions ?? localInspectorPositions} detailTarget={selectedTarget} historyLength={inspection.history.length} restoreState={inspection.restore} captureStateRef={captureInspectorRef} onSetPathEndpoint={originalBinding?.compactLinks ? undefined : setPathEndpoint} previewLinks={previewLinks} onBack={back} onClose={close} onOpenCanvas={onOpenCanvas} />}</>}
     </div>
     </div>
     {mode === 'edit' && <div className="lm-edit-navigation">{navigationControls}</div>}

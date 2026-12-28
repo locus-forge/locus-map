@@ -4,10 +4,10 @@ type: adr
 status: active
 accepted: "2026-12-03"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
-updated: "2026-12-27T14:36:45Z"
-source_commit: "4575b2741325"
+updated: "2026-12-28T01:23:51Z"
+source_commit: "83bd4e539026"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=26"
 ---
 
 # Open the primary document on selection
@@ -18,7 +18,7 @@ Selecting a task or selecting a node or relationship in View opens its available
 
 For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For a diagram element, a short text field authored in PlantUML or JavaScript is an author's note. It can precede the primary document. When the reader needs a full explanation, assign a Markdown file to the element using its source format's supported route.
 
-The first assigned file is primary. A packaged HTML report uses the existing static reader. A path-only HTML report can offer access to the bound original. The [header picker](#choose-files-by-path-2026-12-16) lists assigned materials in order. See [Inspector reading order](../../VIEWER.md#inspector-reading-order) and [reading-file assignment](../../DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
+The first assigned file is primary unless a [linked card](#read-the-linked-card-first-2026-12-28) has a Markdown file, which takes priority in the Inspector. A packaged HTML report uses the existing static reader. A path-only HTML report can offer access to the bound original. The [header picker](#choose-files-by-path-2026-12-16) lists assigned materials in order. See [Inspector reading order](../../VIEWER.md#inspector-reading-order) and [reading-file assignment](../../DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
 
 ## Card-specific sections (2026-12-12)
 
@@ -36,8 +36,9 @@ previews out of the text reader. The previous reader header and document
 controls reduced the space for the drawing. A diagram now opens on a
 [floating canvas](../../VIEWER.md#floating-diagrams) with Close and an optional
 collapsed Note. The element menu and explicit Inspect retain access to the
-other materials, sources and full document. A linked diagram takes priority
-only when there is no assigned file.
+other materials, sources and full attachments. For linked cards, the
+[2026-12-28 decision](#read-the-linked-card-first-2026-12-28) supersedes
+automatic destination previews and changes which file opens first.
 
 After trying the preview, the owner requested independent window and zoom
 controls. Keep the borderless design and add a narrow drag area at the top.
@@ -49,6 +50,20 @@ Select Payment, open its note and zoom the diagram. The note stays at the
 top right with the same text size. Close the preview to return to the order
 map. If the author places a Markdown guide first, the same click opens the
 guide instead.
+
+## Read the linked card first (2026-12-28)
+
+The owner wants a card to explain its role in the current drawing. The
+[previous fallback](#diagram-materials-2026-12-16) opened a destination
+over the author's note. A reader looking for the purpose of a service
+could see another drawing and still have no explanation.
+
+Selecting a linked card opens its own Inspector. Start with the first
+assigned Markdown when available. Keep the other files in author order.
+For example, the Orders card opens its processing note, with the retry
+decision available as a supporting file. Only its [link marker](../../VIEWER.md#links-on-cards-2026-12-26)
+navigates from the card. The reader can opt into [diagram previews](../../VIEWER.md#floating-diagrams)
+in Viewer settings. This is a local choice and leaves the saved map unchanged.
 
 ## Choose files by path (2026-12-16)
 
@@ -107,9 +122,9 @@ On note-only cards with no assigned materials, render the explanation directly
 as unwrapped primary prose without a collapsible **Note** toggle or blockquote
 bar. For saved bundles that carry both an authored note and reading materials,
 show the collapsible **Note** callout on its soft stone surface only on the
-primary material (`materials[0]`), omitting it when the reader switches to
-`materials[1..n]` while preserving offline and load-error linked-Markdown
-fallback.
+primary material (see the [linked card rule](#read-the-linked-card-first-2026-12-28)),
+omitting it on other materials while preserving offline and load-error
+linked-Markdown fallback.
 
 For multi-file cards, the sticky header path selector displays a tabular `1/N`
 position badge and wraps onto a full-width second header row up to `840px`

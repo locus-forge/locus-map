@@ -3,7 +3,7 @@ import { hasHtmlOriginal } from '../contract/readingMaterials.js';
 import { htmlFrameUrlFor, htmlUrlFor, materialTabLabels } from './details/ReadingFiles.jsx';
 import { itemMaterials, itemSources } from './itemReading.js';
 
-export function ItemMenu({ point, reading, focus, item, target, originalBinding, onSelect, onOpenCanvas, onOpenDetails, onDismiss }) {
+export function ItemMenu({ point, reading, focus, item, target, originalBinding, onSelect, onOpenCanvas, onDismiss }) {
   const ref = useRef(null);
   const ids = itemMaterials(reading, item.id);
   const { sourceCount } = itemSources(reading, ids, item);
@@ -54,10 +54,6 @@ export function ItemMenu({ point, reading, focus, item, target, originalBinding,
         onClick={() => onSelect({ initialMaterialId: id })}>{label}</button>;
     })}
     {target && !target.disabled && <button type="button" onClick={() => onSelect({ preview: { target } })}>Preview: {target.title}</button>}
-    {target && !target.disabled && onOpenDetails && <button type="button" onClick={() => {
-      onDismiss();
-      onOpenDetails(target.destination ?? target.viewId);
-    }}>Open diagram: {target.title}</button>}
     {sourceCount > 0 && <button type="button" onClick={() => onSelect({ showSources: true })}>Sources</button>}
   </div>;
 }

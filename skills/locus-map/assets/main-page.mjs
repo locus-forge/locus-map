@@ -1,8 +1,8 @@
 // Editable project main page.
 // Build with: locus-map build --source .locus-map/main/main.mjs
 // Any row whose `sources` points unambiguously to one library map (.locus-map.json)
-// or sketch (.excalidraw) gets automatic canvas links and Inspector previews
-// without modifying locus-map.toml.
+// or sketch (.excalidraw) gets a link marker without modifying locus-map.toml.
+// Keep an explanation on the row itself. The link opens a different drawing.
 import { Scene, textBox } from '@locus-forge/locus-draw';
 
 export default function mainPage({ project }) {

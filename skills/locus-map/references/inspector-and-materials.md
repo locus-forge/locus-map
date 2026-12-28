@@ -16,7 +16,12 @@ Legacy `allow_note` and `markdown` keys remain readable as deprecated aliases wh
 
 Cover every semantic node and relation in interactive maps unless narrowed. Keep the decisive action, direction, and branch guard visible with Inspector closed, using the reader's requested language.
 
-- **One text owner per element (`details` XOR `.md`):** give each node or relation **either** inline `details` (`detailsFormat: "commonmark-v1"`, with zero `.md` files in `materials` — ideal for compact `.mjs` maps and almost all `relations`) **or** a primary Markdown file in `materials[0]` without `details`. Never duplicate prose across `details` and `.md`. Inline `details` alongside `materials` is valid only when every attachment is non-Markdown (`canvas` or `.html`) so floating previews retain their **Note** toggle.
+Explain what this specific card means here and how it participates in the current view. A destination link supplies navigation only.
+For a brief answer use `details`. When readers need supporting documents, start with a focused `materials/<slug>.md` beside the source diagram, then attach relevant documentation and ADRs.
+For example, the Orders card in `overview/overview.mjs` can use `materials/orders.md` to explain which requests it accepts and who owns retries. Attach the decision that sets the retry limit next.
+Use a separate note in a detail view if it answers a different question. Never attach a destination drawing as a substitute for the explanation.
+
+- **One text owner per element (`details` XOR `.md`):** give each node or relation **either** inline `details` (`detailsFormat: "commonmark-v1"`, with zero `.md` files in `materials` — ideal for compact `.mjs` maps and almost all `relations`) **or** a primary Markdown file in `materials[0]` without `details`. Never duplicate prose across `details` and `.md`. Inline `details` alongside `materials` is valid only when every attachment is non-Markdown (`canvas` or `.html`).
 - **`materials[0]`:** primary `.md` opened on click (`materials/<slug>.md` or a qualifying repo doc). Free-form Markdown of any natural length is valid — even a 4–6 line element-specific note in `materials[0]` ahead of a shared ADR or spec in `materials[1]` — without forcing boilerplate section headings.
 - **`materials[1..n]`:** optional supporting repo docs, ADRs, HTML reports, or child diagrams (`{ sourcePath: "docs/adr/ADR-001.md" }`, max `12` per element, `128` files per bundle) listed in **Attached files · N** and the sticky header `1/N` picker.
 - **`sources`:** exact `path:line-range` citations (editor and **Copy path** actions with `source_root`). State missing evidence explicitly. Optional `--citation-bindings <FILE>` checks local line ranges (`claims` stay `"unverified"`).
@@ -27,6 +32,6 @@ Cover every semantic node and relation in interactive maps unless narrowed. Keep
 - **Packaged vs linked:** declare `materials` inline on `nodes[]`, `relations[]`, or root `materials` in `<topic>.mjs` (paths relative to `<topic>/`).
   String `'materials/<slug>.md'` (or `'materials/api.md#retry'`) embeds portable UTF-8 `.md` (supports relative `.png`/`.jpg`/`.webp`; `.markdown` is rejected; YAML frontmatter is hidden).
   Use `{ original: 'materials/run.html' }` (topic-relative) or `{ sourcePath: 'reports/run.html' }` (root-relative; requires `source_root` from `<repo>/.locus-map` or `view --source-root <DIR>`) for live disk reads.
-  Up to `16` depth-1 `.locus-map.json`, `.excalidraw`, or `.mjs` canvases can attach as floating previews.
+  Up to `16` depth-1 `.locus-map.json`, `.excalidraw`, or `.mjs` canvases can be attached as supporting files.
 - **Organization:** derive kebab-case `<slug>.md` from element IDs; combine coupled subcomponents via `#heading-id` anchors; put rare relation docs in `<markdown_dir>/edges/` and split >~10 node docs into subfolders (`materials/components/`).
   Never name a helper `.mjs` or `.excalidraw` after its enclosing folder. Edit bound `.md` files in place and delete map-owned orphans on rename.

@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-27T17:46:34Z"
-source_commit: "90fac28ee5c6"
+updated: "2026-12-28T01:20:13Z"
+source_commit: "83bd4e539026"
 update_event: "user_request"
-context: "changes=XL files=44"
+context: "changes=L files=25"
 ---
 
 # Accepted viewer design decisions
@@ -35,8 +35,11 @@ The [2026-12-12 clarification](adr/ADR-001-2026-12-03-inspector-original-documen
 
 When the owner accepts a lasting change to a viewer interaction, record the decision, reason and reader example in a dated ADR under `docs/adr/` (or in `VIEWER.md` while new `docs/adr/` entries stay local). Add it to this ledger and update the affected viewer or authoring contract. Link any superseded decision to its replacement.
 
+The [2026-12-28 linked card decision](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#read-the-linked-card-first-2026-12-28)
+supersedes the destination fallback. The card opens its text, and its corner opens the diagram.
+
 The [2026-12-16 clarification](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#diagram-materials-2026-12-16)
-keeps the first material primary and opens diagrams on a [floating canvas](VIEWER.md#floating-diagrams).
+covers unlinked elements whose first material opens on a [floating canvas](VIEWER.md#floating-diagrams).
 The window moves and resizes independently of the diagram zoom.
 
 The [Inspector file picker](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#choose-files-by-path-2026-12-16)

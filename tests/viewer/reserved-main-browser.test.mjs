@@ -242,19 +242,39 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   await alphaDrilldown.waitFor();
   await boardDrilldown.waitFor();
 
-  // 4a. Inspector offers linked ↘ destination and separate preview for both map and sketch cards.
+  // The generated row starts at a thin marker. Click the label alongside it.
   const activeStage = page.locator('.lm-project-active > .lm-project-active');
+  const inspector = activeStage.locator('.lm-inspector');
+  const clickAlpha = async () => {
+    const badge = await alphaDrilldown.boundingBox();
+    const scale = parseInt(await activeStage.locator('.lm-camera output').textContent(), 10) / 100;
+    await page.mouse.click(badge.x + badge.width / 2 + 45 * scale, badge.y + badge.height / 2 + 6 * scale);
+  };
+  await clickAlpha();
+  await inspector.getByText('How does Alpha ingest events?').waitFor();
+  assert.equal(await activeStage.locator('.lm-canvas-preview, .lm-details-section').count(), 0);
+  await inspector.getByRole('button', { name: 'Close details' }).click();
+
+  // Only an explicit browser choice enables destination previews. Check persistence.
+  const settings = activeStage.getByRole('button', { name: 'Viewer settings', exact: true });
+  const preference = activeStage.getByRole('checkbox', { name: 'Preview linked diagrams' });
+  await settings.click();
+  assert.equal(await preference.isChecked(), false);
+  await preference.check();
+  await page.reload();
+  await alphaDrilldown.waitFor();
+  await clickAlpha();
+  await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
+  await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
   await activeStage.locator('summary[aria-label="Options"]').click();
   await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:alpha');
-  const inspector = activeStage.locator('.lm-inspector');
-  await inspector.waitFor();
-  await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'Alpha Pipeline' }).waitFor();
+  await inspector.getByText('Preview diagram: Alpha Pipeline').waitFor();
   await inspector.locator('.lm-details-section .lm-preview-action').click();
   await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
   await activeStage.getByRole('button', { name: 'Close diagram', exact: true }).click();
   await activeStage.locator('summary[aria-label="Options"]').click();
   await activeStage.locator('select[aria-label="Inspect a diagram item"]').selectOption('node:board');
-  await inspector.locator('.lm-details-section .lm-details-action', { hasText: 'board' }).waitFor();
+  await inspector.getByText('Preview diagram: board').waitFor();
   await inspector.locator('.lm-details-section .lm-preview-action').click();
   await activeStage.locator('.lm-canvas-preview-stage[aria-busy="false"] canvas').first().waitFor();
   await checkPreviewWindow(page, activeStage);
@@ -262,6 +282,14 @@ test('reserved main page end-to-end: default entry, pinned first row, source ↘
   assert.equal(await activeStage.locator('.lm-settings[open]').count(), 0);
   await inspector.getByRole('button', { name: 'Close details' }).click();
   await inspector.waitFor({ state: 'detached' });
+
+  await settings.click();
+  assert.equal(await preference.isChecked(), true);
+  await preference.uncheck();
+  await page.keyboard.press('Escape');
+  await clickAlpha();
+  await inspector.getByText('How does Alpha ingest events?').waitFor();
+  await inspector.getByRole('button', { name: 'Close details' }).click();
 
   // Click ↘ on Alpha -> opens Alpha Pipeline with Return to pill -> click Return to -> back to main.
   await alphaDrilldown.click();

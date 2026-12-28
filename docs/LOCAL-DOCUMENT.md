@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T00:07:33Z"
-source_commit: "198b95a16da5"
+updated: "2026-12-28T01:20:13Z"
+source_commit: "83bd4e539026"
 update_event: "user_request"
-context: "changes=L files=24"
+context: "changes=L files=25"
 ---
 
 # Viewing and saving the result file
@@ -77,7 +77,7 @@ locus-map build --source .locus-map/main/main.mjs
 
 - **Default entry and sidebar placement:** When `main/` exists (built or unbuilt, subject to `[models]` pin eligibility) and `locus-map.toml` does not explicitly set `entry`, the library opens `main` by default. `main` is pinned as the first top-level row (depth `0`) using its `model.title`, on the same level as other root topics — never as a parent wrapper around unrelated topics, and without attaching a permanent **Return to** pill to topics opened directly from `Contents`. Switching back to an already-open tab preserves the reader's last route; clicking the first row returns to `main`.
 - **Read-only `{ project }` catalog injection:** During `locus-map build`, `.mjs` author functions receive `{ ...sourcePrimitives, project }`, where `project` is a deeply frozen portable snapshot derived from the same `discoverLibrary` scanner (excluding `main/`, `drafts/`, and ignored folders; sorted by `locus-map.toml#order`; containing `slug`, `title`, `question`, `mapPath`, `rootViewId`, `kind`, `status`, and `children`, without host absolute paths).
-- **Automatic card links.** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for [canvas links](VIEWER.md#links-on-cards-2026-12-26) and [floating diagram previews](VIEWER.md#floating-diagrams) without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
+- **Automatic card links.** Any card in `main/main.locus-map.json` whose `sources` unambiguously point to one available library document (`.locus-map.json` or `.excalidraw`, whether `.locus-map/<topic>/...` or library-relative) is automatically bound in memory to that document's root view for [canvas links](VIEWER.md#links-on-cards-2026-12-26) without modifying `locus-map.toml`. Explicit `[[links]]` in `locus-map.toml` always take precedence; ambiguous multi-target cards and unavailable or pin-conflicted targets are skipped.
 - **Freshness notice (no auto-execution):** Opening or refreshing the library never executes `main.mjs`. Publishing `main/main.locus-map.json` records the built `project.topics` snapshot in the machine-local `.build-inputs.json` state directory outside Git. When topics are added, removed, or renamed, they appear immediately in `Contents` after **Refresh library** and `main` shows a non-blocking banner (`Project pages changed — rebuild main`) with a copyable rebuild command. Manual Viewer Save layout edits on `main.locus-map.json` are protected by the same candidate/baseline flow as every other `.mjs` topic.
 
 At the bottom of **Contents**, the project folder comes first, followed by the current file and its author source when available. Only the page list scrolls. Each path shares one line with its actions. Switching pages leaves the other rows in place. A `DRAFT` badge marks variants in the tree.
@@ -156,6 +156,20 @@ Choose **Refresh library**. Select a title to open the page. The small arrow on 
 The page takes its subtree with it. Use the parent's `order` to sort children by folder name. Document addresses, source paths, model pins and cross-map links stay unchanged. The author snapshot (`project.topics`) reflects the same grouping. Remove `parent` to restore the folder relationship.
 
 Both folders must have a page of their own outside `main/` and `drafts/`. A missing or unavailable endpoint leaves that assignment inactive. A cycle or a hierarchy deeper than eight levels disables the parent assignments as a group. **Library warnings** explains the problem. The available pages stay in **Contents**.
+
+### Choosing physical folders or a display parent
+
+For a new library, a path such as `checkout/orders/retry/retry.mjs` gives
+Retry a natural place under Orders. Give each visible level its own page.
+Contents flattens grouping folders without a page. Set
+`[topics."checkout/orders/retry"].title` for the reader. A second line
+disambiguates repeated titles and may include a longer path. The path
+below Contents identifies the actual file.
+
+For existing pages, use `parent` to preserve addresses. Moving a folder changes
+its library-relative identity, even when its model and view IDs stay the same.
+Old bookmarks have no automatic redirect. Moving the document alone does not
+transfer [local build state](#source-route-updates).
 
 ### Address a named card through a link
 
