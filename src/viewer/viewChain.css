@@ -141,7 +141,7 @@
 .lm-tree-row[data-group] strong { font-weight: 500; }
 .lm-tree-row[data-root][data-group] strong { font-size: 13.5px; font-weight: 600; }
 .lm-tree-row small { margin: 0; line-height: 16px; }
-.lm-tree-disambiguator { color: var(--lm-muted); font-family: var(--lm-mono); font-size: 11px; }
+.lm-tree-disambiguator { text-align: left; color: var(--lm-muted); font-family: var(--lm-mono); font-size: 11px; }
 .lm-tree-row[data-selected] { color: var(--lm-accent-ink); background: var(--lm-accent-soft); }
 .lm-tree-row[data-selected] strong { font-weight: 600; }
 .lm-tree-row[data-active-branch] { color: var(--lm-accent-ink); background: var(--lm-surface-hover); }

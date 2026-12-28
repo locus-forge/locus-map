@@ -3,10 +3,10 @@ title: "Keep one stable header above the canvas"
 type: adr
 status: active
 accepted: "2026-12-05"
-updated: "2026-12-28T09:34:39Z"
-source_commit: "e63139022468"
+updated: "2026-12-28T15:01:01Z"
+source_commit: "31ddff9c21c3"
 update_event: "user_request"
-context: "changes=L files=20"
+context: "changes=L files=10"
 ---
 
 # Keep one stable header above the canvas
@@ -15,10 +15,13 @@ context: "changes=L files=20"
 
 The owner wants readers to find the files behind a page directly from
 **Contents**. Pin the project name over the registered library folder.
-Indent topics by physical folder depth and put the folder name below each
-title. For example, `billing/orders/orders.mjs` appears one level deeper
-than `billing/billing.mjs`. A manifest parent still guides direct return and
-the overview author. It cannot make sibling folders look nested.
+Show the topic folder and its source filename below each title so readers
+can tell which file to edit before opening a page. Use the catalog's
+`.mjs` or `.puml` source and keep the folder alone if no source is known.
+Indent by physical folder depth. For example, `billing/orders/orders.mjs`
+appears as `orders/orders.mjs` one level below `billing/billing.mjs`. A manifest
+parent still guides direct return and the overview author. It cannot
+make sibling folders look nested.
 
 Keep one filename and its actions below the tree. Show `orders.mjs` first
 when available and keep the saved document one click away. This replaces

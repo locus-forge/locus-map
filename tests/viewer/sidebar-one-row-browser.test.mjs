@@ -62,11 +62,11 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
   assert.deepEqual(
     rowSummary.map(row => [row.title, row.disambiguator, row.pills.join(',')]),
     [
-      ['API', 'a/api/', ''],
-      ['Subtopic', 'sub/', ''],
+      ['API', 'a/api/api.mjs', ''],
+      ['Subtopic', 'sub/sub.puml', ''],
       ['V1', 'v1/', 'DRAFT'],
       ['API', 'b/api/', ''],
-      ['pending', 'pending/', 'UNBUILT'],
+      ['pending', 'pending/pending.mjs', 'UNBUILT'],
     ],
     JSON.stringify(rowSummary),
   );
@@ -469,6 +469,9 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     assert.deepEqual(await files.locator('code').allTextContents(), ['.locus-map/a/api/api.mjs']);
     await files.getByRole('button', { name: 'Show saved map — .locus-map/' + first }).click();
     assert.equal(await files.locator('.lm-location-filename').innerText(), 'api.locus-map.json');
+    const selected = rail.locator('[aria-current="page"]');
+    assert.equal(await selected.locator('small').textContent(), 'a/api/api.mjs');
+    assert.match(await selected.getAttribute('aria-description'), /\.locus-map\/a\/api\/api\.mjs/);
     assert.deepEqual(await geometry(), narrow);
     for (const row of await footer.locator('.lm-location-item').all()) {
       assert.ok(await row.evaluate(item => {
@@ -493,6 +496,10 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await files.getByRole('status').waitFor({ state: 'attached' });
     assert.equal(await page.evaluate(() => window.copiedFile), '/fixture/.locus-map/a/api/api.mjs');
     assert.deepEqual(await geometry(), narrow);
+    await select('a/api/sub/sub.locus-map.json');
+    await copy.click();
+    assert.equal(await page.evaluate(() => window.copiedFile), '/fixture/.locus-map/a/api/sub/sub.puml');
+    await select(first);
     await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('Denied'); }; });
     await copy.click();
     await copy.locator('svg circle').waitFor();
@@ -561,7 +568,7 @@ test('1-row = 1-page sidebar: flattening, disambiguators, inline DRAFTs, routabl
     await aside.locator('.lm-tree-hint').waitFor();
     const hint = await aside.locator('.lm-tree-hint').textContent();
     assert.ok(hint.includes(await title('gateway').locator('strong').innerText()));
-    assert.ok(hint.includes('.locus-map/platform/gateway'));
+    assert.ok(hint.includes('.locus-map/platform/gateway/gateway.mjs'));
     await title('platform').focus();
     for (const button of [toggle('gateway'), title('gateway')]) {
       await page.keyboard.press('Tab');
