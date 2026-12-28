@@ -39,11 +39,11 @@ export function requireAuthoringProfile(profile) {
 }
 
 // Preserve Map's caller-visible error contract at the installed source boundary.
-export function withMapSourceErrors(operation) {
+export function withMapSourceErrors(operation, SourceError = DrawSourceError) {
   try {
     return operation();
   } catch (error) {
-    if (error instanceof DrawSourceError)
+    if (error instanceof SourceError)
       throw new MapAuthoringError(error.diagnostics);
     throw error;
   }

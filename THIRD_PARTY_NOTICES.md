@@ -8,7 +8,9 @@ cards, routes and the source route in Node and the browser. Map imports its
 loading is opt-in through `graph-layout/engines`. Both the source manifest and
 the published npm archive declare a patch-compatible Draw range (`~X.Y.Z`) for
 stable releases, while `package-lock.json` locks the tested exact version.
-The package is distributed under the MIT License. Its complete
+Map also installs the public 0.9.12 release as `@locus-forge/locus-draw-legacy`
+for PlantUML conversion, diagnostics and reference files. Both releases use
+the MIT License. Its complete
 license text is retained at `licenses/locus-draw-MIT.txt` and copied to
 `dist/licenses/locus-draw-MIT.txt`. The compiled viewer includes the Draw SVG icon catalog
 through the `assets/browser` entry point.

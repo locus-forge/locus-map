@@ -232,6 +232,53 @@ async function checkLinkedJsTopics({ bin, options, drawRoot, executable, out }) 
   }
 }
 
+async function checkPlantuml({ bin, options, mapRoot, fromMap, doctor, out }) {
+  const provider = dirname(fromMap.resolve('@locus-forge/locus-draw-legacy/package.json'));
+  const metadata = JSON.parse(await readFile(join(provider, 'package.json'), 'utf8'));
+  assert.equal(metadata.name, '@locus-forge/locus-draw');
+  assert.equal(metadata.version, '0.9.12');
+  assert.equal(doctor.plantumlAvailable, true);
+  assert.equal(fileURLToPath(doctor.plantumlSkillPath), fromMap.resolve('@locus-forge/locus-draw-legacy/skill'));
+  const example = new URL('assets/examples/minimal.puml', doctor.plantumlSkillPath);
+  const original = join(options.cwd, 'original.puml');
+  await copyFile(example, original);
+  const convert = (input, output) => exec(process.execPath, [
+    join(mapRoot, 'scripts/convert-map-source.mjs'), '--source', input, '--out', output,
+  ], options);
+  const json = join(options.cwd, 'converted.map.json'), printed = join(options.cwd, 'printed.puml');
+  await convert(original, json);
+  await convert(json, printed);
+  const build = async (source, name) => {
+    const dir = join(out, name);
+    await exec(bin, ['build', '--source', source, '--out-dir', dir], options);
+    const check = JSON.parse(await readFile(join(dir, 'check.json'), 'utf8'));
+    assert.equal(check.render, 'passed');
+    const bundle = JSON.parse(await readFile(join(dir, check.outputs.bundle), 'utf8'));
+    assert.equal(bundle.manifest.provenance.tools.locusDraw, doctor.draw.installedVersion);
+    return bundle;
+  };
+  const textMap = await build(printed, 'plantuml');
+  assert.deepEqual(textMap.model.nodes.map(node => node.id), ['customer', 'shop']);
+  const invalid = join(options.cwd, 'invalid.puml');
+  await writeFile(invalid, '@startuml test\n!include unsupported.puml\n@enduml\n');
+  await assert.rejects(convert(invalid, join(options.cwd, 'invalid.map.json')), error =>
+    error.code === 2 && /invalid\.puml:2:1 PREPROCESSOR_UNSUPPORTED/u.test(error.stderr));
+
+  // A broken compatibility installation must leave the current engine usable.
+  await rename(provider, provider + '.unavailable');
+  try {
+    const partial = JSON.parse((await exec(bin, ['doctor', '--json'], options)).stdout);
+    assert(partial.buildReady && partial.viewReady && !partial.plantumlAvailable);
+    const jsonMap = await build(json, 'converted-json');
+    assert.deepEqual(jsonMap.model, textMap.model);
+    assert.deepEqual(jsonMap.chain, textMap.chain);
+    await assert.rejects(convert(original, join(options.cwd, 'refused.map.json')), error =>
+      error.code === 2 && error.stderr.includes('PLANTUML_UNAVAILABLE'));
+  } finally {
+    await rename(provider + '.unavailable', provider);
+  }
+}
+
 async function main() {
   const { values } = parseArgs({ options: {
     'map-tarball': { type: 'string' }, 'draw-tarball': { type: 'string' },
@@ -280,6 +327,10 @@ async function main() {
     const doctor = JSON.parse((await exec(bin, ['doctor', '--json'], options)).stdout);
     assert(doctor.buildReady && doctor.viewReady, 'Installed doctor must admit build and the included viewer.');
     assert.equal(doctor.draw.status, 'npm-version');
+    assert.equal(doctor.draw.installedVersion, drawMetadata.version);
+    assert.equal(await realpath(join(project, 'node_modules/.bin/locus-draw')), join(drawRoot, drawMetadata.bin['locus-draw']));
+    assert.equal(metadata.dependencies['@locus-forge/locus-draw-legacy'], 'npm:@locus-forge/locus-draw@0.9.12');
+    await checkPlantuml({ bin, options, mapRoot, fromMap, doctor, out });
     assert.equal(doctor.mapSkillPath, fromMap.resolve('@locus-forge/locus-map/skill'));
     assert.equal(doctor.researchSkillPath, fromMap.resolve('@locus-forge/locus-map/research-skill'));
     assert.equal(Object.hasOwn(doctor, 'draftSkillPath'), false);
@@ -360,6 +411,8 @@ async function main() {
     assert(!check.checks.some(row => row.severity === 'error' && !row.passed));
     const document = join(out, 'editable.locus-map.json');
     await copyFile(join(out, 'build/c4-role-zoned.locus-map.json'), document);
+    const jsMap = JSON.parse(await readFile(document, 'utf8'));
+    assert.equal(jsMap.manifest.provenance.tools.locusDraw, drawMetadata.version);
     const viewing = await checkViewer({ bin, document, executable, options, mapRoot, drawRoot, out });
 
     const packagePath = join(drawRoot, 'package.json'), original = await readFile(packagePath, 'utf8');
@@ -402,6 +455,7 @@ async function main() {
     }
     const report = { status: 'passed', node: process.version, productionOnly: true, installScripts: false, gitAvailable: false,
       hoisted: { draw: relative(mapRoot, drawRoot), renderer: relative(mapRoot, renderer) }, draw: doctor.draw,
+      plantumlRoundTrip: true, jsonWithoutPlantuml: true,
       installedSkillsReadable: true, primitiveDirectReturns: true, catalogIconHydration: true,
       researchInit: true, constructedResearchBuild: true,
       liveResearchAndReader: 'unverified', sourceExample: 'c4-role-zoned', ...viewing,

@@ -51,6 +51,8 @@ async function doctor(json) {
     node: process.versions.node,
     draw: null,
     plantumlAvailable: false,
+    plantumlError: null,
+    plantumlSkillPath: null,
     browser: null,
     buildReady: false,
     viewReady: false,
@@ -64,13 +66,24 @@ async function doctor(json) {
 
   try {
     result.draw = await checkInstalledDraw(root);
-    const { plantumlAvailable } = await import('../src/authoring/plantumlSyntax.js');
+    const { plantumlAvailable, plantumlError } = await import('../src/authoring/plantumlSyntax.js');
     result.plantumlAvailable = plantumlAvailable;
+    result.plantumlError = plantumlError;
     const skill = import.meta.resolve('@locus-forge/locus-draw/skill');
     const { inspectDrawSkill } = await import('./lib/draw-skill.mjs');
     await inspectDrawSkill(skill);
     result.drawSkillPath = skill;
   } catch (error) { result.reasons.push(error.message); }
+
+  if (result.plantumlAvailable) {
+    try {
+      const guide = import.meta.resolve('@locus-forge/locus-draw-legacy/skill');
+      if ((await stat(new URL(guide))).isFile()) result.plantumlSkillPath = guide;
+    } catch (error) {
+      // The optional reference is independent of the converter and the JS skill.
+      if (!['ENOENT', 'ENOTDIR', 'ERR_MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED'].includes(error.code)) result.reasons.push(error.message);
+    }
+  }
 
   try {
     await Promise.all([join(result.docsRoot, 'DIAGRAM-SOURCE.md'), result.mapSkillPath, result.researchSkillPath]
@@ -101,6 +114,7 @@ async function doctor(json) {
     console.log(`Locus Map at ${root}`);
     console.log(`Build: ${result.buildReady ? 'ready' : 'unavailable'}; viewer: ${result.viewReady ? 'ready' : 'unavailable'}`);
     console.log(`PlantUML: ${result.plantumlAvailable ? 'available' : 'unavailable (optional)'}`);
+    if (result.plantumlError) console.log(result.plantumlError);
     result.reasons.forEach(reason => console.log(reason));
   }
   return result.buildReady && result.viewReady ? 0 : 2;
