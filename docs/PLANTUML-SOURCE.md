@@ -1,30 +1,33 @@
 ---
-updated: "2026-12-25T21:40:45Z"
+updated: "2026-12-28T00:07:33Z"
+source_commit: "198b95a16da5"
+update_event: "user_request"
+context: "changes=L files=24"
 ---
 
 # PlantUML input in Locus Map
 
-Locus Forge Locus Draw (`@locus-forge/locus-draw`) owns the language, source schema,
-import/printing, diagnostics, preview stub and examples. Map consumes the installed
-package and owns its canonical model, evidence, document and viewer. There is no
-second grammar or copied example library in this repository.
+Check `locus-map doctor` before building or converting a `.puml` file. The JSON
+report (`locus-map doctor --json`) lists `plantumlAvailable` separately from
+`buildReady` and `viewReady`. If it is false, [keep the original and use a saved map
+or JSON source](#work-without-plantuml-support).
 
 ## Locate the installed language contract
 
-From a Map checkout with dependencies installed:
+For a Map checkout, check its own Draw installation from the checkout root.
 
 ```sh
-node --input-type=module -e 'console.log(import.meta.resolve("@locus-forge/locus-draw/skill"))'
+node scripts/locus-map.mjs doctor --json
 ```
 
-Read `SKILL.md` as Markdown and resolve `references/index.md` against its file URL.
-Map imports the C4 subset described in `references/legacy/plantuml-macros.md`.
+Open `drawSkillPath` and resolve `references/index.md` against that file URL.
+Draw releases with PlantUML support describe Map's C4 subset in `references/legacy/plantuml-macros.md`.
 See `references/legacy/source-schema.md` for schema-v1 data and limits.
 `assets/locus-map.puml` is the preview stub and `assets/examples/` contains the
 invented C4, editorial and minimal sources. Some Draw examples use [retired Map profiles](DIAGRAM-SOURCE.md#retired-source-profiles).
 For new Map authoring, prefer native `.mjs` sources (`draw-scene-v1` or schema-v1 profiles)
 described in [Map sources](DIAGRAM-SOURCE.md) and [the Map skill](../skills/locus-map/SKILL.md).
-PlantUML input remains supported by the builder for existing and text-first sources.
+JavaScript-only Draw builds omit the legacy guides, preview stub and PlantUML examples on this page.
 
 Node ESM consumers can resolve resources independently of installation layout:
 
@@ -67,11 +70,13 @@ to Map's model/chain and follows the existing document build. It writes
 are in [Map source delivery](DIAGRAM-SOURCE.md); opening and saving are in
 [local documents](LOCAL-DOCUMENT.md). Source builds always have unverified claims.
 
-The existing Map conversion command remains available for compatibility:
+To convert in either direction, work in a folder containing a copy of the source.
+Use the compatible Map installation's `productRoot` from `locus-map doctor --json`.
 
 ```sh
-node scripts/convert-map-source.mjs --source diagram.map.json --out diagram.puml
-node scripts/convert-map-source.mjs --source diagram.puml --out restored.map.json
+map_root='<PRODUCT_ROOT>'  # Replace with productRoot from the compatible installation.
+node "$map_root/scripts/convert-map-source.mjs" --source diagram.puml --out diagram.map.json
+node "$map_root/scripts/convert-map-source.mjs" --source diagram.map.json --out restored.puml
 ```
 
 Conversion does not render or verify a diagram. The output file must not exist;
@@ -84,3 +89,25 @@ details. No Chromium is required, and an existing output directory is refused. C
 preserves details and their format; preview export intentionally does not. The selected standalone `locus-draw`
 command produces `.excalidraw`, PNG and `diagnostics.json`; Map commands produce
 the semantic document and its checks. Use the installed Draw skill for standalone commands.
+
+## Work without PlantUML support
+
+Map uses the parser, printer and diagnostic locations from its own Draw dependency.
+Installing a separate Draw CLI does not change those capabilities. If any function
+is missing, builds that need a `.puml` source or canvas attachment and both
+conversion directions report `PLANTUML_UNAVAILABLE`. The viewer keeps an unbuilt
+`.puml` topic visible with **Build** disabled. Map never evaluates includes.
+
+- Open a saved `.locus-map.json` directly. Its scene, links and embedded materials
+  need no source conversion.
+- To rebuild from the original, use a Map installation with `plantumlAvailable: true`
+  (for example, with npm Draw 0.9.12). Keep the original and any manual layout edits.
+- To continue without PlantUML, use the `source.map.json` from a successful build
+  or convert a copy as shown above. Review the diagnostics and profile, convert
+  any referenced `.puml` canvases separately and update their references in a copy.
+  Build the JSON into a new directory and compare it with the saved map before
+  [replacing anything](LOCAL-DOCUMENT.md#regeneration-without-losing-the-previous-map).
+
+```sh
+locus-map build --source diagram.map.json --out-dir new-build
+```

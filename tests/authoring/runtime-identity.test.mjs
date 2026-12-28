@@ -13,7 +13,8 @@ const different = declared.replace(/a{40}$/u, 'b'.repeat(40));
 
 const api = {
   settings: ['resolveBuildStyle'],
-  scene: ['buildScene', 'handwrittenElement', 'hasHandwrittenText', 'cardHatchStyles', 'matchesPresentationFont'], source: ['parseDiagramSourceText', 'parsePlantumlSource', 'cardSizesForProfile', 'supportsCardWidthControl'],
+  scene: ['buildScene', 'handwrittenElement', 'hasHandwrittenText', 'cardHatchStyles', 'matchesPresentationFont'],
+  source: ['parseDiagramSourceText', 'validateDiagramSource', 'toDrawing', 'duplicateJsonKeys', 'cardSizesForProfile', 'supportsCardWidthControl'],
   'scene/browser': ['convertScene', 'loadSceneFonts', 'svgExportFiles'],
   'assets/browser': ['isIconId', 'loadIconFile', 'catalogIconForFile'],
   'graph-layout': ['layoutGraph', 'layoutComponent', 'layoutSequence', 'enumerateSeedLayouts'],

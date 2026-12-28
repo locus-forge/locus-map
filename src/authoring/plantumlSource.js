@@ -1,4 +1,4 @@
-import { parsePlantumlSource as parseSource } from '@locus-forge/locus-draw/source';
+import { requirePlantumlSource } from './plantumlSyntax.js';
 import { RETIRED_RESEARCH_PROFILES } from '../contract/presentationProfile.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 import { requireAuthoringProfile, withMapSourceErrors } from './diagramSource.js';
@@ -15,6 +15,7 @@ function declaredPlantumlProfile(text) {
 }
 
 export function parsePlantumlSource(text, options) {
+  const { parsePlantumlSource: parseSource } = requirePlantumlSource();
   let parsed;
   try {
     parsed = withMapSourceErrors(() => parseSource(text, options));

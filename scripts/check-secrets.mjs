@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,7 +24,9 @@ try {
   ]) {
     const line = knownLine ?? source.split('\n').find(value => pattern.test(value));
     if (!line) throw new Error(`No current redaction fixture for ${rule}.`);
-    const changed = line.replace(pattern, (_, prefix) => prefix + 'n4' + randomBytes(35).toString('base64url').slice(0, knownLine ? 33 : 45));
+    // A random string can miss the detector. Change one character of a value
+    // the same rule must already flag outside its allowed path.
+    const changed = line.replace(pattern, match => match.slice(0, -1) + (match.endsWith('0') ? '1' : '0'));
     for (const [name, content, path, expected] of [
       ['known-in-fixture', line, allowedPath, false],
       ['new-in-fixture', changed, allowedPath, true],

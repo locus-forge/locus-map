@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-27T17:46:35Z"
-source_commit: "90fac28ee5c6"
+updated: "2026-12-28T00:07:33Z"
+source_commit: "198b95a16da5"
 update_event: "user_request"
-context: "changes=XL files=44"
+context: "changes=L files=24"
 ---
 
 # Viewing and saving the result file
@@ -60,7 +60,7 @@ Open the writable operator address for a library registered in `projects.toml`. 
 
 Select **Build** next to the source button. For a map source, the viewer checks the result with the [usual browser build](DIAGRAM-SOURCE.md#output-and-failure-behavior), creates the sibling map and opens its first saved view. For example, `billing/billing.mjs` creates `billing/billing.locus-map.json`. If you leave the topic, the build can finish without moving you back. Use **Refresh library** to find it.
 
-- A namesake `.puml` source up to 24 MiB or a parseable `.mjs` file up to 1 MiB with an explicit `default`, `diagram` or `source` export builds a map. **DRAFT** marks a variant and does not prevent a build.
+- A namesake `.puml` source up to 24 MiB with [PlantUML support](PLANTUML-SOURCE.md) or a parseable `.mjs` file up to 1 MiB with an explicit `default`, `diagram` or `source` export builds a map. **DRAFT** marks a variant and does not prevent a build.
 - For a parseable `.mjs` within the same limit without a recognized map export, **Build** runs the script once. Its working directory is the declared source root, or the topic folder if no source root is configured. The script can overwrite files. A failure can leave partial changes. Review its code before running or retrying.
 - After the script exits successfully the viewer refreshes the list of HTML and Excalidraw files in the topic’s `materials/` folder. The list may include earlier files. A successful exit alone does not verify any output. The page stays **UNBUILT** until a saved map exists. File paths can be copied, and the viewer grants no new HTML access. Use the CLI to convert a diagram printed to standard output.
 - Read-only sessions, automatically discovered tabs and standalone launches cannot start builds. Where **Copy command** is available, run it from the project directory, then select **Refresh library** and **Open built map**.

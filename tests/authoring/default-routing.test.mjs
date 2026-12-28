@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { printPlantumlSource } from '@locus-forge/locus-draw/source';
+import { printPlantumlSource } from '../../src/authoring/printPlantumlSource.js';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
 import { compileDiagramSource } from '../../src/authoring/diagramSource.js';
 import { buildInstalledScene } from '../helpers/route-refusal-browser.mjs';
