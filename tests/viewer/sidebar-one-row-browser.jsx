@@ -84,7 +84,7 @@ async function initFixture() {
       { ...docRow('a/api/api.locus-map.json', 'API'), sourcePath: 'a/api/api.mjs' },
       docRow('b/api/api.locus-map.json', 'API'),
       docRow('a/api/drafts/v1/v1.locus-map.json', 'V1'),
-      docRow('a/api/sub/sub.locus-map.json', 'Subtopic'),
+      { ...docRow('a/api/sub/sub.locus-map.json', 'Subtopic'), sourcePath: 'a/api/sub/sub.puml' },
       docRow('a/api/sub/drafts/d1/d1.locus-map.json', 'Nested Draft'),
       {
         id: 'pending/pending.locus-map.json',
@@ -294,7 +294,7 @@ async function initFixture() {
         const map = `${dir}/${name}.locus-map.json`;
         maps[map] = await makeBundle(name, title, name);
         bundlesByMap.set(map, maps[map]);
-        documents.push(docRow(map, title));
+        documents.push({ ...docRow(map, title), sourcePath: `${dir}/${name}.mjs` });
       }
       const entry = { map: documents[0].id, view: documents[0].views[0].id };
       const sections = grouped ? [

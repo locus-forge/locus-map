@@ -69,7 +69,6 @@ function documentRows(doc, seen, { includeRoot = true, isDraft = false } = {}) {
       unbuilt: true,
       depth: 0,
       ...(isDraft && { isDraft: true }),
-      ...(doc.sourcePath && { sourcePath: doc.sourcePath }),
       diagnostic: doc.diagnostic?.message ?? doc.message ?? 'Topic source has not been built yet.',
     };
     out.push(row);
@@ -131,22 +130,29 @@ function distinguishPages(group, directories) {
   if (group.length < 2) return;
   const byFolder = new Map();
   for (const item of group) {
-    item.disambiguator = item.folderLabel;
+    item.disambiguator = item.caption;
     if (!byFolder.has(item.folderLabel)) byFolder.set(item.folderLabel, []);
     byFolder.get(item.folderLabel).push(item);
   }
   for (const matches of byFolder.values()) {
     if (matches.length < 2) continue;
-    const paths = matches.map(item => directories.get(item.map));
-    if (paths.every(Boolean) && new Set(paths).size === matches.length) {
-      matches.forEach((item, i) => { item.disambiguator = `${paths[i]}/`; });
-      continue;
-    }
-    const sameMap = matches.every(item => item.map === matches[0].map);
+    const viewsPerMap = new Map();
+    for (const { map } of matches) viewsPerMap.set(map, (viewsPerMap.get(map) ?? 0) + 1);
+    const folders = new Set([...viewsPerMap.keys()].map(map => directories.get(map)));
+    const needsId = folders.size < viewsPerMap.size;
+    // A scoped root has no relative directory. Include it on both sides of a name collision.
+    const prefix = folders.has('') ? matches[0].folderLabel ?? '' : '';
     for (const item of matches) {
-      item.disambiguator = sameMap
-        ? [item.folderLabel, item.view].filter(Boolean).join(' · ')
-        : `${item.map} (${item.view})`;
+      const dir = directories.get(item.map);
+      const folder = dir ? `${dir}/` : '';
+      const path = prefix + (item.sourcePath || (needsId ? docStem(item.map) : folder));
+      const label = viewsPerMap.size === 1 ? item.caption : path;
+      if (viewsPerMap.get(item.map) > 1 || needsId) {
+        item.disambiguator = [label, item.view].filter(Boolean).join(' · ');
+        item.viewDescription = `Document: ${path || item.map} (view: ${item.view})`;
+      } else {
+        item.disambiguator = label;
+      }
     }
   }
 }
@@ -279,7 +285,6 @@ export function projectContents(catalog) {
         ...(draftScope && { isDraft: true }),
         ...(isEntryUnbuilt && {
           unbuilt: true,
-          ...(entryMember.sourcePath && { sourcePath: entryMember.sourcePath }),
           diagnostic: entryMember.diagnostic?.message ?? entryMember.message ?? 'Topic source has not been built yet.',
         }),
       };
@@ -368,6 +373,9 @@ export function projectContents(catalog) {
       const parts = dir ? dir.split('/') : [];
       const folder = parts.at(-1) || (catalog.library && rootLabel);
       if (folder) item.folderLabel = `${folder}/`;
+      const sourcePath = documents.get(item.map).sourcePath;
+      if (sourcePath) item.sourcePath = sourcePath;
+      item.caption = (item.folderLabel ?? '') + (sourcePath?.split('/').at(-1) ?? '');
       // A directory without a page still contributes to the physical indent.
       // A view chain within one document retains its own relative levels.
       const parent = rowByKey.get(ancestors.at(-1));
@@ -404,14 +412,8 @@ export function projectContents(catalog) {
   }
 
   function describe(item) {
-    const group = titleGroups.get(visibleTitle(item.title));
-    if (group && group.length > 1) {
-      const location = locations.get(item.map);
-      if (location && new Set(group.map(member => locations.get(member.map))).size === group.length) {
-        return location;
-      }
-      return `Document: ${item.map} (view: ${item.view}${item.node ? ', card: ' + item.node : ''})`;
-    }
+    if (item.viewDescription) return item.viewDescription;
+    if (item.sourcePath) return `${rootLabel}/${item.sourcePath}`;
     if (item.folderLabel) return locations.get(item.map);
   }
   function destination(route) {
