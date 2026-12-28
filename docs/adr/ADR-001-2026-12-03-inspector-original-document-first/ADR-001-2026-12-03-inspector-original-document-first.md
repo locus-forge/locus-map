@@ -4,10 +4,10 @@ type: adr
 status: active
 accepted: "2026-12-03"
 description: "How a viewer selection opens its primary document and distinguishes it from an authored note"
-updated: "2026-12-27T14:36:45Z"
-source_commit: "4575b2741325"
+updated: "2026-12-28T01:18:13Z"
+source_commit: "83bd4e539026"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=12"
 ---
 
 # Open the primary document on selection
@@ -16,7 +16,7 @@ context: "changes=L files=17"
 
 Selecting a task or selecting a node or relationship in View opens its available primary document directly. Text opens in the Inspector. See the [diagram clarification](#diagram-materials-2026-12-16) for canvas content. The [Edit selection decision](../ADR-007-2026-12-05-native-edit-selection/ADR-007-2026-12-05-native-edit-selection.md) governs canvas editing. Render Markdown through its final section.
 
-For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For a diagram element, a short text field authored in PlantUML or JavaScript is an author's note. It can precede the primary document. When the reader needs a full explanation, assign a Markdown file to the element using its source format's supported route.
+For a local task, the original is its own `task.md`. Use the task title in the Inspector header and display an optional textual frontmatter `description` as plain text. For authored diagram elements, follow the [single text owner rule](#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27).
 
 The first assigned file is primary. A packaged HTML report uses the existing static reader. A path-only HTML report can offer access to the bound original. The [header picker](#choose-files-by-path-2026-12-16) lists assigned materials in order. See [Inspector reading order](../../VIEWER.md#inspector-reading-order) and [reading-file assignment](../../DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram).
 
@@ -127,6 +127,20 @@ For example, a file headed “Price forecast” shows just “Price forecast”
 in the [outline](../../VIEWER.md#markdown-outline). With a note above the
 file, choose “Price forecast” to skip it. Keep the beginning of an
 untitled introduction reachable by file name or task title after a note.
+
+## Distinguish standalone notes from documents (2026-12-28)
+
+A task card on a project diagram showed a summary with the same title twice.
+Its statement was only a citation, and the reader could not tell that the
+summary was a note. The owner chose to open the corresponding Markdown
+document whenever it answers the card's question. This includes task
+statements on authored diagrams. Keep citations separate and use the canvas
+label for the card name.
+
+A standalone note now shows a yellow **Note** badge in the sticky header.
+Keep the selected name available on hover and to assistive technology.
+Preserve the authored text. A file, a task preview and a selection without
+text keep their existing headers. See [Inspector reading order](../../VIEWER.md#inspector-reading-order).
 
 ## Reason
 

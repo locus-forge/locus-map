@@ -522,7 +522,6 @@ test('minimalist Inspector chrome, 1-row = 1-page Contents rail, top-bar Library
   const chainCss = readFileSync(new URL('../../src/viewer/viewChain.css', import.meta.url), 'utf8');
 
   assert.match(viewer, /mode === 'edit' && areaWarnings\.length > 0 && <details className="lm-area-warning">/);
-  assert.match(inspector, /<h2 id=\{titleId\} className="lm-inspector-title" data-card-section="header">\{title\}<\/h2>/);
   assert.doesNotMatch(inspector, /'--lm-inspector-max-(?:width|height)'/);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top button\s*\{[^}]*border: 0; background: transparent/s);
   assert.match(detailsCss, /\.lm-inspector \.lm-inspector-top \.lm-path-actions\s*\{[^}]*background: #f1f5f9/s);

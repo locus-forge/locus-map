@@ -365,6 +365,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   });
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
+  const standaloneNote = !taskPreview && !readingIds.length && Boolean(textField(item.body));
   const activeDockWidth = dockDragWidth ?? reading.dockWidth;
   const dockMinWidth = Math.min(inspectorSizeLimits.width.min, dockMaxWidth);
   const effectiveDockWidth = Math.max(dockMinWidth, Math.min(dockMaxWidth, activeDockWidth));
@@ -419,7 +420,10 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
         </button>
       </div>
-      <h2 id={titleId} className="lm-inspector-title" data-card-section="header">{title}</h2>
+      <h2 id={titleId} className="lm-inspector-title" data-card-section="header"
+        aria-label={standaloneNote ? `Note — ${title}` : undefined}>
+        {standaloneNote ? <span className="lm-note-badge" title={title}>Note</span> : title}
+      </h2>
       {activeReadingFile && <MaterialPathPicker
         key={focusKey}
         entries={materialEntries}
