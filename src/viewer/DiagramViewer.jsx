@@ -1,3 +1,4 @@
+import { CanvasTextSelection } from './CanvasTextSelection.jsx';
 import { installCatalogFiles } from '../bundle/catalogFiles.js';
 import { ControlIcon } from './ControlIcon.jsx';
 import { cameraFromAppState } from './viewChainState.js';
@@ -47,7 +48,7 @@ import './diagramControls.css';
 
 const READER_SURFACE = '.lm-inspector, .lm-inspector-dock-resize, .lm-canvas-preview, .lm-html-preview, .lm-item-menu';
 // Nested controls handle Escape before the viewer closes the surrounding Inspector.
-const LOCAL_ESCAPE = '.lm-canvas-preview, .lm-html-preview, .lm-inspector-return[data-preview], .lm-material-picker[data-menu-open], .lm-inspector-actions[data-menu-open]';
+const LOCAL_ESCAPE = '.lm-text-selection:not(:empty), .lm-canvas-preview, .lm-html-preview, .lm-inspector-return[data-preview], .lm-material-picker[data-menu-open], .lm-inspector-actions[data-menu-open]';
 const FOCUSED_READER = '.lm-inspector:focus-within, .lm-inspector-dock-resize:focus, .lm-inspector-return:focus, .lm-canvas-preview:focus-within, .lm-html-preview:focus-within, .lm-item-menu:focus-within';
 const EMPTY_URLS = new Map();
 const preventLinkOpen = (_element, event) => event.preventDefault();
@@ -1024,7 +1025,9 @@ function InstalledViewer({ model, scene, viewOnly, suspended = false, transition
       {mode === 'view' && cameraControls}
       {mode === 'view' && navigationControls}
 
-      <div className="lm-editor" onContextMenuCapture={openItemMenu}><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={onScrollChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={preventLinkOpen} /></div>
+      <div className="lm-editor" onContextMenuCapture={openItemMenu}><Excalidraw excalidrawAPI={setApi} onChange={onChange} onScrollChange={onScrollChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'} langCode="en" UIOptions={UI_OPTIONS} onLinkOpen={preventLinkOpen} />
+        {mode === 'view' && !suspended && !controlsDisabled && !replacementError && <CanvasTextSelection api={api} />}
+      </div>
       {replacementError && <div className="lm-drift" role="alert"><strong>Replacement could not be opened.</strong><p>The current diagram is unchanged. Details are paused until the refused input is dismissed or replaced.</p><details><summary>{replacementError.diagnostics?.length || 1} issue{replacementError.diagnostics?.length === 1 ? '' : 's'}</summary><ul>{(replacementError.diagnostics || [{ code: replacementError.code || 'OPEN_FAILED', message: replacementError.message }]).map((item, index) => <li key={`${item.code}:${item.path || ''}:${index}`}>{item.code}: {item.message}</li>)}</ul></details><button type="button" onClick={onDismissReplacementError}>Dismiss</button></div>}
       {drift && !installedRef.current && <div className="lm-drift" role="alert"><strong>Scene could not be installed.</strong><details><summary>Show diagnostics ({drift.diagnostics.length})</summary>
         <ul>{drift.diagnostics.map((item, index) => <li key={index}><code>{item.code}</code> {item.path} {item.message}</li>)}</ul></details></div>}

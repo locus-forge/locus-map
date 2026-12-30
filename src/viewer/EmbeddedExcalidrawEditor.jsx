@@ -1,3 +1,4 @@
+import { CanvasTextSelection } from './CanvasTextSelection.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import * as ExcalidrawPackage from '@excalidraw/excalidraw';
@@ -332,6 +333,7 @@ export function EmbeddedExcalidrawEditor({ drawing, title, toolbarTarget, prompt
           langCode="en"
           UIOptions={EMBEDDED_SKETCH_UI_OPTIONS}
         />
+        {sketchMode === 'view' && !loading && !failed && <CanvasTextSelection api={api} />}
       </div>
     </div>
   </div>;
