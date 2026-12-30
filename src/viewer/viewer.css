@@ -24,7 +24,10 @@
 .lm-viewer[data-mode="view"] .lm-viewer-stage[data-clickable="true"] .lm-editor canvas.interactive { cursor: pointer !important; }
 .lm-viewer[data-mode="view"] .lm-viewer-stage[data-clickable="true"] .lm-editor canvas.interactive[data-select-text],
 canvas.interactive[data-select-text] { cursor: text !important; }
-.lm-text-selection { position: absolute; inset: 0; z-index: 1; overflow: clip; pointer-events: none; outline: none; }
+.lm-text-selection {
+  position: absolute; inset: 0; z-index: 1; overflow: clip; pointer-events: none; outline: none;
+  white-space: pre; font-size: 0; line-height: 0;
+}
 .lm-canvas-text {
   position: absolute; top: 0; left: 0; white-space: pre; color: transparent;
   user-select: text; -webkit-user-select: text; letter-spacing: normal;

@@ -166,6 +166,17 @@ test('a pause over letters in View selects a word or an exact range without insp
   assert.equal((await read()).inspectorOpen, false);
   await page.keyboard.press('Escape');
   assert.equal((await read()).selection, '');
+  const body = await page.evaluate(() => window.hoverFixture.labelPoint('Intake API in this illustrative\ndiagram.', 5.9));
+  await page.mouse.move(start.x + 1, start.y);
+  await page.mouse.move(start.x, start.y);
+  await page.waitForFunction(() => window.hoverFixture.state().cursor === 'text');
+  await page.mouse.down();
+  await page.mouse.move(body.x, body.y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.press('ControlOrMeta+c');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'ntake API\n\n[Component]\n\nIntake');
+  assert.deepEqual((await read()).camera, camera);
+  assert.equal((await read()).inspectorOpen, false);
   assert.deepEqual(await page.evaluate(() => window.hoverFixture.scene()), scene);
 
   // A space inside the label and the empty part of its card remain clickable.
@@ -319,4 +330,59 @@ test('text in a floating preview can be copied without closing the preview', opt
   assert.equal(await canvas.isVisible(), true);
   await page.getByRole('button', { name: 'Close diagram', exact: true }).click();
   await canvas.waitFor({ state: 'detached' });
+});
+
+test('one drag selects separate paragraphs in reading order with partial ends and a blank line between blocks', options, async t => {
+  const page = await openViewer(t);
+  await page.evaluate(() => window.hoverFixture.paragraphs());
+  await page.waitForTimeout(150);
+  const [first, middle, last] = await page.evaluate(() => [
+    window.hoverFixture.labelPoint('North coast', 6.1),
+    window.hoverFixture.labelPoint('Between rows\nSecond line', 6.9),
+    window.hoverFixture.labelPoint('South coast', 4.9),
+  ]);
+  const state = () => page.evaluate(() => window.hoverFixture.state());
+  const clipboard = async () => {
+    await page.keyboard.press('ControlOrMeta+c');
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  const { camera } = await state();
+  const expected = 'coast\n\nBetween rows\nSecond line\n\nSouth';
+  for (const [start, end] of [[first, last], [last, first]]) {
+    await page.mouse.move(start.x, start.y);
+    await page.waitForFunction(() => window.hoverFixture.state().cursor === 'text');
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 7 });
+    await page.mouse.up();
+    assert.equal(await clipboard(), expected);
+    const current = await state();
+    assert.equal(current.selection, expected);
+    assert.deepEqual(current.camera, camera);
+    assert.equal(current.inspectorOpen, false);
+    await page.keyboard.press('Escape');
+    assert.equal((await state()).selection, '');
+  }
+
+  // Shrinking back across the gap must remove the last paragraph.
+  await page.mouse.move(first.x, first.y);
+  await page.waitForFunction(() => window.hoverFixture.state().cursor === 'text');
+  await page.mouse.down();
+  await page.mouse.move(last.x, last.y);
+  await page.mouse.move(middle.x, middle.y);
+  assert.equal((await state()).selection, 'coast\n\nBetween');
+  await page.mouse.move(middle.x, (middle.y + first.y) / 2);
+  assert.equal((await state()).selection, 'coast');
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.up();
+  assert.equal(await clipboard(), 'coast\n\nBetween');
+
+  // A drag ending in the indent just before the next paragraph should
+  // not leave a trailing separator in the copied text.
+  await page.mouse.move(first.x, first.y);
+  await page.waitForFunction(() => window.hoverFixture.state().cursor === 'text');
+  await page.mouse.down();
+  const indent = await page.evaluate(() => window.hoverFixture.labelPoint('Between rows\nSecond line', 0));
+  await page.mouse.move(indent.x - 5, middle.y);
+  await page.mouse.up();
+  assert.equal(await clipboard(), 'coast');
 });
