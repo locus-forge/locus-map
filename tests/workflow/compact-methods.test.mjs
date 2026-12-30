@@ -16,10 +16,10 @@ async function fixture(t) {
   const input = { productRoot };
   for (const row of compactMethodDeclarations(input)) {
     await mkdir(dirname(row.path), { recursive: true });
-    await writeFile(row.path, 'Продуктовый метод: ' + row.id + '\n');
+    await writeFile(row.path, 'Product method: ' + row.id + '\n');
   }
   const path = join(productRoot, 'host.md');
-  await writeFile(path, '\uFEFFОбщий метод\n');
+  await writeFile(path, '\uFEFFShared method\n');
   return { input, host: { id: 'host:preparation', path, duties: ['research', 'sourceReviewer'] } };
 }
 
@@ -27,14 +27,14 @@ test('explicit methods preserve actual UTF-8 text and exact role paths without g
   const { input, host } = await fixture(t);
   const captured = await captureCompactMethods(input, [host]);
   assert.equal(captured.methods.length, compactMethodDeclarations(input).length + 1);
-  assert.equal(captured.methods.find((row) => row.id === host.id).text, '\uFEFFОбщий метод\n');
+  assert.equal(captured.methods.find((row) => row.id === host.id).text, '\uFEFFShared method\n');
   const prepared = { ...input, schemaVersion: 5, ...captured };
   await assertCompactMethodsCurrent(prepared);
   assert.ok(compactMethodPaths(prepared, 'research').includes(host.path));
   assert.ok(compactMethodPaths(prepared, 'sourceReviewer').includes(host.path));
   assert.deepEqual(compactMethodPaths(prepared, 'reader'), []);
   assert.deepEqual(compactMethodPaths(prepared, 'assessor'), []);
-  await writeFile(host.path, 'Изменённое обязательное правило\n');
+  await writeFile(host.path, 'Changed mandatory rule\n');
   await assert.rejects(assertCompactMethodsCurrent(prepared), { code: 'METHOD_CHANGED' });
 });
 

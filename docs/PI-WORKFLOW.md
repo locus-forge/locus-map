@@ -382,19 +382,20 @@ auditing the old origin; transport wording is not excluded from dependency compa
 existing R3/R4/R6, partial/full R4, kept-group and invalidation rules. Imported R4 values remain internal proposals with their
 original provenance; they are not fabricated v3 receipts or new physical calls.
 
-A deterministic synthetic replay of a saved 67,983-byte result exercises the real Node `finish`, observed writes, mandatory
-material reads, short return, publication, reconstruction and repeated subject admission:
+The deterministic replay uses an English adaptation of a saved result. The fixture retains the original size of
+67,983 bytes. It exercises the real Node `finish`, observed writes, mandatory material reads, short return,
+publication, reconstruction and repeated subject admission.
 
 ```sh
 node --import ./tests/setup.mjs --test tests/workflow/compact-receipt.test.mjs
 node --import ./tests/setup.mjs tests/workflow/compact-receipt-replay.mjs --out /data/map/receipt-replay
 ```
 
-The output directory stores explicitly synthetic evidence and size measurements. Source identities, revisions and R0–R6
-are preserved; runtime paths, run/call/session identities and method locations are fresh test assignments. This is not a
-successful model-backed workflow run or source-truth validation. The original failed-edit/unfinished-return trial remains
-negative evidence. The short receipt removes repeated output generation; whether a later real run fits its timeout and
-whether the reader's initial context is complete remain separate questions.
+The output directory stores synthetic evidence and size measurements. The replay preserves the fixture's source
+identities, revisions and R0–R6 payloads. It assigns fresh runtime paths, run, call and session identifiers and
+method locations. It runs no model and does not verify the source claims. The original trial failed to complete
+an edit and return a result. The short receipt avoids generating the same output twice. A future run must still
+show whether it fits the timeout and whether the reader receives the full initial context.
 
 A research `revise` returns to a phase from Request framing to Views and consumes R; an Assessment `revise` returns to Build,
 consumes O, and keeps the projection. The Build executor may fix a mechanical error within its finite call; a final mechanical

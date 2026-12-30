@@ -25,7 +25,7 @@ test('legacy chain versions retain required questions', () => {
 });
 
 test('root and view questions retain long plain text without a field length limit', () => {
-  const question = 'Как работает система?\n'.repeat(1_000);
+  const question = 'How does the system work?\n'.repeat(1_000);
   const chain = syntheticChain(), model = syntheticModel();
   chain.question = question;
   chain.views[0].question = question;

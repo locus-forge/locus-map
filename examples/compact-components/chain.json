@@ -1,12 +1,12 @@
 {
   "schemaVersion": 3,
-  "question": "Как читать компактные компонентные карточки Б?",
+  "question": "How do I read compact component cards in profile B?",
   "rootViewId": "compact",
   "views": [
     {
       "id": "compact",
-      "title": "Компоненты Map — Б",
-      "question": "Какую ответственность несёт каждый программный компонент?",
+      "title": "Map components in profile B",
+      "question": "What does each software component do?",
       "family": "semantic",
       "presentationProfile": "compact-b-structure-v1",
       "nodeIds": [
@@ -22,8 +22,8 @@
     },
     {
       "id": "original",
-      "title": "Те же компоненты — исходный вид",
-      "question": "Те же названия, ответственность и связи в прежнем оформлении c4-2b.",
+      "title": "The same components in the c4-2b layout",
+      "question": "How does the earlier layout show the same responsibilities and relationships?",
       "family": "semantic",
       "presentationProfile": "c4-2b",
       "nodeIds": [
@@ -39,8 +39,8 @@
     },
     {
       "id": "context",
-      "title": "Компоненты в окружении",
-      "question": "Какие элементы являются программой, человеком и документом?",
+      "title": "Components in context",
+      "question": "Which elements represent software, a person and a document?",
       "family": "semantic",
       "presentationProfile": "compact-b-structure-v1",
       "nodeIds": [

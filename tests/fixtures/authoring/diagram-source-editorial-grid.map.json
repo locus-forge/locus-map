@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "id": "greenhouse-keeper-editorial",
   "profile": "editorial-v5",
-  "language": "ru",
+  "language": "en",
   "title": "Greenhouse Keeper",
-  "question": "Погода превращается в потребность и команду; события клапанов обновляют учёт запаса воды.",
+  "question": "Weather readings determine demand and a watering command. Valve events update the water balance.",
   "accent": "budget",
   "nodes": [
-    {"id": "station", "label": "Погода", "kind": "external", "tag": "ИСТОЧНИК", "technology": "Station / API", "body": "Замеры T / H\nчерез integration-meteo"},
-    {"id": "reader", "label": "Сбор погоды", "tag": "ПОГОДА", "technology": "SensorCollector\nSensorSnapshot", "body": "Опрос и допуск замеров"},
-    {"id": "scheduler", "label": "Расчёт полива", "tag": "ПОЛИВ", "technology": "BedRuntime\nDemandRunner", "body": "Сроки и связь с погодой"},
-    {"id": "budget", "label": "Решение и запас", "tag": "ЗАПАС", "technology": "WaterBudget", "body": "Вода, клапаны, резервы\nСостояние в памяти"},
-    {"id": "sender", "label": "Отправка", "tag": "ЭФФЕКТ", "technology": "CommandSender", "body": "Проверка → резерв → API\nОдин владелец отправки"},
-    {"id": "valves", "label": "Клапаны", "kind": "external", "tag": "ВНЕШНИЙ API", "technology": "Modbus\nMQTT Test Bench", "body": "Выбирается профилем", "size": "wide"},
-    {"id": "rules", "label": "Правила", "kind": "library", "tag": "БИБЛИОТЕКИ", "technology": "WeatherRules / Prediction", "size": "wide"},
-    {"id": "kernel", "label": "План и лимиты", "kind": "library", "tag": "ЧИСТОЕ ЯДРО", "technology": "greenhouse.irrigation", "size": "wide"},
-    {"id": "files", "label": "Журнал и статус", "kind": "artifact", "tag": "ФАЙЛЫ", "technology": "water-facts.jsonl", "size": "wide"}
+    {"id": "station", "label": "Weather", "kind": "external", "tag": "SOURCE", "technology": "Station / API", "body": "T / H readings\nvia integration-meteo"},
+    {"id": "reader", "label": "Weather intake", "tag": "WEATHER", "technology": "SensorCollector\nSensorSnapshot", "body": "Polls and checks readings"},
+    {"id": "scheduler", "label": "Watering demand", "tag": "WATERING", "technology": "BedRuntime\nDemandRunner", "body": "Timing and weather inputs"},
+    {"id": "budget", "label": "Decision and supply", "tag": "SUPPLY", "technology": "WaterBudget", "body": "Water, valves and reserves\nState held in memory"},
+    {"id": "sender", "label": "Dispatch", "tag": "EFFECT", "technology": "CommandSender", "body": "Check → reserve → API\nOne dispatch owner"},
+    {"id": "valves", "label": "Valves", "kind": "external", "tag": "EXTERNAL API", "technology": "Modbus\nMQTT Test Bench", "body": "Selected by profile", "size": "wide"},
+    {"id": "rules", "label": "Rules", "kind": "library", "tag": "LIBRARIES", "technology": "WeatherRules / Prediction", "size": "wide"},
+    {"id": "kernel", "label": "Plan and limits", "kind": "library", "tag": "PURE CORE", "technology": "greenhouse.irrigation", "size": "wide"},
+    {"id": "files", "label": "Journal and status", "kind": "artifact", "tag": "FILES", "technology": "water-facts.jsonl", "size": "wide"}
   ],
   "relations": [
     {"id": "station-reader", "from": "station", "to": "reader", "kind": "data", "colour": "api"},
@@ -24,14 +24,14 @@
     {"id": "budget-sender", "from": "budget", "to": "sender", "kind": "data"},
     {"id": "sender-valves", "from": "sender", "to": "valves", "kind": "call", "colour": "api", "ports": {"from": {"side": "right", "at": 0.33}, "to": {"side": "left", "at": 0.33}}},
     {"id": "valve-events", "from": "valves", "to": "sender", "kind": "data", "colour": "api", "line": "dashed", "ports": {"from": {"side": "left", "at": 0.67}, "to": {"side": "right", "at": 0.67}}},
-    {"id": "apply-events", "from": "sender", "to": "budget", "kind": "data", "label": "УЧЁТ", "line": "dashed", "ports": {"from": {"side": "bottom", "at": 0.33}, "to": {"side": "bottom", "at": 0.67}}, "labelPosition": {"at": 0.5, "side": "above"}},
-    {"id": "startup-snapshot", "from": "valves", "to": "budget", "kind": "data", "label": "СТАРТ: СНИМОК", "colour": "api", "line": "dashed", "ports": {"from": {"side": "top", "at": 0.5}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "above"}},
-    {"id": "evaluate-rules", "from": "scheduler", "to": "rules", "kind": "call", "label": "РАСЧЁТ", "ports": {"from": {"side": "top", "at": 0.5}, "to": {"side": "bottom", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}},
-    {"id": "budget-kernel", "from": "budget", "to": "kernel", "kind": "call", "label": "РАСЧЁТ", "ports": {"from": {"side": "bottom", "at": 0.33}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}},
-    {"id": "append-facts", "from": "sender", "to": "files", "kind": "data", "label": "ФАКТЫ", "ports": {"from": {"side": "bottom", "at": 0.67}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}}
+    {"id": "apply-events", "from": "sender", "to": "budget", "kind": "data", "label": "ACCOUNTING", "line": "dashed", "ports": {"from": {"side": "bottom", "at": 0.33}, "to": {"side": "bottom", "at": 0.67}}, "labelPosition": {"at": 0.5, "side": "above"}},
+    {"id": "startup-snapshot", "from": "valves", "to": "budget", "kind": "data", "label": "STARTUP SNAPSHOT", "colour": "api", "line": "dashed", "ports": {"from": {"side": "top", "at": 0.5}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "above"}},
+    {"id": "evaluate-rules", "from": "scheduler", "to": "rules", "kind": "call", "label": "CALCULATION", "ports": {"from": {"side": "top", "at": 0.5}, "to": {"side": "bottom", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}},
+    {"id": "budget-kernel", "from": "budget", "to": "kernel", "kind": "call", "label": "CALCULATION", "ports": {"from": {"side": "bottom", "at": 0.33}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}},
+    {"id": "append-facts", "from": "sender", "to": "files", "kind": "data", "label": "FACTS", "ports": {"from": {"side": "bottom", "at": 0.67}, "to": {"side": "top", "at": 0.5}}, "labelPosition": {"at": 0.5, "side": "right"}}
   ],
   "areas": [
-    {"id": "app", "title": "Один Python-процесс · компоненты под управлением KeeperService", "nodes": ["reader", "scheduler", "budget", "sender", "rules", "kernel", "files"], "notes": [{"id": "startup", "text": "Запуск: keeper serve → профиль v9 + секреты → build_service"}, {"id": "contracts", "text": "Общие типы: greenhouse.contracts · грядки обрабатываются последовательно"}]}
+    {"id": "app", "title": "One Python process · components managed by KeeperService", "nodes": ["reader", "scheduler", "budget", "sender", "rules", "kernel", "files"], "notes": [{"id": "startup", "text": "Startup via keeper serve → v9 profile + secrets → build_service"}, {"id": "contracts", "text": "Shared types in greenhouse.contracts · beds run sequentially"}]}
   ],
   "layout": {
     "mode": "grid",
@@ -80,7 +80,7 @@
     }
   },
   "page": {
-    "eyebrow": "АРХИТЕКТУРА · КОМПОНЕНТНАЯ СХЕМА",
+    "eyebrow": "ARCHITECTURE · COMPONENT DIAGRAM",
     "notes": [
       {
         "id": "aside",
@@ -91,42 +91,42 @@
           2
         ],
         "tone": "aside",
-        "text": "Правило задаёт потребность.\nОбъём задаёт профиль; лимит — Irrigation.\nОтказ лимита или старый замер → без команды.\nСбор погоды использует greenhouse.weather."
+        "text": "Rules set demand.\nThe profile sets volume. Irrigation sets limits.\nA failed limit or stale reading stops dispatch.\nWeather intake uses greenhouse.weather."
       },
       {
         "id": "files-note",
         "area": "app",
         "below": "files",
-        "text": "Статус v10 пишет KeeperService."
+        "text": "KeeperService writes v10 status."
       }
     ],
     "legend": {
       "mode": "declared",
-      "title": "СВЯЗИ",
+      "title": "RELATIONS",
       "items": [
         {
           "id": "flow",
-          "label": "Передача данных / вызов",
+          "label": "Data transfer or call",
           "sample": {
             "relation": "reader-scheduler"
           }
         },
         {
           "id": "api",
-          "label": "Внешний API через адаптер",
+          "label": "External API through an adapter",
           "sample": {
             "relation": "station-reader"
           }
         },
         {
           "id": "return",
-          "label": "Обратный поток / только при старте",
+          "label": "Return flow or startup only",
           "sample": {
             "relation": "apply-events"
           }
         }
       ]
     },
-    "footer": "Вымышленный пример для тестов. Журнал и статус служат для наблюдения; Keeper не использует их для восстановления запаса."
+    "footer": "Fictional test case. Keeper uses the journal and status for monitoring only. Neither restores the water balance."
   }
 }

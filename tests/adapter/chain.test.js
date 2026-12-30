@@ -35,7 +35,7 @@ test('every contract view builds a presentation skeleton', () => {
 
 test('projection includes only evidence cited by selected nodes and edges', () => {
   const model = structuredClone(acceptedModel);
-  model.evidence = { inside: {state:'missing',reason:'Контракт'}, outside: {state:'missing',reason:'За границей вида'} };
+  model.evidence = { inside: {state:'missing',reason:'Contract'}, outside: {state:'missing',reason:'Outside this view'} };
   model.nodes.find(n=>n.id==='api').evidence=['inside']; model.nodes.find(n=>n.id==='actor').evidence=['outside'];
   const view = acceptedChain.views.find(candidate => candidate.id === 'support-components');
   const projected = projectView(model, acceptedChain, view.id);

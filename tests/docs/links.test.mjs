@@ -41,7 +41,7 @@ test('documentation index reaches every reference document', () => {
 for (const [name, markdown, expected] of [
   ['code and punctuation', '# `src/foo_bar.js`: API (v2)!', ['srcfoo_barjs-api-v2']],
   ['formatting and links', '# **Bold** *word* _emphasis_ [API](api.md) <em>text</em>', ['bold-word-emphasis-api-text']],
-  ['Unicode and symbols', '# Привет non-latin 你好 😄 + ©', ['привет-non-latin-你好---']],
+  ['Unicode and symbols', '# Overview Δ non-latin 東京 😄 + ©', ['overview-δ-non-latin-東京---']],
   ['spaces and underscores', '# A  B foo_bar - baz', ['a--b-foo_bar---baz']],
   ['duplicate collisions', '# Foo\n# Foo\n# Foo-1\n# Foo', ['foo', 'foo-1', 'foo-1-1', 'foo-2']],
   ['closing hashes and setext', '# Title ###\nOther `code`\n---', ['title', 'other-code']],

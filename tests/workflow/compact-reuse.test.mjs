@@ -165,7 +165,7 @@ test('R6 editing preserves R0–R4 and sends fresh synthesis through common admi
   input.reuse.selection.edit = {
     target: 'R6',
     unitIds: [],
-    instruction: 'Сократить подписи без изменения смысла.',
+    instruction: 'Shorten labels without changing their meaning.',
   };
   input.reuse = selectCompactReuse(contract, input, origin);
   let { state } = applyCompactReuse(contract, input);
@@ -183,7 +183,7 @@ test('full assigned unit input controls partial reuse, including first imported 
   input.reuse.selection.edit = {
     target: 'R4',
     unitIds: [ids[1]],
-    instruction: 'Перепроверить назначенный компонент.',
+    instruction: 'Recheck the assigned component.',
   };
   input.reuse = selectCompactReuse(contract, input, origin);
   const { state } = applyCompactReuse(contract, input),
@@ -216,7 +216,7 @@ test('full assigned unit input controls partial reuse, including first imported 
   modified.route.units[0].resultPrefix = 'new-prefix-';
   assert.notDeepEqual(compactUnitInputs(input, modified, ids[0]), input.reuse.units[0].originInputs);
   const catalog = structuredClone(state);
-  catalog.packet.components[0].description += ' другая обязанность';
+  catalog.packet.components[0].description += ' another responsibility';
   assert.notDeepEqual(compactUnitInputs(input, catalog, ids[0]), input.reuse.units[0].originInputs);
   const priorKnowledge = structuredClone(state);
   priorKnowledge.packet.unitResults = [structuredClone(origin.state.packet.unitResults[1])];
@@ -243,7 +243,7 @@ test('full assigned unit input controls partial reuse, including first imported 
   previousGap.packet.attempts[0].gaps.push({
     id: 'earlier-gap',
     owner: 'R0',
-    reason: 'Значимое прежнее ограничение.',
+    reason: 'Significant prior constraint.',
   });
   assert.notDeepEqual(compactUnitInputs(input, previousGap, ids[0]), input.reuse.units[0].originInputs);
 });
@@ -274,7 +274,7 @@ test('the all-imported R4 barrier needs no fresh unit and preserves each answer'
 
 for (const mutate of [
   (input) => {
-    input.request += ' Иной вопрос.';
+    input.request += ' A different question.';
   },
   (input) => {
     input.delivery.viewport.width += 1;
@@ -286,10 +286,10 @@ for (const mutate of [
     input.models.researchAuthor = 'other/model:high';
   },
   (input) => {
-    input.methods[0].text += ' Изменённый метод.';
+    input.methods[0].text += ' Changed method.';
   },
   (input) => {
-    input.instructions.roles.research += ' Новая роль.';
+    input.instructions.roles.research += ' New role.';
   },
 ])
   test('changed assigned frame/method/model conservatively refreshes the selected research', () => {
@@ -304,7 +304,7 @@ for (const mutate of [
 test('assessor-only instruction changes retain research, and old/recursive origins require fresh research', () => {
   const origin = domainReuseOrigin(),
     input = reuseCandidate(origin);
-  input.instructions.roles.assessor += ' Уточнённая оценка.';
+  input.instructions.roles.assessor += ' Revised assessment.';
   assert.equal(selectCompactReuse(contract, input, origin).prefix.through, 'R6');
   origin.native.input.schemaVersion = 4;
   assert.equal(selectCompactReuse(contract, input, origin).decisions[0].status, 'refresh');
@@ -407,7 +407,7 @@ test('single R6 import after an R7→R4 retry replays the kept R4 group and its 
 test('single R4 import after a retry continues synthesis on the kept catalog', () => {
   const origin = retriedReuseOrigin(),
     input = reuseCandidate(origin, 'R4');
-  input.reuse.selection.edit = { target: 'R6', unitIds: [], instruction: 'Сократить подписи.' };
+  input.reuse.selection.edit = { target: 'R6', unitIds: [], instruction: 'Shorten the labels.' };
   input.reuse = selectCompactReuse(contract, input, origin);
   const applied = applyCompactReuse(contract, input);
   assertImportRevisions(input, applied.applications);

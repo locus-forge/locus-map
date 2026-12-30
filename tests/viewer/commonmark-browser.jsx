@@ -98,17 +98,17 @@ try {
   assert(!card().querySelector('.lm-author-note') && !card().querySelector('[role="alert"]'), 'Admissible empty CommonMark node produced an error');
   const tableModel = structuredClone(reopened.model);
   tableModel.nodes[0].body = [
-    'Ограничения переноса до закрытия допущений:',
+    'Transfer limits while assumptions remain open',
     '',
-    '| Допущение | Политика | Область | Суть ограничения |',
+    '| Assumption | Policy | Scope | Constraint |',
     '| --- | :---: | --- | --- |',
-    '| `20261012-news-development-time` | `block` | `development_only` | Новостные признаки не подтверждены для онлайн-инференса без утечки будущего. |',
-    '| `20261206-adr010-v3-price-return-account-conditions` | `block` | `account_slice` | Доходность по барам считается без комиссий; [bad](javascript:alert(1)) <b>literal</b>. |',
+    '| `20261012-news-development-time` | `block` | `development_only` | News features still need checks for future data leakage during live inference. |',
+    '| `20261206-adr010-v3-price-return-account-conditions` | `block` | `account_slice` | Bar returns exclude fees. [bad](javascript:alert(1)) <b>literal</b>. |',
     '',
-    'Текст после таблицы остаётся в ширине заметки.',
+    'The text after the table stays within the note.',
   ].join('\n');
   tableModel.reading = {
-    files: { guide: { kind: 'markdown', name: 'guide.md', images: {}, text: '| Поле | Значение |\n| --- | --- |\n| `status` | `ready` |' } },
+    files: { guide: { kind: 'markdown', name: 'guide.md', images: {}, text: '| Field | Value |\n| --- | --- |\n| `status` | `ready` |' } },
     items: { api: ['guide'] },
   };
   api = null;

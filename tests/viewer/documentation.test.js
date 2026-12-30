@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cyrillicName } from '../fixtures/unicode.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -30,7 +31,7 @@ const selfMap = () => {
   const model = JSON.parse(readFileSync(new URL('../fixtures/chain/model.json', import.meta.url)));
   model.evidence=fixture().evidence;
   for(const node of model.nodes){node.id='node-'+node.id;node.body='Additional context distinguishes the element from its short responsibility.';node.evidence=['api-source'];}
-  for(const edge of model.edges){edge.from='node-'+edge.from;edge.to='node-'+edge.to;if(edge.kind==='sequence')edge.condition='условие '+edge.order;}
+  for(const edge of model.edges){edge.from='node-'+edge.from;edge.to='node-'+edge.to;if(edge.kind==='sequence')edge.condition='condition '+edge.order;}
   return model;
 };
 const selfChain = () => {
@@ -387,8 +388,8 @@ test('an original-only primary report has a visible full-original action and kee
   assert.equal(validAll.split(`href="${href}"`).length - 1, 4, 'all Inspector HTML link surfaces accept canonical relative HTML URLs');
 
   // Encoded non-ASCII filenames (e.g. UTF-8 bytes) remain valid while non-canonical/malformed encodings stay rejected.
-  const utf8Href = `/html/prediction/reports/%D0%BE%D1%82%D1%87%D0%B5%D1%82.html?t=${token}`;
-  const utf8FrameHref = `/html-frame/prediction/reports/%D0%BE%D1%82%D1%87%D0%B5%D1%82.html?t=${token}`;
+  const utf8Href = `/html/prediction/reports/${encodeURIComponent(cyrillicName)}.html?t=${token}`;
+  const utf8FrameHref = `/html-frame/prediction/reports/${encodeURIComponent(cyrillicName)}.html?t=${token}`;
   assert.equal(htmlUrl(utf8Href), utf8Href);
   assert.equal(htmlFrameUrl(utf8FrameHref), utf8FrameHref);
   assert.equal(htmlUrl(utf8FrameHref), undefined, 'htmlUrl must reject /html-frame/ paths');
@@ -647,7 +648,7 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   for (const item of ruModel.nodes) item.technical = { ...(item.technical ?? {}), language: 'ru' };
   const ruNode = ruModel.nodes[0];
   ruNode.evidence = [];
-  ruNode.body = 'Четыре гипотезы в очереди.';
+  ruNode.body = `Orders for ${cyrillicName}.`;
   ruNode.sources = [
     'experiments/assumptions/a.md',
     'experiments/assumptions/b.md',
@@ -669,9 +670,9 @@ test('Inspector distinguishes 1 vs N>1 materials, deduplicates exact bare source
   assert(multiRu.includes('role="listbox" aria-label="Materials"'), 'Russian multi-material card must keep English listbox label');
   assert(multiRu.includes('aria-label="Choose material: experiments/assumptions/a.md"'), 'Russian multi-material card must keep English picker trigger label');
   assert(multiRu.includes('<strong>Note</strong>'), 'Russian card must keep English Note chrome');
-  assert(multiRu.includes('Четыре гипотезы в очереди.'), 'Russian authored note content must be preserved');
-  assert(!multiRu.includes('Материалы') && !multiRu.includes('Выбрать материал') && !multiRu.includes('Заметка'));
-  assert(!multiRu.includes('Дополнительные материалы'), 'vertical accordion section must not render');
+  assert(multiRu.includes(ruNode.body), 'Russian authored note content must be preserved');
+  assert.doesNotMatch(multiRu.replaceAll(ruNode.body, ''), /\p{Script=Cyrillic}/u);
+  assert(!multiRu.includes('Additional materials'), 'vertical accordion section must not render');
   assert(!multiRu.includes('data-card-section="sources"'), 'all 4 bare sources duplicating materials must not render Sources · 4');
 
   // Partial overlap + line-range citation: keep distinct paths and line-range citations, note omitted attached files in English.
@@ -1245,7 +1246,7 @@ test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapp
   const model = fixture(), node = model.nodes[0], edge = model.edges[0];
   node.bodyFormat = edge.bodyFormat = 'commonmark-v1';
   node.body = [
-    '| Допущение | Политика | Область | Суть ограничения |',
+    '| Assumption | Policy | Scope | Constraint |',
     '| --- | :---: | --- | --- |',
     '| `20261012-news-development-time` | `block` | `development_only` | [doc](https://example.test/doc) ![bad](data:text/html,x) <script>bad()</script> |',
   ].join('\n');
@@ -1254,8 +1255,8 @@ test('Inspector renders GFM pipe tables in commonmark-v1 notes with scroll wrapp
   assert(nodeHtml.includes('<div class="lm-note-primary" data-card-section="note">'));
   assert(!nodeHtml.includes('<blockquote class="lm-author-note"'));
   assert(nodeHtml.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
-  assert(nodeHtml.includes('<th>Допущение</th>'));
-  assert(nodeHtml.includes('<th style="text-align:center">Политика</th>'));
+  assert(nodeHtml.includes('<th>Assumption</th>'));
+  assert(nodeHtml.includes('<th style="text-align:center">Policy</th>'));
   assert(nodeHtml.includes('<code>20261012-news-development-time</code>'));
   assert(nodeHtml.includes('href="https://example.test/doc"'));
   assert(!nodeHtml.includes('<img') && !nodeHtml.includes('<script>'));

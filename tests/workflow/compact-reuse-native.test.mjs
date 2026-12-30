@@ -138,7 +138,7 @@ for (const [name, alter, pattern] of [
 test('a changed real method stops the current prepared root', async (t) => {
   const fixture = await compactNativeFixture({ version: 5 });
   t.after(fixture.dispose);
-  await writeFile(fixture.input.methods[0].path, 'Изменённый текущий метод.');
+  await writeFile(fixture.input.methods[0].path, 'Changed current method.');
   await assert.rejects(loadCompactPrefix({ projectRoot: fixture.projectRoot, inputRef: fixture.inputRef, label: '', unitId: '' }, { terminalRequired: true }), /changed after preparation/u);
   assert.equal((await verifyCompactRun(fixture)).callCounts.verifiedCompleted, 2);
 });
@@ -171,7 +171,7 @@ test('roots prepared before kept R4 groups keep their exact typed schema, prefix
 test('replaying a frozen input refuses changed origin handoff instead of silently refreshing', async (t) => {
   const { origin, current } = await pair(t);
   await writeFile(origin.children[0].proposalPath, '{}');
-  await assert.rejects(verifyCompactRun(current), /Current proposal|текущ|handoff|proposal/iu);
+  await assert.rejects(verifyCompactRun(current), /handoff|proposal/iu);
 });
 test('forged prepared payload cannot bypass the actual origin replay', async (t) => {
   const { current } = await pair(t);

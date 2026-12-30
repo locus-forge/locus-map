@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cyrillicName, secondCyrillicName } from '../fixtures/unicode.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSceneSkeleton as createSceneSkeletonRaw, inspectSavedSemanticScene, inspectSemanticDrift as inspectSemanticDriftRaw, resolveSemanticSelection as resolveSemanticSelectionRaw, semanticElementId } from '../../src/adapter/index.js';
@@ -98,12 +99,13 @@ test('E2 light cards keep title, secondary text and type glyphs at accessible co
 test('E2 retains whole Russian words in a compact heading', () => {
   const model = personFixture();
   const node = model.nodes.find(node => node.id === 'component');
-  node.label = 'Нормализация и связывание';
+  node.label = `${cyrillicName} / ${secondCyrillicName}`;
+  assert.match(node.label, /\p{Script=Cyrillic}/u);
   const anatomy = nativeCardLayout(node);
   const name = anatomy.tiers.find(tier => tier.role === 'name');
   assert.equal(name.originalText, node.label);
-  assert.ok(name.text.includes('Нормализация'), name.text);
-  assert.ok(name.text.includes('связывание'), name.text);
+  assert.ok(name.text.includes(cyrillicName), name.text);
+  assert.ok(name.text.includes(secondCyrillicName), name.text);
   assert.ok(name.text.split('\n').length <= 2, name.text);
   assert.equal(inspectSemanticDrift(model, sceneFor(model)).valid, true);
 });

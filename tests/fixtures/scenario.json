@@ -1,58 +1,58 @@
 {
   "schemaVersion": 2,
   "id": "scenario-contract",
-  "title": "Проверка договора",
+  "title": "Contract check",
   "presentationProfile": "compact-b-scenario-candidate-v1",
   "nodes": [
     {
       "id": "input",
       "kind": "action",
-      "label": "Тестовый вход",
-      "body": "Значение передаётся на проверку.",
+      "label": "Test input",
+      "body": "The value goes to the check.",
       "status": "current",
       "technical": {
         "presentation": "scenario-candidate-v1",
-        "language": "ru",
-        "responsibility": "Значение передаётся на проверку."
+        "language": "en",
+        "responsibility": "The value goes to the check."
       },
       "evidence": []
     },
     {
       "id": "gate",
       "kind": "decision",
-      "label": "Условие",
-      "body": "Условие выбирает один из двух исходов.",
+      "label": "Condition",
+      "body": "The condition selects one of two outcomes.",
       "status": "current",
       "technical": {
         "presentation": "scenario-candidate-v1",
-        "language": "ru",
-        "responsibility": "Условие выбирает один из двух исходов."
+        "language": "en",
+        "responsibility": "The condition selects one of two outcomes."
       },
       "evidence": []
     },
     {
       "id": "yes",
       "kind": "outcome",
-      "label": "Принято",
-      "body": "Разрешённый исход.",
+      "label": "Accepted",
+      "body": "Allowed outcome.",
       "status": "current",
       "technical": {
         "presentation": "scenario-candidate-v1",
-        "language": "ru",
-        "responsibility": "Разрешённый исход."
+        "language": "en",
+        "responsibility": "Allowed outcome."
       },
       "evidence": []
     },
     {
       "id": "no",
       "kind": "outcome",
-      "label": "Отклонено",
-      "body": "Отклонённый исход.",
+      "label": "Rejected",
+      "body": "Rejected outcome.",
       "status": "current",
       "technical": {
         "presentation": "scenario-candidate-v1",
-        "language": "ru",
-        "responsibility": "Отклонённый исход."
+        "language": "en",
+        "responsibility": "Rejected outcome."
       },
       "evidence": []
     }
@@ -64,7 +64,7 @@
       "to": "gate",
       "kind": "data",
       "status": "current",
-      "label": "передаёт значение",
+      "label": "sends the value",
       "evidence": []
     },
     {
@@ -72,9 +72,9 @@
       "from": "gate",
       "to": "yes",
       "kind": "decision",
-      "condition": "условие выполнено",
+      "condition": "condition met",
       "status": "current",
-      "label": "условие выполнено",
+      "label": "condition met",
       "evidence": []
     },
     {
@@ -82,9 +82,9 @@
       "from": "gate",
       "to": "no",
       "kind": "decision",
-      "condition": "условие не выполнено",
+      "condition": "condition not met",
       "status": "current",
-      "label": "условие не выполнено",
+      "label": "condition not met",
       "evidence": []
     }
   ],

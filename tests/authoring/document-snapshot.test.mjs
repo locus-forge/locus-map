@@ -16,7 +16,7 @@ import { promisify } from 'node:util';
 async function fixture() {
   const root = await realpath(await mkdtemp(resolve(tmpdir(), 'map-document-')));
   const origin = resolve(root, 'origin'); await mkdir(origin);
-  await writeFile(resolve(origin, 'source.md'), 'Первоначальное основание.\n');
+  await writeFile(resolve(origin, 'source.md'), 'Original evidence.\n');
   return { root, origin, sources: [{ type: 'document', identity: 'external/source.md', root: origin, path: 'source.md', revision: 'snapshot', originRoot: '', originPath: '' }] };
 }
 const has = code => error => error.diagnostics?.[0]?.code === code;
@@ -30,7 +30,7 @@ test('snapshot selection is read-only, exact bytes are fixed before research and
     const cited = [{ id: 'document', type: 'document', path: x.sources[0].identity, revision: sources[0].revision, lines: { start: 1, end: 1 } }];
     const evidence = await materializeSourceEvidence(cited, bindings);
     assert.equal((await observeDocumentOrigins(cited, bindings))[0].status, 'unchanged');
-    await writeFile(resolve(x.origin, 'source.md'), 'Новое основание.\n');
+    await writeFile(resolve(x.origin, 'source.md'), 'New evidence.\n');
     assert.equal((await observeDocumentOrigins(cited, bindings))[0].status, 'changed');
     assert.deepEqual(await materializeSourceEvidence(cited, bindings), evidence);
     await rm(resolve(x.origin, 'source.md'));
@@ -38,22 +38,22 @@ test('snapshot selection is read-only, exact bytes are fixed before research and
     assert.equal(JSON.stringify(await observeDocumentOrigins(cited, bindings)).includes(x.origin), false);
     assert.equal(Object.hasOwn((await observeDocumentOrigins(cited, bindings))[0], 'origin'), false);
     assert.deepEqual(await materializeSourceEvidence(cited, bindings), evidence);
-    assert.equal(await readFile(resolve(directory, sources[0].path), 'utf8'), 'Первоначальное основание.\n');
+    assert.equal(await readFile(resolve(directory, sources[0].path), 'utf8'), 'Original evidence.\n');
     await assert.rejects(inspectDocumentSnapshots(x.sources, directory), has('SNAPSHOT_EXISTS'));
-    await writeFile(resolve(directory, sources[0].path), 'Подмена принятой копии.\n');
+    await writeFile(resolve(directory, sources[0].path), 'Tampered accepted copy.\n');
     await assert.rejects(materializeSourceEvidence(cited, bindings), has('DOCUMENT_SNAPSHOT_CHANGED'));
   } finally { await rm(x.root, { recursive: true, force: true }); }
 });
 
-for (const failure of ['chromium', 'product', 'output']) test(`поздний отказ подготовщика ${failure} убирает только новые копии`, async () => {
+for (const failure of ['chromium', 'product', 'output']) test(`late preparation failure (${failure}) removes only new copies`, async () => {
   const x = await fixture();
   try {
     const input = { ...compactInput(), schemaVersion: 5, executionMode: 'fresh' };
     Object.assign(input, { projectRoot: x.root, productRoot: fileURLToPath(new URL('../../', import.meta.url)).replace(/\/$/u, ''), artifactRoot: resolve(x.root, 'output'), chromiumPath: process.execPath, sources: x.sources });
-    const previous = resolve(x.root, 'previous'); await mkdir(previous); await writeFile(resolve(previous, 'keep'), 'Не менять');
+    const previous = resolve(x.root, 'previous'); await mkdir(previous); await writeFile(resolve(previous, 'keep'), 'Do not change');
     if (failure === 'chromium') input.chromiumPath = resolve(x.root, 'missing-chromium');
     if (failure === 'product') {
-      // Методы доступны на первом проходе; отсутствует только команда, проверяемая после копирования.
+      // Methods pass the initial read. Only the command checked after copying is missing.
       const product = input.productRoot, partial = resolve(x.root,'partial-product');
       for (const {path} of compactMethodDeclarations({productRoot:product})) {
         const destination = resolve(partial,relative(product,path));
@@ -72,8 +72,8 @@ for (const failure of ['chromium', 'product', 'output']) test(`поздний о
         && !error.stderr.includes('CURRENT_LAUNCH_REQUIRED') && !error.stderr.includes('METHOD_UNAVAILABLE');
     });
     await assert.rejects(stat(snapshots), { code: 'ENOENT' });
-    assert.equal(await readFile(resolve(x.origin, 'source.md'), 'utf8'), 'Первоначальное основание.\n');
-    assert.equal(await readFile(resolve(previous, 'keep'), 'utf8'), 'Не менять');
+    assert.equal(await readFile(resolve(x.origin, 'source.md'), 'utf8'), 'Original evidence.\n');
+    assert.equal(await readFile(resolve(previous, 'keep'), 'utf8'), 'Do not change');
     if (failure === 'output') assert.equal((await stat(input.artifactRoot)).isDirectory(), true);
   } finally { await rm(x.root, { recursive: true, force: true }); }
 });
@@ -83,11 +83,11 @@ test('a document changed during copying does not publish completed inputs or tou
     const first = await inspectDocumentSnapshots(x.sources, resolve(x.root, 'first'));
     await materializeDocumentSnapshots(first);
     const later = await inspectDocumentSnapshots(x.sources, resolve(x.root, 'later'));
-    await writeFile(resolve(x.origin, 'source.md'), 'Изменение после выбора.\n');
+    await writeFile(resolve(x.origin, 'source.md'), 'Changed after selection.\n');
     await assert.rejects(materializeDocumentSnapshots(later), has('DOCUMENT_CHANGED_DURING_SNAPSHOT'));
     await assert.rejects(stat(later.root), { code: 'ENOENT' });
-    assert.equal(await readFile(resolve(first.root, first.sources[0].path), 'utf8'), 'Первоначальное основание.\n');
-    assert.equal(await readFile(resolve(x.origin, 'source.md'), 'utf8'), 'Изменение после выбора.\n');
+    assert.equal(await readFile(resolve(first.root, first.sources[0].path), 'utf8'), 'Original evidence.\n');
+    assert.equal(await readFile(resolve(x.origin, 'source.md'), 'utf8'), 'Changed after selection.\n');
   } finally { await rm(x.root, { recursive: true, force: true }); }
 });
 test('source paths, selected revisions, symlinks and launch snapshot identities fail before research', async () => {
