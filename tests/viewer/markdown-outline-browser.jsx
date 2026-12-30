@@ -9,8 +9,8 @@ import { Inspector } from '../../src/viewer/Inspector.jsx';
 const indexes = indexModel(model);
 const paragraph = 'Check the status of the delivery worker before retrying the batch.\n\n'.repeat(24);
 const text = [
-  '---', 'title: Hidden', '---', '# Runbook', '', paragraph, '## **Обзор**', '', paragraph,
-  '~~~', '# Ignored', '~~~', '#### [Обзор](https://example.org)', '', paragraph, '###### Last',
+  '---', 'title: Hidden', '---', '# Runbook', '', paragraph, '## **Overview Δ**', '', paragraph,
+  '~~~', '# Ignored', '~~~', '#### [Overview Δ](https://example.org)', '', paragraph, '###### Last',
 ].join('\n');
 const pending = [];
 const binding = {
@@ -33,7 +33,7 @@ model.reading = {
     other: { kind: 'original', sourcePath: 'docs/other.pdf' },
   },
   items: { api: ['guide', 'local', 'single', 'empty', 'other'], worker: ['empty'] },
-  fragments: { api: { local: 'обзор-1', empty: 'missing' } },
+  fragments: { api: { local: 'overview-δ-1', empty: 'missing' } },
 };
 const linked = text.replace('Runbook', 'Linked guide').replace('title: Hidden', 'title: Hidden\nauthor: Example').replaceAll('\n', '\r\n');
 window.outlineFixture = {

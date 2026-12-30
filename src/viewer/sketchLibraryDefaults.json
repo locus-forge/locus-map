@@ -5,7 +5,7 @@
   "libraryItems": [
     {
       "id": "example-experiment-card",
-      "name": "Карточка эксперимента",
+      "name": "Experiment card",
       "status": "unpublished",
       "created": 1796611161391,
       "elements": [
@@ -103,12 +103,12 @@
           "height": 12.6,
           "fontSize": 10.5,
           "fontFamily": 3,
-          "text": "ЧЕРНОВИК",
+          "text": "DRAFT",
           "textAlign": "center",
           "verticalAlign": "top",
           "baseline": 9,
           "containerId": null,
-          "originalText": "ЧЕРНОВИК",
+          "originalText": "DRAFT",
           "lineHeight": 1.2
         },
         {
@@ -141,12 +141,12 @@
           "height": 18.3,
           "fontSize": 15,
           "fontFamily": 5,
-          "text": "Название эксперимента",
+          "text": "Experiment name",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 13,
           "containerId": null,
-          "originalText": "Название эксперимента",
+          "originalText": "Experiment name",
           "lineHeight": 1.22
         },
         {
@@ -179,12 +179,12 @@
           "height": 13.2,
           "fontSize": 11,
           "fontFamily": 3,
-          "text": "Демонстрационный шаблон",
+          "text": "Example template",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 9,
           "containerId": null,
-          "originalText": "Демонстрационный шаблон",
+          "originalText": "Example template",
           "lineHeight": 1.2
         },
         {
@@ -299,12 +299,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 5,
-          "text": "Какую гипотезу проверяем?",
+          "text": "What are we testing?",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Какую гипотезу проверяем?",
+          "originalText": "What are we testing?",
           "lineHeight": 1.22
         },
         {
@@ -375,12 +375,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 3,
-          "text": "С чем сравниваем?",
+          "text": "What is the baseline?",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "С чем сравниваем?",
+          "originalText": "What is the baseline?",
           "lineHeight": 1.22
         },
         {
@@ -451,12 +451,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 5,
-          "text": "На каких данных?",
+          "text": "How far ahead do we predict?",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "На каких данных?",
+          "originalText": "How far ahead do we predict?",
           "lineHeight": 1.22
         },
         {
@@ -527,12 +527,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 3,
-          "text": "Как принимаем решение?",
+          "text": "How will we decide?",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Как принимаем решение?",
+          "originalText": "How will we decide?",
           "lineHeight": 1.22
         },
         {
@@ -597,12 +597,12 @@
           "height": 12.6,
           "fontSize": 10.5,
           "fontFamily": 5,
-          "text": "МОДЕЛЬ",
+          "text": "MODEL",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 9,
           "containerId": null,
-          "originalText": "МОДЕЛЬ",
+          "originalText": "MODEL",
           "lineHeight": 1.2
         },
         {
@@ -635,12 +635,12 @@
           "height": 14.26,
           "fontSize": 11.5,
           "fontFamily": 3,
-          "text": "Укажите модель и метрику.",
+          "text": "Name the model and metric.",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Укажите модель и метрику.",
+          "originalText": "Name the model and metric.",
           "lineHeight": 1.24
         },
         {
@@ -705,12 +705,12 @@
           "height": 12.6,
           "fontSize": 10.5,
           "fontFamily": 5,
-          "text": "КАЧЕСТВО ПРОГНОЗА",
+          "text": "FORECAST QUALITY",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 9,
           "containerId": null,
-          "originalText": "КАЧЕСТВО ПРОГНОЗА",
+          "originalText": "FORECAST QUALITY",
           "lineHeight": 1.2
         },
         {
@@ -743,12 +743,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 5,
-          "text": "Метрика",
+          "text": "Metric",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Метрика",
+          "originalText": "Metric",
           "lineHeight": 1.22
         },
         {
@@ -781,12 +781,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 3,
-          "text": "Заполнить",
+          "text": "Fill in",
           "textAlign": "right",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Заполнить",
+          "originalText": "Fill in",
           "lineHeight": 1.22
         },
         {
@@ -851,12 +851,12 @@
           "height": 12.6,
           "fontSize": 10.5,
           "fontFamily": 5,
-          "text": "РЕЗУЛЬТАТ СЧЁТА",
+          "text": "ACCOUNT RESULT",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 9,
           "containerId": null,
-          "originalText": "РЕЗУЛЬТАТ СЧЁТА",
+          "originalText": "ACCOUNT RESULT",
           "lineHeight": 1.2
         },
         {
@@ -889,12 +889,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 5,
-          "text": "Результат",
+          "text": "Result",
           "textAlign": "left",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Результат",
+          "originalText": "Result",
           "lineHeight": 1.22
         },
         {
@@ -927,12 +927,12 @@
           "height": 14.03,
           "fontSize": 11.5,
           "fontFamily": 3,
-          "text": "Заполнить",
+          "text": "Fill in",
           "textAlign": "right",
           "verticalAlign": "top",
           "baseline": 10,
           "containerId": null,
-          "originalText": "Заполнить",
+          "originalText": "Fill in",
           "lineHeight": 1.22
         }
       ]

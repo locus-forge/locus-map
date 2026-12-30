@@ -28,7 +28,7 @@ const productRoot = new URL('../../', import.meta.url).pathname;
 const authorPath = new URL('../fixtures/authoring/map.mjs', import.meta.url).pathname;
 
 test('browser result transport round-trips nonbreaking spaces and HTML metacharacters', () => {
-  const value = { ok: true, text: 'Русский\u00a0текст & <guard>' };
+  const value = { ok: true, text: 'Unicode\u00a0text Δ & <guard>' };
   const encoded = Buffer.from(JSON.stringify(value), 'utf8').toString('base64');
   assert.deepEqual(decodeBrowserResult(`<pre id="result">${encoded}</pre>`), value);
 });
@@ -288,7 +288,7 @@ test('an existing output directory is refused before any build work starts', asy
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-// Источник обязательного факта может не совпадать с источником экранного узла.
+// A required fact and the displayed node can cite different sources.
 test('the builder resolves essential fact evidence before running any author or geometry', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'v2-fact-only-evidence-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -310,7 +310,7 @@ test('the builder resolves essential fact evidence before running any author or 
   assert.equal((await readdir(directory)).some(name => name.includes('staging') || name === 'output'), false);
 });
 
-test('неудачный реальный расчёт метрик возвращает view/value/limit и не оставляет успешный каталог', async t => {
+test('a real measurement failure returns the view, value and limit without leaving a successful build directory', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'built-threshold-refusal-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const inputs = await fixtureInputs(directory), outputDir = join(directory, 'output');
@@ -333,13 +333,13 @@ test('неудачный реальный расчёт метрик возвра
   assert(!(await readdir(directory)).some(name => name === 'output' || name.includes('.staging-')));
 });
 
-test('изменённый restore не проходит по одним флагам или прежним counts', async t => {
+test('flags and unchanged counts cannot conceal a changed restored scene', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'built-restore-refusal-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const inputs = await fixtureInputs(directory), outputDir = join(directory, 'output');
   let restoreCalled = false;
-  // Отрицательная проверка протокола с заменителями. Настоящий Chromium
-  // проверяется отдельно; эта имитация не может выпустить успешный результат.
+  // This negative case uses protocol doubles. A separate test exercises Chromium.
+  // The simulated response cannot produce a successful build.
   const browserBuilder = async args => {
     const result = await browserDouble(args), png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
     result.images = Object.fromEntries(args.chain.views.map(view => [view.id, png.toString('base64')]));
@@ -364,7 +364,7 @@ test('изменённый restore не проходит по одним фла�
   assert(!(await readdir(directory)).some(name => name === 'output' || name.includes('.staging-')));
 });
 
-test('немаркированные подставные обработчики не получают verified даже при совпавших сценах и официальных флагах', async t => {
+test('unmarked test doubles cannot earn verified status with matching scenes and official flags', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'unlabelled-browser-double-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const inputs = await fixtureInputs(directory), outputDir = join(directory, 'output');
@@ -390,7 +390,7 @@ test('немаркированные подставные обработчики
   await assert.rejects(verifyMapOutput({}, { build: { buildPath: join(outputDir, 'build.json'), bundlePath: result.bundlePath } }), { code: 'BUILD_PROOF' });
 });
 
-test('чужой пустой каталог, созданный во время сборки, не заменяется и не удаляется', async t => {
+test('an unrelated empty directory created during the build survives without replacement', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'concurrent-output-owner-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const inputs = await fixtureInputs(directory), outputDir = join(directory, 'output');

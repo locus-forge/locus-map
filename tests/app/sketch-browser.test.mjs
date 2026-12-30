@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cyrillicName } from '../fixtures/unicode.mjs';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ const require = createRequire(import.meta.url);
 const drawRequire = createRequire(require.resolve('@locus-forge/locus-draw/package.json'));
 const wait = { timeout: 10000 };
 const imagePath = new URL('../fixtures/contract/assets/request-flow.png', import.meta.url);
-const russian = 'План недели';
+const unicodeName = `Weekly plan ${cyrillicName}`;
 
 const browserOptions = {
   skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' ? 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.' : false,
@@ -120,10 +121,10 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await draw('arrow', 491, 325, 709, 325);
   await page.keyboard.press('Escape');
   await status('Unsaved changes');
-  await nameDrawing(russian);
+  await nameDrawing(unicodeName);
   await status('Saved');
-  assert.deepEqual((await fs.readdir(maps)).filter(name => !name.startsWith('.')), [russian]);
-  const file = join(maps, russian, russian + '.excalidraw');
+  assert.deepEqual((await fs.readdir(maps)).filter(name => !name.startsWith('.')), [unicodeName]);
+  const file = join(maps, unicodeName, unicodeName + '.excalidraw');
   const initial = JSON.parse(await fs.readFile(file, 'utf8'));
   const [box, destination] = initial.elements.filter(element => element.type === 'rectangle');
   const label = initial.elements.find(element => element.type === 'text');
@@ -203,7 +204,7 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   await button('New drawing').click(wait);
   await page.getByRole('region', { name: 'New drawing', exact: true }).waitFor(wait);
   await draw('rectangle', 290, 330, 400, 450);
-  await nameDrawing(russian);
+  await nameDrawing(unicodeName);
   await status('A drawing or topic with that name already exists. Choose a different name.');
   assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), updated);
   await button('New drawing').click(wait);
@@ -214,8 +215,8 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   assert.equal(retry.elements[0].type, 'rectangle');
 
   await page.goto((await launch()).href);
-  await button(russian).click(wait);
-  await page.locator('.lm-project-active article').getByRole('region', { name: russian, exact: true }).waitFor(wait);
+  await button(unicodeName).click(wait);
+  await page.locator('.lm-project-active article').getByRole('region', { name: unicodeName, exact: true }).waitFor(wait);
   assert.equal(await button('View').getAttribute('aria-pressed'), 'true');
   assert.equal(await button('Edit').getAttribute('aria-pressed'), 'false');
   assert.equal(await page.locator('.lm-project-active [data-testid="toolbar-rectangle"]').count(), 0);
@@ -257,11 +258,11 @@ test('the CLI viewer saves and restores native drawing tools and refreshes along
   assert.equal(reopened.files[image.fileId].dataURL, updated.files[image.fileId].dataURL);
 
   await page.goto((await launch(['--port', '0', '--read-only'])).href);
-  await button(russian).click(wait);
-  await page.locator('.lm-project-active article').getByRole('region', { name: russian, exact: true }).waitFor(wait);
+  await button(unicodeName).click(wait);
+  await page.locator('.lm-project-active article').getByRole('region', { name: unicodeName, exact: true }).waitFor(wait);
   const downloading = page.waitForEvent('download');
   await button('Download a copy').click(wait);
-  assert.equal((await downloading).suggestedFilename(), russian + '.excalidraw');
+  assert.equal((await downloading).suggestedFilename(), unicodeName + '.excalidraw');
   assert.equal(await button('Save drawing').isDisabled(), true);
 });
 

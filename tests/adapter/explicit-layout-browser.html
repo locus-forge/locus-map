@@ -34,7 +34,7 @@ try {
   checks.push('Semantic facts and evidence unchanged; actual converted geometry improves card clearance');
   const c = scene.elements.find(e => e.id === semanticElementId('node', 'c'));
   const a = scene.elements.find(e => e.id === semanticElementId('node', 'a'));
-  assert(c.y > a.y + a.height, 'Карточка C должна быть ниже A');
+  assert(c.y > a.y + a.height, 'Card C must be below A');
   const restored = restore(JSON.parse(JSON.stringify(scene)), null, null, { repairBindings: true, refreshDimensions: true });
   assert(inspectSemanticDrift(model, restored.elements).valid, 'Official restore lost semantics');
   for (const candidate of [scene, restored]) {
@@ -59,7 +59,7 @@ try {
       assert(Math.abs(node.x - point.x) <= 1 && Math.abs(node.y - point.y) <= 1, `${id}: authored node position moved`);
     }
   }
-  checks.push('Нижняя карточка; официальные преобразование и открытие сохраняют позиции подписей, идентичности и привязки');
+  checks.push('The lower card retains label positions, identities and bindings through official conversion and reopen');
   const automaticModel = structuredClone(beforeModel);
   automaticModel.layout = {
     family: 'semantic', direction: 'TB',

@@ -1,4 +1,4 @@
-/** Labeled synthetic replay of saved subject content, never a model-backed Pi run. */
+/** Replay the English fixture through Node without running a model or Pi. */
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -38,7 +38,7 @@ export async function replayLargeReceipt(directory) {
     const receiptBytes = Buffer.byteLength(JSON.stringify(receipt));
     assert.ok(receiptBytes < 2048);
     const result = {
-      provenance: 'Synthetic successful write, mandatory material reads, real Node finish, native-format completion and publication; no models or Pi workflow executed.',
+      provenance: 'Synthetic replay of an English adaptation of a saved result. The test simulates the write, material reads, native completion and publication, runs the real Node finish, and uses no models or Pi workflow.',
       fixture: 'tests/fixtures/workflow/compact-large-response.json',
       originalResultBytes: originalBytes.length, materializedResultBytes: materialized.length, receiptBytes,
       workflowReturnBytes: Buffer.byteLength(JSON.stringify(returned)), responseReads: responseReads.length,
@@ -48,7 +48,7 @@ export async function replayLargeReceipt(directory) {
       replacedEnvironment: ['projectRoot and run/call/session identities', 'productRoot and captured method file locations',
         'artifactRoot and assigned call paths', 'chromiumPath (synthetic regular file, never executed)',
         'source root (same repository identity and exact saved revisions)'],
-      preservedSubject: ['R0–R6 payloads', 'original question, scope, language, audience and delivery',
+      preservedSubject: ['English fixture R0–R6 payloads', 'fixture question, scope, language, audience and delivery',
         'source identities, paths and revisions', 'proposal revision and Node decision'],
       syntheticProjectRoot: fixture.projectRoot,
     };

@@ -470,10 +470,10 @@ test('one repair upgrades an ordinary first limit when later neighbors are trunc
 
 for (const shape of ['orthogonal', 'curved']) test(`opposite ${shape} routes and anchors return exactly on native-shaped Undo and Redo after framed card moves`, async () => {
  const source={schemaVersion:1,id:'opposite-parcels',title:'Parcel exchange',question:'Which parcel returns?',profile:'c4-reference-v1',
-  nodes:[{id:'sender',label:'Заказы',technology:'OrderService',body:'Принимает заявку и хранит её состояние.'},
-   {id:'receiver',label:'Склад',technology:'StockAdapter',body:'Резервирует товар и подтверждает отгрузку.'}],
-  relations:[{id:'outbound',from:'sender',to:'receiver',label:'снимок; допущенная заявка'},
-   {id:'inbound',from:'receiver',to:'sender',label:'события и подтверждения'}],
+  nodes:[{id:'sender',label:'Orders',technology:'OrderService',body:'Accepts the order and tracks its state.'},
+   {id:'receiver',label:'Warehouse',technology:'StockAdapter',body:'Reserves stock and confirms shipment.'}],
+  relations:[{id:'outbound',from:'sender',to:'receiver',label:'snapshot of accepted requests'},
+   {id:'inbound',from:'receiver',to:'sender',label:'events and acknowledgments'}],
   layout:{mode:'grid',routing:shape,cells:{sender:[0,0],receiver:[0,1]},gap:[128,96]},page:{legend:false}};
  const {model,chain}=compileDiagramSource(source),projection=projectedModel(model,chain.views[0]),viewId=chain.rootViewId;
  const built=sceneFor(projection);

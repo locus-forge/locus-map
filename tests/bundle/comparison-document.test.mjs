@@ -36,12 +36,12 @@ test('comparison input refuses symlinks and admits only the explicit unsupported
   const owner = await openLocalDocumentForComparison({ filePath });
   assert.equal((await owner.read()).loaded.scenes, undefined);
   await owner.close();
-  old.model.title = 'Подмена без изменения манифеста';
+  old.model.title = 'Changed title with an unchanged manifest';
   await fs.writeFile(filePath, JSON.stringify(old));
   await assert.rejects(openLocalDocumentForComparison({ filePath }), { code: 'INTEGRITY_MISMATCH' });
 });
 
-test('прежний снимок отказывает некорректному UTF-8 без замены байтов', async (t) => {
+test('previous snapshot rejects malformed UTF-8 without replacing bytes', async (t) => {
   const { filePath } = await setup(t);
   const bytes = Buffer.from([123, 34, 120, 34, 58, 34, 255, 34, 125]);
   await fs.writeFile(filePath, bytes);

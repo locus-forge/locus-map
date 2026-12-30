@@ -19,7 +19,7 @@ import { currentCompactInstructions, compactDuties } from '../../scripts/lib/wor
 import { physical, researchResponse } from './compact-fixtures.mjs';
 import { contract } from './fixtures.mjs';
 
-test('67,983-byte saved subject crosses workflow_return only as a short v3 receipt and is re-admitted', async t => {
+test('67,983-byte English fixture crosses workflow_return only as a short v3 receipt and is re-admitted', async t => {
   const result = await replayLargeReceipt();
   assert.equal(result.nextDuty, 'sourceReviewer');
   assert.equal(result.materializedResultBytes, 67983);

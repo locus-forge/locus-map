@@ -23,7 +23,7 @@ test('a browser worker only captions builds with valid versions and matching cha
   assert.throws(() => admit({ chain: { views: [{ id: 'other' }] }, provenance }), has('BROWSER_PROTOCOL'));
 });
 
-test('штатное ожидание принимает полный ответ страницы и закрывает процесс, потомка, сервер и профиль', async t => {
+test('successful wait receives the full page response and closes the process, child, server and profile', async t => {
   const x = await fakeBrowser(t, "process.stderr.write('SUCCESS_TEARDOWN_STDERR'); await fetch(endpoint, { method: 'POST', body: payload });");
   assert.deepEqual(await runBrowserBuild({ projectRoot: root, model: {}, chromiumPath: x.executable, timeoutMs: 10000 }), result);
   await cleaned(x.receipt);
@@ -73,12 +73,12 @@ test('page diagnostics pass through unchanged without selected-browser advice', 
   });
   await cleaned(x.receipt);
 });
-test('отмена ограниченного процесса работает и до его запуска', async () => {
+test('a bounded process can be cancelled before launch', async () => {
   const controller = new AbortController(); controller.abort();
   await assert.rejects(execFileBounded(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { timeoutMs: 5000, signal: controller.signal }), { code: 'ABORT_ERR' });
 });
 
-for (const phase of ['configure', 'listen', 'close']) test(`общий срок ограничивает зависший Vite ${phase} и очищает собственные ресурсы`, async t => {
+for (const phase of ['configure', 'listen', 'close']) test(`the shared deadline stops stalled Vite ${phase} and cleans up owned resources`, async t => {
   const directory = await mkdtemp(resolve(tmpdir(), 'map-vite-lifecycle-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const ownerPath = resolve(directory, 'owner.json');
@@ -96,7 +96,7 @@ export default { plugins: [{
   const x = await fakeBrowser(t, "await fetch(endpoint, {method:'POST',body:payload});");
   const start = Date.now();
   await assert.rejects(runBrowserBuild({ projectRoot: directory, model: {}, chromiumPath: x.executable, timeoutMs: 2500 }), has('BROWSER_TIMEOUT'));
-  assert.ok(Date.now() - start < 6500, 'Работа и ограниченная завершающая очистка укладываются в объявленные сроки');
+  assert.ok(Date.now() - start < 6500, 'Work and final cleanup must finish within the stated deadlines');
   const owner = JSON.parse(await readFile(ownerPath, 'utf8'));
   assert.equal(alive(owner.pid), false);
   await assert.rejects(stat(owner.profile), { code: 'ENOENT' });
@@ -109,7 +109,7 @@ async function workerCall(operation, profile, value) {
   const { stdout } = await execFileBounded(process.execPath, [worker, operation, profile], { input: JSON.stringify(value), timeoutMs: 5000 });
   return JSON.parse(stdout);
 }
-test('реальный worker отказывает лишним и отсутствующим входам до создания профиля', async () => {
+test('the real worker rejects missing and extra inputs before creating a profile', async () => {
   const value = { mode: 'build', projectRoot: root, model: {}, chromiumPath: process.execPath, viewport: { width: 1440, height: 900 }, timeoutMs: 5000, ownerToken: randomUUID() };
   const missing = key => Object.fromEntries(Object.entries(value).filter(([field]) => field !== key));
   for (const input of [{ ...value, extra: true }, missing('model'), missing('viewport'), missing('ownerToken'), { ...value, chain: [] },
@@ -122,14 +122,14 @@ test('реальный worker отказывает лишним и отсутс�
     await assert.rejects(stat(profile), { code: 'ENOENT' });
   }
 });
-test('родитель закрывает envelope, результат и подтверждение cleanup', () => {
+test('the parent enforces closed schemas for the envelope, result and cleanup receipt', () => {
   for (const reply of [{ ok: true }, { ok: true, result, extra: true }, { ok: true, result: { ...result, extra: true } }, { ok: true, result: { ok: true, viewport: result.viewport } }, { ok: false, message: 'bad', diagnostics: [] }]) {
     assert.throws(() => admitBrowserWorkerReply(reply, '--run'));
   }
   assert.throws(() => admitBrowserWorkerReply({ ok: true }, '--cleanup'), has('BROWSER_PROTOCOL'));
   assert.throws(() => admitBrowserWorkerReply({ ok: true, operation: 'cleanup', extra: true }, '--cleanup'), has('BROWSER_PROTOCOL'));
 });
-test('закрытый browser result требует export snapshot только для статической поставки', () => {
+test('the browser result requires an export snapshot only for static delivery', () => {
   const staticResult = { ...result, staticDelivery: true, exportScenes: {}, checks: [] };
   assert.deepEqual(admitBrowserWorkerReply({ ok: true, result: staticResult }, '--run'), staticResult);
   for (const changed of [
@@ -169,7 +169,7 @@ test('source delivery binds the frame, dimensions and reading scale to the actua
     { ...framed, readingImages: framed.images },
   ]) assert.throws(() => admitBrowserWorkerReply({ ok: true, result: changed }, '--run'));
 });
-test('родитель отказывает фактическому stdout worker с лишним полем и сохраняет cleanup', async t => {
+test('the parent rejects an extra field on worker stdout and still cleans up', async t => {
   const directory = await mkdtemp(resolve(tmpdir(), 'map-worker-reply-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const receipt = resolve(directory, 'profile.txt');
@@ -177,7 +177,7 @@ test('родитель отказывает фактическому stdout work
   await assert.rejects(runBrowserBuild({ projectRoot: directory, model: {}, chromiumPath: process.execPath, timeoutMs: 10000 }), has('BROWSER_PROTOCOL'));
   await assert.rejects(stat(await readFile(receipt, 'utf8')), { code: 'ENOENT' });
 });
-for (const mode of ['missing', 'wrong', 'symlink']) test(`cleanup сохраняет чужой каталог с подходящим именем: ${mode}`, async t => {
+for (const mode of ['missing', 'wrong', 'symlink']) test(`cleanup preserves a directory with the expected name owned by someone else (${mode})`, async t => {
   const profile = resolve(tmpdir(), 'locus-map-build-browser-' + randomUUID());
   await mkdir(profile); t.after(() => rm(profile, { recursive: true, force: true }));
   await writeFile(resolve(profile, 'foreign.txt'), 'Preserve me');
@@ -191,7 +191,7 @@ for (const mode of ['missing', 'wrong', 'symlink']) test(`cleanup сохраня
   assert.equal(reply.ok, false); assert.ok(reply.diagnostics.some(row => row.code === 'BROWSER_PROFILE_OWNERSHIP'));
   assert.equal(await readFile(resolve(profile, 'foreign.txt'), 'utf8'), 'Preserve me');
 });
-test('ошибка очистки не скрывает исходный отказ и не удаляет каталог с изменённым владельцем', async t => {
+test('cleanup errors preserve the original refusal and spare a directory whose owner changed', async t => {
   const x = await fakeBrowser(t, `const profile=process.argv.find(value=>value.startsWith('--user-data-dir=')).split('=').slice(1).join('=');
 await writeFile(profile+'/.locus-map-owner.json',JSON.stringify({ownerToken:'00000000-0000-4000-8000-000000000000'}));
 await fetch(endpoint,{method:'POST',body:Buffer.from(JSON.stringify({ok:false,code:'PAGE_FAILURE',message:'Page failed',diagnostics:[]})).toString('base64')});`);
@@ -205,7 +205,7 @@ await fetch(endpoint,{method:'POST',body:Buffer.from(JSON.stringify({ok:false,co
   assert.equal(alive(info.childPid), false);
 });
 
-test('restore worker требует собственный закрытый вход и не принимает build-ответ вместо восстановления', async t => {
+test('the restore worker rejects build responses and enforces its own input schema', async t => {
   const valid = { mode: 'restore', projectRoot: root, bundle: '{}', chromiumPath: process.execPath,
     viewport: { width: 1440, height: 900 }, timeoutMs: 5000, ownerToken: randomUUID() };
   for (const input of [{ ...valid, model: {} }, { ...valid, bundle: undefined }, { ...valid, mode: 'other' }]) {

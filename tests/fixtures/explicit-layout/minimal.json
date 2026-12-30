@@ -1,45 +1,45 @@
 {
   "schemaVersion": 1,
   "id": "explicit-contract",
-  "title": "Явная геометрия",
+  "title": "Explicit geometry",
   "nodes": [
     {
       "id": "a",
-      "label": "Карточка A",
-      "body": "Малые данные проверки явной геометрии.",
+      "label": "Card A",
+      "body": "Small fixture for explicit geometry checks.",
       "kind": "component",
       "status": "current",
       "evidence": [],
       "technical": {
         "presentation": "explained-v4",
         "type": "Component",
-        "responsibility": "Сохраняет назначенный маршрут."
+        "responsibility": "Keeps the assigned route."
       }
     },
     {
       "id": "b",
-      "label": "Карточка B",
-      "body": "Малые данные проверки явной геометрии.",
+      "label": "Card B",
+      "body": "Small fixture for explicit geometry checks.",
       "kind": "component",
       "status": "current",
       "evidence": [],
       "technical": {
         "presentation": "explained-v4",
         "type": "Component",
-        "responsibility": "Сохраняет назначенный маршрут."
+        "responsibility": "Keeps the assigned route."
       }
     },
     {
       "id": "c",
-      "label": "Карточка C",
-      "body": "Малые данные проверки явной геометрии.",
+      "label": "Card C",
+      "body": "Small fixture for explicit geometry checks.",
       "kind": "component",
       "status": "current",
       "evidence": [],
       "technical": {
         "presentation": "explained-v4",
         "type": "Component",
-        "responsibility": "Сохраняет назначенный маршрут."
+        "responsibility": "Keeps the assigned route."
       }
     }
   ],
@@ -48,7 +48,7 @@
       "id": "ab",
       "from": "a",
       "to": "b",
-      "label": "Передаёт",
+      "label": "Sends",
       "kind": "data",
       "status": "current",
       "evidence": []
@@ -57,7 +57,7 @@
       "id": "ac",
       "from": "a",
       "to": "c",
-      "label": "Передаёт",
+      "label": "Sends",
       "kind": "data",
       "status": "current",
       "evidence": []
@@ -66,7 +66,7 @@
       "id": "cb",
       "from": "c",
       "to": "b",
-      "label": "Передаёт",
+      "label": "Sends",
       "kind": "data",
       "status": "current",
       "evidence": []

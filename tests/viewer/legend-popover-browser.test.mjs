@@ -75,10 +75,10 @@ test('single vertical legend popover works across deployment, standard, task and
   await page.locator('.lm-diagram-guide-popover').waitFor();
   const deployLabels = await page.locator('.lm-diagram-role-label').allTextContents();
   assert.deepEqual(deployLabels, [
-    'Граница доставки',
-    'Проверенный стык / сигнал OK',
-    'Ключевой шаг релиза',
-    'Обычный шаг пайплайна',
+    'Delivery boundary',
+    'Verified handoff / OK signal',
+    'Key release step',
+    'Standard pipeline step',
   ]);
   // Verify vertical one-column layout and bounded placement above controls.
   const layoutCheck = await page.evaluate(() => {

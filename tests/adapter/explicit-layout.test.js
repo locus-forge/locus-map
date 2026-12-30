@@ -27,7 +27,7 @@ const diagnosticGeometry = skeleton => skeleton
     return element;
   });
 
-test('малый случай меняет только геометрию', () => {
+test('the small fixture changes only geometry', () => {
   assert.deepEqual({ ...model, layout: null }, { ...before, layout: null });
   assert.equal(validateModel(model).valid, true);
 });

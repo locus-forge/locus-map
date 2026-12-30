@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cyrillicName } from '../fixtures/unicode.mjs';
 import { candidateModel, compactFixture } from '../fixtures/profiles.mjs';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { compileDiagramSource, validateDiagramSource } from '../../src/authoring/diagramSource.js';
@@ -83,30 +84,30 @@ test('authored page.legend.items preserves custom area, relation and node labels
     const source = validateDiagramSource({
       schemaVersion: 1,
       id: `deploy-${profile}`,
-      title: 'Схема доставки',
-      question: 'Как релиз проходит границу доставки?',
+      title: 'Release delivery',
+      question: 'How does a release cross the delivery boundary?',
       profile,
       ...(profile.startsWith('editorial') ? { accent: 'release' } : {}),
       language: 'ru',
       nodes: [
-        { id: 'build', label: 'Сборка', kind: 'component' },
-        { id: 'release', label: 'Релиз', kind: 'component' },
+        { id: 'build', label: 'Build', kind: 'component' },
+        { id: 'release', label: 'Release', kind: 'component' },
       ],
       relations: [
-        { id: 'handoff', from: 'build', to: 'release', label: 'сигнал OK', colour: 'accent', line: 'solid' },
+        { id: 'handoff', from: 'build', to: 'release', label: 'OK signal', colour: 'accent', line: 'solid' },
       ],
       areas: [
-        { id: 'delivery', title: 'Контур доставки', style: profile === 'c4-reference-v1' ? 'dashed' : 'outline', nodes: ['build', 'release'] },
+        { id: 'delivery', title: 'Delivery stage', style: profile === 'c4-reference-v1' ? 'dashed' : 'outline', nodes: ['build', 'release'] },
       ],
       layout: { mode: 'grid', routing: 'orthogonal', cells: { build: [0, 0], release: [0, 1] } },
       page: {
         legend: {
           mode: 'declared',
-          title: 'Условные обозначения',
+          title: `Delivery key · ${cyrillicName}`,
           items: [
-            { id: 'boundary', label: 'Граница доставки', sample: { area: 'delivery' } },
-            { id: 'ok-signal', label: 'Проверенный стык / сигнал OK', sample: { relation: 'handoff' } },
-            { id: 'release-step', label: 'Ключевой шаг релиза', sample: { node: 'release' } },
+            { id: 'boundary', label: 'Delivery boundary', sample: { area: 'delivery' } },
+            { id: 'ok-signal', label: 'Verified handoff / OK signal', sample: { relation: 'handoff' } },
+            { id: 'release-step', label: 'Key release step', sample: { node: 'release' } },
           ],
         },
       },
@@ -120,16 +121,18 @@ test('authored page.legend.items preserves custom area, relation and node labels
       elements: scene.elements,
       template: savedCardTemplate(profile),
     }));
-    const boundaryPos = html.indexOf('Граница доставки');
-    const handoffPos = html.indexOf('Проверенный стык / сигнал OK');
-    const releasePos = html.indexOf('Ключевой шаг релиза');
+    const boundaryPos = html.indexOf('Delivery boundary');
+    const handoffPos = html.indexOf('Verified handoff / OK signal');
+    const releasePos = html.indexOf('Key release step');
     assert.ok(boundaryPos > 0 && handoffPos > boundaryPos && releasePos > handoffPos, `${profile}: authored legend order must be preserved`);
-    assert.equal(html.includes('>Area<') || html.includes('>Область<'), false, `${profile}: custom area label must not revert to generic Area`);
-    assert.equal(html.includes('>Standard card<') || html.includes('>Обычная карточка<'), false, `${profile}: declared legend must not append undeclared generic card rows`);
+    assert.equal(html.includes('>Area<'), false, `${profile}: custom area label must not revert to generic Area`);
+    assert.equal(html.includes('>Standard card<'), false, `${profile}: declared legend must not append undeclared generic card rows`);
     assert.equal(diagramGuideTriggerLabel(projection), 'Diagram key', `${profile}: trigger label stays English on Russian map`);
     assert.ok(html.includes('aria-label="About this map"'), `${profile}: guide region label stays English`);
     assert.ok(html.includes('How to read this diagram'), `${profile}: guide reading heading stays English`);
-    assert.ok(html.includes('Условные обозначения'), `${profile}: authored Russian legend title must be preserved`);
+    assert.ok(html.includes(source.page.legend.title), `${profile}: authored Cyrillic legend title must be preserved`);
+    assert.doesNotMatch(html.replaceAll(source.page.legend.title, ''), /\p{Script=Cyrillic}/u,
+      `${profile}: only the authored legend title may contain Cyrillic text`);
     const arrow = scene.elements.find(el => el.customData?.locusMap?.kind === 'edge' && el.customData.locusMap.semanticId === 'handoff');
     assert.ok(html.includes(`stroke="${arrow.strokeColor}"`), `${profile}: arrow sample must match actual relation color`);
     assert.ok(html.includes('M21 6 L30 12 L21 18 Z'), `${profile}: arrow sample must render filled triangle arrowhead`);
@@ -143,7 +146,7 @@ test('authored page.legend.items preserves custom area, relation and node labels
       elements: unprefixed,
       template: savedCardTemplate(profile),
     }));
-    assert.ok(normalizedHtml.includes('Граница доставки'), `${profile}: unprefixed area semanticId must match authored legend item`);
+    assert.ok(normalizedHtml.includes('Delivery boundary'), `${profile}: unprefixed area semanticId must match authored legend item`);
   }
 });
 
@@ -246,20 +249,20 @@ test('service chrome in DiagramGuide and EditorialKey stays English on Russian m
   const source = validateDiagramSource({
     schemaVersion: 1,
     id: 'ru-editorial-service-ui',
-    title: 'Контур платежей',
-    question: 'Как платёж доходит до расчётов?',
+    title: `Payments in ${cyrillicName}`,
+    question: 'How does a payment reach settlement?',
     profile: 'editorial-v5',
     accent: 'pay',
     language: 'ru',
     nodes: [
-      { id: 'api', label: 'Шлюз', kind: 'component' },
-      { id: 'pay', label: 'Оплата', kind: 'component' },
+      { id: 'api', label: 'Gateway', kind: 'component' },
+      { id: 'pay', label: 'Payment', kind: 'component' },
     ],
     relations: [
-      { id: 'send', from: 'api', to: 'pay', label: 'запрос', colour: 'accent', line: 'solid' },
+      { id: 'send', from: 'api', to: 'pay', label: 'request', colour: 'accent', line: 'solid' },
     ],
     areas: [
-      { id: 'zone', title: 'Зона расчётов', style: 'outline', nodes: ['api', 'pay'] },
+      { id: 'zone', title: 'Settlement area', style: 'outline', nodes: ['api', 'pay'] },
     ],
     layout: { mode: 'grid', routing: 'orthogonal', cells: { api: [0, 0], pay: [0, 1] } },
     page: { legend: false },
@@ -287,18 +290,16 @@ test('service chrome in DiagramGuide and EditorialKey stays English on Russian m
     'Action · Accent',
     'Diagonal hatching is the card fill.',
     'How to read this diagram',
-    'Контур платежей',
-    'Как платёж доходит до расчётов?',
+    source.title,
+    source.question,
   ]) {
     assert.ok(html.includes(text), `Missing expected text ${JSON.stringify(text)}:\n${html}`);
   }
-  for (const russianUi of ['Условные обозначения', 'Закрыть условные обозначения', 'Компоненты', 'Действие', 'Акцент', 'Обычная карточка', 'Область', 'Диагональная штриховка', 'Как читать эту схему']) {
-    assert.equal(html.includes(russianUi), false, `Unexpected Russian service UI ${JSON.stringify(russianUi)}`);
-  }
+  assert.doesNotMatch(html.replaceAll(source.title, ''), /\p{Script=Cyrillic}/u);
 
   // Uniform component maps keep the English "Components" badge even on Russian maps.
   const ruCompact = compactFixture('model');
-  ruCompact.title = 'Компоненты оплаты';
+  ruCompact.title = `Payments · ${cyrillicName}`;
   for (const node of ruCompact.nodes) {
     node.kind = 'component';
     node.technical = { ...(node.technical ?? {}), type: 'Component', external: false, language: 'ru' };
@@ -309,17 +310,17 @@ test('service chrome in DiagramGuide and EditorialKey stays English on Russian m
     onClose: () => {},
   }));
   assert.ok(compactHtml.includes('class="lm-diagram-guide-badge">Components</strong>'), compactHtml);
-  assert.ok(compactHtml.includes('Компоненты оплаты'));
-  assert.equal(compactHtml.includes('>Компоненты<'), false);
+  assert.ok(compactHtml.includes(ruCompact.title));
+  assert.doesNotMatch(compactHtml.replaceAll(ruCompact.title, ''), /\p{Script=Cyrillic}/u);
 
   // Retained C4 Russian model keeps English role/arrow labels and About trigger.
   const ruC4 = personFixture();
-  ruC4.title = 'Русская карта';
+  ruC4.title = `Components in ${cyrillicName}`;
   for (const node of ruC4.nodes) node.technical = { ...(node.technical ?? {}), language: 'ru' };
   assert.equal(diagramGuideTriggerLabel(ruC4), 'About this map');
   const c4Html = renderToStaticMarkup(React.createElement(DiagramGuide, { model: ruC4, onClose: () => {} }));
-  for (const label of ['Русская карта', 'Default key:', 'Person', 'Component', 'Data Store', 'Call / dependency / flow', 'Close legend']) {
+  for (const label of [ruC4.title, 'Default key:', 'Person', 'Component', 'Data Store', 'Call / dependency / flow', 'Close legend']) {
     assert.ok(c4Html.includes(label), `C4 guide missing ${JSON.stringify(label)}`);
   }
-  assert.equal(c4Html.includes('Компонент') || c4Html.includes('Хранилище данных') || c4Html.includes('О карте'), false);
+  assert.doesNotMatch(c4Html.replaceAll(ruC4.title, ''), /\p{Script=Cyrillic}/u);
 });

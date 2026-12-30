@@ -9,10 +9,11 @@ import { contract } from './fixtures.mjs';
 const fixture = async name => JSON.parse(await readFile(new URL('../fixtures/workflow/' + name, import.meta.url), 'utf8'));
 const stages = result => Object.fromEntries(result.proposal.payload.stages.map(row => [row.stageId, row.payload]));
 
-test('sufficient proposal keeps the W7 question, evidence, full projection and all material answers', async () => {
+test('the shorter proposal preserves the English fixture’s question, evidence, projection and answers', async () => {
   const original = await fixture('compact-large-response.json');
   const sufficient = await fixture('compact-sufficient-response.json');
   const before = stages(original), after = stages(sufficient);
+  assert.equal(before.R0.request.language, 'English');
   assert.deepEqual(Object.keys(after), ['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6']);
   // Keep subject evidence and atomic facts verbatim; shorten only explanatory prose.
   for (const id of ['R0', 'R4', 'R5']) assert.deepEqual(after[id], before[id]);
