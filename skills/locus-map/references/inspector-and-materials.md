@@ -17,6 +17,9 @@ Legacy `allow_note` and `markdown` keys remain readable as deprecated aliases wh
 Cover every semantic node and relation in interactive maps unless narrowed. Keep the decisive action, direction, and branch guard visible with Inspector closed, using the reader's requested language.
 
 Explain what the selected card means in the current view. The link leads to another drawing. It cannot supply this explanation.
+For a message, select both arrow and caption after reopening. Check the operation, direction, guard and outcome
+against the caller and receiver. A correctly linked note about a failed write can still misdescribe a successful reply.
+Check [the exchange against sources](notation-and-review.md#check-the-model-against-sources) before reusing a note.
 
 - **Choose the original first.** When an existing Markdown file or section answers the question, open it directly. For a task, put its actual source-root-relative `task.md` in `materials[0]` as `{ sourcePath: taskPath }`. Listing it only in `sources` hides the statement behind **Sources**. Use the canvas label as the card name.
 - **Write a focused note when needed.** For a brief answer without supporting Markdown, use `details` without repeating the title. If readers need supporting documents, put a card-specific `materials/<slug>.md` first and attach relevant documentation and ADRs after it. For example, the Orders card in `overview/overview.mjs` can use `materials/orders.md` to explain who owns retries, followed by the decision that sets the limit. Write a separate note in another view when it answers a different question.

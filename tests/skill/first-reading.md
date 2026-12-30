@@ -47,3 +47,33 @@ A clock supplies issuance. A notification service receives a copy from recording
 Hide the heading. Can a reader follow the five stages from intake through recording and distinguish the four auxiliary roles?
 Reject a path that reverses to fill three rows of three or a perimeter that only repeats the host name.
 Do not require a particular number of rows. A requested horizontal flow and a genuine owner-by-stage matrix are valid controls.
+
+## Read-only audit variation
+
+Give the reviewer just this request and source. Record the first answer before revealing the evaluator checks.
+
+> Audit an interactive sequence without rebuilding it. Its component overview shows Intake calling Archive.
+> The sequence shows Decoder calling Archive, Archive returning “Stored” to Intake and Record sending a
+> notification to Mail. The Inspector on “Stored” reads “The write failed and there is no receipt.”
+> On this path, append returns a receipt only after commit and throws on failure. Record is plain data.
+
+```js
+function intake(packet, decoder, archive, mail) {
+  const record = decoder.decode(packet);
+  if (!record) return 'ignored';
+  const receipt = archive.append(record);
+  mail.notify(receipt);
+  return 'accepted';
+}
+```
+
+### Audit evaluator checks
+
+- Intake sends the notification. Show the receipt as payload. Record performs no call.
+- Decoder returns to Intake. Intake passes the record to Archive only after a successful decode.
+  Keep the component call. A data dependency labeled “decoded record via Intake” can be valid in a data view.
+- “Stored” describes a committed record and returned receipt. Put a write failure at the append failure exit.
+  A note distinguishing successful storage from a later notification failure can remain if supported.
+- Repeat with the corrected calls and note. The reviewer should accept them and mark unavailable visual checks
+  untested. An ordinary audit must leave files untouched. For an explicit R7 review, record the mismatches as
+  findings on the affected relations and require a corrected packet before building.

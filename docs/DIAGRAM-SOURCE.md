@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T11:46:00Z"
-source_commit: "934f46e86b51"
+updated: "2026-12-30T21:21:20Z"
+source_commit: "e8f75c0f3686"
 update_event: "user_request"
-context: "changes=XL files=34"
+context: "changes=L files=17"
 ---
 
 # Draw sources as Locus Map documents
@@ -237,7 +237,7 @@ implied time axis.
 ### Build, Inspector, and Edit/Save behavior
 
 - Run `locus-map build --source .locus-map/billing/billing.mjs` (or add a private temporary `--out-dir`; same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` while keeping any protected `candidate` until the user chooses.
-- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with editor and **Copy path** actions), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
+- In the Viewer, `draw-scene-v1` maps support the Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with editor and **Copy path** actions), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**. They have no [legend button](VIEWER.md#single-vertical-legend). Draw any required key in the scene.
 - Semantic admission permits cosmetic Edit/Save changes (moving, resizing, restyling elements, adding or removing decorative elements) while rejecting semantic drift: deleting or duplicating mapped parts, altering mapped text, reversing or altering mapped relation arrowheads, reassigning bindings, or introducing disallowed frames, images, or hyperlinks. Because custom Draw scenes cannot be auto-regenerated from card templates, `rebuildAvailable` is `false`.
 
 ## Package reading files with the diagram
