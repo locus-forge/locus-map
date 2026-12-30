@@ -67,12 +67,12 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    Inspect `"$tmp/build/check.json"`. Fix all `passed: false` rows, including warnings. Use Fit to orient. Inspect each region and fork at reading scale.
    The PNG follows the drawing. If `png.scale` is below 1, inspect at 100% in Viewer. Use `--single-screen` only for an explicit fixed slide.
    On `publication: "candidate"` keep `"$tmp"` and manual edits. Show the PNGs and both `currentBundlePath` and `candidateBundlePath`. Await owner choice per `docs/LOCAL-DOCUMENT.md`.
-   - **Result** Restored draft with technical checks. `claims: "unverified"` still applies.
-   - **Next** Fix defects in source and rebuild into a fresh directory. Stop for candidates. Continue to 4 for published maps.
+   - **Result** Restored draft, `claims: "unverified"`.
+   - **Next** Fix in source and rebuild in a fresh directory. Stop for candidates. Go to 4 for published maps.
 
-4. **Verify the explanation before delivery.** In a source checkout run `npm run build` once before viewing.
-   When `viewReady` is true run `"$MAP_BIN" view` (or `--local`) and open its private address in the **built-in browser**. State if headless.
-   Never share or save private launch links. Click **Refresh library**. Test cards, arrows, captions, materials and sources.
+4. **Verify delivery.** In a source checkout run `npm run build` before viewing.
+   If `viewReady`, run `"$MAP_BIN" view` (or `--local`). Open its private URL in the **built-in browser**. Report headless use.
+   Never share or save that URL. Click **Refresh library**. Test cards, arrows, captions, materials and sources.
    Check that clicks show text in place without a diagram preview. Test link corners separately.
    - **Read** For new or changed explanations → [reader check](references/scene-and-profiles.md#reader-check) → Get an independent reading when authorized. Check each answer without Inspector.
    - **Gate** Fix wrong owners, missing returns and ambiguous conditions even on a clean build. Recheck affected views together after repairs.
@@ -82,5 +82,6 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
 
 ## Boundaries
 
+- **Workshops** Use `risk-storming` only for explicit risk workshop requests, including preparation. Report if absent. Audits stay here.
 - **Single-map autonomy** Author one map yourself without creating `handoff.md`, `facts.md`, topic `README.md`, `artifacts/builds/`, `archive/` or disposable Save copies.
 - **Verified claims** Use `locus-map-research` only on explicit request for R0–R7 reviewed claim packets, canonical `component`/`sequence`/`decision` views, or ArchiMate.

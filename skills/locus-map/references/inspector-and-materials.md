@@ -25,6 +25,19 @@ Explain what the selected card means in the current view. The link leads to anot
 - **`sources`:** exact `path:line-range` citations (editor and **Copy path** actions with `source_root`). State missing evidence explicitly. Optional `--citation-bindings <FILE>` checks local line ranges (`claims` stay `"unverified"`).
 - **Existing repo docs:** link `{ sourcePath: "docs/auth.md#token-refresh" }` **only** when it explains that element, lands on `#heading-id`, and adds substance beyond the card label. Reject generic `README.md` overviews (`ORIGINAL_MATERIAL_*` warns on missing targets); write a focused topic-local `.md` instead.
 
+### Revisiting a concern after a map edit
+
+Keep the risk register separate. Add a summary only when the user requests a map edit and the summary is cleared for the map's audience.
+Permission to share within a workshop does not cover a portable map. Keep private notes out.
+
+Match the diagram, view and stable node or relation ID against the revised source. For a gap between messages, record both IDs in order.
+For example, “What if the worker stops after `saved` but before `ack`?” survives renumbering if the same exchange still occurs.
+Check sender, receiver, operation, branch and outcome. If a target disappears, changes meaning, becomes ambiguous or switches order, leave the question open for review.
+Never move it by caption, position or step number alone.
+
+In the target's `details` or primary Markdown, separate the observed behavior, open question and any agreed decision. Preserve sources, links and colors.
+After rebuilding, reopen the map and check that the selected target still explains the same event.
+
 ## 3. Inline `materials` and Markdown organization
 
 - **Packaged vs linked:** declare `materials` inline on `nodes[]`, `relations[]`, or root `materials` in `<topic>.mjs` (paths relative to `<topic>/`).

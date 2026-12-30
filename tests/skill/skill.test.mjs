@@ -161,6 +161,15 @@ for (const name of ['locus-map', 'locus-map-research']) {
   });
 }
 
+test('Map names the optional workshop only at its boundary and reaches note guidance during intake', async () => {
+  const entry = await read(path.join(skillRoot, 'SKILL.md'));
+  const [procedure, boundaries] = entry.split(/^## Boundaries$/m);
+  assert.doesNotMatch(procedure, /risk-storming/i);
+  assert.ok(boundaries?.includes('`risk-storming`'), 'Refer to the optional skill by name');
+  const intake = procedure.split(/^1\. \*\*/m)[1].split('**Result**')[0];
+  assert.ok(intake.includes('(references/inspector-and-materials.md)'));
+});
+
 test('ordinary authoring reaches view selection before the example and a reader check before delivery', async () => {
   const entry = await read(path.join(skillRoot, 'SKILL.md'));
   const [, intake, choose, build, handover] = entry.split(/^\d+\. \*\*/m);
