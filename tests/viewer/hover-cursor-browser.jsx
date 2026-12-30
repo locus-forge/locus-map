@@ -1,10 +1,13 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
+import { FONT_FAMILY, convertToExcalidrawElements, getCommonBounds, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import { createScene, semanticElementId } from '../../src/adapter/index.js';
 import { parseAndValidate } from '../../src/contract/index.js';
 import { containsPoint } from '../../src/viewer/interaction.js';
-import { DiagramViewer } from '../../src/viewer/DiagramViewer.jsx';
+import { DiagramViewer, EmbeddedExcalidrawEditor } from '../../src/viewer/DiagramViewer.jsx';
+import { SketchCanvas, createSketchSession } from '../../src/viewer/SketchCanvas.jsx';
+import { CanvasPreview } from '../../src/viewer/details/CanvasPreview.jsx';
+import '../../src/viewer/viewChain.css';
 
 const root = createRoot(document.querySelector('#root'));
 const emissions = [];
@@ -30,6 +33,63 @@ async function mount() {
 
 function toViewport(sceneX, sceneY) {
   return sceneCoordsToViewportCoords({ sceneX, sceneY }, api.getAppState());
+}
+
+async function mountDrawing(surface) {
+  const elements = convertToExcalidrawElements([{
+    type: 'text', text: surface === 'preview' ? 'Orders' : 'North coast\nCafe\u0301 trail',
+    x: 0, y: 0, fontFamily: 2, fontSize: 30, textAlign: 'center',
+  }]);
+  if (surface !== 'preview') Object.assign(elements[0], { angle: 0.28, autoResize: false, width: 420 });
+  const drawing = { type: 'excalidraw', version: 2, elements, files: {}, appState: {} };
+  if (surface === 'preview') {
+    root.render(<div className="lm-viewer"><div className="lm-viewer-stage">
+      <CanvasPreview title="Sketch" kind="node" item={model.nodes[0]} model={model}
+        attachment={{ format: 'excalidraw', drawing }} onClose={() => root.render(null)} />
+    </div></div>);
+    return;
+  }
+  const session = surface === 'sketch' && await createSketchSession({
+    saved: { map: 'sketch.excalidraw', path: 'sketch.excalidraw', revision: 'original', bundle: drawing },
+    client: { id: 'workspace', canWrite: false },
+  });
+  return new Promise((resolve, reject) => {
+    const ready = editor => { if (editor) { api = editor.api; resolve(); } };
+    root.render(session
+      ? <SketchCanvas session={session} active route={{ map: 'sketch.excalidraw' }}
+        onInstalled={ready} onInstallError={reject} onFileError={reject} />
+      : <EmbeddedExcalidrawEditor drawing={drawing} title="Sketch" onEditor={ready} onError={reject} />);
+  });
+}
+
+// Derive input points from the installed drawing and canvas font metrics,
+// independently of the viewer's text hit testing.
+function labelPoint(text, column, row = 0) {
+  const elements = api.getSceneElements();
+  const label = elements.find(el => el.type === 'text' && el.text === text);
+  if (!label) throw new Error(`Missing "${text}" in ${JSON.stringify(elements.filter(el => el.type === 'text').map(el => el.text))}`);
+  const context = document.createElement('canvas').getContext('2d');
+  const family = Object.keys(FONT_FAMILY).find(key => FONT_FAMILY[key] === label.fontFamily);
+  context.font = `${label.fontSize}px "${family}"`;
+  const line = label.text.split('\n')[row];
+  const width = value => context.measureText(value ?? '').width;
+  const align = label.textAlign === 'center' ? 0.5 : label.textAlign === 'right' ? 1 : 0;
+  const x = (label.width - width(line)) * align - label.width / 2 + width(line.slice(0, column))
+    + (column % 1) * width(line[Math.floor(column)]);
+  const y = label.fontSize * label.lineHeight * (row + 0.5) - label.height / 2;
+  const [x1, y1, x2, y2] = getCommonBounds([label], new Map(elements.map(el => [el.id, el])));
+  const cos = Math.cos(label.angle), sin = Math.sin(label.angle);
+  return toViewport((x1 + x2) / 2 + cos * x - sin * y, (y1 + y2) / 2 + sin * x + cos * y);
+}
+
+function coverRightHalf() {
+  const [label] = api.getSceneElements();
+  const center = label.x + label.width / 2;
+  const cover = convertToExcalidrawElements([{
+    type: 'rectangle', x: center, y: label.y - 80, width: label.width / 2, height: label.height + 160,
+    strokeColor: '#ffffff', backgroundColor: '#ffffff', fillStyle: 'solid', roughness: 0,
+  }]);
+  api.updateScene({ elements: [label, ...cover] });
 }
 
 function points() {
@@ -99,8 +159,14 @@ function state() {
     cursor: canvas ? getComputedStyle(canvas).cursor : null,
     inspectorOpen: Boolean(document.querySelector('.lm-inspector')),
     mode: document.querySelector('.lm-viewer')?.dataset.mode ?? null,
+    selection: window.getSelection().toString(),
+    camera: [api.getAppState().scrollX, api.getAppState().scrollY, api.getAppState().zoom.value],
     emittedHasTransient: emissions.some(item => 'clickable' in (item.appState || {}) || 'cursor' in (item.appState || {})),
   };
 }
 
-window.hoverFixture = { mount, points, state };
+window.hoverFixture = {
+  mount, points, state, labelPoint, mountDrawing, coverRightHalf,
+  scene: () => api.getSceneElements(),
+  nativeSelection: () => Object.keys(api.getAppState().selectedElementIds),
+};
