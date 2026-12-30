@@ -92,6 +92,34 @@ function coverRightHalf() {
   api.updateScene({ elements: [label, ...cover] });
 }
 
+// Deliberately use a different paint order from the vertical reading order.
+function paragraphs() {
+  const paragraph = (text, y, x = 0) => ({ type: 'text', text, x, y, fontSize: 24, fontFamily: 2 });
+  const elements = convertToExcalidrawElements([
+    paragraph('South coast', 220),
+    paragraph('Other column', 48),
+    paragraph('Between rows\nSecond line', 90, 18),
+    paragraph('North coast', 0),
+    paragraph('Hidden note', 165),
+    { type: 'rectangle', x: -10, y: 158, width: 250, height: 45,
+      fillStyle: 'solid', backgroundColor: '#ffffff', roughness: 0 },
+    { type: 'rectangle', x: 260, y: 80, width: 55, height: 70,
+      fillStyle: 'solid', backgroundColor: '#ffffff', roughness: 0 },
+  ]);
+  // Three wide boxes overlap the drag. The first cover hides all of the
+  // note. The second covers only the blank center of a visible paragraph.
+  for (const el of elements) {
+    if (el.text === 'Hidden note' || el.text === 'Other column' || el.text?.startsWith('Between rows')) {
+      Object.assign(el, { autoResize: false, width: 540, textAlign: el.text === 'Other column' ? 'right' : 'left' });
+    }
+  }
+  const drawing = { type: 'excalidraw', version: 2, elements, files: {}, appState: {} };
+  return new Promise((resolve, reject) => {
+    root.render(<EmbeddedExcalidrawEditor drawing={drawing} title="Paragraphs"
+      onEditor={editor => { if (editor) { api = editor.api; resolve(); } }} onError={reject} />);
+  });
+}
+
 function points() {
   const elements = api.getSceneElements();
   const state = api.getAppState();
@@ -166,7 +194,7 @@ function state() {
 }
 
 window.hoverFixture = {
-  mount, points, state, labelPoint, mountDrawing, coverRightHalf,
+  mount, points, state, labelPoint, mountDrawing, coverRightHalf, paragraphs,
   scene: () => api.getSceneElements(),
   nativeSelection: () => Object.keys(api.getAppState().selectedElementIds),
 };

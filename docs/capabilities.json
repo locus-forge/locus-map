@@ -110,7 +110,7 @@
   ],
   "sharedLimits": [
     {
-      "text": "In View, pause the mouse over letters for 300 ms to select a word or drag across part of one canvas label. Copy uses plain text. Quick clicks and immediate drags keep their existing actions. This works on diagrams, drawings and previews, including labels without a semantic binding. Text embedded in an image is outside this interaction.",
+      "text": "In View, pause the mouse over letters for 300 ms to select a word or drag across labels and paragraphs. Copy preserves line breaks and separates blocks with a blank line in plain text. The viewer uses top-to-bottom order within the horizontal span of the endpoints. Quick clicks and immediate drags keep their existing actions. This works on diagrams, drawings and previews, including labels without a semantic binding. Text embedded in an image is outside this interaction.",
       "implementation": [
         { "path": "src/viewer/CanvasTextSelection.jsx" },
         { "path": "src/viewer/canvasText.js" }

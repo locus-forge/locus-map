@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-30T20:53:32Z"
-source_commit: "89ff0b3e36b7"
+updated: "2026-12-30T21:36:35Z"
+source_commit: "e8f75c0f3686"
 update_event: "user_request"
-context: "changes=L files=14"
+context: "changes=M files=8"
 ---
 
 # Accepted viewer design decisions
@@ -98,6 +98,11 @@ The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-0
 keeps quick clicks and panning available across the card. A 300 ms pause
 over letters gives the next press to text selection. Readers can copy a
 label without opening the Inspector or delaying every click.
+
+On 2026-12-31, the owner extended [canvas selection](VIEWER.md#copy-text-from-the-canvas-2026-12-30)
+across separate text elements. Readers see consecutive paragraphs as a
+single passage. One drag can now span those paragraphs and copy them as
+plain text with a blank line between blocks.
 
 [Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, edit handoff and template boundary.
 
