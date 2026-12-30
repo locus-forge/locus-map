@@ -10,13 +10,13 @@ import { saveChainBundle } from '../../src/bundle/chain.js';
 async function setup(t) {
   const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-document-')));
   t.after(() => fs.rm(folder, { recursive: true, force: true }));
-  const filename = path.join(folder, 'карта с пробелом.json');
+  const filename = path.join(folder, 'Map with spaces Δ.json');
   const text = await documentText();
   await fs.writeFile(filename, text);
   return { filename, folder, text };
 }
 
-test('один писатель, две редакции и точное чтение сохранённой сцены', async t => {
+test('one writer saves two revisions and reads back the exact scene', async t => {
   const { filename, folder, text } = await setup(t);
   const owner = await openLocalDocument({ filePath: filename });
   t.after(() => owner.close());
@@ -102,7 +102,7 @@ test('symlink, hard link, and oversized lock files block writes without being re
   assert.equal(await fs.readFile(target, 'utf8'), text);
 });
 
-test('внешняя правка требует повторного чтения и не перезаписывается старой редакцией', async t => {
+test('an external edit requires a fresh read and survives a stale save', async t => {
   const { filename } = await setup(t);
   const owner = await openLocalDocument({ filePath: filename });
   t.after(() => owner.close());
@@ -114,13 +114,13 @@ test('внешняя правка требует повторного чтени
   assert.notEqual((await owner.read()).revision, first.revision);
 });
 
-test('подмена смысла, ресурса, версии и неверный JSON не заменяют файл', async t => {
+test('changes to meaning, assets or version and invalid JSON cannot replace the file', async t => {
   const { filename, text } = await setup(t);
   const owner = await openLocalDocument({ filePath: filename });
   t.after(() => owner.close());
   const { revision } = await owner.read();
   const different = documentInput();
-  different.model.description = 'Другой документ';
+  different.model.description = 'Different document';
   await assert.rejects(owner.save({ revision, text: await saveChainBundle(different) }), { code: 'DOCUMENT_SCOPE' });
   for (const invalid of ['{', JSON.stringify({ ...JSON.parse(text), manifest: { version: 99, format: 'locus-map' } })]) {
     await assert.rejects(owner.save({ revision, text: invalid }));
@@ -128,7 +128,7 @@ test('подмена смысла, ресурса, версии и неверн�
   assert.equal(await fs.readFile(filename, 'utf8'), text);
 });
 
-test('readonly, symlink и ошибка rename сохраняют прежний документ и убирают временные файлы', async t => {
+test('read-only access, symlinks and rename failures preserve the document and remove temporary files', async t => {
   const { filename, folder, text } = await setup(t);
   const io = { ...fs, rename: async () => { throw Object.assign(new Error('disk failure'), { code: 'EIO' }); } };
   const owner = await openLocalDocument({ filePath: filename, io });
@@ -138,7 +138,7 @@ test('readonly, symlink и ошибка rename сохраняют прежний
   assert.equal(await fs.readFile(filename, 'utf8'), text);
   assert.equal((await fs.readdir(folder)).filter(name => name.endsWith('.tmp') || name.includes('.previous-')).length, 0);
   await fs.chmod(filename, 0o444);
-  // chmod меняет файловую редакцию, поэтому сначала читается новое состояние.
+  // chmod changes the file revision. Read the new state before saving.
   const next = await owner.read();
   await assert.rejects(owner.save({ revision: next.revision, text: await styledDocument() }), { code: 'READ_ONLY' });
   await fs.chmod(filename, 0o644);
@@ -149,7 +149,7 @@ test('readonly, symlink и ошибка rename сохраняют прежний
   assert.equal(await fs.readFile(target, 'utf8'), text);
 });
 
-test('ошибка чтения после rename означает неизвестный исход; только чтение подтверждает уже сделанную запись', async t => {
+test('a read failure after rename leaves the outcome unknown until a read confirms the write', async t => {
   const { filename } = await setup(t);
   let replacements = 0;
   let unreadable = false;
@@ -171,11 +171,11 @@ test('ошибка чтения после rename означает неизве�
   assert.equal(replacements, 1);
 });
 
-test('изменённые байты ресурса и смысловой дрейф отказывают при неизменной модели', async t => {
+test('asset byte changes and semantic drift are rejected even with an unchanged model', async t => {
   const { filename } = await setup(t);
   const input=documentInput();
   const bytes=new Uint8Array(await fs.readFile(new URL('../fixtures/contract/assets/request-flow.png',import.meta.url)));
-  input.model.assets={image:{path:'assets/image.png',mimeType:'image/png',alt:'Технический ресурс'}};
+  input.model.assets={image:{path:'assets/image.png',mimeType:'image/png',alt:'Test asset'}};
   input.assets={image:bytes};
   const original=await saveChainBundle(input);await fs.writeFile(filename,original);
   const owner=await openLocalDocument({filePath:filename});t.after(()=>owner.close());
@@ -187,14 +187,14 @@ test('изменённые байты ресурса и смысловой др�
   input.assets.image=new Uint8Array(Buffer.concat([bytes.subarray(0,-12),chunk,bytes.subarray(-12)]));
   await assert.rejects(owner.save({revision,text:await saveChainBundle(input)}),{code:'DOCUMENT_SCOPE'});
   const forged=JSON.parse(original);const label=forged.scenes.overview.elements.find(e=>e.customData?.locusMap?.role==='name');
-  label.text=label.originalText='Подменённый смысл';
+  label.text=label.originalText='Altered meaning';
   const {jsonHash}=await import('../../src/bundle/safety.js');
   forged.manifest.scenes[0].sha256=await jsonHash(forged.scenes.overview);
   await assert.rejects(owner.save({revision,text:JSON.stringify(forged)}),{code:'SEMANTIC_DRIFT'});
   assert.equal(await fs.readFile(filename,'utf8'),original);
 });
 
-test('каталог без права записи отказывает без создания временного файла', async t => {
+test('an unwritable directory rejects saves without creating a temporary file', async t => {
   const {filename,folder,text}=await setup(t);const owner=await openLocalDocument({filePath:filename});t.after(()=>owner.close());
   const {revision}=await owner.read();await fs.chmod(folder,0o555);
   try {await assert.rejects(owner.save({revision,text:await styledDocument()}),{code:'READ_ONLY'});}
@@ -203,7 +203,7 @@ test('каталог без права записи отказывает без 
   assert(!(await fs.readdir(folder)).some(name=>name.endsWith('.tmp')));
 });
 
-test('потеря подтверждения самого rename не выдаётся за доказанный отказ до эффекта', async t => {
+test('lost rename confirmation leaves the outcome uncertain', async t => {
   const {filename,folder,text}=await setup(t);let replacements=0;
   const io={...fs,rename:async(...args)=>{await fs.rename(...args);replacements++;throw Object.assign(new Error('confirmation lost'),{code:'EIO'});}};
   const owner=await openLocalDocument({filePath:filename,io});t.after(()=>owner.close());
@@ -215,7 +215,7 @@ test('потеря подтверждения самого rename не выда�
   assert.deepEqual((await owner.read()).bundle,JSON.parse(changed));
 });
 
-test('ошибка очистки не превращает возможную запись в доказанный отказ', async t => {
+test('cleanup failure does not rule out a completed write', async t => {
   const { filename } = await setup(t);
   const io = { ...fs,
     rename: async (...args) => { await fs.rename(...args); throw new Error('confirmation lost'); },

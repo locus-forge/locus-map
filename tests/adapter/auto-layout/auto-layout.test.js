@@ -37,7 +37,7 @@ function fakeAvoidWithRoute(points) {
   };
 }
 
-test('малый граф проходит допуск и все проверяемые пороги C4', () => {
+test('the small graph passes admission and all measured C4 thresholds', () => {
   assert.deepEqual(validateModel(contractModel), { valid: true, diagnostics: [] });
   const layout = layoutModel(contractModel, engines);
   assert.deepEqual(layout.diagnostics, []);

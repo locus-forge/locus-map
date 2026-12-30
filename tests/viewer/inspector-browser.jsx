@@ -741,8 +741,8 @@ try {
   results.push({ documentSnapshots: true, optionalUrlAndRange: true, documentObservationPreserved: true });
 
   const selfInput = await (await fetch('/tests/fixtures/chain/model.json')).json();
-  for(const node of selfInput.nodes)node.body+=' Дополнительное объяснение в подробностях.';
-  for(const edge of selfInput.edges)if(edge.kind==='sequence')edge.condition='Условие '+edge.order;
+  for(const node of selfInput.nodes)node.body+=' Additional information in the details.';
+  for(const edge of selfInput.edges)if(edge.kind==='sequence')edge.condition='Condition '+edge.order;
   const selfModel = parseAndValidate(selfInput);
   const selfChain = parseAndValidateChain(await (await fetch('/tests/fixtures/chain/chain.json')).json(), selfModel);
   async function showSelfMapView(viewId) {

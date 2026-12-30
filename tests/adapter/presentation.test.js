@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { presentationLabels } from '../../src/adapter/cards/labels.js';
+import { cyrillicName } from '../fixtures/unicode.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSceneSkeleton as createSceneSkeletonRaw, inspectSemanticDrift as inspectSemanticDriftRaw, semanticElementId } from '../../src/adapter/index.js';
@@ -56,19 +58,22 @@ test('v4 rejects unsupported presentation languages', () => {
 
 test('explicit Russian presentation retains canonical roles and full text through save and reopen', async () => {
   const model = fixture('semantic');
-  model.title = 'Схема поддержки'; model.description = 'Русское описание полной схемы.';
+  const labels = presentationLabels('ru');
+  assert.match(labels.types.Person, /\p{Script=Cyrillic}/u);
+  model.title = `Support in ${cyrillicName}`;
+  model.description = 'Full diagram description.';
   for (const node of model.nodes) {
-    node.label = `Участник ${node.id}`;
-    node.body = 'Полное описание участника без сокращения текста.';
+    node.label = `Participant ${node.id}`;
+    node.body = 'The complete participant description stays intact.';
     node.technical.language = 'ru';
-    node.technical.responsibility = 'Принимает запрос и сохраняет проверенный результат.';
+    node.technical.responsibility = 'Accepts a request and stores the validated result.';
   }
   model.nodes[0].status = 'proposed';
   const before = structuredClone(model), skeleton = createSceneSkeleton(model);
   const text = skeleton.filter(element => element.type === 'text').map(element => element.originalText).join('\n');
-  assert.match(text, /Предложение/);
-  assert.match(text, /Статус утверждения не равен свежести источника/);
-  assert.match(text, /Человек|Программная система|Компонент|Артефакт/);
+  assert.ok(text.includes(labels.statuses.proposed));
+  assert.ok(text.includes(labels.freshness));
+  assert.ok(text.includes(labels.types.Person));
   for (const node of model.nodes) assert.ok(text.includes(node.technical.responsibility));
   const scene = sceneFor(model);
   const reopened = await loadBundle(await saveBundle({ model, scene }));

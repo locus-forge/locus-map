@@ -30,7 +30,7 @@ const documentFor = (model, views = chain) => ({ kind: 'fresh', model, chain: vi
 const has = code => error => error.diagnostics?.some(item => item.code === code);
 
 // Keep this exact literal: its native label rectangles disprove estimated boxes.
-const longLabel = 'Длинная подпись передачи данных между компонентами и проверки принятого результата '.repeat(2).trim();
+const longLabel = 'Send the XML and JSON payloads between components and confirm the HTTP OK response '.repeat(2).trim();
 assert.equal([...longLabel].length, 165);
 
 test('fresh component measurement refuses skeletons and missing placement instead of inventing labels', () => {
@@ -78,7 +78,7 @@ test('saved-only component measurement and begin-build stay browser independent'
 test('official standalone and chain component measures preserve the long-label counterexample and detect saved changes',
   { skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1', timeout: 120000 }, async () => {
     const browserExecutable = await resolveBrowserExecutable();
-    for (const label of [null, longLabel, 'Первый шаг\nВторой шаг\nТретий шаг']) {
+    for (const label of [null, longLabel, 'First step\nSecond step\nThird step']) {
       const model = structuredClone(compiled.model);
       if (label !== null) for (const edge of model.edges) edge.label = label;
       assert.equal(validateModel(model).valid, true);

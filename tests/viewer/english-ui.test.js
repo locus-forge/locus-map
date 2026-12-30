@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { cyrillicName, secondCyrillicName } from '../fixtures/unicode.mjs';
 import { pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -47,7 +48,7 @@ test('RegenerationComparison renders English service labels and actions across a
       semantic: {
         equal: false,
         model: {
-          fields: [{ field: 'title', previous: 'Старая карта', candidate: 'Новая карта' }],
+          fields: [{ field: 'title', previous: cyrillicName, candidate: secondCyrillicName }],
           catalogueOrder: [],
           nodes: { added: ['n2'], removed: [], changed: [] },
           edges: { added: [], removed: [], changed: [] },
@@ -87,7 +88,7 @@ test('RegenerationComparison renders English service labels and actions across a
   ]) {
     assert.ok(html.includes(label), `Missing English label ${JSON.stringify(label)}:\n${html}`);
   }
-  assert.doesNotMatch(html, /[А-Яа-яЁё]/, 'RegenerationComparison chrome must not contain Cyrillic text');
+  assert.doesNotMatch(html, /\p{Script=Cyrillic}/u, 'RegenerationComparison chrome must not contain Cyrillic text');
 
   const unverifiedHtml = renderToStaticMarkup(React.createElement(RegenerationComparison, {
     comparison: {
@@ -109,7 +110,7 @@ test('RegenerationComparison renders English service labels and actions across a
     candidatePath: 'maps/candidate.locus-map.json',
   }));
   assert.ok(unavailableHtml.includes('Comparison is unavailable. Open it again.'));
-  assert.doesNotMatch(unavailableHtml, /[А-Яа-яЁё]/);
+  assert.doesNotMatch(unavailableHtml, /\p{Script=Cyrillic}/u);
 });
 
 test('CanvasPreview renders English Note control even when the map model is Russian', t => {
@@ -120,20 +121,20 @@ test('CanvasPreview renders English Note control even when the map model is Russ
   });
   const ruModel = {
     id: 'ru-map',
-    title: 'Русская схема',
-    nodes: [{ id: 'orders', label: 'Заказы', body: 'Описание узла.', technical: { type: 'Component', language: 'ru' } }],
+    title: 'Orders by country',
+    nodes: [{ id: 'orders', label: cyrillicName, body: 'Orders for this destination.', technical: { type: 'Component', language: 'ru' } }],
     edges: [],
     evidence: {},
   };
   const html = renderToStaticMarkup(React.createElement(CanvasPreview, {
     attachment: null,
-    title: 'Заказы',
+    title: ruModel.nodes[0].label,
     item: ruModel.nodes[0],
     kind: 'node',
     model: ruModel,
     onClose: () => {},
   }));
   assert.ok(html.includes('Note</button>'), `CanvasPreview should render English Note toggle:\n${html}`);
-  assert.ok(html.includes('aria-label="Canvas preview: Заказы"'), 'Authored Russian title must be preserved');
-  assert.equal(html.includes('Заметка'), false, 'CanvasPreview must not render Russian Note chrome');
+  assert.ok(html.includes(`aria-label="Canvas preview: ${cyrillicName}"`), 'Authored Russian title must be preserved');
+  assert.doesNotMatch(html.replaceAll(cyrillicName, ''), /\p{Script=Cyrillic}/u);
 });

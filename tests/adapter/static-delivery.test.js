@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cyrillicName } from '../fixtures/unicode.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseAndValidate } from '../../src/contract/index.js';
@@ -45,9 +46,10 @@ test('static composition covers all three profiles and all four C4 view families
 });
 
 test('static guide keeps authored Russian copy verbatim and uses English service text for present roles and relations', async () => {
-  const model = compact();
-  model.title = 'Русский заголовок — <система>';
-  model.description = 'Как длинный вопрос с кириллицей, & и <условием> достигает результата без обрезания? '.repeat(4).trim();
+  const model = structuredClone(compact());
+  for (const node of model.nodes) node.technical.language = 'ru';
+  model.title = `System — <${cyrillicName}>`;
+  model.description = `How does a long question with Unicode, & and <${cyrillicName}> survive without clipping? `.repeat(4).trim();
   const { delivery } = await composed(model);
   const guide = delivery.elements.filter(element => isGuideElement(model, element));
   const title = guide.find(element => element.id.endsWith(':title'));
@@ -59,7 +61,7 @@ test('static guide keeps authored Russian copy verbatim and uses English service
     .map(element => element.originalText).join('\n');
   assert.match(service, /Component/);
   assert.match(service, /Call \/ dependency \/ flow/);
-  assert.doesNotMatch(service, /Компонент|Вызов/);
+  assert.doesNotMatch(service, /\p{Script=Cyrillic}/u);
   assert.doesNotMatch(service, /Data transfer/, 'absent data relations must not be invented');
 
   const decision = structuredClone(fixture('decision'));
@@ -68,7 +70,7 @@ test('static guide keeps authored Russian copy verbatim and uses English service
   const decisionService = decisionDelivery.elements.filter(element => isGuideElement(decision, element) && element.type === 'text')
     .map(element => element.originalText).join('\n');
   assert.match(decisionService, /Decision/);
-  assert.doesNotMatch(decisionService, /Решение/);
+  assert.doesNotMatch(decisionService, /\p{Script=Cyrillic}/u);
 });
 
 test('existing complete guide is unchanged, while partial guides and graph substitutions fail closed', async () => {

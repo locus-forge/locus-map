@@ -85,16 +85,20 @@ test('default library contains both editable Draw templates with their authored 
   assert.deepEqual(
     DEFAULT_SKETCH_LIBRARY_ITEMS.map(item => [item.id, item.name]),
     [
-      ['example-experiment-card', 'Карточка эксперимента'],
+      ['example-experiment-card', 'Experiment card'],
       ['example-c4-container', 'C4 · Loan API'],
     ],
   );
 
   const [experimentCard, c4Container] = DEFAULT_SKETCH_LIBRARY_ITEMS;
   assert.equal(experimentCard.elements.length, 25);
+  for (const element of experimentCard.elements.filter(el => el.type === 'text')) {
+    assert.equal(element.originalText, element.text);
+    assert.doesNotMatch(element.text, /\p{Script=Cyrillic}/u);
+  }
   assert.equal(new Set(experimentCard.elements.flatMap(el => el.groupIds)).size, 1);
   const experimentTexts = experimentCard.elements.filter(el => el.type === 'text').map(el => el.text);
-  for (const sample of ['ЧЕРНОВИК', 'Название эксперимента', 'Hypothesis', 'Какую гипотезу проверяем?']) {
+  for (const sample of ['DRAFT', 'Experiment name', 'Hypothesis', 'What are we testing?']) {
     assert(experimentTexts.includes(sample), `Expected authored sample text: ${sample}`);
   }
 
@@ -357,7 +361,7 @@ test('browser: official Excalidraw Library inserts two independent groups, binds
       byGroup.set(gid, [...(byGroup.get(gid) ?? []), el]);
     }
   }
-  const experimentGroups = [...byGroup.entries()].filter(([, els]) => els.some(el => el.type === 'text' && el.text === 'Название эксперимента'));
+  const experimentGroups = [...byGroup.entries()].filter(([, els]) => els.some(el => el.type === 'text' && el.text === 'Experiment name'));
   assert.equal(experimentGroups.length, 2, 'Expected two independent inserted experiment card groups.');
   assert.notEqual(experimentGroups[0][0], experimentGroups[1][0], 'The two experiment card groups must have distinct groupIds.');
   assert.equal(experimentGroups[0][1].length, 25);
@@ -378,7 +382,7 @@ test('browser: official Excalidraw Library inserts two independent groups, binds
   );
 
   // The new drawing is at 100% zoom. The last inserted group was centered in the canvas.
-  const titles = experimentGroups.map(([, group]) => group.find(el => el.text === 'Название эксперимента'));
+  const titles = experimentGroups.map(([, group]) => group.find(el => el.text === 'Experiment name'));
   const title = titles[0];
   const titleX = cx + title.x + title.width / 2 - (c4Rect.x + c4Rect.width / 2);
   const titleY = cy + title.y + title.height / 2 - (c4Rect.y + c4Rect.height / 2);
@@ -400,7 +404,7 @@ test('browser: official Excalidraw Library inserts two independent groups, binds
   const download = page.waitForEvent('download');
   await button('Download a copy').click(wait);
   const reopened = JSON.parse(await fs.readFile(await (await download).path(), 'utf8')).elements;
-  assert.deepEqual(titles.map(label => reopened.find(el => el.id === label.id).text), ['Revised experiment', 'Название эксперимента']);
+  assert.deepEqual(titles.map(label => reopened.find(el => el.id === label.id).text), ['Revised experiment', 'Experiment name']);
   assert.equal(reopened.find(el => el.id === arrow.id).endBinding.elementId, c4Rect.id);
   await button('Edit').click(wait);
   await openLibrary();

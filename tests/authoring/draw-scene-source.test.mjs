@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { cyrillicName } from '../fixtures/unicode.mjs';
 import { Scene, SCENE_EPOCH, MONOSPACE, PlacedBlock, boundsFor, divider, segmentBar, layout } from '@locus-forge/locus-draw';
 import { DRAW_SCENE_PROFILE } from '../../src/contract/presentationProfile.js';
 import { createChainBundle, loadChainBundle } from '../../src/bundle/chain.js';
@@ -46,24 +47,24 @@ export default () => {
     revisit: { dot: '#0f766e', border: '#0f766e', bg: '#f0fdfa', badgeText: '#115e59' },
     blocked: { dot: '#d97706', border: '#d97706', bg: '#fffbeb', badgeText: '#92400e' },
   };
-  scene.text(32, 18, 'Семейства ML- и алгоритмических экспериментов', { size: 24, color: INK, family: 2 });
-  scene.text(32, 50, '7 семейств в линию · «Вывод ↗» — кликабельный', { size: 12.5, color: MUTED, family: 2 });
+  scene.text(32, 18, 'ML and algorithmic experiment families', { size: 24, color: INK, family: 2 });
+  scene.text(32, 50, 'Seven families in one row · Click a verdict ↗', { size: 12.5, color: MUTED, family: 2 });
 
   const families = [
-    { id: 'f1', title: '1. Свечи M5/H1 и 2д', sub: 'Ridge, CatBoost · 36', status: 'closed', what: 'Прогноз M5 и H1', milestones: '• M5 базовые\\n• H1 ранг', forecast: 'M5 <= 0 · H1 0.072', backtest: 'H1 -20.2%', verdictTag: 'Закрыто', verdictText: 'Внутридневной сигнал не окупает комиссии.' },
-    { id: 'f2', title: '2. Горизонты 1-30д', sub: 'Ridge · 49', status: 'closed', what: 'Перебор 1-30д', milestones: '• 1-30д\\n• Новые фичи', forecast: 'хуже среднего', backtest: 'H1 -250.7 б.п.', verdictTag: 'Остановлено', verdictText: 'Линейная Ridge не обгоняет среднее.' },
-    { id: 'f3', title: '3. Дневные D1: отбор', sub: 'Ridge · 6', status: 'pivot', what: 'Широта рынка и close', milestones: '• Close-признак\\n• Ревизия 06.12', forecast: 'close откл.', backtest: 'Стоп на старой цели', verdictTag: 'Поворот курса', verdictText: 'Дальше только исполнимые forward_exec_*.' },
-    { id: 'f4', title: '4. Риск-тайминг D1->5д', sub: 'Волатильность · 3', status: 'pivot', what: 'Хвост риска и ребаланс', milestones: '• Хвост 10%\\n• 5д vs 1д', forecast: '349 vs 207', backtest: '5д +376.5к ₽', verdictTag: 'Частично полезно', verdictText: '5д ребаланс взят базой ADR-010 v3.' },
-    { id: 'f5', title: '5. Foundation Kronos', sub: 'D1 zero-shot · 4', status: 'revisit', what: 'Mini / Base без дообучения', milestones: '• Mini и Base\\n• Бэктест', forecast: 'RMSE 1186 vs 238', backtest: '-9.3% vs +0.5%', verdictTag: 'Нужно дообучение', verdictText: 'Возврат только с fine-tune на MOEX.' },
-    { id: 'f6', title: '6. Новостной контур', sub: '65.5к статей · 67', status: 'blocked', what: 'Разметка и вето на вход', milestones: '• 65.5к новостей\\n• 54 вето', forecast: 'фичи хуже Ridge', backtest: '9/9 CI', verdictTag: 'Пауза (блок)', verdictText: 'Закрыто до фикса времени и ISIN.' },
-    { id: 'f7', title: '7. Правила без ML', sub: 'SMA и пробой · 24', status: 'closed', what: 'SMA и пробой оборота', milestones: '• SMA фильтр\\n• Пробой В4', forecast: 'пробой > p95', backtest: 'стресс 44%/21%', verdictTag: 'Откл. (Волна 4)', verdictText: 'Зависел от 1 бумаги и 1 недели.' },
+    { id: 'f1', title: '1. M5/H1 and 2d bars', sub: 'Ridge, CatBoost · 36', status: 'closed', what: 'M5 and H1 forecasts', milestones: '• M5 baseline\\n• H1 rank', forecast: 'M5 <= 0 · H1 0.072', backtest: 'H1 -20.2%', verdictTag: 'Closed', verdictText: 'Trading costs exceed signal gains.' },
+    { id: 'f2', title: '2. Horizons of 1–30 days', sub: 'Ridge · 49', status: 'closed', what: 'Test 1–30 days', milestones: '• 1–30 days\\n• New features', forecast: 'below mean', backtest: 'H1 -250.7 bp', verdictTag: 'Stopped', verdictText: 'Ridge trails the mean.' },
+    { id: 'f3', title: '3. Daily D1 selection', sub: 'Ridge · 6', status: 'pivot', what: 'Market breadth and close', milestones: '• Close feature\\n• Dec 6 review', forecast: 'close rejected', backtest: 'Old target retired', verdictTag: 'New direction', verdictText: 'Use executable forward_exec_* targets.' },
+    { id: 'f4', title: '4. Risk timing, D1 to 5d', sub: 'Volatility · 3', status: 'pivot', what: 'Tail risk and rebalancing', milestones: '• Tail 10%\\n• 5d vs 1d', forecast: '349 vs 207', backtest: '5d +376.5k RUB', verdictTag: 'Partial value', verdictText: 'ADR-010 v3 uses a 5d baseline.' },
+    { id: 'f5', title: '5. Foundation Kronos', sub: 'D1 zero-shot · 4', status: 'revisit', what: 'Mini / Base without tuning', milestones: '• Mini and Base\\n• Backtest', forecast: 'RMSE 1186 vs 238', backtest: '-9.3% vs +0.5%', verdictTag: 'Needs tuning', verdictText: 'Requires fine-tuning on MOEX.' },
+    { id: 'f6', title: '6. News pipeline', sub: '65.5k articles · 67', status: 'blocked', what: 'Labels and entry vetoes', milestones: '• 65.5k stories\\n• 54 vetoes', forecast: 'trails Ridge', backtest: '9/9 CI', verdictTag: 'On hold', verdictText: 'Fix timestamps and ISIN first.' },
+    { id: 'f7', title: '7. Rules without ML', sub: 'SMA and breakout · 24', status: 'closed', what: 'SMA and turnover breakout', milestones: '• SMA filter\\n• B4 breakout', forecast: 'breakout > p95', backtest: 'stress 44%/21%', verdictTag: 'Rejected (wave 4)', verdictText: 'Relied on one stock and one week.' },
   ];
 
   const x0 = 32, colW = 232, colGap = 18;
   const totalW = families.length * colW + (families.length - 1) * colGap;
   const rootW = 490, rootH = 40, rootX = x0 + Math.round((totalW - rootW) / 2), rootY = 86;
   scene.rect(rootX, rootY, rootW, rootH, { color: '#2563eb', backgroundColor: '#eff6ff', strokeWidth: 1.5, cornerRadius: 10, roughness: 0 });
-  scene.text(rootX, rootY + 11, 'Программа исследований · 7 семейств · 189 карт.', { size: 14, color: '#1e3a8a', family: 2, width: rootW, align: 'center' });
+  scene.text(rootX, rootY + 11, 'Research program · 7 families · 189 cards.', { size: 14, color: '#1e3a8a', family: 2, width: rootW, align: 'center' });
 
   const headerY = 156, headerH = 54, busY = Math.round((rootY + rootH + headerY) / 2);
   const firstCenterX = x0 + Math.round(colW / 2), lastCenterX = x0 + totalW - Math.round(colW / 2);
@@ -95,58 +96,58 @@ export default () => {
       scene.line([[spineX, midY], [sx, midY]], { color: BORDER, strokeWidth: 1.2, roughness: 0, roundness: null });
     }
     scene.rect(sx, y1, slotW, h1, { color: '#e2e8f0', backgroundColor: '#ffffff', strokeWidth: 1, cornerRadius: 6, roughness: 0 });
-    scene.text(sx + 10, y1 + 6, 'ЧТО ПРОВЕРЯЛИ', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y1 + 6, 'SCOPE', { size: 9, color: '#94a3b8', family: 2 });
     scene.text(sx + 10, y1 + 20, f.what, { size: 11, color: '#334155', family: 2, width: slotW - 18 });
     scene.rect(sx, y2, slotW, h2, { color: '#e2e8f0', backgroundColor: '#ffffff', strokeWidth: 1, cornerRadius: 6, roughness: 0 });
-    scene.text(sx + 10, y2 + 6, 'КЛЮЧЕВЫЕ ВЕХИ', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y2 + 6, 'MILESTONES', { size: 9, color: '#94a3b8', family: 2 });
     scene.text(sx + 10, y2 + 20, f.milestones, { size: 11, color: '#334155', family: 2, width: slotW - 18 });
     scene.rect(sx, y3, slotW, h3, { color: '#e2e8f0', backgroundColor: LIGHT_BG, strokeWidth: 1, cornerRadius: 6, roughness: 0 });
-    scene.text(sx + 10, y3 + 6, 'ПРОГНОЗ / СИГНАЛ', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y3 + 6, 'FORECAST / SIGNAL', { size: 9, color: '#94a3b8', family: 2 });
     scene.text(sx + 10, y3 + 22, f.forecast, { size: 11, color: INK, family: MONOSPACE, width: slotW - 18 });
     scene.rect(sx, y4, slotW, h4, { color: '#e2e8f0', backgroundColor: LIGHT_BG, strokeWidth: 1, cornerRadius: 6, roughness: 0 });
-    scene.text(sx + 10, y4 + 6, 'БЭКТЕСТ (С КОМИССИЯМИ)', { size: 9, color: '#94a3b8', family: 2 });
+    scene.text(sx + 10, y4 + 6, 'BACKTEST AFTER FEES', { size: 9, color: '#94a3b8', family: 2 });
     scene.text(sx + 10, y4 + 23, f.backtest, { size: 10.8, color: INK, family: MONOSPACE, width: slotW - 18 });
 
     const vRect = scene.rect(sx, y5, slotW, h5, { color: st.border, backgroundColor: st.bg, strokeWidth: f.status === 'closed' ? 1.2 : 1.5, cornerRadius: 8, roughness: 0 });
     const vDot = scene.ellipse(sx + 10, y5 + 11, 8, 8, { color: st.dot, backgroundColor: st.dot, strokeWidth: 1, roughness: 0 });
-    const vTitle = scene.text(sx + 23, y5 + 8, \`ВЫВОД · \${f.verdictTag}\`, { size: 10.5, color: st.badgeText, family: 2, width: slotW - 44 });
+    const vTitle = scene.text(sx + 23, y5 + 8, \`VERDICT · \${f.verdictTag}\`, { size: 10.5, color: st.badgeText, family: 2, width: slotW - 44 });
     const vArrow = scene.text(sx + slotW - 22, y5 + 7, '↗', { size: 13, color: st.badgeText, family: 2, width: 16, align: 'right' });
     const vDiv = divider(scene, sx + 10, y5 + 26, slotW - 20, { color: f.status === 'closed' ? '#e2e8f0' : st.border, opacity: 45, strokeWidth: 1 });
     const vText = scene.text(sx + 10, y5 + 32, f.verdictText, { size: 11.2, color: INK, family: 2, width: slotW - 18 });
     const vDivEls = Array.isArray(vDiv?.elements) ? vDiv.elements : [vDiv];
     verdictBlocks[f.id] = scene.group([vRect, vDot, vTitle, vArrow, ...vDivEls, vText])
       .withBindingTarget(vRect)
-      .withSemanticId({ kind: 'node', id: f.id, title: \`\${f.title} — Вывод\` });
+      .withSemanticId({ kind: 'node', id: f.id, title: \`\${f.title} — Verdict\` });
   }
 
   const bottomY = y5 + h5 + 56, bottomGap = 24;
   const leftW = Math.round(verdictBlocks.f4.bounds.right - x0);
   const rightW = totalW - leftW - bottomGap, bottomH = 102;
   const courseRect = scene.rect(x0, bottomY, leftW, bottomH, { color: '#2563eb', backgroundColor: '#ffffff', strokeWidth: 1.4, cornerRadius: 8, roughness: 0 });
-  const courseTitle = scene.text(x0 + 16, bottomY + 12, 'Итог и курс с 06.12.2026', { size: 14.5, color: INK, family: 2 });
+  const courseTitle = scene.text(x0 + 16, bottomY + 12, 'Findings and direction since Dec 6, 2026', { size: 14.5, color: INK, family: 2 });
   courseRect.customData = { locusSemanticId: { kind: 'node', id: 'course', anchor: true } };
   courseTitle.customData = { locusSemanticId: 'course' };
 
   const bx = x0 + leftW + bottomGap;
   const pendingRect = scene.rect(bx, bottomY, rightW, bottomH, { color: '#d97706', backgroundColor: '#ffffff', strokeWidth: 1.3, cornerRadius: 8, roughness: 0 });
-  const pendingTitle = scene.text(bx + 16, bottomY + 12, 'Открытые pending-допущения (4 из 39)', { size: 14.5, color: INK, family: 2 });
+  const pendingTitle = scene.text(bx + 16, bottomY + 12, 'Pending assumptions (4 of 39)', { size: 14.5, color: INK, family: 2 });
   segmentBar(scene, bx + 16, bottomY + 38, rightW - 32, 3, 4, { height: 9, filledColor: '#d97706', emptyColor: '#f1f5f9', emptyStrokeColor: BORDER, label: '3 block / 1 allow_dev', labelColor: '#92400e', labelSize: 11.5, labelFamily: MONOSPACE, roughness: 0 });
   const pendingBlock = new PlacedBlock([pendingRect, pendingTitle], boundsFor([pendingRect, pendingTitle])).withBindingTarget(pendingRect);
 
   const ax3 = Math.round(verdictBlocks.f3.bounds.centerX);
   const arrowF3 = scene.arrow([[ax3, Math.round(verdictBlocks.f3.bounds.bottom + 2)], [ax3, bottomY - 2]], { color: '#2563eb', strokeWidth: 1.5, roughness: 0 });
-  const labelF3 = scene.text(ax3 + 10, Math.round((verdictBlocks.f3.bounds.bottom + bottomY) / 2) - 8, 'поворот 06.12', { size: 11.5, color: '#2563eb', family: 2 });
+  const labelF3 = scene.text(ax3 + 10, Math.round((verdictBlocks.f3.bounds.bottom + bottomY) / 2) - 8, 'Dec 6 change', { size: 11.5, color: '#2563eb', family: 2 });
 
   return {
     schemaVersion: 1,
     id: 'ml-experiment-families',
-    title: 'Семейства ML- и алгоритмических экспериментов',
-    question: 'Какие семейства гипотез проверены и почему 0 кандидатов в Engine?',
+    title: 'ML and algorithmic experiment families',
+    question: 'Which hypothesis families were tested and why did no candidates reach Engine?',
     scene,
     nodes: [
       ...families.map(f => ({
         id: f.id,
-        label: \`\${f.title} — Вывод\`,
+        label: \`\${f.title} — Verdict\`,
         details: \`## \${f.verdictTag}\\n\\n\${f.verdictText}\`,
         detailsFormat: 'commonmark-v1',
         sources: [\`experiments/\${f.id}/summary.md:1-20\`],
@@ -154,16 +155,16 @@ export default () => {
       })),
       {
         id: 'course',
-        label: 'Итог и курс с 06.12.2026',
-        details: 'Переход на исполнимые forward_exec_* и базу ADR-010 v3.',
+        label: 'Findings and direction since Dec 6, 2026',
+        details: 'Switch to executable forward_exec_* targets and the ADR-010 v3 baseline.',
         detailsFormat: 'commonmark-v1',
         sources: ['docs/adr/ADR-010.md:1-50'],
       },
       {
         id: 'pending',
-        label: 'Открытые pending-допущения',
+        label: 'Pending assumptions',
         block: pendingBlock,
-        details: '3 block-допущения и 1 allow_dev.',
+        details: 'Three block assumptions and one allow_dev.',
         sources: ['docs/assumptions.md:1-40'],
       },
     ],
@@ -172,9 +173,9 @@ export default () => {
         id: 'f3-to-course',
         from: 'f3',
         to: 'course',
-        label: 'поворот 06.12',
+        label: 'Dec 6 change',
         elements: [arrowF3, labelF3],
-        details: 'Ревизия цели 06.12 закрыла forward_close_return.',
+        details: 'The Dec 6 review retired forward_close_return.',
         sources: ['docs/adr/ADR-010.md:10-25'],
       },
     ],
@@ -202,7 +203,9 @@ test('draw-scene-v1 compiles real 7-family Draw Scene with withSemanticId, custo
     assert.equal(model.presentationProfile, DRAW_SCENE_PROFILE);
     assert.equal(model.nodes.length, 9);
     assert.equal(model.edges.length, 1);
-    assert.equal(model.nodes[0].technical?.language, 'ru');
+    assert.equal(model.nodes[0].technical?.language, undefined);
+    const localized = compileDrawSceneSource({ ...executed.source, title: cyrillicName }, executed.drawBindings, { validated: true });
+    assert.equal(localized.model.nodes[0].technical?.language, 'ru');
     assert.equal(chain.views[0].presentationProfile, DRAW_SCENE_PROFILE);
 
     // Every arrow gets explicit elbowed: false so Excalidraw restore never introduces undefined own keys.
@@ -223,7 +226,7 @@ test('draw-scene-v1 compiles real 7-family Draw Scene with withSemanticId, custo
     assert.deepEqual(inspectAreaLayout(loaded.model, loadedScene.elements), []);
 
     // Clicking verdict card text opens f1 Inspector via resolveHit.
-    const f1Text = loadedScene.elements.find(el => el.type === 'text' && el.text.includes('ВЫВОД · Закрыто'));
+    const f1Text = loadedScene.elements.find(el => el.type === 'text' && el.text.includes('VERDICT · Closed'));
     assert.ok(f1Text);
     const hit = resolveHit(loaded.model, loadedScene.elements, { x: f1Text.x + 10, y: f1Text.y + 5 });
     assert.equal(hit.valid, true);

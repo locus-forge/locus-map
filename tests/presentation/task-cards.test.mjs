@@ -9,11 +9,11 @@ import { validateModel } from '../../src/contract/index.js';
 import { sceneFor } from '../adapter/helpers.js';
 
 const title = 'Review the saved parcel records and explain when each destination first became available';
-const source = () => parsePlantumlSource(`@startuml task-review
+const source = (language = 'en') => parsePlantumlSource(`@startuml task-review
 !include <C4/C4_Component>
 !include locus-map.puml
 LM_Profile("task-card-v1")
-LM_Language(ru)
+LM_Language(${language})
 LM_Question("What does the parcel review produce?")
 title Parcel review
 Component(review, "${title}", "Ready", "Check saved destinations against their known delivery dates.")
@@ -39,7 +39,7 @@ test('task-card source preserves a full heading, header metadata and separate ou
   assert.equal(part(scene, 'technology').textAlign, 'right');
   assert(part(scene, 'responsibility').y > part(scene, 'name').y);
   assert(part(scene, 'outcome').y > part(scene, 'responsibility').y);
-  assert.equal(part(scene, 'outcome').originalText, 'На выходе: Matching records and explicit unknown dates.');
+  assert.equal(part(scene, 'outcome').originalText, 'Outcome: Matching records and explicit unknown dates.');
   assert(part(scene, 'outcome-rule'));
   assert.equal(inspectSavedSemanticScene(projection, scene).valid, true);
   const id = chain.rootViewId;
@@ -50,6 +50,14 @@ test('task-card source preserves a full heading, header metadata and separate ou
   for (const element of moved.elements) if (element.customData?.locusMap?.kind === 'node') { element.x += 32; element.y += 16; }
   assert.equal(inspectSavedSemanticScene(projection, moved, { baselineScene: scene }).valid, true);
   await loadChainBundle(await saveChainBundle({ model, chain, scenes: { [id]: moved }, baselineScenes: { [id]: scene }, assets: {} }));
+});
+
+test('an explicit Russian task locale translates the outcome prefix and preserves the authored result', () => {
+  const { model, chain } = compileDiagramSource(source('ru'));
+  const scene = sceneFor(projectedModel(model, chain.views[0]));
+  const outcome = part(scene, 'outcome').originalText;
+  assert.match(outcome, /^\p{Script=Cyrillic}+ \p{Script=Cyrillic}+: /u);
+  assert.ok(outcome.endsWith(': Matching records and explicit unknown dates.'));
 });
 
 test('task-card admission refuses outcome substitutions, missing rows, hidden separators and model overflow', async () => {

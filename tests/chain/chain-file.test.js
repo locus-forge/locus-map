@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { presentationLabels } from '../../src/adapter/cards/labels.js';
 import { inspectSavedSemanticScene, projectView } from '../../src/adapter/index.js';
 import {
   createBundle,
@@ -21,7 +22,7 @@ async function contractInput() {
     readJson('tests/fixtures/chain/model.json'),
     readJson('tests/fixtures/chain/chain.json'),
   ]);
-  model.edges.find(e=>e.id==='message-store').condition='запрос принят';
+  model.edges.find(e=>e.id==='message-store').condition='request accepted';
   model.evidence = (await readJson('tests/fixtures/contract/component.json')).evidence;
   model.nodes.find(n=>n.id==='api').evidence=['api-source'];
   const scenes = Object.fromEntries(chain.views.map(view => {
@@ -33,7 +34,7 @@ async function contractInput() {
 
 test('bundle save and reopen retain the complete long root question', async () => {
   const input = await contractInput();
-  const question = 'Полный исходный запрос без сокращения.\n'.repeat(600);
+  const question = 'Full original request without truncation.\n'.repeat(600);
   input.chain.question = question;
   const reopened = await loadChainBundle(await saveChainBundle(input));
   assert.equal(reopened.chain.question, question);
@@ -196,7 +197,7 @@ test('node labels, relation bindings, conditions, evidence mappings, duplicates 
 
   await assert.rejects(loadChainBundle(await forgedScene(scene => {
     const label = mapped(scene, 'edge', 'message-store', 'label');
-    label.text = label.originalText = label.originalText.slice(0, label.originalText.indexOf('[')) + '[другое условие]';
+    label.text = label.originalText = label.originalText.slice(0, label.originalText.indexOf('[')) + '[another condition]';
   }, 'request-sequence')), rejectsDiagnostic('CONDITION_CHANGED'));
 
   await assert.rejects(loadChainBundle(await forgedScene(scene => {
@@ -295,13 +296,16 @@ test('live edit admission checks family glyph topology before and after a baseli
 test('a decision with technology saves and reopens with its secondary type tier', async () => {
   const model = await readJson('tests/fixtures/contract/decision.json');
   const decision = model.nodes.find(n=>n.kind==='decision');
-  decision.technical.technology='JavaScript';decision.technical.language='ru';
-  const chain={schemaVersion:2,rootViewId:'choice',question:'Условия исхода',views:[{id:'choice',title:'Условие',question:'Какой исход выбран?',family:'decision',maxNodes:model.nodes.length,nodeIds:model.nodes.map(n=>n.id),edgeIds:model.edges.map(e=>e.id)}],links:[]};
+  decision.technical.technology = 'JavaScript';
+  decision.technical.language = 'ru';
+  const expectedType = `[${presentationLabels('ru').types.Decision} · JavaScript]`;
+  assert.match(expectedType, /\p{Script=Cyrillic}/u);
+  const chain={schemaVersion:2,rootViewId:'choice',question:'Outcome conditions',views:[{id:'choice',title:'Condition',question:'Which outcome is selected?',family:'decision',maxNodes:model.nodes.length,nodeIds:model.nodes.map(n=>n.id),edgeIds:model.edges.map(e=>e.id)}],links:[]};
   const scenes={choice:sceneFor(projectView(model,chain,'choice'))};
-  assert.equal(mapped(scenes.choice,'node',decision.id,'type').text,'[Решение · JavaScript]');
+  assert.equal(mapped(scenes.choice,'node',decision.id,'type').text,expectedType);
   const loaded=await loadChainBundle(await saveChainBundle({model,chain,scenes}));
   assert.equal(loaded.model.nodes.find(n=>n.id===decision.id).technical.technology,'JavaScript');
-  assert.equal(mapped(loaded.scenes.choice,'node',decision.id,'type').text,'[Решение · JavaScript]');
+  assert.equal(mapped(loaded.scenes.choice,'node',decision.id,'type').text,expectedType);
 });
 
 test('live edit admission preserves admitted guides and portable save refuses live-only drift', async () => {

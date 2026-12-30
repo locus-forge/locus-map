@@ -17,7 +17,7 @@ const root = new URL('../../', import.meta.url).pathname;
 const exec = promisify(execFile);
 
 test('a long verbatim request survives research and semantic compilation unchanged', async () => {
-  const verbatim = 'Построй полную компонентную карту и сохрани исходный запрос.\n'.repeat(350);
+  const verbatim = 'Build a full component map and retain the original request.\n'.repeat(350);
   const packet = buildAcceptedPacket(contract, revision, { verbatim });
   const evidence = await materializeSourceEvidence(packet.sources, { repositories: { 'https://github.com/locus-forge/locus-map': { root } } });
   const compiled = compileMapSemantics(collectMapAuthoring(overviewAuthor), packet, contract, evidence);

@@ -32,7 +32,7 @@ test('a built map opens each assigned section, restores Back and sends the headi
 
   // Each paragraph spans more than an Inspector viewport but occupies one source line.
   const paragraph = 'Check the evidence before moving to the next stage. '.repeat(65);
-  const guide = ['---', 'title: Guide', '---', '', paragraph, '## Обзор', paragraph, '## Обзор', paragraph].join('\r\n');
+  const guide = ['---', 'title: Guide', '---', '', paragraph, '## Overview Δ', paragraph, '## Overview Δ', paragraph].join('\r\n');
   await writeFile(join(root, 'guide.md'), guide);
   await writeFile(join(root, 'appendix.md'), [paragraph, '## Checks', paragraph].join('\n'));
   await writeFile(join(root, 'plain.md'), 'No heading selected.');
@@ -44,9 +44,9 @@ test('a built map opens each assigned section, restores Back and sends the headi
     schemaVersion: 1, id: 'review', title: 'Review', profile: 'editorial-v5', layout: { mode: 'auto' },
     nodes: [
       { id: 'first', label: 'First review', kind: 'component',
-        materials: [{ sourcePath: 'guide.md#обзор' }, 'appendix.md#checks'] },
+        materials: [{ sourcePath: 'guide.md#overview-δ' }, 'appendix.md#checks'] },
       { id: 'second', label: 'Second review', kind: 'component',
-        materials: [{ original: 'guide.md#%D0%BE%D0%B1%D0%B7%D0%BE%D1%80-1' }, 'plain.md', { file: 'summary.md', sourcePath: 'docs/summary.md' }] },
+        materials: [{ original: 'guide.md#overview-%CE%B4-1' }, 'plain.md', { file: 'summary.md', sourcePath: 'docs/summary.md' }] },
     ],
     relations: [{ id: 'next', from: 'first', to: 'second', label: 'continues',
       materials: [{ sourcePath: 'guide.md#retired' }] }],
@@ -134,7 +134,7 @@ test('a built map opens each assigned section, restores Back and sends the headi
   assert.equal(await picker.locator('.lm-material-path-text').textContent(), 'guide.md');
   assert.equal(new URL((await first.requested).url()).searchParams.get('source'), 'guide.md');
   first.release();
-  await expectTarget('обзор', 6);
+  await expectTarget('overview-δ', 6);
   const initialScroll = await card.evaluate(element => element.scrollTop);
   assert.equal(await picker.locator('.lm-material-path-text').textContent(), 'guide.md');
   await source.locator('[data-path-action="copy"]').click();
@@ -175,7 +175,7 @@ test('a built map opens each assigned section, restores Back and sends the headi
   await (await stale.response())?.finished();
   await expectTarget('checks', 2);
   await inspect('second');
-  await expectTarget('обзор-1', 8);
+  await expectTarget('overview-δ-1', 8);
   await expectEditor('guide.md', 8);
   await selectMaterial('plain.md');
   await card.getByText('No heading selected.', { exact: true }).first().waitFor();
@@ -200,7 +200,7 @@ test('a built map opens each assigned section, restores Back and sends the headi
   await page.goto(link.href);
   await page.getByLabel('Inspect a diagram item').waitFor({ state: 'attached' });
   await inspect('first');
-  await expectTarget('обзор', 6);
+  await expectTarget('overview-δ', 6);
   assert.doesNotMatch(await card.innerText(), /Shared link|operator launch address/);
   await source.getByRole('button', { name: 'Open in VS Code' }).waitFor();
   await expectEditor('guide.md', 6, false, 'vscode');

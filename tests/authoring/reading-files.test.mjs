@@ -115,9 +115,9 @@ test('cards share Markdown files but retain their own ordered targets after save
   const text = '## Review\n\nFirst pass.\n\n## Review\n\nSecond pass.';
   await writeFile(join(root, 'notes/guide.md'), text);
   const items = {
-    input: [{ original: 'notes/runbook.md#обзор' }, 'notes/guide.md#review'],
+    input: [{ original: 'notes/runbook.md#overview-δ' }, 'notes/guide.md#review'],
     gate: [{ file: 'notes/guide.md#review-1', sourcePath: 'notes/guide.md' },
-      { sourcePath: 'notes/runbook.md#' + encodeURIComponent('обзор-1') }],
+      { sourcePath: 'notes/runbook.md#' + encodeURIComponent('overview-δ-1') }],
     'input-gate': ['notes/guide.md'],
   };
   const packed = await readInlineMaterials({ items }, { baseDir: root, sourceRoot: root, model: input.model });
@@ -131,8 +131,8 @@ test('cards share Markdown files but retain their own ordered targets after save
   });
   assert.deepEqual(reading.items.gate, [embedded, linked]);
   assert.deepEqual(reading.fragments, {
-    input: { [linked]: 'обзор', [embedded]: 'review' },
-    gate: { [embedded]: 'review-1', [linked]: 'обзор-1' },
+    input: { [linked]: 'overview-δ', [embedded]: 'review' },
+    gate: { [embedded]: 'review-1', [linked]: 'overview-δ-1' },
   });
   const selected = projectedModel(model, { nodeIds: ['gate'], edgeIds: [] });
   assert.deepEqual(selected.reading.fragments, { gate: reading.fragments.gate });

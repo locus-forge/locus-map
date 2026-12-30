@@ -8,7 +8,7 @@ const revision = fixtureRevision;
 const fixture = () => ({ packet: beforeResearchStage(contract, revision, 'R6'), projection: buildAcceptedPacket(contract, revision).projection });
 const admit = ({ packet, projection }) => admitResearchStage(contract, packet, { schemaVersion: 2, contractVersion: 2, stageId: 'R6', attempt: 1, inputs: researchStageInputs(packet, 'R6'), status: 'accepted', payload: { projection }, gaps: [] });
 const has = (result, code) => result.diagnostics.some(row => row.code === code);
-test('проекция не меняет действие и основания отношения, даже если новые значения сами по себе допустимы', () => {
+test('projection preserves the action and evidence of a relation even when replacements would be valid on their own', () => {
   for (const field of ['action', 'sourceIds']) {
     const x = fixture();
     x.packet.sources.push({ ...x.packet.sources[0], id: 'other-source' });
@@ -16,14 +16,14 @@ test('проекция не меняет действие и основания 
     assert.ok(has(admit(x), 'PROJECTION_RELATION_DRIFT'));
   }
 });
-test('изменение названия допустимо, исчезновение обязательного утверждения при тех же ID — нет', () => {
-  const x = fixture(); x.projection.components[0].label = 'Читатель исходного вопроса';
+test('a title may change but a required claim must survive even when its ID remains', () => {
+  const x = fixture(); x.projection.components[0].label = 'Reader of the original request';
   assert.equal(admit(x).accepted, true);
   Object.assign(x.projection.components[0], { label: 'Unrelated widget', body: 'Unrelated body' });
   x.projection.components[0].technical.responsibility = 'Unrelated responsibility';
   assert.ok(has(admit(x), 'ANSWER_SURFACE_MISSING'));
 });
-test('карточка показывает responsibility первым, даже когда абзац тела повторяет его', () => {
+test('the card shows responsibility first even when a body paragraph repeats it', () => {
   const x = fixture();
   for (const row of x.projection.coverage) row.surfaces.find(surface => surface.id === 'reader').access = 'card';
   assert.equal(x.projection.components[0].technical.responsibility, x.packet.facts[0].claim);
@@ -31,7 +31,7 @@ test('карточка показывает responsibility первым, даж�
   const result = admit(x);
   assert.equal(result.accepted, true, JSON.stringify(result.diagnostics));
 });
-test('карточка сравнивает утверждение с видимым текстом: парные обратные кавычки становятся кодом', () => {
+test('claims match visible card text with paired backticks rendered as code', () => {
   const x = fixture(), component = x.projection.components[0], claim = x.packet.facts[0].claim;
   for (const row of x.projection.coverage) row.surfaces.find(surface => surface.id === 'reader').access = 'card';
   x.projection.dispositions.find(row => row.kind === 'fact' && row.id === 'fact-reader').decision = 'disclose';
@@ -41,7 +41,7 @@ test('карточка сравнивает утверждение с видим
   x.packet.facts[0].claim = claim.replace('original project question', '`original project question`');
   assert.ok(has(admit(x), 'ANSWER_SURFACE_MISSING'), 'Backticks are not visible text');
 });
-test('responsibility остаётся буквальным: его обратные кавычки видны и не снимаются', () => {
+test('responsibility preserves literal backticks in the visible text', () => {
   const x = fixture(), component = x.projection.components[0], claim = x.packet.facts[0].claim;
   for (const row of x.projection.coverage) row.surfaces.find(surface => surface.id === 'reader').access = 'card';
   x.projection.dispositions.find(row => row.kind === 'fact' && row.id === 'fact-reader').decision = 'disclose';
@@ -54,24 +54,24 @@ test('responsibility остаётся буквальным: его обратн�
   const accepted = admit(x);
   assert.equal(accepted.accepted, true, JSON.stringify(accepted.diagnostics));
 });
-test('include и disclose различают корневой canvas и реально доступный текст карточки', () => {
+test('include and disclose distinguish the root canvas from readable card content', () => {
   const x = fixture();
   const fact = x.projection.dispositions.find(row => row.kind === 'fact' && row.id === 'fact-reader');
   fact.decision = 'disclose';
-  assert.ok(has(admit(x), 'DISPOSITION_MISMATCH'), 'Факт пока виден на корневом canvas');
+  assert.ok(has(admit(x), 'DISPOSITION_MISMATCH'), 'The root canvas still shows the fact');
   x.projection.components[0].technical.responsibility = 'Starts the explanation.';
   for (const row of x.projection.coverage) row.surfaces.find(surface => surface.id === 'reader').access = 'card';
   const accepted = admit(x);
   assert.equal(accepted.accepted, true, JSON.stringify(accepted.diagnostics));
   x.packet.request.delivery = { ...x.packet.request.delivery, surfaces: ['static-images'], cards: false, navigation: false };
-  assert.equal(admit(x).accepted, false, 'Статическая выдача не предоставляет эту карточку');
+  assert.equal(admit(x).accepted, false, 'Static delivery does not provide this card');
 });
-test('один claimId без statement на реальном subject не объявляет утверждение показанным', () => {
+test('a claim ID without a statement on the actual subject cannot establish coverage', () => {
   const x = fixture();
   const node = x.projection.components[0]; node.body = node.technical.responsibility;
   assert.ok(has(admit(x), 'DISPOSITION_MISMATCH'));
 });
-test('атом совпадает с целым полем, а не с отрицанием, частью слова или дополненной фразой', () => {
+test('an atom matches a whole field and excludes negation, partial words and extended phrases', () => {
   for (const shown of ['This capability is not enabled.', 'not enabled', 'reenabled', 'enabledness', 'enabled, except for this request']) {
     const x = fixture(); x.packet.facts[0].claim = 'enabled';
     x.projection.components[0].technical.responsibility = shown;
@@ -81,9 +81,9 @@ test('атом совпадает с целым полем, а не с отри�
   const x = fixture(); x.packet.facts[0].claim = 'Request is enabled.';
   x.projection.components[0].technical.responsibility = 'Request\n is  enabled.';
   x.projection.components[0].body = x.projection.components[0].technical.responsibility + '\n\n' + x.projection.claims.find(row => row.subjectId === 'reader').statement;
-  assert.equal(admit(x).accepted, true, 'Переносы и пробелы не меняют полный атом');
+  assert.equal(admit(x).accepted, true, 'Line breaks and whitespace preserve the complete atom');
 });
-test('выбранный claim также не покрывается внутри отрицания', () => {
+test('a negated statement does not cover the selected claim', () => {
   const x = fixture(); const claim = x.projection.claims.find(row => row.subjectId === 'reader');
   const original = x.packet.claims.find(row => row.id === claim.id);
   claim.statement = original.statement = 'enabled';

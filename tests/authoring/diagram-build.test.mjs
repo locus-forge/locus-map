@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cyrillicName, secondCyrillicName } from '../fixtures/unicode.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
@@ -351,8 +352,8 @@ for (const { name, condition = 'only after approval', label, display = true, hid
   { name: 'exact condition', label: 'only after approval', hidden: false },
   { name: 'condition within an action', label: 'Send only after approval: continue', hidden: false },
   { name: 'case and wrapped whitespace', label: 'SEND ONLY\n AFTER\tAPPROVAL', hidden: false },
-  { name: 'Cyrillic and nonbreaking spaces', condition: 'только для исследования', label: 'Запустить ТОЛЬКО\u00a0для\nисследования', hidden: false },
-  { name: 'canonical Unicode', condition: 'après vérification', label: 'Envoyer apre\u0300s ve\u0301rification', hidden: false },
+  { name: 'Cyrillic and nonbreaking spaces', condition: `${cyrillicName.toLowerCase()} to ${secondCyrillicName}`, label: `Route ${cyrillicName.toUpperCase()}\u00a0to\n${secondCyrillicName}`, hidden: false },
+  { name: 'canonical Unicode', condition: 'résumé reviewed', label: 'Send re\u0301sume\u0301 reviewed', hidden: false },
   { name: 'literal operators and punctuation', condition: 'count >= 2 && ready()', label: 'Send (count >= 2 && ready())', hidden: false },
   { name: 'word after a partial match', condition: 'ready', label: 'already; ready', hidden: false },
   { name: 'absent from label', label: 'Send', hidden: true },
@@ -361,7 +362,7 @@ for (const { name, condition = 'only after approval', label, display = true, hid
   { name: 'different operator', condition: 'count >= 2', label: 'Send count > 2', hidden: true },
   { name: 'word suffix', condition: 'ready', label: 'already', hidden: true },
   { name: 'identifier prefix', condition: 'ready', label: 'ready_state', hidden: true },
-  { name: 'Cyrillic word suffix', condition: 'готов', label: 'не готовый', hidden: true },
+  { name: 'Cyrillic word suffix', condition: cyrillicName.slice(0, -1), label: `Route to ${cyrillicName}`, hidden: true },
   { name: 'hidden matching label', label: 'Send only after approval', display: false, hidden: true },
   { name: 'details only', label: 'Send', body: 'only after approval', hidden: true },
   { name: 'technology only', label: '', technology: 'only after approval', hidden: true },
@@ -899,38 +900,38 @@ test('TITLE_WRAP_WARNING flags awkward wraps without failing builds or nagging o
   const editorialModel = {
     presentationProfile: 'editorial-v4',
     nodes: [
-      { id: 'single', label: 'Задача Prediction: 208 опытов' },
-      { id: 'balanced', label: 'Итог 208 опытов: RMSE ≠ деньги' },
-      { id: 'balanced_wide_rect', label: 'Глава 3: Сравнение моделей по метрикам качества' },
-      { id: 'explicit', label: 'Первая строка\nВторая' },
-      { id: 'narrow_fits_wide', label: 'Глава 1: Ранний рынок M5' },
-      { id: 'orphan_wide', label: 'Глава 7: Дневной прогноз h1 (серия T-376)' },
-      { id: 'three_lines', label: 'Очень длинный заголовок карточки который не поместился даже в две строки' },
+      { id: 'single', label: 'Prediction study, 208 trials' },
+      { id: 'balanced', label: 'Across 208 trials, RMSE ≠ profit' },
+      { id: 'balanced_wide_rect', label: 'Chapter 3. Comparing models by prediction quality' },
+      { id: 'explicit', label: 'First line\nSecond' },
+      { id: 'narrow_fits_wide', label: 'Chapter 1. Early market M5' },
+      { id: 'orphan_wide', label: 'Chapter 7. Daily h1 forecasts (series T-376)' },
+      { id: 'three_lines', label: 'This long card title has too many words to fit within two lines of text' },
     ],
     edges: [],
   };
   const scene = {
     elements: [
       cardShape('single', 420, 0),
-      titleText('single', 'Задача Prediction: 208 опытов', 356, { x: 0 }),
+      titleText('single', 'Prediction study, 208 trials', 356, { x: 0 }),
 
       cardShape('balanced', 320, 500, 'line'),
-      titleText('balanced', 'Итог 208 опытов:\nRMSE ≠ деньги', 236, { x: 500 }),
+      titleText('balanced', 'Across 208 trials,\nRMSE ≠ profit', 236, { x: 500 }),
 
       cardShape('balanced_wide_rect', 420, 900),
-      titleText('balanced_wide_rect', 'Глава 3: Сравнение моделей\nпо метрикам качества', 356, { x: 900 }),
+      titleText('balanced_wide_rect', 'Chapter 3. Comparing models\nby prediction quality', 356, { x: 900 }),
 
       cardShape('explicit', 320, 1400),
-      titleText('explicit', 'Первая строка\nВторая', 256, { originalText: 'Первая строка\nВторая', x: 1400 }),
+      titleText('explicit', 'First line\nSecond', 256, { originalText: 'First line\nSecond', x: 1400 }),
 
       cardShape('narrow_fits_wide', 320, 1800),
-      titleText('narrow_fits_wide', 'Глава 1: Ранний\nрынок M5', 256, { x: 1800 }),
+      titleText('narrow_fits_wide', 'Chapter 1. Early\nmarket M5', 256, { x: 1800 }),
 
       cardShape('orphan_wide', 420, 2200),
-      titleText('orphan_wide', 'Глава 7: Дневной прогноз h1 (серия\nT-376)', 356, { x: 2200 }),
+      titleText('orphan_wide', 'Chapter 7. Daily h1 forecasts (series\nT-376)', 356, { x: 2200 }),
 
       cardShape('three_lines', 320, 2700),
-      titleText('three_lines', 'Очень длинный заголовок\nкарточки который не\nпоместился даже в две строки', 256, { x: 2700 }),
+      titleText('three_lines', 'This long card title\nhas too many words to\nfit within two lines of text', 256, { x: 2700 }),
     ],
   };
 
@@ -959,8 +960,8 @@ test('TITLE_WRAP_WARNING flags awkward wraps without failing builds or nagging o
   assert.equal(byId.get('three_lines').suggestedSize, 'extra-wide');
 
   const clean = evaluateDiagramChecks({
-    model: { presentationProfile: 'editorial-v4', nodes: [{ id: 'single', label: 'Короткий тайтл' }], edges: [] },
-    scene: { elements: [cardShape('single', 420, 0), titleText('single', 'Короткий тайтл', 356, { x: 0 })] },
+    model: { presentationProfile: 'editorial-v4', nodes: [{ id: 'single', label: 'Short title' }], edges: [] },
+    scene: { elements: [cardShape('single', 420, 0), titleText('single', 'Short title', 356, { x: 0 })] },
     browserMeasurement: passingMeasurement(),
     officialBrowser: true,
   });
@@ -1005,14 +1006,19 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
 
   // 2. Editorial composite cards (decision hexagon, artifact document) + hyphen wrap + balanced single-word wraps + short orphan.
   const editorial = renderScene('editorial-v4', [
-    { id: 'dec', kind: 'decision', label: 'Решение: остановить торги', body: 'Gate.' },
+    { id: 'dec', kind: 'decision', label: 'Should we halt trading?', body: 'Gate.' },
     { id: 'doc', kind: 'artifact', label: 'Customer payment routing log', body: 'Spec.' },
     { id: 'hyph', kind: 'component', label: 'Management-Authorization-Reconciliation', body: 'Sync.' },
     { id: 'bal_en', kind: 'component', size: 'extra-wide', label: 'CustomerTransaction AuthorizationService', body: 'Auth.' },
-    { id: 'bal_ru_1', kind: 'component', size: 'extra-wide', label: 'Проверка устойчивости кросс-валидации', body: 'Check.' },
-    { id: 'bal_ru_2', kind: 'component', size: 'extra-wide', label: 'Высокопроизводительная маршрутизация', body: 'Route.' },
-    { id: 'orphan', kind: 'component', size: 'extra-wide', label: 'Глава 7: Дневной прогноз h1 (серия T-376)', body: 'Tail.' },
+    { id: 'bal_ru_1', kind: 'component', size: 'extra-wide', label: `Rail connections for ${cyrillicName}–${secondCyrillicName}`, body: 'Check.' },
+    { id: 'bal_ru_2', kind: 'component', size: 'extra-wide', label: `${secondCyrillicName}-${cyrillicName} interconnections`, body: 'Route.' },
+    { id: 'orphan', kind: 'component', size: 'extra-wide', label: 'Chapter 7. Daily h1 forecasts (series T-376)', body: 'Tail.' },
   ]);
+  for (const id of ['bal_en', 'bal_ru_1', 'bal_ru_2']) {
+    const title = editorial.scene.elements.find(el => el.customData?.locusMap?.role === 'name'
+      && el.customData.locusMap.semanticId === id);
+    assert.match(title.text, /^[^\n]+\n\S+$/u, `${id} must wrap with a single word on the second line`);
+  }
   const editorialFindings = inspectTitleWraps(editorial.model, editorial.scene);
   assert.deepEqual(editorialFindings.map(item => item.id).sort(), ['hyph', 'orphan']);
   const hyphFinding = editorialFindings.find(item => item.id === 'hyph');
@@ -1031,7 +1037,7 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
 
   // Verify recovered slot width on centered decision hexagon avoids inflated extraWidthPx when a hexagon title has 3+ lines.
   const hexThreeLines = renderScene('editorial-v4', [
-    { id: 'hex_long', kind: 'decision', label: 'Решение: остановить все активные торговые стратегии', body: 'Gate.' },
+    { id: 'hex_long', kind: 'decision', label: 'Decision to halt all active trading strategies', body: 'Gate.' },
   ]);
   const hexFinding = inspectTitleWraps(hexThreeLines.model, hexThreeLines.scene);
   assert.equal(hexFinding.length, 1);
@@ -1061,7 +1067,7 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
 
   // 4. Handwritten style (Excalifont fontFamily: 5) uses handwritten metrics consistently.
   const handwritten = renderScene('editorial-v4', [
-    { id: 'hw_fits_wide', kind: 'component', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
+    { id: 'hw_fits_wide', kind: 'component', label: 'Chapter 1. Early market sales', body: 'Notes.' },
   ], 'handwritten');
   const hwName = handwritten.scene.elements.find(el => el.customData?.locusMap?.role === 'name');
   assert.equal(hwName.fontFamily, 5);
@@ -1071,7 +1077,7 @@ test('inspectTitleWraps aligns with real Draw 0.4.0 composite shapes, balanced w
   assert.ok(hwFindings[0].reasons.includes('wider-size-fits'));
   assert.equal(hwFindings[0].suggestedSize, 'extra-wide');
   const handwrittenWide = renderScene('editorial-v4', [
-    { id: 'hw_fits_wide', kind: 'component', size: 'extra-wide', label: 'Глава 1: Ранний рынок продаж', body: 'Notes.' },
+    { id: 'hw_fits_wide', kind: 'component', size: 'extra-wide', label: 'Chapter 1. Early market sales', body: 'Notes.' },
   ], 'handwritten');
   assert.deepEqual(inspectTitleWraps(handwrittenWide.model, handwrittenWide.scene), []);
 });

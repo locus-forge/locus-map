@@ -31,7 +31,7 @@ test('committed source reading covers citations and adjacent scope with explicit
     await git('config', 'user.name', 'Fixture');
     await git('config', 'user.email', 'fixture@example.invalid');
     await mkdir(resolve(root, 'scope'));
-    const lines = Array.from({ length: 250 }, (_, i) => `line ${i + 1}: ${'источник '.repeat(20)}`);
+    const lines = Array.from({ length: 250 }, (_, i) => `line ${i + 1}: ${'source Δ '.repeat(20)}`);
     await writeFile(resolve(root, 'scope/main.txt'), lines.join('\n') + '\n');
     await writeFile(resolve(root, 'outside.txt'), 'outside\n');
     await writeFile(resolve(root, 'scope/huge-line.txt'), 'x'.repeat(16384));

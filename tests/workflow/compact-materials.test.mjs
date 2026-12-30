@@ -35,7 +35,7 @@ for (const name of ['assignment.json', 'packet.json', 'contract.json', 'instruct
       path,
       name.endsWith('.json')
         ? JSON.stringify({ ...JSON.parse(original), forged: true })
-        : original + '\nЧужая инструкция.',
+        : original + '\nAn unrelated instruction.',
     );
     await assert.rejects(verify(f), /The assignment content changed|HANDOFF_MATERIAL/u);
   });
@@ -72,7 +72,7 @@ test('equivalent JSON formatting retains the original observed semantic handoff'
 test('prepare refuses changed instructions instead of overwriting them', async (t) => {
   const f = await fixture(t),
     path = resolve(directory(f), 'instructions.md'),
-    changed = 'Изменённый метод этапа.';
+    changed = 'Changed stage method.';
   await writeFile(path, changed);
   await assert.rejects(
     prepareCompactCall({

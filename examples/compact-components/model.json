@@ -2,21 +2,21 @@
   "schemaVersion": 2,
   "presentationProfile": "compact-b-structure-v1",
   "id": "compact-components",
-  "title": "Компоненты Map — карточки Б",
-  "description": "Авторский пример на основе self-map: краткие имена и ответственность компонентов, полный смысл и источники — в подробностях.",
+  "title": "Locus Map components in compact profile B",
+  "description": "This example uses the Locus Map architecture. Each card shows a short name and responsibility. Open the details for the full explanation and sources.",
   "nodes": [
     {
       "id": "developer-operator",
-      "label": "Разработчик",
-      "body": "Разработчик передаёт исходные данные текущему процессу. Статус запроса по репозиторию и открытия встроенной цепочки указан на соответствующих исходящих связях.",
+      "label": "Developer",
+      "body": "The developer supplies the input for the map. The context view shows the developer alongside the editor and the document that stores the linked views.",
       "kind": "actor",
       "category": "initiating-context",
       "technical": {
         "presentation": "explained-v4",
         "type": "Person",
         "external": true,
-        "responsibility": "Передаёт исходные данные для подготовки карты или задаёт вопрос для набора связанных схем.",
-        "language": "ru"
+        "responsibility": "Provides source data for a map or asks a question that requires linked views.",
+        "language": "en"
       },
       "status": "current",
       "evidence": [
@@ -25,15 +25,15 @@
     },
     {
       "id": "scene-adapter",
-      "label": "Адаптер сцены",
-      "body": "Проверяет допущенную модель, строит детерминированный каркас и передаёт преобразование официальному пакету Excalidraw в браузере. Отказывает, если преобразование теряет соответствие смысловым элементам. Полная ответственность: Преобразует проверенную модель в проверенные штатные элементы Excalidraw. Реализация: src/adapter.",
+      "label": "Scene adapter",
+      "body": "The adapter checks the model, builds a deterministic skeleton and invokes the official Excalidraw converter in the browser. It rejects the conversion if any element loses its semantic mapping. See src/adapter.",
       "kind": "library",
       "category": "internal-software",
       "technical": {
         "presentation": "explained-v4",
         "type": "Component",
-        "responsibility": "Преобразует модель в элементы Excalidraw.",
-        "language": "ru"
+        "responsibility": "Converts the model into Excalidraw elements.",
+        "language": "en"
       },
       "status": "current",
       "evidence": [
@@ -44,14 +44,14 @@
     {
       "id": "official-excalidraw",
       "label": "Excalidraw",
-      "body": "Официальная браузерная библиотека закреплённой версии преобразует каркас адаптера в штатные элементы и используется как редактор. Это зависимость внутри процесса, а не удалённый сервис Locus Map. Полная ответственность: Преобразует и редактирует штатную сцену Excalidraw. Реализация: @excalidraw/excalidraw 0.18.1.",
+      "body": "The pinned browser library converts the adapter skeleton into native elements and provides the editor. It runs in the same process as Locus Map. This example uses @excalidraw/excalidraw 0.18.1.",
       "kind": "library",
       "category": "external-system",
       "technical": {
         "presentation": "explained-v4",
         "type": "Component",
-        "responsibility": "Преобразует и редактирует сцену.",
-        "language": "ru"
+        "responsibility": "Converts and edits the scene.",
+        "language": "en"
       },
       "status": "current",
       "evidence": [
@@ -62,16 +62,16 @@
     },
     {
       "id": "browser-editor",
-      "label": "Браузерный редактор",
-      "body": "Подготавливает допущенную модель и согласованную сцену до их установки, позволяет изучать и редактировать штатные элементы и передаёт каждую изменённую сцену в контур экспорта.",
+      "label": "Browser editor",
+      "body": "The editor prepares the validated model and the matching scene before loading them. It lets the user explore and edit native elements and sends each changed scene to the export checks.",
       "kind": "application",
       "category": "internal-software",
       "technical": {
         "presentation": "explained-v4",
         "type": "Container",
-        "technology": "React и Excalidraw",
-        "responsibility": "Позволяет изучать и редактировать карту, сохраняя согласованный результат.",
-        "language": "ru"
+        "technology": "React and Excalidraw",
+        "responsibility": "Lets the user explore, edit and save a consistent map.",
+        "language": "en"
       },
       "status": "current",
       "evidence": [
@@ -82,15 +82,15 @@
     },
     {
       "id": "drift-gate",
-      "label": "Валидатор смысла",
-      "body": "Сверяет каждое изменение редактора с каноническими идентификаторами, подписями, концами и направлением связей, вложенностью и порядком сообщений. Расхождения видны, устаревшие подробности закрываются; проверка при сохранении блокирует несогласованный экспорт. Полная ответственность: Показывает смысловые расхождения и блокирует несогласованное сохранение.",
+      "label": "Semantic validator",
+      "body": "The validator checks each edit against canonical IDs, labels, endpoints, directions, nesting and message order. It reports differences, closes stale details and blocks an inconsistent export.",
       "kind": "validator",
       "category": "internal-software",
       "technical": {
         "presentation": "explained-v4",
         "type": "Component",
-        "responsibility": "Находит расхождения и блокирует несогласованное сохранение.",
-        "language": "ru"
+        "responsibility": "Detects semantic changes and blocks inconsistent saves.",
+        "language": "en"
       },
       "status": "current",
       "evidence": [
@@ -101,16 +101,16 @@
     },
     {
       "id": "chain-file",
-      "label": "Файл связанных схем",
-      "body": "Содержит одну каноническую модель, явные описания схем, сохранённые сцены и локальные ресурсы. При открытии несовместимой версии объясняет причину и предлагает явно пересобрать сцены из встроенной модели.",
+      "label": "View chain file",
+      "body": "The file contains one canonical model, explicit views, saved scenes and local assets. When the viewer encounters an incompatible version, it explains the issue and offers to rebuild scenes from the embedded model.",
       "kind": "artifact",
       "category": "artifact-data",
       "technical": {
         "presentation": "explained-v4",
         "type": "Artifact",
-        "technology": ".locus-map.json, версия 3",
-        "responsibility": "Сохраняет и повторно открывает весь документ связанных схем.",
-        "language": "ru"
+        "technology": ".locus-map.json version 3",
+        "responsibility": "Stores all linked views in one reusable document.",
+        "language": "en"
       },
       "status": "current",
       "evidence": [
@@ -123,7 +123,7 @@
       "id": "adapter-uses-excalidraw",
       "from": "scene-adapter",
       "to": "official-excalidraw",
-      "label": "запрашивает преобразование",
+      "label": "requests conversion",
       "kind": "call",
       "status": "current",
       "evidence": [
@@ -134,7 +134,7 @@
       "id": "excalidraw-powers-editor",
       "from": "official-excalidraw",
       "to": "browser-editor",
-      "label": "предоставляет редактируемые штатные элементы",
+      "label": "provides editable native elements",
       "kind": "data",
       "status": "current",
       "evidence": [
@@ -146,7 +146,7 @@
       "id": "editor-saves-document",
       "from": "browser-editor",
       "to": "chain-file",
-      "label": "сохраняет согласованный файл связанных схем",
+      "label": "saves a consistent view chain",
       "kind": "data",
       "status": "current",
       "evidence": [
@@ -158,7 +158,7 @@
       "id": "document-reopens-editor",
       "from": "chain-file",
       "to": "browser-editor",
-      "label": "открывает связанные схемы как единый документ",
+      "label": "opens the linked views as one document",
       "kind": "data",
       "status": "current",
       "evidence": [
@@ -169,7 +169,7 @@
       "id": "adapter-checks-meaning",
       "from": "scene-adapter",
       "to": "drift-gate",
-      "label": "проверяет смысл сцены",
+      "label": "checks the meaning of the scene",
       "kind": "call",
       "status": "current",
       "evidence": [
@@ -199,7 +199,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/docs/SCENE-ADAPTER.md#L185-L203",
-      "note": "Единое содержательное представление, штатные роли и обозначения условий."
+      "note": "Shared presentation, native roles and condition labels."
     },
     "dev-scene-adapter": {
       "state": "available",
@@ -218,7 +218,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/adapter/index.js#L12-L23",
-      "note": "Закреплённая версия редактора, официальное преобразование и отказ при потере смысловых соответствий."
+      "note": "Pinned editor version, official conversion and rejection of lost semantic mappings."
     },
     "dev-main-orchestration": {
       "state": "available",
@@ -237,7 +237,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/main.jsx#L42-L115",
-      "note": "Подготовка модели, создание сцены, запуск экспорта и отказ в экспорте."
+      "note": "Model preparation, scene creation and checks that start or reject an export."
     },
     "dev-viewer-host": {
       "state": "available",
@@ -256,7 +256,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/viewer/DiagramViewer.jsx#L20-L49",
-      "note": "Просмотрщик готовит допущенную модель и согласованную сцену до установки."
+      "note": "The viewer prepares the validated model and matching scene before loading them."
     },
     "dev-viewer-mount": {
       "state": "available",
@@ -275,7 +275,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/viewer/DiagramViewer.jsx#L298-L298",
-      "note": "Браузерный просмотрщик подключает официальный компонент Excalidraw."
+      "note": "The browser viewer mounts the official Excalidraw component."
     },
     "dev-viewer-drift": {
       "state": "available",
@@ -294,7 +294,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/viewer/DiagramViewer.jsx#L121-L140",
-      "note": "Каждая правка редактора проверяется на смысловые расхождения и передаётся в проверку экспорта."
+      "note": "The editor checks every change for semantic drift before export."
     },
     "dev-bundle-save": {
       "state": "available",
@@ -313,7 +313,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/bundle/index.js#L17-L66",
-      "note": "Текущая проверка согласованности при сохранении и прежнее создание файла одной схемы."
+      "note": "The current save consistency check and the previous single-view file writer."
     },
     "dev-workflow-input": {
       "state": "available",
@@ -332,7 +332,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/.locus-pi/workflows/locus-map/locus-map.workflow.mjs#L7-L25",
-      "note": "Текущие требования к свободному тексту входных данных сообщаются каждому агенту."
+      "note": "Each agent receives the current requirements for free-form input text."
     },
     "dev-component-drift": {
       "state": "available",
@@ -351,7 +351,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/src/adapter/drift.js#L156-L161",
-      "note": "В компонентном семействе каждый вложенный элемент должен оставаться внутри указанного владельца."
+      "note": "In a component view, each nested element must stay within its declared owner."
     },
     "dev-excalidraw-version": {
       "state": "available",
@@ -370,7 +370,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/97d0765ff1cb446bd5836a5e257b0e588a888ed7/package.json#L14-L14",
-      "note": "Закреплённая версия официальной зависимости Excalidraw."
+      "note": "Pinned version of the official Excalidraw dependency."
     },
     "current-chain-file": {
       "state": "available",
@@ -389,7 +389,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/199eeeb310ce4454e9cf49e65d2e40cb5ffa2f42/src/bundle/chain.js",
-      "note": "Сохранение и открытие единого файла связанных схем версии 3 реализованы; прежнее утверждение об отсутствии больше не описывает текущую версию разработки."
+      "note": "Version 3 supports saving and reopening a single file with linked views. The earlier claim that this feature was missing is obsolete."
     },
     "current-chain-ui": {
       "state": "available",
@@ -408,7 +408,7 @@
         "status": "unknown"
       },
       "url": "https://github.com/locus-forge/locus-map/blob/199eeeb310ce4454e9cf49e65d2e40cb5ffa2f42/src/viewer/ViewChainViewer.jsx",
-      "note": "Редактор открывает встроенную явную цепочку, переключает схемы и сохраняет их в один файл."
+      "note": "The editor opens an embedded view chain, switches views and saves them in one file."
     }
   }
 }

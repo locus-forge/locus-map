@@ -295,7 +295,7 @@ locus-map view BUNDLE_PATH --previous-document PREVIOUS_SNAPSHOT_PATH
 
 Use the `bundlePath` and `previousSnapshotPath` that the build reports; the bundle's file name comes from the model ID.
 
-The panel shows meaning differences by stable ID and, separately, the parameters of the saved presentation. The previous version opens through a separate read-only link. **Продолжить с кандидатом** keeps working with the new file; its **Save** writes only there. Closing, rejection, and choosing the candidate do not replace the old file. Overwriting a specific old version requires a separate explicit assignment after the result is checked.
+The panel groups changes in meaning by stable ID and lists changes to the saved presentation separately. A read-only link opens the previous version. Choose **Continue with candidate** to work on the new file. **Save** then writes only to that file. Closing the comparison, rejecting the candidate or choosing it leaves the old file intact. Replacing a specific old version requires a separate explicit request after you check the result.
 
 The comparison refers to the saved candidate. Unsaved edits are marked; a confirmed Save updates the report in the window. If the previous file has changed or the comparison is unavailable, the candidate's write confirmation and its new revision are kept. A lost Save response is still reconciled by a separate read without a repeated write.
 

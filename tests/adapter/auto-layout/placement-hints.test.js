@@ -100,8 +100,8 @@ test('LR and nodeHints remain admitted and yield nonblocking placement warnings'
 
 test('side-column conflicts retain the exact view hint path in chain admission', () => {
   const model = structuredClone(synthetic);
-  const view = id => ({id,title:id,question:'Размещение',family:'semantic',nodeIds:model.nodes.map(n=>n.id),edgeIds:model.edges.map(e=>e.id)});
-  const chain = {schemaVersion:1,rootViewId:'root',question:'Конфликт подсказок',views:[view('root'),view('detail')],links:[{fromViewId:'root',trigger:'api',toViewId:'detail'}]};
+  const view = id => ({id,title:id,question:'Placement',family:'semantic',nodeIds:model.nodes.map(n=>n.id),edgeIds:model.edges.map(e=>e.id)});
+  const chain = {schemaVersion:1,rootViewId:'root',question:'Conflicting hints',views:[view('root'),view('detail')],links:[{fromViewId:'root',trigger:'api',toViewId:'detail'}]};
   chain.views[0].layout={hints:[{row:['client','api']},{node:'client',place:'left'}]};
   const result=validateChain(chain,model);
   assert.equal(result.valid,false);

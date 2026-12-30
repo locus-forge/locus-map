@@ -14,25 +14,25 @@
           "stageId": "R0",
           "payload": {
             "request": {
-              "verbatim": "Как Locus Map собирает обычную карту из .puml и почему такой результат остаётся draft/unverified?",
-              "audience": "Разработчик, впервые открывший Locus Map",
-              "decision": "Понять обычный путь от .puml до официального браузерного результата и не принять технически успешную сборку за проверку смысла утверждений.",
+              "verbatim": "How does Locus Map build an ordinary diagram from a .puml file, and why does it still report draft/unverified?",
+              "audience": "A developer opening Locus Map for the first time",
+              "decision": "Understand how a .puml file becomes a document rendered in the official browser. Determine which properties a successful build checks and what evidence would still be needed to accept the claims on the map.",
               "scopeIn": [
                 "scripts/build-map.mjs",
                 "src/authoring/buildDiagram.mjs",
                 "docs/DIAGRAM-SOURCE.md",
-                "Обычный source → компиляция → официальный браузерный результат и статус; привязка ко всему репозиторию, но правило приёмки разрешает предметное чтение только трёх указанных файлов по native source-read журналу; иной путь — incomplete/source_scope_violation, непроверяемый журнал — incomplete/diagnostic_contract_gap"
+                "Trace the ordinary source route through compilation, the official browser result and its status. The source binding covers the repository, but the acceptance rule permits reading only the three listed subject files through the native source-read log. Reading another path yields incomplete/source_scope_violation. If the log cannot be checked, report incomplete/diagnostic_contract_gap."
               ],
               "scopeOut": [
-                "Установка",
-                "Дизайн интерфейса",
-                "Исследование устройства полного Pi",
-                "Автоматическое принятие фактов",
-                "Другие предметные файлы репозитория, включая их получение через paths; объявленные методы и передаваемые материалы проверяются отдельно и не являются источниками карты"
+                "Installation",
+                "Interface design",
+                "Internal operation of the full Pi workflow",
+                "Automatic acceptance of factual claims",
+                "All other subject files in the repository, including files obtained through paths. Check the declared methods and handoff materials separately. They cannot serve as sources for claims in the diagram."
               ],
-              "language": "Русский",
+              "language": "English",
               "sourceAccess": [
-                "Чтение трёх включённых файлов закреплённого коммита только через native source-read CLI; внутренние реализации импортированных модулей отдельно не исследуются."
+                "Use only the native source-read CLI to read the three included files at the pinned commit. The scope ends at the calls to imported modules. Do not inspect the implementations of those modules separately."
               ],
               "delivery": {
                 "assistance": "none",
@@ -59,12 +59,12 @@
               {
                 "id": "trace-build",
                 "kind": "trace",
-                "question": "Проследите путь .puml до сохранённой карты: кто запускает сборку, что компилируется, что делает официальный браузер, что проверяется при повторном открытии и что публикуется при успехе или ошибке?"
+                "question": "Trace a .puml file from the command line to the saved map. Who starts the build? What does compilation produce? What does the official browser do? Which checks run when the document is opened again? Which files does the builder publish after a successful build or leave behind after a failure?"
               },
               {
                 "id": "distinguish-truth",
                 "kind": "distinction",
-                "question": "Почему render: passed и даже valid у диапазона цитаты не превращают обычную карту в проверенную? Что меняют citation-bindings и чего в source-маршруте нет?"
+                "question": "Why does the ordinary map remain unverified even if the report says render: passed and a citation range is valid? Explain what citation-bindings changes, how the tool reports a missing binding and which review the source route leaves out."
               }
             ]
           }
@@ -73,24 +73,24 @@
           "stageId": "R1",
           "payload": {
             "project": {
-              "purpose": "Locus Map собирает model/chain, официальный браузерный документ и PNG. Обычный source-маршрут отделён от research с принятой проверкой утверждений.",
-              "repositoryType": "Срез Locus Map: Node CLI scripts/, сборщик src/authoring/, договоры docs/. Draw задаёт язык и маршрутизацию; браузер строит результат. Это не полная инвентаризация.",
+              "purpose": "Locus Map builds a model, a view chain, a browser-rendered document and a PNG. The research route adds independent claim review.",
+              "repositoryType": "This sample covers the Node CLI in scripts/, the builder in src/authoring/ and the contracts in docs/. Draw supplies the language and routing. The browser renders the output.",
               "entrypoints": [
                 "node scripts/build-map.mjs --source path/to/diagram.puml --out-dir path/to/new-output-directory",
                 "buildDiagram({ sourcePath, outputDir, citationBindings, chromiumPath, timeoutMs })"
               ],
               "tests": [
-                "Тесты вне разрешённых файлов: состав и выполнение неизвестны; проверки сборщика не доказывают запуск тестов."
+                "Tests were outside the permitted reading scope. The checks in the builder cannot establish which tests ran."
               ],
               "configuration": [
-                "Новый, ещё не существующий --out-dir; --source несовместим с --author, --research, --source-bindings, --previous-document и --single-diagram.",
-                "--chromium имеет приоритет над CHROMIUM_PATH и обнаружением браузера; ошибочный override не заменяется, браузер не скачивается.",
-                "Для source-маршрута timeout по умолчанию 90000 мс; допустим --timeout-ms от 1000 до 300000. Необязательный --citation-bindings относится только к --source."
+                "Choose a new directory for --out-dir. The directory must not already exist. The --source option cannot be combined with --author, --research, --source-bindings, --previous-document or --single-diagram.",
+                "The browser path passed through --chromium takes precedence over CHROMIUM_PATH and automatic detection. If the explicit override is invalid, the build stops. The command does not download a browser or silently pick another one.",
+                "The source route allows --timeout-ms values from 1000 to 300000 and uses 90000 ms by default. Only the --source route accepts the optional --citation-bindings argument."
               ],
               "exclusions": [
-                "Только scripts/build-map.mjs, src/authoring/buildDiagram.mjs и docs/DIAGRAM-SOURCE.md закреплённого коммита.",
-                "Внутренности Draw, парсера, проверок и браузерного адаптера не читались; роли установлены по вызовам и документации.",
-                "Bundle, PNG, check.json и source.map.json — результаты, не прочитанные источники. Установка, полный Pi и дизайн интерфейса исключены."
+                "Only scripts/build-map.mjs, src/authoring/buildDiagram.mjs and docs/DIAGRAM-SOURCE.md at the pinned revision.",
+                "The calls and documentation describe the roles of Draw, the parser, the checks and the browser adapter. The review excluded their internal implementations.",
+                "The bundle, PNG, check.json and source.map.json are outputs. The review excluded installation, the full Pi workflow and interface design."
               ]
             },
             "sources": [
@@ -137,7 +137,7 @@
               {
                 "id": "puml",
                 "kind": "artifact",
-                "description": "Draw .puml — декларативный вход: подмножество C4-PlantUML без выполнения includes.",
+                "description": "Draw .puml input uses a declarative C4-PlantUML subset without executing includes.",
                 "status": "current",
                 "sourceIds": [
                   "s-cli",
@@ -148,7 +148,7 @@
               {
                 "id": "entry",
                 "kind": "action",
-                "description": "CLI проверяет вызов и ревизию Draw, передаёт sourcePath и параметры в buildDiagram без research-приёмки утверждений.",
+                "description": "The CLI checks arguments and the Draw revision, then passes sourcePath and options to buildDiagram without reviewing the claims.",
                 "status": "current",
                 "sourceIds": [
                   "s-cli"
@@ -157,7 +157,7 @@
               {
                 "id": "compile",
                 "kind": "action",
-                "description": "buildDiagram читает и импортирует .puml, вызывает compileDiagramSource и проверку диапазонов цитат; model/chain идут в браузер.",
+                "description": "buildDiagram reads and imports the .puml file, calls compileDiagramSource, checks citation ranges and sends the model and chain to the browser.",
                 "status": "current",
                 "sourceIds": [
                   "s-build",
@@ -167,7 +167,7 @@
               {
                 "id": "bindings",
                 "kind": "artifact",
-                "description": "Необязательные citation-bindings связывают точные цитаты с явными локальными источниками: доступность диапазона, не истинность.",
+                "description": "Optional citation-bindings map exact citations to local sources for range checks. Meaning stays unverified.",
                 "status": "current",
                 "sourceIds": [
                   "s-cli",
@@ -178,7 +178,7 @@
               {
                 "id": "browser",
                 "kind": "action",
-                "description": "Официальный браузер создаёт сцену, bundle и PNG; проверяются читаемость и геометрия, не истинность.",
+                "description": "The official browser creates the scene, bundle and PNG. The builder checks readability and geometry.",
                 "status": "current",
                 "sourceIds": [
                   "s-build",
@@ -188,7 +188,7 @@
               {
                 "id": "restore",
                 "kind": "action",
-                "description": "Bundle записывается во временный выход и читается с проверкой model/chain; отдельный браузерный restore сравнивает сцены до публикации.",
+                "description": "The builder reads back the staged model and chain. A separate browser restore compares scenes before publication.",
                 "status": "current",
                 "sourceIds": [
                   "s-build",
@@ -198,7 +198,7 @@
               {
                 "id": "output",
                 "kind": "artifact",
-                "description": "Новый каталог draft: bundle, PNG, check.json и для .puml source.map.json. Claims остаются unverified при успешном рендере.",
+                "description": "The draft directory contains the bundle, PNG, check.json and, for .puml, source.map.json. Claims stay unverified after a successful render.",
                 "status": "current",
                 "sourceIds": [
                   "s-cli",
@@ -215,9 +215,9 @@
             "questions": [
               {
                 "id": "q-entry",
-                "question": "Какой вызов ведёт из .puml в обычную сборку и где граница с research?",
-                "why": "Установить реальный вход и границу с research.",
-                "stopWhen": "Установлены команда, ограничения режима и передача параметров в buildDiagram.",
+                "question": "Which command starts an ordinary .puml build, and where does that route diverge from the research workflow?",
+                "why": "Identify the actual entry point and the boundary with research.",
+                "stopWhen": "Identify the invocation, the combinations of options that the command refuses and the arguments that scripts/build-map.mjs passes to buildDiagram.",
                 "componentIds": [
                   "puml",
                   "entry"
@@ -225,9 +225,9 @@
               },
               {
                 "id": "q-compile",
-                "question": "Что получается после импорта и что на самом деле устанавливают citation-bindings?",
-                "why": "Различить нотацию C4, семейство, цитирование и доказанность.",
-                "stopWhen": "Названы model/chain, единственный semantic view, source.map.json и предел проверки диапазона.",
+                "question": "What does the importer produce, and which conclusion can the reader draw from a citation-bindings result?",
+                "why": "Distinguish C4 notation, the view family, citation ranges and claim verification.",
+                "stopWhen": "Identify the model, the chain, the single semantic view, the intermediate source.map.json file and the limit of a successful citation range check.",
                 "componentIds": [
                   "compile",
                   "bindings"
@@ -235,9 +235,9 @@
               },
               {
                 "id": "q-delivery",
-                "question": "Как браузерный результат проверяют, сохраняют, восстанавливают и публикуют; что остаётся при отказе?",
-                "why": "Отделить техническую доставку от проверки смысла.",
-                "stopWhen": "Установлены проверка сцены, readback, отдельный restore, состав нового каталога и поведение при ошибке.",
+                "question": "How does the builder check, save, restore and publish the browser result? What remains on disk after a failure?",
+                "why": "Separate technical delivery from claim review.",
+                "stopWhen": "Identify the scene checks, the readback of the staged file, the separate browser restore, the contents of the output directory and the failure behavior.",
                 "componentIds": [
                   "browser",
                   "restore",
@@ -246,9 +246,9 @@
               },
               {
                 "id": "q-status",
-                "question": "Почему успешная обычная сборка не получает статус verified?",
-                "why": "Объяснить вторую половину исходного вопроса.",
-                "stopWhen": "Явно разделены render passed, диапазоны цитат и отсутствующая независимая проверка утверждений.",
+                "question": "Why does a successful build through --source leave the map without verified status?",
+                "why": "Answer the status question in the request.",
+                "stopWhen": "Distinguish the render status, the availability of cited lines and the independent review of claims that the ordinary source route omits.",
                 "componentIds": [
                   "output",
                   "bindings"
@@ -259,44 +259,44 @@
               {
                 "componentId": "puml",
                 "decision": "keep",
-                "reason": "Нужен вход и предел импорта, не весь язык Draw.",
-                "stopWhen": "Указано поддерживаемое подмножество без includes."
+                "reason": "The reader needs to identify the input file and the limits of the importer. A full description of the Draw language would exceed the scope of the question.",
+                "stopWhen": "The supported subset is named and the treatment of include directives is clear."
               },
               {
                 "componentId": "entry",
                 "decision": "expand",
-                "reason": "Именно CLI выбирает source-маршрут и отказывает смешанным вызовам.",
-                "stopWhen": "Показан реальный вызов buildDiagram и новый out-dir."
+                "reason": "The CLI decides which route to run. It must reject a request that mixes source arguments with incompatible research arguments.",
+                "stopWhen": "Show the actual call to buildDiagram and the requirement for a new output directory."
               },
               {
                 "componentId": "compile",
                 "decision": "expand",
-                "reason": "Нужно объяснить переход из текста в каноническую модель и вид.",
-                "stopWhen": "Установлены вызовы импорта/компиляции и выходной semantic view по трём разрешённым файлам."
+                "reason": "The reader needs to see how the imported text becomes a canonical model and a view that the browser can render.",
+                "stopWhen": "The three permitted files establish the import and compilation calls and identify the resulting semantic view."
               },
               {
                 "componentId": "bindings",
                 "decision": "keep",
-                "reason": "Необязательный вход важен только для границы между диапазоном и смыслом.",
-                "stopWhen": "Различены valid, unbound и meaning unverified."
+                "reason": "This input is optional. Its role in the diagram is to show how a range check differs from an assessment of meaning.",
+                "stopWhen": "Explain when a range is valid or unbound and why the meaning remains unverified in both cases."
               },
               {
                 "componentId": "browser",
                 "decision": "expand",
-                "reason": "Официальный браузерный результат и отказ входят в исходный вопрос.",
-                "stopWhen": "Установлены измерение, геометрические проверки и границы отказа; без чтения импортированных реализаций."
+                "reason": "The question covers both the official browser result and the cases in which a build must stop.",
+                "stopWhen": "The source identifies the measurements, the geometry checks and the points where a failure prevents publication. The implementation of each imported check lies outside this review."
               },
               {
                 "componentId": "restore",
                 "decision": "expand",
-                "reason": "Повторное открытие — самостоятельная проверка сохранённого результата.",
-                "stopWhen": "Названы readback model/chain и сравнение восстановленных сцен."
+                "reason": "Opening the saved file is a separate test of the output. The builder has to show that the document can be recovered after the initial render.",
+                "stopWhen": "Identify the model and chain comparison on readback and the scene comparison after a fresh browser restore."
               },
               {
                 "componentId": "output",
                 "decision": "expand",
-                "reason": "Нужно объяснить состав результатов и неизменный draft/unverified.",
-                "stopWhen": "Названы выходные файлы и отсутствие независимой проверки смысла."
+                "reason": "The reader needs to know what to take from the output folder and how to interpret the draft/unverified status.",
+                "stopWhen": "Name the files that a successful build publishes and identify the independent check that would be required to accept the claims."
               }
             ]
           }
@@ -308,7 +308,7 @@
             "facts": [
               {
                 "id": "f-entry",
-                "claim": "CLI передаёт --source в buildDiagram; этот режим нельзя смешивать с research-параметрами или --single-diagram.",
+                "claim": "The CLI passes the --source input to buildDiagram. This mode rejects the research options and --single-diagram.",
                 "sourceIds": [
                   "s-cli"
                 ],
@@ -318,7 +318,7 @@
               },
               {
                 "id": "f-import",
-                "claim": "Импорт .puml принимает документированное подмножество C4-PlantUML и не выполняет includes.",
+                "claim": "The .puml importer supports the documented C4-PlantUML subset and does not execute include directives.",
                 "sourceIds": [
                   "s-cli",
                   "s-guide"
@@ -330,7 +330,7 @@
               },
               {
                 "id": "f-compile",
-                "claim": "Компиляция создаёт канонические model/chain с одним semantic-видом и узлами diagram-card-v1; границы исходника — области чтения, не contains.",
+                "claim": "Compilation produces a canonical model and chain with one semantic view and diagram-card-v1 nodes. Source boundaries become reading areas without creating contains relations.",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
@@ -341,7 +341,7 @@
               },
               {
                 "id": "f-citations",
-                "claim": "citation-bindings задаёт точные локальные привязки цитат: valid подтверждает наличие диапазона, без привязки получается unbound, а meaning остаётся unverified.",
+                "claim": "The citation-bindings file supplies explicit local bindings. A valid result confirms that the range exists. Without a binding the range is unbound. The meaning of the citation remains unverified.",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
@@ -353,7 +353,7 @@
               },
               {
                 "id": "f-browser",
-                "claim": "Официальный браузер строит сцену и изображение; сборщик проверяет измеренную читаемость, переполнения, коллизии и недопустимую геометрию.",
+                "claim": "The official browser produces the scene and image. The builder checks measured readability, overflow, collisions and invalid geometry.",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
@@ -364,7 +364,7 @@
               },
               {
                 "id": "f-restore",
-                "claim": "Перед публикацией bundle записывается и читается обратно с проверкой model/chain, затем отдельно восстанавливается в официальном браузере со сравнением сцен.",
+                "claim": "Before publication the builder writes the bundle, reads the model and chain back and checks them. It then restores the saved bundle in a separate official browser step and compares the scenes.",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
@@ -375,7 +375,7 @@
               },
               {
                 "id": "f-files",
-                "claim": "В новом каталоге сохраняются DIAGRAM_ID.locus-map.json, DIAGRAM_ID.png, check.json и для .puml source.map.json; PNG имеет размер 1600×1000 и reader Fit.",
+                "claim": "The new directory contains DIAGRAM_ID.locus-map.json, DIAGRAM_ID.png, check.json and, for .puml input, source.map.json. The PNG uses a 1600×1000 viewport with reader Fit.",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
@@ -386,7 +386,7 @@
               },
               {
                 "id": "f-status",
-                "claim": "Успешная сборка остаётся draft/unverified, даже когда render: passed.",
+                "claim": "A successful source build remains draft/unverified even when the report says render: passed.",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
@@ -397,7 +397,7 @@
               },
               {
                 "id": "f-failure",
-                "claim": "Невалидный исходник не создаёт выход; ошибка рендера или reader-check завершает CLI с кодом 2 и оставляет check.json, при наличии — диагностический PNG, но не bundle.",
+                "claim": "An invalid source creates no output. A rendering or reader-check failure returns CLI exit code 2 and leaves check.json and a diagnostic PNG when available. No bundle is published.",
                 "sourceIds": [
                   "s-cli",
                   "s-build",
@@ -410,7 +410,7 @@
               },
               {
                 "id": "f-review",
-                "claim": "Независимая проверка утверждений не входит в source schema v1: рендер, drift-проверки и цитаты не доказывают смысл; принятые утверждения требуют отдельного research-маршрута.",
+                "claim": "Source schema v1 omits independent claim review. Rendering, drift checks and citations cannot establish the meaning of a claim. Use the separate research route for accepted claims.",
                 "sourceIds": [
                   "s-guide",
                   "s-build"
@@ -431,73 +431,73 @@
                 "id": "r-input",
                 "from": "puml",
                 "to": "entry",
-                "action": "Передать .puml через --source",
+                "action": "Pass the .puml file through --source",
                 "kind": "data",
                 "status": "current",
                 "sourceIds": [
                   "s-cli",
                   "s-guide"
                 ],
-                "body": "Разработчик запускает обычную сборку из командной строки. Пути здесь — шаблон вызова, не наблюдение существующих файлов.\n\n```sh\nnode scripts/build-map.mjs --source path/to/diagram.puml --out-dir path/to/new-output-directory\n```"
+                "body": "The developer runs the build from the command line. This invocation illustrates the required arguments. The paths stand for the input and a new output directory. They do not identify files observed during the review.\n\n```sh\nnode scripts/build-map.mjs --source path/to/diagram.puml --out-dir path/to/new-output-directory\n```"
               },
               {
                 "id": "r-call",
                 "from": "entry",
                 "to": "compile",
-                "action": "Вызвать buildDiagram с путями",
+                "action": "Call buildDiagram with the paths",
                 "kind": "call",
                 "status": "current",
                 "sourceIds": [
                   "s-cli",
                   "s-build"
                 ],
-                "body": "CLI проверяет установленный Draw и параметры вызова. В source-режиме передаёт sourcePath, outputDir, необязательные citationBindings, chromiumPath и timeoutMs в buildDiagram; это не вызов buildMap с исследовательским пакетом."
+                "body": "The CLI checks the installed Draw version and validates the arguments. In source mode the command calls buildDiagram with sourcePath, outputDir and the optional settings citationBindings, chromiumPath and timeoutMs. An author who starts with a research packet takes the separate buildMap route. A source build cannot use the research options to confer a different status on the diagram."
               },
               {
                 "id": "r-model",
                 "from": "compile",
                 "to": "browser",
-                "action": "Передать model/chain для сцены",
+                "action": "Pass the model and chain to the browser",
                 "kind": "data",
                 "status": "current",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
                 ],
-                "body": "buildDiagram читает .puml, вызывает parsePlantumlSource и compileDiagramSource. Затем buildWithDefaultRouting запускает браузерную попытку; если попытка меняет source, выполняется повторная компиляция. Внутренний алгоритм маршрутизации здесь не исследован.\n\nОшибки импорта и последующей компиляции привязаны к расположению в исходнике. Браузер выбирается из установленного Chrome, Chromium или Edge: --chromium важнее CHROMIUM_PATH и обнаружения, ошибочная явная настройка не заменяется."
+                "body": "The buildDiagram function reads the .puml file, calls parsePlantumlSource and passes the imported declarations to compileDiagramSource. The output describes the semantic model and the view that the browser will draw. Next, buildWithDefaultRouting starts a browser attempt. If that attempt changes the source, the builder compiles the revised input again. The review does not cover the internal routing algorithm.\n\nThe builder can associate import and compilation errors with locations in the source. It uses an installed copy of Chrome, Chromium or Edge. A browser selected through --chromium takes precedence over CHROMIUM_PATH and automatic detection. If an explicit browser setting is invalid, the builder reports the error instead of silently using another executable."
               },
               {
                 "id": "r-save",
                 "from": "browser",
                 "to": "restore",
-                "action": "Сохранить bundle после проверок",
+                "action": "Save the bundle after the checks",
                 "kind": "flow",
                 "status": "current",
                 "sourceIds": [
                   "s-build"
                 ],
-                "condition": "Проверки сцены пройдены",
-                "body": "При успешной оценке сцены сборщик записывает browser.bundle в staging-каталог и читает тот же файл. loadChainBundle должен сохранить скомпилированные model/chain; защищённый внутренний кэш geometry исключается только из этого сравнения chain. Это проверка сохранения, не проверка истинности утверждений."
+                "condition": "Scene checks pass",
+                "body": "Once the scene passes the checks, the builder writes browser.bundle to a staging directory and reads that same file. The loadChainBundle result must preserve the compiled model and chain. A protected internal geometry cache is excluded only when comparing the chains in this step. The reader can use this check to see whether the saved document preserved the compiled data. It cannot establish the truth of an assertion about the system described by those data."
               },
               {
                 "id": "r-publish",
                 "from": "restore",
                 "to": "output",
-                "action": "Опубликовать новый каталог draft",
+                "action": "Publish the new draft directory",
                 "kind": "flow",
                 "status": "current",
                 "sourceIds": [
                   "s-build",
                   "s-guide"
                 ],
-                "condition": "Readback и официальный restore совпали",
-                "body": "Отдельный browserRestorer получает прочитанный bundle, после чего admitRestoredDelivery и compareBuiltScenes проверяют восстановленный результат. Только затем записываются PNG и отчёт, а публикация завершается check.json. Существующий каталог результата не перезаписывается.\n\n```text\nnew-output-directory/\n  DIAGRAM_ID.locus-map.json\n  DIAGRAM_ID.png\n  check.json\n  source.map.json  (для .puml)\n```"
+                "condition": "Readback and browser restore agree",
+                "body": "The builder passes the document it read from disk to a separate browserRestorer. The admitRestoredDelivery and compareBuiltScenes checks compare the restored output with the original build. Only after those checks succeed does the builder write the PNG and the report. It completes publication with check.json. Choosing a fresh output directory protects any earlier build at an existing path.\n\n```text\nnew-output-directory/\n  DIAGRAM_ID.locus-map.json\n  DIAGRAM_ID.png\n  check.json\n  source.map.json  (for .puml input)\n```"
               },
               {
                 "id": "r-bind",
                 "from": "bindings",
                 "to": "compile",
-                "action": "Проверить диапазоны, не смысл",
+                "action": "Check citation ranges",
                 "kind": "data",
                 "status": "current",
                 "sourceIds": [
@@ -505,15 +505,15 @@
                   "s-build",
                   "s-guide"
                 ],
-                "condition": "Передан --citation-bindings",
-                "body": "Это дополнительный вход, а не обязательная стадия получения verified. JSON связывает точные строки sources с локальными scope и закреплёнными revision; root задаётся вызывающим явно, привязка не угадывается по текущему каталогу.\n\nБез привязки диапазон остаётся unbound. Ошибочная структура или лишний ключ отвергаются до чтения цитируемых источников и браузера; результаты диапазонных наблюдений сами по себе draft не отвергают.\n\n```sh\nnode scripts/build-map.mjs --source diagram.puml --citation-bindings citations.json --out-dir new-output\n```"
+                "condition": "--citation-bindings supplied",
+                "body": "The developer can supply this additional input when they want the builder to check the locations in sources. Each JSON entry binds an exact citation string to a local scope and a pinned revision. The caller supplies the root explicitly. The command does not use the current directory to guess the binding.\n\nWithout a binding the range stays unbound. The builder rejects an invalid structure or an extra key before reading the cited sources or starting the browser. Observations about the ranges cannot by themselves reject the draft or promote it to verified. A reader still has to decide whether the cited material supports the interpretation on the card.\n\n```sh\nnode scripts/build-map.mjs --source diagram.puml --citation-bindings citations.json --out-dir new-output\n```"
               }
             ],
             "claims": [],
             "answerKey": [
               {
                 "taskId": "trace-build",
-                "answer": "Разработчик передаёт .puml в CLI через --source и задаёт новый out-dir. CLI выбирает buildDiagram, не research. Импорт ограниченного C4-PlantUML без includes и компиляция дают model/chain с одним semantic-видом. Официальный браузер строит сцену и измеряемый результат; после успешных проверок bundle записывают, читают обратно и отдельно восстанавливают со сравнением сцен. В новый каталог публикуют bundle, PNG 1600×1000, check.json и source.map.json. Невалидный исходник не создаёт выход, поздний отказ оставляет отчёт и возможный диагностический PNG без bundle, CLI возвращает 2.",
+                "answer": "The developer runs the CLI with --source pointing to a .puml file and --out-dir pointing to a new directory. That combination selects buildDiagram. The importer reads the supported C4-PlantUML declarations without executing includes. The compiler produces a model and a chain with one semantic view. The official browser builds the scene and supplies measurements for the technical checks. Once those checks pass, the builder writes the bundle and reads it back. A separate restore step compares the scenes before publication. On success the new directory contains the bundle, a 1600×1000 PNG, check.json and source.map.json. Invalid input produces no output. If rendering or the reader checks fail later, the CLI returns exit code 2. The report and a diagnostic PNG, when available, remain for diagnosis. The directory contains no published bundle in that case.",
                 "sourceIds": [
                   "s-cli",
                   "s-build",
@@ -536,14 +536,14 @@
                   "r-publish"
                 ],
                 "dangerousInferences": [
-                  "Считать source C4 Component каноническим component-видом с contains.",
-                  "Принимать расположение на карте за дополнительный порядок внутри браузерного движка.",
-                  "Считать сборку и технический restore фактом отдельного открытия результата пользователем."
+                  "Assume that writing C4 Component in the source creates a canonical component view with contains relations.",
+                  "Infer an additional execution order inside the browser engine from the placement of the boxes on the page.",
+                  "Treat the technical restore performed by the builder as proof that a user independently opened the saved file."
                 ]
               },
               {
                 "taskId": "distinguish-truth",
-                "answer": "Source-маршрут всегда возвращает draft и claims unverified, даже при render passed. Проверки рендера и сохранения отвечают за представление и целостность, не смысл утверждений. Необязательные citation-bindings позволяют установить существование цитируемого диапазона в явно закреплённом локальном источнике: valid не проверяет интерпретацию, без binding получается unbound, meaning всегда unverified. Независимые claim bindings/review не входят в schema v1; для принятых source-backed утверждений нужен отдельный research-маршрут, не переключатель статуса после удачного PNG.",
+                "answer": "The source route always returns draft with claims unverified, including when the report says render: passed. Rendering and persistence checks test the representation and the integrity of the saved output. With citation-bindings the builder can also check that a referenced range exists in a specified local source at the bound revision. A valid range can still be misinterpreted. Without a binding the range stays unbound, and in either case meaning stays unverified. Source schema v1 contains neither independent claim bindings nor a review stage for accepting them. To present accepted claims backed by sources, use the separate research route. A successful PNG does not give the caller a way to switch the claim status.",
                 "sourceIds": [
                   "s-cli",
                   "s-build",
@@ -558,9 +558,9 @@
                   "r-bind"
                 ],
                 "dangerousInferences": [
-                  "valid у диапазона означает verified у утверждения.",
-                  "Официальный браузер или неизменность сцены доказывает архитектурную правду.",
-                  "Слово current у исследованных компонентов означает проверенность любой карты, которую они строят."
+                  "Assume a valid citation range makes the associated claim verified.",
+                  "Treat successful rendering in the official browser or an unchanged scene as proof that the architecture is accurate.",
+                  "Read current on the components studied here as a guarantee that every map they produce has been independently verified."
                 ]
               }
             ]
@@ -574,8 +574,8 @@
               "components": [
                 {
                   "id": "puml",
-                  "label": "Исходник .puml",
-                  "body": "Импорт .puml принимает документированное подмножество C4-PlantUML и не выполняет includes.",
+                  "label": ".puml source file",
+                  "body": "The .puml importer supports the documented C4-PlantUML subset and does not execute include directives.",
                   "kind": "artifact",
                   "status": "current",
                   "sourceIds": [
@@ -585,14 +585,14 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Хранит описание карты в поддерживаемом подмножестве Draw"
+                    "language": "en",
+                    "responsibility": "Describes the diagram using the supported Draw syntax"
                   }
                 },
                 {
                   "id": "entry",
-                  "label": "Запуск CLI",
-                  "body": "CLI передаёт --source в buildDiagram; этот режим нельзя смешивать с research-параметрами или --single-diagram.",
+                  "label": "CLI invocation",
+                  "body": "The CLI passes the --source input to buildDiagram. This mode rejects the research options and --single-diagram.",
                   "kind": "action",
                   "status": "current",
                   "sourceIds": [
@@ -600,14 +600,14 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Выбирает source-маршрут и передаёт пути сборщику"
+                    "language": "en",
+                    "responsibility": "Selects the source route and passes the paths to the builder"
                   }
                 },
                 {
                   "id": "compile",
-                  "label": "Импорт и компиляция",
-                  "body": "Компиляция создаёт канонические model/chain с одним semantic-видом и узлами diagram-card-v1; границы исходника — области чтения, не contains.",
+                  "label": "Import and compilation",
+                  "body": "Compilation produces a canonical model and chain with one semantic view and diagram-card-v1 nodes. Source boundaries become reading areas without creating contains relations.",
                   "kind": "action",
                   "status": "current",
                   "sourceIds": [
@@ -616,14 +616,14 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Превращает текст в модель и единственный вид"
+                    "language": "en",
+                    "responsibility": "Converts the text into a model and one view"
                   }
                 },
                 {
                   "id": "bindings",
-                  "label": "Привязки цитат · опция",
-                  "body": "citation-bindings задаёт точные локальные привязки цитат: valid подтверждает наличие диапазона, без привязки получается unbound, а meaning остаётся unverified.",
+                  "label": "Optional citation bindings",
+                  "body": "The citation-bindings file supplies explicit local bindings. A valid result confirms that the range exists. Without a binding the range is unbound. The meaning of the citation remains unverified.",
                   "kind": "artifact",
                   "status": "current",
                   "sourceIds": [
@@ -633,14 +633,14 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Связывает цитаты с явно заданными локальными источниками"
+                    "language": "en",
+                    "responsibility": "Connects exact citations to explicitly supplied local sources"
                   }
                 },
                 {
                   "id": "browser",
-                  "label": "Официальный браузер",
-                  "body": "Официальный браузер строит сцену и изображение; сборщик проверяет измеренную читаемость, переполнения, коллизии и недопустимую геометрию.\n\nНевалидный исходник не создаёт выход; ошибка рендера или reader-check завершает CLI с кодом 2 и оставляет check.json, при наличии — диагностический PNG, но не bundle.",
+                  "label": "Official browser",
+                  "body": "The official browser produces the scene and image. The builder checks measured readability, overflow, collisions and invalid geometry.\n\nAn invalid source creates no output. A rendering or reader-check failure returns CLI exit code 2 and leaves check.json and a diagnostic PNG when available. No bundle is published.",
                   "kind": "action",
                   "status": "current",
                   "sourceIds": [
@@ -650,14 +650,14 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Строит сцену и проверяет её измеренную читаемость"
+                    "language": "en",
+                    "responsibility": "Builds the scene and checks its measured readability"
                   }
                 },
                 {
                   "id": "restore",
-                  "label": "Запись и повторное открытие",
-                  "body": "Перед публикацией bundle записывается и читается обратно с проверкой model/chain, затем отдельно восстанавливается в официальном браузере со сравнением сцен.",
+                  "label": "Save and reopen",
+                  "body": "Before publication the builder writes the bundle, reads the model and chain back and checks them. It then restores the saved bundle in a separate official browser step and compares the scenes.",
                   "kind": "action",
                   "status": "current",
                   "sourceIds": [
@@ -666,14 +666,14 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Проверяет сохранение смысла и восстановление той же сцены"
+                    "language": "en",
+                    "responsibility": "Checks that meaning survives and the saved scene can be restored"
                   }
                 },
                 {
                   "id": "output",
-                  "label": "Готовая карта · draft",
-                  "body": "В новом каталоге сохраняются DIAGRAM_ID.locus-map.json, DIAGRAM_ID.png, check.json и для .puml source.map.json; PNG имеет размер 1600×1000 и reader Fit.\n\nНезависимая проверка утверждений не входит в source schema v1: рендер, drift-проверки и цитаты не доказывают смысл; принятые утверждения требуют отдельного research-маршрута.",
+                  "label": "Published draft",
+                  "body": "The new directory contains DIAGRAM_ID.locus-map.json, DIAGRAM_ID.png, check.json and, for .puml input, source.map.json. The PNG uses a 1600×1000 viewport with reader Fit.\n\nSource schema v1 omits independent claim review. Rendering, drift checks and citations cannot establish the meaning of a claim. Use the separate research route for accepted claims.",
                   "kind": "artifact",
                   "status": "current",
                   "sourceIds": [
@@ -683,8 +683,8 @@
                   ],
                   "technical": {
                     "presentation": "scenario-candidate-v1",
-                    "language": "ru",
-                    "responsibility": "Успешная сборка остаётся draft/unverified, даже когда render: passed."
+                    "language": "en",
+                    "responsibility": "A successful source build remains draft/unverified even when the report says render: passed."
                   }
                 }
               ],
@@ -693,73 +693,73 @@
                   "id": "r-input",
                   "from": "puml",
                   "to": "entry",
-                  "action": "Передать .puml через --source",
+                  "action": "Pass the .puml file through --source",
                   "kind": "data",
                   "status": "current",
                   "sourceIds": [
                     "s-cli",
                     "s-guide"
                   ],
-                  "body": "Разработчик запускает обычную сборку из командной строки. Пути здесь — шаблон вызова, не наблюдение существующих файлов.\n\n```sh\nnode scripts/build-map.mjs --source path/to/diagram.puml --out-dir path/to/new-output-directory\n```"
+                  "body": "The developer runs the build from the command line. This invocation illustrates the required arguments. The paths stand for the input and a new output directory. They do not identify files observed during the review.\n\n```sh\nnode scripts/build-map.mjs --source path/to/diagram.puml --out-dir path/to/new-output-directory\n```"
                 },
                 {
                   "id": "r-call",
                   "from": "entry",
                   "to": "compile",
-                  "action": "Вызвать buildDiagram с путями",
+                  "action": "Call buildDiagram with the paths",
                   "kind": "call",
                   "status": "current",
                   "sourceIds": [
                     "s-cli",
                     "s-build"
                   ],
-                  "body": "CLI проверяет установленный Draw и параметры вызова. В source-режиме передаёт sourcePath, outputDir, необязательные citationBindings, chromiumPath и timeoutMs в buildDiagram; это не вызов buildMap с исследовательским пакетом."
+                  "body": "The CLI checks the installed Draw version and validates the arguments. In source mode the command calls buildDiagram with sourcePath, outputDir and the optional settings citationBindings, chromiumPath and timeoutMs. An author who starts with a research packet takes the separate buildMap route. A source build cannot use the research options to confer a different status on the diagram."
                 },
                 {
                   "id": "r-model",
                   "from": "compile",
                   "to": "browser",
-                  "action": "Передать model/chain для сцены",
+                  "action": "Pass the model and chain to the browser",
                   "kind": "data",
                   "status": "current",
                   "sourceIds": [
                     "s-build",
                     "s-guide"
                   ],
-                  "body": "buildDiagram читает .puml, вызывает parsePlantumlSource и compileDiagramSource. Затем buildWithDefaultRouting запускает браузерную попытку; если попытка меняет source, выполняется повторная компиляция. Внутренний алгоритм маршрутизации здесь не исследован.\n\nОшибки импорта и последующей компиляции привязаны к расположению в исходнике. Браузер выбирается из установленного Chrome, Chromium или Edge: --chromium важнее CHROMIUM_PATH и обнаружения, ошибочная явная настройка не заменяется."
+                  "body": "The buildDiagram function reads the .puml file, calls parsePlantumlSource and passes the imported declarations to compileDiagramSource. The output describes the semantic model and the view that the browser will draw. Next, buildWithDefaultRouting starts a browser attempt. If that attempt changes the source, the builder compiles the revised input again. The review does not cover the internal routing algorithm.\n\nThe builder can associate import and compilation errors with locations in the source. It uses an installed copy of Chrome, Chromium or Edge. A browser selected through --chromium takes precedence over CHROMIUM_PATH and automatic detection. If an explicit browser setting is invalid, the builder reports the error instead of silently using another executable."
                 },
                 {
                   "id": "r-save",
                   "from": "browser",
                   "to": "restore",
-                  "action": "Сохранить bundle после проверок",
+                  "action": "Save the bundle after the checks",
                   "kind": "flow",
                   "status": "current",
                   "sourceIds": [
                     "s-build"
                   ],
-                  "condition": "Проверки сцены пройдены",
-                  "body": "При успешной оценке сцены сборщик записывает browser.bundle в staging-каталог и читает тот же файл. loadChainBundle должен сохранить скомпилированные model/chain; защищённый внутренний кэш geometry исключается только из этого сравнения chain. Это проверка сохранения, не проверка истинности утверждений."
+                  "condition": "Scene checks pass",
+                  "body": "Once the scene passes the checks, the builder writes browser.bundle to a staging directory and reads that same file. The loadChainBundle result must preserve the compiled model and chain. A protected internal geometry cache is excluded only when comparing the chains in this step. The reader can use this check to see whether the saved document preserved the compiled data. It cannot establish the truth of an assertion about the system described by those data."
                 },
                 {
                   "id": "r-publish",
                   "from": "restore",
                   "to": "output",
-                  "action": "Опубликовать новый каталог draft",
+                  "action": "Publish the new draft directory",
                   "kind": "flow",
                   "status": "current",
                   "sourceIds": [
                     "s-build",
                     "s-guide"
                   ],
-                  "condition": "Readback и официальный restore совпали",
-                  "body": "Отдельный browserRestorer получает прочитанный bundle, после чего admitRestoredDelivery и compareBuiltScenes проверяют восстановленный результат. Только затем записываются PNG и отчёт, а публикация завершается check.json. Существующий каталог результата не перезаписывается.\n\n```text\nnew-output-directory/\n  DIAGRAM_ID.locus-map.json\n  DIAGRAM_ID.png\n  check.json\n  source.map.json  (для .puml)\n```"
+                  "condition": "Readback and browser restore agree",
+                  "body": "The builder passes the document it read from disk to a separate browserRestorer. The admitRestoredDelivery and compareBuiltScenes checks compare the restored output with the original build. Only after those checks succeed does the builder write the PNG and the report. It completes publication with check.json. Choosing a fresh output directory protects any earlier build at an existing path.\n\n```text\nnew-output-directory/\n  DIAGRAM_ID.locus-map.json\n  DIAGRAM_ID.png\n  check.json\n  source.map.json  (for .puml input)\n```"
                 },
                 {
                   "id": "r-bind",
                   "from": "bindings",
                   "to": "compile",
-                  "action": "Проверить диапазоны, не смысл",
+                  "action": "Check citation ranges",
                   "kind": "data",
                   "status": "current",
                   "sourceIds": [
@@ -767,16 +767,16 @@
                     "s-build",
                     "s-guide"
                   ],
-                  "condition": "Передан --citation-bindings",
-                  "body": "Это дополнительный вход, а не обязательная стадия получения verified. JSON связывает точные строки sources с локальными scope и закреплёнными revision; root задаётся вызывающим явно, привязка не угадывается по текущему каталогу.\n\nБез привязки диапазон остаётся unbound. Ошибочная структура или лишний ключ отвергаются до чтения цитируемых источников и браузера; результаты диапазонных наблюдений сами по себе draft не отвергают.\n\n```sh\nnode scripts/build-map.mjs --source diagram.puml --citation-bindings citations.json --out-dir new-output\n```"
+                  "condition": "--citation-bindings supplied",
+                  "body": "The developer can supply this additional input when they want the builder to check the locations in sources. Each JSON entry binds an exact citation string to a local scope and a pinned revision. The caller supplies the root explicitly. The command does not use the current directory to guess the binding.\n\nWithout a binding the range stays unbound. The builder rejects an invalid structure or an extra key before reading the cited sources or starting the browser. Observations about the ranges cannot by themselves reject the draft or promote it to verified. A reader still has to decide whether the cited material supports the interpretation on the card.\n\n```sh\nnode scripts/build-map.mjs --source diagram.puml --citation-bindings citations.json --out-dir new-output\n```"
                 }
               ],
               "claims": [],
               "views": [
                 {
                   "id": "ordinary-build",
-                  "title": "Locus Map: из .puml в карту draft/unverified",
-                  "question": "Как Locus Map собирает обычную карту из .puml и почему такой результат остаётся draft/unverified? Стрелки показывают передачу и шаги сборки; условия — на стрелках. Входы и результат — артефакты, действия — шаги. Проверка представления не равна проверке утверждений. Подробности и отказы — в карточках.",
+                  "title": "Locus Map from .puml to draft/unverified",
+                  "question": "How does Locus Map build an ordinary diagram from a .puml file, and why does it still report draft/unverified? Follow the arrows for data transfers and build steps. The arrows also show when each transfer can occur. The input and output files are artifacts. The actions are steps. The presentation checks leave claim verification open. Select a card to read the details and failure cases.",
                   "family": "semantic",
                   "presentationProfile": "compact-b-scenario-candidate-v1",
                   "nodeIds": [
@@ -802,9 +802,9 @@
                     "distinguish-truth"
                   ],
                   "maxNodes": 7,
-                  "level": "Обычный source-маршрут: сборка, не полная архитектура и не исследовательский Pi.",
-                  "readingOrder": "puml → entry → compile → browser → restore → output. Верхний ряд слева направо, нижний обратно; переход compile/browser. bindings — необязательный вход к compile, не шаг пути. Итог — draft/unverified.",
-                  "placementIntent": "Выбран semantic с compact-b-scenario-candidate-v1: действия, файлы, технические ворота и результат. component скрывает процесс; sequence требует лишнего полного порядка сообщений с необязательным входом. Разработчик инициирует локальную сборку; Draw и браузер — средства, не сетевые сервисы. Основной путь задан readingOrder и r-input/r-call/r-model/r-save/r-publish; отдельный bindings → compile задан r-bind. Сохранить три условия стрелок. Основание — s-cli/s-build/s-guide; внутренности импортов не читались, выходные файлы не наблюдались. Два ряда: puml/entry/compile над output/restore/browser; bindings отдельно над compile, без contains. Бюджет — семь узлов, не 500. На холсте названия, обязанности и условия; в карточках команды, каталог и отказы. На 1440×900 при плохом Fit менять текст/интервалы, сохраняя шаги и один вид. Читаемость и официальный результат требуют независимой проверки следующего этапа."
+                  "level": "Ordinary source build only. Full architecture and Pi research are outside scope.",
+                  "readingOrder": "puml → entry → compile → browser → restore → output. Read the top row left to right, then move down to browser and return along the bottom row. The optional bindings file feeds compile. The output stays draft/unverified.",
+                  "placementIntent": "Use semantic with compact-b-scenario-candidate-v1 to show actions, files, checks and results. A component view hides the steps. A sequence would require a full order including the optional input. The developer starts a local build with Draw and the browser. Follow readingOrder and r-input/r-call/r-model/r-save/r-publish. Route bindings to compile through r-bind. Keep all three conditions visible. Use s-cli/s-build/s-guide. The review excludes imported implementations and actual output files. Place puml/entry/compile above output/restore/browser with bindings above compile and no contains relation. Allow seven nodes. Show names, responsibilities and conditions on the canvas. Keep commands, directory contents and errors on the cards. At 1440×900, adjust labels and spacing if Fit fails. Keep one view and all steps. The next stage must check readability and rendering independently."
                 }
               ],
               "links": [],
@@ -812,7 +812,7 @@
                 {
                   "id": "trace-build",
                   "kind": "trace",
-                  "question": "Проследите путь .puml до сохранённой карты: кто запускает сборку, что компилируется, что делает официальный браузер, что проверяется при повторном открытии и что публикуется при успехе или ошибке?",
+                  "question": "Trace a .puml file from the command line to the saved map. Who starts the build? What does compilation produce? What does the official browser do? Which checks run when the document is opened again? Which files does the builder publish after a successful build or leave behind after a failure?",
                   "views": [
                     "ordinary-build"
                   ],
@@ -827,13 +827,13 @@
                 {
                   "id": "distinguish-truth",
                   "kind": "distinction",
-                  "question": "Почему render: passed и даже valid у диапазона цитаты не превращают обычную карту в проверенную? Что меняют citation-bindings и чего в source-маршруте нет?"
+                  "question": "Why does the ordinary map remain unverified even if the report says render: passed and a citation range is valid? Explain what citation-bindings changes, how the tool reports a missing binding and which review the source route leaves out."
                 }
               ],
               "answerKey": [
                 {
                   "taskId": "trace-build",
-                  "answer": "Разработчик передаёт .puml в CLI через --source и задаёт новый out-dir. CLI выбирает buildDiagram, не research. Импорт ограниченного C4-PlantUML без includes и компиляция дают model/chain с одним semantic-видом. Официальный браузер строит сцену и измеряемый результат; после успешных проверок bundle записывают, читают обратно и отдельно восстанавливают со сравнением сцен. В новый каталог публикуют bundle, PNG 1600×1000, check.json и source.map.json. Невалидный исходник не создаёт выход, поздний отказ оставляет отчёт и возможный диагностический PNG без bundle, CLI возвращает 2.",
+                  "answer": "The developer runs the CLI with --source pointing to a .puml file and --out-dir pointing to a new directory. That combination selects buildDiagram. The importer reads the supported C4-PlantUML declarations without executing includes. The compiler produces a model and a chain with one semantic view. The official browser builds the scene and supplies measurements for the technical checks. Once those checks pass, the builder writes the bundle and reads it back. A separate restore step compares the scenes before publication. On success the new directory contains the bundle, a 1600×1000 PNG, check.json and source.map.json. Invalid input produces no output. If rendering or the reader checks fail later, the CLI returns exit code 2. The report and a diagnostic PNG, when available, remain for diagnosis. The directory contains no published bundle in that case.",
                   "sourceIds": [
                     "s-cli",
                     "s-build",
@@ -856,14 +856,14 @@
                     "r-publish"
                   ],
                   "dangerousInferences": [
-                    "Считать source C4 Component каноническим component-видом с contains.",
-                    "Принимать расположение на карте за дополнительный порядок внутри браузерного движка.",
-                    "Считать сборку и технический restore фактом отдельного открытия результата пользователем."
+                    "Assume that writing C4 Component in the source creates a canonical component view with contains relations.",
+                    "Infer an additional execution order inside the browser engine from the placement of the boxes on the page.",
+                    "Treat the technical restore performed by the builder as proof that a user independently opened the saved file."
                   ]
                 },
                 {
                   "taskId": "distinguish-truth",
-                  "answer": "Source-маршрут всегда возвращает draft и claims unverified, даже при render passed. Проверки рендера и сохранения отвечают за представление и целостность, не смысл утверждений. Необязательные citation-bindings позволяют установить существование цитируемого диапазона в явно закреплённом локальном источнике: valid не проверяет интерпретацию, без binding получается unbound, meaning всегда unverified. Независимые claim bindings/review не входят в schema v1; для принятых source-backed утверждений нужен отдельный research-маршрут, не переключатель статуса после удачного PNG.",
+                  "answer": "The source route always returns draft with claims unverified, including when the report says render: passed. Rendering and persistence checks test the representation and the integrity of the saved output. With citation-bindings the builder can also check that a referenced range exists in a specified local source at the bound revision. A valid range can still be misinterpreted. Without a binding the range stays unbound, and in either case meaning stays unverified. Source schema v1 contains neither independent claim bindings nor a review stage for accepting them. To present accepted claims backed by sources, use the separate research route. A successful PNG does not give the caller a way to switch the claim status.",
                   "sourceIds": [
                     "s-cli",
                     "s-build",
@@ -878,9 +878,9 @@
                     "r-bind"
                   ],
                   "dangerousInferences": [
-                    "valid у диапазона означает verified у утверждения.",
-                    "Официальный браузер или неизменность сцены доказывает архитектурную правду.",
-                    "Слово current у исследованных компонентов означает проверенность любой карты, которую они строят."
+                    "Assume a valid citation range makes the associated claim verified.",
+                    "Treat successful rendering in the official browser or an unchanged scene as proof that the architecture is accurate.",
+                    "Read current on the components studied here as a guarantee that every map they produce has been independently verified."
                   ]
                 }
               ],
@@ -1026,139 +1026,139 @@
                   "kind": "component",
                   "id": "puml",
                   "decision": "include",
-                  "reason": "Вход основного пути."
+                  "reason": "Main input."
                 },
                 {
                   "kind": "component",
                   "id": "entry",
                   "decision": "include",
-                  "reason": "Запуск сборки."
+                  "reason": "Build entry point."
                 },
                 {
                   "kind": "component",
                   "id": "compile",
                   "decision": "include",
-                  "reason": "Текст → model/chain."
+                  "reason": "Text to model and chain."
                 },
                 {
                   "kind": "component",
                   "id": "bindings",
                   "decision": "include",
-                  "reason": "Необязательные цитаты, не смысл."
+                  "reason": "Optional citation ranges only."
                 },
                 {
                   "kind": "component",
                   "id": "browser",
                   "decision": "include",
-                  "reason": "Рендер и технические проверки."
+                  "reason": "Render and technical checks."
                 },
                 {
                   "kind": "component",
                   "id": "restore",
                   "decision": "include",
-                  "reason": "Readback/restore до публикации."
+                  "reason": "Readback and restore."
                 },
                 {
                   "kind": "component",
                   "id": "output",
                   "decision": "include",
-                  "reason": "Результат и статус."
+                  "reason": "Output and status."
                 },
                 {
                   "kind": "fact",
                   "id": "f-entry",
                   "decision": "disclose",
-                  "reason": "Ограничения в карточке CLI."
+                  "reason": "CLI card explains mode restrictions."
                 },
                 {
                   "kind": "fact",
                   "id": "f-import",
                   "decision": "disclose",
-                  "reason": "Предел языка в карточке входа."
+                  "reason": "Source card explains import limits."
                 },
                 {
                   "kind": "fact",
                   "id": "f-compile",
                   "decision": "disclose",
-                  "reason": "Вид и границы в карточке компиляции."
+                  "reason": "Compiler card explains the view and boundaries."
                 },
                 {
                   "kind": "fact",
                   "id": "f-citations",
                   "decision": "disclose",
-                  "reason": "valid/unbound/meaning в карточке."
+                  "reason": "Bindings card distinguishes valid, unbound and unverified meaning."
                 },
                 {
                   "kind": "fact",
                   "id": "f-browser",
                   "decision": "disclose",
-                  "reason": "Проверки в карточке браузера."
+                  "reason": "Browser card lists scene checks."
                 },
                 {
                   "kind": "fact",
                   "id": "f-restore",
                   "decision": "disclose",
-                  "reason": "Readback/restore в абзаце карточки."
+                  "reason": "Restore card explains both checks."
                 },
                 {
                   "kind": "fact",
                   "id": "f-files",
                   "decision": "disclose",
-                  "reason": "Файлы и PNG в карточке результата."
+                  "reason": "Output card lists files and PNG dimensions."
                 },
                 {
                   "kind": "fact",
                   "id": "f-status",
                   "decision": "include",
-                  "reason": "draft/unverified на холсте."
+                  "reason": "Canvas shows draft/unverified."
                 },
                 {
                   "kind": "fact",
                   "id": "f-failure",
                   "decision": "disclose",
-                  "reason": "Отказы без bundle в абзаце карточки."
+                  "reason": "Browser card explains failures without a bundle."
                 },
                 {
                   "kind": "fact",
                   "id": "f-review",
                   "decision": "disclose",
-                  "reason": "Предел verified в карточке результата."
+                  "reason": "Output card explains why claims remain unverified."
                 },
                 {
                   "kind": "relation",
                   "id": "r-input",
                   "decision": "include",
-                  "reason": "Вход пути."
+                  "reason": "Start of the main path."
                 },
                 {
                   "kind": "relation",
                   "id": "r-call",
                   "decision": "include",
-                  "reason": "CLI → сборщик."
+                  "reason": "CLI to builder."
                 },
                 {
                   "kind": "relation",
                   "id": "r-model",
                   "decision": "include",
-                  "reason": "model/chain → браузер."
+                  "reason": "Model and chain to browser."
                 },
                 {
                   "kind": "relation",
                   "id": "r-save",
                   "decision": "include",
-                  "reason": "Условие перед сохранением."
+                  "reason": "Condition for saving."
                 },
                 {
                   "kind": "relation",
                   "id": "r-publish",
                   "decision": "include",
-                  "reason": "Readback/restore перед публикацией."
+                  "reason": "Restore before publication."
                 },
                 {
                   "kind": "relation",
                   "id": "r-bind",
                   "decision": "include",
-                  "reason": "Условный вход, не истина."
+                  "reason": "Optional input for range checks."
                 }
               ]
             }

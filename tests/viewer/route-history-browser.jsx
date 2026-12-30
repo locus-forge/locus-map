@@ -32,10 +32,10 @@ function assertNoRetracing(scene) {
 let api,latest;
 try {
  const {model,chain}=compileDiagramSource({schemaVersion:1,id:'history-pair',title:'Parcel exchange',question:'Which parcel returns?',profile:'c4-reference-v1',
-  nodes:[{id:'sender',label:'Заказы',technology:'OrderService',body:'Принимает заявку и хранит её состояние.'},
-  {id:'receiver',label:'Склад',technology:'StockAdapter',body:'Резервирует товар и подтверждает отгрузку.'}],
-  relations:[{id:'outbound',from:'sender',to:'receiver',label:'снимок; допущенная заявка'},
-   {id:'inbound',from:'receiver',to:'sender',label:'события и подтверждения'}],
+  nodes:[{id:'sender',label:'Orders',technology:'OrderService',body:'Accepts the order and tracks its state.'},
+  {id:'receiver',label:'Warehouse',technology:'StockAdapter',body:'Reserves stock and confirms shipment.'}],
+  relations:[{id:'outbound',from:'sender',to:'receiver',label:'snapshot of accepted requests'},
+   {id:'inbound',from:'receiver',to:'sender',label:'events and acknowledgments'}],
   layout:{mode:'grid',routing:'orthogonal',cells:{sender:[0,0],receiver:[0,1]},gap:[128,96]},page:{legend:false}});
  const projection=projectedModel(model,chain.views[0]),viewId=chain.rootViewId;
  root.render(<DiagramViewer model={projection} scene={await createScene(projection)}
