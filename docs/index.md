@@ -3,7 +3,7 @@ title: "Locus Map documentation"
 type: index
 status: active
 description: "Route a reader or agent from its current task or symptom to the one section it needs"
-updated: "2026-12-25T21:40:45Z"
+updated: "2026-12-30T21:17:55Z"
 ---
 
 # Locus Map documentation
@@ -33,6 +33,7 @@ and the rules for maintaining these documents.
 | Choose a diagram family or authoring route | [Capabilities registry](capabilities.json) |
 | Build from `.mjs` or `.puml`; a build check fails | [Custom Draw scenes](DIAGRAM-SOURCE.md#custom-draw-scenes-draw-scene-v1), [Compile the Map document](PLANTUML-SOURCE.md#compile-the-map-document), [Checks and Inspector warnings](DIAGRAM-SOURCE.md#checks-and-inspector-warnings) |
 | Build from accepted research | [Choose the authoring level](DSL-AUTHORING.md#choose-the-authoring-level) |
+| Prepare a risk workshop or reconcile released notes | [Risk-storming](../skills/README.md#risk-storming), [register template](../skills/risk-storming/assets/register.md) |
 | Frame the reader's question | [Define the reader's question](DIAGRAM-COMMUNICATION.md#1-define-the-readers-question) |
 | Change a model field or evidence | [Model and IDs](MODEL-CONTRACT.md#model-and-ids) |
 | Change view selection or navigation | [Admission, projection and navigation](VIEW-CHAIN.md#admission-projection-and-navigation) |

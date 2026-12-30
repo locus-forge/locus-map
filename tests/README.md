@@ -13,6 +13,7 @@ never a browser pass, and the presence of a harness page is not proof it ran.
 | --- | --- |
 | Zoom and framing faults | [Camera debugging](viewer/CAMERA.md) |
 | First reading of an architecture change | [Blind series check](skill/first-reading.md) |
+| Risk workshop triggers and privacy | [Risk-storming exercises](skill/risk-storming.md) |
 | Family acceptance scenarios | [Acceptance](acceptance/README.md) |
 | Viewer interaction and cards | [Viewer](#viewer) |
 | Authored positions and layout diagnostics | [Explicit layout](#explicit-layout) |

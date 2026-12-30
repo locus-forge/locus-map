@@ -70,9 +70,11 @@ async function isRegularFile(candidate) {
   }
 }
 
-test('skills directory ships only locus-map and locus-map-research without legacy skills, templates, registry gates, or legacy formats', async () => {
+const shippedSkills = ['locus-map', 'locus-map-research', 'risk-storming'];
+
+test('skills directory ships the active skills without retired formats or ordinary authoring gates', async () => {
   const entries = (await readdir(path.join(root, 'skills'))).sort();
-  assert.deepEqual(entries, ['README.md', 'locus-map', 'locus-map-research']);
+  assert.deepEqual(entries, ['README.md', ...shippedSkills]);
 
   const allFiles = await filesBelow(path.join(root, 'skills'));
   for (const file of allFiles) {
@@ -97,7 +99,7 @@ test('skills directory ships only locus-map and locus-map-research without legac
   }
 });
 
-for (const name of ['locus-map', 'locus-map-research']) {
+for (const name of shippedSkills) {
   const dir = path.join(root, 'skills', name);
   const entryPath = path.join(dir, 'SKILL.md');
 
@@ -177,10 +179,11 @@ test('ordinary authoring reaches view selection before the example and a reader 
   assert.ok(check.split('\n## ')[0].includes('references/composition-types/reader-checks.md'));
 });
 
-test('package exports expose only locus-map, locus-map-research, c4-scene, and mind-map', async () => {
+test('package exports expose the active skills, c4-scene and mind-map without retired skills', async () => {
   const pkg = JSON.parse(await read(path.join(root, 'package.json')));
   assert.equal(pkg.exports['./skill'], './skills/locus-map/SKILL.md');
   assert.equal(pkg.exports['./research-skill'], './skills/locus-map-research/SKILL.md');
+  assert.equal(pkg.exports['./risk-storming-skill'], './skills/risk-storming/SKILL.md');
   assert.equal(pkg.exports['./c4-scene'], './src/authoring/c4ScenePrimitives.js');
   assert.equal(pkg.exports['./mind-map'], './src/authoring/mindMapPrimitive.js');
   assert.equal(pkg.exports['./draft-skill'], undefined);

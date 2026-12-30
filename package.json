@@ -62,7 +62,8 @@
     "./c4-scene": "./src/authoring/c4ScenePrimitives.js",
     "./mind-map": "./src/authoring/mindMapPrimitive.js",
     "./skill": "./skills/locus-map/SKILL.md",
-    "./research-skill": "./skills/locus-map-research/SKILL.md"
+    "./research-skill": "./skills/locus-map-research/SKILL.md",
+    "./risk-storming-skill": "./skills/risk-storming/SKILL.md"
   },
   "files": [
     "dist/",
