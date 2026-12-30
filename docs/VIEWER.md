@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-30T21:21:21Z"
-source_commit: "e8f75c0f3686"
-update_event: "user_request"
-context: "changes=L files=17"
+updated: "2026-12-30T22:49:02Z"
+source_commit: "3cccd705191e"
+update_event: "sync"
+context: "changes=M files=8"
 ---
 
 # Generic official Excalidraw viewer
@@ -121,8 +121,9 @@ and rebuilding the model.
 ### Copy text from the canvas (2026-12-30)
 
 In **View**, pause the mouse over a letter for 300 ms. When the text cursor
-appears, click to select a word or drag to select part of a label, including
-multiple lines. Press **Cmd+C** on macOS or **Ctrl+C** on Windows and Linux
+appears, click to select a word or drag to select a passage. Continue into
+another paragraph without releasing the button or pausing again.
+Press **Cmd+C** on macOS or **Ctrl+C** on Windows and Linux
 to copy the selected text. Press **Escape** to clear the selection.
 
 For example, click **Intake API** immediately to open the card. To copy
@@ -130,10 +131,20 @@ For example, click **Intake API** immediately to open the card. To copy
 even if you hold the button down longer than 300 ms. To pan after the text
 cursor appears, hold **Space** or start on the card's blank area.
 
-The gesture works on one text element at a time, including arrow labels,
-standalone drawings and [floating diagrams](#floating-diagrams). It needs
-no Inspector entry. Text inside an image has no selectable characters.
-Selection stays in the browser and leaves the saved diagram unchanged.
+Drag down or up a list to copy the selected parts of the first and last
+blocks and the text between them. The clipboard keeps line breaks inside a
+label and puts a blank line between labels. Move back toward the starting
+point to shorten the selection.
+
+The viewer reads blocks from top to bottom, breaking ties from left to
+right. It includes intervening blocks that overlap the horizontal span of
+the two endpoints. In a branching diagram, check the highlight before
+copying. The viewer does not infer a reading path from arrows.
+
+You can select text on cards and arrows, in standalone drawings and in
+[floating diagrams](#floating-diagrams). The text needs no Inspector
+entry. Text inside an image has no selectable characters. Selection stays
+in the browser and leaves the saved diagram unchanged.
 
 ### Share or discard unsaved changes
 

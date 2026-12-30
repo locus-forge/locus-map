@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { textAtPointer } from './canvasText.js';
+import { selectedCanvasText, startTextDrag, textAtPointer } from './canvasText.js';
 
 const HOVER_MS = 300;
 
@@ -12,7 +12,7 @@ export function CanvasTextSelection({ api }) {
     const canvas = host.parentElement.querySelector('canvas.interactive');
     if (!api || !canvas) return;
     // Hover can move away while the last completed range remains copyable.
-    let timer, pending, armed, selected, drag;
+    let timer, pending, armed, drag;
     let space = false;
     let elements = api.getSceneElements();
 
@@ -25,14 +25,12 @@ export function CanvasTextSelection({ api }) {
       disarm();
       if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
       drag = null;
-      selected?.label.remove();
-      selected = null;
+      host.replaceChildren();
     }
     function hover(event) {
       if (drag) {
         if (drag.id !== event.pointerId) return;
-        const point = selected.position(event, true);
-        if (point) selected.select(drag.offset, point.offset);
+        drag.extend(event);
         event.stopPropagation();
         return;
       }
@@ -61,18 +59,13 @@ export function CanvasTextSelection({ api }) {
       // starts panning. A press begun before the timeout remains a normal press.
       event.preventDefault();
       event.stopPropagation();
-      if (selected !== armed) selected?.label.remove();
-      selected = armed;
-      drag = { id: event.pointerId, ...hit };
-      canvas.setPointerCapture(drag.id);
+      canvas.setPointerCapture(event.pointerId);
       host.focus({ preventScroll: true });
-      selected.select(hit.offset, hit.offset);
+      drag = { id: event.pointerId, extend: startTextDrag(host, api, armed, hit) };
     }
     function up(event) {
       if (drag?.id !== event.pointerId) return;
-      const end = selected.position(event, true);
-      if (end?.offset === drag.offset) selected.selectWord(drag.index);
-      else if (end) selected.select(drag.offset, end.offset);
+      drag.extend(event, true);
       drag = null;
       if (!armed.position(event)) disarm();
       event.stopPropagation();
@@ -85,7 +78,7 @@ export function CanvasTextSelection({ api }) {
         space = event.type === 'keydown';
         if (space) reset();
       }
-      if (event.type === 'keydown' && event.key === 'Escape' && selected && document.activeElement === host) {
+      if (event.type === 'keydown' && event.key === 'Escape' && host.hasChildNodes() && document.activeElement === host) {
         event.preventDefault();
         event.stopPropagation();
         reset();
@@ -93,10 +86,9 @@ export function CanvasTextSelection({ api }) {
     }
     function blur() { space = false; reset(); }
     function copy(event) {
-      const selection = window.getSelection();
-      if (!selected || selection.isCollapsed || !selected.label.contains(selection.anchorNode)
-        || !selected.label.contains(selection.focusNode)) return;
-      event.clipboardData.setData('text/plain', selection.toString());
+      const text = selectedCanvasText(host);
+      if (!text) return;
+      event.clipboardData.setData('text/plain', text);
       event.preventDefault();
       event.stopPropagation();
     }
