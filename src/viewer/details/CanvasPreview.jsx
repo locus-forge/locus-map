@@ -1,3 +1,4 @@
+import { CanvasTextSelection } from '../CanvasTextSelection.jsx';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import * as ExcalidrawPackage from '@excalidraw/excalidraw';
 import { loadSceneFonts } from '@locus-forge/locus-draw/scene/browser';
@@ -389,6 +390,7 @@ function PreviewStage({ canvas, keepScale }) {
         langCode="en"
         UIOptions={PREVIEW_UI_OPTIONS}
       />
+      {!loading && <CanvasTextSelection api={api} />}
     </div>
     <div className="lm-preview-zoom" role="group" aria-label="Diagram preview zoom">
       <button type="button" disabled={loading || zoom <= MIN_ZOOM} aria-label="Zoom out preview"

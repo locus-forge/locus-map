@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T15:01:01Z"
-source_commit: "31ddff9c21c3"
+updated: "2026-12-30T21:36:35Z"
+source_commit: "e8f75c0f3686"
 update_event: "user_request"
-context: "changes=L files=10"
+context: "changes=M files=8"
 ---
 
 # Generic official Excalidraw viewer
@@ -112,12 +112,39 @@ request reinstallation.
 
 ## Interaction and persistence
 
-View mode is clean by default, with an explicit edit toggle and a keyboard item
-picker. Native pan/zoom input is observed, never prevented or pointer-captured.
-Edit changes the native representation, not the canonical facts. Presentation
-movement/style may persist; semantic label, identity or relation-direction edits
-produce drift rather than silently rewriting the model. Changing facts requires
-source/review reconciliation and a semantic rebuild, not an inspector or canvas edit.
+In **View**, click a card or use the keyboard item picker to read its details.
+Drag to pan and use the wheel to navigate. **Edit** keeps Excalidraw's native
+selection and tools. Changes to placement and style can persist. Changing a
+semantic label, identity or relation direction requires reconciling the source
+and rebuilding the model.
+
+### Copy text from the canvas (2026-12-30)
+
+In **View**, pause the mouse over a letter for 300 ms. When the text cursor
+appears, click to select a word or drag to select a passage. Continue into
+another paragraph without releasing the button or pausing again.
+Press **Cmd+C** on macOS or **Ctrl+C** on Windows and Linux
+to copy the selected text. Press **Escape** to clear the selection.
+
+For example, click **Intake API** immediately to open the card. To copy
+**API**, pause over the **A** first. A quick drag still pans the diagram,
+even if you hold the button down longer than 300 ms. To pan after the text
+cursor appears, hold **Space** or start on the card's blank area.
+
+Drag down or up a list to copy the selected parts of the first and last
+blocks and the text between them. The clipboard keeps line breaks inside a
+label and puts a blank line between labels. Move back toward the starting
+point to shorten the selection.
+
+The viewer reads blocks from top to bottom, breaking ties from left to
+right. It includes intervening blocks that overlap the horizontal span of
+the two endpoints. In a branching diagram, check the highlight before
+copying. The viewer does not infer a reading path from arrows.
+
+You can select text on cards and arrows, in standalone drawings and in
+[floating diagrams](#floating-diagrams). The text needs no Inspector
+entry. Text inside an image has no selectable characters. Selection stays
+in the browser and leaves the saved diagram unchanged.
 
 ### Share or discard unsaved changes
 
@@ -380,6 +407,8 @@ stores the choice for this origin (`locus-map.previewLinkedDiagrams` set to
 
 The diagram floats over the parent map without a border, title or document toolbar.
 The parent map stays in place. Click **×** or press Escape to close the preview.
+If you [selected text](#copy-text-from-the-canvas-2026-12-30), the first
+Escape clears that selection.
 
 - Drag the thin top strip to move the window. With the strip focused, use the
   arrow keys to move it or Home to center it. If you drag the window off the

@@ -1,3 +1,4 @@
+import { CanvasTextSelection } from './CanvasTextSelection.jsx';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { CaptureUpdateAction, Excalidraw, restore, restoreLibraryItems, serializeAsJSON } from '@excalidraw/excalidraw';
@@ -385,7 +386,9 @@ export function SketchCanvas({
           <div ref={nativeEditor} className="lm-editor"><SketchInstallBoundary onError={active ? onFileError : onInstallError}><Excalidraw excalidrawAPI={setApiRef} {...library}
             onChange={stableOnChange} viewModeEnabled={mode === 'view'} zenModeEnabled={mode === 'view'}
             UIOptions={options} aiEnabled={false} validateEmbeddable={false}
-            onLinkOpen={preventLinkOpen} langCode="en" /></SketchInstallBoundary></div>
+            onLinkOpen={preventLinkOpen} langCode="en" /></SketchInstallBoundary>
+            {active && ready && mode === 'view' && <CanvasTextSelection api={api.current} />}
+          </div>
         </section>
       </div>
     </div>

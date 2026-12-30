@@ -18,7 +18,10 @@ async function loadComponent(relativePath, { stubEditor = false } = {}) {
         contents: `import React from 'react';
           export const Excalidraw = () => React.createElement('div', { 'data-editor': true });
           export const CaptureUpdateAction = { NEVER: 'never', IMMEDIATELY: 'immediately' };
-          export const restore = x => x;`,
+          export const restore = x => x;
+          export const FONT_FAMILY = {};
+          const measure = () => { throw new Error('Static UI rendering cannot measure the canvas.'); };
+          export { measure as getCommonBounds, measure as sceneCoordsToViewportCoords, measure as viewportCoordsToSceneCoords };`,
         loader: 'js',
       }));
     },
