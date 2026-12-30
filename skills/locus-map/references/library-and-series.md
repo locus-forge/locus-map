@@ -57,8 +57,17 @@ For example, the Orders card in the overview explains where requests enter. Its 
 ## Plan linked views
 
 For each related view, name the question, expected inference, decisive visual evidence and what another view receives. Reuse the design document when available.
-An existing map supplies names and relationships to verify against code. Reuse its layout only when it still fits. Avoid duplicate pages. Keep every requested deliverable.
-Check each page alone first. Then follow the same entity across pages and verify matching identity, versions, quantities and units. Explicitly separate alternative scenarios.
+Reuse one model of entities, boundaries and directed relationships. In an existing chain, project the same node and
+edge IDs (`docs/VIEW-CHAIN.md`). Across separate maps, record the correspondence in existing design notes or shared
+author code. Match each (document, view, local ID) to a shared ID. For example, `loans` in the overview and
+`issuer` in the checkout sequence can both map to `loan-service` if their role and source agree.
+Two local `store` IDs can denote an interface and a specific database. Keep those separate.
+These are author decisions. Neither matching labels nor a `[[links]]` transition establishes identity.
+
+Check each page alone first. Then follow its reading order from overview to detail and back. Name the object that
+each detail opens. Reconcile roles, versions, notation, quantities and units. Compare a decisive relationship with
+its caller and both views at their stated levels. A dependency can expand to several calls or returns.
+Reuse layout only when it still fits. Avoid duplicate pages. Separate alternative scenarios and keep every requested view.
 After feedback, find every view using the disputed assumption, even when the files do not share a helper. Recheck those views and their links before handover.
 For example, correcting who issues a booking confirmation on a component map also reopens that exchange on the sequence diagram. A local label move leaves other readings intact.
 

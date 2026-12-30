@@ -1,101 +1,100 @@
 ---
 name: locus-map-research
-description: "Opt-in formal source research and independent R0–R7 review packet for Locus Map. Use for verified claims, component/sequence/decision families, ArchiMate subset, or Pi R0–R7; ordinary maps stay with locus-map."
+description: "Use only for explicitly requested verified Locus Map claims, R0–R7 review, canonical component/sequence/decision families or the ArchiMate subset. Ordinary C4 and sequence diagrams stay with locus-map."
 ---
 
 # locus-map-research
 
-You run the opt-in formal research and R0–R7 review route for Locus Map. Preserve the verbatim question, keep sources
-and the product read-only, and obtain independent R7 acceptance before any build or layout. Ordinary diagrams and
-`--source` drafts stay outside this route.
+You run formal source research for Locus Map. Keep the subject and product read-only. Obtain independent R7 acceptance
+before any layout or build. A canonical model cannot bypass R7.
 
-Outside Pi, follow [formal build, traceability, and cold reading](references/build-and-reading.md) for `S4–S9`,
-revisions, and persistent storage in a private research workspace outside `.locus-map/` (retain packets, inputs,
-`--author` `.mjs`, journals, builds, and `S9` records there; never create `handoff.md`, `README.md`, `artifacts/work/`,
-or `--author` sources inside `.locus-map/`). Inside Pi, keep Pi's own machine contracts, run directories, assigned
-methods, and assigned commands; `docs/PI-WORKFLOW.md` owns preparation (`project-drawing-preferences` in
-`methodFiles`), native runs, and reader limits. Set `MAP_ROOT` to `productRoot` from `locus-map doctor --json`.
+## Instructions
 
-Before R0, confirm an admitted family in [stages.json](references/stages.json) and a research profile (`explained-v4`,
-`c4-reference-v1`, `compact-b-scenario-candidate-v1`, or `archimate-application-v1`; see `docs/MODEL-CONTRACT.md` and
-`docs/DSL-AUTHORING.md`). Report source-only Draw profiles or unsupported formal notations as conflicts with their lost
-guarantee; return route or scope choices to the user or coordinator without narrowing the question. The canonical-model
-API cannot bypass R7. Use the [local method](references/explanation-design.md) for explanations.
+### Contract and packet
 
-## Contract and packet
+1. **Confirm the request and route.** Return ordinary diagrams, audits and `--source` drafts to `locus-map` unless formal verification is requested.
+   In Pi use only assigned stages, commands and allowed read paths. Leave unassigned links closed.
+   When applicable, the coordinator adds `project-drawing-preferences` to `methodFiles` for `authorBuild` only.
+   Outside Pi set `MAP_ROOT` to `productRoot` from `locus-map doctor --json`.
+   - **Read** Before R0 → [stage contract](references/stages.json) → Check family, inputs, outputs and limits once, using the assigned `contractPath` in Pi.
+   - **Read** Outside Pi → [private workspace](references/build-and-reading.md) → Keep inputs, journals, builds and S9 records outside `.locus-map/`.
 
-Read [stages.json](references/stages.json) once (or the assigned `contractPath`). It owns stage inputs, outputs, and limits.
+   Check active profiles in `docs/MODEL-CONTRACT.md`. For example, the view's `presentationProfile: "c4-2b"`
+   pairs with the node's `technical.presentation: "explained-v4"`.
 
-Keep `request.verbatim` and question texts in full within the 1000000-character packet ceiling. Populate
-`StageResult.inputs` from `researchStageInputs(packet, stageId)` (subject values, never IDs or hashes) and keep stable
-IDs across revisions. `S4–S9` build (`--single-diagram --author`, never `--source`), cold reading, and assessment follow R7
-([build-and-reading.md](references/build-and-reading.md), `docs/DSL-AUTHORING.md`). Outside Pi, retain those
-records in the private research workspace and publish only the verified named `.locus-map.json` into the library
-without overwriting prior or user-edited files; inside Pi, keep Pi's own contracts and directories.
+   Keep the full question and `request.verbatim` within the 1000000-character packet limit. Preserve stable IDs,
+   required fields, sources, conditions, gaps, distinctions, the full R6 projection and draft/unverified status.
+   Use `researchStageInputs(packet, stageId)` for `StageResult.inputs` (subject values, never IDs or hashes).
+   Before `finish`, correct only contract or meaning errors via exact `edit` or full `write`.
+   Admission rejects tag-shaped text even in fences and R5 bodies. Use `DIAGRAM_ID` or `OUT_DIR` in authored text.
+   Record a gap if verbatim input contains such text. Never rewrite it.
 
-Retain required fields, sources, conditions, gaps, distinctions, the full R6 projection, and draft/unverified status
-without filler. Before `finish`, fix only contract or meaning errors via exact `edit` or full `write`. Admission rejects
-tag-shaped text even inside fences and R5 bodies: write `DIAGRAM_ID` or `OUT_DIR` instead of angle-bracket placeholders,
-and record a gap if verbatim input contains tag-shaped text rather than renaming it.
+   For a concrete admission question, read only relevant definitions in `src/research/admission-body.js`.
+   Use `researchStageInputs`, R0 `validateR0Payload`, R1 `validateR1Payload`, R2 `validateR2Payload`, R3 `validateR3Payload`,
+   R4 `validateR4Payload`/`validateFactsPayload`, R5 `validateRelationsPayload`, R6 `validateR6Payload`/`validateCoverage`/
+   `validateDispositions`, R7 `validateR7Payload`/`validateFindings`/`projectionSourceIds`. Use the contract for shape checks.
+   Read definitions with `read` by offset. Pi refuses a handoff that used search or listing commands such as `rg`, `grep`, `find` or `ls`.
 
-For a concrete admission question, consult only the relevant definitions in `src/research/admission-body.js`:
-`researchStageInputs`, R0 `validateR0Payload`, R1 `validateR1Payload`, R2 `validateR2Payload`, R3 `validateR3Payload`,
-R4 `validateR4Payload`/`validateFactsPayload`, R5 `validateRelationsPayload`, R6 `validateR6Payload`/`validateCoverage`/
-`validateDispositions`, R7 `validateR7Payload`/`validateFindings`/`projectionSourceIds`. The contract suffices for shape checks;
-do not read the whole implementation without a specific unresolved question. Read these definitions with `read` by offset:
-in the Pi workflow the next stage refuses a handoff that used search or listing commands such as `rg`, `grep`, `find` or `ls`.
+   Outside Pi, initialize once. Apply each stage result to its input packet using a fresh output path. Validate after R7.
 
-```sh
-node "$MAP_ROOT/src/research/cli.mjs" --init PACKET.json
-node "$MAP_ROOT/src/research/cli.mjs" --packet PACKET.json --result STAGE-RESULT.json --out NEXT-PACKET.json
-node "$MAP_ROOT/src/research/cli.mjs" --validate NEXT-PACKET.json
-```
+   ```sh
+   node "$MAP_ROOT/src/research/cli.mjs" --init PACKET.json
+   # Repeat for each completed stage, using the previous output as the next input.
+   node "$MAP_ROOT/src/research/cli.mjs" --packet PACKET.json --result STAGE-RESULT.json --out NEXT-PACKET.json
+   # Use the accepted R7 packet here.
+   node "$MAP_ROOT/src/research/cli.mjs" --validate NEXT-PACKET.json
+   ```
 
-Exit 0 means structural admission, 1 a subject rejection with an owner, and 2 an invocation error. Every write targets a
-new file, and rejections block the next stage. Create a revision with
-`--packet PACKET.json --restart R6 --out REVISED.json`: restarting at R6 withdraws projection/R7; R4 keeps accumulated
-facts and withdraws later conclusions; R3 or earlier withdraws the entire R4 catalog (facts, added sources, gaps, unit results).
+   Exit 0 indicates structural success, 1 a subject rejection with an owner, 2 an invocation error. Rejection blocks advancement.
+   To revise, use `--packet PACKET.json --restart R6 --out REVISED.json`. R6 withdraws projection and review.
+   R4 retains accumulated facts. R3 or earlier withdraws the R4 catalog, including new sources, facts, gaps and unit results.
+   - **Result** Admitted route and working location, or a conflict identifying the lost guarantee.
+   - **Next** Return unsupported notation, source-only profiles or scope conflicts to the coordinator or user. Otherwise start R0 or resume the assigned stage.
 
-## R0 — frame the request
+### R0 — frame the request
 
-Preserve `request.verbatim` and the coordinator's `delivery`, `sourceScope`, `scopeIn`, and `scopeOut`. Viewport
-dimensions bound the canvas only when delivery is explicitly fixed-size. Keep spatial requirements (continuity, axes,
-grouping, adjacency) in the frame, reader tasks, and later `placementIntent`. `scopeOut` lists explicit exclusions only,
-and `scopeIn` rows are not required canvas labels: coverage is evaluated per reader task, where each `trace` is a
-connected directed edge path.
+2. **Preserve the question.** Keep the coordinator's `delivery`, `sourceScope`, `scopeIn` and explicit `scopeOut`.
+   Only fixed-size delivery bounds the canvas by viewport. Carry axes, continuity, grouping and adjacency into tasks and `placementIntent`.
+   - **Read** For framing → [reader tasks](references/explanation-design.md#preserve-the-question-before-choosing-a-story) → Test each requested distinction on its delivery surface.
+   - **Result** Verbatim request and tasks. Test coverage per task. `scopeIn` need not appear verbatim. Each `trace` is a connected directed path.
+   - **Next** Resolve missing access or material choices before R1.
 
-## R1–R5 — research the mechanism
+### R1–R5 — research the mechanism
 
-[Trace owners and calls](references/explanation-design.md#establish-the-mechanism-from-actual-owners-and-calls) in
-actual sources; for service overviews, account for in-scope entry points and effects before fixing components. Cite
-repositories by HTTPS identity, full commit, portable path, and lines. Freeze external documents with the Pi preparer's
-`--snapshot-documents`; edits to the accepted snapshot block the build.
+3. **Trace the implementation.** Cite repository HTTPS identity, full commit, portable path and lines.
+   The coordinator freezes documents with `--snapshot-documents`. A changed snapshot blocks the build.
+   - **Read** At R1–R5 → [actual owners](references/explanation-design.md#establish-the-mechanism-from-actual-owners-and-calls) → Trace in-scope entry points and effects.
+   - **Read** For R3 exchanges → [order and outcomes](references/explanation-design.md#investigate-message-order-and-outcome-conditions) → Derive questions from R0 tasks and R2 owners.
+   - **Read** When an R5 action needs detail → [transfer body](references/explanation-design.md#concrete-explanation-of-a-transfer) → Add a sourced `relation.body`.
 
-At R3, [investigate message order and outcome conditions](references/explanation-design.md#investigate-message-order-and-outcome-conditions)
-when needed, deriving assignments from R0 tasks and R2 components. Keep the R5 answer key sealed. Express transferred
-data in `action`, alternatives as separate conditioned relations, and write ownership in component descriptions (`data`,
-`alternative`, and `owner` relation fields are unsupported). Add `relation.body` at R5 only when a short `action` is
-insufficient, following "Concrete explanation of a transfer" in
-[explanation-design.md](references/explanation-design.md#concrete-explanation-of-a-transfer).
+   Put transferred data in `action`, alternatives in separate conditioned relations and ownership in component descriptions.
+   Relation fields `data`, `alternative` and `owner` are unsupported.
+   - **Result** Sourced facts, gaps, relations, claims and sealed R5 answer key.
+   - **Next** Return contradictions to their owner before R6.
 
-## R6 — confirm the form and project one view
+### R6 — confirm the form and project one view
 
-Read [projection coverage and review](references/explanation-design.md#projection-coverage-and-independent-review) and
-apply "Choose the form by comparison". Open `placementIntent` with the chosen layout and reason, and record applicable
-notation, role shapes, card slots, and geometry in `visualContract`. Standard C4 uses `c4-reference-v1`; reject
-`compact-b-structure-v1` with `PROFILE_RETIRED`, report source-only profiles as conflicts, and label any `--source`
-mockup as an unverified preview. Return one view with empty links unless multi-view integration was explicitly requested.
+4. **Choose the form by comparison.** Begin `placementIntent` with layout and reason. Record notation, role shapes, card slots and applicable geometry in `visualContract`.
+   - **Read** For C4 or sequences → [notation](references/explanation-design.md#review-c4-and-sequence-views) → Choose scope, participant identities and marks.
+   - **Read** Before projection → [coverage](references/explanation-design.md#projection-coverage-and-independent-review) → Preserve each required distinction.
 
-## R7 — independent decision
+   Standard C4 uses `c4-reference-v1`. Reject `compact-b-structure-v1` with `PROFILE_RETIRED`. Label any `--source` mockup an unverified preview.
+   - **Result** One view with empty links. Only explicit integrations outside Pi can use multiple views.
+   - **Next** Resolve route conflicts before sending the complete projection to R7.
 
-A separate reviewer (never an author) follows [R7 review](references/explanation-design.md#r7-review) to verify cited
-sources, the verbatim request, coverage, and `placementIntent` before any rendering. Open required findings block
-acceptance, and changed material inputs invalidate an earlier R7.
+### R7 — independent decision
 
-`S4–S8` compile `.mjs` from `packet.projection` only, repeat semantic checks before geometry, and verify the rendered
-visual contract; `S9` separates whole-overview answers from zoom or Inspector answers. Keep `evidence.sourceReview`,
-`evidence.reader`, and `evidence.assessment` absent until earned. Report the static Pi source check, deterministic
-tests, live model execution, cold-reader trial, and human comprehension or owner acceptance separately: a model reader
-proves only that model's reading, and user/owner decisions stay with them.
+5. **Check the evidence before rendering.** The reviewer must be independent of the authors.
+   - **Read** At R7 → [independent review](references/explanation-design.md#r7-review) → Reopen sources and check the verbatim request, coverage and `placementIntent`.
+   - **Read** For C4 or sequences → [notation](references/explanation-design.md#review-c4-and-sequence-views) → Reconcile a critical exchange with code and related views.
+   - **Gate** Open required findings block acceptance. Changed material inputs invalidate prior R7.
+   - **Result** Independent decision on the current revision.
+   - **Next** Return defects to the owning stage within contract limits. Only after acceptance proceed to S4–S9.
 
-For deterministic family builds, see [constructed examples](assets/examples/README.md); their prepared R7 is not actual source review.
+### S4–S9 — build and assess
+
+6. **Build the accepted projection.** Compile only `packet.projection` via `--author`. Use `--single-diagram` for one view. Check semantics before geometry.
+   - **Read** Outside Pi or for `authorBuild` → [build and reading](references/build-and-reading.md) → In Pi inspect assigned reports and PNGs only. Leave opening to the reader.
+   - **Gate** Keep `evidence.sourceReview`, `evidence.reader` and `evidence.assessment` absent until earned.
+   - **Result** Separate static checks, [fixtures outside Pi](assets/examples/README.md), live runs, cold reading and human acceptance.
+   - **Next** Follow the publication and owner gates. Never overwrite earlier or user-edited files.

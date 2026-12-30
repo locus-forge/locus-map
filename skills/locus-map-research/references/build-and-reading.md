@@ -1,5 +1,8 @@
 # Formal build, traceability, and cold reading
 
+[Phases and revisions](#five-phases-local-artifacts-and-revisions) · [Build and restore](#steps-s4s8-semantic-build-placement-and-restore) ·
+[Cold reading](#step-s9-cold-reading-assessment-and-human-boundary) · [Formats](#traceability-file-formats)
+
 This reference localizes post-R7 authoring (`S4–S8`), cold reading (`S9`), persistent workspace storage, library
 publication, and revisions for the opt-in formal `locus-map-research` route outside Pi. Keep subject sources and the
 Map product read-only. Outside Pi, run commands from the target project (never `cd` into the product) using
@@ -75,12 +78,21 @@ module at `.locus-map/DIAGRAM_ID/DIAGRAM_ID.mjs` or pass it off as an ordinary `
   hand coordinates or corridors.
 - **S7–S8 (measure, save, and cold restore).** Official Chromium builds scenes, PNGs (`staticDelivery` guide snapshot for
   `static-images`), `metrics.json`, and `layout-diagnostics.json`, writes bundle v3, and cold-restores from disk
-  (`restored-scenes/`, `saved-vs-built.json`, `build.json` v3, `verifyMapOutput`). Inspect the rendered visual contract
-  at Fit and reading zoom, including fork line/caption selection after restore.
+  (`restored-scenes/`, `saved-vs-built.json`, `build.json` v3, `verifyMapOutput`).
+  For [C4 and sequences](explanation-design.md#review-c4-and-sequence-views), trace one critical exchange from the
+  accepted projection to the PNG. Check sender, intermediary, condition and result. Standalone images need their own title and key.
+  - **In Pi**, `authorBuild` checks only its successful build's assigned PNGs and reports (`build.json`, `metrics.json`,
+    `layout-diagnostics.json`, `saved-vs-built.json`). Never open the Viewer or read the bundle or scene files in that role.
+    The separate reader uses only assigned public surfaces via `reader-start`. Record unavailable checks as unverified.
+  - **Outside Pi**, for interactive delivery, reopen the map at Fit and reading zoom. Select both fork line and caption.
+    Compare the Inspector text with the cited code and the related view when available. A valid binding can still show
+    the wrong outcome.
+
+Return contradictions to the owning research stage for fresh R7. Correct placement alone at S5.
 
 ## Step S9: cold reading, assessment, and human boundary
 
-Record `RESEARCH_DIR/qa/reader-check.md` (outside `.locus-map/`) and retain it alongside the accepted build. Give an
+Outside Pi, record `RESEARCH_DIR/qa/reader-check.md` (outside `.locus-map/`) and retain it alongside the accepted build. Give an
 independent cold reader only the delivered public map and reader tasks at the delivered scale, without the author's tour,
 bundle JSON, research packet, or `R5` answer key. Capture immutable first answers once (separating whole-overview
 inferences from zoom/Inspector answers) with actual viewport and zoom. A separate assessor compares them against the

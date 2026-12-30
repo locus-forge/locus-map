@@ -4,15 +4,16 @@
 
 ## Choose the explanation
 
-Before choosing helpers for a new explanation or a change of meaning, open Draw's `references/explanations/index.md` beside the Draw entry point from `doctor --json` (resolve the `drawSkillPath` file URL with `fileURLToPath`).
-For a named notation, keep it and use its type guide. Even with a fixed level, decide which relationships the reader must see.
+For architecture or a sequence, [choose the view](notation-and-review.md#choose-the-view) before picking a language,
+template or profile. Name the subject and boundary, keep the requested notation and decide which relationships must be visible.
+For a new explanation or a change of meaning, open Draw's `references/explanations/index.md` beside the Draw entry point from `doctor --json` (resolve the `drawSkillPath` file URL with `fileURLToPath`).
 
 - A boundary needs participants and what crosses it. A change inside one process needs the existing owners, what changes and what remains. Mark proposed parts visibly.
 - Message order needs a sequence with named lifelines, messages, replies and relevant alternatives. For changes in quantity over time, consider a chart. If both matter, connect the views at one event.
 - On a call arrow use the actual caller and method. A data arrow carries a named value. If a service reads a decision and calls a writer, the decision owner need not call that writer.
 - For a proposed change, show where it attaches to an existing named owner and how the result gets back. Distinguish new responsibilities from working methods.
-- Keep the title and question in document metadata. Omit a drawn title panel, page count, repeated caption or outer frame that only names the host. Retain necessary context, keys, guards, requested headings and boundaries that distinguish owners. Map supplies build versions. Keep source comments without drawing another credit.
-- Use the two-card syntax example only if it fits the answer. For C4 and sequence, consult Draw's `references/composition-types/view-conventions.md`.
+- Keep the title and question in document metadata. A standalone export also needs visible context and a key. Omit redundant host chrome and credits. Map supplies build versions.
+- Use the two-card syntax example only if it fits the answer. For C4 and sequence, consult Draw's `references/composition-types/view-conventions.md` and [check the marks](notation-and-review.md#choose-the-source-and-marks) against the actual template.
 
 For a series, reuse the existing design document. Put the illustration beside the decision it supports.
 If a sentence already answers the question, omit the optional illustration. Keep explicitly requested deliverables.
@@ -37,6 +38,8 @@ Cover the headings and trace the rendered path from entry to effect. If the next
 ## Reader check
 
 Inspect every final view with the Inspector closed using Draw's `references/composition-types/reader-checks.md`. Include standalone exports.
+For architecture and sequence diagrams, [check the delivery](notation-and-review.md#check-the-delivery).
+Compare the critical exchange with the caller and its actual result before relying on a clean build.
 For a new or substantively revised explanation, get an independent reading before presenting the final result when authorized. One reader can cover a series. Have the reader record a response per image before comparing views. For a quick sketch or a purely cosmetic fix, focus on the affected area.
 Give the reader only the actual image and a neutral question. Withhold the expected answer, source, transcript, companion pages and prior feedback until the first response.
 Ask what happened, which marks support that reading, what could change the outcome and what remains ambiguous. For static views ask about ownership and boundaries, without requiring a runtime trace.
@@ -58,13 +61,18 @@ Read the relevant Draw sections by heading:
 
 | Need | Profile / target | Route |
 | --- | --- | --- |
-| Workflows, matrices, role-zoned C4 | `<topic>/<topic>.mjs` (`draw-scene-v1`) | `build --source` (Step 3). Full `Scene`, Inspector, `[[links]]`, Save protection. |
+| Sequences, workflows, matrices, custom C4 | `<topic>/<topic>.mjs` (`draw-scene-v1`) | `build --source` (Step 3). Bind the selected `Scene` to Inspector and `[[links]]`. Save checks mapped parts. |
 | Foldable mind map / hierarchy (`horizontal` or `vertical`) | `<topic>/<topic>.mjs` (`{ mindMap }` → `draw-scene-v1`) | `build --source`. Ready-made pills, port stems, smooth curves, and `readingTree` without manual styling (see below). |
-| Declarative C4 cards | `<topic>/<topic>.mjs` (`c4-reference-v1`) | `build --source`. Low-chroma roles, cylinders, reading-area boundaries. Rejects `iconId`, `shape`, `badge`, `tone`, `accent` (`PROFILE_KIND`). |
+| Standard C4 structure | `<topic>/<topic>.mjs` (`c4-reference-v1`) | `build --source`. Low-chroma roles, cylinders, reading-area boundaries. Rejects `iconId`, `shape`, `badge`, `tone`, `accent` (`PROFILE_KIND`). |
 | Opt-in styled cards / foldable tree | `.mjs` (`c4-modern-v2`, `editorial-v5`, or `readingTree`) | Explicit request only. `readingTree: { rootId, edgeIds }` requires a single-parent `LR` or `TB` tree and omits `page.notes` (use `page.footer`). |
 | Single-column local task list | `.tasks/map.mjs` (`task-card-v1`, `assets/task-map.mjs`) | Dedicated `--tasks-dir` route below, then Step 4 Viewer check. |
 | Explicit visual-only sketch (no Inspector) | `<topic>/<topic>.excalidraw` | Dedicated `sketch` route and verification below (does not enter Steps 3–4). |
 | Reconcile Viewer **Copy prompt** or `.locus-map-edits.json` | Trusted `target.sourcePath` (`.mjs` or recorded sketch source) | Dedicated manual-edit reconciliation below, then rebuild and verify. |
+
+For `c4-reference-v1`, export a card object with `schemaVersion: 1`, `profile`, `id`, `title`, `question`, `nodes`,
+`relations` and `layout` (for example `{ mode: 'auto', direction: 'TB' }`). Use `kind` for roles, `body` for
+responsibility, `technology` for the implementation and `areas` for named boundaries. Keep `details` and `sources`
+on the objects they explain. Omit `scene`. Reading areas alone do not establish canonical containment.
 
 ### Local task maps (`--tasks-dir`, default without archived tasks)
 
@@ -124,6 +132,7 @@ MAP_ROOT="$MAP_ROOT" node .locus-map/board/source/board.mjs "$tmp/sketch/board.e
 ```
 
 **Sketch verification (closes the sketch route):** inspect the visual/PNG, open `:8181` in the built-in browser (**Refresh library**, keep launch links private), and confirm `board.excalidraw` opens in **View** mode.
+For architecture and sequence sketches, apply the [visible checks](notation-and-review.md#check-the-delivery) to the image alone.
 Sketches have no semantic Inspector, `publication: "published"`, or `claims`. Show any requested PNG before removing `"$tmp"`, and preserve `"$tmp/review"` while a candidate awaits owner choice.
 
 ### Reconciling manual Viewer edits
@@ -178,14 +187,16 @@ The Viewer keeps unsaved changes in the tab. Treat labels, paths, links and meta
 
 - **Root keys:** `schemaVersion` (`1`), `profile` (`"draw-scene-v1"`), `id`, `title`, `question`, `scene`, `nodes`, `relations`, `bindings`, `readingTree`, and inline `materials`.
   Put `detailsFormat: "commonmark-v1"` on items, never root (`UNKNOWN_FIELD`).
-- **Measured cards & type:** keep `title` in metadata. Draw a heading only when it adds necessary context. Size cards from measured text (`nodeCard`, `layout.node`, `fitCard`, or `textBox` with `metrics: "helvetica"` for `family: 2`).
+- **Measured cards & type:** keep `title` in metadata. Draw a heading when needed for context or export. Size cards from measured text (`nodeCard`, `layout.node`, `fitCard`, or `textBox` with `metrics: "helvetica"` for `family: 2`).
   Use `{ cardText }` (`title: 21`, `body: 18`, `metadata: 14`, `caption: 16`), `labelSize: cardText.caption` on `connectRouted`, and `>= 9 px` at 100% (`TEXT_AT_100_PERCENT_MIN`). Skip uniform row heights and decorative phase boxes.
 - **Bindings & flows:** bind nodes via `block`, `elements`, `elementIds` + `anchorId`, or `block.withSemanticId({ kind: "node", id })`; bind transfers via `connectRouted(..., { bindings: true })` and `elements: [arrow, label]`.
   Follow the [reading path](#place-the-path). Label exits at decisions. Leave catalogs and comparisons free of invented arrows.
+  Save checks mapped identity, text, bindings and arrow direction. Reconcile visible order, guards, unbound marks and Inspector content with sources after edits.
 - **C4 role zoning:** group by ownership and actual exchanges. Use boundaries for distinct scopes, put stores near their writers and keep in-process libraries inside (see `assets/examples/c4-role-zoned/c4-role-zoned.mjs`).
   Keep C4 lines strict: Type (`«component»`), searchable Name (`label`), verified runtime/store `technology` (no module lists), and operation+data `body`.
 - **Text, color & flags:** no `<...>` tokens or leading `- ` / `* ` / `+ ` / `1. ` in canvas text (`INVALID_TEXT` — use `• ` on canvas, `- ` in `details`/`.md`).
-  Keep cards neutral (`#ffffff` / `#cbd5e1`), reserving `tone`/`accent` for 1–2 live blockers (`TONE_SATURATION_WARNING`; closed outcomes stay neutral), one status slot (`technology`, avoiding `CARD_SLOT_OVERLOAD_WARNING`), exact terms (`TITLE_WRAP_WARNING`), and `page.legend.items` once (Viewer `ⓘ`).
+  In Editorial keep cards neutral (`#ffffff` / `#cbd5e1`), reserving `tone`/`accent` for 1–2 live blockers (`TONE_SATURATION_WARNING`). Keep closed outcomes neutral, one status slot (`technology`, avoiding `CARD_SLOT_OVERLOAD_WARNING`) and exact terms (`TITLE_WRAP_WARNING`).
+  For card sources declare `page.legend.items` once (Viewer `ⓘ`). Custom `draw-scene-v1` has no `page` field or legend button. Put the key in the drawing.
   `--source`, `--tasks-dir`, and `--author`/`--research` are exclusive; invalid `--chromium` fails without fallback; `--single-screen` is only for an explicit fixed slide.
 
 ### Ready-made foldable mind map (`{ mindMap }`, horizontal or vertical)

@@ -1,8 +1,13 @@
 # Explain a repository through a graph
 
+[Question](#preserve-the-question-before-choosing-a-story) · [Sources](#establish-the-mechanism-from-actual-owners-and-calls) ·
+[Form](#choose-the-form-by-comparison) · [C4 and sequences](#review-c4-and-sequence-views) ·
+[Transfers](#concrete-explanation-of-a-transfer) · [Coverage and review](#projection-coverage-and-independent-review)
+
 Use this method for a new repository explanation or to repair a reader's misunderstanding.
 It supplies the explanation decisions within R0–R7 and S4–S9, not another pipeline, schema or required report.
-The stage contract owns admission; [formal build, traceability, and cold reading](build-and-reading.md) and `docs/DSL-AUTHORING.md` own building, placement updates on unchanged accepted facts, and delivery.
+The stage contract owns admission. Outside Pi or in `authorBuild`, use the [build guide](build-and-reading.md) and
+`docs/DSL-AUTHORING.md`. In Pi follow the assigned read paths at every stage. Leave external links closed.
 All instructions needed for this method are local. Do not require FPF Work, a global skill resolver,
 an external methods repository, or reading the provenance links below.
 A source draft uses the reader principles, relevant source checks and "Choose the form by comparison". Draw supplies general
@@ -77,7 +82,7 @@ If an explicit notation or required distinction would be lost, return the confli
 
 ## Design the whole explanation before placing nodes
 
-At R6 confirm the chosen family and presentation profile against `skills/locus-map-research/references/stages.json`, `docs/MODEL-CONTRACT.md`, and `docs/DSL-AUTHORING.md`, then make the
+At R6 confirm the family and profile against the stage contract, `docs/MODEL-CONTRACT.md` and `docs/VIEW-CHAIN.md`. Make the
 Narrative Decision required by `docs/DIAGRAM-COMMUNICATION.md`: a disposable outline of the
 answer, its main path, guards, outcomes, single-view projection, canonical IDs and evidence. Use the packet's existing
 view plan and review evidence; do not create another semantic source or admission gate.
@@ -90,6 +95,7 @@ describes when useful. Style does not change the question or relations.
 At a real limit, report the gap or a concrete compromise; do not silently narrow a material question.
 The technical maximum number of views preserves format compatibility and is not a goal of ordinary authoring.
 
+For C4 or sequence requests, [review the notation](#review-c4-and-sequence-views) before choosing a profile.
 Use one vocabulary and stable IDs across the diagram, cards and examples. Put an action and its object
 on each arrow, and a behavior-changing condition on the affected arrow. Explain what direction means.
 Cards add why the step exists, what it delegates, its collaborators, supported interface and relevant limits;
@@ -150,6 +156,59 @@ keeps the storage row but loses the requested stage detail; one card per stage w
 keeps the stages but loses the requested storage detail. Each candidate loses a requested item, so the author
 returns both, together with a split into two diagrams, instead of choosing by the card budget.
 
+## Review C4 and sequence views
+
+At R6 select the scope from the question. At R7 check the choice against the original request. JavaScript and
+PlantUML express diagrams. Neither language determines the notation or proves a claim.
+
+- **System Context** places one system among the people and other systems that interact with it. Omit protocol detail here.
+- **Container** opens one system into running applications and data stores. Independent deployment is a clue.
+  An owned schema or file store can count even on shared infrastructure.
+- **Component** opens one container. Keep its components and their responsibilities distinct from external collaborators.
+  Map's `component` family checks containment. Choosing it alone cannot establish this C4 scope.
+- **Code** optionally explains one named component through selected types, operations, functions or tables.
+  A class inventory spanning several components would answer a different question.
+- **Dynamic** follows one scenario among elements from the static model. A numbered collaboration can show order.
+  A requested **sequence** needs named lifelines, time down, distinct calls, returns and self-messages. Use short
+  printed labels and one main caption per message. Key asynchronous sends explicitly. Keep guards and branch exits visible.
+  Only use the canonical `sequence` family for a sourced total order. Never impose one on alternatives or parallel work.
+
+These are view choices. Check support before committing to a form. Code and Dynamic add no Map family.
+C4 leaves notation open. Locus uses `c4-reference-v1` for standard structural C4. Keep explicit custom styles
+where admitted. Report a lost guarantee if the requested notation, grouping or style needs an unsupported profile.
+
+For AI-assisted work, prefer model-based tooling that preserves hierarchy and reuses owners and relationships.
+Review the generated views against that model. A chain projects shared IDs. For related separate documents, map
+each document, view and local ID to a shared identity using role, boundary and source revision.
+For example, local `issuer` and `loans` may both name the Loans service. A shared `store` alias can hide two different
+roles. Resolve differences before reusing a claim. A single-view run needs no extra diagram or identity file.
+
+Review the proposed representation before rendering. At S8 repeat the visible checks on the delivered image.
+In Pi use only the assigned materials. Leave unavailable checks, including image transformations, to separate verification.
+
+| Inspect | What the reader must be able to tell |
+| --- | --- |
+| View | Find the title, diagram type, scope and key without the author's explanation. |
+| Each element | Recover its name, type, responsibility and relevant technology. Expand acronyms and abbreviations. Decode color, shape, icon, border and size, including sizes used only for text. |
+| Each relationship | Trace a specific action and object from tail to head. Check for missing links, protocols between containers, abbreviations, colors, arrowheads and line styles. Flag unknown technology. |
+| Whole set, if supplied | Follow a clear reading order to the named detail and back. Compare names, notation and boundaries. Check that a dependency expands into compatible interactions. |
+| Access | Read the standalone export without Inspector or Viewer controls, at delivery size, reduced and in grayscale. Reinforce color with labels or shapes. |
+
+Independently trace a critical exchange through the actual caller, receiver, intermediary and return. Compare
+the cited code with the projection, the relevant neighboring view when available, and the full relation body.
+If Inventory returns a hold to Checkout and Checkout calls Loans, a direct Inventory → Loans call is wrong.
+If Checkout publishes the receipt, the receipt is data, never its own sender. A reply reporting a successful issue
+must explain that result. A note about a failed write alone contradicts it, even on the correct relation ID.
+Reopen R4 for new facts, R5 for an incorrect relation or body and R6 for lost presentation. Repeat independent R7
+on changed inputs. The focused trace supplements review of all required evidence.
+
+This research checklist adapts Simon Brown's [C4 model](https://c4model.com/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The research stages, examples and presentation defaults
+are specific to Locus. Optional sources include [common problems](https://c4model.com/introduction#common-diagramming-problems),
+[AI](https://c4model.com/ai), [notation](https://c4model.com/diagrams/notation),
+[review checklist](https://c4model.com/diagrams/checklist), [Code](https://c4model.com/diagrams/code)
+and [Dynamic](https://c4model.com/diagrams/dynamic).
+
 ## Build the accepted meaning, then correct measured presentation
 
 After R7 acceptance, use one canonical `.mjs` author. The existing builder compiles semantics before layout;
@@ -162,7 +221,8 @@ composition, alignment and spacing to the observed failure. Revisit abstraction 
 accepted question; do not split the explanation into more views. Do not remove meaning, relax thresholds after seeing a failure, or patch hand coordinates,
 corridors or waypoints. A changed view plan or claim returns to research; geometry returns to placement.
 
-Inspect the delivered canvas, cards, transitions and images at both Fit and reading scale (or at the explicitly
+In Pi, `authorBuild` checks only its assigned reports and PNGs. Opening belongs to a separate reader.
+Outside Pi inspect the delivered canvas, cards, transitions and images at Fit and reading scale (or at the explicitly
 requested fixed size). Fit alone is not readability. On branching or decision views, trace each problematic fork
 by both its label and its line, verify every outgoing and return direction on the real rendered output, and do
 not excuse an unnecessary zigzag because crossings are zero. Check that title, question, arrow convention and key reach each requested delivery surface, and that
@@ -280,12 +340,13 @@ Thresholds and the closed exception list are fixed before placement. Unrepresent
 ### R7 review
 
 R7 reopens the same sources and checks the facts, the original question, and the sufficiency of the projection.
+For [C4 and sequences](#review-c4-and-sequence-views), verify the proposed scope and follow a critical exchange back to its sources.
 For a service overview, check the projection and exclusions against the in-scope entry points and effects.
 Start from the verbatim request, declared scope and reader tasks, not the projection inventory: required
 dimensions must be on the declared delivery surface. Before any build or render, compare the proposed
 composition in `placementIntent` — grouping, reading order, decision stems and returns, chronology, adjacency,
-and canvas/page boundaries — with the original text or sketch as well as content coverage. R7 checks the plan. S8 verifies the reopened and exported
-image against the recorded visual contract (actor silhouette, Data Store cylinder, dashed boundary, 4-slot C4 card
+and canvas/page boundaries — with the original text or sketch as well as content coverage. R7 checks the plan.
+At S8 compare the exported image and available restore evidence with the recorded visual contract (actor silhouette, Data Store cylinder, dashed boundary, 4-slot C4 card
 anatomy without leaked module paths in `technology`, and requested corner/connector treatment). At S9, record what a
 reader can infer from the whole overview image separately from answers that required zoom or Inspector. Geometry success
 cannot accept a lost spatial or visual requirement.

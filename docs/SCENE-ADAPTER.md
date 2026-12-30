@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-15T19:04:57Z"
+updated: "2026-12-30T21:21:21Z"
 ---
 
 # Official scene adapter
@@ -145,9 +145,9 @@ admitted legacy file is re-saved, old `originalText` line breaks are silently
 normalized to the current canonical source while visible text and geometry stay
 unchanged.
 
-The model-backed HTML viewer guide opens as a single vertical popover from the
-circled `ⓘ` control beside the minimap for every profile, without standalone
-header or footer disclosure bars. Fresh Map scenes keep authored `page.legend`
+Custom `draw-scene-v1` scenes have no generated [Viewer key](VIEWER.md#single-vertical-legend).
+Draw any required key directly in the scene. For card profiles the Viewer
+opens the guide from `ⓘ` beside the minimap. Fresh Map scenes keep authored `page.legend`
 declarations in the model (retaining coverage/collision checks and protected
 owner treatments) while omitting painted `legend-*` elements at composition.
 Fresh official 2B scenes omit native title/scope/key, so their canvas and

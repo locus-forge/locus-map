@@ -35,6 +35,7 @@ const expectedReferences = [
   'draft-variants.md',
   'inspector-and-materials.md',
   'library-and-series.md',
+  'notation-and-review.md',
   'scene-and-profiles.md',
 ];
 

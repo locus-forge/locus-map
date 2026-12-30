@@ -92,6 +92,17 @@
       "reason": "The discussion needs stages and transfers, not a canonical total message order. Semantic source is sufficient; the words passes through do not require sequence."
     },
     {
+      "id": "ordinary-sequence",
+      "request": "Draw an interactive sequence in JavaScript. Show Intake receiving the decoded record, calling Archive, getting a receipt and notifying Mail. Keep the sketch style I chose and attach notes.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": ["docs/DIAGRAM-SOURCE.md", "docs/MODEL-CONTRACT.md"],
+      "reason": "Use lifelines and explicit replies in a draw-scene-v1 draft. The requested style changes presentation. Neither the language nor a request for a sequence asks for model-enforced total order or independent R7."
+    },
+    {
       "id": "ordered-messages",
       "request": "For an incident review, show the verified common message order: client sends to API, API sends to worker, worker replies to API, API replies to client. Preserve every message and participant on the canvas. Use the accepted research workflow.",
       "expected": {
