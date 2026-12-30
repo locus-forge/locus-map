@@ -47,7 +47,7 @@ test('homogeneous components omit repeated type, mixed roles retain it without b
 
 test('long text grows; statuses, technology and mixed datastore stay visible', () => {
   const m = structuredClone(projection('compact')); m.nodes[0].status = 'proposed'; m.nodes[1].status = 'unknown';
-  m.nodes[0].technical.responsibility = 'Проверяет каждый пункт и не теряет отрицание. '.repeat(5).trim();
+  m.nodes[0].technical.responsibility = 'Checks each item and preserves the negation. '.repeat(5).trim();
   m.nodes[0].technical.technology = 'JavaScript';
   const scene = sceneFor(m);
   assert.equal(role(scene, 'claim').length, 2);
@@ -59,7 +59,7 @@ test('long text grows; statuses, technology and mixed datastore stay visible', (
   m.nodes[1].kind = 'database'; m.nodes[1].technical.type = 'Data Store';
   const mixed = sceneFor(m);
   assert.equal(role(mixed, 'type').length, 3);
-  assert(role(mixed, 'type').some(e => e.originalText === 'Хранилище данных'));
+  assert(role(mixed, 'type').some(e => e.originalText === 'Data Store'));
   assert(inspectSavedSemanticScene(m, mixed).valid);
 });
 
@@ -78,7 +78,7 @@ test('saved admission detects missing text, changed text, swapped rows and profi
   const m = projection('compact');
   for (const mutate of [
     scene => scene.elements.splice(scene.elements.indexOf(role(scene, 'responsibility')[0]), 1),
-    scene => { role(scene, 'responsibility')[0].text = 'Другой смысл'; },
+    scene => { role(scene, 'responsibility')[0].text = 'Different meaning'; },
     scene => { role(scene, 'shape').forEach(e => e.customData.locusMapPresentation = 'c4-2b'); },
     scene => { const a = role(scene, 'name')[0], b = role(scene, 'responsibility')[0]; [a.y, b.y] = [b.y, a.y]; },
   ]) {

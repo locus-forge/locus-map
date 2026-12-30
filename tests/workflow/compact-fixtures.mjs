@@ -27,7 +27,7 @@ export const preparedCompactInput = (mode) => ({
       id: 'fixture:method',
       path: '/fixture/method.md',
       duties: ['research', 'units', 'synthesis'],
-      text: 'Метод тестовых данных.',
+      text: 'Fixture method.',
     },
   ],
   instructions: currentCompactInstructions(),

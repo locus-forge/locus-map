@@ -17,7 +17,7 @@ async function compile(packet) {
   return { definition, evidence, ...compileMapSemantics(definition, packet, contract, evidence) };
 }
 
-test('один содержательный вопрос проходит R0–R7 и .mjs без второго вида или фиктивной трассы', async () => {
+test('a single substantive question goes through R0–R7 and .mjs without a second view or artificial trace', async () => {
   const packet = admitSufficient(sufficientPayloads());
   const result = await compile(packet);
   assert.equal(packet.readerTasks.length, 1); assert.equal(packet.readerTasks[0].kind, 'distinction');
@@ -26,7 +26,7 @@ test('один содержательный вопрос проходит R0–R
   assert.equal(applyMapLayouts(result.definition, result.model, result.chain).views.length, 1);
 });
 
-test('явные существующие структурные профили проходят тот же одновидовый путь', async () => {
+test('explicit structural profiles follow the same single-view path', async () => {
   for (const presentationProfile of ['c4-2b']) {
     const result = await compile(admitSufficient(sufficientPayloads({ family: 'component', presentationProfile })));
     assert.equal(result.model.schemaVersion, 2);
@@ -41,9 +41,9 @@ test('явные существующие структурные профили 
   assert.ok(refused.diagnostics.some(row => row.code === 'PROFILE_RETIRED'));
 });
 
-test('число заданий следует вопросу: шесть допустимы, пустой и технически избыточный список отказывают', () => {
+test('the question sets the task count, allowing six tasks while rejecting empty and oversized lists', () => {
   const payloads = sufficientPayloads(), base = payloads.R0.readerTasks[0];
-  const tasks = Array.from({ length: 6 }, (_, index) => ({ ...base, id: `question-${index}`, question: `${base.question} Различие ${index + 1}.` }));
+  const tasks = Array.from({ length: 6 }, (_, index) => ({ ...base, id: `question-${index}`, question: `${base.question} Distinction ${index + 1}.` }));
   payloads.R0.readerTasks = tasks;
   payloads.R5.answerKey = tasks.map(task => ({ ...payloads.R5.answerKey[0], taskId: task.id }));
   payloads.R6.projection.readerTasks = tasks;
@@ -57,7 +57,7 @@ test('число заданий следует вопросу: шесть доп
   }
 });
 
-test('сценарное авторство сохраняет роли, обе альтернативы и связанный направленный путь', async () => {
+test('scenario authoring preserves roles, both alternatives and a connected directed path', async () => {
   const payloads = sufficientPayloads({ scenario: true }), packet = admitSufficient(payloads);
   const result = await compile(packet);
   assert.equal(result.model.schemaVersion, 2); assert.equal(result.chain.schemaVersion, 3);
@@ -65,7 +65,7 @@ test('сценарное авторство сохраняет роли, обе 
   assert.equal(result.model.nodes.length, 4); assert.equal(result.model.edges.length, 3);
   assert.deepEqual(result.model.nodes.map(({ id, kind, technical }) => [id, kind, technical.presentation]),
     payloads.R6.projection.components.map(({ id, kind, technical }) => [id, kind, technical.presentation]));
-  assert.deepEqual(result.model.edges.filter(edge => edge.from === 'gate').map(edge => edge.condition), ['условие выполнено', 'условие не выполнено']);
+  assert.deepEqual(result.model.edges.filter(edge => edge.from === 'gate').map(edge => edge.condition), ['condition met', 'condition not met']);
   assert.equal(packet.projection.readerTasks[0].edges.length, 2);
   const before = admitSufficient(payloads, 'R5');
   for (const edges of [[], ['gate-yes', 'gate-no']]) {
@@ -74,7 +74,7 @@ test('сценарное авторство сохраняет роли, обе 
   }
 });
 
-test('R6 не вводит executionRole и отказывает C4 type, неподдержанному семейству и неполному покрытию', () => {
+test('R6 keeps executionRole out and rejects C4 types, unsupported families and incomplete coverage', () => {
   const payloads = sufficientPayloads({ scenario: true }), before = admitSufficient(payloads, 'R5');
   for (const [code, mutate] of [
     ['UNSUPPORTED_EXECUTION_ROLE', p => { p.components[0].technical.executionRole = 'independent-command'; }],
@@ -86,28 +86,28 @@ test('R6 не вводит executionRole и отказывает C4 type, неп
     const preservedInput = JSON.stringify(input), result = submit(before, 'R6', input);
     assert.equal(result.accepted, false, code);
     assert.ok(result.diagnostics.some(row => row.code === code), JSON.stringify(result.diagnostics));
-    assert.equal(JSON.stringify(input), preservedInput, 'Отказ сохраняет исходный материал, включая неподдержанное поле');
+    assert.equal(JSON.stringify(input), preservedInput, 'Rejection preserves the original input, including the unsupported field');
   }
 });
 
-test('.mjs не подменяет роль, текст, направление или условие до размещения', async () => {
+test('.mjs cannot substitute roles, text, direction or conditions before layout', async () => {
   const packet = admitSufficient(sufficientPayloads({ scenario: true }));
   const result = await compile(packet);
   const native = structuredClone(result.model); native.nodes[0].technical.executionRole = 'independent-command';
-  assert.equal(validateModel(native).valid, true, 'Существующий model owner допускает технические метаданные; нужная граница находится в авторстве');
+  assert.equal(validateModel(native).valid, true, 'The model accepts technical metadata. The authoring boundary must check it.');
   for (const [code, mutate] of [
     ['NODE_PACKET_DRIFT', d => { d.nodes[0].technical.executionRole = 'independent-command'; }],
-    ['NODE_PACKET_DRIFT', d => { d.nodes[0].label = 'Подменённое название'; }],
+    ['NODE_PACKET_DRIFT', d => { d.nodes[0].label = 'Substituted name'; }],
     ['EDGE_PACKET_DRIFT', d => { [d.edges[0].from, d.edges[0].to] = [d.edges[0].to, d.edges[0].from]; }],
-    ['EDGE_PACKET_DRIFT', d => { d.edges.find(edge => edge.condition).condition = 'Условие потеряно'; }],
+    ['EDGE_PACKET_DRIFT', d => { d.edges.find(edge => edge.condition).condition = 'Condition lost'; }],
   ]) {
     const changed = await compile(packet); mutate(changed.definition);
-    for (const view of changed.definition.views) view.arrange = () => { throw new Error('Геометрия не должна запускаться'); };
+    for (const view of changed.definition.views) view.arrange = () => { throw new Error('Layout should never run'); };
     assert.throws(() => compileMapSemantics(changed.definition, packet, contract, changed.evidence), has(code));
   }
 });
 
-test('каждая из шести существующих ролей проходит исследование и модель без C4 type', async () => {
+test('all six existing roles pass through research and the model without a C4 type', async () => {
   for (const role of ['action', 'artifact', 'store', 'service', 'decision', 'outcome']) {
     const result = await compile(admitSufficient(sufficientPayloads({ scenario: true, role })));
     assert.equal(result.model.nodes[0].kind, role);
@@ -124,11 +124,11 @@ function disjointProfiles(rootProfile, detailProfile, detailKind = 'artifact') {
     node.technical.presentation = 'scenario-candidate-v1'; delete node.technical.type;
   }
   const scenario = detailProfile === 'compact-b-scenario-candidate-v1';
-  const node = { id: 'detail-node', kind: detailKind, label: 'Деталь', status: 'current', body: 'Дополнительное условие.', sourceIds: ['fixture-source'],
-    technical: { presentation: scenario ? 'scenario-candidate-v1' : 'explained-v4', language: 'ru', responsibility: 'Дополнительное условие.',
+  const node = { id: 'detail-node', kind: detailKind, label: 'Detail', status: 'current', body: 'Additional condition.', sourceIds: ['fixture-source'],
+    technical: { presentation: scenario ? 'scenario-candidate-v1' : 'explained-v4', language: 'ru', responsibility: 'Additional condition.',
       ...(scenario ? {} : { type: detailKind === 'artifact' ? 'Artifact' : 'Component' }) } };
   payloads.R2.components.push({ id: node.id, kind: node.kind, description: node.body, status: node.status, sourceIds: node.sourceIds });
-  payloads.R3.depth.push({ componentId: node.id, decision: 'keep', reason: 'Проверить непересекающиеся виды.', stopWhen: 'Профиль принят либо явно отклонён.' });
+  payloads.R3.depth.push({ componentId: node.id, decision: 'keep', reason: 'Check disjoint views.', stopWhen: 'The profile is accepted or explicitly rejected.' });
   payloads.R4.facts.push({ id: 'fact-detail', claim: node.body, componentIds: [node.id], sourceIds: node.sourceIds });
   payloads.R5.answerKey[0].factIds.push('fact-detail');
   const p = payloads.R6.projection;
@@ -138,12 +138,12 @@ function disjointProfiles(rootProfile, detailProfile, detailKind = 'artifact') {
   p.thresholds.views.detail = { crossingPairs: 0 };
   p.coverage[0].factIds.push('fact-detail');
   p.coverage[0].surfaces.push({ viewId: 'detail', kind: 'node', id: node.id, access: 'canvas' });
-  p.dispositions.push({ kind: 'component', id: node.id, decision: 'disclose', reason: 'Деталь доступна переходом.' },
-    { kind: 'fact', id: 'fact-detail', decision: 'disclose', reason: 'Условие показано в достижимой детали.' });
+  p.dispositions.push({ kind: 'component', id: node.id, decision: 'disclose', reason: 'A link leads to the detail view.' },
+    { kind: 'fact', id: 'fact-detail', decision: 'disclose', reason: 'The reachable detail view shows the condition.' });
   return payloads;
 }
 
-test('R6 проверяет всю модель в корневом профиле, включая узлы только в деталях', async () => {
+test('R6 checks the entire model with the root profile, including detail-only nodes', async () => {
   for (const [rootProfile, detailProfile, detailKind, code] of [
     ['compact-b-scenario-candidate-v1', 'c4-2b', 'artifact', 'PROFILE_MARKER_MISMATCH'],
     ['c4-2b', 'compact-b-scenario-candidate-v1', 'artifact', 'PROFILE_MARKER_MISMATCH'],

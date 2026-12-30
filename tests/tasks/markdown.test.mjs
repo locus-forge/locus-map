@@ -51,15 +51,15 @@ test('local task Markdown renders math in the shared reading view', () => {
 
 test('NoteMarkdownBody renders GFM pipe tables with scroll wrapper, alignment, math and safety checks', () => {
   const tableBody = [
-    '| Допущение | Политика | Область | Суть ограничения |',
+    '| Assumption | Policy | Scope | Constraint |',
     '| :--- | :---: | ---: | --- |',
     '| `20261012-news-development-time` | `block` | `development_only` | [ok](https://example.test/a) [bad](javascript:alert(1)) <b>raw</b> |',
   ].join('\n');
   const html = render(NoteMarkdownBody, { body: tableBody });
   assert(html.includes('<div class="lm-table-scroll" tabindex="0"><table>'));
-  assert(html.includes('<th style="text-align:left">Допущение</th>'));
-  assert(html.includes('<th style="text-align:center">Политика</th>'));
-  assert(html.includes('<th style="text-align:right">Область</th>'));
+  assert(html.includes('<th style="text-align:left">Assumption</th>'));
+  assert(html.includes('<th style="text-align:center">Policy</th>'));
+  assert(html.includes('<th style="text-align:right">Scope</th>'));
   assert(html.includes('<code>20261012-news-development-time</code>'));
   assert(html.includes('href="https://example.test/a"'));
   assert(!html.includes('javascript:alert'));
@@ -82,14 +82,14 @@ test('NoteMarkdownBody renders GFM pipe tables with scroll wrapper, alignment, m
 
 test('displayed heading IDs and raw lines agree for original and stored Markdown', () => {
   const text = [
-    '\uFEFF---', 'title: Metadata', '# Ignored', '---', '# **Обзор**', '## [Обзор](https://example.org)',
-    '~~~', '# Not a heading', '~~~', '### Обзор-1', '#### Обзор', '##### !!!', '###### `A-B` and *C*',
+    '\uFEFF---', 'title: Metadata', '# Ignored', '---', '# **Overview Δ**', '## [Overview Δ](https://example.org)',
+    '~~~', '# Not a heading', '~~~', '### Overview Δ-1', '#### Overview Δ', '##### !!!', '###### `A-B` and *C*',
     '', 'Setext', 'label', '------', '', '> ## ![Image](chart.png) and text',
   ].join('\r\n');
   const targets = html => [...html.matchAll(/<h(\d) data-heading-id="([^"]+)" data-heading-line="(\d+)"/gu)]
     .map(([, level, id, line]) => [Number(level), id, Number(line)]);
   const expected = [
-    [1, 'обзор', 5], [2, 'обзор-1', 6], [3, 'обзор-1-1', 10], [4, 'обзор-2', 11],
+    [1, 'overview-δ', 5], [2, 'overview-δ-1', 6], [3, 'overview-δ-1-1', 10], [4, 'overview-δ-2', 11],
     [5, 'section', 12], [6, 'a-b-and-c', 13], [2, 'setext-label', 15], [2, 'image-and-text', 19],
   ];
   assert.deepEqual([...markdownHeadingIds(text)], expected.map(([, id]) => id));

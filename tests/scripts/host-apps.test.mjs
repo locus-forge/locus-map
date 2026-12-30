@@ -21,7 +21,7 @@ test('Windows finds native editor launchers and keeps file names in one argument
   assert.equal(fileManagerName('win32'), 'File Explorer');
   assert.equal(fileManagerName('darwin'), 'Finder');
   assert.equal(fileManagerName('linux'), 'File Manager');
-  const file = 'C:\\work\\Q1, Q2 & Q3\\План %TEMP%.md';
+  const file = 'C:\\work\\Q1, Q2 & Q3\\Plan Δ %TEMP%.md';
   for (const [id, args] of [
     ['vscode', ['--goto', file + ':8']],
     ['pycharm', ['--line', '8', file]],

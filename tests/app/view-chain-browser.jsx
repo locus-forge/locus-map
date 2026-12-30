@@ -49,7 +49,7 @@ function assertRemovedControlsAbsent() {
   assert(![...document.querySelectorAll('select')].some(select => /\b(View|Scenario)\b/.test(select.getAttribute('aria-label') || '')),
     'retired scenario menu is present');
   const pageText = [...document.querySelectorAll('.lm-chain-actions button:not(.lm-chain-back),.lm-mode,.lm-camera,.lm-appearance')].map(element => element.textContent).join(' ');
-  assert(!/[Ѐ-ӿ]/u.test(pageText), 'visible app text is not English');
+  assert(!/\p{Script=Cyrillic}/u.test(pageText), 'visible app text is not English');
   for (const title of [
     'Inside the editor',
     'From model to bundle',
@@ -196,7 +196,7 @@ try {
   ]);
   chain.links[0].trigger='api';
   chain.links[1] = {fromViewId:'support-components',trigger:'api',toViewId:'request-sequence'};
-  model.edges.find(edge=>edge.id==='contains-api').condition='Связь объявлена';
+  model.edges.find(edge=>edge.id==='contains-api').condition='Declared relationship';
   const host = document.querySelector('#root');
   const narrow=new URLSearchParams(location.search).has('narrow');
   const reference=narrow?{width:1024,height:768}:{width:1440,height:1000};

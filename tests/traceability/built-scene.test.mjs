@@ -22,32 +22,33 @@ const has = code => error => error.diagnostics?.some(row => row.code === code);
 function input() {
   const { model, chain, scenes } = documentInput();
   return { model, chain, scenes, assets: [], viewport: { width: 1440, height: 900 },
-    layoutDiagnostics: [{ viewId: 'overview', diagnostics: [] }], readerTasks: { schemaVersion: 1, tasks: [{ id: 'outcome', kind: 'distinction', question: 'Как выбирается исход?' }] },
+    layoutDiagnostics: [{ viewId: 'overview', diagnostics: [] }], readerTasks: { schemaVersion: 1, tasks: [{ id: 'outcome', kind: 'distinction', question: 'How is the outcome selected?' }] },
     thresholds: { schemaVersion: 1, views: { overview: { crossingPairs: 100 } }, exceptions: [] } };
 }
 
-test('геометрия измерителя и skeleton происходят из одного вызова меняющегося провайдера', () => {
+test('measurement and skeleton share a single call to a provider whose geometry changes on each call', () => {
   const model = structuredClone(input().model);
   model.nodes = model.nodes.slice(0, 2); model.edges = []; model.layout = { family: 'semantic' };
   let calls = 0;
   const engines = { ...layoutEngines, graphviz: { layout(...args) {
     const graph = JSON.parse(layoutEngines.graphviz.layout(...args));
-    if (++calls % 2 === 0) {
-      const node = graph.objects.find(row => row.name === model.nodes[0].id);
-      const [x, y] = node.pos.split(',').map(Number); node.pos = `${x},${y + 1000}`;
-    }
+    // Force opposite vertical orders even when the provider initially aligns the nodes.
+    const node = graph.objects.find(row => row.name === model.nodes[0].id);
+    const [x, y] = node.pos.split(',').map(Number);
+    const offset = ++calls % 2 === 0 ? 1000 : -1000;
+    node.pos = [x, y + offset].join(',');
     return JSON.stringify(graph);
   } } };
   const first = freshView(model, null, model.id, engines), second = freshView(model, null, model.id, engines);
-  assert.equal(calls, 2, 'По одному расчёту на каждую новую сцену');
-  assert.notDeepEqual([...first.layout.boxes], [...second.layout.boxes], 'Провайдер действительно меняет геометрию');
+  assert.equal(calls, 2, 'One calculation per new scene');
+  assert.notDeepEqual([...first.layout.boxes], [...second.layout.boxes], 'The provider must actually change the geometry');
   for (const result of [first, second]) for (const [id, box] of result.layout.boxes) {
     const shape = result.elements.find(row => row.customData?.locusMap?.semanticId === id && row.customData.locusMap.role === 'shape');
     assert.deepEqual({ x: shape.x, y: shape.y, width: shape.width, height: shape.height }, box);
   }
 });
 
-test('измерение использует настоящий текст сцены, а не другую оценочную коробку', () => {
+test('measurement uses the actual scene text bounds', () => {
   const data = input(), model = projectView(data.model, data.chain, 'overview'), scene = structuredClone(data.scenes.overview);
   for (const element of scene.elements.filter(row => row.type === 'text' && row.customData?.locusMap?.kind === 'edge')) {
     element.x = 10000; element.y = 10000; element.width = 100; element.height = 25;
@@ -61,7 +62,7 @@ test('измерение использует настоящий текст сц
   assert.equal(native.metrics.labelOnCard, 0); assert(estimate.metrics.labelOnCard > 0);
 });
 
-test('исходные сцены и диагностика покрывают ровно каждый вид', () => {
+test('source scenes and diagnostics cover every view exactly once', () => {
   for (const mutate of [x => { delete x.scenes.overview; }, x => { x.scenes.extra = x.scenes.overview; },
     x => { x.layoutDiagnostics = []; }, x => { x.layoutDiagnostics.push(x.layoutDiagnostics[0]); },
     x => { delete x.layoutDiagnostics[0].diagnostics; }]) {
@@ -72,7 +73,7 @@ test('исходные сцены и диагностика покрывают �
   assert.throws(() => compareMeasures([{ view: 'one' }], []), has('COMPARE_VIEW_SET'));
 });
 
-test('чтение файлов отказывает пропущенному и лишнему виду вместо частичного сравнения', async t => {
+test('file input rejects missing and extra views before comparison', async t => {
   const directory = await mkdtemp(resolve(tmpdir(), 'built-scene-files-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const { scenes } = input();
@@ -85,7 +86,7 @@ test('чтение файлов отказывает пропущенному и
   await assert.rejects(readBuiltScenes(directory, []), has('BUILD_VIEW_SET'));
 });
 
-test('полное сравнение обнаруживает движение подписи, точки, стиля и appState при прежних counts', async () => {
+test('full comparison detects changes to labels, points, style and appState even when counts match', async () => {
   const value = input();
   for (const mutate of [scene => { scene.elements.find(row => row.type === 'text' && row.customData?.locusMap?.kind === 'edge').x += 3; },
     scene => { scene.elements.find(row => row.type === 'arrow' && row.customData?.locusMap?.kind === 'edge').points[1][0] += 2; },
@@ -99,7 +100,7 @@ test('полное сравнение обнаруживает движение 
   assert.throws(() => inspectBuiltOutput({ ...value, assets: [{ key: 'different', base64: 'AA==' }] }, loaded, value.scenes), has('BUILT_DOCUMENT_CHANGED'));
 });
 
-test('измеряемая сцена без выбранных порогов не выдаётся за неприменимое измерение или пройденные проверки', async () => {
+test('a measurable scene with no selected thresholds reports neither inapplicability nor passed checks', async () => {
   const value = input(); value.thresholds.views.overview = {};
   const measured = measureBuiltScenes(value);
   assert.equal(measured.views[0].measurement, 'measured');
@@ -110,7 +111,7 @@ test('измеряемая сцена без выбранных порогов �
   assert.equal(inspectBuiltOutput(value, saved, value.scenes).comparison.passed, true);
 });
 
-test('статическое измерение относится к P и PNG, а не к S или прежнему отчёту', async () => {
+test('static measurement uses P and its PNG independently of S and prior reports', async () => {
   const value = input(), model = projectView(value.model, value.chain, 'overview');
   const source = sanitizeChainScene(withoutGuide(model, value.scenes.overview));
   const exported = await createStaticDeliveryScene(model, source, { sourceDescription: value.model.description, convertElements });
@@ -145,13 +146,13 @@ test('статическое измерение относится к P и PNG, 
   assert.throws(() => measureBuiltScenes(value), error => error.code === 'STATIC_PNG_DIMENSIONS');
 });
 
-test('sequence остаётся в полном сравнении, но не получает вымышленный успех метрик', async () => {
+test('full comparison includes sequence views without reporting unmeasured metrics as passed', async () => {
   let model = syntheticModel();
   const original = syntheticChain(), view = original.views.find(row => row.family === 'sequence');
   model.nodes = model.nodes.filter(node => view.nodeIds.includes(node.id));
   model.edges = model.edges.filter(edge => view.edgeIds.includes(edge.id));
   model = parseAndValidate(model);
-  const chain = { schemaVersion: 2, question: 'Как передаётся запрос?', rootViewId: view.id, views: [{ ...view, maxNodes: view.nodeIds.length }], links: [] };
+  const chain = { schemaVersion: 2, question: 'How is the request passed on?', rootViewId: view.id, views: [{ ...view, maxNodes: view.nodeIds.length }], links: [] };
   const value = { ...input(), model, chain, scenes: { [view.id]: sceneFor(projectView(model, chain, view.id)) },
     layoutDiagnostics: [{ viewId: view.id, diagnostics: [] }], thresholds: { schemaVersion: 1, views: { [view.id]: {} }, exceptions: [] } };
   const measurement = measureBuiltScenes(value);

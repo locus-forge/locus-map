@@ -17,7 +17,7 @@ const input = () => ({ model: copy(scenarioModel), chain: copy(scenarioChain) })
 const scenesFor = (model, chain) => Object.fromEntries(chain.views.map(view => [view.id, sceneFor(projectView(model, chain, view.id))]));
 const has = (result, code) => assert(result.diagnostics.some(d => d.code === code), JSON.stringify(result));
 
-test('малый сценарий сохраняет обе условные альтернативы в проекции', () => {
+test('the small scenario preserves both conditional alternatives in the projection', () => {
   const { model, chain } = input();
   assert.deepEqual(model, candidateModel());
   assert.deepEqual(validateChain(chain, model), { valid: true, diagnostics: [] });
@@ -27,11 +27,11 @@ test('малый сценарий сохраняет обе условные а�
   const detail = projectView(model, chain, chain.views[1].id);
   assert.equal(detail.nodes.length, 3); assert.equal(detail.edges.length, 2);
   assert.deepEqual(detail.edges.map(edge => [edge.id,edge.from,edge.to,edge.condition]), [
-    ['gate-yes','gate','yes','условие выполнено'], ['gate-no','gate','no','условие не выполнено'],
+    ['gate-yes','gate','yes','condition met'], ['gate-no','gate','no','condition not met'],
   ]);
 });
 
-test('единый технический предел не отменяет меньший бюджет корня или детализации', () => {
+test('the shared limit preserves smaller budgets for the root and detail views', () => {
   assert.equal(STRUCTURED_CHAIN_LIMITS.nodes, 500);
   for (const budget of [0, -1, 1.5, 501, '18', null]) {
     const { model, chain } = input(); chain.views[0].maxNodes = budget;
@@ -58,7 +58,7 @@ test('единый технический предел не отменяет м�
     model.presentationProfile = profile; chain.views[0].presentationProfile = profile;
     chain.views[0].maxNodes = 9;
     assert.equal(validateChain(chain, model).valid, true);
-    // Новый технический максимум не отменяет явно выбранный меньший бюджет.
+    // A higher technical limit still respects an explicitly smaller budget.
     for (let index = model.nodes.length; index < 9; index++) model.nodes.push({ ...copy(model.nodes[0]), id: `extra-${index}` });
     chain.views[0].nodeIds = model.nodes.map(node => node.id);
     chain.views[0].maxNodes = 8;
@@ -96,7 +96,7 @@ test('profile diagnostics describe the actual vocabulary and incompatible projec
   assert(diagnostics.every(d => !d.message.includes('explained-v4')));
 });
 
-test('расширение размера сохраняет покрытие, навигацию, корень, семейства и условия', () => {
+test('larger views retain coverage, navigation, root, families and conditions', () => {
   const cases = [
     ['UNREACHABLE_VIEW', chain => chain.links = []],
     ['LINK_CYCLE', chain => chain.links.push({ fromViewId: chain.views[1].id, trigger: 'gate', toViewId: chain.rootViewId })],

@@ -60,17 +60,17 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   assert.equal(await line(), undefined);
   await toggle.click();
   assert.deepEqual(await nav.getByRole('button').allTextContents(),
-    ['Note', 'Runbook', 'Обзор', 'Обзор', 'Last']);
+    ['Note', 'Runbook', 'Overview Δ', 'Overview Δ', 'Last']);
   assert.equal(await current.textContent(), 'Note');
   assert.equal(await nav.locator('ol > li').nth(1).evaluate(row => getComputedStyle(row).borderTopWidth), '1px');
   await nav.locator('[data-level="2"]').focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await card.locator('[data-heading-id="обзор-1"]:focus').waitFor();
+  await card.locator('[data-heading-id="overview-δ-1"]:focus').waitFor();
   assert.equal(await current.getAttribute('data-level'), '4');
   assert.equal(await line(), await rawLine('text'));
   const headingVisible = () => card.evaluate(el => {
-    const target = el.querySelector('[data-heading-id="обзор-1"]').getBoundingClientRect();
+    const target = el.querySelector('[data-heading-id="overview-δ-1"]').getBoundingClientRect();
     return target.top >= el.querySelector('.lm-inspector-top').getBoundingClientRect().bottom
       && target.bottom <= el.getBoundingClientRect().bottom;
   });
@@ -143,7 +143,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await settle();
   await nav.locator('[data-level="4"][aria-current]').waitFor();
   const distanceFromBar = () => card.evaluate(el =>
-    el.querySelector('[data-heading-id="обзор-1"]').getBoundingClientRect().top
+    el.querySelector('[data-heading-id="overview-δ-1"]').getBoundingClientRect().top
     - el.querySelector('.lm-inspector-top').getBoundingClientRect().bottom);
   const resize = async width => {
     await page.setViewportSize({ width, height: 700 });
@@ -185,7 +185,7 @@ test('Markdown outline tracks the mounted original, keyboard jumps, scrolling an
   await resize(960);
   assert.equal(await line(), firstLine);
   assert(await card.evaluate(el => {
-    const first = el.querySelector('[data-heading-id="обзор"]').getBoundingClientRect();
+    const first = el.querySelector('[data-heading-id="overview-δ"]').getBoundingClientRect();
     const header = el.querySelector('.lm-inspector-top').getBoundingClientRect();
     return first.top >= header.bottom && first.bottom <= el.getBoundingClientRect().bottom;
   }), 'an offset beyond the new section length must return to the same heading');

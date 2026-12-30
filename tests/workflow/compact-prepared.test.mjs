@@ -16,7 +16,7 @@ import { researchFrameSchema } from '../../src/research/schemas.mjs';
 
 test('prepared requests and their R0 schema preserve long questions without a field ceiling', () => {
   const input = preparedCompactInput();
-  input.request = 'Исходный вопрос без сокращения.\n'.repeat(700);
+  input.request = 'The complete original question.\n'.repeat(700);
   assert.equal(checkMapInput(input, contract).request, input.request);
   assert.equal(Object.hasOwn(mapInputSchema(contract, { compact: true }).properties.request, 'maxLength'), false);
   assert.equal(Object.hasOwn(researchFrameSchema(contract).properties.verbatim, 'maxLength'), false);
@@ -48,7 +48,7 @@ test('launch5 is closed, reader cannot receive methods, and legacy4 remains expl
       x.reuse.selection.edit = {
         target: 'R6',
         unitIds: ['unit'],
-        instruction: 'Изменить текст.',
+        instruction: 'Edit the text.',
       };
     },
     (x) => {
@@ -67,7 +67,7 @@ test('the complete typed launch is bounded by UTF-8 bytes, including imports and
     id: 'large-' + index,
     path: '/methods/' + index,
     duties: ['research'],
-    text: index < 3 ? 'я'.repeat(524288) : '',
+    text: index < 3 ? 'Δ'.repeat(524288) : '',
   }));
   const remaining = 4194304 - Buffer.byteLength(JSON.stringify(input));
   assert.ok(remaining > 0 && remaining < 1048576);
@@ -144,15 +144,15 @@ test('historical compact inputs keep five-role selectors and the current schema 
   assert.equal(models.additionalProperties, false);
 });
 
-test('Подготовка нового запуска отказывает v3/v4 до чтения методов, происхождения и источников', async () => {
+test('new preparation rejects v3 and v4 before reading methods, provenance or sources', async () => {
   for (const schemaVersion of [3, 4]) {
     const inputValue = schemaVersion === 3 ? inputFixture() : compactInput();
     await assert.rejects(prepareMapRun({inputValue, budget: budgetFixture(), methodFiles: ['/missing/method.md']}, {checkPaths:false}), error => error.code === 'CURRENT_LAUNCH_REQUIRED');
-    checkMapInput(inputValue, contract); // Исторические потребители продолжают допускать собственный вход.
+    checkMapInput(inputValue, contract); // Historical consumers still accept their own input.
   }
 });
 
-test('CLI отказывает старым запускам до проверки или создания документных копий', async () => {
+test('CLI rejects old runs before checking or creating document snapshots', async () => {
   const dir = await mkdtemp(resolve(tmpdir(), 'map-retired-launch-'));
   const exec = promisify(execFile);
   try {
@@ -169,7 +169,7 @@ test('CLI отказывает старым запускам до проверк
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
 
-test('Текущая подготовка различает отсутствие бюджета, каждую ось, вместимость и срок', async () => {
+test('current preparation checks missing budgets, each dimension, capacity and time limits separately', async () => {
   for (const budget of [undefined, null, false, 0, '']) {
     const request = launchRequest(); request.budget = budget;
     await assert.rejects(prepareMapRun(request,{checkPaths:false}),/Pass the closed launch request/u);
@@ -187,7 +187,7 @@ test('Текущая подготовка различает отсутстви�
   await assert.rejects(prepareMapRun(request,{checkPaths:false}),/BUDGET_TIMEOUT/u);
 });
 
-test('Дополнительные методы по умолчанию допустимы только при отсутствии поля', async () => {
+test('additional methods use defaults only when the field is absent', async () => {
   for (const value of [null, false, 0, '', undefined, {}]) {
     const request = launchRequest(); request.methodFiles = value;
     await assert.rejects(prepareMapRun(request,{checkPaths:false}),error=>error.code==='METHOD_DECLARATION');
@@ -198,7 +198,7 @@ test('Дополнительные методы по умолчанию допу
   assert.deepEqual(explicit,absent);
 });
 
-test('Пределы дочернего вызова выводятся только при отсутствии поля, неверные значения отказывают', async () => {
+test('child limits are inferred only for absent fields and invalid values are rejected', async () => {
   for (const value of [null, false, 0, '', undefined, [], {}]) {
     const request = launchRequest(); request.inputValue.childLimits = value;
     await assert.rejects(prepareMapRun(request,{checkPaths:false}),/BUDGET_MISMATCH/u);

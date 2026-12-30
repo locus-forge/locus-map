@@ -12,9 +12,9 @@ async function setup(t, readOnly = false, withPrevious = false) {
   const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'map-http-')));
   const distDir = path.join(folder, 'dist');
   await fs.mkdir(distDir);
-  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Статический тест маршрута</title>');
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Static route test</title>');
   await fs.writeFile(path.join(folder, 'answer-key.json'), 'private');
-  const filePath = path.join(folder, 'настоящая карта.json');
+  const filePath = path.join(folder, 'Actual map Δ.json');
   await fs.writeFile(filePath, await documentText());
   const previousDocumentPath = withPrevious ? path.join(folder, 'previous.json') : undefined;
   if (previousDocumentPath) await fs.writeFile(previousDocumentPath, await styledDocument());
@@ -34,7 +34,7 @@ function rawRequest(address, requestPath, headers = {}, method = 'GET') {
   });
 }
 
-test('HTTP связан с единственным путём; закрытые материалы, обходы и чужие права недоступны', async t => {
+test('HTTP binds one path and rejects private resources, traversal and foreign credentials', async t => {
   const server = await setup(t);
   assert.equal(server.address.searchParams.get('document'), server.filePath);
   const initial = await (await fetch(server.endpoint)).json();
@@ -61,14 +61,14 @@ test('HTTP связан с единственным путём; закрытые
   assert.equal(oversized, 413);
 });
 
-test('режим чтения не выдаёт право записи', async t => {
+test('read-only mode grants no write access', async t => {
   const server = await setup(t, true);
   assert.equal(server.address.hash, '');
   assert.equal((await (await fetch(server.endpoint)).json()).readOnly, true);
   assert.equal((await fetch(server.endpoint, { method: 'POST', headers: { Origin: server.address.origin }, body: await styledDocument() })).status, 403);
 });
 
-test('потерянный ответ POST сверяется GET, не повторяет запись и даёт рабочую следующую редакцию', async t => {
+test('GET confirms a lost POST response without retrying the write and returns a usable revision', async t => {
   const server = await setup(t);
   let writes = 0;
   const client = createLocalDocumentClient({ url: server.url, fetcher: async (url, options = {}) => {
@@ -91,7 +91,7 @@ test('потерянный ответ POST сверяется GET, не повт
   assert.equal(await fs.readFile(server.filePath, 'utf8'), second);
 });
 
-test('неопределённый ответ с другим файлом и недоступное чтение остаются ошибкой без повторной записи', async t => {
+test('a different file or failed read after an uncertain response fails without a second write', async t => {
   const server = await setup(t);
   let writes = 0;
   let unavailable = false;
@@ -108,7 +108,7 @@ test('неопределённый ответ с другим файлом и н
   assert.equal(writes, 2);
 });
 
-test('одинаковые имена документов в разных каталогах не смешиваются', async t => {
+test('documents with the same name in different folders stay separate', async t => {
   const one=await setup(t),two=await setup(t);
   assert.notEqual(one.filePath,two.filePath);
   const before=await fs.readFile(two.filePath,'utf8');
@@ -119,12 +119,12 @@ test('одинаковые имена документов в разных ка�
   assert.notEqual(await fs.readFile(one.filePath,'utf8'),before);
 });
 
-test('противоречивый HTTP 200 не подтверждает запись без пригодной редакции и права записи', async () => {
+test('HTTP 200 cannot confirm a write without a valid revision and write access', async () => {
   const text = await styledDocument();
   const valid = { path: '/tmp/map.json', revision: 'next-revision', readOnly: false,
     bundle: JSON.parse(text), outcome: 'confirmed' };
   for (const delta of [{ revision: '' }, { revision: ' ' }, { revision: 'x'.repeat(65) },
-    { revision: 'line\nbreak' }, { revision: 'редакция' }, { readOnly: true }]) {
+    { revision: 'line\nbreak' }, { revision: 'revisionΔ' }, { readOnly: true }]) {
     const calls = [];
     const client = createLocalDocumentClient({ url: 'http://127.0.0.1:1234/?document=%2Ftmp%2Fmap.json#write=token',
       fetcher: async (_url, options = {}) => {
@@ -137,7 +137,7 @@ test('противоречивый HTTP 200 не подтверждает зап
   }
 });
 
-test('неверный ответ POST можно подтвердить только отдельным корректным чтением', async () => {
+test('only a separate valid read can confirm a malformed POST response', async () => {
   const text = await styledDocument();
   const valid = { path: '/tmp/map.json', revision: 'next-revision', readOnly: false, bundle: JSON.parse(text) };
   const calls = [];
@@ -155,7 +155,7 @@ test('неверный ответ POST можно подтвердить тол�
 });
 
 
-test('сравнение открывает ровно прежнюю версию только на чтение и сохраняет лишь кандидат', async t => {
+test('comparison opens exactly the previous version read-only and saves only the candidate', async t => {
   const server = await setup(t, false, true);
   const oldText = await fs.readFile(server.previousDocumentPath, 'utf8');
   const initial = await (await fetch(server.endpoint)).json();
@@ -180,7 +180,7 @@ test('сравнение открывает ровно прежнюю верси
   assert.equal(await fs.readFile(server.previousDocumentPath, 'utf8'), oldText);
 });
 
-test('подтверждённый Save и сверка потерянного POST работают при отказе сравнения', async t => {
+test('Save confirmation and recovery after a lost POST response survive a failed comparison', async t => {
   const server = await setup(t, false, true);
   let writes = 0;
   const client = createLocalDocumentClient({ url: server.url, fetcher: async (url, options = {}) => {
@@ -206,7 +206,7 @@ test('подтверждённый Save и сверка потерянного P
   assert.equal(await fs.readFile(server.previousDocumentPath, 'utf8'), external);
 });
 
-test('недопустимая ссылка сравнения не меняет подтверждённый исход основного файла', async () => {
+test('an invalid comparison link preserves the confirmed outcome for the main file', async () => {
   const text = await documentText();
   const body = { path: '/tmp/candidate.json', revision: 'saved', readOnly: false, outcome: 'confirmed', bundle: JSON.parse(text),
     comparison: { status: 'available', scope: 'saved-documents', previous: { path: '/tmp/old.json', url: 'javascript:alert(1)' } } };
@@ -219,7 +219,7 @@ test('недопустимая ссылка сравнения не меняет
   assert.equal(calls, 1);
 });
 
-test('сравнение того же файла и hardlink отклоняется без оставленной блокировки', async t => {
+test('rejecting a comparison with the same file or a hard link releases the lock', async t => {
   const server = await setup(t, true);
   const link = path.join(path.dirname(server.filePath), 'hardlink.json');
   await fs.link(server.filePath, link);
@@ -230,7 +230,7 @@ test('сравнение того же файла и hardlink отклоняет
 });
 
 
-test('неподдержанный previous mapping не выдаётся за открытую прежнюю сцену', async t => {
+test('an unsupported previous mapping is never reported as an opened scene', async t => {
   const server = await setup(t, true, true);
   const old = JSON.parse(await fs.readFile(server.previousDocumentPath, 'utf8'));
   old.manifest.semanticMappingVersion = 42;

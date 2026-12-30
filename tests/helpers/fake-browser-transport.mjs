@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 export const root = new URL('../../', import.meta.url).pathname;
 export const has = code => error => error.diagnostics?.some(row => row.code === code);
 export const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
-export const result = { ok: true, mode: 'build', staticDelivery: false, layoutDiagnostics: [], viewport: { width: 1440, height: 900 }, scenes: {}, images: {}, checks: [] }; // Только синтетический транспорт, не renderer.
+export const result = { ok: true, mode: 'build', staticDelivery: false, layoutDiagnostics: [], viewport: { width: 1440, height: 900 }, scenes: {}, images: {}, checks: [] }; // Synthetic transport only. No renderer runs here.
 
 export async function fakeBrowser(t, behavior) {
   const directory = await mkdtemp(resolve(tmpdir(), 'map-browser-transport-'));
@@ -34,8 +34,8 @@ setInterval(() => {}, 10000);
 export async function cleaned(receipt) {
   const info = JSON.parse(await readFile(receipt, 'utf8'));
   for (let attempt = 0; attempt < 40 && (alive(info.pid) || alive(info.childPid)); attempt++) await new Promise(resolve => setTimeout(resolve, 25));
-  assert.equal(alive(info.pid), false, 'Браузер завершён владельцем');
-  assert.equal(alive(info.childPid), false, 'Дочерний процесс завершён владельцем');
+  assert.equal(alive(info.pid), false, 'The owner stopped the browser');
+  assert.equal(alive(info.childPid), false, 'The owner stopped the child process');
   await assert.rejects(stat(info.profile), { code: 'ENOENT' });
-  await assert.rejects(fetch(info.url), 'Локальный сервер закрыт');
+  await assert.rejects(fetch(info.url), 'The local server is closed');
 }

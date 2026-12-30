@@ -10,8 +10,8 @@ import { saveChainBundle, loadChainBundle } from '../../src/bundle/index.js';
 import { composeDslChain } from '../../src/authoring/viewTree.js';
 import { sceneFor } from '../adapter/helpers.js';
 
-const oneView = model => ({ schemaVersion: 2, question: 'Как проходит запрос?', rootViewId: 'overview', links: [], views: [{
-  id: 'overview', title: 'Обзор', question: 'Как проходит запрос?', family: 'semantic',
+const oneView = model => ({ schemaVersion: 2, question: 'How does the request flow?', rootViewId: 'overview', links: [], views: [{
+  id: 'overview', title: 'Overview', question: 'How does the request flow?', family: 'semantic',
   nodeIds: model.nodes.map(node => node.id), edgeIds: model.edges.map(edge => edge.id), maxNodes: model.nodes.length,
 }] });
 const has = (result, code) => result.diagnostics.some(row => row.code === code);
@@ -38,14 +38,14 @@ test('single-view v1, v2 and v3 bundles save and reopen with empty navigation', 
   assert.deepEqual(reopened.chain.links, []);
 });
 
-test('технический допуск 500/2000 не расширяет модель и не отменяет бюджет конкретного вида', () => {
+test('the 500/2000 limit leaves the model and individual view budgets unchanged', () => {
   const model = syntheticModel(); model.layout = { family: 'semantic', direction: 'LR' };
   while (model.nodes.length < 500) model.nodes.push({ ...structuredClone(model.nodes[0]), id: `node-${model.nodes.length}` });
-  const relation = { from: 'actor', to: 'api', label: 'Вызов', kind: 'call', status: 'current', evidence: [] };
+  const relation = { from: 'actor', to: 'api', label: 'Call', kind: 'call', status: 'current', evidence: [] };
   while (model.edges.length < 2000) model.edges.push({ ...structuredClone(relation), id: `edge-${model.edges.length}` });
   assert.equal(validateModel(model).valid, true);
   const chain = oneView(model);
-  assert.equal(validateChain(chain, model).valid, true, 'Это проверка формата, не читаемости или геометрии');
+  assert.equal(validateChain(chain, model).valid, true, 'This checks the format only. Readability and geometry require separate checks.');
   chain.views[0].maxNodes = 499;
   assert.ok(has(validateChain(chain, model), 'VIEW_BUDGET_EXCEEDED'));
   chain.views[0].maxNodes = 501;
@@ -61,10 +61,10 @@ test('технический допуск 500/2000 не расширяет мо�
   assert.ok(has(validateChain(tooManyViews, syntheticModel()), 'OUT_OF_RANGE'));
 });
 
-test('дерево авторства выбирает версию/профиль модели и бюджет фактического состава', () => {
+test('the authoring tree selects the model version, profile and budget for the actual contents', () => {
   for (const model of [syntheticModel(), scenarioModel]) {
-    const chain = composeDslChain(model, { question: 'Что делает система?', root: {
-      id: 'overview', title: 'Обзор', question: 'Что делает система?', family: 'semantic',
+    const chain = composeDslChain(model, { question: 'What does the system do?', root: {
+      id: 'overview', title: 'Overview', question: 'What does the system do?', family: 'semantic',
       nodeIds: model.nodes.map(node => node.id), arrange: ({ nodes, layout }) => layout.column(nodes),
     } });
     assert.equal(chain.schemaVersion, model.schemaVersion === 2 ? 3 : 2);
@@ -80,9 +80,9 @@ test('дерево авторства выбирает версию/профил
     [{ nodeIds: ['actor'], maxNodes: 0 }, 'VIEW_BUDGET', 'maxNodes'],
     [{ nodeIds: ['actor'], maxNodes: 1.5 }, 'VIEW_BUDGET', 'maxNodes'],
   ]) {
-    assert.throws(() => composeDslChain(syntheticModel(), { question: 'Предел', root: {
-      id: 'overview', title: 'Обзор', question: 'Предел', ...fields, arrange() { invoked = true; },
+    assert.throws(() => composeDslChain(syntheticModel(), { question: 'Limit', root: {
+      id: 'overview', title: 'Overview', question: 'Limit', ...fields, arrange() { invoked = true; },
     } }), error => error.diagnostics.some(row => row.code === code && row.path === `/views/overview/${field}`));
   }
-  assert.equal(invoked, false, 'Некорректный вход не запускает геометрию');
+  assert.equal(invoked, false, 'Invalid input must not start layout');
 });

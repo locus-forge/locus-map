@@ -42,7 +42,7 @@ test('R6 and complete packets refuse unsafe view IDs before assigning image path
   }
 });
 
-test('v2 имеет один закрытый договор и сохраняет четыре семейства', () => {
+test('v2 defines one closed contract and preserves all four view families', () => {
   assert.deepEqual(validateResearchContract(contract), { valid: true, diagnostics: [] });
   assert.equal(contract.methodVersion, 'question-map-authoring-v2');
   assert.deepEqual(contract.stages.map(row => row.id), ['R0','R1','R2','R3','R4','R5','R6','R7']);
@@ -52,7 +52,7 @@ test('v2 имеет один закрытый договор и сохраняе
   retired.views.forEach(view => { view.presentationProfile = 'compact-b-structure-v1'; });
   assert.equal(has(admit(before('R6'), 'R6', { projection: retired }), 'PROFILE_RETIRED'), true);
 });
-test('узкий и обзорный запросы сохраняют собственные границы; исследование не требует финальной карточки', () => {
+test('focused and overview requests keep their own scope and research can finish without a final card', () => {
   const overview = full(), narrow = buildAcceptedPacket(contract, revision, { overview: false });
   assert.equal(validateAcceptedResearchPacket(contract, narrow).valid, true);
   assert.notEqual(overview.request.verbatim, narrow.request.verbatim);
@@ -65,7 +65,7 @@ test('узкий и обзорный запросы сохраняют собс�
   payload.components[0].label = 'Too early';
   assert.ok(has(admit(packet,'R2',payload),'INVALID_ROW_FIELDS'));
 });
-test('активные пакеты отделены от архивов и generated-каталогов в исследовании', () => {
+test('research distinguishes active packages from archives and generated directories', () => {
   const packet = full();
   const start = createResearchPacket(contract);
   const request = { ...packet.request, scopeIn: ['packages/api','packages/web'], scopeOut: ['_archive','dist'] };
@@ -78,7 +78,7 @@ test('активные пакеты отделены от архивов и gene
   assert.deepEqual(r2.packet.components.map(row=>row.id),['api','web']);
   assert.deepEqual(r2.packet.project.exclusions,['_archive/**','dist/**']);
 });
-test('чужая стадия, версия, неизвестные поля и изменённые предметные входы отказывают', () => {
+test('invalid stages, versions, unknown fields and modified subject inputs are rejected', () => {
   const packet=before('R0'), base=result(packet,'R0',researchPayload(full(),'R0'));
   for(const mutate of [row=>{row.stageId='R1';},row=>{row.contractVersion=1;},row=>{row.inputs={foreign:true};},row=>{row.extra=true;}]) {
     const changed=structuredClone(base);mutate(changed);assert.equal(admitResearchStage(contract,packet,changed).accepted,false);
@@ -88,7 +88,7 @@ test('чужая стадия, версия, неизвестные поля и 
   initial.sources[0].lines.end++;
   assert.ok(has(admitResearchStage(contract,initial,incoming),'INPUT_CHANGED'));
 });
-test('пределы глубины, попыток и размера остаются явными', () => {
+test('depth, attempt and size limits remain explicit', () => {
   const packet=before('R3'), payload=researchPayload(full(),'R3');
   const limited=structuredClone(contract);limited.limits.maxR4Units=1;
   assert.ok(has(admit(packet,'R3',payload,limited),'R4_UNIT_LIMIT'));
@@ -101,7 +101,7 @@ test('пределы глубины, попыток и размера остаю
   const one=structuredClone(contract);one.limits.maxResearchRounds=1;
   assert.ok(has(admitResearchStage(one,first.packet,{...base,attempt:2}),'RESEARCH_ROUND_LIMIT'));
 });
-test('проба R0 сохраняет точный первый запрос, CLI допускает исправленную вторую попытку', () => {
+test('R0 preserves the exact initial request and the CLI accepts a corrected second attempt', () => {
   const packet=before('R0'), payload=researchPayload(full(),'R0'), incoming=result(packet,'R0',payload);
   assert.equal(admitPiR0(contract,incoming,1,payload.request.verbatim).accepted,true);
   assert.equal(admitPiR0(contract,incoming,1,'A narrowed replacement').accepted,false);
@@ -115,7 +115,7 @@ test('проба R0 сохраняет точный первый запрос, C
 });
 
 test('research questions have no field length ceiling while other text stays bounded', () => {
-  const question='Вопрос без сокращения. '.repeat(1_000);
+  const question='The complete original question. '.repeat(1_000);
   for (const stage of ['R0','R3','R6']) {
     const packet=before(stage), payload=researchPayload(full(),stage);
     if(stage==='R0') payload.readerTasks[0].question=question;
@@ -137,7 +137,7 @@ test('research admission still requires the original request, reader questions a
     assert.equal(admit(before(stage), stage, payload).accepted, false, `${stage}/${field}`);
   }
 });
-test('история отказа не подменяет действующие пробелы исследования', () => {
+test('prior rejections do not replace current research gaps', () => {
   const packet=before('R4'), change=result(packet,'R4',{}, {status:'revise',gaps:[{id:'retry',owner:'researcher',reason:'Inspect another source.'}]});
   const first=admitResearchStage(contract,packet,change);
   assert.deepEqual(first.packet.gaps,[]);assert.deepEqual(first.packet.attempts.at(-1).gaps,change.gaps);
@@ -145,7 +145,7 @@ test('история отказа не подменяет действующие
   const second=admitResearchStage(contract,first.packet,result(first.packet,'R4',{sources:[],facts:full().facts,gaps:[current]},{attempt:2}));
   assert.equal(second.accepted,true);assert.deepEqual(second.packet.gaps,[current]);
 });
-test('пополнение источника сохраняет факты; конфликт, чужая область и ревизия не сливаются', () => {
+test('source updates preserve facts and reject conflicts or changes in scope or revision', () => {
   const accepted=full(), packet=restartResearchAt(contract,accepted,'R4');
   const source={...accepted.sources[0],id:'new-source',path:'src/authoring/mapAuthoring.js'};
   const fact={id:'additional',claim:'Additional inspected fact.',sourceIds:[source.id],componentIds:['research']};
@@ -178,7 +178,7 @@ test('a return to R3 or earlier withdraws the whole R4 catalog, while a return t
   const twice=restartResearchAt(contract,restartResearchAt(contract,round.packet,'R2'),'R2');
   assert.deepEqual(twice.sources,packet.sources);
 });
-test('поздние смысловые и презентационные изменения лишают решение R7 применимости', () => {
+test('late semantic or presentation changes invalidate the R7 decision', () => {
   for(const mutate of [p=>{p.projection.links[0].trigger='reader';},p=>{p.projection.components[0].label='Different label';},p=>{p.request.scopeIn=['narrowed'];},p=>{p.facts[0].claim='Changed fact';},p=>{p.review.reviewerId=p.review.authorIds[0];},p=>{p.request.delivery.viewport.width=1920;},p=>{p.request.delivery.cards=false;},p=>{p.request.delivery.assistance='recorded-help';}]) {
     const packet=full();mutate(packet);assert.equal(validateAcceptedResearchPacket(contract,packet).valid,false);
   }
@@ -190,7 +190,7 @@ test('поздние смысловые и презентационные изм
   const accepted=admit(revised,'R6',{projection});assert.equal(accepted.accepted,true);
   assert.equal(validateAcceptedResearchPacket(contract,accepted.packet).valid,false);
 });
-test('обязательное замечание требует независимого закрытия на текущей редакции', () => {
+test('a required finding needs independent closure on the current revision', () => {
   const packet=before('R7'), base=researchPayload(full(),'R7');
   const closed=finding(packet,{status:'closed',closure:{reviewerId:base.review.reviewerId,revision:packet.revision,reason:'The condition was reopened and confirmed.'}});
   const success=admit(packet,'R7',{review:{...base.review,findings:[closed]}});assert.equal(success.accepted,true,JSON.stringify(success.diagnostics));
@@ -199,7 +199,7 @@ test('обязательное замечание требует независ�
   for(const entry of failures) assert.equal(admit(packet,'R7',{review:{...base.review,findings:[entry]}}).accepted,false);
   assert.equal(admit(packet,'R7',{review:{...base.review,checkedSourceIds:[]}}).accepted,false);
 });
-test('основания, противоречия и переносимость полей проверяются до R7', () => {
+test('evidence, contradictions and portable fields are checked before R7', () => {
   const source=full();
   for(const mutate of [p=>{p.components[0].sourceIds=[];},p=>{p.facts[0].sourceIds=[];},p=>{p.relations[0].sourceIds=[];},p=>{p.claims[0].sourceIds=[];},p=>{p.answerKey[0].sourceIds=[];}]) {const packet=full();mutate(packet);assert.equal(validateAcceptedResearchPacket(contract,packet).valid,false);}
   const before5=before('R5'), payload=researchPayload(source,'R5');
@@ -211,7 +211,7 @@ test('основания, противоречия и переносимость
   const before6=before('R6'), projection=structuredClone(source.projection);projection.components[0].technical.type='Unrecognized';
   assert.equal(admit(before6,'R6',{projection}).accepted,false);
 });
-test('неверные строки и ссылки дают диагностируемый отказ', () => {
+test('invalid line ranges and references produce actionable diagnostics', () => {
   for(const field of ['readerTasks','sources','components','questions','depth','facts','gaps','relations','claims','answerKey']) {
     const packet=full();packet[field][0]=null;
     let checked;assert.doesNotThrow(()=>{checked=validateAcceptedResearchPacket(contract,packet);});assert.equal(checked.valid,false);
@@ -222,7 +222,7 @@ test('неверные строки и ссылки дают диагности�
   const start=before('R0');const payload=researchPayload(full(),'R0');payload.readerTasks=[null];
   assert.ok(has(admit(start,'R0',payload),'INVALID_ROW'));
 });
-test('покрытие не теряет условие, задание, связь или доступную поверхность', () => {
+test('coverage retains the condition, task, relation and accessible surface', () => {
   for(const mutate of [p=>{delete p.relations[1].condition;},p=>{p.views[0].claimIds=[];},p=>{p.readerTasks[0].question='A narrower question';},p=>{p.readerTasks[0].edges=['absent'];},p=>{p.links=[];},p=>{p.coverage[0].relationIds=[];},p=>{p.coverage[0].surfaces=p.coverage[0].surfaces.filter(row=>row.kind!=='edge');}]) {
     const projection=structuredClone(full().projection);mutate(projection);assert.equal(admit(before('R6'),'R6',{projection}).accepted,false);
   }
@@ -231,14 +231,14 @@ test('покрытие не теряет условие, задание, свя�
   projection.coverage.forEach(row=>row.surfaces.forEach(surface=>{surface.access='card';}));
   const refused=admit(packet,'R6',{projection});assert.equal(refused.accepted,false);assert.ok(has(refused,'COVERAGE_ACCESS'));
 });
-test('обоснованное исключение исследованной сущности не требует карточки', () => {
+test('a justified exclusion needs no card for the excluded entity', () => {
   const packet=before('R6');packet.components.push({id:'auxiliary',kind:'component',description:'An irrelevant helper.',status:'current',sourceIds:['dsl-source']});
   packet.depth.push({componentId:'auxiliary',decision:'exclude',reason:'Not needed by the question.',stopWhen:'Scope recorded.'});
   const projection=structuredClone(full().projection);projection.dispositions.push({kind:'component',id:'auxiliary',decision:'exclude',reason:'No required answer depends on this helper.'});
   const accepted=admit(packet,'R6',{projection});assert.equal(accepted.accepted,true,JSON.stringify(accepted.diagnostics));
   assert.ok(accepted.packet.components.some(row=>row.id==='auxiliary'));assert.ok(!accepted.packet.projection.components.some(row=>row.id==='auxiliary'));
 });
-test('сгенерированная проба R0 самодостаточна и синтаксически корректна', async t => {
+test('the generated R0 example is self-contained and syntactically valid', async t => {
   const directory=await mkdtemp(join(tmpdir(),'map-v2-r0-'));
   try {
     const path=join(directory,'admission.workflow.mjs');await writeFile(path,await renderPiAdmissionWorkflow());
@@ -248,7 +248,7 @@ test('сгенерированная проба R0 самодостаточна 
     const frame=Object.fromEntries(['verbatim','audience','language','scopeIn','scopeOut','delivery','sourceScope'].map(field=>[field,request[field]]));
     const returned=JSON.parse(await run({agent:async()=>result(createResearchPacket(contract),'R0',payload)},frame));
     assert.equal(returned.schemaVersion,2);assert.deepEqual(returned.request.delivery,frame.delivery);
-    if(!process.env.LOCUS_PI_ROOT) {t.diagnostic('Настоящий Pi checker не запускался: LOCUS_PI_ROOT отсутствует.');return;}
+    if(!process.env.LOCUS_PI_ROOT) {t.diagnostic('The real Pi checker requires LOCUS_PI_ROOT.');return;}
     await exec(resolve(process.env.LOCUS_PI_ROOT,'node_modules/.bin/tsx'),[resolve(process.env.LOCUS_PI_ROOT,'scripts/check-workflow-source-shape.ts'),'--mode','dataflow-v1',path],{cwd:process.env.LOCUS_PI_ROOT,timeout:900000,maxBuffer:4*1024*1024});
   } finally {await rm(directory,{recursive:true,force:true});}
 });

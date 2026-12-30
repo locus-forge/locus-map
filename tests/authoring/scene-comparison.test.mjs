@@ -82,7 +82,7 @@ test('seed is a drawing parameter while revision counters alone are ignored', as
 test('condition and new canonical entity are semantic changes, not coordinate repairs', async () => {
   const previous = documentInput(),
     candidate = structuredClone(previous);
-  candidate.model.edges[0].condition = 'Другое существенное условие';
+  candidate.model.edges[0].condition = 'Different material condition';
   candidate.model.nodes.push({ ...structuredClone(candidate.model.nodes[0]), id: 'additional' });
   candidate.chain.views[0].nodeIds.push('additional');
   candidate.chain.views[0].maxNodes++;

@@ -505,7 +505,7 @@ Scrolling highlights the current section without moving keyboard focus.
 in the Inspector and is never saved to the map.
 
 A card can open a material at a specific section. For example, if the
-document has two headings named **Обзор**, the target `обзор-1` selects
+document has two headings named **Overview**, the target `overview-1` selects
 the second one. The Inspector waits for the linked file to load. If the
 section is missing, it reports that and keeps the document readable.
 Choosing a different file opens its assigned section. **Back to previous details**

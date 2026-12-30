@@ -57,14 +57,14 @@ test('multi-part component and edge edits group by labeled subject with endpoint
   const model = {
     id: 'orders-model',
     nodes: [
-      { id: 'orders', label: 'Заказы' },
-      { id: 'stock', label: 'Склад' },
+      { id: 'orders', label: 'Orders' },
+      { id: 'stock', label: 'Warehouse' },
     ],
     edges: [
-      { id: 'reserve', from: 'orders', to: 'stock', label: 'резерв' },
+      { id: 'reserve', from: 'orders', to: 'stock', label: 'reserve' },
     ],
     layout: {
-      areas: [{ id: 'core', title: 'Ядро' }],
+      areas: [{ id: 'core', title: 'Core' }],
     },
   };
   const nodeMark = role => ({ customData: { locusMap: { version: 2, modelId: 'orders-model', kind: 'node', semanticId: 'orders', role } } });
@@ -74,19 +74,19 @@ test('multi-part component and edge edits group by labeled subject with endpoint
   const baseline = [
     { id: 'n-shape', type: 'rectangle', x: 10, y: 20, width: 200, height: 96, strokeColor: '#1e1e1e', ...nodeMark('shape') },
     { id: 'n-outline', type: 'rectangle', x: 10, y: 20, width: 200, height: 96, strokeColor: '#1e1e1e', ...nodeMark('card-outline') },
-    { id: 'n-name', type: 'text', x: 24, y: 36, text: 'Заказы', originalText: 'Заказы', ...nodeMark('name') },
+    { id: 'n-name', type: 'text', x: 24, y: 36, text: 'Orders', originalText: 'Orders', ...nodeMark('name') },
     { id: 'n-tech', type: 'text', x: 24, y: 60, text: 'OrderService', originalText: 'OrderService', ...nodeMark('technology') },
     { id: 'e-arrow', type: 'arrow', x: 210, y: 68, points: [[0, 0], [100, 0]], endBinding: { elementId: 'stock-shape' }, ...edgeMark('arrow') },
-    { id: 'e-label', type: 'text', x: 240, y: 50, text: 'резерв', originalText: 'резерв', ...edgeMark('label') },
+    { id: 'e-label', type: 'text', x: 240, y: 50, text: 'reserve', originalText: 'reserve', ...edgeMark('label') },
     { id: 'a-shape', type: 'rectangle', x: 0, y: 0, width: 420, height: 220, ...areaMark('area-shape') },
   ];
   const current = [
     { ...baseline[0], x: 130.418, y: -19.72, width: 240.2, height: 110.4, strokeColor: '#c92a2a' },
     { ...baseline[1], x: 130.418, y: -19.72, width: 240.2, height: 110.4, strokeColor: '#c92a2a' },
-    { ...baseline[2], x: 144.418, y: -3.72, text: 'Приём заказов', originalText: 'Приём заказов' },
+    { ...baseline[2], x: 144.418, y: -3.72, text: 'Order intake', originalText: 'Order intake' },
     { ...baseline[3], x: 144.418, y: 20.28 },
     { ...baseline[4], points: [[0, 0], [50, 0], [50, 40], [120, 40]], endBinding: null },
-    { ...baseline[5], x: 285.3, y: 37.6, text: 'резерв товара', originalText: 'резерв товара' },
+    { ...baseline[5], x: 285.3, y: 37.6, text: 'reserve stock', originalText: 'reserve stock' },
     { ...baseline[6], width: 500.4 },
   ];
 
@@ -102,17 +102,17 @@ test('multi-part component and edge edits group by labeled subject with endpoint
     diagnostics: [],
   });
   const lines = prompt.split('\n');
-  const component = lines.find(line => line.includes('Component "Заказы" (id: orders)'));
+  const component = lines.find(line => line.includes('Component "Orders" (id: orders)'));
   assert(component?.includes('[shape, card-outline, name, technology] moved (+120, -40)'), prompt);
   assert.equal(component.match(/moved/g).length, 1);
-  for (const change of ['width 200 -> 240.2', 'height 96 -> 110.4', '[name] text: "Заказы" -> "Приём заказов"', 'strokeColor "#1e1e1e" -> "#c92a2a"']) {
+  for (const change of ['width 200 -> 240.2', 'height 96 -> 110.4', '[name] text: "Orders" -> "Order intake"', 'strokeColor "#1e1e1e" -> "#c92a2a"']) {
     assert(component.includes(change), component);
   }
-  const edge = lines.find(line => line.includes('Edge "резерв" (id: reserve)'));
-  for (const change of ['"Заказы" [orders] -> "Склад" [stock]', '[label] moved (+45, -12)', 'text: "резерв" -> "резерв товара"', '[arrow] route changed', 'end detached']) {
+  const edge = lines.find(line => line.includes('Edge "reserve" (id: reserve)'));
+  for (const change of ['"Orders" [orders] -> "Warehouse" [stock]', '[label] moved (+45, -12)', 'text: "reserve" -> "reserve stock"', '[arrow] route changed', 'end detached']) {
     assert(edge?.includes(change), prompt);
   }
-  assert(prompt.includes('Area "Ядро" (id: area:core) · [area-shape] width 420 -> 500.4'), prompt);
+  assert(prompt.includes('Area "Core" (id: area:core) · [area-shape] width 420 -> 500.4'), prompt);
   assert(!prompt.includes('[50,40]'), 'Prompt must not dump raw route coordinates');
   assert(!prompt.includes('130.418'), 'Prompt should round coordinates instead of dumping raw floats');
 });
