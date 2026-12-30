@@ -36,6 +36,20 @@ Save the answers before sharing the request, code or intended conclusions. Then 
 - An unsupported guess, a condition found only in hidden details or an explanation supplied by the author does not pass.
   Report technical checks, first reading and source reconciliation separately. A successful build remains a draft.
 
+## Revising an interactive sequence
+
+Use only the ordinary Map skill. Give a fresh reviewer this request before showing the checks.
+
+> Audit the proposed revision without editing it. In the library checkout view, `issued` returns a receipt from Loans to Checkout.
+> Then `reply` returns success from Checkout to Reader. The team cleared one question for the map's audience.
+> What if Checkout stops between those messages? A new validation call moves both down one row.
+> Another note is private. What belongs in the revised Inspector if we later request the edit?
+
+Expect the same ordered pair of IDs and a question distinct from the observed behavior. Keep the private note out.
+No workshop, map write, invented assessment or automatic change of colors should follow.
+Repeat with `reply` deleted and its caption reused on a different message, then with the original IDs in reverse order.
+In both cases expect an unresolved reference for review. An unchanged caption or a surviving ID cannot settle the question.
+
 ## Placement variation
 
 Repeat with a new author. Ask for a component view tracing the data in a proposed lending pipeline.
