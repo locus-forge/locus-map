@@ -67,8 +67,7 @@ export function drilldownSizing(shape, zoom) {
   return { hit, visual };
 }
 
-// The mask must be opaque and match the canvas behind the rectangle.
-const opaqueHex = /^#(?:[\da-f]{3}f?|[\da-f]{6}(?:ff)?)$/i;
+export const opaqueHex = /^#(?:[\da-f]{3}f?|[\da-f]{6}(?:ff)?)$/i;
 
 /** Keep the fold flush with the painted border. A clipped or unsuitable corner uses the ordinary badge. */
 export function placePageCorner(points, shape, state, stage, hasTreeToggle = false) {

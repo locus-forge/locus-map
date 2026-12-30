@@ -558,7 +558,7 @@
   .lm-html-preview-open { padding: 0 6px; font-size: 12px; }
   .lm-html-preview-controls .lm-preview-note-toggle svg { display: none; }
 }
-.lm-canvas-preview-stage { width: 100%; height: 100%; isolation: isolate; overflow: hidden; }
+.lm-canvas-preview-stage { position: relative; width: 100%; height: 100%; isolation: isolate; overflow: hidden; }
 .lm-canvas-preview-fallback { margin: 50px 16px 0; font-size: 14px; }
 .lm-preview-handle {
   position: absolute; inset: 0 0 auto; height: 44px; z-index: 1; cursor: grab;

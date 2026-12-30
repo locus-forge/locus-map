@@ -3,10 +3,10 @@ title: "Accepted viewer design decisions"
 type: index
 status: active
 description: "Decision records and reading contracts for Locus Map viewer design"
-updated: "2026-12-28T10:02:13Z"
-source_commit: "8634d0e5254a"
+updated: "2026-12-30T20:53:32Z"
+source_commit: "89ff0b3e36b7"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=14"
 ---
 
 # Accepted viewer design decisions
@@ -93,6 +93,11 @@ The [workspace home link](adr/ADR-006-2026-12-05-workspace-navigation-rows/ADR-0
 [Resizing the Inspector](VIEWER.md#resizing-the-inspector-2026-12-26) lets readers extend long documents to the bottom of the viewer and adjust the left edge of a right-docked Inspector. Pointer gestures leave the header clear while keyboard focus stays visible.
 
 [Links on cards](VIEWER.md#links-on-cards-2026-12-26) records how a folded corner opens a linked map while the card body opens the source explanation by default.
+
+[Copy text from the canvas](VIEWER.md#copy-text-from-the-canvas-2026-12-30)
+keeps quick clicks and panning available across the card. A 300 ms pause
+over letters gives the next press to text selection. Readers can copy a
+label without opening the Inspector or delaying every click.
 
 [Editing a linked map](VIEWER.md#editing-a-linked-map-2026-12-12) records the stable page address, navigation context, native connections, edit handoff and template boundary.
 

@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T15:01:01Z"
-source_commit: "31ddff9c21c3"
+updated: "2026-12-30T20:53:32Z"
+source_commit: "89ff0b3e36b7"
 update_event: "user_request"
-context: "changes=L files=10"
+context: "changes=L files=14"
 ---
 
 # Generic official Excalidraw viewer
@@ -112,12 +112,28 @@ request reinstallation.
 
 ## Interaction and persistence
 
-View mode is clean by default, with an explicit edit toggle and a keyboard item
-picker. Native pan/zoom input is observed, never prevented or pointer-captured.
-Edit changes the native representation, not the canonical facts. Presentation
-movement/style may persist; semantic label, identity or relation-direction edits
-produce drift rather than silently rewriting the model. Changing facts requires
-source/review reconciliation and a semantic rebuild, not an inspector or canvas edit.
+In **View**, click a card or use the keyboard item picker to read its details.
+Drag to pan and use the wheel to navigate. **Edit** keeps Excalidraw's native
+selection and tools. Changes to placement and style can persist. Changing a
+semantic label, identity or relation direction requires reconciling the source
+and rebuilding the model.
+
+### Copy text from the canvas (2026-12-30)
+
+In **View**, pause the mouse over a letter for 300 ms. When the text cursor
+appears, click to select a word or drag to select part of a label, including
+multiple lines. Press **Cmd+C** on macOS or **Ctrl+C** on Windows and Linux
+to copy the selected text. Press **Escape** to clear the selection.
+
+For example, click **Intake API** immediately to open the card. To copy
+**API**, pause over the **A** first. A quick drag still pans the diagram,
+even if you hold the button down longer than 300 ms. To pan after the text
+cursor appears, hold **Space** or start on the card's blank area.
+
+The gesture works on one text element at a time, including arrow labels,
+standalone drawings and [floating diagrams](#floating-diagrams). It needs
+no Inspector entry. Text inside an image has no selectable characters.
+Selection stays in the browser and leaves the saved diagram unchanged.
 
 ### Share or discard unsaved changes
 
@@ -380,6 +396,8 @@ stores the choice for this origin (`locus-map.previewLinkedDiagrams` set to
 
 The diagram floats over the parent map without a border, title or document toolbar.
 The parent map stays in place. Click **×** or press Escape to close the preview.
+If you [selected text](#copy-text-from-the-canvas-2026-12-30), the first
+Escape clears that selection.
 
 - Drag the thin top strip to move the window. With the strip focused, use the
   arrow keys to move it or Home to center it. If you drag the window off the
