@@ -23,8 +23,6 @@ C4 allows different notations. Locus defaults to `c4-reference-v1` for standard 
 recognizable people and cylinder stores. Use `draw-scene-v1` for custom compositions and ordinary sequences.
 For Code and Dynamic, choose a supported composition within those profiles. Keep existing sources and requested
 styles, including hand-drawn work. A profile cannot establish ownership.
-Map's legacy PlantUML adapter accepts a subset. Check `plantumlAvailable` and `docs/PLANTUML-SOURCE.md` at the
-`productRoot` from `doctor --json`. Never promise that an arbitrary native sequence or class source will import.
 
 - Use short printed participant names, dashed vertical lifelines and time down the page. Give each message one
   principal caption. Name the operation and object on calls and the value or status on returns. Loop self-calls back.
@@ -36,6 +34,19 @@ Map's legacy PlantUML adapter accepts a subset. Check `plantumlAvailable` and `d
 - For ordered calls and replies see `sequence.interaction` in Draw's `references/diagrams-js/type-sequence.md` beside `drawSkillPath`.
   Check the installed template limits. Bind selectable parts explicitly. For unsupported groups or longer traces,
   compose the lifelines and groups in a custom scene or agree on a split by outcome or phase.
+
+### Keep the PlantUML source
+
+For Inspector notes on a sequence, C4 or class diagram, read `docs/PLANTUML-BINDINGS.md` under
+`productRoot` from `doctor --json`. Keep the original page unchanged. In the trusted `<topic>/<topic>.mjs`,
+set `plantuml` to the source path. Keep a topic-local original under `source/` so only the module appears in the library.
+For `participant "Order service" as orders`, attach the note to `objects.orders`. In `messages`, match the sender,
+receiver and caption. Use `within` for the enclosing groups and branches when a call repeats. Never select by step number.
+
+Build the module with `--source` and the configured `LOCUS_PUML_CLI`. If the converter is missing or the target
+is ambiguous, report the blocker. Reopen the portable map without the converter and click each intended target.
+For direct import of the legacy C4 subset, see `docs/PLANTUML-SOURCE.md`. The `plantumlAvailable` flag
+reports readiness of that adapter only.
 
 ## Check the model against sources
 

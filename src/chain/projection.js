@@ -20,6 +20,7 @@ export function projectedModel(model, view) {
       ...(view.question === undefined ? {} : { question: view.question }) } }),
     nodes,
     edges,
+    ...(model.plantuml && { plantuml: model.plantuml }),
     ...(reading && { reading }),
     layout: { ...(view.layout || {}), family: view.family },
     assets: Object.fromEntries(Object.entries(model.assets).filter(([id]) => assetIds.has(id))),

@@ -1,6 +1,6 @@
 ---
 name: locus-map
-description: "Create, revise or audit Locus Maps, including ordinary C4 and sequence diagrams, interactive libraries, visual-only Draw sketches and local task maps."
+description: "Create, revise or audit Locus Maps, including C4 and sequence diagrams, PlantUML with clickable notes, interactive libraries, visual-only Draw sketches and local task maps."
 ---
 
 # locus-map
@@ -11,7 +11,7 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
 ## Instructions
 
 1. **Check context and sources.** Answer audits and how-to questions from supplied material, sources and docs without starting a build or Viewer.
-   - **Read** For architecture, C4 or sequence work, including audits → [notation and review](references/notation-and-review.md) → Check scope, senders and outcomes.
+   - **Read** For architecture, C4, sequences or PlantUML, including audits → [notation and review](references/notation-and-review.md) → Check the source, scope, senders and outcomes.
 
    For builds set `MAP_BIN` (`locus-map`, `./node_modules/.bin/locus-map`, or `"$MAP_ROOT/scripts/locus-map.mjs"`). Run `"$MAP_BIN" doctor --json` (parse exit `2`) and `"$MAP_BIN" settings --json`.
    Use the named tab's `folder` in `~/.locus-map/projects.toml` or `<repo>/.locus-map/` in the **permanent checkout**, never a temporary worktree. Use `settings --dir` outside it.
@@ -30,7 +30,8 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    - **Read** Before templates, code or build → [scene and profiles](references/scene-and-profiles.md) → Trace [placement](references/scene-and-profiles.md#place-the-path) first.
    - **Read** For requested variants or an open form → [draft variants](references/draft-variants.md) → Compare isolated options.
 
-   Default to `c4-reference-v1` for C4 structure, `draw-scene-v1` for sequences and other custom maps, `{ mindMap }` for foldable trees and `--tasks-dir` for task lists.
+   For PlantUML with notes, keep the original and bind names in the module. For new JS maps use `c4-reference-v1` for C4 structure and `draw-scene-v1` for sequences and custom maps.
+   Use `{ mindMap }` for foldable trees and `--tasks-dir` for task lists.
    - **Gate** Trace stages down by default. Move across for exchanges, peers or time on a horizontal axis. Keep real branches, cycles and explicit axes. Never pack tiles to fit a preview.
    - **Result** A reading path and route per view. Reuse examples to clarify conditions across views.
    - **Next** Wait on unresolved edits or a requested draft choice. Finish explicit visual-only `.excalidraw` via `sketch`. Build `--tasks-dir` via the guide and go to 4. Otherwise go to 3.

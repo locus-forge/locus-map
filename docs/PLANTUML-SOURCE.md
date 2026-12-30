@@ -1,11 +1,16 @@
 ---
-updated: "2026-12-28T11:52:37Z"
-source_commit: "934f46e86b51"
+updated: "2026-12-30T21:41:43Z"
+source_commit: "e8f75c0f3686"
 update_event: "user_request"
-context: "changes=XL files=34"
+context: "changes=L files=27"
 ---
 
 # PlantUML input in Locus Map
+
+To keep a native PlantUML diagram unchanged and bind Inspector content from
+a namesake `.mjs`, use [named PlantUML bindings](PLANTUML-BINDINGS.md).
+That route uses a separate optional transfer CLI. This page covers the
+legacy C4 adapter used when the input itself is a `.puml` file.
 
 Existing `.puml` sources and canvas attachments still build. Open a saved
 `.locus-map.json` directly to keep its manual edits. No library conversion is required.

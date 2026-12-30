@@ -1,11 +1,16 @@
 ---
-updated: "2026-12-30T21:21:20Z"
-source_commit: "e8f75c0f3686"
+updated: "2026-12-30T23:14:19Z"
+source_commit: "21a0fe41024d"
 update_event: "user_request"
-context: "changes=L files=17"
+context: "changes=L files=28"
 ---
 
 # Draw sources as Locus Map documents
+
+To reuse a native PlantUML sequence, C4 diagram or class diagram, export
+`plantuml` and named bindings from the topic module. See
+[Attach Inspector notes to ordinary PlantUML](PLANTUML-BINDINGS.md) for
+the optional converter, an example and the sequence edit checks.
 
 Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` when [PlantUML support](PLANTUML-SOURCE.md) is available, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. Use `drawSkillPath` for JavaScript and `plantumlSkillPath` for legacy syntax and examples. See [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
 
