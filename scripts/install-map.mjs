@@ -5,20 +5,21 @@ import {
   rmSync, statSync, symlinkSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { checkDirectory, hostPaths, selectedHosts, skillEntry, skillNames } from './lib/skill-links.mjs';
 import { withoutRepositoryEnv } from './pre-push.mjs';
 
 const usage = 'Usage: ./install.sh [--home ABSOLUTE_DIRECTORY] [--codex] [--claude]';
-const currentSchemaVersion = 4;
-const skillNames = ['locus-map', 'locus-map-research'];
-const v2SkillNames = [...skillNames, 'locus-map-primitives'];
-const v3SkillNames = [...v2SkillNames, 'locus-map-draft'];
+const currentSchemaVersion = 5;
+const originalSkills = ['locus-map', 'locus-map-research'];
+const v2Skills = [...originalSkills, 'locus-map-primitives'];
 const skillNamesBySchema = {
-  1: skillNames,
-  2: v2SkillNames,
-  3: v3SkillNames,
-  4: skillNames,
+  1: originalSkills,
+  2: v2Skills,
+  3: [...v2Skills, 'locus-map-draft'],
+  4: originalSkills,
+  5: skillNames,
 };
 const sourcePaths = [
   '.npmrc', 'package.json', 'package-lock.json', 'index.html', 'vite.config.js',
@@ -27,20 +28,10 @@ const sourcePaths = [
   '.locus-pi/workflows/locus-map-compact/locus-map-compact.workflow.mjs',
 ];
 const commandPath = '.local/bin/locus-map';
-const hostPaths = { codex: '.agents/skills', claude: '.claude/skills' };
 
 function pathState(path) {
   try { return lstatSync(path); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-}
-
-function checkDirectory(home, path) {
-  let current = home;
-  for (const segment of relative(home, path).split(sep).filter(Boolean)) {
-    current = join(current, segment);
-    const status = pathState(current);
-    if (status && !status.isDirectory()) throw new Error(`Installation directory is occupied or linked: ${current}`);
-  }
 }
 
 function readLink(path) {
@@ -179,6 +170,7 @@ async function prepare(source, destination, env, signal) {
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(from, to);
   }
+  for (const name of skillNames) skillEntry(destination, name);
   chmodSync(join(destination, 'scripts/locus-map.mjs'), 0o755);
 
   const cache = join(destination, '.npm-cache');
@@ -284,8 +276,7 @@ try {
     if (!isAbsolute(destination) || !pathState(destination)?.isDirectory()) {
       throw new Error('--home must name an existing absolute directory.');
     }
-    const selected = Object.keys(hostPaths).filter(host => values[host]);
-    await install(realpathSync(destination), selected.length ? selected : Object.keys(hostPaths));
+    await install(realpathSync(destination), selectedHosts(values));
   }
 } catch (error) {
   console.error(`locus-map install: ${error.message}`);

@@ -333,6 +333,18 @@ async function main() {
     await checkPlantuml({ bin, options, mapRoot, fromMap, doctor, out });
     assert.equal(doctor.mapSkillPath, fromMap.resolve('@locus-forge/locus-map/skill'));
     assert.equal(doctor.researchSkillPath, fromMap.resolve('@locus-forge/locus-map/research-skill'));
+    assert.equal(doctor.riskStormingSkillPath, require.resolve('@locus-forge/locus-map/risk-storming-skill'));
+    const riskSkill = await readFile(doctor.riskStormingSkillPath, 'utf8');
+    assert.match(riskSkill, /^name: risk-storming$/m);
+    await exec(bin, ['link-skills', '--skill', 'risk-storming'], options);
+    for (const host of ['.agents', '.claude']) {
+      const linked = join(cwd, host, 'skills/risk-storming/SKILL.md');
+      assert.equal(await realpath(linked), doctor.riskStormingSkillPath);
+    }
+    for (const resource of ['assets/register.md', 'references/recovery.md']) {
+      assert.ok(riskSkill.includes(`(${resource})`));
+      assert.ok((await readFile(join(dirname(doctor.riskStormingSkillPath), resource), 'utf8')).trim());
+    }
     assert.equal(Object.hasOwn(doctor, 'draftSkillPath'), false);
     assert.equal(Object.hasOwn(doctor, 'primitivesSkillPath'), false);
     assert.throws(() => fromMap.resolve('@locus-forge/locus-map/draft-skill'));
