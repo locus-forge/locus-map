@@ -85,11 +85,83 @@ export function bindLegend(legend, elements, rename) {
   texts.forEach((e, i) => rename(e, 'legend/line:' + i));
 }
 
+const BLOCK_KEYWORD_RE = /^(alt|else|group|opt|loop|par|critical|break)(?:\s+(.*))?$/iu;
+const collapseSpace = value => value.trim().replace(/\s+/gu, ' ');
+
+function stripBrackets(value) {
+  const cleaned = collapseSpace(value);
+  const guarded = /^\[([^\]]+)\]$/u.exec(cleaned);
+  return guarded ? collapseSpace(guarded[1]) : cleaned;
+}
+
+function normalizeSegment(value) {
+  const cleaned = collapseSpace(value);
+  const keyword = BLOCK_KEYWORD_RE.exec(cleaned);
+  if (keyword) {
+    const head = keyword[1].toLowerCase();
+    const body = keyword[2] ? stripBrackets(keyword[2]) : '';
+    return body ? `${head} ${body}` : head;
+  }
+  return stripBrackets(cleaned);
+}
+
+function messageFrames(events) {
+  const stack = [];
+  const framesByMessage = [];
+  for (const event of events) {
+    if (event.type === 'message') {
+      framesByMessage.push(stack.map(frame => ({ ...frame })));
+    } else if (event.type === 'end') {
+      stack.pop();
+    } else if (event.type === 'else') {
+      const top = stack.at(-1);
+      if (top) top.branchLabel = event.label;
+    } else {
+      stack.push({ type: event.type, openerLabel: event.label });
+    }
+  }
+  return framesByMessage;
+}
+
+function matchesWithin(path, frames, within) {
+  if (within === undefined) return true;
+  if (Array.isArray(within) && within.length === path.length
+    && within.every((seg, i) => stripBrackets(seg) === stripBrackets(path[i]))) {
+    return true;
+  }
+  const segments = (typeof within === 'string' ? [within] : within).map(normalizeSegment);
+  function matchFrom(frameIdx, segIdx) {
+    if (segIdx === segments.length) return true;
+    if (frameIdx === frames.length) return false;
+    const frame = frames[frameIdx];
+    const seg = segments[segIdx];
+    const openerFull = normalizeSegment(frame.openerLabel ? `${frame.type} ${frame.openerLabel}` : frame.type);
+    const openerBare = frame.openerLabel ? stripBrackets(frame.openerLabel) : '';
+    if (frame.branchLabel !== undefined) {
+      const branchFull = normalizeSegment(frame.branchLabel ? `else ${frame.branchLabel}` : 'else');
+      const branchBare = frame.branchLabel ? stripBrackets(frame.branchLabel) : '';
+      const matchesBranch = candidate => candidate === branchFull || (branchBare !== '' && candidate === branchBare);
+      if (seg === openerFull && segIdx + 1 < segments.length && matchesBranch(segments[segIdx + 1])) {
+        if (matchFrom(frameIdx + 1, segIdx + 2)) return true;
+      }
+      if (matchesBranch(seg)) {
+        if (matchFrom(frameIdx + 1, segIdx + 1)) return true;
+      }
+    } else if (seg === openerFull || (openerBare !== '' && seg === openerBare)) {
+      if (matchFrom(frameIdx + 1, segIdx + 1)) return true;
+    }
+    return matchFrom(frameIdx + 1, segIdx);
+  }
+  return matchFrom(0, 0);
+}
+
 export function bindMessages(declarations, events, groups, rename) {
   const { error, messages } = sequenceStructure(events);
   if (error) reject(error);
   if (messages.length !== groups.length) reject('The transferred message count differs from the source.');
-  for (const [i, { event, index }] of messages.entries()) {
+  const framesList = messageFrames(events);
+  const indexedMessages = messages.map((entry, i) => ({ ...entry, frames: framesList[i] }));
+  for (const [i, { event, index }] of indexedMessages.entries()) {
     const { arrow, labels } = groups[i];
     const address = arrow.customData.plantuml;
     const expected = [...(event.number === undefined ? [] : [String(event.number)]), event.label];
@@ -103,22 +175,45 @@ export function bindMessages(declarations, events, groups, rename) {
     if (labels.length === 2) rename(labels[0], prefix + 'number');
   }
 
-  return declarations.map(({ id, from, to, label, within, ...metadata }) => {
-    if (within !== undefined && (!Array.isArray(within) || !within.every(name => typeof name === 'string'))) {
-      reject('Use an array of enclosing group or branch labels for within.', 'PLANTUML_BINDING');
+  return declarations.map(({ id, from, to, label, within, occurrence, ...metadata }) => {
+    if (label !== undefined && (typeof label !== 'string' || !label.trim())) {
+      reject('Use a non-empty string for message label when provided.', 'PLANTUML_BINDING');
     }
-    const hits = messages.filter(({ event, within: path }) =>
-      event.from === from && event.to === to && event.label === label
-      && (within === undefined || within.length === path.length && within.every((name, i) => name === path[i])));
-    if (hits.length !== 1 || hits[0].event.edge !== undefined) {
-      const target = from + ' → ' + to + ' "' + label + '"';
+    if (occurrence !== undefined && (typeof occurrence !== 'number' || !Number.isInteger(occurrence) || occurrence < 1)) {
+      reject('Use a positive integer (>= 1) for message occurrence.', 'PLANTUML_BINDING');
+    }
+    if (within !== undefined) {
+      const validString = typeof within === 'string' && within.trim().length > 0;
+      const validArray = Array.isArray(within) && within.length > 0
+        && within.every(name => typeof name === 'string' && name.trim().length > 0);
+      if (!validString && !validArray) {
+        reject('Use a non-empty string or array of enclosing group or branch labels for within.', 'PLANTUML_BINDING');
+      }
+    }
+    const expectedLabel = label === undefined ? undefined : label.trim();
+    const hits = indexedMessages.filter(({ event, within: path, frames }) =>
+      event.from === from && event.to === to
+      && (expectedLabel === undefined || event.label === expectedLabel)
+      && matchesWithin(path, frames, within));
+    const target = from + ' → ' + to + (expectedLabel !== undefined ? ' "' + expectedLabel + '"' : '');
+    let hit;
+    if (occurrence !== undefined) {
+      hit = hits[occurrence - 1];
+      if (!hit) reject('No message matches ' + target + ' at occurrence ' + occurrence + '. Check aliases, caption, branch and occurrence.', 'PLANTUML_MISSING');
+      if (hit.event.edge !== undefined) {
+        reject('Ambiguous or already bound message ' + target + ' at occurrence ' + occurrence + '.', 'PLANTUML_AMBIGUOUS');
+      }
+    } else {
       if (!hits.length) reject('No message matches ' + target + '. Check aliases, caption and branch.', 'PLANTUML_MISSING');
-      reject('Ambiguous or already bound message ' + target + '. Qualify it with within or give each call a distinct caption.', 'PLANTUML_AMBIGUOUS');
+      if (hits.length !== 1 || hits[0].event.edge !== undefined) {
+        reject('Ambiguous or already bound message ' + target + '. Qualify it with within, occurrence or give each call a distinct caption.', 'PLANTUML_AMBIGUOUS');
+      }
+      hit = hits[0];
     }
-    const { event, index } = hits[0];
+    const { event, index } = hit;
     event.edge = id;
     const prefix = eventGroup(index) + '/';
-    return { id, from, to, label, ...metadata, anchorId: prefix + 'arrow',
+    return { id, from, to, label: expectedLabel ?? event.label, ...metadata, anchorId: prefix + 'arrow',
       elementIds: [prefix + 'arrow', prefix + 'caption', ...(event.number === undefined ? [] : [prefix + 'number'])] };
   });
 }

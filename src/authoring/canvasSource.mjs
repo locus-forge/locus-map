@@ -111,6 +111,14 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
       imported = parsePlantumlSource(text, { sourcePath: filePath });
       source = imported.source;
     } else if (sourceFormat === 'map-json') {
+      if (duplicateJsonKeys(text).length) {
+        throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: filePath, message: 'Diagram source JSON contains duplicate keys.' }]);
+      }
+      let parsed;
+      try { parsed = JSON.parse(text); } catch { parsed = null; }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.hasOwn(parsed, 'plantuml')) {
+        throw new Error('Build the PlantUML companion as its own topic, then attach the saved .locus-map.json.');
+      }
       ({ source, drawBindings } = parseJsonDiagramOrDrawScene(text, filePath));
     } else throw new Error('Unsupported canvas source format.');
     if (isDrawSceneSource(source)) {

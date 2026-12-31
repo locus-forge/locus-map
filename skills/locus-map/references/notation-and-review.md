@@ -38,15 +38,19 @@ styles, including hand-drawn work. A profile cannot establish ownership.
 ### Keep the PlantUML source
 
 For Inspector notes on a sequence, C4 or class diagram, read `docs/PLANTUML-BINDINGS.md` under
-`productRoot` from `doctor --json`. Keep the original page unchanged. In the trusted `<topic>/<topic>.mjs`,
-set `plantuml` to the source path. Keep a topic-local original under `source/` so only the module appears in the library.
-For `participant "Order service" as orders`, attach the note to `objects.orders`. In `messages`, match the sender,
-receiver and caption. Use `within` for the enclosing groups and branches when a call repeats. Never select by step number.
+`productRoot` from `doctor --json`. Keep the original page unchanged. In a trusted `<topic>/<topic>.mjs`
+or plain companion `.json` (such as `.notes.json`, compatible with `locus-draw-puml html`), set `plantuml`
+to the source path. Keep a topic-local original under `source/` so only the namesake module appears in
+the library. For `participant "Order service" as orders`, attach the note to `objects.orders` (or a unique
+dotted suffix for namespaced C4/class objects). In `messages` or `relations`, supply a mandatory stable string
+`id` and match the sender, receiver and optional caption. Use `within` (bare enclosing labels or block headers
+such as `'else declined'` / `['alt accepted', 'else declined']`) or 1-based `occurrence` when a call repeats.
+Never select by autonumber or step number, and never use a step number as an edge `id`.
 
-Build the module with `--source` and the configured `LOCUS_PUML_CLI`. If the converter is missing or the target
-is ambiguous, report the blocker. Reopen the portable map without the converter and click each intended target.
-For direct import of the legacy C4 subset, see `docs/PLANTUML-SOURCE.md`. The `plantumlAvailable` flag
-reports readiness of that adapter only.
+Build the companion file with `--source` and the configured `LOCUS_PUML_CLI`. If the converter is missing or
+the target is ambiguous, report the blocker. Reopen the portable map without the converter and click each
+intended target. For direct import of the legacy C4 subset, see `docs/PLANTUML-SOURCE.md`. The
+`plantumlAvailable` flag reports readiness of that adapter only.
 
 ## Check the model against sources
 

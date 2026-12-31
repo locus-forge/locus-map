@@ -17,14 +17,15 @@ const portableRelative = (root, path) => relative(root, path).split(sep).join('/
 
 async function sourceLocation(source, filePath, sourceRoot) {
   const topic = dirname(filePath);
+  const rawSource = source instanceof URL ? source.href : source;
   let path;
-  if (typeof source === 'string' && source.startsWith('file:')) {
+  if (typeof rawSource === 'string' && rawSource.startsWith('file:')) {
     try {
-      const url = new URL(source);
+      const url = new URL(rawSource);
       if (!url.host && !url.search && !url.hash) path = fileURLToPath(url);
     } catch { /* Diagnose malformed or remote URLs below. */ }
-  } else if (typeof source === 'string' && isPortablePath(source.replace(/^\.\//u, ''))) {
-    path = resolve(topic, source);
+  } else if (typeof rawSource === 'string' && isPortablePath(rawSource.replace(/^\.\//u, ''))) {
+    path = resolve(topic, rawSource);
   }
   if (!path || !path.endsWith('.puml')) {
     fail('PLANTUML_PATH', 'Use a topic-relative .puml path or a local file URL relative to import.meta.url.');
@@ -202,7 +203,7 @@ export async function transferPlantuml(spec, options) {
     const inputs = transferInputs();
     const lines = await stageInputs(location, stage, inputs.observe);
     const { scene, diagnostics } = await runTransfer(cli, join(stage, location.name), cwd, options);
-    return { ...bindPlantumlScene(spec, scene, lines), diagnostics, inputs };
+    return { ...bindPlantumlScene(spec, scene, lines, { filePath: options.filePath }), diagnostics, inputs };
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

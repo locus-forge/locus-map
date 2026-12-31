@@ -10,6 +10,7 @@ import { originalMaterials } from '../../scripts/lib/original-materials.mjs';
 import { bindMapInputs } from '../../scripts/lib/project-map-inputs.mjs';
 import { isolateStateDir } from '../helpers/local-state.mjs';
 import { projectView, resolveSavedSemanticSelection } from '../../src/adapter/index.js';
+import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { compileCanvasSourceFile, runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
 import { compileDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
 import { bindPlantumlScene } from '../../src/authoring/plantumlBindings.js';
@@ -95,7 +96,9 @@ function checkSelections({ model, chain, scenes }) {
   for (const e of elements) {
     const mapping = e.customData?.locusMap;
     if (!mapping || !['text', 'arrow'].includes(e.type)) continue;
-    const point = { x: e.x + e.width / 2, y: e.y + e.height / 2 };
+    const point = e.type === 'arrow'
+      ? { x: e.x + e.points.at(-1)[0] / 2, y: e.y + e.points.at(-1)[1] / 2 }
+      : { x: e.x + e.width / 2, y: e.y + e.height / 2 };
     assert.deepEqual(resolveHit(projected, elements, point, 1, resolveSavedSemanticSelection).focus,
       { kind: mapping.kind, id: mapping.semanticId });
     targets.push([e.text ?? 'arrow', mapping.semanticId]);
@@ -756,4 +759,373 @@ test('a transparent binding frame needs the visible database outline in the same
     edit(elements[index], elements, index);
     await assert.rejects(saveChainBundle({ ...input, scenes }), diagnostic('NODE_BINDING_CHANGED'));
   }
+});
+
+function ordersCheckoutScene() {
+  const elements = [];
+  const stems = {};
+  for (const [name, label, x] of [['web', 'Web App', 60], ['api', 'Orders API', 235], ['pay', 'Payment Service', 430]]) {
+    const add = (type, role, left, y, w, h, text) => {
+      const item = element(type, name + '/' + role + '/' + type, left, y, w, h, { kind: 'participant', name, part: role }, name, text);
+      elements.push(item);
+      return item;
+    };
+    stems[name] = add('rectangle', 'lifeline', x - 4, 30, 8, 290);
+    add('line', 'lifeline', x, 30, 0, 290);
+    for (const [role, y] of [['head', 0], ['tail', 320]]) {
+      add('rectangle', role, x - 55, y, 110, 30);
+      add('text', role, x - 45, y + 6, 90, 16, label);
+    }
+  }
+  const shape = { kind: 'shape', part: 'shape' };
+  elements.push(
+    element('rectangle', 'frame1', 165, 130, 330, 120, shape),
+    element('rectangle', 'frame2', 165, 130, 330, 120, shape),
+    element('rectangle', 'tab', 165, 130, 40, 20, shape, 'title'),
+    element('text', 'type', 173, 132, 24, 14, shape, 'title', 'alt'),
+    element('text', 'guard', 215, 132, 62, 14, shape, 'condition', '[accepted]'),
+    element('line', 'separator', 165, 195, 330, 0, { kind: 'line' }),
+    element('text', 'fallback', 175, 197, 62, 14, shape, 'condition', '[declined]'),
+  );
+  const calls = [
+    [1, 'web', 'api', 'Create order', 72, 'solid'],
+    [2, 'api', 'pay', 'Charge card', 106, 'solid'],
+    [3, 'pay', 'api', 'Payment ok', 175, 'dotted'],
+    [4, 'pay', 'api', 'Payment failed', 235, 'dotted'],
+    [5, 'api', 'pay', 'Charge card', 292, 'solid'],
+  ];
+  for (const [number, from, to, label, y, strokeStyle] of calls) {
+    const key = from + '->' + to + '#' + number;
+    const x = stems[from].x + 4, dx = stems[to].x + 4 - x;
+    const message = { kind: 'message', from, to };
+    const arrow = element('arrow', key, x, y, Math.abs(dx), 0, { ...message, part: 'arrow' }, key);
+    const bind = name => {
+      stems[name].boundElements.push({ type: 'arrow', id: key });
+      return { elementId: stems[name].id, focus: 0, gap: 1 };
+    };
+    Object.assign(arrow, {
+      startBinding: bind(from), endBinding: bind(to), endArrowhead: 'triangle',
+      strokeStyle, points: [[0, 0], [dx, 0]],
+    });
+    const caption = { ...message, part: 'label' };
+    const left = Math.min(x, x + dx) + 20;
+    elements.push(
+      arrow,
+      element('text', key + '/number', left, y - 16, 9, 14, caption, key, String(number)),
+      element('text', key + '/label', left + 18, y - 16, 90, 14, caption, key, label),
+    );
+  }
+  return { type: 'excalidraw', version: 2, elements };
+}
+
+test('Stage 3 orders-checkout companion from Draw PUML 0.3.0 builds as both .mjs and .notes.json through buildDiagram and survives cold reopen', async t => {
+  const { root, topic, cli } = await workspace(t);
+  const pumlText = [
+    '@startuml',
+    'autonumber',
+    'participant "Web App" as web',
+    'participant "Orders API" as api',
+    'participant "Payment Service" as pay',
+    '',
+    'web -> api : Create order',
+    'api -> pay : Charge card',
+    'alt accepted',
+    '  pay --> api : Payment ok',
+    'else declined',
+    '  pay --> api : Payment failed',
+    'end',
+    'api -> pay : Charge card',
+    '@enduml',
+  ].join('\n') + '\n';
+  const companion = {
+    id: 'orders-checkout',
+    title: 'Orders Checkout',
+    plantuml: './orders.puml',
+    objects: {
+      web: {
+        summary: 'Customer checkout SPA',
+        details: 'Validates the cart before calling **Orders API**.',
+        materials: ['./notes/checkout-runbook.md'],
+        sources: ['src/web/checkout.tsx:14-60'],
+        breadcrumb: ['Checkout', 'Frontend'],
+        kindLabel: 'SPA',
+        statusLabel: 'Active',
+      },
+      api: { summary: 'Orders orchestration service' },
+      pay: { summary: 'External card processor' },
+    },
+    messages: [
+      {
+        id: 'charge-first',
+        from: 'api',
+        to: 'pay',
+        label: 'Charge card',
+        occurrence: 1,
+        summary: 'Initial authorization attempt',
+      },
+      {
+        id: 'payment-declined',
+        from: 'pay',
+        to: 'api',
+        label: 'Payment failed',
+        within: ['alt accepted', 'else declined'],
+        summary: 'Processor rejected the card',
+      },
+    ],
+  };
+
+  await mkdir(join(topic, 'notes'), { recursive: true });
+  await writeFile(join(topic, 'orders.puml'), pumlText);
+  await writeFile(join(topic, 'notes/checkout-runbook.md'), '# Checkout runbook\n\nVerify cart totals before charging.\n');
+  const mjsFile = join(topic, 'orders.notes.mjs');
+  const jsonFile = join(topic, 'orders.notes.json');
+  await writeFile(mjsFile, 'export default ' + JSON.stringify(companion, null, 2) + ';\n');
+  await writeFile(jsonFile, JSON.stringify(companion, null, 2) + '\n');
+  await writeFile(cli, [
+    'import { mkdirSync, writeFileSync } from "node:fs";',
+    'import { join } from "node:path";',
+    'const out = process.argv[process.argv.indexOf("--out-dir") + 1];',
+    'mkdirSync(out);',
+    'writeFileSync(join(out, "orders.excalidraw"), ' + JSON.stringify(JSON.stringify(ordersCheckoutScene())) + ');',
+    'console.log(JSON.stringify({mode:"transfer",pages:[{page:1,scene:"orders.excalidraw"}]}));',
+  ].join('\n'));
+
+  for (const [label, sourceFile] of [['mjs', mjsFile], ['json', jsonFile]]) {
+    let captured;
+    let validatedView;
+    let recorded;
+    const stopAfterCompile = Object.assign(new Error('STOP_AFTER_COMPILE'), { code: 'STOP_AFTER_COMPILE' });
+    await assert.rejects(
+      buildDiagram(
+        { sourcePath: sourceFile, sourceRoot: root, outputDir: join(root, 'out-' + label) },
+        {
+          validateView: viewModel => { validatedView = viewModel; },
+          checkRecordedInputs: async (paths, originals) => { recorded = { paths, originals }; },
+          browserBuilder: async payload => { captured = payload; throw stopAfterCompile; },
+          browserResolver: async () => null,
+        },
+      ),
+      { code: 'STOP_AFTER_COMPILE' },
+    );
+    assert.ok(captured, label + ': buildDiagram must reach browserBuilder');
+    assert.equal(captured.model.id, 'orders-checkout');
+    assert.equal(captured.model.title, 'Orders Checkout');
+    const webNode = captured.model.nodes.find(node => node.id === 'web');
+    assert.equal(webNode.body, '**Customer checkout SPA**\n\nValidates the cart before calling **Orders API**.');
+    assert.equal(webNode.bodyFormat, 'commonmark-v1');
+    assert.deepEqual(webNode.sources, ['src/web/checkout.tsx:14-60']);
+    assert.equal(captured.model.nodes.find(node => node.id === 'api').body, 'Orders orchestration service');
+    assert.equal(captured.model.nodes.find(node => node.id === 'pay').body, 'External card processor');
+    assert.deepEqual(captured.model.edges.map(edge => edge.id), ['charge-first', 'payment-declined']);
+    assert.equal(captured.model.edges.find(edge => edge.id === 'charge-first').body, 'Initial authorization attempt');
+    assert.equal(captured.model.edges.find(edge => edge.id === 'payment-declined').body, 'Processor rejected the card');
+    assert.equal(captured.model.plantuml.events[1].edge, 'charge-first');
+    assert.equal(captured.model.plantuml.events[5].edge, 'payment-declined');
+    assert.equal(captured.model.plantuml.events[7].edge, undefined);
+    const runbookId = validatedView.reading.items.web[0];
+    assert.match(validatedView.reading.files[runbookId].text, /Checkout runbook/);
+    assert.deepEqual(recorded.paths, [join(topic, 'orders.puml'), join(topic, 'notes/checkout-runbook.md')]);
+
+    const saved = await loadChainBundle(await saveChainBundle({
+      model: validatedView,
+      chain: captured.chain,
+      scenes: captured.scenes,
+    }));
+    const targets = checkSelections(saved);
+    assert.ok(targets.some(([text, id]) => text === 'Web App' && id === 'web'));
+    assert.ok(targets.some(([text, id]) => text === 'Charge card' && id === 'charge-first'));
+    assert.ok(targets.some(([text, id]) => text === 'Payment failed' && id === 'payment-declined'));
+  }
+
+  // Companion JSON rejects --details-files and duplicate JSON keys, and supports omitted id/title defaults.
+  await assert.rejects(
+    buildDiagram({ sourcePath: jsonFile, detailsFilesPath: join(topic, 'details.json'), outputDir: join(root, 'out-df') }),
+    diagnostic('INVALID_INVOCATION'),
+  );
+  const dupJson = join(topic, 'dup.notes.json');
+  await writeFile(dupJson, '{"plantuml":"./orders.puml","id":"a","id":"b","objects":{"web":{}}}\n');
+  await assert.rejects(
+    buildDiagram({ sourcePath: dupJson, outputDir: join(root, 'out-dup') }),
+    diagnostic('DUPLICATE_JSON_KEY'),
+  );
+  const minimalJson = join(topic, 'checkout-flow.notes.json');
+  await writeFile(join(topic, 'orders.puml'), pumlText.replace('@startuml\n', '@startuml\ntitle Derived Checkout Title\n'));
+  await writeFile(minimalJson, JSON.stringify({ plantuml: './orders.puml', objects: { web: { summary: 'SPA' } } }));
+  let derived;
+  await assert.rejects(
+    buildDiagram(
+      { sourcePath: minimalJson, outputDir: join(root, 'out-derived') },
+      { browserBuilder: async payload => { derived = payload; throw Object.assign(new Error('STOP'), { code: 'STOP' }); }, browserResolver: async () => null },
+    ),
+    { code: 'STOP' },
+  );
+  assert.equal(derived.model.id, 'checkout-flow');
+  assert.equal(derived.model.title, 'Derived Checkout Title');
+
+  // Unbuilt .json companion cannot be attached as a canvas file.
+  const jsonBytes = await readFile(jsonFile);
+  await assert.rejects(
+    compileCanvasSourceFile({ filePath: jsonFile, bytes: jsonBytes, sourceFormat: 'map-json' }),
+    /attach the saved \.locus-map\.json/,
+  );
+  await assert.rejects(
+    compileCanvasSourceFile({ filePath: dupJson, bytes: await readFile(dupJson), sourceFormat: 'map-json' }),
+    diagnostic('DUPLICATE_JSON_KEY'),
+  );
+});
+
+test('within supports companion string/header paths without false alt matches inside else, plus relations, optional label and occurrence', () => {
+  const repeatedScene = sequence();
+  for (const e of repeatedScene.elements) if (e.text === 'Rejected') e.text = e.originalText = 'Receipt';
+  const repeatedLines = lines.map(line => line.replace('Rejected', 'Receipt'));
+
+  // String and header-path forms on alt/else.
+  for (const within of [
+    'else denied',
+    'ELSE [denied]',
+    ['alt allowed', 'else denied'],
+    ['alt [allowed]', 'else [denied]'],
+    ['denied'],
+    ['[denied]'],
+  ]) {
+    const { model } = compile({
+      ...spec,
+      messages: [{ id: 'denied-reply', from: 'api', to: 'web', label: 'Receipt', within }],
+    }, repeatedScene, repeatedLines);
+    assert.equal(model.plantuml.events[4].edge, 'denied-reply', JSON.stringify(within));
+    assert.equal(model.plantuml.events[2].edge, undefined, JSON.stringify(within));
+  }
+
+  // "alt allowed" matches the first arm only and NEVER matches inside "else denied".
+  const allowedOnly = compile({
+    ...spec,
+    messages: [{ id: 'allowed-reply', from: 'api', to: 'web', label: 'Receipt', within: 'alt allowed' }],
+  }, repeatedScene, repeatedLines);
+  assert.equal(allowedOnly.model.plantuml.events[2].edge, 'allowed-reply');
+  assert.equal(allowedOnly.model.plantuml.events[4].edge, undefined);
+  assert.throws(() => compile({
+    ...spec,
+    messages: [{ id: 'wrong-arm', from: 'api', to: 'web', label: 'Rejected', within: 'alt allowed' }],
+  }), diagnostic('PLANTUML_MISSING'));
+
+  // relations array works alongside messages on sequences; duplicate IDs across both fail.
+  const combined = compile({
+    ...spec,
+    messages: [{ id: 'send', from: 'web', to: 'api', label: 'Submit', summary: 'Submit order' }],
+    relations: [{
+      id: 'reply', from: 'api', to: 'web', within: 'else denied', occurrence: 1,
+      summary: 'Denied reply', kindLabel: 'Response', statusLabel: 'Error', breadcrumb: ['Orders', 'Denied'],
+    }],
+  });
+  assert.deepEqual(combined.model.edges.map(edge => [edge.id, edge.label]), [['send', 'Submit'], ['reply', 'Rejected']]);
+  assert.equal(combined.model.edges[1].body, 'Denied reply');
+  assert.throws(() => compile({
+    ...spec,
+    messages: [{ id: 'dup', from: 'web', to: 'api', label: 'Submit' }],
+    relations: [{ id: 'dup', from: 'api', to: 'web', label: 'Receipt' }],
+  }), diagnostic('PLANTUML_BINDING'));
+
+  // Optional label + 1-based occurrence selection, plus invalid and out-of-range occurrence errors.
+  const second = compile({
+    ...spec,
+    messages: [{ id: 'second-reply', from: 'api', to: 'web', occurrence: 2 }],
+  }, repeatedScene, repeatedLines);
+  assert.equal(second.model.edges[0].label, 'Receipt');
+  assert.equal(second.model.plantuml.events[4].edge, 'second-reply');
+  assert.throws(() => compile({
+    ...spec,
+    messages: [{ id: 'oob', from: 'api', to: 'web', label: 'Receipt', occurrence: 99 }],
+  }, repeatedScene, repeatedLines), diagnostic('PLANTUML_MISSING'));
+  assert.throws(() => compile({
+    ...spec,
+    messages: [
+      { id: 'first', from: 'api', to: 'web', label: 'Receipt', occurrence: 1 },
+      { id: 'again', from: 'api', to: 'web', label: 'Receipt', occurrence: 1 },
+    ],
+  }, repeatedScene, repeatedLines), diagnostic('PLANTUML_AMBIGUOUS'));
+  for (const badOccurrence of [0, -1, 1.5, '1']) {
+    assert.throws(() => compile({
+      ...spec,
+      messages: [{ id: 'bad', from: 'web', to: 'api', label: 'Submit', occurrence: badOccurrence }],
+    }), diagnostic('PLANTUML_BINDING'));
+  }
+  for (const badWithin of ['', '   ', [], [''], [42]]) {
+    assert.throws(() => compile({
+      ...spec,
+      messages: [{ id: 'bad', from: 'web', to: 'api', label: 'Submit', within: badWithin }],
+    }), diagnostic('PLANTUML_BINDING'));
+  }
+  assert.throws(() => compile({
+    ...spec,
+    messages: [{ id: 'empty-label', from: 'web', to: 'api', label: '' }],
+  }), diagnostic('PLANTUML_BINDING'));
+
+  // Companion display metadata validation (summary, kindLabel, statusLabel, breadcrumb).
+  for (const badMeta of [
+    { summary: 123 },
+    { kindLabel: false },
+    { statusLabel: [] },
+    { breadcrumb: 'Orders' },
+    { breadcrumb: ['Orders', ''] },
+  ]) {
+    assert.throws(() => compile({
+      ...spec,
+      objects: { api: badMeta },
+    }), diagnostic('PLANTUML_BINDING'));
+  }
+});
+
+test('unique dotted suffix resolves C4/class entities and sequence participants while rejecting collisions and static relations', async () => {
+  // Static C4 entity with unique suffix `catalog` -> `shop.catalog`.
+  const c4Scene = entities();
+  for (const e of c4Scene.elements) {
+    if (e.customData.plantuml.name === 'shop.api') e.customData.plantuml.name = 'shop.catalog';
+  }
+  const c4Lines = ['System_Boundary(shop, "Shop") {', 'Container(catalog, "API", "Node.js")', '}', 'class Order'];
+  const bound = compile({
+    ...spec,
+    objects: { catalog: { summary: 'Product catalog', kindLabel: 'Container', breadcrumb: ['Shop', 'Catalog'] } },
+    messages: [],
+  }, c4Scene, c4Lines);
+  assert.equal(bound.model.nodes[0].id, 'catalog');
+  assert.equal(bound.model.nodes[0].body, 'Product catalog');
+  const reopened = await loadChainBundle(await saveChainBundle(bound));
+  assert.ok(checkSelections(reopened).some(([text, id]) => text === 'API' && id === 'catalog'));
+
+  // Collision: both `catalog` and `shop.catalog` resolve to the same target.
+  assert.throws(() => compile({
+    ...spec,
+    objects: { catalog: {}, 'shop.catalog': {} },
+    messages: [],
+  }, c4Scene, c4Lines), diagnostic('PLANTUML_AMBIGUOUS'));
+
+  // Non-empty `relations` on static entity/C4/class pages are rejected.
+  assert.throws(() => compile({
+    ...spec,
+    objects: { catalog: {} },
+    messages: [],
+    relations: [{ id: 'r1', from: 'catalog', to: 'Order', label: 'uses' }],
+  }, c4Scene, c4Lines), diagnostic('PLANTUML_BINDING'));
+
+  // Sequence participant with unique dotted suffix `catalog` -> `shop.catalog`, including top-level materials remap.
+  const seqScene = sequence();
+  for (const e of seqScene.elements) {
+    if (e.customData.plantuml.name === 'api') e.customData.plantuml.name = 'shop.catalog';
+    if (e.customData.plantuml.from === 'api') e.customData.plantuml.from = 'shop.catalog';
+    if (e.customData.plantuml.to === 'api') e.customData.plantuml.to = 'shop.catalog';
+  }
+  const seqLines = lines.map(line => line.replace(/\bapi\b/gu, 'shop.catalog'));
+  const seqDecl = {
+    ...spec,
+    objects: { catalog: { summary: 'Catalog service' } },
+    messages: [{ id: 'send', from: 'web', to: 'catalog', label: 'Submit' }],
+    materials: { catalog: ['materials/cat.md'] },
+  };
+  const boundSeq = bindPlantumlScene(seqDecl, seqScene, seqLines);
+  assert.deepEqual(boundSeq.source.materials, { 'shop.catalog': ['materials/cat.md'] });
+  const extracted = extractInlineMaterials(boundSeq.source);
+  const compiledSeq = compileDrawSceneSource(extracted.source, boundSeq.drawBindings);
+  assert.equal(compiledSeq.model.nodes.find(n => n.id === 'shop.catalog').body, 'Catalog service');
+  assert.equal(compiledSeq.model.edges[0].to, 'shop.catalog');
+  assert.deepEqual(extracted.materials.items['shop.catalog'], ['materials/cat.md']);
 });
