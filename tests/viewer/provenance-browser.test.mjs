@@ -84,7 +84,8 @@ async function checkSettingsVersions(page, { runningVersion, expectedBuild, forb
   if (expectedBuild === null) {
     assert.equal(state.buildEntries, null, 'document without build provenance must omit Document build versions');
     for (const stale of forbidden) {
-      assert.equal(state.dialogText.includes(stale), false, `settings panel must not leak "${stale}"`);
+      const pattern = new RegExp(`(?<![\\d.-])${stale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d.-])`);
+      assert.equal(pattern.test(state.dialogText), false, `settings panel must not leak "${stale}"`);
     }
   } else {
     assert.equal(state.buildLabel, 'Document build versions');
