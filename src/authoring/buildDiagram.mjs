@@ -6,6 +6,7 @@ import { isPortablePath, parseAndValidate } from '../contract/index.js';
 import { checkOriginalMaterials, extractInlineMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from './readDetailsFiles.mjs';
 import { runMjsDiagramSource } from './canvasSource.mjs';
 import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
+import { BUNDLE_LIMITS } from '../bundle/safety.js';
 import { createBuildProvenance } from '../contract/provenance.js';
 import { resolveToolVersions } from './runtimeIdentity.mjs';
 import { projectedModel } from '../chain/projection.js';
@@ -229,18 +230,58 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     transferDiagnostics = executed.diagnostics;
     inputs = executed.inputs;
   } else {
-    const sourceText = emittedSource ?? admittedSource?.toString('utf8') ?? await readFile(sourceFile, 'utf8').catch(error => {
-      throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
-    });
+    const isJsonSource = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.json';
+    let sourceText;
+    if (isJsonSource) {
+      const sourceBytes = admittedSource ?? await readFile(sourceFile).catch(error => {
+        throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
+      });
+      if (sourceBytes.byteLength > BUNDLE_LIMITS.bundleBytes) {
+        throw new MapAuthoringError([{ code: 'SOURCE_SIZE_LIMIT', path: sourceFile, message: 'Diagram source exceeds the size limit.' }]);
+      }
+      try {
+        sourceText = new TextDecoder('utf-8', { fatal: true }).decode(sourceBytes);
+      } catch {
+        throw new MapAuthoringError([{ code: 'INVALID_UTF8', path: sourceFile, message: 'Diagram source JSON must be valid UTF-8.' }]);
+      }
+    } else {
+      sourceText = emittedSource ?? admittedSource?.toString('utf8') ?? await readFile(sourceFile, 'utf8').catch(error => {
+        throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
+      });
+    }
     imported = emittedSource === undefined && extname(sourceFile).toLowerCase() === '.puml'
       ? parsePlantumlSource(sourceText, { sourcePath: sourceFile }) : null;
     if (imported) {
       source = imported.source;
     } else {
+      if (isJsonSource && duplicateJsonKeys(sourceText).length) {
+        throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: sourceFile, message: 'Diagram source JSON contains duplicate keys.' }]);
+      }
       let rawParsed;
       try { rawParsed = JSON.parse(sourceText); } catch { rawParsed = null; }
-      if (isDrawSceneSource(rawParsed)) {
-        if (duplicateJsonKeys(sourceText).length) {
+      if (isJsonSource && rawParsed && typeof rawParsed === 'object' && !Array.isArray(rawParsed) && Object.hasOwn(rawParsed, 'plantuml')) {
+        if (detailsFilesPath !== undefined) {
+          throw new MapAuthoringError([{
+            code: 'INVALID_INVOCATION',
+            path: '/detailsFiles',
+            message: 'PlantUML companion JSON sources declare materials inline instead of using --details-files.',
+          }]);
+        }
+        const { transferPlantuml } = await import('./plantumlTransfer.mjs');
+        const transfer = await transferPlantuml(rawParsed, {
+          sourceRoot: allowExternalPlantuml ? sourceRoot : undefined,
+          chromiumPath,
+          timeoutMs,
+          filePath: sourceFile,
+        });
+        const extracted = extractInlineMaterials(transfer.source);
+        drawBindings = transfer.drawBindings ?? null;
+        source = validateDrawSceneSource(extracted.source, drawBindings);
+        inlineMaterials = extracted.materials;
+        transferDiagnostics = transfer.diagnostics;
+        inputs = transfer.inputs;
+      } else if (isDrawSceneSource(rawParsed)) {
+        if (!isJsonSource && duplicateJsonKeys(sourceText).length) {
           throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: sourceFile, message: 'Diagram source JSON contains duplicate keys.' }]);
         }
         source = validateDrawSceneSource(rawParsed);

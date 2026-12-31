@@ -1,5 +1,5 @@
 import { copyJson } from '../bundle/safety.js';
-import { LIMITS } from '../contract/safety.js';
+import { LIMITS, isReservedKey } from '../contract/safety.js';
 import { actorStrokes, objectGroup } from '../adapter/plantuml.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 import { bindFragments, bindLegend, bindMessages, readSequence } from './plantumlSequence.js';
@@ -147,8 +147,8 @@ function entityDeclaration(line) {
 // PlantUML can merge two declarations into one SVG group. Check the selected
 // full names, not counts of leaf names: a relationship can introduce another
 // class with the same short name in a completely different package.
-function checkEntityNames(lines, names, objects) {
-  const selected = new Set(Object.keys(objects));
+function checkEntityNames(lines, names, selectedNames) {
+  const selected = selectedNames instanceof Set ? selectedNames : new Set(Object.keys(selectedNames));
   const shortNames = new Set([...selected].map(name => name.split('.').at(-1)));
   const seen = new Set(), scopes = [''];
   let textEnd;
@@ -208,54 +208,242 @@ function checkEntityNames(lines, names, objects) {
   }
 }
 
-export function bindPlantumlScene(declaration, rawScene, lines) {
-  const { id, title, question, objects = {}, messages = [], materials } = declaration;
-  checkFields(declaration, ['plantuml', 'id', 'title', 'question', 'objects', 'messages', 'materials'], 'PlantUML');
-  if (!record(objects) || !Array.isArray(messages) || !(Object.keys(objects).length + messages.length)) {
-    fail('Provide named objects or messages for the Inspector.');
-  }
-  if (Object.keys(objects).length > LIMITS.nodes || messages.length > LIMITS.edges) fail('Too many named objects or messages.');
-  const metadata = ['details', 'detailsFormat', 'sources', 'status', 'materials'];
-  for (const [key, item] of Object.entries(objects)) checkFields(item, [...metadata, 'kind', 'links', 'technical'], key);
-  for (const item of messages) {
-    checkFields(item, [...metadata, 'id', 'from', 'to', 'label', 'within', 'technology'], 'message');
-    if (![item.id, item.from, item.to, item.label].every(value => typeof value === 'string' && value.trim())) {
-      fail('Each message needs a stable id, from, to and a plain label.');
+function deriveIdFromFilePath(filePath) {
+  if (typeof filePath !== 'string' || !filePath.trim()) return undefined;
+  const fileName = filePath.split(/[\\/]/u).at(-1) ?? '';
+  return fileName.replace(/(?:\.notes)?\.(?:mjs|json)$/iu, '');
+}
+
+function extractPumlTitle(lines) {
+  if (!Array.isArray(lines)) return undefined;
+  const scopes = [''];
+  let textEnd;
+  let titleLines;
+  for (const [i, line] of lines.entries()) {
+    if (textEnd) {
+      if (line.toLowerCase().replace(/^end\s+/u, 'end') === textEnd) {
+        if (titleLines) return titleLines.join(' ').trim() || undefined;
+        textEnd = undefined;
+      } else if (titleLines) {
+        titleLines.push(line);
+      }
+      continue;
+    }
+    if (line === '}') {
+      if (scopes.length > 1) scopes.pop();
+      continue;
+    }
+    const scope = scopes.at(-1);
+    if (scope === null || line === '{') continue;
+    if (/^<style>$/iu.test(line)) { textEnd = '</style>'; continue; }
+    if (scopes.length === 1) {
+      const singleTitle = /^title\s+(.+)$/iu.exec(line);
+      if (singleTitle) return singleTitle[1].trim() || undefined;
+      if (/^title$/iu.test(line)) { textEnd = 'endtitle'; titleLines = []; continue; }
+    }
+    const prose = /^(?:(?:left|right|center)\s+)?(header|footer|caption)$/iu.exec(line)
+      ?? /^(legend)(?:\s+(?:left|right|center|top|bottom)){0,2}$/iu.exec(line);
+    if (prose) { textEnd = 'end' + prose[1].toLowerCase(); continue; }
+    const note = /^(?:floating\s+)?([hr]?note)\b(.*)$/iu.exec(line);
+    if (note) {
+      const target = note[2].trim().replace(/"(?:[^"\\]|\\.)*"/gu, '""').replaceAll('::', '');
+      if (!target.startsWith('""') && !target.includes(':')) textEnd = 'end' + note[1].toLowerCase();
+      continue;
+    }
+    const { alias, boundary } = entityDeclaration(line);
+    const skin = /^skinparam\b/iu.test(line);
+    const container = /^(?:rectangle|card|node|frame|cloud|database|folder|storage|artifact|component|file|state)\b/iu.test(line);
+    if ((alias || skin || container || /^together\b/iu.test(line)) && (line.endsWith('{') || lines[i + 1] === '{')) {
+      scopes.push(skin || (alias && !boundary) ? null : 'block');
     }
   }
+  return undefined;
+}
+
+function normalizeCompanionItem(item, where) {
+  for (const field of ['summary', 'kindLabel', 'statusLabel']) {
+    if (item[field] !== undefined && typeof item[field] !== 'string') {
+      fail('Expected a string for ' + where + ' ' + field + '.', 'PLANTUML_BINDING');
+    }
+  }
+  if (item.breadcrumb !== undefined) {
+    if (!Array.isArray(item.breadcrumb) || !item.breadcrumb.every(entry => typeof entry === 'string' && entry.trim().length > 0)) {
+      fail('Expected an array of non-empty strings for ' + where + ' breadcrumb.', 'PLANTUML_BINDING');
+    }
+  }
+  if (item.details !== undefined && typeof item.details !== 'string') {
+    fail('Expected a string for ' + where + ' details.', 'PLANTUML_BINDING');
+  }
+  const { summary, kindLabel: _kindLabel, statusLabel: _statusLabel, breadcrumb: _breadcrumb, ...rest } = item;
+  const trimmedSummary = summary?.trim() ?? '';
+  const hasDetails = typeof rest.details === 'string' && rest.details.trim().length > 0;
+  if (trimmedSummary && hasDetails) {
+    rest.details = `**${trimmedSummary}**\n\n${rest.details}`;
+    rest.detailsFormat = rest.detailsFormat ?? 'commonmark-v1';
+  } else if (trimmedSummary && !hasDetails) {
+    rest.details = trimmedSummary;
+  }
+  return rest;
+}
+
+function resolveTargetName(key, available, kindLabel = 'alias') {
+  if (available.has(key)) return key;
+  const qualified = [...available.keys()].filter(candidate => candidate.endsWith('.' + key));
+  if (qualified.length === 1) return qualified[0];
+  if (qualified.length > 1) {
+    fail('Ambiguous ' + kindLabel + ' "' + key + '". Use a fully qualified name.', 'PLANTUML_AMBIGUOUS');
+  }
+  fail('Missing ' + kindLabel + ' "' + key + '". Use the exact transfer name, including its enclosing namespace.', 'PLANTUML_MISSING');
+}
+
+function checkAndRemapMaterials(materials, resolvedObjects, remapSuffixes) {
+  if (!record(materials)) return materials;
+  const suffixToTarget = new Map();
+  if (remapSuffixes) {
+    for (const [objectKey, { targetName }] of resolvedObjects) {
+      if (objectKey !== targetName) suffixToTarget.set(objectKey, targetName);
+    }
+  }
+  const remapMap = map => {
+    if (!record(map)) return map;
+    const next = {};
+    for (const [key, entries] of Object.entries(map)) {
+      if (isReservedKey(key)) fail('Unsupported materials key "' + key + '".', 'PLANTUML_BINDING');
+      const mapped = suffixToTarget.get(key) ?? key;
+      if (isReservedKey(mapped)) fail('Unsupported materials key "' + mapped + '".', 'PLANTUML_BINDING');
+      if (Object.hasOwn(next, mapped)) {
+        const prev = next[mapped];
+        if (!Array.isArray(prev) || !prev.length || !Array.isArray(entries) || !entries.length) {
+          fail('Conflicting or invalid materials entries for "' + mapped + '".', 'PLANTUML_BINDING');
+        }
+        Object.defineProperty(next, mapped, {
+          value: [...prev, ...entries],
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      } else {
+        Object.defineProperty(next, mapped, {
+          value: entries,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
+    }
+    return next;
+  };
+  return Object.hasOwn(materials, 'items')
+    ? { ...materials, items: remapMap(materials.items) }
+    : remapMap(materials);
+}
+
+export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
+  const { id, title, question, objects = {}, messages = [], relations: declaredRelations = [], materials } = declaration;
+  checkFields(declaration, ['plantuml', 'id', 'title', 'question', 'objects', 'messages', 'relations', 'materials'], 'PlantUML');
+  if (!record(objects) || !Array.isArray(messages) || !Array.isArray(declaredRelations)
+    || !(Object.keys(objects).length + messages.length + declaredRelations.length)) {
+    fail('Provide named objects or messages for the Inspector.');
+  }
+  const allMessages = [...messages, ...declaredRelations];
+  if (Object.keys(objects).length > LIMITS.nodes || allMessages.length > LIMITS.edges) {
+    fail('Too many named objects or messages.');
+  }
+  const metadata = ['summary', 'details', 'detailsFormat', 'sources', 'status', 'materials', 'breadcrumb', 'kindLabel', 'statusLabel'];
+  const normalizedObjects = new Map();
+  for (const [key, item] of Object.entries(objects)) {
+    if (isReservedKey(key)) fail('Unsupported object key "' + key + '".', 'PLANTUML_BINDING');
+    checkFields(item, [...metadata, 'kind', 'links', 'technical'], key);
+    normalizedObjects.set(key, normalizeCompanionItem(item, key));
+  }
+  const seenMessageIds = new Set();
+  const normalizedMessages = [];
+  for (const item of allMessages) {
+    checkFields(item, [...metadata, 'id', 'from', 'to', 'label', 'within', 'occurrence', 'technology'], 'message');
+    if (![item.id, item.from, item.to].every(value => typeof value === 'string' && value.trim())) {
+      fail('Each message needs a stable id, from and to.');
+    }
+    const trimmedId = item.id.trim();
+    if (seenMessageIds.has(trimmedId)) {
+      fail('Duplicate message or relation id "' + trimmedId + '".', 'PLANTUML_BINDING');
+    }
+    seenMessageIds.add(trimmedId);
+    if (item.label !== undefined && (typeof item.label !== 'string' || !item.label.trim())) {
+      fail('Message label must be a non-empty string when provided.', 'PLANTUML_BINDING');
+    }
+    if (item.occurrence !== undefined && (typeof item.occurrence !== 'number' || !Number.isInteger(item.occurrence) || item.occurrence < 1)) {
+      fail('Message occurrence must be a positive integer (>= 1).', 'PLANTUML_BINDING');
+    }
+    if (item.within !== undefined) {
+      const validString = typeof item.within === 'string' && item.within.trim().length > 0;
+      const validArray = Array.isArray(item.within) && item.within.length > 0
+        && item.within.every(entry => typeof entry === 'string' && entry.trim().length > 0);
+      if (!validString && !validArray) {
+        fail('Message within must be a non-empty string or non-empty array of non-empty strings.', 'PLANTUML_BINDING');
+      }
+    }
+    const cleaned = normalizeCompanionItem(item, 'message ' + trimmedId);
+    normalizedMessages.push({
+      ...cleaned,
+      id: trimmedId,
+      from: item.from.trim(),
+      to: item.to.trim(),
+      ...(item.label !== undefined && { label: item.label.trim() }),
+    });
+  }
+  const effectiveId = id !== undefined ? id : deriveIdFromFilePath(options?.filePath);
+  const effectiveTitle = title !== undefined ? title : (extractPumlTitle(lines) || effectiveId);
   const scene = copyJson(rawScene);
   const { elements } = scene;
   if (elements.some(e => e?.type === 'image') || Object.keys(scene.files ?? {}).length) {
     fail('Embedded images cannot be transferred into a portable Map scene. Use vector shapes or attach an image as a material.', 'UNSUPPORTED_SCENE_ASSETS');
   }
   const { names, groups, rename, normalize } = indexScene(elements);
-  for (const name of Object.keys(objects)) {
-    if (names.has(name)) continue;
-    const qualified = [...names.keys()].filter(key => key.endsWith('.' + name));
-    if (qualified.length > 1) fail('Ambiguous alias "' + name + '". Use a fully qualified name.', 'PLANTUML_AMBIGUOUS');
-    fail('Missing alias "' + name + '". Use the exact transfer name, including its enclosing namespace.', 'PLANTUML_MISSING');
+  const resolvedObjects = new Map();
+  const targetToObjectKey = new Map();
+  for (const [objectKey, cleanItem] of normalizedObjects) {
+    const targetName = resolveTargetName(objectKey, names, 'alias');
+    if (targetToObjectKey.has(targetName)) {
+      fail('Ambiguous alias "' + objectKey + '". Target "' + targetName + '" is already bound under "' + targetToObjectKey.get(targetName) + '".', 'PLANTUML_AMBIGUOUS');
+    }
+    targetToObjectKey.set(targetName, objectKey);
+    resolvedObjects.set(objectKey, { targetName, metadata: cleanItem });
   }
   let plantuml, nodes, relations;
+  let effectiveMaterials = materials;
   if (elements.some(e => ['participant', 'message'].includes(address(e)?.kind))) {
     const { spec, participants } = readSequence(lines);
     plantuml = spec;
-    nodes = [...participants].map(([name, label]) =>
-      participantNode(name, label, objects[name], names.get(name) ?? [], spec, rename));
+    nodes = [...participants].map(([name, label]) => {
+      const objectKey = targetToObjectKey.get(name);
+      const itemMetadata = objectKey !== undefined ? resolvedObjects.get(objectKey).metadata : undefined;
+      return participantNode(name, label, itemMetadata, names.get(name) ?? [], spec, rename);
+    });
     if ([...names.keys()].some(name => !participants.has(name))) fail('The transfer contains a participant absent from the source.');
-    relations = bindMessages(messages, spec.events, messageGroups(elements, groups), rename);
+    effectiveMaterials = checkAndRemapMaterials(materials, resolvedObjects, true);
+    const resolvedMessages = normalizedMessages.map(item => ({
+      ...item,
+      from: resolveTargetName(item.from, participants, 'participant'),
+      to: resolveTargetName(item.to, participants, 'participant'),
+    }));
+    relations = bindMessages(resolvedMessages, spec.events, messageGroups(elements, groups), rename);
     bindFragments(spec.events, elements, rename);
     bindLegend(spec.legend, elements, rename);
   } else {
-    if (messages.length) fail('Message selectors require a sequence. Bind C4 containers or classes by their full names.');
-    checkEntityNames(lines, names, objects);
+    if (normalizedMessages.length) {
+      fail('Message and relation selectors require a sequence. Bind C4 containers or classes by their names.');
+    }
+    effectiveMaterials = checkAndRemapMaterials(materials, resolvedObjects, false);
+    checkEntityNames(lines, names, new Set(targetToObjectKey.keys()));
     plantuml = { kind: 'entities', objects: Object.create(null) };
-    nodes = Object.entries(objects).map(([name, item]) => entityNode(name, item, names.get(name), plantuml.objects, rename));
+    nodes = [...resolvedObjects.entries()].map(([objectKey, { targetName, metadata: itemMetadata }]) =>
+      entityNode(objectKey, itemMetadata, names.get(targetName), plantuml.objects, rename));
     relations = [];
   }
   normalize();
   return {
-    source: { profile: 'draw-scene-v1', id, title, scene, nodes, relations,
-      ...(question !== undefined && { question }), ...(materials !== undefined && { materials }) },
+    source: { profile: 'draw-scene-v1', id: effectiveId, title: effectiveTitle, scene, nodes, relations,
+      ...(question !== undefined && { question }), ...(effectiveMaterials !== undefined && { materials: effectiveMaterials }) },
     drawBindings: { plantuml },
   };
 }
