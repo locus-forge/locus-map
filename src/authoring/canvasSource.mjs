@@ -42,7 +42,7 @@ function parseJsonDiagramOrDrawScene(text, filePath, extractMaterials) {
  * Execute a trusted local `.mjs` diagram source once inside the isolated worker
  * subprocess and return its raw diagram object plus any exported `materials`.
  */
-export async function runMjsDiagramSource({ filePath, bytes, extractMaterials, project }) {
+export async function runMjsDiagramSource({ filePath, bytes, extractMaterials, project, transferOptions }) {
   if (bytes.byteLength > BUNDLE_LIMITS.bundleBytes) {
     throw new MapAuthoringError([{ code: 'SOURCE_SIZE_LIMIT', path: filePath, message: 'Diagram source exceeds the size limit.' }]);
   }
@@ -60,12 +60,21 @@ export async function runMjsDiagramSource({ filePath, bytes, extractMaterials, p
     return parseJsonDiagramOrDrawScene(result.text, filePath, extractMaterials);
   }
   if (result?.mode === 'export') {
-    const extracted = extractMaterials ? extractMaterials(result.source, result.materials) : { source: result.source, materials: null };
+    let transfer;
+    if (result.source && Object.hasOwn(result.source, 'plantuml')) {
+      // Run a separate, bounded transfer only after the trusted worker exits.
+      const { transferPlantuml } = await import('./plantumlTransfer.mjs');
+      transfer = await transferPlantuml(result.source, { ...transferOptions, filePath });
+    }
+    const source = transfer?.source ?? result.source;
+    const extracted = extractMaterials ? extractMaterials(source, result.materials) : { source, materials: null };
     if (isDrawSceneSource(extracted.source)) {
+      const drawBindings = transfer?.drawBindings ?? result.drawBindings ?? null;
       return {
-        source: validateDrawSceneSource(extracted.source, result.drawBindings ?? null),
+        source: validateDrawSceneSource(extracted.source, drawBindings),
         materials: extracted.materials,
-        drawBindings: result.drawBindings ?? null,
+        drawBindings,
+        ...(transfer && { diagnostics: transfer.diagnostics, inputs: transfer.inputs }),
       };
     }
     return { source: validateDiagramSource(extracted.source), materials: extracted.materials, drawBindings: null };
@@ -90,6 +99,9 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
       if (result?.mode === 'cli') {
         ({ source, drawBindings } = parseJsonDiagramOrDrawScene(result.text, filePath));
       } else if (result?.mode === 'export') {
+        if (result.source && Object.hasOwn(result.source, 'plantuml')) {
+          throw new Error('Build the PlantUML module as its own topic, then attach the saved .locus-map.json.');
+        }
         drawBindings = result.drawBindings ?? null;
         source = isDrawSceneSource(result.source)
           ? validateDrawSceneSource(result.source, drawBindings)

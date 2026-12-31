@@ -220,7 +220,7 @@ async function importReport(html, name, image, { originalHint }) {
   return content;
 }
 
-async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePaths = {}, sourceRoot, model, buildCanvas, deferCanvasBuilds = false, initialRemaining = 32 * 1024 * 1024 }) {
+async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePaths = {}, sourceRoot, model, buildCanvas, deferCanvasBuilds = false, initialRemaining = 32 * 1024 * 1024, observe }) {
   let remaining = initialRemaining;
   async function read(name, limit, { onSizeLimit } = {}) {
     let observedSize;
@@ -234,6 +234,7 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
       fail(name, error.message);
     });
     if (!bytes) fail(name, 'Referenced file does not exist.');
+    observe?.(root, name, bytes);
     remaining -= bytes.length;
     return bytes;
   }
@@ -549,13 +550,14 @@ export async function checkOriginalMaterials(reading, sourceRoot) {
 }
 
 /** Read inline materials declared inside `<topic>/<topic>.mjs`, resolving paths relative to `baseDir` and auto-computing `sourcePath` relative to `sourceRoot`. */
-export async function readInlineMaterials(spec, { baseDir, sourceRoot, model, buildCanvas, deferCanvasBuilds = false }) {
+export async function readInlineMaterials(spec, { baseDir, sourceRoot, model, buildCanvas, deferCanvasBuilds = false, observe }) {
   const root = await localRoot(resolve(baseDir));
   return collectReadingMaterials({
     root,
     indexLabel: `${resolve(baseDir)}/materials`,
     itemsSpec: spec.items,
     sourcePaths: spec.sourcePaths ?? {},
+    observe,
     sourceRoot,
     model,
     buildCanvas,

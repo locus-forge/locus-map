@@ -1,5 +1,5 @@
 ---
-updated: "2026-12-25T21:40:45Z"
+updated: "2026-12-30T21:21:20Z"
 context: "workflow=locus-map-compact"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
@@ -27,7 +27,9 @@ for card sources, `title`/`question` map to `model.title`/`model.description`; n
 `technical` fields; `details` map to `node.body`/`edge.body`; `condition` maps to `edge.condition`; root `language`
 sets `technical.language`; and the profile sets the presentation marker. Section 5's closed palette and
 "Existing-field presentation convention" apply only to direct semantic-model documents; in card sources the profile
-owns colours and shapes and `page.legend` is the visible key. In the source route, gather facts directly from sources,
+owns colours and shapes. Card sources can supply `page.legend` for the [Viewer key](VIEWER.md#single-vertical-legend).
+In a custom `draw-scene-v1` map, draw any needed key in the scene. Check the actual export for standalone use.
+In the source route, gather facts directly from sources,
 author `<topic>.mjs` (`draw-scene-v1` or a card profile), build with `locus-map build --source`, inspect the result,
 and never report a draft as verified. Because `condition` stays in the Inspector, show any behaviour-changing guard on
 the canvas too (in the label or a page note). Propose any overview/detail split to the user instead of making it

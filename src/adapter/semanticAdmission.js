@@ -7,6 +7,8 @@ import { inspectPresentation } from '@locus-forge/locus-draw/geometry';
 import { toDrawInput, decodeDrawSnapshot } from './drawProjection.js';
 import { ARCHIMATE_PROFILE, archimateModelDiagnostics } from '../contract/archimateNotation.js';
 import { C4_REFERENCE_PROFILE, STRUCTURE_PROFILE, SCENARIO_PROFILE, isDrawSceneProfile, structureRoleDiagnostics, scenarioRoleDiagnostics } from '../contract/presentationProfile.js';
+import { inspectPlantuml } from './plantuml.js';
+import { colorAlpha, visibleStroke } from './drawingStyle.js';
 import { isDiagramPresentationProfile, relationPresentation, usesSequenceCards } from '../contract/diagramPresentation.js';
 import { sceneCardTemplate, contextualCardTemplate } from './cards/template.js';
 import { edgeLabel, semanticElementId } from './identity.js';
@@ -51,14 +53,6 @@ const compact = value => typeof value === 'string' ? value.replace(/\s/gu, '') :
 const validBoundElement = value => value && typeof value === 'object' && !Array.isArray(value)
   && typeof value.id === 'string' && (value.type === 'arrow' || value.type === 'text');
 
-function colorAlpha(value) {
-  if (value === 'transparent' || typeof value !== 'string') return 0;
-  if (/^#[\da-f]{3}$/iu.test(value) || /^#[\da-f]{6}$/iu.test(value)) return 1;
-  if (/^#[\da-f]{4}$/iu.test(value)) return parseInt(value.at(-1).repeat(2), 16) / 255;
-  if (/^#[\da-f]{8}$/iu.test(value)) return parseInt(value.slice(-2), 16) / 255;
-  return 0;
-}
-
 function colorRgb(value) {
   if (typeof value !== 'string') return null;
   const match = value.match(/^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/iu);
@@ -82,7 +76,6 @@ function textContrasts(element, background) {
     / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05) >= 2;
 }
 
-const visibleStroke = element => element?.opacity > 0 && colorAlpha(element.strokeColor) > 0 && element.strokeWidth !== 0;
 const visibleFill = element => element?.opacity > 0 && colorAlpha(element.backgroundColor) > 0;
 const opaqueFill = element => element?.opacity === 100 && element.fillStyle === 'solid' && colorAlpha(element.backgroundColor) === 1;
 const effectiveAlpha = (color, opacity) => colorAlpha(color) * (Number.isFinite(opacity) ? opacity / 100 : 0);
@@ -378,6 +371,8 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       }
     }
   }
+
+  if (model.plantuml && !diagnostics.length) inspectPlantuml(model, byId, report);
 
   const baselineElements = baselineScene === undefined ? null : elementsOf(baselineScene);
   if (baselineScene !== undefined && !Array.isArray(baselineElements)) {

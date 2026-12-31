@@ -165,15 +165,19 @@ Use Node.js 22.16 or later, npm and Git. From the Map checkout, run
 ```
 
 The installer builds the viewer and installs the command under `~/.local/bin`.
-Add that directory to `PATH` if needed. By default the installer enables both
-shipped Map skills (`locus-map` and `locus-map-research`) for Codex and Claude
-Code. On the first install use `--codex` or
+Add that directory to `PATH` if needed. By default the installer links
+[`locus-map`, `locus-map-research` and `risk-storming`](skills/README.md)
+for Codex and Claude Code. Research and risk workshops each require an
+explicit request. On the first install use `--codex` or
 `--claude` to select one host. To install under a separate home, pass `--home` with an
 existing absolute directory and add its `.local/bin` to `PATH`. Open a new
 agent session and run `locus-map doctor` from the project you want to map.
 
-Re-run the installer to update. Upgrades from earlier three- or four-skill
-generations activate the new release and then remove only managed symlinks for
+Re-run the installer to update. It retains previously selected hosts and adds
+any newly selected hosts. It adds `risk-storming` to earlier installations
+only if the new destinations are free. A conflict stops the upgrade before
+activation and leaves the current release in place. Upgrades from generations
+with retired skills activate the new release and then remove only managed symlinks for
 retired skills (`locus-map-primitives`, `locus-map-draft`) recorded for their
 registered hosts; any user directory, file, or custom symlink at a retired skill
 name is preserved. The installer refuses occupied destinations, changed active

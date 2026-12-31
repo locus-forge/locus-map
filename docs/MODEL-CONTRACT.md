@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-16T19:40:15Z"
+updated: "2026-12-30T21:41:43Z"
+source_commit: "e8f75c0f3686"
+update_event: "user_request"
+context: "changes=L files=27"
 ---
 
 # Locus Map model contract, versions 1 and 2
@@ -106,7 +109,7 @@ Required root fields:
 - `edges`: 0–2,000 directed relations
 - `layout`: one of the family declarations below
 
-Optional root fields include `description`, `assets`, `evidence` and `reading`. Unknown fields at all
+Optional root fields include `description`, `assets`, `evidence`, `reading` and [`plantuml`](#native-plantuml). Unknown fields at all
 closed record boundaries are rejected. Presentation coordinates are accepted only
 in the explicit `layout` fields below. Optional `reading.items` assigns ordered
 reading file IDs to semantic element IDs. A path-only entry has exactly `{kind: "original", sourcePath}`, where the path is repository-relative. It carries no embedded content or assets. An embedded entry contains
@@ -123,6 +126,33 @@ ASCII letters/digits or `. _ : -`. `constructor`, `prototype` and `__proto__` ar
 reserved. Diagram, node and edge IDs share one unique namespace. Asset and
 evidence IDs are separate keyed catalogs. IDs must survive model regeneration;
 this validator checks identity integrity but cannot infer a caller's ID policy.
+
+### Native PlantUML
+
+[Named PlantUML bindings](PLANTUML-BINDINGS.md) add `plantuml` only to a
+model v2 `draw-scene-v1` semantic view. The optional field stays in the
+projected model. Older readers with a closed schema need an update to open
+these documents. Existing models without the field keep their edit rules.
+
+- `kind: "entities"` indexes `objects` by bound node ID. Each entry lists
+  the displayed `fields`, including the label, and the types of its other
+  bound `marks`. An `outline` marks the visible path around a transparent
+  binding frame such as a database cylinder. The scene owns all coordinates.
+- `kind: "sequence"` stores `footbox` and the source `events`. Optional
+  `actors` identifies participants drawn as people. Optional `legend` holds
+  up to 128 plain lines explaining the notation. Each message
+  has `type: "message"`, `from`, `to`, `arrow`, `label`, an optional displayed
+  `number` and an optional author-assigned `edge`. A referenced flow edge
+  matches the same endpoints and label exactly once. Unannotated messages
+  also participate in admission. Each fragment starts with its type and
+  label, has an `else` event per additional arm of `alt` or `par`, and ends
+  with `{ "type": "end" }`. Nesting is limited to 32 levels. The stream
+  describes source nesting and local order. Parallel arms and alternatives
+  carry no total execution order.
+
+Scene slots, coordinates and converter paths are outside this field.
+`src/adapter/plantuml.js` checks the saved scene against it even without
+a live editing baseline.
 
 ### Reading targets
 

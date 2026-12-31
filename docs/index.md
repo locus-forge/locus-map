@@ -3,7 +3,10 @@ title: "Locus Map documentation"
 type: index
 status: active
 description: "Route a reader or agent from its current task or symptom to the one section it needs"
-updated: "2026-12-25T21:40:45Z"
+updated: "2026-12-30T23:14:19Z"
+source_commit: "21a0fe41024d"
+update_event: "user_request"
+context: "changes=L files=28"
 ---
 
 # Locus Map documentation
@@ -31,8 +34,10 @@ and the rules for maintaining these documents.
 | Plan a viewer interaction or find the reason for a design choice | [Accepted viewer design decisions](decisions.md) |
 | Connect canvases, fold a dependency tree or attach reading material | [Project links](LOCAL-DOCUMENT.md#open-a-project), [foldable trees](DIAGRAM-SOURCE.md#fold-an-authored-tree), [reading materials](DIAGRAM-SOURCE.md#package-reading-files-with-the-diagram), [inspector and materials](../skills/locus-map/references/inspector-and-materials.md), [library and series](../skills/locus-map/references/library-and-series.md) |
 | Choose a diagram family or authoring route | [Capabilities registry](capabilities.json) |
+| Attach notes to a standard PlantUML sequence, C4 container or class | [Named PlantUML bindings](PLANTUML-BINDINGS.md) |
 | Build from `.mjs` or `.puml`; a build check fails | [Custom Draw scenes](DIAGRAM-SOURCE.md#custom-draw-scenes-draw-scene-v1), [Compile the Map document](PLANTUML-SOURCE.md#compile-the-map-document), [Checks and Inspector warnings](DIAGRAM-SOURCE.md#checks-and-inspector-warnings) |
 | Build from accepted research | [Choose the authoring level](DSL-AUTHORING.md#choose-the-authoring-level) |
+| Prepare a risk workshop or reconcile released notes | [Risk-storming](../skills/README.md#risk-storming), [register template](../skills/risk-storming/assets/register.md) |
 | Frame the reader's question | [Define the reader's question](DIAGRAM-COMMUNICATION.md#1-define-the-readers-question) |
 | Change a model field or evidence | [Model and IDs](MODEL-CONTRACT.md#model-and-ids) |
 | Change view selection or navigation | [Admission, projection and navigation](VIEW-CHAIN.md#admission-projection-and-navigation) |

@@ -1,3 +1,13 @@
+export function colorAlpha(value) {
+  if (value === 'transparent' || typeof value !== 'string') return 0;
+  if (/^#[\da-f]{3}$/iu.test(value) || /^#[\da-f]{6}$/iu.test(value)) return 1;
+  if (/^#[\da-f]{4}$/iu.test(value)) return parseInt(value.at(-1).repeat(2), 16) / 255;
+  if (/^#[\da-f]{8}$/iu.test(value)) return parseInt(value.slice(-2), 16) / 255;
+  return 0;
+}
+
+export const visibleStroke = element => element?.opacity > 0 && colorAlpha(element.strokeColor) > 0 && element.strokeWidth !== 0;
+
 /** Drawing style is derived from persisted native appearance, never a model flag.
  * Text, tiny role glyphs, key samples and unrelated annotations stay crisp. */
 export function isSketchTarget(element, legendNodes) {

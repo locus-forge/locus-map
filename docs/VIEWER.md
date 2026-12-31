@@ -1,7 +1,7 @@
 ---
-updated: "2026-12-30T21:36:35Z"
-source_commit: "e8f75c0f3686"
-update_event: "user_request"
+updated: "2026-12-30T22:49:02Z"
+source_commit: "3cccd705191e"
+update_event: "sync"
 context: "changes=M files=8"
 ---
 
@@ -49,8 +49,8 @@ history reset each time.
   installation instead of Fit. The chain viewer passes a view's remembered camera.
 - `sourceDescription`: optional source context. For `archimate-application-v1`,
   the HTML reading guide shows it after the model's description when the two
-  differ; pass the text the scene was created with. Other profiles show only the
-  model's description.
+  differ. Pass the text the scene was created with. Other profiles with a
+  [reading guide](#single-vertical-legend) show only the model's description.
 - `inspectScene`, `resolveSelection`: optional replacements for the default drift
   check (`inspectSemanticDrift`) and selection resolver
   (`resolveSemanticSelection`). The chain viewer passes saved-scene variants.
@@ -81,8 +81,8 @@ replacement it keeps the values installed with the current document.
 - `toolbarTarget`: optional DOM element that receives the interaction toolbar
   (View/Edit, **Options** with the item picker and theme, **Path** and the hint)
   through a React portal. The camera controls (`−`, zoom percentage, `+`,
-  **Readable**, **Fit**, and the circled `ⓘ` legend button) always stay in the
-  canvas stage.
+  **Readable**, **Fit**) stay in the canvas stage, as does the `ⓘ` legend button
+  when available.
 - `statusTarget`: optional DOM element that receives, through a React portal, the
   warning-level diagnostics that scene inspection reports for a valid scene, such
   as a route search that stopped early. Drift, refused-replacement and Edit-mode
@@ -606,10 +606,11 @@ different revisions remain separate groups.
 
 ### Single vertical legend
 
-Every profile exposes its model-backed HTML reading guide and notation key from
-a single circled `ⓘ` button beside the minimap (remaining available when the
-minimap is collapsed), with no standalone
-guide rows above or below the canvas. The popover opens above the controls with
+Custom `draw-scene-v1` maps have no `ⓘ` button or generated key. Include any
+needed key as ordinary text and samples in the authored scene. For other
+profiles with nodes and a title, the circled `ⓘ` button beside the minimap opens
+the model-backed reading guide and notation key. There are no separate guide
+rows above or below the canvas. The popover opens above the controls with
 one sample and label per vertical row, scrolls long lists within a bounded
 height, closes on `Escape` (returning focus to `ⓘ`) or on a map/linked-view
 switch, and preserves camera state, canvas size, and scene data. When a map
@@ -620,6 +621,10 @@ task conventions for the current view. Generated legend blocks from Draw
 (`page.legend` roles and native guide `:key` elements) are suppressed on the
 interactive canvas and minimap while preserving authored headers, descriptions,
 ordinary notes, and round-trip edit/save/reopen of retained scenes.
+
+The popover is part of the Viewer. For a standalone image, check the actual
+export for a visible title, scope and key. [Static research exports](SCENE-ADAPTER.md#reading-guide-and-exports)
+can add a separate guide. An ordinary screenshot or image export cannot rely on the popover.
 
 Reader example: open a deployment map whose `page.legend.items` names a dashed
 delivery boundary and an orange verified handoff arrow. The canvas and minimap
@@ -645,9 +650,8 @@ canvas beyond the drawing. Zooming out past Fit shrinks the drawing inside that
 window. Click a location to center the viewport there, or drag the
 outline to pan. Focus the overview with Tab and use arrow keys to move half a
 screen, Shift + arrow to move one screen, or Home to center the diagram.
-The chevron in the upper-right corner collapses the minimap. The circled `ⓘ`
-legend button sits beside the overview and remains available when it is
-collapsed.
+The chevron in the upper-right corner collapses the minimap. Where a
+[legend button](#single-vertical-legend) is present, it stays available beside the collapsed overview.
 In View mode the camera controls form a translucent column in the upper-left
 corner (below the native menu button on desktop): **Zoom in** above the zoom percentage and **Zoom out**, then
 **Readable** and **Fit**. The column is nearly opaque at rest and fully opaque
@@ -720,7 +724,7 @@ Every model receives the same public camera controls:
 The checks for this document and their limits are listed in `tests/README.md`
 (source checkout only).
 
-For editorial and C4 source diagrams, open the `ⓘ` legend button beside the minimap to see the vertical key of current card fills, area boundaries, and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments; diagonal card hatching is noted separately from the relationship line.
+For Editorial and C4 card profiles, open `ⓘ` beside the minimap to see card fills, area boundaries and relationship strokes. Declared `page.legend.items` labels appear in authored order with their sampled treatments. Diagonal card hatching is shown separately from the relationship line.
 
 ## Local workspace navigation (2026-12-12)
 

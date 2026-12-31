@@ -195,7 +195,7 @@ let hostCode = hostBuild.outputFiles[0].text;
 for (const name of ['react', 'react-dom']) hostCode = hostCode.replaceAll(`from "${name}"`, `from '${pathToFileURL(require.resolve(name)).href}'`);
 const { InstalledViewer } = await import(`data:text/javascript;base64,${Buffer.from(hostCode).toString('base64')}`);
 
-test('installed host mounts one closed legend toggle inside camera controls with no standalone guide rows', t => {
+test('installed host exposes one closed legend toggle for generated profiles and none for a custom Draw scene', t => {
   const report = console.error;
   // SSR cannot execute layout effects. Keep other warnings/errors visible;
   // actual focus, scroll and bounds remain browser-harness obligations.
@@ -225,6 +225,13 @@ test('installed host mounts one closed legend toggle inside camera controls with
     assert.match(html.slice(stageStart, stageStart + 200), /tabindex="0" role="region"/);
     assert.match(html, /data-official-editor-placeholder="true"/);
   }
+  const example = new URL('../../.locus-map/architecture/build-and-edit-sequence/build-and-edit-sequence.locus-map.json', import.meta.url);
+  const { model, chain, scenes } = JSON.parse(readFileSync(example, 'utf8'));
+  const view = projectedModel(model, chain.views[0]);
+  assert.equal(view.presentationProfile, 'draw-scene-v1');
+  const html = renderToStaticMarkup(React.createElement(InstalledViewer, { model: view, scene: scenes[view.id] }));
+  assert.match(html, /class="lm-map-controls"/);
+  assert.doesNotMatch(html, /class="lm-legend-toggle"/);
 });
 
 test('CQ-F-001: actual HTML guide shows both complete independent texts only for ArchiMate', () => {

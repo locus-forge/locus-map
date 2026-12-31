@@ -127,6 +127,7 @@ async function main() {
       document: values['record-for'],
       options: values,
     });
+    diagnostics.checkRecordedInputs = recordBuild.checkInputs;
   }
   const citationBindings = values['citation-bindings'] === undefined ? undefined : await readCitationBindings(values['citation-bindings']);
   let inspectorPolicy;

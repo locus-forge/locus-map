@@ -57,6 +57,12 @@ export function projectDiagnostic(error) {
     case 'MAP_AUTHORING_FAILED': {
       const code = error.diagnostics?.[0]?.code;
       if (code === 'PLANTUML_UNAVAILABLE') return diagnostic('BUILD_FAILED', plantumlUnavailableMessage);
+      if (code === 'PLANTUML_TRANSFER_UNAVAILABLE') return diagnostic('BUILD_FAILED',
+        'Set LOCUS_PUML_CLI to a trusted local Draw PUML transfer CLI before starting Map, or open a saved .locus-map.json.');
+      if (code === 'UNSUPPORTED_SCENE_ASSETS') return diagnostic('BUILD_FAILED',
+        'Use vector shapes in the diagram or attach the image as a material.');
+      if (code?.startsWith('PLANTUML_')) return diagnostic('BUILD_FAILED',
+        'Check the local PlantUML source, includes and named bindings. Run locus-map build --source on the module for details.');
       const message = code === 'SOURCE_EXECUTION_FAILED'
         ? 'The source module failed. Check its code and imports, then refresh the library.'
         : code?.startsWith('BROWSER_')
@@ -286,6 +292,7 @@ export async function openProjectLibrary({ directory, libraryDirectory, sourceRo
   }
   const project = await openProject({
     projectRoot: library,
+    authorizedSourceRoot,
     allowOriginalsInference: binding?.allowOriginalsInference ?? true,
     freshnessRepo: freshnessBoundaries[0] ?? null,
     freshnessExtraBoundaries: freshnessBoundaries.slice(1),
@@ -961,7 +968,7 @@ export async function buildProjectCatalogSnapshot(libraryPath, { name, folder, c
   });
 }
 
-async function openProject({ projectRoot, allowOriginalsInference, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
+async function openProject({ projectRoot, allowOriginalsInference, authorizedSourceRoot, freshnessRepo = null, freshnessExtraBoundaries = [], displayBase = null, catalog: { id: project, entry, documents, links }, manifestIdentity,
   library, workspace, folder, scan, check, publish }) {
   let members = new Map();
   const heldWriters = new Map();
@@ -1420,7 +1427,7 @@ async function openProject({ projectRoot, allowOriginalsInference, freshnessRepo
           const result = await buildTopicModule({
             sourcePath: path.join(projectRoot.path, assigned.sourcePath),
             sourceRoot,
-            unbuilt: { version, library, check, allowOriginalsInference, generator: target.diagnostic.code === 'TOPIC_GENERATOR' },
+            unbuilt: { version, library, check, allowOriginalsInference, authorizedSourceRoot, generator: target.diagnostic.code === 'TOPIC_GENERATOR' },
           });
           if (result.publication === 'script') {
             return { project, map, kind: 'script', version, warning: Boolean(result.cleanupWarnings?.length) };
