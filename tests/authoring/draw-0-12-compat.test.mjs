@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { Scene, SCENE_EPOCH, inspectSceneQuality } from '@locus-forge/locus-draw';
 import { DRAW_SCENE_PROFILE } from '../../src/contract/presentationProfile.js';
@@ -153,4 +154,21 @@ test('inspectSceneQuality emits zero LABEL_WORD_BUDGET findings for off-card Key
   scene.text(24, 324, 'This deliberately verbose off-card non-legend label clearly exceeds eight plain words', { size: 14, family: 2 });
   const withVerbose = inspectSceneQuality(scene);
   assert.ok(withVerbose.findings.some(f => f.code === 'LABEL_WORD_BUDGET'));
+});
+
+test('committed system-architecture.mjs wraps pre-placed Build pipeline and Browser viewer columns under Draw 0.12.0', async () => {
+  const filePath = fileURLToPath(
+    new URL('../../.locus-map/architecture/system-architecture/system-architecture.mjs', import.meta.url),
+  );
+  const bytes = await readFile(filePath);
+  const executed = await runMjsDiagramSource({
+    filePath,
+    bytes,
+    extractMaterials: extractInlineMaterials,
+  });
+  const buildTitle = executed.source.scene.elements.find(el => el.type === 'text' && el.text === 'Build pipeline');
+  const viewerTitle = executed.source.scene.elements.find(el => el.type === 'text' && el.text === 'Browser viewer');
+  assert.ok(buildTitle && viewerTitle);
+  assert.ok(buildTitle.x > 100 && buildTitle.y > 300, `Expected Build pipeline header around its column, got (${buildTitle.x}, ${buildTitle.y})`);
+  assert.ok(viewerTitle.x > 1000 && viewerTitle.y > 300, `Expected Browser viewer header around its column, got (${viewerTitle.x}, ${viewerTitle.y})`);
 });

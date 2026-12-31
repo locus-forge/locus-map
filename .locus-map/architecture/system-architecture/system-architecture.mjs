@@ -224,20 +224,18 @@ export default function systemArchitecture({ cardText }) {
     ['src/viewer/Inspector.jsx:128-295', 'src/viewer/details/ReadingFiles.jsx:272-309', 'src/viewer/details/HtmlPreview.jsx:12-105', 'src/freshness/index.js:119-156']
   );
 
-  const buildSection = layout.section(scene, {
+  const buildSection = layout.fitPanel(scene, [...builder.block.elements, ...draw.block.elements], {
     title: 'Build pipeline',
     titleColor: SLATE,
-    children: [builder.block, draw.block],
     padding: 20,
     titleSize: cardText.metadata,
     color: ZONE_BORDER,
     backgroundColor: ZONE_BG,
   });
 
-  const viewerSection = layout.section(scene, {
+  const viewerSection = layout.fitPanel(scene, [...viewer.block.elements, ...inspector.block.elements], {
     title: 'Browser viewer',
     titleColor: SLATE,
-    children: [viewer.block, inspector.block],
     padding: 20,
     titleSize: cardText.metadata,
     color: ZONE_BORDER,
