@@ -5,9 +5,9 @@ import { isPortablePath } from '../../src/contract/safety.js';
 const fileKeys = ['source', 'author', 'research', 'source-bindings', 'citation-bindings', 'details-files', 'previous-document'];
 const switches = ['single-diagram', 'multi-screen', 'single-screen', 'reading-png'];
 const scalarKeys = ['style', 'handwritten-card-fill', 'timeout-ms'];
-const sourceOnlyKeys = ['single-screen', 'multi-screen', 'reading-png', 'citation-bindings', 'details-files'];
+const sourceOnlyKeys = ['single-screen', 'multi-screen', 'reading-png', 'citation-bindings', 'details-files', 'source-root'];
 const authorOnlyKeys = ['research', 'source-bindings', 'previous-document', 'single-diagram'];
-const keys = new Set([...fileKeys, ...switches, ...scalarKeys]);
+const keys = new Set([...fileKeys, ...switches, ...scalarKeys, 'source-root']);
 
 function isConsistentRecipe(recipe) {
   if (Boolean(recipe.source) === Boolean(recipe.author)) return false;
@@ -31,6 +31,10 @@ export function recordedInvocation(values, repository, inputs, documentPath) {
   }
   for (const key of switches) if (values[key]) recipe[key] = true;
   for (const key of scalarKeys) if (values[key] !== undefined) recipe[key] = String(values[key]);
+  if (values['source-root'] !== undefined) {
+    if (path.resolve(values['source-root']) !== repository) return null;
+    recipe['source-root'] = true;
+  }
   if (!isConsistentRecipe(recipe)) throw new Error('Invalid build invocation options for the recorded recipe.');
   // Per-run executable overrides are intentionally absent from local records.
   return values.chromium === undefined ? recipe : null;
@@ -43,6 +47,11 @@ export function rebuildCommand({ recipe, inputs, document }, repository, documen
     || !isConsistentRecipe(recipe)) return null;
   const args = [];
   for (const [key, value] of Object.entries(recipe)) {
+    if (key === 'source-root') {
+      if (value !== true || workingDirectory !== repository) return null;
+      args.push('--source-root=.');
+      continue;
+    }
     if (switches.includes(key)) {
       if (value !== true) return null;
       args.push('--' + key);

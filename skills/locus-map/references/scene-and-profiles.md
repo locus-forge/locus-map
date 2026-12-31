@@ -61,6 +61,7 @@ Read the relevant Draw sections by heading:
 
 | Need | Profile / target | Route |
 | --- | --- | --- |
+| Clickable notes on an existing PlantUML page | `<topic>/<topic>.mjs` with `plantuml` | [Bind names in the module](notation-and-review.md#keep-the-plantuml-source). Build the module in Step 3. |
 | Sequences, workflows, matrices, custom C4 | `<topic>/<topic>.mjs` (`draw-scene-v1`) | `build --source` (Step 3). Bind the selected `Scene` to Inspector and `[[links]]`. Save checks mapped parts. |
 | Foldable mind map / hierarchy (`horizontal` or `vertical`) | `<topic>/<topic>.mjs` (`{ mindMap }` → `draw-scene-v1`) | `build --source`. Ready-made pills, port stems, smooth curves, and `readingTree` without manual styling (see below). |
 | Standard C4 structure | `<topic>/<topic>.mjs` (`c4-reference-v1`) | `build --source`. Low-chroma roles, cylinders, reading-area boundaries. Rejects `iconId`, `shape`, `badge`, `tone`, `accent` (`PROFILE_KIND`). |

@@ -352,8 +352,9 @@ async function main() {
     for (const removed of ['skills/locus-map-draft', 'skills/locus-map-primitives']) {
       await assert.rejects(stat(join(mapRoot, removed)), { code: 'ENOENT' });
     }
-    const skillRefs = ['draft-variants.md', 'scene-and-profiles.md', 'inspector-and-materials.md', 'library-and-series.md']
+    const skillRefs = ['draft-variants.md', 'scene-and-profiles.md', 'inspector-and-materials.md', 'library-and-series.md', 'notation-and-review.md']
       .map(name => join(dirname(doctor.mapSkillPath), 'references', name));
+    await readFile(join(doctor.productRoot, 'docs/PLANTUML-BINDINGS.md'), 'utf8');
     for (const path of [doctor.mapSkillPath, ...skillRefs, doctor.researchSkillPath, fileURLToPath(doctor.drawSkillPath)]) {
       await readFile(path, 'utf8');
     }

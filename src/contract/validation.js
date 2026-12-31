@@ -16,6 +16,7 @@ import { parseRelationshipBody } from './relationshipBody.js';
 import { isMarkdownText } from '@locus-forge/locus-draw/source';
 import { citationDiagnostics } from './citations.js';
 import { validatePage } from './page.js';
+import { validatePlantuml } from './plantuml.js';
 import {
   DIAGRAM_CARD_PRESENTATION,
   isDiagramPresentationProfile,
@@ -277,7 +278,7 @@ export function checkModel(model, report) {
     }
   }
 
-  if (!object(model, '', ['schemaVersion', 'id', 'title', 'nodes', 'edges', 'layout', ...(model?.schemaVersion === 2 ? ['presentationProfile'] : [])], ['description', 'page', 'assets', 'evidence', 'reading'])) return;
+  if (!object(model, '', ['schemaVersion', 'id', 'title', 'nodes', 'edges', 'layout', ...(model?.schemaVersion === 2 ? ['presentationProfile'] : [])], ['description', 'page', 'assets', 'evidence', 'reading', 'plantuml'])) return;
   if (![1, 2].includes(model.schemaVersion)) report('UNSUPPORTED_VERSION', '/schemaVersion', 'Only schemaVersion 1 or 2 is supported.');
   for (const item of archimateModelDiagnostics(model)) report(item.code, item.path, item.message);
   if (model.schemaVersion === 2) oneOf(model.presentationProfile, '/presentationProfile', ALL_PRESENTATION_PROFILES);
@@ -288,6 +289,7 @@ export function checkModel(model, report) {
   array(model.nodes, '/nodes', LIMITS.nodes, node, 1);
   array(model.edges, '/edges', LIMITS.edges, edge);
   layout(model.layout, '/layout');
+  if (has(model, 'plantuml')) validatePlantuml(model, report);
   if (has(model, 'reading')) validateReadingMaterials(model.reading, model, report);
   if (has(model, 'assets')) catalog(model.assets, '/assets', LIMITS.assets, asset);
   if (has(model, 'evidence')) catalog(model.evidence, '/evidence', LIMITS.evidence, evidence);

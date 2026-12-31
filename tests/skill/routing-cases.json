@@ -3,6 +3,17 @@
   "purpose": "Reviewable request/expected-decision table. Consistency with the capability registry is not observed model behavior. Model inputs must omit expected, documents and reason.",
   "cases": [
     {
+      "id": "plantuml-order-notes",
+      "request": "Keep my PlantUML sequence unchanged. Let me click Order service and its Submit message to read two separate notes in Map. The service caption may change.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": ["docs/PLANTUML-BINDINGS.md", "docs/DIAGRAM-SOURCE.md"],
+      "reason": "Build the trusted module that references the original. Bind the service alias and the directed message separately. A direct legacy import cannot preserve this sequence. A repeated call needs an unambiguous branch match."
+    },
+    {
       "id": "save-lost-reply-exchange",
       "request": "For a maintainer, verify from the repository which messages pass between the client and server in order when a local map save writes the file but the response is lost and the subsequent read succeeds. Show one concrete exchange.",
       "expected": {

@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-30T21:21:21Z"
+updated: "2026-12-30T23:14:19Z"
+source_commit: "21a0fe41024d"
+update_event: "user_request"
+context: "changes=L files=28"
 ---
 
 # Official scene adapter
@@ -93,6 +96,19 @@ The gallery's **Build and edit sequence** walkthrough uses a custom
 in a `semantic` view. Its layout illustrates the order of the messages.
 The viewer checks mapped labels and connections, but it does not enforce
 message order in this view. Moving a participant can make messages overlap.
+
+An explicitly [bound native PlantUML sequence](PLANTUML-BINDINGS.md) carries
+its source fragments in the [model](MODEL-CONTRACT.md#native-plantuml).
+Admission uses that structure to check message rows, directed arrow contacts,
+participant symbols, branches and legend text. It never assigns an execution
+order between parallel arms from their positions.
+
+For these native PlantUML maps, a click and the hover cursor use the same
+hit order. An unbound text label stops selection from falling through to a
+nearby line. Static entities already have a full shape target, so the viewer
+uses their actual bounds. A message wins where its stroke crosses a lifeline.
+Thin strokes keep a wider click target, with priority for direct hits over
+nearby lines. An unannotated call opens no card.
 
 ## Identity and drift
 

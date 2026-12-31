@@ -758,7 +758,9 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       }
     }
     const chosenAnchor = chooseAnchorId(kind, elementIds, anchorId, elementsById);
-    const labelId = kind === 'edge' ? chooseEdgeLabelId(elementIds, chosenAnchor, elementsById) : null;
+    const labelId = kind !== 'edge' ? null : drawBindings?.plantuml
+      ? elementIds.find(id => id.endsWith('/caption'))
+      : chooseEdgeLabelId(elementIds, chosenAnchor, elementsById);
     const resolved = { kind, id: item.id, elementIds, anchorId: chosenAnchor, labelId, title };
     resolvedBindings.push(resolved);
     return resolved;
@@ -851,6 +853,7 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       ...(source.question !== undefined ? { description: source.question } : {}),
       nodes: modelNodes,
       edges: modelEdges,
+      ...(drawBindings?.plantuml && { plantuml: drawBindings.plantuml }),
       layout: { family: 'semantic' },
       assets: {},
       evidence: {},
@@ -889,7 +892,9 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     throw error;
   }
 
-  bindDrawArrows(model.edges, resolvedBindings, elementsById);
+  // Transferred captions sit above their arrows and share a native group with
+  // the optional number. Binding a lone text would move it to the midpoint.
+  if (!drawBindings?.plantuml) bindDrawArrows(model.edges, resolvedBindings, elementsById);
   const scene = {
     type: 'excalidraw',
     version: 2,
