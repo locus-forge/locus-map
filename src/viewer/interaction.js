@@ -37,16 +37,42 @@ export function containsPoint(element, point, tolerance = 6) {
 
 /** Small child shapes win over surrounding component boundaries. Labels/images
  * win their exact painted bounds. The adapter alone resolves semantic identity. */
-export function hitCandidates(elements, point, zoom = 1) {
+export function hitCandidates(elements, point, zoom = 1, model) {
   const tolerance = 6 / Math.max(0.1, zoom);
-  return elements.map((element, index) => ({ element, index }))
-    .filter(({ element }) => containsPoint(element, point, tolerance))
-    .sort((a, b) => {
-      const rank = element => ['text', 'image'].includes(element.type) ? 0 : 1;
-      return rank(a.element) - rank(b.element)
-        || Math.max(1, a.element.width) * Math.max(1, a.element.height) - Math.max(1, b.element.width) * Math.max(1, b.element.height)
-        || b.index - a.index;
-    }).map(({ element }) => element.id);
+  const native = model?.plantuml;
+  const hits = [];
+  for (const [index, element] of elements.entries()) {
+    // Expanding native boxes at low zoom can put the next row's caption on
+    // top of a message. Only thin sequence strokes need a larger target.
+    const stroke = native?.kind === 'sequence' && ['line', 'arrow'].includes(element.type);
+    let rank = ['text', 'image'].includes(element.type) ? 0 : 2;
+    let distance = 0;
+    if (stroke) {
+      if (element.isDeleted || !element.points?.length) continue;
+      const ink = (element.strokeWidth ?? 1) / 2;
+      const local = localPoint(element, point);
+      distance = Infinity;
+      for (let i = 1; i < element.points.length; i++) {
+        distance = Math.min(distance, segmentDistance(local, element.points[i - 1], element.points[i]));
+      }
+      if (!finite(distance) || distance > Math.max(ink, Math.min(6, tolerance))) continue;
+      // A painted message wins at a lifeline crossing. Nearby strokes come
+      // after direct hits, with the closest message first.
+      if (element.type === 'arrow') rank = distance <= ink ? 1 : 3;
+      else if (distance > ink) rank = 4;
+    } else if (!containsPoint(element, point, native ? 0 : tolerance)) continue;
+    hits.push({ element, index, rank, distance });
+  }
+  hits.sort((a, b) => a.rank - b.rank || a.distance - b.distance
+    || Math.max(1, a.element.width) * Math.max(1, a.element.height) - Math.max(1, b.element.width) * Math.max(1, b.element.height)
+    || b.index - a.index);
+  const ids = [];
+  for (const { element } of hits) {
+    ids.push(element.id);
+    // An unbound label or call must not open an unrelated item behind it.
+    if (native && (element.type === 'text' || native.kind === 'sequence' && element.type === 'arrow')) break;
+  }
+  return ids;
 }
 
 export function singleSelection(result) {
@@ -55,7 +81,7 @@ export function singleSelection(result) {
 }
 
 export function resolveHit(model, elements, point, zoom = 1, resolveSelection = resolveSemanticSelection) {
-  for (const id of hitCandidates(elements, point, zoom)) {
+  for (const id of hitCandidates(elements, point, zoom, model)) {
     const result = resolveSelection(model, elements, [id]);
     if (!result.valid) return { ...result, focus: null };
     const focus = singleSelection(result);
@@ -75,7 +101,7 @@ export function createClickableHitCache(model, elements, resolveSelection = reso
   }) : elements;
   const clickableById = new Map();
   return (point, zoom = 1) => {
-    for (const id of hitCandidates(hitElements, point, zoom)) {
+    for (const id of hitCandidates(hitElements, point, zoom, model)) {
       let state = clickableById.get(id);
       if (state === undefined) {
         const result = resolveSelection(model, elements, [id]);

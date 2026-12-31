@@ -167,6 +167,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   profileResolver,
   validateView,
   publishVerified = publishOutput,
+  checkRecordedInputs,
+  allowExternalPlantuml = true,
   onDiagnostic = () => {},
 } = {}) {
   let strictSingleScreen;
@@ -198,6 +200,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   let source;
   let inlineMaterials = null;
   let drawBindings = null;
+  let transferDiagnostics, inputs;
   if (isMjsSource) {
     const sourceBytes = admittedSource ?? await readFile(sourceFile).catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
@@ -217,11 +220,14 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       filePath: sourceFile,
       bytes: sourceBytes,
       extractMaterials: extractInlineMaterials,
+      transferOptions: { sourceRoot: allowExternalPlantuml ? sourceRoot : undefined, chromiumPath, timeoutMs },
       ...(effectiveProject !== undefined && { project: effectiveProject }),
     });
     source = executed.source;
     inlineMaterials = executed.materials;
     drawBindings = executed.drawBindings ?? null;
+    transferDiagnostics = executed.diagnostics;
+    inputs = executed.inputs;
   } else {
     const sourceText = emittedSource ?? admittedSource?.toString('utf8') ?? await readFile(sourceFile, 'utf8').catch(error => {
       throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
@@ -245,7 +251,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   }
   const isDrawScene = isDrawSceneSource(source);
   const emitSource = !isDrawScene && (Boolean(imported) || isMjsSource || emittedSource !== undefined);
-  const sourceDiagnostics = imported?.diagnostics ?? [];
+  const sourceDiagnostics = transferDiagnostics ?? imported?.diagnostics ?? [];
   for (const diagnostic of sourceDiagnostics) onDiagnostic(diagnostic);
   let compiled;
   try {
@@ -309,6 +315,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   if (inlineMaterials) {
     materials = await readInlineMaterials(inlineMaterials, {
       baseDir: dirname(sourceFile),
+      observe: inputs?.observe,
       sourceRoot: effectiveSourceRoot,
       model,
       deferCanvasBuilds: true,
@@ -317,6 +324,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     materials = await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
   }
   const topicSourcePrefix = await relativeTopicPrefix(dirname(sourceFile), effectiveSourceRoot);
+  if (inputs && checkRecordedInputs) {
+    const originals = Object.values(materials?.reading.files ?? {}).map(file => file.sourcePath).filter(Boolean);
+    await checkRecordedInputs(inputs.paths(), originals, effectiveSourceRoot ?? sourceRoot);
+  }
   const originalMaterialDiagnostics = materials && effectiveSourceRoot
     ? await checkOriginalMaterials(materials.reading, effectiveSourceRoot)
     : [];
@@ -487,8 +498,9 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       citationChecks,
       ...(inspectorPolicy ? { inspectorPolicy } : {}),
     }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
+    await inputs?.verify();
     publishing = true;
-    await publishVerified(stage, out, { last: 'check.json', bundleName });
+    await publishVerified(stage, out, { last: 'check.json', bundleName, ...(inputs && { checkInputs: inputs.verify }) });
     published = true;
     return {
       outputDir: out,

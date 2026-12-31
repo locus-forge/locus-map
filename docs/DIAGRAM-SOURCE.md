@@ -1,11 +1,16 @@
 ---
-updated: "2026-12-28T11:46:00Z"
-source_commit: "934f46e86b51"
+updated: "2026-12-30T23:14:19Z"
+source_commit: "21a0fe41024d"
 update_event: "user_request"
-context: "changes=XL files=34"
+context: "changes=L files=28"
 ---
 
 # Draw sources as Locus Map documents
+
+To reuse a native PlantUML sequence, C4 diagram or class diagram, export
+`plantuml` and named bindings from the topic module. See
+[Attach Inspector notes to ordinary PlantUML](PLANTUML-BINDINGS.md) for
+the optional converter, an example and the sequence edit checks.
 
 Author native `<topic>/<topic>.mjs` modules (supporting both custom `@locus-forge/locus-draw` `Scene` compositions via `draw-scene-v1` and schema-v1 card profiles, preferred for topics with inline materials or helper code under `source/`), `.puml` when [PlantUML support](PLANTUML-SOURCE.md) is available, or schema-v1 `.map.json`. Map compiles the canonical model/chain and produces a draft document. Use `drawSkillPath` for JavaScript and `plantumlSkillPath` for legacy syntax and examples. See [locating the source owner](PLANTUML-SOURCE.md). The separate accepted research packet and `--author` route are unchanged.
 
@@ -237,7 +242,7 @@ implied time axis.
 ### Build, Inspector, and Edit/Save behavior
 
 - Run `locus-map build --source .locus-map/billing/billing.mjs` (or add a private temporary `--out-dir`; same command as card profiles). Map compiles the scene into a standard bundle (`schemaVersion: 4`, `semanticMappingVersion: 2`, `presentationProfile: 'draw-scene-v1'`), runs official Chromium `restore()` and PNG export, validates semantic admission and cold reopen, and publishes `<topic>/<topic>.locus-map.json` while keeping any protected `candidate` until the user chooses.
-- In the Viewer, `draw-scene-v1` maps have full parity: clickable Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with editor and **Copy path** actions), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**.
+- In the Viewer, `draw-scene-v1` maps support the Inspector (`details` CommonMark/LaTeX, inline `materials`, `sources` with editor and **Copy path** actions), incoming and outgoing `[[links]]` from `locus-map.toml` (`from` + `node`), and **View / Edit / Save**. They have no [legend button](VIEWER.md#single-vertical-legend). Draw any required key in the scene.
 - Semantic admission permits cosmetic Edit/Save changes (moving, resizing, restyling elements, adding or removing decorative elements) while rejecting semantic drift: deleting or duplicating mapped parts, altering mapped text, reversing or altering mapped relation arrowheads, reassigning bindings, or introducing disallowed frames, images, or hyperlinks. Because custom Draw scenes cannot be auto-regenerated from card templates, `rebuildAvailable` is `false`.
 
 ## Package reading files with the diagram

@@ -7,6 +7,7 @@ import { checkInstalledDraw } from '../src/authoring/runtimeIdentity.mjs';
 const root = resolve(import.meta.dirname, '..');
 const usage = `Usage:
   locus-map doctor [--json]
+  locus-map link-skills [--global] [--codex] [--claude] [--skill NAME]
   locus-map settings [--dir DIR] [--json]
   locus-map init [main] [--dir DIR] [--force]
   locus-map build [build-map options]
@@ -47,6 +48,7 @@ async function doctor(json) {
     docsRoot: join(root, 'docs'),
     mapSkillPath: join(root, 'skills/locus-map/SKILL.md'),
     researchSkillPath: join(root, 'skills/locus-map-research/SKILL.md'),
+    riskStormingSkillPath: null,
     drawSkillPath: null,
     node: process.versions.node,
     draw: null,
@@ -91,6 +93,12 @@ async function doctor(json) {
         if (!(await stat(path)).isFile()) throw new Error(`Expected a file at ${path}.`);
       }));
     docsReady = true;
+  } catch (error) { result.reasons.push(error.message); }
+
+  // The optional exercise is independent of build and viewer readiness.
+  try {
+    const { skillEntry } = await import('./lib/skill-links.mjs');
+    result.riskStormingSkillPath = skillEntry(root, 'risk-storming');
   } catch (error) { result.reasons.push(error.message); }
 
   if (result.draw) {
@@ -147,6 +155,11 @@ async function main([command, ...args]) {
   }
   if (command === 'doctor' && (args.length === 0 || (args.length === 1 && args[0] === '--json'))) {
     return doctor(args.length === 1);
+  }
+  if (command === 'link-skills') {
+    const { linkSkillsCommand } = await import('./lib/skill-links.mjs');
+    console.log(linkSkillsCommand(root, args));
+    return 0;
   }
   if (command === 'settings') {
     const { settingsCommand } = await import('./lib/map-settings.mjs');

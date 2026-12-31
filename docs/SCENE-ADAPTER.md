@@ -1,5 +1,8 @@
 ---
-updated: "2026-12-15T19:04:57Z"
+updated: "2026-12-30T23:14:19Z"
+source_commit: "21a0fe41024d"
+update_event: "user_request"
+context: "changes=L files=28"
 ---
 
 # Official scene adapter
@@ -94,6 +97,19 @@ in a `semantic` view. Its layout illustrates the order of the messages.
 The viewer checks mapped labels and connections, but it does not enforce
 message order in this view. Moving a participant can make messages overlap.
 
+An explicitly [bound native PlantUML sequence](PLANTUML-BINDINGS.md) carries
+its source fragments in the [model](MODEL-CONTRACT.md#native-plantuml).
+Admission uses that structure to check message rows, directed arrow contacts,
+participant symbols, branches and legend text. It never assigns an execution
+order between parallel arms from their positions.
+
+For these native PlantUML maps, a click and the hover cursor use the same
+hit order. An unbound text label stops selection from falling through to a
+nearby line. Static entities already have a full shape target, so the viewer
+uses their actual bounds. A message wins where its stroke crosses a lifeline.
+Thin strokes keep a wider click target, with priority for direct hits over
+nearby lines. An unannotated call opens no card.
+
 ## Identity and drift
 
 Every semantic primitive has a deterministic ID and five-field
@@ -145,9 +161,9 @@ admitted legacy file is re-saved, old `originalText` line breaks are silently
 normalized to the current canonical source while visible text and geometry stay
 unchanged.
 
-The model-backed HTML viewer guide opens as a single vertical popover from the
-circled `ⓘ` control beside the minimap for every profile, without standalone
-header or footer disclosure bars. Fresh Map scenes keep authored `page.legend`
+Custom `draw-scene-v1` scenes have no generated [Viewer key](VIEWER.md#single-vertical-legend).
+Draw any required key directly in the scene. For card profiles the Viewer
+opens the guide from `ⓘ` beside the minimap. Fresh Map scenes keep authored `page.legend`
 declarations in the model (retaining coverage/collision checks and protected
 owner treatments) while omitting painted `legend-*` elements at composition.
 Fresh official 2B scenes omit native title/scope/key, so their canvas and

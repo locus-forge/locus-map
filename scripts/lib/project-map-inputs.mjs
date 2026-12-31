@@ -377,7 +377,7 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
     }
     const before = await versions(source);
     if (before.includes(null)) throw new Error('A declared map input is missing.');
-    return async bundlePath => {
+    const recordBuild = async bundlePath => {
       const artifact = path.relative(library.path, path.resolve(bundlePath)).split(path.sep).join('/');
       if (!artifactPath(document, artifact) || path.dirname(path.resolve(bundlePath)) !== path.resolve(outputDir)) throw new Error('Unexpected candidate for the build input record.');
       const artifactVersion = await localFileVersion(library.path, artifact);
@@ -419,6 +419,19 @@ export async function bindMapInputs(repository, library, entries, registryFile) 
         }
       } finally { await lock.release(); }
     };
+    // A successful recording must cover the native source, its includes and
+    // all packaged materials. Check before publication, while we can still stop.
+    recordBuild.checkInputs = async (files, originals, sourceRoot) => {
+      // The viewer resolves the portable references from the registered root.
+      // Rebasing just the receipt could track a different file from the one shown.
+      if (sourceRoot && await realpath(sourceRoot) !== repository.path) {
+        throw new Error('For a recorded PlantUML build, use the registered source_root as --source-root and make original paths relative to it.');
+      }
+      const names = files.map(file => path.relative(repository.path, file).split(path.sep).join('/')).concat(originals);
+      const missing = [...new Set(names)].filter(file => !source.inputs.includes(file));
+      if (missing.length) throw new Error('Declare these PlantUML inputs in mapSources: ' + missing.join(', '));
+    };
+    return recordBuild;
   }
   return { inspect, startRecording };
 }

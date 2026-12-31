@@ -3,6 +3,17 @@
   "purpose": "Reviewable request/expected-decision table. Consistency with the capability registry is not observed model behavior. Model inputs must omit expected, documents and reason.",
   "cases": [
     {
+      "id": "plantuml-order-notes",
+      "request": "Keep my PlantUML sequence unchanged. Let me click Order service and its Submit message to read two separate notes in Map. The service caption may change.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": ["docs/PLANTUML-BINDINGS.md", "docs/DIAGRAM-SOURCE.md"],
+      "reason": "Build the trusted module that references the original. Bind the service alias and the directed message separately. A direct legacy import cannot preserve this sequence. A repeated call needs an unambiguous branch match."
+    },
+    {
       "id": "save-lost-reply-exchange",
       "request": "For a maintainer, verify from the repository which messages pass between the client and server in order when a local map save writes the file but the response is lost and the subsequent read succeeds. Show one concrete exchange.",
       "expected": {
@@ -90,6 +101,17 @@
         "docs/DIAGRAM-SOURCE.md"
       ],
       "reason": "The discussion needs stages and transfers, not a canonical total message order. Semantic source is sufficient; the words passes through do not require sequence."
+    },
+    {
+      "id": "ordinary-sequence",
+      "request": "Draw an interactive sequence in JavaScript. Show Intake receiving the decoded record, calling Archive, getting a receipt and notifying Mail. Keep the sketch style I chose and attach notes.",
+      "expected": {
+        "family": "semantic",
+        "route": "source",
+        "entry": "scripts/build-map.mjs --source"
+      },
+      "documents": ["docs/DIAGRAM-SOURCE.md", "docs/MODEL-CONTRACT.md"],
+      "reason": "Use lifelines and explicit replies in a draw-scene-v1 draft. The requested style changes presentation. Neither the language nor a request for a sequence asks for model-enforced total order or independent R7."
     },
     {
       "id": "ordered-messages",

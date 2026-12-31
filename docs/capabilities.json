@@ -23,8 +23,9 @@
         "arguments": "--source <topic.mjs|diagram.puml|diagram.map.json> --out-dir <new-directory>"
       },
       "families": ["semantic"],
-      "description": "Ordinary packet-free Draw source build. Native <topic>.mjs modules support both custom @locus-forge/locus-draw Scene compositions (draw-scene-v1) and schema-v1 card profiles; Schema-v1 .map.json works independently of PlantUML. Building .puml sources and canvas attachments or converting in either direction requires plantumlAvailable in locus-map doctor --json. Built-in card profiles are recommendations for common scenarios, not restrictions.",
+      "description": "Ordinary packet-free Draw source build. Native <topic>.mjs modules support custom @locus-forge/locus-draw Scene compositions (draw-scene-v1), schema-v1 card profiles and named bindings to ordinary PlantUML. Schema-v1 .map.json works independently of PlantUML. Building direct .puml sources and canvas attachments or converting in either direction requires plantumlAvailable in locus-map doctor --json. Built-in card profiles are recommendations for common scenarios.",
       "limits": [
+        "A trusted .mjs export can point to a single local PlantUML page. LOCUS_PUML_CLI selects the optional Draw PUML transfer for this build only. Bind exact class and C4 entity names or sequence participants and unambiguous messages. Sequence admission checks source order, directed calls, captions, guards and fragment membership without imposing a total order on parallel arms. Saved maps need no transfer tool.",
         "Custom @locus-forge/locus-draw Scene modules (profile draw-scene-v1) compile directly from <topic>/<topic>.mjs into standard .locus-map.json bundles with full clickable Inspector (details, inline materials, sources, and [[links]]), official Chromium restore/PNG checks, and semantic Edit/Save protection (cosmetic moves/resizes/restyles and decorative elements save cleanly; deleting or duplicating mapped parts, editing mapped text, reversing mapped arrowheads, or adding frames/images/links are rejected; rebuildAvailable is false).",
         "Draw bounds actual label placement work. A label-search refusal identifies the exhausted resource, the relationship being processed and diagram-wide label counts; see the source guide linked below.",
         "Native <topic>/<topic>.mjs modules declare inline materials (and .puml/.map.json sources accept --details-files) assigning local Markdown, static HTML, and depth-1 canvas files (.locus-map.json, .excalidraw, .puml, .map.json, .mjs; up to 16 distinct canvases) to nodes or relations. The document packages reading text, tables, raster figures, and admitted canvas payloads with the associated view. A {original} or {sourcePath} item links a repository original without packaging its content. Native .mjs builds auto-compute portable sourcePath relative to source_root and inject a deeply frozen read-only { project } library snapshot for overview authoring (including the reserved <folder>/main/main.mjs page scaffolded by locus-map init main). A bound viewer reads assigned Markdown, opens originals in the selected editor and previews self-contained HTML in a sandbox. A registered .locus-map directory can provide its parent for original files without activating taskSources or mapSources. Build-time .mjs sources execute once from admitted bytes as trusted authoring code. An optional authored note precedes a text document and starts collapsed in a diagram preview. Markdown renders pipe tables and LaTeX formulas and hides leading YAML metadata in the reader.",
@@ -45,11 +46,14 @@
       ],
       "docs": [
         { "path": "docs/DIAGRAM-SOURCE.md" },
-        { "path": "docs/PLANTUML-SOURCE.md" }
+        { "path": "docs/PLANTUML-SOURCE.md" },
+        { "path": "docs/PLANTUML-BINDINGS.md" }
       ],
       "implementation": [
         { "path": "src/authoring/diagramSource.js", "line": 35 },
         { "path": "src/authoring/buildDiagram.mjs" },
+        { "path": "src/authoring/plantumlTransfer.mjs" },
+        { "path": "src/adapter/plantuml.js" },
         { "path": "src/authoring/inspectorPolicy.js" },
         { "path": "src/authoring/readDetailsFiles.mjs" }
       ],
@@ -109,6 +113,11 @@
     }
   ],
   "sharedLimits": [
+    {
+      "text": "The optional risk-storming skill helps a facilitator prepare views and reconcile released concerns in a separate register. It does not collect private notes, decide priorities, change diagram semantics or add a build route.",
+      "implementation": [{ "path": "skills/risk-storming/SKILL.md" }, { "path": "scripts/lib/skill-links.mjs" }],
+      "docs": [{ "path": "skills/README.md" }, { "path": "skills/risk-storming/assets/register.md" }]
+    },
     {
       "text": "In View, pause the mouse over letters for 300 ms to select a word or drag across labels and paragraphs. Copy preserves line breaks and separates blocks with a blank line in plain text. The viewer uses top-to-bottom order within the horizontal span of the endpoints. Quick clicks and immediate drags keep their existing actions. This works on diagrams, drawings and previews, including labels without a semantic binding. Text embedded in an image is outside this interaction.",
       "implementation": [
@@ -325,9 +334,26 @@
             "fixtures": [
               { "path": "tests/research/fixtures.mjs" }
             ]
+          },
+          {
+            "path": "tests/authoring/plantuml-bindings.test.mjs",
+            "cases": [
+              "save checks every message and branch with and without a live baseline",
+              "C4 uses fully qualified names and a class owns its name, members and methods"
+            ],
+            "proves": "Checks named selections, local input restrictions and scene edits against deterministic native transfer primitives.",
+            "execution": "not-recorded",
+            "fixtures": []
           }
         ],
         "browser": [
+          {
+            "path": "tests/authoring/plantuml-bindings-browser.test.mjs",
+            "cases": ["real Draw PUML builds the guide, tracks a local include and protects a saved edit on rebuild"],
+            "proves": "Opt-in builds with an operator-selected Draw PUML converter, Chromium, material changes, source input records and candidate publication.",
+            "execution": "not-recorded",
+            "fixtures": [{ "path": "docs/PLANTUML-BINDINGS.md" }]
+          },
           {
             "path": "tests/acceptance/families.test.mjs",
             "cases": [

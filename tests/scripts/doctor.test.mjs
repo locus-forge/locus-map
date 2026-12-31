@@ -25,9 +25,13 @@ async function createDoctorFixture(t, { hoisted = false } = {}) {
     cp(join(repoRoot, 'package.json'), join(root, 'package.json')),
     cp(join(repoRoot, 'scripts/locus-map.mjs'), join(root, 'scripts/locus-map.mjs')),
     cp(join(repoRoot, 'scripts/lib/draw-skill.mjs'), join(root, 'scripts/lib/draw-skill.mjs')),
+    cp(join(repoRoot, 'scripts/lib/skill-links.mjs'), join(root, 'scripts/lib/skill-links.mjs')),
     symlink(join(repoRoot, 'src'), join(root, 'src')),
   ]);
-  for (const rel of ['docs/DIAGRAM-SOURCE.md', 'skills/locus-map/SKILL.md', 'skills/locus-map-research/SKILL.md', 'dist/index.html']) {
+  for (const rel of [
+    'docs/DIAGRAM-SOURCE.md', 'skills/locus-map/SKILL.md', 'skills/locus-map-research/SKILL.md', 'dist/index.html',
+    'skills/risk-storming/SKILL.md', 'skills/risk-storming/assets/register.md', 'skills/risk-storming/references/recovery.md',
+  ]) {
     await mkdir(dirname(join(root, rel)), { recursive: true });
     await writeFile(join(root, rel), `${rel}\n`);
   }
@@ -63,6 +67,7 @@ test('checkout doctor emits only active skills and resolves the pinned Draw expo
   const report = JSON.parse(stdout);
   assert.equal(report.mapSkillPath, join(repoRoot, 'skills/locus-map/SKILL.md'));
   assert.equal(report.researchSkillPath, join(repoRoot, 'skills/locus-map-research/SKILL.md'));
+  assert.equal(report.riskStormingSkillPath, join(repoRoot, 'skills/risk-storming/SKILL.md'));
   assert.equal('draftSkillPath' in report || 'primitivesSkillPath' in report, false);
   assert.equal(report.drawSkillPath, import.meta.resolve('@locus-forge/locus-draw/skill'));
   assert.equal(report.draw?.status, 'npm-version');
@@ -70,6 +75,25 @@ test('checkout doctor emits only active skills and resolves the pinned Draw expo
   assert.equal(report.plantumlAvailable, true);
   assert.equal(report.plantumlError, null);
   assert.equal(report.plantumlSkillPath, import.meta.resolve('@locus-forge/locus-draw-legacy/skill'));
+});
+
+test('doctor reports a missing optional risk exercise independently of build and view readiness', async t => {
+  const { root, runDoctor } = await createDoctorFixture(t, { hoisted: true });
+  const skill = join(root, 'skills/risk-storming');
+  assert.equal((await runDoctor()).report.riskStormingSkillPath, join(skill, 'SKILL.md'));
+  for (const file of ['SKILL.md', 'assets/register.md', 'references/recovery.md']) {
+    const target = join(skill, file);
+    await rename(target, target + '.missing');
+    const { code, report } = await runDoctor();
+    assert.equal(code, 0, file);
+    assert.equal(report.riskStormingSkillPath, null);
+    assert.ok(report.buildReady && report.viewReady);
+    assert.ok(report.reasons.some(reason => reason.includes(target)));
+    await assert.rejects(exec(process.execPath, [join(root, 'scripts/locus-map.mjs'), 'link-skills'], { cwd: root }),
+      error => error.code === 2 && error.stderr.includes(target));
+    await assert.rejects(realpath(join(root, '.agents')), { code: 'ENOENT' });
+    await rename(target + '.missing', target);
+  }
 });
 
 test('doctor passes without legacy card profiles (local and hoisted) and diagnoses incomplete installations', async t => {

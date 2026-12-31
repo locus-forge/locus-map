@@ -144,7 +144,7 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
     // An identical candidate cannot grant replacement permission for a file preserved after manual edits.
     const canPublish = baseline.canPublish(current);
 
-    async function publishTopicDocument(stage, out, { last, bundleName }) {
+    async function publishTopicDocument(stage, out, { last, bundleName, checkInputs: checkDependencies }) {
       await lock.check();
       const temp = await mkdtemp(join(topicDir, '.locus-map-topic-build-'));
       try {
@@ -163,6 +163,7 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
           return async () => {
             let published = false;
             const preparedId = unbuilt && identity(await lstat(prepared));
+            await checkDependencies?.();
             if (unbuilt) {
               await lock.check();
               await checkInputs();
@@ -262,6 +263,7 @@ export async function buildTopicModule({ sourcePath, outputDir, sourceRoot, unbu
       // A registered alias may have lost its original spelling during discovery.
       // Never infer from its canonical target if the registry denied inference.
       requestedSourcePath: unbuilt?.allowOriginalsInference === false ? null : resolve(sourcePath),
+      allowExternalPlantuml: !unbuilt || unbuilt.authorizedSourceRoot === true,
       ...(unbuilt && { admittedSource: moduleBytes }),
       publishVerified: publishTopicDocument,
     });
