@@ -4,6 +4,35 @@ import { clearPointerFocus, markKeyboardFocus, markPointerFocus } from './pointe
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
+function readSavedPosition(positions, diagramKey, mode) {
+  const raw = positions?.get(diagramKey);
+  if (!raw) return undefined;
+  return raw.modes ? raw.modes[mode] : raw;
+}
+
+function writeSavedPosition(positions, diagramKey, mode, entry) {
+  if (!positions) return;
+  const prevModes = positions.get(diagramKey)?.modes;
+  positions.set(diagramKey, { ...entry, modes: { ...prevModes, [mode]: entry } });
+}
+
+function clearSavedPosition(positions, diagramKey, mode) {
+  if (!positions) return;
+  const prev = positions.get(diagramKey);
+  if (!prev?.modes) {
+    positions.delete(diagramKey);
+    return;
+  }
+  const nextModes = { ...prev.modes };
+  delete nextModes[mode];
+  const remaining = Object.values(nextModes);
+  if (remaining.length === 0) {
+    positions.delete(diagramKey);
+    return;
+  }
+  positions.set(diagramKey, { ...remaining[remaining.length - 1], modes: nextModes });
+}
+
 function measureStageAndBounds(card, reachViewerBottom) {
   const stageEl = card.parentElement;
   const stage = stageEl.getBoundingClientRect();
@@ -35,14 +64,17 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
   const fitHeight = Boolean(options?.fitHeight);
   const reachViewerBottom = Boolean(options?.reachViewerBottom);
   const docked = Boolean(options?.docked);
+  const sizeMode = options?.sizeMode || 'default';
   const fitHeightRef = useRef(fitHeight);
   fitHeightRef.current = fitHeight;
   const dockedRef = useRef(docked);
   dockedRef.current = docked;
+  const sizeModeRef = useRef(sizeMode);
+  sizeModeRef.current = sizeMode;
   const headerRef = useRef(null), returnRef = useRef(null), dragRef = useRef(null);
   const manuallyMoved = useRef(false), focusAfterReturn = useRef(false), returnByPointerRef = useRef(false);
   const autoAnchorKeyRef = useRef(null), lastStageSizeRef = useRef(null);
-  const prevFocusKeyRef = useRef(focusKey), unparkingRef = useRef(false);
+  const prevFocusKeyRef = useRef(focusKey), prevSizeModeRef = useRef(sizeMode), unparkingRef = useRef(false);
   const focusKeyRef = useRef(focusKey);
   focusKeyRef.current = focusKey;
   const placementRef = useRef(getPlacement), preferredSizeRef = useRef(preferredSize);
@@ -101,17 +133,18 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     const fullHeight = Boolean(next.manual && next.reused && reuseFullHeight);
     manuallyMoved.current = next.manual;
     autoAnchorKeyRef.current = !next.manual && !next.reused ? focusKeyRef.current : null;
-    if (remember) positions?.set(diagramKey, { x: next.x, y: next.y, manual: next.manual, fullHeight });
+    if (remember) writeSavedPosition(positions, diagramKey, sizeModeRef.current, { x: next.x, y: next.y, manual: next.manual, fullHeight });
     setPosition({ x: next.x, y: next.y, key: diagramKey, fullHeight });
   }, [cardRef, diagramKey, positions, reachViewerBottom, targetSize, updateBoundsHeight]);
 
   useBrowserLayoutEffect(() => {
     prevFocusKeyRef.current = focusKeyRef.current;
+    prevSizeModeRef.current = sizeModeRef.current;
     unparkingRef.current = false;
     if (docked) return;
     if (cardRef.current) {
       updateMeasuredHeight();
-      placeOnOpen(positions?.get(diagramKey));
+      placeOnOpen(readSavedPosition(positions, diagramKey, sizeModeRef.current));
     }
   }, [cardRef, diagramKey, docked, placeOnOpen, positions, updateMeasuredHeight]);
 
@@ -119,19 +152,23 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     if (!docked && fitHeight && resize?.size.height === undefined) updateMeasuredHeight();
   }, [docked, fitHeight, dragging, resize?.size.height, focusKey, updateMeasuredHeight]);
 
-  // Keep an open, visible inspector stationary when switching items. Only
-  // recover placement when the reader selects another item while the card is
-  // explicitly parked or completely offscreen.
+  // Keep an open, visible inspector stationary when switching items within the
+  // same size mode. Recover placement when switching between standalone notes
+  // and documents, or when selecting another item while parked or offscreen.
   useBrowserLayoutEffect(() => {
-    if (prevFocusKeyRef.current === focusKey) return;
+    const focusChanged = prevFocusKeyRef.current !== focusKey;
+    const modeChanged = prevSizeModeRef.current !== sizeMode;
+    if (!focusChanged && !modeChanged) return;
     prevFocusKeyRef.current = focusKey;
+    prevSizeModeRef.current = sizeMode;
     if (docked) return;
     const hidden = Boolean(position?.parkedFor && position.parkedFor !== focusKey) || exposureRef.current === 'outside';
-    if (cardRef.current && hidden) {
+    if (cardRef.current && (modeChanged || hidden)) {
       unparkingRef.current = true;
-      placeOnOpen(positions?.get(diagramKey));
+      if (modeChanged) updateMeasuredHeight();
+      placeOnOpen(readSavedPosition(positions, diagramKey, sizeMode));
     }
-  }, [cardRef, diagramKey, docked, focusKey, position?.parkedFor, placeOnOpen, positions]);
+  }, [cardRef, diagramKey, docked, focusKey, position?.parkedFor, placeOnOpen, positions, sizeMode, updateMeasuredHeight]);
 
   const syncBounds = useCallback(() => {
     const card = cardRef.current;
@@ -196,7 +233,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
               const size = targetSize(clampBox, fullManual);
               const clamped = clampInspectorPosition(current, size, clampBox, padding);
               if (clamped.x === current.x && clamped.y === current.y) return current;
-              positions?.set(diagramKey, { x: clamped.x, y: clamped.y, manual: manuallyMoved.current, fullHeight: fullManual });
+              writeSavedPosition(positions, diagramKey, sizeModeRef.current, { x: clamped.x, y: clamped.y, manual: manuallyMoved.current, fullHeight: fullManual });
               return { ...current, x: clamped.x, y: clamped.y };
             });
           }
@@ -216,7 +253,7 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
             if (current.y <= maxTop + 0.5) return current;
             const nextY = Math.max(padding, maxTop);
             if (Math.abs(nextY - current.y) < 0.5) return current;
-            positions?.set(diagramKey, { x: current.x, y: nextY, manual: manuallyMoved.current });
+            writeSavedPosition(positions, diagramKey, sizeModeRef.current, { x: current.x, y: nextY, manual: manuallyMoved.current });
             return { ...current, y: nextY };
           });
         }
@@ -271,13 +308,13 @@ export function useInspectorPosition(cardRef, getPlacement, diagramKey, focusKey
     returnByPointerRef.current = Boolean(event?.detail);
     focusAfterReturn.current = true;
     unparkingRef.current = false;
-    positions?.delete(diagramKey);
+    clearSavedPosition(positions, diagramKey, sizeModeRef.current);
     placeOnOpen(undefined, false);
   }
 
   const moveTo = useCallback((x, y, nextParked, extended = extendedHeight) => {
     autoAnchorKeyRef.current = null;
-    if (!nextParked) positions?.set(diagramKey, { x, y, manual: true, fullHeight: extended });
+    if (!nextParked) writeSavedPosition(positions, diagramKey, sizeModeRef.current, { x, y, manual: true, fullHeight: extended });
     setPosition({ x, y, key: diagramKey, fullHeight: extended, parkedFor: nextParked ? focusKey : undefined });
   }, [positions, diagramKey, focusKey, extendedHeight]);
   const applyResize = useCallback(({ x, y, size }) => {

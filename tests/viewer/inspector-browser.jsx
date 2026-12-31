@@ -204,7 +204,7 @@ try {
   assert(!overlayPixels(api, shape.x + shape.width / 2, shape.y + shape.height / 2)[3], 'Selection filled the card interior');
   const desktopWidth = rootElement.getBoundingClientRect().width;
   const width = initialCardBounds.width, stageWidth = initialStageBounds.width;
-  assert(Math.abs(width - Math.min(760, stageWidth - 24)) <= 2, 'Card did not open at its standard desktop width');
+  assert(Math.abs(width - Math.min(440, stageWidth - 24)) <= 2, 'Standalone note card did not open at its compact desktop width');
   assert(initialCardBounds.height <= initialStageBounds.height - 24 + 1, 'Desktop card escaped its canvas height cap');
   assert(initialCardBounds.height < 360 && card().scrollHeight <= card().clientHeight + 1, 'Short note card left unnecessary empty space or scrolled');
   assert(window.localStorage.getItem('locus-map.inspector.reading.v2') === null, 'Opening inspector without customization persisted preferences eagerly');
@@ -772,7 +772,12 @@ try {
   assert(getComputedStyle(card().querySelector('.lm-close')).borderTopWidth === '0px', 'Close button should be borderless');
   // Use the actual hit targets before any header drag. Orthogonal motion must not affect an edge.
   const startBox = card().getBoundingClientRect();
-  await resizeFrom('se', 700 - startBox.width, 420 - startBox.height);
+  const stageBounds = document.querySelector('.lm-viewer-stage').getBoundingClientRect();
+  if (startBox.top + 420 <= stageBounds.bottom - 12) {
+    await resizeFrom('se', 700 - startBox.width, 420 - startBox.height);
+  } else {
+    await resizeFrom('ne', 700 - startBox.width, startBox.height - 420);
+  }
   key('Home');
   await sleep(30);
   const directions = ['n', 's', 'e', 'w', 'ne', 'nw', 'sw', 'se'];
