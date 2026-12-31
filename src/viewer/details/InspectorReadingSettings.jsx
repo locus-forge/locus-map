@@ -5,6 +5,7 @@ const key = 'locus-map.inspector.reading.v2';
 const legacyKey = 'locus-map.inspector.reading.v1';
 const legacyDefaults = { width: 640, height: 500, zoom: 100 };
 export const DEFAULT_DOCK_WIDTH = 480;
+export const DEFAULT_NOTE_WIDTH = 440;
 const settings = {
   width: { label: 'Width', unit: 'px', initial: 760, ...inspectorSizeLimits.width, step: 10 },
   height: { label: 'Height', unit: 'px', initial: 720, ...inspectorSizeLimits.height, step: 10 },
@@ -23,6 +24,12 @@ export function resolveInspectorDockWidth(stored) {
   const value = stored && typeof stored === 'object' ? stored.dockWidth : stored;
   const { min, max } = inspectorSizeLimits.width;
   return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : DEFAULT_DOCK_WIDTH;
+}
+
+export function resolveInspectorNoteWidth(stored) {
+  const value = stored && typeof stored === 'object' ? stored.noteWidth : stored;
+  const { min, max } = inspectorSizeLimits.width;
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : DEFAULT_NOTE_WIDTH;
 }
 
 function readStored(storageKey) {
@@ -63,6 +70,8 @@ export function useInspectorReadingSettings() {
   const [fixedHeight, setFixedHeight] = useState(() => Boolean(initialStored.current?.fixedHeight));
   const [dockWidth, setDockWidth] = useState(() => resolveInspectorDockWidth(initialStored.current));
   const dockWidthCustomizedRef = useRef(Number.isFinite(initialStored.current?.dockWidth));
+  const [noteWidth, setNoteWidth] = useState(() => resolveInspectorNoteWidth(initialStored.current));
+  const noteWidthCustomizedRef = useRef(Number.isFinite(initialStored.current?.noteWidth));
   const dirtyRef = useRef(false);
   useEffect(() => {
     if (!dirtyRef.current) return;
@@ -70,6 +79,7 @@ export function useInspectorReadingSettings() {
       ...values,
       ...(fixedHeight ? { fixedHeight: true } : {}),
       ...(dockWidthCustomizedRef.current ? { dockWidth } : {}),
+      ...(noteWidthCustomizedRef.current ? { noteWidth } : {}),
     };
     const data = JSON.stringify(payload);
     // Host-only preferences survive the local viewer choosing a new port.
@@ -77,21 +87,25 @@ export function useInspectorReadingSettings() {
     try { document.cookie = key + '=' + encodeURIComponent(data) + '; Path=/; Max-Age=31536000; SameSite=Strict'; }
     catch { /* A per-origin fallback remains available. */ }
     try { window.localStorage.setItem(key, data); } catch { /* Keep the session controls usable. */ }
-  }, [values, fixedHeight, dockWidth]);
+  }, [values, fixedHeight, dockWidth, noteWidth]);
   const change = useCallback(changes => {
     dirtyRef.current = true;
-    const { fixedHeight: nextFixedHeight, dockWidth: nextDockWidth, ...sizeChanges } = changes;
+    const { fixedHeight: nextFixedHeight, dockWidth: nextDockWidth, noteWidth: nextNoteWidth, ...sizeChanges } = changes;
     if (nextFixedHeight !== undefined) setFixedHeight(Boolean(nextFixedHeight));
     else if (sizeChanges.height !== undefined) setFixedHeight(true);
     if (nextDockWidth !== undefined) {
       dockWidthCustomizedRef.current = true;
       setDockWidth(bounded('width', nextDockWidth));
     }
+    if (nextNoteWidth !== undefined) {
+      noteWidthCustomizedRef.current = true;
+      setNoteWidth(bounded('width', nextNoteWidth));
+    }
     if (Object.keys(sizeChanges).length > 0) {
       setValues(previous => ({ ...previous, ...sizeChanges }));
     }
   }, []);
-  return { values, fixedHeight, dockWidth, change };
+  return { values, fixedHeight, dockWidth, noteWidth, change };
 }
 
 export function InspectorReadingSettings({

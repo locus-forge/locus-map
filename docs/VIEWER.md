@@ -216,18 +216,23 @@ Its light color-scheme is scoped to the card, not the official editor.
 
 The inspector is a nonmodal, opaque overlay above the entire official
 editor stacking context and the highlight layer. It defaults to a wide reading
-card (`760 × 720 px`, capped to stage bounds on narrow or short viewports) and
-keeps its full preferred size instead of shrinking into a tight gap beside a
-card. While the inspector is already open, selecting another card or following
-a connection keeps the window stationary and replaces only its content. After
-closing, reopening on the same diagram restores the diagram's last window
-position unless that rect would substantially cover the newly selected item
-(more than 35% of its area) and a clearer side is available—in which case it
-moves beside the selection while keeping the reader's preferred size. If the
-anchor is unavailable, the Inspector opens at the canvas edge. You can
+card (`760 × 720 px`, capped to stage bounds on narrow or short viewports) for
+documents and a compact auto-height card (`440 px` wide) for floating standalone
+card notes, keeping each mode's full preferred width instead of shrinking into
+a tight gap beside a card. Floating standalone notes keep their own saved width
+and per-diagram window placement separately from documents. While the inspector
+is already open, selecting another card of the same mode keeps the window
+stationary and replaces only its content; switching between a standalone note
+and a document restores or places that mode's window. After closing, reopening
+on the same diagram restores that mode's last window position unless that rect
+would substantially cover the newly selected item (more than 35% of its area)
+and a clearer side is available—in which case it moves beside the selection
+while keeping the reader's preferred size. If the anchor is unavailable, the
+Inspector opens at the canvas edge. You can
 [resize it immediately](#resizing-the-inspector-2026-12-26) or drag it over
-the diagram. `Home` or **Return Inspector** clears the saved position and
-places the card beside the current selection at its preferred size. The [header](#minimalist-viewer-chrome) stays visible as you scroll.
+the diagram. `Home` or **Return Inspector** clears the active mode's saved
+position and places the card beside the current selection at its preferred
+size. The [header](#minimalist-viewer-chrome) stays visible as you scroll.
 
 ### Minimalist viewer chrome
 
@@ -472,7 +477,7 @@ picker reaches every node/relation, the close button receives focus on a new
 inspection, and closing restores prior focus. The popup is nonmodal, so it does
 not trap Tab. On narrow screens the card opens within the viewer.
 
-The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. **Sources** starts collapsed and reserves scrollbar space so expanding **Note** or **Sources** never reflows wrapped lines. By default, the Inspector fits short notes tightly without empty whitespace and expands longer documents up to the available canvas height at a 760-pixel reading width. The header carries **Save layout to library** as an icon button beside **Dock Inspector to right**, **Reading settings**, and **Close** for node cards in **View**. The gear opens **Reading settings** to adjust width, fixed height (with **Fit height to content** to return to automatic height), and text zoom.
+The selected element names the dialog for assistive technology. Its title stays on the canvas. An unlabeled relationship uses its endpoints in source-to-target order. **Sources** starts collapsed and reserves scrollbar space so expanding **Note** or **Sources** never reflows wrapped lines. By default, the Inspector fits standalone card notes tightly at a 440-pixel width without empty whitespace and expands longer documents up to the available canvas height at a 760-pixel reading width. The header carries **Save layout to library** as an icon button beside **Dock Inspector to right**, **Reading settings**, and **Close** for node cards in **View**. The gear opens **Reading settings** to adjust width (separately for floating standalone notes, floating documents, and the docked Inspector), fixed height (with **Fit height to content** to return to automatic height), and text zoom.
 The canvas keeps its own zoom.
 
 ### Resizing the Inspector (2026-12-26)
@@ -488,11 +493,11 @@ and use `ArrowLeft`, `ArrowRight`, `Home` or `End`. The **Width** slider in
 Selecting, moving or resizing the card with a pointer leaves the header free
 of a blue outline. Tab still shows which control has keyboard focus.
 
-When you release the pointer, the browser saves the size. Width, height and
-text zoom apply to all documents on the same viewer host in this browser
-profile, even if the port changes. With cookies disabled, the fallback uses
-storage for the same host and port. With all storage disabled, controls operate
-in memory while the Inspector is open.
+When you release the pointer, the browser saves the size. Document width,
+standalone note width, docked width, height and text zoom persist independently
+on the same viewer host in this browser profile, even if the port changes. With
+cookies disabled, the fallback uses storage for the same host and port. With all
+storage disabled, controls operate in memory while the Inspector is open.
 
 The header's **Move** handle drags the card without moving or selecting the
 diagram. Other buttons, links and selectable text cannot start a drag. Focus the
@@ -502,12 +507,15 @@ card, release the pointer at the edge. **Return Inspector** appears on the visib
 canvas as soon as the card extends beyond an edge. Click it or focus it and
 press Enter to bring the same card back beside the selection. Its scroll
 position, open sections and reading settings are preserved. Home on the handle
-also returns the card. Window placement is remembered per diagram in the
-current session, including when the Inspector is closed and reopened, unless
-reopening would cover more than 35% of the newly selected item and a clearer
-position is available. Switching items while a visible Inspector is open keeps
-it stationary. Home and Return Inspector clear the remembered position. Reloading the page
-starts a fresh session. Position and evidence controls are local UI state.
+also returns the card. Window placement is remembered per diagram and mode
+(standalone note vs document) in the current session, including when the
+Inspector is closed and reopened, unless reopening would cover more than 35% of
+the newly selected item and a clearer position is available. Switching items
+within the same mode while a visible Inspector is open keeps it stationary;
+switching between a standalone note and a document restores or places that
+mode's window. Home and Return Inspector clear the active mode's remembered
+position. Reloading the page starts a fresh session. Position and evidence
+controls are local UI state.
 
 The selected outline or arrow is drawn with a heavier stroke in its existing
 color. Directly related shapes, lifelines and arrows get a lighter emphasis.

@@ -168,6 +168,30 @@ space for the minimum width, group actions under **More Inspector actions**
 so the title and **Close** stay visible. The [file picker](#choose-files-by-path-2026-12-16)
 keeps its own space so readers can still distinguish files by folder.
 
+## Compact width for standalone card notes (2026-12-31)
+
+Opening a short card note at the `760 px` document width (or an even wider
+saved document width) stretched a paragraph across one or two wide lines and
+covered nearby map branches. Floating standalone card notes (an authored note
+with no task preview or attached reading files, with or without citations) now
+open at a compact `440 px` default width with automatic height fitting,
+vertical scrolling for long notes, and their own saved width preference and
+per-diagram floating placement separate from document cards.
+
+Resizing a standalone note or adjusting **Width** in **Reading settings**
+updates only the standalone-note width (`280`–`1280 px`), leaving the `760 px`
+(or user-chosen) document width and docked width intact. Collapsing **Note** on
+a document card never hides a standalone note's prose.
+
+Reader example: on a wide canvas, open the **Confidence intervals** card whose
+only text is *"Report the estimate with its lower and upper bounds. Include the
+confidence level so readers can compare the result with the previous run."* It
+opens at `440 px` with immediate prose, no scrollbar, and neighboring branches
+still visible. Widen a Markdown document card to `1,100 px`, then narrow it to
+`360 px`; opening **Confidence intervals** after either change produces the
+same compact window and line breaks, and returning to the Markdown document
+restores its `1,100 px` or `360 px` width.
+
 ## Reason
 
 The project owner accepted this interaction after a task preview required a second action to reach its body. Readers select a card to read its source. Reading the source directly also avoids maintaining a second account in the diagram. Revisit the rule with the owner if a new primary format requires a different reading interaction.

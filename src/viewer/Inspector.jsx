@@ -1,7 +1,7 @@
 import { useEditor } from './EditorPreference.jsx';
 import { citationFilePath } from '../contract/index.js';
 import { hasHtmlOriginal, isLinkedMarkdown } from '../contract/readingMaterials.js';
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SourceEvidence } from './details/SourceEvidence.jsx';
 import { htmlMetaFor, htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
 import { MaterialPathPicker } from './details/MaterialPathPicker.jsx';
@@ -168,13 +168,29 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const reading = useInspectorReadingSettings();
   const changeReading = reading.change;
   const focusKey = `${focus.kind}:${focus.id}`;
+  const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
+  const taskPreview = originalBinding?.previews?.get(focus.id);
+  const readingIds = item && !taskPreview ? itemMaterials(model.reading, item.id) : [];
+  const standaloneNote = Boolean(item && !taskPreview && !readingIds.length && textField(item.body));
+  const preferredSize = useMemo(
+    () => (standaloneNote ? { ...reading.values, width: reading.noteWidth } : reading.values),
+    [standaloneNote, reading.values, reading.noteWidth],
+  );
+  const commitFloatingSize = useCallback(changes => {
+    if (standaloneNote && changes.width !== undefined) {
+      const { width, ...rest } = changes;
+      changeReading({ ...rest, noteWidth: width });
+      return;
+    }
+    changeReading(changes);
+  }, [changeReading, standaloneNote]);
   const [docked, setDocked] = useState(() => readStorageFlag(INSPECTOR_DOCKED_KEY));
   const [dockDragWidth, setDockDragWidth] = useState(null);
   const [dockMaxWidth, setDockMaxWidth] = useState(inspectorSizeLimits.width.max);
   const dockDragRef = useRef(null);
   const dockDragWidthRef = useRef(null);
   const { headerRef, returnRef, geometry, handleGeometry, fitHeight, size, dragging, parked, showReturn, startDrag, finishDrag, moveByKeyboard, recover, changeSettings } =
-    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, reading.values, reading.change, { fitHeight: !reading.fixedHeight, reachViewerBottom: true, docked });
+    useInspectorPosition(cardRef, getPlacement, diagramKey, JSON.stringify([diagramKey, focus.kind, focus.id]), positions, preferredSize, commitFloatingSize, { fitHeight: !reading.fixedHeight, reachViewerBottom: true, docked, sizeMode: standaloneNote ? 'note' : 'document' });
   const stopDockDrag = useCallback((commit = false) => {
     const drag = dockDragRef.current;
     dockDragRef.current = null;
@@ -261,8 +277,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     });
   };
   const settingsId = useId();
-  const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
-  const taskPreview = originalBinding?.previews?.get(focus.id);
   const taskDocument = useTaskDocument(taskPreview, originalBinding?.readOriginal);
   const waitingToRestore = Boolean(restoreState && taskPreview && !taskDocument);
   const canRestore = Boolean(restoreState && (!taskPreview || taskDocument?.record));
@@ -303,7 +317,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
     return stop;
   }, [focus.kind, focus.id, restoreState, waitingToRestore, canRestore, showSources]);
   const outline = useMarkdownOutline(cardRef, headerRef, restoreState);
-  const readingIds = item && !taskPreview ? itemMaterials(model.reading, item.id) : [];
   const toggleNotes = () => {
     setNotesHidden(previous => {
       const next = !previous;
@@ -384,7 +397,6 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   if (!item) return null;
   const title = inspectorTitle(focus, item, indexes, taskPreview, taskDocument);
   const branchAction = branchExpanded ? 'Collapse branch' : 'Expand branch';
-  const standaloneNote = !taskPreview && !readingIds.length && Boolean(textField(item.body));
   const activeDockWidth = dockDragWidth ?? reading.dockWidth;
   const dockMinWidth = Math.min(inspectorSizeLimits.width.min, dockMaxWidth);
   const effectiveDockWidth = Math.max(dockMinWidth, Math.min(dockMaxWidth, activeDockWidth));
