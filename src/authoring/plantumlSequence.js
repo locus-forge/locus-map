@@ -129,25 +129,29 @@ function matchesWithin(path, frames, within) {
     && within.every((seg, i) => stripBrackets(seg) === stripBrackets(path[i]))) {
     return true;
   }
-  const segments = (typeof within === 'string' ? [within] : within).map(normalizeSegment);
+  const rawSegments = typeof within === 'string' ? [within] : within;
+  const normSegments = rawSegments.map(normalizeSegment);
+  const bareSegments = rawSegments.map(stripBrackets);
   function matchFrom(frameIdx, segIdx) {
-    if (segIdx === segments.length) return true;
+    if (segIdx === rawSegments.length) return true;
     if (frameIdx === frames.length) return false;
     const frame = frames[frameIdx];
-    const seg = segments[segIdx];
+    const normSeg = normSegments[segIdx];
+    const bareSeg = bareSegments[segIdx];
     const openerFull = normalizeSegment(frame.openerLabel ? `${frame.type} ${frame.openerLabel}` : frame.type);
     const openerBare = frame.openerLabel ? stripBrackets(frame.openerLabel) : '';
     if (frame.branchLabel !== undefined) {
       const branchFull = normalizeSegment(frame.branchLabel ? `else ${frame.branchLabel}` : 'else');
       const branchBare = frame.branchLabel ? stripBrackets(frame.branchLabel) : '';
-      const matchesBranch = candidate => candidate === branchFull || (branchBare !== '' && candidate === branchBare);
-      if (seg === openerFull && segIdx + 1 < segments.length && matchesBranch(segments[segIdx + 1])) {
+      const matchesBranchAt = idx => normSegments[idx] === branchFull
+        || (branchBare !== '' && bareSegments[idx] === branchBare);
+      if (normSeg === openerFull && segIdx + 1 < rawSegments.length && matchesBranchAt(segIdx + 1)) {
         if (matchFrom(frameIdx + 1, segIdx + 2)) return true;
       }
-      if (matchesBranch(seg)) {
+      if (matchesBranchAt(segIdx)) {
         if (matchFrom(frameIdx + 1, segIdx + 1)) return true;
       }
-    } else if (seg === openerFull || (openerBare !== '' && seg === openerBare)) {
+    } else if (normSeg === openerFull || (openerBare !== '' && bareSeg === openerBare)) {
       if (matchFrom(frameIdx + 1, segIdx + 1)) return true;
     }
     return matchFrom(frameIdx + 1, segIdx);
@@ -176,20 +180,6 @@ export function bindMessages(declarations, events, groups, rename) {
   }
 
   return declarations.map(({ id, from, to, label, within, occurrence, ...metadata }) => {
-    if (label !== undefined && (typeof label !== 'string' || !label.trim())) {
-      reject('Use a non-empty string for message label when provided.', 'PLANTUML_BINDING');
-    }
-    if (occurrence !== undefined && (typeof occurrence !== 'number' || !Number.isInteger(occurrence) || occurrence < 1)) {
-      reject('Use a positive integer (>= 1) for message occurrence.', 'PLANTUML_BINDING');
-    }
-    if (within !== undefined) {
-      const validString = typeof within === 'string' && within.trim().length > 0;
-      const validArray = Array.isArray(within) && within.length > 0
-        && within.every(name => typeof name === 'string' && name.trim().length > 0);
-      if (!validString && !validArray) {
-        reject('Use a non-empty string or array of enclosing group or branch labels for within.', 'PLANTUML_BINDING');
-      }
-    }
     const expectedLabel = label === undefined ? undefined : label.trim();
     const hits = indexedMessages.filter(({ event, within: path, frames }) =>
       event.from === from && event.to === to

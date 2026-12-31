@@ -239,7 +239,11 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       if (sourceBytes.byteLength > BUNDLE_LIMITS.bundleBytes) {
         throw new MapAuthoringError([{ code: 'SOURCE_SIZE_LIMIT', path: sourceFile, message: 'Diagram source exceeds the size limit.' }]);
       }
-      sourceText = Buffer.isBuffer(sourceBytes) ? sourceBytes.toString('utf8') : new TextDecoder('utf-8', { fatal: true }).decode(sourceBytes);
+      try {
+        sourceText = new TextDecoder('utf-8', { fatal: true }).decode(sourceBytes);
+      } catch {
+        throw new MapAuthoringError([{ code: 'INVALID_UTF8', path: sourceFile, message: 'Diagram source JSON must be valid UTF-8.' }]);
+      }
     } else {
       sourceText = emittedSource ?? admittedSource?.toString('utf8') ?? await readFile(sourceFile, 'utf8').catch(error => {
         throw new MapAuthoringError([{ code: 'SOURCE_UNREADABLE', path: '/source', message: error.message }]);
@@ -277,7 +281,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
         transferDiagnostics = transfer.diagnostics;
         inputs = transfer.inputs;
       } else if (isDrawSceneSource(rawParsed)) {
-        if (duplicateJsonKeys(sourceText).length) {
+        if (!isJsonSource && duplicateJsonKeys(sourceText).length) {
           throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: sourceFile, message: 'Diagram source JSON contains duplicate keys.' }]);
         }
         source = validateDrawSceneSource(rawParsed);

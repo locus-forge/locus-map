@@ -20,8 +20,8 @@ export async function runTopicGenerator(filePath, bytes, cwd) {
   });
 }
 
-function parseJsonDiagramOrDrawScene(text, filePath, extractMaterials) {
-  if (duplicateJsonKeys(text).length) {
+function parseJsonDiagramOrDrawScene(text, filePath, extractMaterials, { duplicateChecked = false } = {}) {
+  if (!duplicateChecked && duplicateJsonKeys(text).length) {
     throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: filePath, message: 'Diagram source JSON contains duplicate keys.' }]);
   }
   let parsed;
@@ -119,7 +119,7 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.hasOwn(parsed, 'plantuml')) {
         throw new Error('Build the PlantUML companion as its own topic, then attach the saved .locus-map.json.');
       }
-      ({ source, drawBindings } = parseJsonDiagramOrDrawScene(text, filePath));
+      ({ source, drawBindings } = parseJsonDiagramOrDrawScene(text, filePath, undefined, { duplicateChecked: true }));
     } else throw new Error('Unsupported canvas source format.');
     if (isDrawSceneSource(source)) {
       const { model, chain, scene } = compileDrawSceneSource(source, drawBindings, { validated: true });

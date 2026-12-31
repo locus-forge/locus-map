@@ -1,5 +1,5 @@
 import { copyJson } from '../bundle/safety.js';
-import { LIMITS } from '../contract/safety.js';
+import { LIMITS, isReservedKey } from '../contract/safety.js';
 import { actorStrokes, objectGroup } from '../adapter/plantuml.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 import { bindFragments, bindLegend, bindMessages, readSequence } from './plantumlSequence.js';
@@ -216,9 +216,10 @@ function deriveIdFromFilePath(filePath) {
 
 function extractPumlTitle(lines) {
   if (!Array.isArray(lines)) return undefined;
+  const scopes = [''];
   let textEnd;
   let titleLines;
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     if (textEnd) {
       if (line.toLowerCase().replace(/^end\s+/u, 'end') === textEnd) {
         if (titleLines) return titleLines.join(' ').trim() || undefined;
@@ -228,10 +229,18 @@ function extractPumlTitle(lines) {
       }
       continue;
     }
+    if (line === '}') {
+      if (scopes.length > 1) scopes.pop();
+      continue;
+    }
+    const scope = scopes.at(-1);
+    if (scope === null || line === '{') continue;
     if (/^<style>$/iu.test(line)) { textEnd = '</style>'; continue; }
-    const singleTitle = /^title\s+(.+)$/iu.exec(line);
-    if (singleTitle) return singleTitle[1].trim() || undefined;
-    if (/^title$/iu.test(line)) { textEnd = 'endtitle'; titleLines = []; continue; }
+    if (scopes.length === 1) {
+      const singleTitle = /^title\s+(.+)$/iu.exec(line);
+      if (singleTitle) return singleTitle[1].trim() || undefined;
+      if (/^title$/iu.test(line)) { textEnd = 'endtitle'; titleLines = []; continue; }
+    }
     const prose = /^(?:(?:left|right|center)\s+)?(header|footer|caption)$/iu.exec(line)
       ?? /^(legend)(?:\s+(?:left|right|center|top|bottom)){0,2}$/iu.exec(line);
     if (prose) { textEnd = 'end' + prose[1].toLowerCase(); continue; }
@@ -239,6 +248,13 @@ function extractPumlTitle(lines) {
     if (note) {
       const target = note[2].trim().replace(/"(?:[^"\\]|\\.)*"/gu, '""').replaceAll('::', '');
       if (!target.startsWith('""') && !target.includes(':')) textEnd = 'end' + note[1].toLowerCase();
+      continue;
+    }
+    const { alias, boundary } = entityDeclaration(line);
+    const skin = /^skinparam\b/iu.test(line);
+    const container = /^(?:rectangle|card|node|frame|cloud|database|folder|storage|artifact|component|file|state)\b/iu.test(line);
+    if ((alias || skin || container || /^together\b/iu.test(line)) && (line.endsWith('{') || lines[i + 1] === '{')) {
+      scopes.push(skin || (alias && !boundary) ? null : 'block');
     }
   }
   return undefined;
@@ -280,21 +296,40 @@ function resolveTargetName(key, available, kindLabel = 'alias') {
   fail('Missing ' + kindLabel + ' "' + key + '". Use the exact transfer name, including its enclosing namespace.', 'PLANTUML_MISSING');
 }
 
-function remapSequenceMaterials(materials, resolvedObjects) {
+function checkAndRemapMaterials(materials, resolvedObjects, remapSuffixes) {
   if (!record(materials)) return materials;
   const suffixToTarget = new Map();
-  for (const [objectKey, { targetName }] of resolvedObjects) {
-    if (objectKey !== targetName) suffixToTarget.set(objectKey, targetName);
+  if (remapSuffixes) {
+    for (const [objectKey, { targetName }] of resolvedObjects) {
+      if (objectKey !== targetName) suffixToTarget.set(objectKey, targetName);
+    }
   }
-  if (!suffixToTarget.size) return materials;
   const remapMap = map => {
     if (!record(map)) return map;
     const next = {};
     for (const [key, entries] of Object.entries(map)) {
+      if (isReservedKey(key)) fail('Unsupported materials key "' + key + '".', 'PLANTUML_BINDING');
       const mapped = suffixToTarget.get(key) ?? key;
-      next[mapped] = Object.hasOwn(next, mapped) && Array.isArray(next[mapped]) && Array.isArray(entries)
-        ? [...next[mapped], ...entries]
-        : entries;
+      if (isReservedKey(mapped)) fail('Unsupported materials key "' + mapped + '".', 'PLANTUML_BINDING');
+      if (Object.hasOwn(next, mapped)) {
+        const prev = next[mapped];
+        if (!Array.isArray(prev) || !prev.length || !Array.isArray(entries) || !entries.length) {
+          fail('Conflicting or invalid materials entries for "' + mapped + '".', 'PLANTUML_BINDING');
+        }
+        Object.defineProperty(next, mapped, {
+          value: [...prev, ...entries],
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      } else {
+        Object.defineProperty(next, mapped, {
+          value: entries,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      }
     }
     return next;
   };
@@ -317,6 +352,7 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
   const metadata = ['summary', 'details', 'detailsFormat', 'sources', 'status', 'materials', 'breadcrumb', 'kindLabel', 'statusLabel'];
   const normalizedObjects = new Map();
   for (const [key, item] of Object.entries(objects)) {
+    if (isReservedKey(key)) fail('Unsupported object key "' + key + '".', 'PLANTUML_BINDING');
     checkFields(item, [...metadata, 'kind', 'links', 'technical'], key);
     normalizedObjects.set(key, normalizeCompanionItem(item, key));
   }
@@ -384,7 +420,7 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
       return participantNode(name, label, itemMetadata, names.get(name) ?? [], spec, rename);
     });
     if ([...names.keys()].some(name => !participants.has(name))) fail('The transfer contains a participant absent from the source.');
-    effectiveMaterials = remapSequenceMaterials(materials, resolvedObjects);
+    effectiveMaterials = checkAndRemapMaterials(materials, resolvedObjects, true);
     const resolvedMessages = normalizedMessages.map(item => ({
       ...item,
       from: resolveTargetName(item.from, participants, 'participant'),
@@ -397,6 +433,7 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
     if (normalizedMessages.length) {
       fail('Message and relation selectors require a sequence. Bind C4 containers or classes by their names.');
     }
+    effectiveMaterials = checkAndRemapMaterials(materials, resolvedObjects, false);
     checkEntityNames(lines, names, new Set(targetToObjectKey.keys()));
     plantuml = { kind: 'entities', objects: Object.create(null) };
     nodes = [...resolvedObjects.entries()].map(([objectKey, { targetName, metadata: itemMetadata }]) =>

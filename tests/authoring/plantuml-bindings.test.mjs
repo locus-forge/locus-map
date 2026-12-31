@@ -1128,4 +1128,88 @@ test('unique dotted suffix resolves C4/class entities and sequence participants 
   assert.equal(compiledSeq.model.nodes.find(n => n.id === 'shop.catalog').body, 'Catalog service');
   assert.equal(compiledSeq.model.edges[0].to, 'shop.catalog');
   assert.deepEqual(extracted.materials.items['shop.catalog'], ['materials/cat.md']);
+
+  // Reserved keys (__proto__, constructor, prototype) and malformed colliding materials entries are rejected.
+  const protoMaterials = JSON.parse('{"__proto__":{"polluted":true},"catalog":["materials/cat.md"]}');
+  assert.throws(() => bindPlantumlScene({ ...seqDecl, materials: protoMaterials }, seqScene, seqLines), diagnostic('PLANTUML_BINDING'));
+  assert.throws(() => bindPlantumlScene({ ...seqDecl, materials: { items: protoMaterials } }, seqScene, seqLines), diagnostic('PLANTUML_BINDING'));
+  assert.throws(() => bindPlantumlScene({
+    ...seqDecl,
+    materials: { catalog: 'NOT-AN-ARRAY', 'shop.catalog': ['materials/cat.md'] },
+  }, seqScene, seqLines), diagnostic('PLANTUML_BINDING'));
+  assert.throws(() => bindPlantumlScene({
+    ...seqDecl,
+    materials: { catalog: [], 'shop.catalog': ['materials/cat.md'] },
+  }, seqScene, seqLines), diagnostic('PLANTUML_BINDING'));
+  assert.throws(() => bindPlantumlScene({
+    ...spec,
+    objects: JSON.parse('{"__proto__":{},"api":{}}'),
+    messages: [],
+  }, seqScene, seqLines), diagnostic('PLANTUML_BINDING'));
+
+  // Class member lines starting with `title` inside `{ ... }` never masquerade as a diagram title.
+  const bookScene = entities();
+  for (const e of bookScene.elements) {
+    if (e.customData.plantuml.name === 'Order') e.customData.plantuml.name = 'Book';
+  }
+  const untitledClass = bindPlantumlScene(
+    { objects: { Book: { summary: 'Catalog record' } }, messages: [] },
+    bookScene,
+    ['class Book {', '  title : String', '}'],
+    { filePath: '/tmp/book-domain.notes.json' },
+  );
+  assert.equal(untitledClass.source.id, 'book-domain');
+  assert.equal(untitledClass.source.title, 'book-domain');
+});
+
+test('within preserves case on bare group labels that start with block keywords and JSON source rejects invalid UTF-8', async t => {
+  // Group label starting with "Critical" (a block keyword) matches bare string and mixed path forms.
+  const groupScene = sequence();
+  const groupTab = groupScene.elements.find(e => e.id === 'type');
+  groupTab.text = groupTab.originalText = 'Critical path';
+  groupScene.elements = groupScene.elements.filter(e => !['guard', 'separator', 'fallback'].includes(e.id) && !e.id.includes('#3'));
+  for (const stem of groupScene.elements.filter(e => Array.isArray(e.boundElements))) {
+    stem.boundElements = stem.boundElements.filter(ref => ref.id !== 'api->web#3');
+  }
+  const groupLines = [
+    'autonumber', 'participant "Web" as web', 'participant "Orders" as api',
+    'group Critical path', 'web -> api : Submit', 'api --> web : Receipt', 'end',
+  ];
+  for (const within of ['Critical path', 'group Critical path', 'GROUP Critical path', ['Critical path']]) {
+    const { model } = compile({
+      ...spec,
+      messages: [{ id: 'send', from: 'web', to: 'api', label: 'Submit', within }],
+    }, groupScene, groupLines);
+    assert.equal(model.plantuml.events[1].edge, 'send', JSON.stringify(within));
+  }
+
+  // Nested group + alt path with capitalized keyword-prefixed bare group label.
+  const nestedScene = sequence();
+  nestedScene.elements.push(
+    element('rectangle', 'outer1', 10, 32, 280, 185, { kind: 'shape', part: 'shape' }),
+    element('rectangle', 'outer2', 10, 32, 280, 185, { kind: 'shape', part: 'shape' }),
+    element('rectangle', 'outerTab', 10, 32, 90, 18, { kind: 'shape', part: 'shape' }, 'outerTitle'),
+  );
+  // Insert outer group caption before inner `alt` caption in document order.
+  const altIndex = nestedScene.elements.findIndex(e => e.id === 'type');
+  nestedScene.elements.splice(altIndex, 0,
+    element('text', 'outerCaption', 14, 34, 80, 14, { kind: 'shape', part: 'shape' }, 'outerTitle', 'Critical path'));
+  const nestedLines = [
+    'autonumber', 'participant "Web" as web', 'participant "Orders" as api',
+    'group Critical path', 'alt allowed', 'web -> api : Submit', 'api --> web : Receipt', 'else denied', 'api --> web : Rejected', 'end', 'end',
+  ];
+  const nestedBound = compile({
+    ...spec,
+    messages: [{ id: 'send', from: 'web', to: 'api', label: 'Submit', within: ['Critical path', 'alt allowed'] }],
+  }, nestedScene, nestedLines);
+  assert.equal(nestedBound.model.plantuml.events[2].edge, 'send');
+
+  // Invalid UTF-8 bytes in a .json source fail deterministically with INVALID_UTF8.
+  const { root, topic } = await workspace(t);
+  const badUtf8 = join(topic, 'bad.notes.json');
+  await writeFile(badUtf8, Buffer.from([0x7b, 0x22, 0xff, 0xfe, 0x22, 0x7d]));
+  await assert.rejects(
+    buildDiagram({ sourcePath: badUtf8, outputDir: join(root, 'out-bad-utf8') }),
+    diagnostic('INVALID_UTF8'),
+  );
 });
