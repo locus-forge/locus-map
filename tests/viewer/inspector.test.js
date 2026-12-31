@@ -172,7 +172,7 @@ const cardCode = cardBuild.outputFiles[0].text.replaceAll('from "react"', `from 
 const { MeaningFirst } = await import(`data:text/javascript;base64,${Buffer.from(cardCode).toString('base64')}`);
 const settingsBuild = await build({ entryPoints: [new URL('../../src/viewer/details/InspectorReadingSettings.jsx', import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm', external: ['react'] });
 const settingsCode = settingsBuild.outputFiles[0].text.replaceAll('from "react"', `from '${pathToFileURL(require.resolve('react')).href}'`);
-const { DEFAULT_DOCK_WIDTH, resolveInspectorDockWidth, resolveInspectorReadingPreferences } = await import(`data:text/javascript;base64,${Buffer.from(settingsCode).toString('base64')}`);
+const { DEFAULT_DOCK_WIDTH, DEFAULT_NOTE_WIDTH, resolveInspectorDockWidth, resolveInspectorNoteWidth, resolveInspectorReadingPreferences } = await import(`data:text/javascript;base64,${Buffer.from(settingsCode).toString('base64')}`);
 
 test('inspector reading preferences default to 760x720, migrate customized v1 fields, and preserve explicit v2 values', () => {
   assert.deepEqual(resolveInspectorReadingPreferences(null, null), { width: 760, height: 720, zoom: 100 });
@@ -197,6 +197,13 @@ test('inspector reading preferences default to 760x720, migrate customized v1 fi
   assert.equal(resolveInspectorDockWidth({ dockWidth: 640 }), 640);
   assert.equal(resolveInspectorDockWidth({ dockWidth: 120 }), 280);
   assert.equal(resolveInspectorDockWidth({ dockWidth: 5000 }), 1280);
+  // Standalone note width defaults to 440px and clamps independently of document and docked widths.
+  assert.equal(resolveInspectorNoteWidth(null), DEFAULT_NOTE_WIDTH);
+  assert.equal(DEFAULT_NOTE_WIDTH, 440);
+  assert.equal(resolveInspectorNoteWidth({ width: 1100, dockWidth: 640 }), 440);
+  assert.equal(resolveInspectorNoteWidth({ noteWidth: 520 }), 520);
+  assert.equal(resolveInspectorNoteWidth({ noteWidth: 120 }), 280);
+  assert.equal(resolveInspectorNoteWidth({ noteWidth: 5000 }), 1280);
 });
 function accessibleFixture() {
   const node = (id, label, kind, notation, type) => ({ id, label, kind, status: 'current', body: label + ' full explanation.', evidence: [], notation: { type: notation },

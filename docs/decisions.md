@@ -112,6 +112,8 @@ plain text with a blank line between blocks.
 
 [Keep Inspector actions beside the title](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#keep-inspector-actions-beside-the-title-2026-12-28) keeps a narrow note on one header line and leaves path selection on the diagram toolbar.
 
+[Compact width for standalone card notes](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#compact-width-for-standalone-card-notes-2026-12-31) opens floating standalone notes at a `440 px` auto-height default with their own saved width and per-diagram placement separate from `760 px` document cards.
+
 [One text owner per element and unwrapped note cards](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27) separates inline note cards from Markdown-backed document cards, renders note-only cards directly as unwrapped prose, scopes legacy `Note` callouts to the primary material, and pairs the sticky header `1/N` path picker with a collapsible **Attached files · N** list.
 
 [Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) limits new Editorial builds to the current version. Saved documents keep their profile. [Composition and named styles](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#composition-and-named-styles) puts the reader’s question first.
