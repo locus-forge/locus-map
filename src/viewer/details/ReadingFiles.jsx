@@ -182,7 +182,7 @@ function MarkdownMaterial({ file, assetUrls, linkedId }) {
   </article>;
 }
 
-function LinkedMarkdown({ file, id, read, noSourceRoot = false, onStatus }) {
+export function LinkedMarkdown({ file, id, read, noSourceRoot = false, onStatus }) {
   const { sourcePath } = file;
   const [loaded, setLoaded] = useState(null);
   useEffect(() => {

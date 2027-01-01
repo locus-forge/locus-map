@@ -6,8 +6,10 @@ import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
 import { SEMANTIC_MAPPING_VERSION } from '../contract/documentVersions.js';
 import { isValidDiagramType } from '../contract/diagramType.js';
 import { deepFreeze, isReservedKey } from '../contract/safety.js';
+import { validateNodeCoverage } from '../contract/adrs.js';
 import { copyJson as copyBundleJson } from '../bundle/safety.js';
 import { MapAuthoringError } from './mapAuthoring.js';
+import { compileAuthorNodeAdrs, validateAuthorNodeAdrs } from './nodeAdrs.js';
 
 const ROOT_KEYS = new Set([
   'schemaVersion',
@@ -36,6 +38,8 @@ const NODE_KEYS = new Set([
   'sources',
   'links',
   'technical',
+  'coverage',
+  'adrs',
   'elementIds',
   'anchorId',
 ]);
@@ -381,6 +385,16 @@ export function validateDrawSceneSource(input, drawBindings = null) {
         }
         if (Object.hasOwn(node, 'anchorId') && (typeof node.anchorId !== 'string' || !node.anchorId)) {
           report('DRAW_SCENE_INVALID_BINDING', `${path}/anchorId`, 'anchorId must be a non-empty scene element ID.');
+        }
+        if (Object.hasOwn(node, 'coverage')) {
+          for (const diagnostic of validateNodeCoverage(node.coverage, `${path}/coverage`)) {
+            report(diagnostic.code, diagnostic.path, diagnostic.message);
+          }
+        }
+        if (Object.hasOwn(node, 'adrs')) {
+          for (const diagnostic of validateAuthorNodeAdrs(node.adrs, `${path}/adrs`)) {
+            report(diagnostic.code, diagnostic.path, diagnostic.message);
+          }
         }
       }
     }
@@ -802,6 +816,8 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       ...(node.sources !== undefined ? { sources: node.sources } : {}),
       ...(node.links !== undefined ? { links: node.links } : {}),
       ...(node.technical !== undefined ? { technical: node.technical } : {}),
+      ...(node.coverage !== undefined ? { coverage: node.coverage } : {}),
+      ...(node.adrs !== undefined ? { adrs: compileAuthorNodeAdrs(node.adrs, `${path}/adrs`) } : {}),
     };
   });
 

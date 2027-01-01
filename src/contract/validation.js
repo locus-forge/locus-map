@@ -1,5 +1,6 @@
 import { supportsDecision } from '@locus-forge/locus-draw/source';
-import { validateReadingMaterials } from './readingMaterials.js';
+import { isLinkedMarkdown, isReadingFragment, validateReadingMaterials } from './readingMaterials.js';
+import { isAdrStableId, validateNodeAdrs, validateNodeCoverage } from './adrs.js';
 import { archimateModelDiagnostics } from './archimateNotation.js';
 import { ALL_PRESENTATION_PROFILES, SCENARIO_PROFILE, isDrawSceneProfile, scenarioRoleDiagnostics } from './presentationProfile.js';
 import { LIMITS, isPlainText, isPortablePath, isReservedKey, isSafeUrl, pointer } from './safety.js';
@@ -162,7 +163,7 @@ export function checkModel(model, report) {
     });
   }
   function node(value, path) {
-    if (!object(value, path, ['id', 'label', 'body', 'status', 'evidence'], ['kind', 'category', 'technical', 'imageRef', 'links', 'notation', 'sources', 'bodyFormat'])) return;
+    if (!object(value, path, ['id', 'label', 'body', 'status', 'evidence'], ['kind', 'category', 'technical', 'imageRef', 'links', 'notation', 'sources', 'bodyFormat', 'coverage', 'adrs'])) return;
     id(value.id, at(path, 'id'));
     text(value.label, at(path, 'label'), 256);
     bodyFormat(value, path);
@@ -174,6 +175,16 @@ export function checkModel(model, report) {
     if (has(value, 'category')) text(value.category, at(path, 'category'), 256);
     if (has(value, 'technical')) technical(value.technical, at(path, 'technical'));
     if (has(value, 'sources')) citations(value.sources, at(path, 'sources'));
+    if (has(value, 'coverage')) {
+      for (const diagnostic of validateNodeCoverage(value.coverage, at(path, 'coverage'))) {
+        report(diagnostic.code, diagnostic.path, diagnostic.message);
+      }
+    }
+    if (has(value, 'adrs')) {
+      for (const diagnostic of validateNodeAdrs(value.adrs, at(path, 'adrs'), { allowCompiledFileBinding: true, isFragment: isReadingFragment })) {
+        report(diagnostic.code, diagnostic.path, diagnostic.message);
+      }
+    }
     if (has(value, 'imageRef')) id(value.imageRef, at(path, 'imageRef'));
     if (has(value, 'links')) array(value.links, at(path, 'links'), 20, (link, p) => {
       if (!object(link, p, ['label', 'href'])) return;
@@ -450,6 +461,16 @@ function checkReferences(model, report) {
       });
       if (collection === 'nodes') {
         if (has(item, 'imageRef') && !assetIds.has(item.imageRef)) report('BROKEN_REFERENCE', `${path}/imageRef`, 'Image reference is absent from the asset catalog.');
+        if (Array.isArray(item.adrs)) {
+          const readingFiles = isRecord(model.reading?.files) ? model.reading.files : null;
+          item.adrs.forEach((adr, index) => {
+            if (!isRecord(adr) || !has(adr, 'fileId') || !isAdrStableId(adr.fileId)) return;
+            const file = readingFiles && has(readingFiles, adr.fileId) ? readingFiles[adr.fileId] : null;
+            if (!file || (file.kind !== 'markdown' && !isLinkedMarkdown(file))) {
+              report('INVALID_READING_MATERIAL', `${path}/adrs/${index}/fileId`, 'ADR fileId must reference a Markdown file in model.reading.files.');
+            }
+          });
+        }
       } else {
         for (const endpoint of ['from', 'to']) if (!nodeIds.has(item[endpoint])) report('BROKEN_REFERENCE', `${path}/${endpoint}`, 'Edge endpoint must reference an existing node.');
         if (model.layout?.family === 'sequence' && item.kind !== 'sequence') report('INVALID_SEQUENCE', `${path}/kind`, 'The sequence family supports only explicitly ordered sequence messages.');
