@@ -223,6 +223,7 @@ function edgeTextDiagnostic(edge, element) {
 
 const DRAW_SCENE_NODE_ROLES = new Set(['shape', 'part']);
 const DRAW_SCENE_EDGE_ROLES = new Set(['arrow', 'label', 'part']);
+const DRAW_SCENE_PAGE_ROLES = new Set(['area-shape', 'area-part']);
 const DRAW_SCENE_ALLOWED_TYPES = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'text', 'line', 'freedraw']);
 const DRAW_SCENE_FORBIDDEN_CUSTOM_KEYS = ['locusMapPresentation', 'locusMapAutoRoute', 'locusMapLabelAnchor', 'locusMapGroupGeometry'];
 
@@ -242,6 +243,7 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
   const mappingVersion = mappingVersionForView(model);
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
   const edges = new Map(model.edges.map(edge => [edge.id, edge]));
+  const areas = new Map((model.layout?.areas ?? []).map(area => [`area:${area.id}`, area]));
   const byId = new Map();
   const anchors = new Map();
   const edgeLabels = new Map();
@@ -287,9 +289,11 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       && Object.keys(mapping).sort().join(',') === MAPPING_KEYS.join(',')
       && mapping.version === mappingVersion && mapping.modelId === model.id;
     const allowedRoles = mapping.kind === 'node' ? DRAW_SCENE_NODE_ROLES
-      : mapping.kind === 'edge' ? DRAW_SCENE_EDGE_ROLES : null;
+      : mapping.kind === 'edge' ? DRAW_SCENE_EDGE_ROLES
+        : mapping.kind === 'page' ? DRAW_SCENE_PAGE_ROLES : null;
     const target = mapping.kind === 'node' ? nodes.get(mapping.semanticId)
-      : mapping.kind === 'edge' ? edges.get(mapping.semanticId) : null;
+      : mapping.kind === 'edge' ? edges.get(mapping.semanticId)
+        : mapping.kind === 'page' ? areas.get(mapping.semanticId) : null;
     if (!exact || !target || !allowedRoles?.has(mapping.role)) {
       report('UNKNOWN_MAPPING', element, 'The element has an unknown, incomplete, or cross-view semantic mapping.');
       continue;
@@ -299,8 +303,12 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       continue;
     }
     const isAnchor = (mapping.kind === 'node' && mapping.role === 'shape')
-      || (mapping.kind === 'edge' && mapping.role === 'arrow');
+      || (mapping.kind === 'edge' && mapping.role === 'arrow')
+      || (mapping.kind === 'page' && mapping.role === 'area-shape');
     if (isAnchor) {
+      if (mapping.kind === 'page' && !['rectangle', 'diamond', 'ellipse'].includes(element.type)) {
+        report('AREA_TYPE_CHANGED', element, 'Area boundaries require a container shape (rectangle, diamond, or ellipse).');
+      }
       const anchorKey = `${mapping.kind}\u0000${mapping.semanticId}`;
       if (anchors.has(anchorKey)) {
         report('DUPLICATE_MAPPING', element, `Semantic anchor ${mapping.kind}:${mapping.semanticId} occurs more than once.`);
@@ -321,10 +329,38 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       report('MISSING_NODE_OCCURRENCE', null, `Node ${node.id} needs one active canonical anchor mapping.`);
     }
   }
+  for (const area of model.layout?.areas ?? []) {
+    const areaShape = anchors.get(`page\u0000area:${area.id}`);
+    if (!areaShape) {
+      report('MISSING_AREA_OCCURRENCE', null, `Area ${area.id} needs one active canonical boundary anchor mapping.`);
+      continue;
+    }
+    for (const memberId of area.nodeIds ?? []) {
+      const child = anchors.get(`node\u0000${memberId}`);
+      if (active(areaShape) && active(child) && !containsBox(areaShape, child)) {
+        report('CONTAINMENT_CHANGED', child, `Node ${memberId} is outside its declared area boundary ${area.id}.`);
+      }
+    }
+    if (area.parentId) {
+      const parentAreaShape = anchors.get(`page\u0000area:${area.parentId}`);
+      if (active(parentAreaShape) && active(areaShape) && !containsBox(parentAreaShape, areaShape)) {
+        report('CONTAINMENT_CHANGED', areaShape, `Area ${area.id} is outside its declared parent area boundary ${area.parentId}.`);
+      }
+    }
+  }
   for (const edge of model.edges) {
+    if (edge.kind === 'contains') {
+      const parent = anchors.get(`node\u0000${edge.from}`);
+      const child = anchors.get(`node\u0000${edge.to}`);
+      if (active(parent) && active(child) && !containsBox(parent, child)) {
+        report('CONTAINMENT_CHANGED', child, 'The component is outside its model-defined owner boundary.');
+      }
+    }
     const arrow = anchors.get(`edge\u0000${edge.id}`);
     if (!arrow) {
-      report('MISSING_EDGE_OCCURRENCE', null, `Edge ${edge.id} needs one active canonical anchor mapping.`);
+      if (edge.kind !== 'contains') {
+        report('MISSING_EDGE_OCCURRENCE', null, `Edge ${edge.id} needs one active canonical anchor mapping.`);
+      }
       continue;
     }
     if (arrow.type !== 'arrow') continue;
@@ -405,7 +441,11 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       }
       if (actual.type !== previous.type) {
         report(
-          prevMapping.kind === 'edge' ? 'EDGE_TYPE_CHANGED' : 'NODE_TYPE_CHANGED',
+          prevMapping.kind === 'edge'
+            ? 'EDGE_TYPE_CHANGED'
+            : prevMapping.kind === 'page'
+              ? 'AREA_TYPE_CHANGED'
+              : 'NODE_TYPE_CHANGED',
           actual,
           'Live edits cannot change the primitive type of a mapped semantic element.',
         );
@@ -413,7 +453,11 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       if (previous.type === 'text' && actual.type === 'text'
         && (actual.originalText !== previous.originalText || compact(actual.text) !== compact(previous.text))) {
         report(
-          prevMapping.kind === 'edge' ? 'EDGE_LABEL_CHANGED' : 'NODE_LABEL_CHANGED',
+          prevMapping.kind === 'edge'
+            ? 'EDGE_LABEL_CHANGED'
+            : prevMapping.kind === 'page'
+              ? 'PAGE_TEXT_CHANGED'
+              : 'NODE_LABEL_CHANGED',
           actual,
           'Live edits cannot change text on a mapped semantic element; reconcile the authoring source instead.',
         );
