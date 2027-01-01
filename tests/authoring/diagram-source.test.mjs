@@ -254,3 +254,64 @@ test('the trusted module and JSON canvas entries reject retired profiles before 
     }), has('PROFILE_RETIRED'));
   }
 });
+
+test('schema-v1 sources accept optional diagramType, preserve duplicate/retirement errors, and surface distinct requestedProfile', () => {
+  const withType = { ...fixture, diagramType: 'c4-component' };
+  const validated = validateDiagramSource(withType);
+  assert.equal(validated.diagramType, 'c4-component');
+  assert.equal(Object.isFrozen(validated), true);
+
+  const parsed = parseDiagramSourceText(JSON.stringify(withType));
+  assert.equal(parsed.diagramType, 'c4-component');
+  assert.equal(Object.isFrozen(parsed), true);
+
+  const compiled = compileDiagramSource(validated);
+  assert.equal(compiled.diagramType, 'c4-component');
+  assert.equal(Object.hasOwn(compiled, 'requestedProfile'), false);
+
+  const resolvedDistinct = compileDiagramSource(validated, {
+    profileResolver: () => 'editorial-v5',
+  });
+  assert.equal(resolvedDistinct.model.presentationProfile, 'editorial-v5');
+  assert.equal(resolvedDistinct.requestedProfile, 'c4-reference-v1');
+  assert.equal(resolvedDistinct.diagramType, 'c4-component');
+
+  // Duplicate keys and retired profiles remain rejected even when diagramType is present.
+  assert.throws(
+    () => parseDiagramSourceText(JSON.stringify(withType).replace('"diagramType":"c4-component"', '"diagramType":"c4-component","diagramType":"sequence"')),
+    has('DUPLICATE_KEY'),
+  );
+  assert.throws(
+    () => parseDiagramSourceText(JSON.stringify({ ...withType, profile: 'editorial-v2' })),
+    has('PROFILE_RETIRED'),
+  );
+
+  // Invalid diagramType values and getters fail closed with INVALID_DIAGRAM_TYPE at /diagramType.
+  for (const bad of ['', ' c4', '__proto__', '<bad>', 'a'.repeat(65), null, 42]) {
+    assert.throws(
+      () => validateDiagramSource({ ...fixture, diagramType: bad }),
+      error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+      String(bad),
+    );
+    assert.throws(
+      () => parseDiagramSourceText(JSON.stringify({ ...fixture, diagramType: bad })),
+      error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+      String(bad),
+    );
+  }
+
+  let getterRan = false;
+  const withGetter = { ...fixture };
+  Object.defineProperty(withGetter, 'diagramType', {
+    enumerable: true,
+    get() {
+      getterRan = true;
+      return 'c4-component';
+    },
+  });
+  assert.throws(
+    () => validateDiagramSource(withGetter),
+    error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+  );
+  assert.equal(getterRan, false);
+});

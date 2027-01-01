@@ -99,11 +99,44 @@ test('research-only generator works without unrelated route policy files', async
   const dir = await mkdtemp(resolve(tmpdir(), 'map-research-only-'));
   try {
     await installDrawSourceFixture(dir);
-    for (const name of ['package.json', 'src/contract/presentationProfile.js', 'src/contract/archimateNotation.js', 'src/contract/c4VisualContract.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/generate-pi-admission.mjs', 'scripts/lib/workflow/source-bodies.mjs', 'skills/locus-map-research/references/stages.json']) {
+    for (const name of ['package.json', 'src/contract/presentationProfile.js', 'src/contract/archimateNotation.js', 'src/contract/c4VisualContract.js', 'src/contract/diagramType.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/generate-pi-admission.mjs', 'scripts/lib/workflow/source-bodies.mjs', 'skills/locus-map-research/references/stages.json']) {
       await mkdir(resolve(dir, name, '..'), { recursive: true });
       await cp(new URL('../../' + name, import.meta.url), resolve(dir, name));
     }
     await promisify(execFile)(process.execPath, ['src/research/generate-pi-admission.mjs', '--out', resolve(dir, 'admission.workflow.mjs')], { cwd: dir });
     await promisify(execFile)(process.execPath, ['--check', resolve(dir, 'admission.workflow.mjs')]);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('R6 projection views admit optional valid diagramType and reject invalid diagramType identifiers', () => {
+  for (const [value, valid] of [
+    ['c4-component', true],
+    ['decision-tree', true],
+    ['Data Flow 1.0:v2/a_b-c', true],
+    ['a'.repeat(64), true],
+    ['a'.repeat(65), false],
+    ['', false],
+    [' c4', false],
+    ['c4 ', false],
+    ['_c4', false],
+    ['__proto__', false],
+    ['constructor', false],
+    ['prototype', false],
+    ['<bad>', false],
+    ['c4\nline', false],
+    [null, false],
+    [42, false],
+  ]) {
+    const payload = graph(1, []);
+    payload.projection.views[0].diagramType = value;
+    const result = admit('R6', payload);
+    assert.equal(result.accepted, valid, JSON.stringify({ value, diagnostics: result.diagnostics }));
+    if (!valid) {
+      assert.equal(
+        result.diagnostics.some(item => item.code === 'INVALID_DIAGRAM_TYPE' && item.path === '/payload/views/v0/diagramType'),
+        true,
+        JSON.stringify(result.diagnostics),
+      );
+    }
+  }
 });

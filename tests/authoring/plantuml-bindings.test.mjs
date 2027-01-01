@@ -12,7 +12,7 @@ import { isolateStateDir } from '../helpers/local-state.mjs';
 import { projectView, resolveSavedSemanticSelection } from '../../src/adapter/index.js';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { compileCanvasSourceFile, runMjsDiagramSource } from '../../src/authoring/canvasSource.mjs';
-import { compileDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
+import { compileDrawSceneSource, validateDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
 import { bindPlantumlScene } from '../../src/authoring/plantumlBindings.js';
 import { transferPlantuml } from '../../src/authoring/plantumlTransfer.mjs';
 import { extractInlineMaterials, readInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
@@ -1212,4 +1212,37 @@ test('within preserves case on bare group labels that start with block keywords 
     buildDiagram({ sourcePath: badUtf8, outputDir: join(root, 'out-bad-utf8') }),
     diagnostic('INVALID_UTF8'),
   );
+});
+
+test('PlantUML companion bindings accept optional diagramType and reject invalid values or getters', () => {
+  const bound = bindPlantumlScene({ ...spec, diagramType: 'sequence' }, sequence(), lines);
+  assert.equal(bound.source.diagramType, 'sequence');
+  const compiled = compileDrawSceneSource(validateDrawSceneSource(bound.source, bound.drawBindings), bound.drawBindings, { validated: true });
+  assert.equal(compiled.diagramType, 'sequence');
+
+  const withUndefined = bindPlantumlScene({ ...spec, diagramType: undefined }, sequence(), lines);
+  assert.equal(Object.hasOwn(withUndefined.source, 'diagramType'), false);
+
+  for (const bad of ['', ' sequence', '__proto__', '<bad>', 'a'.repeat(65), null, 5]) {
+    assert.throws(
+      () => bindPlantumlScene({ ...spec, diagramType: bad }, sequence(), lines),
+      error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+      String(bad),
+    );
+  }
+
+  let getterRan = false;
+  const withGetter = { ...spec };
+  Object.defineProperty(withGetter, 'diagramType', {
+    enumerable: true,
+    get() {
+      getterRan = true;
+      return 'sequence';
+    },
+  });
+  assert.throws(
+    () => bindPlantumlScene(withGetter, sequence(), lines),
+    error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+  );
+  assert.equal(getterRan, false);
 });

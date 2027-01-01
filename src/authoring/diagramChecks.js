@@ -540,7 +540,7 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit };
 }
 
-export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, fit, png, outputs, diagnostics = [], citationChecks = [], inspectorPolicy }) {
+export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, fit, png, outputs, diagnostics = [], citationChecks = [], inspectorPolicy, provenance }) {
   const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
   const retained = diagnostics.slice(0, 100);
   return {
@@ -549,6 +549,7 @@ export function diagramCheckReport({ multiScreen, singleScreen, status, render, 
     claims: 'unverified',
     citationChecks,
     ...(inspectorPolicy ? { inspectorPolicy } : {}),
+    ...(provenance ? { provenance } : {}),
     render,
     viewport: DIAGRAM_READABILITY.viewport,
     ...(png && { png }),

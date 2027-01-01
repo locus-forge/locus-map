@@ -91,6 +91,8 @@ export async function verifyMapOutput(input, state) {
     if (bundle.provenance?.route !== 'research' || !isDeepStrictEqual(bundle.provenance.tools, versions))
       fail('PROVENANCE_MISMATCH', 'The saved map must identify the research build and its producing versions.');
   }
+  if (report.provenance !== undefined && !isDeepStrictEqual(report.provenance, bundle.provenance))
+    fail('PROVENANCE_MISMATCH', 'The build receipt and saved bundle must carry identical provenance.');
   if (report.regeneration !== undefined) await verifyRegenerationArtifacts({ directory: buildDir, metadata: report.regeneration, candidate: bundle });
   if (!isDeepStrictEqual(compiled.model, bundle.model))
     fail(

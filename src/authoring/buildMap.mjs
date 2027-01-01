@@ -99,9 +99,19 @@ export async function buildMap({ authorPath, researchPath, bindingsPath, outputD
     await writeFile(chainPath, json(laidOut.chain));
     if (laidOut.layoutSelections?.length) await writeFile(resolve(stage, 'layout-selection.json'), json({ schemaVersion: 1, views: laidOut.layoutSelections }));
     const selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
+    const viewMeta = Object.fromEntries(
+      packet.projection.views
+        .filter(view => view.diagramType !== undefined)
+        .map(view => [view.id, { diagramType: view.diagramType }]),
+    );
+    const provenanceOptions = {
+      ...(Object.keys(viewMeta).length ? { views: viewMeta } : {}),
+      ...(style !== undefined ? { style } : {}),
+      ...(style === 'handwritten' && handwrittenCardFill !== undefined ? { handwrittenCardFill } : {}),
+    };
     const provenance = createBuildProvenance('research', {
       locusMap: runtimeIdentity.map.version, locusDraw: runtimeIdentity.library.version,
-    }, laidOut.chain);
+    }, laidOut.chain, provenanceOptions);
     const browser = structuredClone(await browserBuilder({ projectRoot, model: laidOut.model, chain: laidOut.chain, provenance,
       staticDelivery, style, handwrittenCardFill, browser: selectedBrowser, chromiumPath, viewport, timeoutMs: Math.max(timeoutMs, 90000) }));
     if (browser?.viewport?.width !== viewport.width || browser?.viewport?.height !== viewport.height) throw new MapAuthoringError([{ code: 'BROWSER_VIEWPORT_MISMATCH', path: '/browser/viewport', message: 'Browser receipt does not match the admitted CSS viewport.' }]);
@@ -143,7 +153,7 @@ export async function buildMap({ authorPath, researchPath, bindingsPath, outputD
     const finalRuntimeIdentity = await captureRuntimeIdentity(projectRoot);
     assertRuntimeIdentityUnchanged(runtimeIdentity, finalRuntimeIdentity);
     await writeFile(resolve(stage, 'build.json'), json({
-      schemaVersion: 3, ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}), runtimeIdentity: finalRuntimeIdentity, methodVersion: contract.methodVersion, delivery: packet.request.delivery, viewport: browser.viewport, documentOrigins,
+      schemaVersion: 3, ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}), runtimeIdentity: finalRuntimeIdentity, provenance, methodVersion: contract.methodVersion, delivery: packet.request.delivery, viewport: browser.viewport, documentOrigins,
       status: officialBrowser ? 'verified' : 'test-double', measurementBasis: 'built-official-scene',
       author: portableInputLabel(paths[0]), research: portableInputLabel(paths[1]),
       outputs: { model: 'model.json', chain: 'chain.json', bundle: `${laidOut.model.id}.locus-map.json`,
