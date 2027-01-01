@@ -172,3 +172,16 @@ test('committed system-architecture.mjs wraps pre-placed Build pipeline and Brow
   assert.ok(buildTitle.x > 100 && buildTitle.y > 300, `Expected Build pipeline header around its column, got (${buildTitle.x}, ${buildTitle.y})`);
   assert.ok(viewerTitle.x > 1000 && viewerTitle.y > 300, `Expected Browser viewer header around its column, got (${viewerTitle.x}, ${viewerTitle.y})`);
 });
+
+test('packaged Draw 0.14.0 skill exposes recorded-workflow-routes.md beside drawSkillPath', async () => {
+  const drawSkillPath = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
+  const recordedWorkflowGuide = new URL('references/diagrams-js/recorded-workflow-routes.md', drawSkillPath);
+  const resolvedPath = fileURLToPath(recordedWorkflowGuide).replaceAll('\\', '/');
+  assert.ok(
+    resolvedPath.endsWith('skills/locus-draw/references/diagrams-js/recorded-workflow-routes.md'),
+    `Expected recorded-workflow-routes.md under skills/locus-draw, got ${resolvedPath}`,
+  );
+  const text = await readFile(recordedWorkflowGuide, 'utf8');
+  assert.match(text, /# Show recorded workflow steps, decisions and retries/);
+  assert.match(text, /WORKFLOW_GRAPH/);
+});
