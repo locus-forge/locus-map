@@ -141,14 +141,22 @@ export function extractInlineMaterials(rawSource, exportedMaterials) {
   const { materials: rootMaterials, ...rest } = rawSource;
   const cleanedNodes = stripElementMaterials(rest.nodes, 'nodes');
   const cleanedRelations = stripElementMaterials(rest.relations, 'relations');
+  const cleanedParticipants = stripElementMaterials(rest.participants, 'participants');
+  const cleanedMessages = stripElementMaterials(rest.messages, 'messages');
   mergeContainer(rootMaterials, '/materials');
   mergeContainer(exportedMaterials, '/materials');
 
-  const source = Object.hasOwn(rawSource, 'materials') || cleanedNodes !== rest.nodes || cleanedRelations !== rest.relations
+  const source = Object.hasOwn(rawSource, 'materials')
+    || cleanedNodes !== rest.nodes
+    || cleanedRelations !== rest.relations
+    || cleanedParticipants !== rest.participants
+    || cleanedMessages !== rest.messages
     ? {
       ...rest,
       ...(rest.nodes !== undefined && { nodes: cleanedNodes }),
       ...(rest.relations !== undefined && { relations: cleanedRelations }),
+      ...(rest.participants !== undefined && { participants: cleanedParticipants }),
+      ...(rest.messages !== undefined && { messages: cleanedMessages }),
     }
     : rawSource;
 

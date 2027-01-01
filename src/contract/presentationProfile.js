@@ -31,7 +31,7 @@ export function scenarioRoleDiagnostics(model) {
   const diagnostics = [];
   const report = (code, path, message) => diagnostics.push({ code, path, message });
   if (model.schemaVersion !== 2) report('SCENARIO_VERSION', '/schemaVersion', 'The scenario profile requires model version 2.');
-  if (!['semantic', 'decision'].includes(model.layout?.family)) report('SCENARIO_FAMILY', '/layout/family', 'The scenario profile supports semantic or decision geometry.');
+  if (!['semantic', 'decision', 'sequence'].includes(model.layout?.family)) report('SCENARIO_FAMILY', '/layout/family', 'The scenario profile supports semantic, decision, or sequence geometry.');
   for (const [index, node] of (Array.isArray(model.nodes) ? model.nodes : []).entries()) {
     const path = `/nodes/${index}`;
     if (!SCENARIO_ROLES.includes(node?.kind)) report('SCENARIO_ROLE', `${path}/kind`, 'Choose an explicit scenario role: action, artifact, store, service, decision or outcome.');
