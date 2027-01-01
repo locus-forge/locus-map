@@ -141,11 +141,11 @@ export function buildDrawScene(input, engines, options = {}) {
           : element
       ));
     }
-    if (isDiagramPresentationProfile(model.presentationProfile) && !model.page && ['sequence', 'component'].includes(model.layout.family)) {
-      addUnroutedDiagramEdges(model, build);
-    }
     if (model.layout?.family === 'sequence') {
       applyCanonicalSequenceNotation(model, build);
+    }
+    if (isDiagramPresentationProfile(model.presentationProfile) && !model.page && ['sequence', 'component'].includes(model.layout.family)) {
+      addUnroutedDiagramEdges(model, build);
     }
     // Keep coverage and collision checks when the interactive scene omits the painted page legend.
     const legendDiagnostics = options.includePageLegend === false

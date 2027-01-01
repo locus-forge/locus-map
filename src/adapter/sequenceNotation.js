@@ -162,10 +162,11 @@ export function computeSequenceActivitySpans(entries) {
 export function applyCanonicalSequenceNotation(model, build) {
   if (model?.layout?.family !== 'sequence' || !build?.elements?.length) return build;
   const byId = new Map(build.elements.map(element => [element.id, element]));
+  const partByElementId = new Map((build.geometry?.parts ?? []).map(item => [item.elementId, item]));
   const lifelines = new Map();
   const lifelineOrder = [];
   for (const element of build.elements) {
-    const part = build.geometry?.parts?.find(item => item.elementId === element.id);
+    const part = partByElementId.get(element.id);
     if (part?.kind === 'node' && part.role === 'lifeline') {
       lifelines.set(part.subjectId, element);
       lifelineOrder.push(part.subjectId);
@@ -288,7 +289,7 @@ export function applyCanonicalSequenceNotation(model, build) {
   if (markerElements.length) {
     let insertAt = -1;
     for (let i = 0; i < build.elements.length; i += 1) {
-      const part = build.geometry?.parts?.find(item => item.elementId === build.elements[i].id);
+      const part = partByElementId.get(build.elements[i].id);
       if (part?.kind === 'node' && part.role === 'lifeline') insertAt = i + 1;
     }
     if (insertAt >= 0) build.elements.splice(insertAt, 0, ...markerElements);

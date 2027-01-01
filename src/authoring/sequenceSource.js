@@ -551,8 +551,12 @@ export function validateSequenceSource(input) {
         }
       } else {
         const implicitOrder = previousOrder + 1;
-        seenOrders.add(implicitOrder);
-        previousOrder = implicitOrder;
+        if (implicitOrder > MAX_ORDER) {
+          report('INVALID_SEQUENCE', `${path}/order`, `Message order must not exceed ${MAX_ORDER}.`);
+        } else {
+          seenOrders.add(implicitOrder);
+          previousOrder = implicitOrder;
+        }
       }
       if (Object.hasOwn(message, 'condition')) checkPlainText(message.condition, `${path}/condition`, 2_048, report);
       if (Object.hasOwn(message, 'technology')) {
@@ -612,11 +616,32 @@ function measureLineWidth(text, fontSize, fontFamily) {
   );
 }
 
+function splitLongToken(token, maxWidth, fontSize, fontFamily) {
+  if (measureLineWidth(token, fontSize, fontFamily) <= maxWidth) return [token];
+  const chunks = [];
+  let chunk = '';
+  for (const ch of token) {
+    const next = chunk + ch;
+    if (chunk && measureLineWidth(next, fontSize, fontFamily) > maxWidth) {
+      chunks.push(chunk);
+      chunk = ch;
+    } else {
+      chunk = next;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks;
+}
+
 function wrapMeasuredText(rawText, maxWidth, fontSize, fontFamily) {
   const paragraphs = String(rawText).replace(/\r\n?/gu, '\n').split('\n');
   const lines = [];
   for (const paragraph of paragraphs) {
-    const words = paragraph.trim().split(/\s+/u).filter(Boolean);
+    const words = paragraph
+      .trim()
+      .split(/\s+/u)
+      .filter(Boolean)
+      .flatMap(word => splitLongToken(word, maxWidth, fontSize, fontFamily));
     if (!words.length) continue;
     let current = words[0];
     for (let i = 1; i < words.length; i += 1) {
@@ -696,15 +721,39 @@ export function verifySequenceSceneGeometry({
   headerBoxes,
   lifelineXs,
   lifelineIds,
+  activitySpanIds = [],
   textBoxes,
   messageLabels,
+  frameGuards = [],
+  frames = [],
   noteBoxes,
   arrowYs,
 }) {
   const diagnostics = [];
   const report = (path, message) => diagnostics.push({ code: 'SEQUENCE_LAYOUT_COLLISION', path, message });
   const paintOrder = new Map(elements.map((element, index) => [element.id, index]));
-  const maxLifelinePaint = Math.max(-1, ...lifelineIds.map(id => paintOrder.get(id) ?? -1));
+  const maxVerticalBarPaint = Math.max(
+    -1,
+    ...lifelineIds.map(id => paintOrder.get(id) ?? -1),
+    ...activitySpanIds.map(id => paintOrder.get(id) ?? -1),
+  );
+  const hasValidOpaqueMask = (box, mask, labelEl) => {
+    const maskPaint = mask ? (paintOrder.get(mask.id) ?? -1) : -1;
+    const labelPaint = labelEl ? (paintOrder.get(labelEl.id) ?? -1) : -1;
+    return Boolean(
+      mask
+      && mask.type === 'rectangle'
+      && mask.backgroundColor === '#ffffff'
+      && mask.fillStyle === 'solid'
+      && (mask.opacity ?? 100) === 100
+      && mask.x <= box.x
+      && mask.y <= box.y
+      && mask.x + mask.width >= box.x + box.width
+      && mask.y + mask.height >= box.y + box.height
+      && maskPaint > maxVerticalBarPaint
+      && maskPaint < labelPaint,
+    );
+  };
 
   // (a) Zero participant header overlaps
   for (let i = 0; i < headerBoxes.length; i += 1) {
@@ -724,31 +773,28 @@ export function verifySequenceSceneGeometry({
     }
   }
 
-  // (c) Every message label crossing an intermediate lifeline X is covered by an opaque #ffffff mask
-  //     painted after lifelines and before text.
+  // (c) Every message label or frame guard crossing a lifeline / activity span X is covered by an opaque
+  //     #ffffff mask painted after lifelines + activity spans and before text.
+  const barHalfSpan = ACTIVITY_SPAN_WIDTH / 2 + 1;
   for (const item of messageLabels) {
-    const crossedIntermediate = item.intermediateLifelineXs.some(lx => lx >= item.labelBox.x - 1 && lx <= item.labelBox.x + item.labelBox.width + 1);
-    const crossedAny = lifelineXs.some(lx => lx >= item.labelBox.x - 1 && lx <= item.labelBox.x + item.labelBox.width + 1);
-    if (!crossedIntermediate && !crossedAny) continue;
-    const mask = item.mask;
-    const labelEl = item.label;
-    const maskPaint = mask ? (paintOrder.get(mask.id) ?? -1) : -1;
-    const labelPaint = labelEl ? (paintOrder.get(labelEl.id) ?? -1) : -1;
-    const validMask = Boolean(
-      mask
-      && mask.type === 'rectangle'
-      && mask.backgroundColor === '#ffffff'
-      && mask.fillStyle === 'solid'
-      && (mask.opacity ?? 100) === 100
-      && mask.x <= item.labelBox.x
-      && mask.y <= item.labelBox.y
-      && mask.x + mask.width >= item.labelBox.x + item.labelBox.width
-      && mask.y + mask.height >= item.labelBox.y + item.labelBox.height
-      && maskPaint > maxLifelinePaint
-      && maskPaint < labelPaint,
+    const crossedIntermediate = item.intermediateLifelineXs.some(
+      lx => lx >= item.labelBox.x - barHalfSpan && lx <= item.labelBox.x + item.labelBox.width + barHalfSpan,
     );
-    if (!validMask) {
-      report(`/messages/${item.messageId}`, `Message "${item.messageId}" label crosses a vertical lifeline without an opaque #ffffff mask painted above lifelines and below text.`);
+    const crossedAny = lifelineXs.some(
+      lx => lx >= item.labelBox.x - barHalfSpan && lx <= item.labelBox.x + item.labelBox.width + barHalfSpan,
+    );
+    if (!crossedIntermediate && !crossedAny) continue;
+    if (!hasValidOpaqueMask(item.labelBox, item.mask, item.label)) {
+      report(`/messages/${item.messageId}`, `Message "${item.messageId}" label crosses a vertical lifeline or activity span without an opaque #ffffff mask painted above bars and below text.`);
+    }
+  }
+  for (const guard of frameGuards) {
+    const crossedLifeline = lifelineXs.some(
+      lx => lx >= guard.guardBox.x - barHalfSpan && lx <= guard.guardBox.x + guard.guardBox.width + barHalfSpan,
+    );
+    if (!crossedLifeline) continue;
+    if (!hasValidOpaqueMask(guard.guardBox, guard.mask, guard.label)) {
+      report(guard.path, `Frame guard "${guard.id}" crosses a vertical lifeline or activity span without an opaque #ffffff mask painted above bars and below text.`);
     }
   }
 
@@ -771,6 +817,37 @@ export function verifySequenceSceneGeometry({
   for (let i = 1; i < arrowYs.length; i += 1) {
     if (!(arrowYs[i].y > arrowYs[i - 1].y)) {
       report(`/messages/${arrowYs[i].id}`, `Message "${arrowYs[i].id}" arrow Y (${arrowYs[i].y}) does not strictly follow "${arrowYs[i - 1].id}" (${arrowYs[i - 1].y}).`);
+    }
+  }
+
+  // (f) Nested decision frame containment within parent frame and enclosing branch
+  const frameById = new Map(frames.map(frame => [frame.id, frame]));
+  for (const frame of frames) {
+    if (!(frame.top < frame.bottom && frame.left < frame.right)) {
+      report(`/frames/${frame.id}`, `Frame "${frame.id}" has invalid bounds.`);
+      continue;
+    }
+    const branches = frame.branches ?? [];
+    for (let b = 0; b < branches.length; b += 1) {
+      const branch = branches[b];
+      const headerClearY = b === 0 ? frame.top + 24 : branch.dividerY + 24;
+      const branchBottom = b + 1 < branches.length ? branches[b + 1].dividerY : frame.bottom;
+      if (b > 0 && !(branch.dividerY > frame.top + 24 && branch.dividerY < frame.bottom)) {
+        report(`/frames/${frame.id}/branches/${b}`, `Frame "${frame.id}" branch ${b} divider Y (${branch.dividerY}) is outside parent frame bounds.`);
+      }
+      if (!(headerClearY < branchBottom)) {
+        report(`/frames/${frame.id}/branches/${b}`, `Frame "${frame.id}" branch ${b} has collapsed vertical bounds.`);
+      }
+      for (const childId of branch.childIds ?? []) {
+        const child = frameById.get(childId);
+        if (!child) continue;
+        if (!(child.top >= headerClearY && child.bottom <= branchBottom && child.left > frame.left && child.right < frame.right)) {
+          report(
+            `/frames/${child.id}`,
+            `Nested frame "${child.id}" ([${child.top}..${child.bottom}]) is not contained inside parent "${frame.id}" branch ${b} ([${headerClearY}..${branchBottom}]).`,
+          );
+        }
+      }
     }
   }
 
@@ -967,32 +1044,34 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
   const lifelineStart = headerBottom;
   cursorY = lifelineStart + 28;
 
-  // Index frame openings, else dividers, and closings by message index
-  const framesStartingAt = Array.from({ length: resolvedMessages.length }, () => []);
-  const branchesStartingAt = Array.from({ length: resolvedMessages.length }, () => []);
+  // Index frame openings, else dividers, and closings by message index in depth order
+  const headersStartingAt = Array.from({ length: resolvedMessages.length }, () => []);
   const framesEndingAt = Array.from({ length: resolvedMessages.length }, () => []);
 
   for (const frame of allFrames) {
-    framesStartingAt[frame.start].push(frame);
+    headersStartingAt[frame.start].push({ depth: frame.depth, kind: 'frame', frame });
     for (let b = 1; b < frame.branches.length; b += 1) {
-      branchesStartingAt[frame.branches[b].start].push({ frame, branch: frame.branches[b] });
+      const branch = frame.branches[b];
+      headersStartingAt[branch.start].push({ depth: frame.depth, kind: 'branch', frame, branch });
     }
     framesEndingAt[frame.end].push(frame);
   }
-  for (const list of framesStartingAt) list.sort((a, b) => a.depth - b.depth);
-  for (const list of branchesStartingAt) list.sort((a, b) => a.frame.depth - b.frame.depth);
+  for (const list of headersStartingAt) {
+    list.sort((a, b) => a.depth - b.depth || (a.kind === 'branch' ? 0 : 1) - (b.kind === 'branch' ? 0 : 1));
+  }
   for (const list of framesEndingAt) list.sort((a, b) => b.depth - a.depth);
 
   const messageLayouts = [];
   for (const msg of resolvedMessages) {
-    for (const frame of framesStartingAt[msg.index]) {
-      const box = frameBounds.get(frame.id);
-      box.top = cursorY;
-      cursorY += FRAME_HEADER_HEIGHT + FRAME_HEADER_GAP;
-    }
-    for (const { branch } of branchesStartingAt[msg.index]) {
-      branch.dividerY = cursorY;
-      cursorY += BRANCH_HEADER_HEIGHT + BRANCH_HEADER_GAP;
+    for (const header of headersStartingAt[msg.index]) {
+      if (header.kind === 'frame') {
+        const box = frameBounds.get(header.frame.id);
+        box.top = cursorY;
+        cursorY += FRAME_HEADER_HEIGHT + FRAME_HEADER_GAP;
+      } else {
+        header.branch.dividerY = cursorY;
+        cursorY += BRANCH_HEADER_HEIGHT + BRANCH_HEADER_GAP;
+      }
     }
 
     const isSelf = msg.fromIndex === msg.toIndex;
@@ -1058,6 +1137,7 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
   const textBoxesForVerify = [];
   const headerBoxesForVerify = [];
   const messageLabelsForVerify = [];
+  const frameGuardsForVerify = [];
   const noteBoxesForVerify = [];
 
   // Layer 1: Decision frame outer boxes (transparent fill behind lifelines)
@@ -1075,7 +1155,7 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
     });
   }
 
-  // Layer 2: Vertical dashed lifelines
+  // Layer 2: Vertical dashed lifelines + T-38 6px activity spans (painted behind frame tabs, guard masks, and message masks)
   const lifelineElements = centers.map(cx => scene.line([[cx, lifelineStart], [cx, lifelineEnd]], {
     color: PALETTE.lifeline,
     strokeWidth: 1.25,
@@ -1083,6 +1163,46 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
     roughness: 0,
     roundness: null,
   }));
+
+  const spanEntries = messageLayouts.map(item => ({
+    from: item.msg.from,
+    to: item.msg.to,
+    messageKind: item.msg.messageKind,
+    startY: item.arrowY,
+    endY: item.endY,
+    color: item.msg.messageKind === 'return'
+      ? PALETTE.return
+      : item.msg.messageKind === 'async' ? PALETTE.async : PALETTE.call,
+  }));
+  const spansByParticipant = computeSequenceActivitySpans(spanEntries);
+  const activitySpanIds = [];
+  const activitySpanIdsByParticipant = new Map();
+
+  for (const [index, participant] of source.participants.entries()) {
+    const intervals = spansByParticipant.get(participant.id);
+    if (!intervals?.length) continue;
+    const cx = centers[index];
+    const spanIds = [];
+    for (const interval of intervals) {
+      const spanEl = scene.rect(
+        cx - ACTIVITY_SPAN_WIDTH / 2,
+        interval.top - ACTIVITY_SPAN_OVERHANG,
+        ACTIVITY_SPAN_WIDTH,
+        Math.max(12, interval.bottom - interval.top + ACTIVITY_SPAN_OVERHANG * 2),
+        {
+          color: interval.color,
+          backgroundColor: interval.color,
+          fillStyle: 'solid',
+          strokeWidth: 1,
+          roughness: 0,
+          roundness: null,
+        },
+      );
+      activitySpanIds.push(spanEl.id);
+      spanIds.push(spanEl.id);
+    }
+    activitySpanIdsByParticipant.set(participant.id, spanIds);
+  }
 
   // Layer 3: Alt branch dashed horizontal dividers
   for (const frame of sortedFramesForPaint) {
@@ -1100,7 +1220,31 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
     }
   }
 
-  // Layer 4: Frame operator tabs + opaque masked guard labels (above lifelines)
+  // Layer 4: Frame operator tabs + opaque masked guard labels (above lifelines and activity spans)
+  const emitFrameGuard = (guardText, guardX, guardY, verifyId, verifyPath) => {
+    const guardWidth = Math.ceil(measureLineWidth(guardText, FRAME_GUARD_SIZE, fontFamily)) + 8;
+    const guardHeight = Math.ceil(FRAME_GUARD_SIZE * LINE_HEIGHT);
+    const mask = scene.rect(guardX - 4, guardY - 2, guardWidth + 8, guardHeight + 4, {
+      color: 'transparent',
+      backgroundColor: PALETTE.maskFill,
+      fillStyle: 'solid',
+      strokeWidth: 0,
+      roughness: 0,
+      roundness: null,
+    });
+    const label = scene.text(guardX, guardY, guardText, {
+      size: FRAME_GUARD_SIZE,
+      color: PALETTE.subtitle,
+      width: guardWidth,
+      align: 'left',
+      family: fontFamily,
+      lineHeight: LINE_HEIGHT,
+    });
+    const guardBox = { x: guardX, y: guardY, width: guardWidth, height: guardHeight };
+    textBoxesForVerify.push({ id: verifyId, path: verifyPath, ...guardBox });
+    frameGuardsForVerify.push({ id: verifyId, path: verifyPath, guardBox, mask, label });
+  };
+
   for (const frame of sortedFramesForPaint) {
     const box = frameBounds.get(frame.id);
     const frameStyle = PALETTE.frame[frame.kind];
@@ -1134,67 +1278,25 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
 
     const firstGuard = frame.branches[0].guardText;
     if (firstGuard) {
-      const guardWidth = Math.ceil(measureLineWidth(firstGuard, FRAME_GUARD_SIZE, fontFamily)) + 8;
-      const guardHeight = Math.ceil(FRAME_GUARD_SIZE * LINE_HEIGHT);
-      const guardX = box.left + box.badgeWidth + 10;
-      const guardY = box.top + 5;
-      scene.rect(guardX - 4, guardY - 2, guardWidth + 8, guardHeight + 4, {
-        color: 'transparent',
-        backgroundColor: PALETTE.maskFill,
-        fillStyle: 'solid',
-        strokeWidth: 0,
-        roughness: 0,
-        roundness: null,
-      });
-      scene.text(guardX, guardY, firstGuard, {
-        size: FRAME_GUARD_SIZE,
-        color: PALETTE.subtitle,
-        width: guardWidth,
-        align: 'left',
-        family: fontFamily,
-        lineHeight: LINE_HEIGHT,
-      });
-      textBoxesForVerify.push({
-        id: `frame-guard:${frame.id}:0`,
-        path: `/frames/${frame.id}`,
-        x: guardX,
-        y: guardY,
-        width: guardWidth,
-        height: guardHeight,
-      });
+      emitFrameGuard(
+        firstGuard,
+        box.left + box.badgeWidth + 10,
+        box.top + 5,
+        `frame-guard:${frame.id}:0`,
+        `/frames/${frame.id}`,
+      );
     }
 
     for (let b = 1; b < frame.branches.length; b += 1) {
       const branch = frame.branches[b];
       if (!branch.guardText) continue;
-      const guardWidth = Math.ceil(measureLineWidth(branch.guardText, FRAME_GUARD_SIZE, fontFamily)) + 8;
-      const guardHeight = Math.ceil(FRAME_GUARD_SIZE * LINE_HEIGHT);
-      const guardX = box.left + 12;
-      const guardY = branch.dividerY + 5;
-      scene.rect(guardX - 4, guardY - 2, guardWidth + 8, guardHeight + 4, {
-        color: 'transparent',
-        backgroundColor: PALETTE.maskFill,
-        fillStyle: 'solid',
-        strokeWidth: 0,
-        roughness: 0,
-        roundness: null,
-      });
-      scene.text(guardX, guardY, branch.guardText, {
-        size: FRAME_GUARD_SIZE,
-        color: PALETTE.subtitle,
-        width: guardWidth,
-        align: 'left',
-        family: fontFamily,
-        lineHeight: LINE_HEIGHT,
-      });
-      textBoxesForVerify.push({
-        id: `frame-guard:${frame.id}:${b}`,
-        path: `/frames/${frame.id}/branches/${b}`,
-        x: guardX,
-        y: guardY,
-        width: guardWidth,
-        height: guardHeight,
-      });
+      emitFrameGuard(
+        branch.guardText,
+        box.left + 12,
+        branch.dividerY + 5,
+        `frame-guard:${frame.id}:${b}`,
+        `/frames/${frame.id}/branches/${b}`,
+      );
     }
   }
 
@@ -1237,44 +1339,11 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
     scene.group(cardEls);
     headerBoxesForVerify.push({ id: spec.participant.id, x, y, width: spec.width, height: headerHeight });
     participantAnchorIds.set(spec.participant.id, headerRect.id);
-    participantElementIds.set(spec.participant.id, [...cardEls.map(el => el.id), lifelineElements[index].id]);
-  }
-
-  // Layer 6: T-38 Activity spans (6px vertical filled rectangles on lifelines)
-  const spanEntries = messageLayouts.map(item => ({
-    from: item.msg.from,
-    to: item.msg.to,
-    messageKind: item.msg.messageKind,
-    startY: item.arrowY,
-    endY: item.endY,
-    color: item.msg.messageKind === 'return'
-      ? PALETTE.return
-      : item.msg.messageKind === 'async' ? PALETTE.async : PALETTE.call,
-  }));
-  const spansByParticipant = computeSequenceActivitySpans(spanEntries);
-
-  for (const [index, participant] of source.participants.entries()) {
-    const intervals = spansByParticipant.get(participant.id);
-    if (!intervals?.length) continue;
-    const cx = centers[index];
-    const ids = participantElementIds.get(participant.id);
-    for (const interval of intervals) {
-      const spanEl = scene.rect(
-        cx - ACTIVITY_SPAN_WIDTH / 2,
-        interval.top - ACTIVITY_SPAN_OVERHANG,
-        ACTIVITY_SPAN_WIDTH,
-        Math.max(12, interval.bottom - interval.top + ACTIVITY_SPAN_OVERHANG * 2),
-        {
-          color: interval.color,
-          backgroundColor: interval.color,
-          fillStyle: 'solid',
-          strokeWidth: 1,
-          roughness: 0,
-          roundness: null,
-        },
-      );
-      ids.push(spanEl.id);
-    }
+    participantElementIds.set(spec.participant.id, [
+      ...cardEls.map(el => el.id),
+      lifelineElements[index].id,
+      ...(activitySpanIdsByParticipant.get(spec.participant.id) ?? []),
+    ]);
   }
 
   // Layer 7 + 8 + 9 + 10: Contact dots, compact arrows, opaque #ffffff label masks, and captions
@@ -1438,14 +1507,35 @@ export function compileSequenceSource(input, { validated = false, style } = {}) 
     lineHeight: LINE_HEIGHT,
   });
 
+  const framesForVerify = allFrames.map(frame => {
+    const box = frameBounds.get(frame.id);
+    return {
+      id: frame.id,
+      kind: frame.kind,
+      depth: frame.depth,
+      left: box.left,
+      right: box.right,
+      top: box.top,
+      bottom: box.bottom,
+      branches: frame.branches.map((branch, b) => ({
+        branchIndex: b,
+        dividerY: b === 0 ? box.top : branch.dividerY,
+        childIds: branch.children.map(child => child.id),
+      })),
+    };
+  });
+
   // Run built-in collision verifier before compiling into draw-scene-v1
   verifySequenceSceneGeometry({
     elements: scene.elements,
     headerBoxes: headerBoxesForVerify,
     lifelineXs: centers,
     lifelineIds: lifelineElements.map(el => el.id),
+    activitySpanIds,
     textBoxes: textBoxesForVerify,
     messageLabels: messageLabelsForVerify,
+    frameGuards: frameGuardsForVerify,
+    frames: framesForVerify,
     noteBoxes: noteBoxesForVerify,
     arrowYs: messageLayouts.map(item => ({ id: item.msg.id, y: item.arrowY })),
   });

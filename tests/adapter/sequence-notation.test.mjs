@@ -357,43 +357,65 @@ test('synthetic 3-message canonical sequence matches Draw T-38 notation parity a
   }
 });
 
-test('canonical sequence supports self-messages and enforces T-38 marker non-deletion and dashed return fidelity', () => {
-  const model = threeMessageSequenceModel(SCENARIO_PROFILE);
-  const withSelf = parseAndValidate({
-    ...model,
-    edges: [
-      ...model.edges,
-      { id: 'audit', from: 'api', to: 'api', label: 'Verify checksum', kind: 'sequence', order: 4, messageKind: 'call', status: 'current', evidence: [] },
-    ],
-  });
-  const scene = sceneFor(withSelf);
-  assert.deepEqual(inspectSavedSemanticScene(withSelf, scene), { valid: true, diagnostics: [] });
-  const selfArrow = scene.elements.find(el => el.id === semanticElementId('edge', 'audit', 'arrow'));
-  assert.ok(selfArrow && selfArrow.points.length === 5);
-  assert.ok(sequenceArrowLastSegmentLength(selfArrow.points) <= 32);
+test('canonical sequence supports self-messages across scenario, c4-reference-v1, and c4-2b and enforces T-38 marker non-deletion and dashed return fidelity', () => {
+  for (const [profile, routing] of [
+    [SCENARIO_PROFILE, undefined],
+    [C4_REFERENCE_PROFILE, 'orthogonal'],
+    [C4_REFERENCE_PROFILE, 'rounded'],
+    ['c4-2b', undefined],
+  ]) {
+    const model = threeMessageSequenceModel(profile);
+    const nextLayout = profile === C4_REFERENCE_PROFILE
+      ? {
+        ...model.layout,
+        presentation: {
+          ...model.layout.presentation,
+          routing,
+          relations: {
+            ...model.layout.presentation.relations,
+            audit: { display: true, line: 'solid', colour: 'default' },
+          },
+        },
+      }
+      : model.layout;
+    const withSelf = parseAndValidate({
+      ...model,
+      layout: nextLayout,
+      edges: [
+        ...model.edges,
+        { id: 'audit', from: 'api', to: 'api', label: 'Verify checksum', kind: 'sequence', order: 4, messageKind: 'call', status: 'current', evidence: [] },
+      ],
+    });
+    const scene = sceneFor(withSelf);
+    const tag = `${profile}:${routing ?? 'default'}`;
+    assert.deepEqual(inspectSavedSemanticScene(withSelf, scene), { valid: true, diagnostics: [] }, tag);
+    const selfArrow = scene.elements.find(el => el.id === semanticElementId('edge', 'audit', 'arrow'));
+    assert.ok(selfArrow && selfArrow.points.length === 5, tag);
+    assert.ok(sequenceArrowLastSegmentLength(selfArrow.points) <= 32, tag);
 
-  // Degrading a return message from dashed to solid fails closed
-  const solidReturn = structuredClone(scene);
-  solidReturn.elements.find(el => el.id === semanticElementId('edge', 'ack', 'arrow')).strokeStyle = 'solid';
-  const solidCheck = inspectSavedSemanticScene(withSelf, solidReturn, { baselineScene: scene });
-  assert.equal(solidCheck.valid, false);
-  assert.ok(solidCheck.diagnostics.some(d => d.code === 'RELATION_SYMBOL_CHANGED'));
+    // Degrading a return message from dashed to solid fails closed
+    const solidReturn = structuredClone(scene);
+    solidReturn.elements.find(el => el.id === semanticElementId('edge', 'ack', 'arrow')).strokeStyle = 'solid';
+    const solidCheck = inspectSavedSemanticScene(withSelf, solidReturn, { baselineScene: scene });
+    assert.equal(solidCheck.valid, false, tag);
+    assert.ok(solidCheck.diagnostics.some(d => d.code === 'RELATION_SYMBOL_CHANGED'), tag);
 
-  // Deleting an active contact dot against baselineScene fails closed with MISSING_EDGE_PART
-  const droppedDot = structuredClone(scene);
-  const dotIdx = droppedDot.elements.findIndex(el => el.customData?.locusMap?.role === 'contact-dot-start');
-  droppedDot.elements.splice(dotIdx, 1);
-  const dotCheck = inspectSavedSemanticScene(withSelf, droppedDot, { baselineScene: scene });
-  assert.equal(dotCheck.valid, false);
-  assert.ok(dotCheck.diagnostics.some(d => d.code === 'MISSING_EDGE_PART'));
+    // Deleting an active contact dot against baselineScene fails closed with MISSING_EDGE_PART
+    const droppedDot = structuredClone(scene);
+    const dotIdx = droppedDot.elements.findIndex(el => el.customData?.locusMap?.role === 'contact-dot-start');
+    droppedDot.elements.splice(dotIdx, 1);
+    const dotCheck = inspectSavedSemanticScene(withSelf, droppedDot, { baselineScene: scene });
+    assert.equal(dotCheck.valid, false, tag);
+    assert.ok(dotCheck.diagnostics.some(d => d.code === 'MISSING_EDGE_PART'), tag);
 
-  // Deleting an active activity span against baselineScene fails closed with MISSING_NODE_PART
-  const droppedSpan = structuredClone(scene);
-  const spanIdx = droppedSpan.elements.findIndex(el => el.customData?.locusMap?.role === 'activity-span-0');
-  droppedSpan.elements.splice(spanIdx, 1);
-  const spanCheck = inspectSavedSemanticScene(withSelf, droppedSpan, { baselineScene: scene });
-  assert.equal(spanCheck.valid, false);
-  assert.ok(spanCheck.diagnostics.some(d => d.code === 'MISSING_NODE_PART'));
+    // Deleting an active activity span against baselineScene fails closed with MISSING_NODE_PART
+    const droppedSpan = structuredClone(scene);
+    const spanIdx = droppedSpan.elements.findIndex(el => el.customData?.locusMap?.role === 'activity-span-0');
+    droppedSpan.elements.splice(spanIdx, 1);
+    const spanCheck = inspectSavedSemanticScene(withSelf, droppedSpan, { baselineScene: scene });
+    assert.equal(spanCheck.valid, false, tag);
+    assert.ok(spanCheck.diagnostics.some(d => d.code === 'MISSING_NODE_PART'), tag);
+  }
 });
 
 test('R5 and R6 admit sequence messageKind across compact-b-scenario-candidate-v1, c4-reference-v1, and c4-2b', async () => {

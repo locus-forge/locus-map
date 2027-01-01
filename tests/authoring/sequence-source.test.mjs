@@ -253,18 +253,31 @@ test('sequence-v1 compiles AlgoInsight-style decision frames with masked multi-c
   assert.equal(summary.compactOpen, 8, 'Every message arrow should use a compact open arrowhead <= 32');
   assert.deepEqual(summary.frameOps, ['alt', 'break', 'opt', 'opt']);
 
-  // Verify every multi-column message crossing Risk Gate has an opaque #ffffff mask painted after lifelines and before text
+  // Verify nested break frame inside alt else-branch opens strictly below the outer else divider and guard (F-1)
+  const elseGuard = compiled.scene.elements.find(el => el.type === 'text' && el.text === '[else: GAP / WARMUP / INVALID]');
+  const elseDivider = compiled.scene.elements.find(el => el.type === 'line' && el.strokeStyle === 'dashed' && !el.customData?.locusMap);
+  const breakTab = compiled.scene.elements.find(el => el.type === 'text' && el.text === 'break');
+  assert.ok(elseDivider && elseGuard && breakTab, 'Expected alt else divider, else guard, and nested break tab');
+  assert.ok(
+    elseDivider.y < elseGuard.y && elseGuard.y + elseGuard.height <= breakTab.y,
+    `Nested break tab (y=${breakTab.y}) must open below outer else divider (y=${elseDivider.y}) and guard (y=${elseGuard.y}..${elseGuard.y + elseGuard.height})`,
+  );
+
+  // Verify every multi-column message crossing Risk Gate has an opaque #ffffff mask painted after lifelines + activity spans and before text
   const paintIndex = new Map(compiled.scene.elements.map((el, index) => [el.id, index]));
   const lifelineIndices = compiled.scene.elements
     .filter(el => el.type === 'line' && el.strokeStyle === 'dashed' && el.customData?.locusMap?.kind === 'node')
     .map(el => paintIndex.get(el.id));
-  const maxLifelinePaint = Math.max(...lifelineIndices);
+  const spanIndices = compiled.scene.elements
+    .filter(el => el.type === 'rectangle' && el.customData?.locusMap?.kind === 'node' && Math.abs(el.width - ACTIVITY_SPAN_WIDTH) <= 1)
+    .map(el => paintIndex.get(el.id));
+  const maxBarPaint = Math.max(...lifelineIndices, ...spanIndices);
   for (const edgeId of ['m5', 'm6', 'm7']) {
     const parts = compiled.scene.elements.filter(el => el.customData?.locusMap?.kind === 'edge' && el.customData.locusMap.semanticId === edgeId);
     const mask = parts.find(el => el.type === 'rectangle' && el.backgroundColor === '#ffffff');
     const label = parts.find(el => el.type === 'text' && el.customData?.locusMap?.role === 'label');
     assert.ok(mask && label, `${edgeId} must have opaque white mask and caption text`);
-    assert.ok(paintIndex.get(mask.id) > maxLifelinePaint, `${edgeId} mask must paint after lifelines`);
+    assert.ok(paintIndex.get(mask.id) > maxBarPaint, `${edgeId} mask must paint after lifelines and activity spans`);
     assert.ok(paintIndex.get(mask.id) < paintIndex.get(label.id), `${edgeId} mask must paint before text`);
   }
 
@@ -328,9 +341,10 @@ test('sequence-v1 refuses depth > 2, invalid frames, non-monotonic orders, unkno
     ];
   }, 'SEQUENCE_FRAME_INVALID');
 
-  // Duplicate and non-monotonic message order refused
+  // Duplicate, non-monotonic, and implicit-past-MAX_ORDER message order refused
   expectCode(s => { s.messages[2].order = 2; }, 'INVALID_SEQUENCE');
   expectCode(s => { s.messages[1].order = 5; s.messages[2].order = 4; }, 'INVALID_SEQUENCE');
+  expectCode(s => { s.messages[0].order = 1000; delete s.messages[1].order; }, 'INVALID_SEQUENCE');
 
   // Unknown participant and note message refused
   expectCode(s => { s.messages[0].to = 'missing'; }, 'BROKEN_REFERENCE');
@@ -420,6 +434,70 @@ test('sequence-v1 refuses depth > 2, invalid frames, non-monotonic orders, unkno
         arrowYs: [{ id: 'm1', y: 240 }, { id: 'm2', y: 220 }],
       },
     },
+    {
+      name: 'activity span painted over frame guard label',
+      input: {
+        elements: [
+          { id: 'life1', type: 'line' },
+          { id: 'gmask1', type: 'rectangle', backgroundColor: '#ffffff', fillStyle: 'solid', opacity: 100, x: 96, y: 198, width: 88, height: 20 },
+          { id: 'glbl1', type: 'text' },
+          { id: 'span1', type: 'rectangle' },
+        ],
+        headerBoxes: [],
+        lifelineXs: [100],
+        lifelineIds: ['life1'],
+        activitySpanIds: ['span1'],
+        textBoxes: [],
+        messageLabels: [],
+        frameGuards: [{
+          id: 'frame-guard:f1:0',
+          path: '/frames/f1',
+          guardBox: { x: 100, y: 200, width: 80, height: 16 },
+          mask: { id: 'gmask1', type: 'rectangle', backgroundColor: '#ffffff', fillStyle: 'solid', opacity: 100, x: 96, y: 198, width: 88, height: 20 },
+          label: { id: 'glbl1' },
+        }],
+        noteBoxes: [],
+        arrowYs: [],
+      },
+    },
+    {
+      name: 'nested frame opening above parent else divider',
+      input: {
+        elements: [],
+        headerBoxes: [],
+        lifelineXs: [],
+        lifelineIds: [],
+        textBoxes: [],
+        messageLabels: [],
+        frames: [
+          {
+            id: 'f-outer',
+            kind: 'alt',
+            depth: 1,
+            left: 50,
+            right: 500,
+            top: 200,
+            bottom: 700,
+            branches: [
+              { branchIndex: 0, dividerY: 200, childIds: [] },
+              { branchIndex: 1, dividerY: 450, childIds: ['f-inner'] },
+            ],
+          },
+          {
+            id: 'f-inner',
+            kind: 'break',
+            depth: 2,
+            left: 70,
+            right: 480,
+            top: 410,
+            bottom: 660,
+            branches: [{ branchIndex: 0, dividerY: 410, childIds: [] }],
+          },
+        ],
+        noteBoxes: [],
+        arrowYs: [],
+      },
+    },
   ];
   for (const { name, input } of collisionCases) {
     assert.throws(
@@ -466,6 +544,89 @@ test('sequence-v1 works through .mjs worker, inline materials extraction, and ch
   assert.equal(child.diagramType, 'sequence');
   assert.equal(child.requestedProfile, SEQUENCE_SOURCE_PROFILE);
   assert.equal(child.model.edges.length, 8);
+});
+
+test('sequence-v1 keeps outer activity spans behind inner frame guard masks, validates the DIAGRAM-SOURCE flagship example, and wraps unbroken long tokens', async () => {
+  // F-3 reproduction: outer call/return brackets an inner opt [cache miss] frame across the active middle lifeline
+  const bracketed = compileSequenceSource({
+    schemaVersion: 1,
+    profile: SEQUENCE_SOURCE_PROFILE,
+    id: 'bracketed-cache-flow',
+    title: 'Bracketed Cache Lookup',
+    participants: [
+      { id: 'client', label: 'ClientGatewayServiceWithVeryLongUnbrokenIdentifierNameForHeaderWrapCheck' },
+      { id: 'api', label: 'Order API' },
+      { id: 'db', label: 'Database' },
+    ],
+    messages: [
+      { id: 'm1', from: 'client', to: 'api', label: 'Fetch order summary', kind: 'call' },
+      { id: 'm2', from: 'api', to: 'db', label: 'Load order row', kind: 'call' },
+      { id: 'm3', from: 'db', to: 'api', label: 'Order row', kind: 'return' },
+      { id: 'm4', from: 'api', to: 'client', label: 'Order summary', kind: 'return' },
+    ],
+    frames: [
+      { id: 'f-cache', kind: 'opt', guard: 'cache miss on active Order API lifeline', messages: ['m2', 'm3'] },
+    ],
+    notes: [
+      {
+        id: 'n1',
+        message: 'm2',
+        side: 'right',
+        text: 'https://repo.example.internal/services/order-api/cache/miss/handler/very-long-unbroken-endpoint-token',
+      },
+    ],
+  });
+
+  const paintIndex = new Map(bracketed.scene.elements.map((el, index) => [el.id, index]));
+  const apiSpans = bracketed.scene.elements.filter(
+    el => el.type === 'rectangle' && el.customData?.locusMap?.kind === 'node' && el.customData.locusMap.semanticId === 'api' && Math.abs(el.width - ACTIVITY_SPAN_WIDTH) <= 1,
+  );
+  assert.equal(apiSpans.length, 1);
+  const guardLabel = bracketed.scene.elements.find(el => el.type === 'text' && el.text === '[cache miss on active Order API lifeline]');
+  assert.ok(guardLabel);
+  const guardMask = bracketed.scene.elements.find(
+    el => el.type === 'rectangle'
+      && el.backgroundColor === '#ffffff'
+      && !el.customData?.locusMap
+      && el.x <= guardLabel.x
+      && el.y <= guardLabel.y
+      && el.x + el.width >= guardLabel.x + guardLabel.width
+      && el.y + el.height >= guardLabel.y + guardLabel.height,
+  );
+  assert.ok(guardMask, 'Expected opaque #ffffff mask behind frame guard');
+  assert.ok(
+    paintIndex.get(apiSpans[0].id) < paintIndex.get(guardMask.id) && paintIndex.get(guardMask.id) < paintIndex.get(guardLabel.id),
+    'Activity span must paint behind opaque #ffffff frame guard mask and guard text',
+  );
+
+  // Verify unbroken long tokens wrapped inside header (<= 256px) and note (<= 236px) bounds
+  const clientHeaderShape = bracketed.scene.elements.find(
+    el => el.customData?.locusMap?.kind === 'node' && el.customData.locusMap.semanticId === 'client' && el.customData.locusMap.role === 'shape',
+  );
+  assert.ok(clientHeaderShape && clientHeaderShape.width <= 256);
+  const clientHeaderText = bracketed.scene.elements.find(
+    el => el.type === 'text' && el.groupIds?.length && clientHeaderShape.groupIds?.includes(el.groupIds[0]),
+  );
+  assert.ok(clientHeaderText && clientHeaderText.text.includes('\n'), 'Expected unbroken long header token to wrap across lines');
+
+  // F-1 doc verification: parse and compile the exact sequence-v1 snippet in docs/DIAGRAM-SOURCE.md
+  const docMd = await readFile(join(root, 'docs', 'DIAGRAM-SOURCE.md'), 'utf8');
+  const snippetMatch = docMd.match(/```js\n(export default \{\n\s+schemaVersion: 1,\n\s+profile: 'sequence-v1',[\s\S]*?\n\};\n)```/u);
+  assert.ok(snippetMatch, 'Expected flagship sequence-v1 example in docs/DIAGRAM-SOURCE.md');
+  const docDir = await realpath(await mkdtemp(join(tmpdir(), 'locus-map-t55-doc-seq-')));
+  try {
+    const docMjs = join(docDir, 'order-decision-flow.mjs');
+    await writeFile(docMjs, snippetMatch[1]);
+    const loaded = await runMjsDiagramSource({ filePath: docMjs, bytes: Buffer.from(snippetMatch[1], 'utf8') });
+    const docCompiled = compileSequenceSource(loaded.source);
+    const docElseDivider = docCompiled.scene.elements.find(el => el.type === 'line' && el.strokeStyle === 'dashed' && !el.customData?.locusMap);
+    const docElseGuard = docCompiled.scene.elements.find(el => el.type === 'text' && el.text === '[else: warmup or gap]');
+    const docBreakTab = docCompiled.scene.elements.find(el => el.type === 'text' && el.text === 'break');
+    assert.ok(docElseDivider && docElseGuard && docBreakTab);
+    assert.ok(docElseDivider.y < docElseGuard.y && docElseGuard.y + docElseGuard.height <= docBreakTab.y);
+  } finally {
+    await rm(docDir, { recursive: true, force: true });
+  }
 });
 
 test('Chromium buildDiagram on sequence-v1 (.mjs and .json) preserves frames/markers through Edit/Save/Reopen and opens per-message Inspector in Viewer', {

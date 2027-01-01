@@ -51,14 +51,30 @@ function normalizedVisualPresentation(model, visual) {
       .filter((edge) => edge?.kind === 'sequence' && edge.messageKind === 'return')
       .map((edge) => edge.id),
   );
-  if (!returnIds.size) return visual;
-  const relations = Object.fromEntries(
-    Object.entries(visual.relations).map(([id, choice]) => [
-      id,
-      returnIds.has(id) && choice && typeof choice === 'object' ? { ...choice, line: 'dashed' } : choice,
-    ]),
+  const selfIds = new Set(
+    (model.edges ?? [])
+      .filter((edge) => edge?.kind === 'sequence' && edge.from === edge.to)
+      .map((edge) => edge.id),
   );
-  return { ...visual, relations };
+  if (!returnIds.size && !selfIds.size) return visual;
+  const routing = visual.routing ?? 'orthogonal';
+  let changed = false;
+  const relations = Object.fromEntries(
+    Object.entries(visual.relations).map(([id, choice]) => {
+      if (!choice || typeof choice !== 'object') return [id, choice];
+      const next = { ...choice };
+      if (returnIds.has(id) && next.line !== 'dashed') {
+        next.line = 'dashed';
+        changed = true;
+      }
+      if (selfIds.has(id) && (next.shape ?? routing) !== 'orthogonal') {
+        next.shape = 'orthogonal';
+        changed = true;
+      }
+      return [id, next];
+    }),
+  );
+  return changed ? { ...visual, relations } : visual;
 }
 
 /** Project admitted semantic content; no document, evidence or cue authority crosses the seam. */
