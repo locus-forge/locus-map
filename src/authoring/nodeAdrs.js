@@ -102,7 +102,7 @@ export function compileAuthorNodeAdrs(adrs, path) {
   });
 }
 
-function copySafeField(container, key, path, diagnostics) {
+export function readPlainProperty(container, key, path, diagnostics) {
   const descriptor = Object.getOwnPropertyDescriptor(container, key);
   if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
     diagnostics.push({
@@ -112,8 +112,14 @@ function copySafeField(container, key, path, diagnostics) {
     });
     return { ok: false };
   }
+  return { ok: true, value: descriptor.value };
+}
+
+export function copySafeField(container, key, path, diagnostics) {
+  const prop = readPlainProperty(container, key, path, diagnostics);
+  if (!prop.ok) return prop;
   const copyDiagnostics = [];
-  const copied = copyJson(descriptor.value, (code, subPath, message) => {
+  const copied = copyJson(prop.value, (code, subPath, message) => {
     copyDiagnostics.push({ code, path: subPath ? `${path}${subPath}` : path, message });
   });
   if (copyDiagnostics.length) {
@@ -121,6 +127,28 @@ function copySafeField(container, key, path, diagnostics) {
     return { ok: false };
   }
   return { ok: true, value: copied };
+}
+
+export function cloneArrayPreservingDescriptors(rawArray, mapEntry) {
+  const out = new Array(rawArray.length);
+  for (let index = 0; index < rawArray.length; index += 1) {
+    if (!Object.hasOwn(rawArray, index)) continue;
+    const itemDesc = Object.getOwnPropertyDescriptor(rawArray, index);
+    if (!itemDesc || !itemDesc.enumerable || !Object.hasOwn(itemDesc, 'value')) {
+      Object.defineProperty(out, index, itemDesc);
+      continue;
+    }
+    out[index] = mapEntry(itemDesc.value, index);
+  }
+  for (const key of Reflect.ownKeys(rawArray)) {
+    if (key === 'length') continue;
+    if (typeof key === 'string') {
+      const num = Number(key);
+      if (Number.isInteger(num) && num >= 0 && num < rawArray.length && String(num) === key) continue;
+    }
+    Object.defineProperty(out, key, Object.getOwnPropertyDescriptor(rawArray, key));
+  }
+  return out;
 }
 
 /**
@@ -138,26 +166,11 @@ export function stripDiagramSourceNodeGovernance(input) {
   let hasAny = false;
   const diagnostics = [];
   const nodeGovernance = new Array(rawNodes.length);
-  const strippedNodes = new Array(rawNodes.length);
-
-  for (let index = 0; index < rawNodes.length; index += 1) {
-    if (!Object.hasOwn(rawNodes, index)) continue;
-    const itemDesc = Object.getOwnPropertyDescriptor(rawNodes, index);
-    if (!itemDesc || !itemDesc.enumerable || !Object.hasOwn(itemDesc, 'value')) {
-      Object.defineProperty(strippedNodes, index, itemDesc);
-      continue;
-    }
-    const rawNode = itemDesc.value;
-    if (!isRecord(rawNode)) {
-      strippedNodes[index] = rawNode;
-      continue;
-    }
+  const strippedNodes = cloneArrayPreservingDescriptors(rawNodes, (rawNode, index) => {
+    if (!isRecord(rawNode)) return rawNode;
     const hasCoverage = Object.hasOwn(rawNode, 'coverage');
     const hasAdrs = Object.hasOwn(rawNode, 'adrs');
-    if (!hasCoverage && !hasAdrs) {
-      strippedNodes[index] = rawNode;
-      continue;
-    }
+    if (!hasCoverage && !hasAdrs) return rawNode;
     hasAny = true;
     const entry = {};
     if (hasCoverage) {
@@ -178,17 +191,8 @@ export function stripDiagramSourceNodeGovernance(input) {
     const descriptors = Object.getOwnPropertyDescriptors(rawNode);
     delete descriptors.coverage;
     delete descriptors.adrs;
-    strippedNodes[index] = Object.create(Object.getPrototypeOf(rawNode), descriptors);
-  }
-
-  for (const key of Reflect.ownKeys(rawNodes)) {
-    if (key === 'length') continue;
-    if (typeof key === 'string') {
-      const num = Number(key);
-      if (Number.isInteger(num) && num >= 0 && num < rawNodes.length && String(num) === key) continue;
-    }
-    Object.defineProperty(strippedNodes, key, Object.getOwnPropertyDescriptor(rawNodes, key));
-  }
+    return Object.create(Object.getPrototypeOf(rawNode), descriptors);
+  });
 
   if (diagnostics.length) throw new MapAuthoringError(diagnostics);
   if (!hasAny) return { stripped: input, nodeGovernance: null };

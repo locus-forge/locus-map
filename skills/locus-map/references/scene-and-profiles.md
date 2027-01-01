@@ -72,8 +72,9 @@ Read the relevant Draw sections by heading:
 
 For `c4-reference-v1`, export a card object with `schemaVersion: 1`, `profile`, `id`, `title`, `question`, `nodes`,
 `relations` and `layout` (for example `{ mode: 'auto', direction: 'TB' }`). Use `kind` for roles, `body` for
-responsibility, `technology` for the implementation and `areas` for named boundaries. Keep `details` and `sources`
-on the objects they explain. Omit `scene`. Reading areas alone do not establish canonical containment.
+responsibility, `technology` for the implementation and `areas` for semantic reading boundaries. For physical
+component nesting with checked `contains` ownership (`family: 'component'`), set `parent` on child `nodes` (or
+`kind: 'contains'` on `relations`) instead of `areas`. Keep `details` and `sources` on the objects they explain and omit `scene`.
 
 ### Local task maps (`--tasks-dir`, default without archived tasks)
 
@@ -186,13 +187,13 @@ The Viewer keeps unsaved changes in the tab. Treat labels, paths, links and meta
 
 ## `draw-scene-v1`, C4, and text/color guards
 
-- **Root keys:** `schemaVersion` (`1`), `profile` (`"draw-scene-v1"`), optional `diagramType` (1–64 ASCII identifier such as `"c4-component"`, `"sequence"`, `"dataflow"`, or `"decision-tree"` recorded in `manifest.provenance` and `check.json`), `id`, `title`, `question`, `scene`, `nodes`, `relations`, `bindings`, `readingTree`, and inline `materials`.
+- **Root keys:** `schemaVersion` (`1`), `profile` (`"draw-scene-v1"`), optional `diagramType` (1–64 ASCII identifier such as `"c4-component"`, `"sequence"`, `"dataflow"`, or `"decision-tree"` recorded in `manifest.provenance` and `check.json`), `id`, `title`, `question`, `scene`, `nodes` (with optional `parent` naming a container node or declared area), `relations` (including spatial `kind: "contains"`), optional bound `areas`, `bindings`, `readingTree`, and inline `materials`.
   Put `detailsFormat: "commonmark-v1"` on items, never root (`UNKNOWN_FIELD`). Explicit `--style` / `--handwritten-card-fill` options are also recorded in bundle and `check.json` provenance and shown quietly in **Viewer settings**.
 - **Measured cards & type:** keep `title` in metadata. Draw a heading when needed for context or export. Size cards from measured text (`nodeCard`, `layout.node`, `fitCard`, or `textBox` with `metrics: "helvetica"` for `family: 2`).
   Use `{ cardText }` (`title: 21`, `body: 18`, `metadata: 14`, `caption: 16`), `labelSize: cardText.caption` on `connectRouted`, and `>= 9 px` at 100% (`TEXT_AT_100_PERCENT_MIN`). Skip uniform row heights and decorative phase boxes.
-- **Bindings & flows:** bind nodes via `block`, `elements`, `elementIds` + `anchorId`, or `block.withSemanticId({ kind: "node", id })`; bind transfers via `connectRouted(..., { bindings: true })` and `elements: [arrow, label]`.
+- **Bindings & flows:** bind nodes via `block`, `elements`, `elementIds` + `anchorId`, or `block.withSemanticId({ kind: "node", id })`; bind boundary rectangles via `areas` (or `nodes[].parent`) so builds check `AREA_MEMBER_OUTSIDE`, `AREA_NONMEMBER_INSIDE`, `CARD_OVERLAP`, `EDGE_CARD_CROSSING`, and `LABEL_*_COLLISION`; bind transfers via `connectRouted(..., { bindings: true })` and `elements: [arrow, label]`.
   Follow the [reading path](#place-the-path). Label exits at decisions. Leave catalogs and comparisons free of invented arrows.
-  Save checks mapped identity, text, bindings and arrow direction. Reconcile visible order, guards, unbound marks and Inspector content with sources after edits.
+  Save checks mapped identity, text, containment, bindings and arrow direction. Reconcile visible order, guards, unbound marks and Inspector content with sources after edits.
 - **C4 role zoning:** group by ownership and actual exchanges. Use boundaries for distinct scopes, put stores near their writers and keep in-process libraries inside (see `assets/examples/c4-role-zoned/c4-role-zoned.mjs`).
   Keep C4 lines strict: Type (`«component»`), searchable Name (`label`), verified runtime/store `technology` (no module lists), and operation+data `body`.
 - **Text, color & flags:** no `<...>` tokens or leading `- ` / `* ` / `+ ` / `1. ` in canvas text (`INVALID_TEXT` — use `• ` on canvas, `- ` in `details`/`.md`).

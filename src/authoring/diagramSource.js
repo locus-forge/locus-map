@@ -20,6 +20,12 @@ import {
   compileAuthorNodeAdrs,
   stripDiagramSourceNodeGovernance,
 } from './nodeAdrs.js';
+import {
+  allocateContainsEdgeId,
+  attachDiagramSourceContainment,
+  stripDiagramSourceContainment,
+  validateDiagramSourceContainment,
+} from './sourceContainment.js';
 
 // Draw retains its specimen and Map can reopen saved documents with their original profile.
 const retiredEditorial = profile => isEditorialPresentationProfile(profile) && profile !== EDITORIAL_V5_PROFILE;
@@ -88,6 +94,7 @@ export function parseDiagramSourceText(text) {
   let parseText = text;
   let diagramType;
   let nodeGovernance = null;
+  let containment = null;
   if (typeof text === 'string' && text.length <= LIMITS.inputCharacters && duplicateJsonKeys(text).length === 0) {
     let raw;
     try { raw = JSON.parse(text); } catch { raw = null; }
@@ -113,6 +120,12 @@ export function parseDiagramSourceText(text) {
         nodeGovernance = strippedGovernance.nodeGovernance;
         mutated = true;
       }
+      const strippedContainment = stripDiagramSourceContainment(cleaned);
+      if (strippedContainment.containment) {
+        cleaned = strippedContainment.stripped;
+        containment = strippedContainment.containment;
+        mutated = true;
+      }
       if (mutated) parseText = JSON.stringify(cleaned);
     }
   }
@@ -132,14 +145,19 @@ export function parseDiagramSourceText(text) {
     throw error;
   }
   requireAuthoringProfile(source.profile);
-  const withGovernance = attachDiagramSourceNodeGovernance(source, nodeGovernance);
-  if (diagramType !== undefined) return deepFreeze({ ...withGovernance, diagramType });
-  return nodeGovernance ? deepFreeze(withGovernance) : source;
+  validateDiagramSourceContainment(source, containment);
+  const withExtensions = attachDiagramSourceContainment(
+    attachDiagramSourceNodeGovernance(source, nodeGovernance),
+    containment,
+  );
+  if (diagramType !== undefined) return deepFreeze({ ...withExtensions, diagramType });
+  return (nodeGovernance || containment) ? deepFreeze(withExtensions) : source;
 }
 
 export function validateDiagramSource(input) {
   const { stripped: withoutDiagramType, diagramType } = stripDiagramType(input);
-  const { stripped, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
+  const { stripped: withoutGovernance, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
+  const { stripped, containment } = stripDiagramSourceContainment(withoutGovernance);
   let source;
   try {
     source = withMapSourceErrors(() => validateSource(stripped));
@@ -157,9 +175,13 @@ export function validateDiagramSource(input) {
     throw error;
   }
   requireAuthoringProfile(source.profile);
-  const withGovernance = attachDiagramSourceNodeGovernance(source, nodeGovernance);
-  if (diagramType !== undefined) return deepFreeze({ ...withGovernance, diagramType });
-  return nodeGovernance ? deepFreeze(withGovernance) : source;
+  validateDiagramSourceContainment(source, containment);
+  const withExtensions = attachDiagramSourceContainment(
+    attachDiagramSourceNodeGovernance(source, nodeGovernance),
+    containment,
+  );
+  if (diagramType !== undefined) return deepFreeze({ ...withExtensions, diagramType });
+  return (nodeGovernance || containment) ? deepFreeze(withExtensions) : source;
 }
 
 export function compileDiagramSource(
@@ -170,7 +192,8 @@ export function compileDiagramSource(
   } = {},
 ) {
   const { stripped: withoutDiagramType, diagramType } = stripDiagramType(source);
-  const { stripped, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
+  const { stripped: withoutGovernance, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
+  const { stripped, containment } = stripDiagramSourceContainment(withoutGovernance);
   requireAuthoringProfile(stripped.profile);
   const presentationProfile = profileResolver(stripped.profile);
   requireAuthoringProfile(presentationProfile);
@@ -182,6 +205,10 @@ export function compileDiagramSource(
         message: `Profile ${stripped.profile} is admitted but unavailable in this compiler installation.`,
       },
     ]);
+  if (containment) {
+    const validatedStripped = withMapSourceErrors(() => validateSource(stripped));
+    validateDiagramSourceContainment(validatedStripped, containment);
+  }
   const drawing = withMapSourceErrors(() => toDrawing(stripped));
   const authoredNodes = new Map(
     (source.nodes ?? []).map((node, index) => [node.id, { node, governance: nodeGovernance?.[index] }]),
@@ -207,66 +234,144 @@ export function compileDiagramSource(
     };
   });
   const authoredEdges = new Map(
-    (source.relations ?? []).map((edge) => [edge.id, edge]),
+    (source.relations ?? []).map((edge, index) => [edge.id, { edge, index }]),
   );
+  const explicitContainsTargets = new Set();
+  const relationPresentationOverrides = {};
   const edges = drawing.edges.map(({ displayText, authoredText, ...edge }) => {
-    const authored = authoredEdges.get(edge.id);
+    const entry = authoredEdges.get(edge.id);
+    const authored = entry?.edge ?? {};
+    const containsMeta = entry ? containment?.containsRelations?.get(entry.index) : undefined;
+    if (containsMeta) {
+      explicitContainsTargets.add(`${edge.from}\u0000${edge.to}`);
+      const rawChoice = drawing.layout.presentation?.relations?.[edge.id] ?? { line: 'solid', colour: 'default' };
+      const { labelPosition, shape, ...restChoice } = rawChoice;
+      const display = containsMeta.explicitDisplay ?? false;
+      relationPresentationOverrides[edge.id] = {
+        ...restChoice,
+        ...(shape && !['straight', 'curved'].includes(shape) ? { shape } : {}),
+        display,
+        ...(display && labelPosition !== undefined ? { labelPosition } : {}),
+      };
+    }
     return {
       ...edge,
+      ...(containsMeta ? { kind: 'contains' } : {}),
       evidence: [],
       ...(authored.details === undefined ? {} : { body: authored.details }),
       ...(authored.detailsFormat === undefined ? {} : { bodyFormat: authored.detailsFormat }),
       ...(authored.sources === undefined ? {} : { sources: authored.sources }),
     };
   });
+
+  if (containment?.nodeParents) {
+    const usedIds = new Set([
+      source.id,
+      ...nodes.map(node => node.id),
+      ...edges.map(edge => edge.id),
+    ]);
+    nodes.forEach((node, index) => {
+      const parentId = containment.nodeParents[index];
+      if (parentId === undefined || explicitContainsTargets.has(`${parentId}\u0000${node.id}`)) return;
+      const edgeId = allocateContainsEdgeId(parentId, node.id, usedIds);
+      edges.push({
+        id: edgeId,
+        from: parentId,
+        to: node.id,
+        label: 'contains',
+        kind: 'contains',
+        status: node.status ?? 'current',
+        evidence: [],
+      });
+      relationPresentationOverrides[edgeId] = {
+        display: false,
+        line: 'solid',
+        colour: 'default',
+      };
+    });
+  }
+
+  const effectiveFamily = containment?.effectiveFamily ?? 'semantic';
+  const defaultComponentRouting = effectiveFamily === 'component'
+    && ['straight', 'curved'].includes(drawing.layout.presentation?.routing);
+  const baseRelations = Object.fromEntries(
+    Object.entries(drawing.layout.presentation?.relations ?? {}).map(([edgeId, choice]) => {
+      if (effectiveFamily === 'component' && ['straight', 'curved'].includes(choice?.shape)) {
+        const { shape: _omitted, ...rest } = choice;
+        return [edgeId, rest];
+      }
+      return [edgeId, choice];
+    }),
+  );
   const layout = {
     ...drawing.layout,
-    presentation: { version: 1, ...drawing.layout.presentation },
+    family: effectiveFamily,
+    presentation: {
+      version: 1,
+      ...drawing.layout.presentation,
+      ...(defaultComponentRouting ? { routing: 'orthogonal' } : {}),
+      relations: {
+        ...baseRelations,
+        ...relationPresentationOverrides,
+      },
+    },
   };
-  const model = parseAndValidate({
-    schemaVersion: 2,
-    presentationProfile,
-    id: source.id,
-    title: source.title,
-    ...(source.question === undefined ? {} : { description: source.question }),
-    nodes,
-    edges,
-    layout,
-    assets: {},
-    evidence: {},
-  });
+  let model;
+  try {
+    model = parseAndValidate({
+      schemaVersion: 2,
+      presentationProfile,
+      id: source.id,
+      title: source.title,
+      ...(source.question === undefined ? {} : { description: source.question }),
+      nodes,
+      edges,
+      layout,
+      assets: {},
+      evidence: {},
+    });
+  } catch (error) {
+    if (error.diagnostics) throw new MapAuthoringError(error.diagnostics);
+    throw error;
+  }
   // The view owns these semantic fields; projectedModel adds them to the page.
   const { title: _title, question: _question, ...page } = drawing.page;
-  const chain = parseAndValidateChain(
-    {
-      schemaVersion: 3,
-      ...(source.question === undefined ? {} : { question: source.question }),
-      rootViewId: source.id,
-      views: [
-        {
-          id: source.id,
-          title: source.title,
-          ...(source.question === undefined ? {} : { question: source.question }),
-          family: 'semantic',
-          presentationProfile,
-          maxNodes: nodes.length,
-          nodeIds: nodes.map((node) => node.id),
-          edgeIds: edges.map((edge) => edge.id),
-          ...(source.readingTree && { readingTree: source.readingTree }),
-          ...(Object.keys(layout).length > 1
-            ? {
-                layout: Object.fromEntries(
-                  Object.entries(layout).filter(([key]) => key !== 'family'),
-                ),
-              }
-            : {}),
-          page: { version: 1, ...page },
-        },
-      ],
-      links: [],
-    },
-    model,
-  );
+  let chain;
+  try {
+    chain = parseAndValidateChain(
+      {
+        schemaVersion: 3,
+        ...(source.question === undefined ? {} : { question: source.question }),
+        rootViewId: source.id,
+        views: [
+          {
+            id: source.id,
+            title: source.title,
+            ...(source.question === undefined ? {} : { question: source.question }),
+            family: effectiveFamily,
+            presentationProfile,
+            maxNodes: nodes.length,
+            nodeIds: nodes.map((node) => node.id),
+            edgeIds: edges.map((edge) => edge.id),
+            ...(source.readingTree && { readingTree: source.readingTree }),
+            ...(Object.keys(layout).length > 1
+              ? {
+                  layout: Object.fromEntries(
+                    Object.entries(layout).filter(([key]) => key !== 'family'),
+                  ),
+                }
+              : {}),
+            ...(effectiveFamily === 'component' ? {} : { page: { version: 1, ...page } }),
+          },
+        ],
+        links: [],
+      },
+      model,
+    );
+  } catch (error) {
+    if (error.diagnostics) throw new MapAuthoringError(error.diagnostics);
+    throw error;
+  }
   return {
     model,
     chain,

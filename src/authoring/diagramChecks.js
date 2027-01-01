@@ -1,5 +1,6 @@
 import { presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
 import { inspectDiagramLayout } from './diagramLayoutChecks.js';
+import { inspectDrawSceneLayout } from './drawSceneLayoutChecks.js';
 import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
 import { inspectPageLayout } from '../adapter/page.js';
 import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
@@ -59,8 +60,9 @@ export function containmentAncestorPairs(model) {
 
 const check = (code, severity, passed, ids, value, limit) => ({ code, severity, passed, ids, value, limit });
 
-/** Only Editorial asks for a missing path. Every explicitly declared card path is checked below. */
-export const expectsMainPath = profile => isEditorialPresentationProfile(profile);
+/** Only Editorial semantic views ask for a missing path. Every explicitly declared card path is checked below. */
+export const expectsMainPath = (profile, family = 'semantic') =>
+  isEditorialPresentationProfile(profile) && family === 'semantic';
 
 /** Interactive source maps default to zoomable/pannable readiness; opt into fixed single-screen framing explicitly. */
 export function isSingleScreenMode({ singleScreen, multiScreen } = {}) {
@@ -80,7 +82,7 @@ export function isSingleScreenMode({ singleScreen, multiScreen } = {}) {
 function mainPathChecks(model, scene, mainPath) {
   const declared = Array.isArray(mainPath) && mainPath.length > 0;
   const hasEdges = Array.isArray(model?.edges) && model.edges.length > 0;
-  const missing = expectsMainPath(model.presentationProfile) && (declared || hasEdges)
+  const missing = expectsMainPath(model.presentationProfile, model.layout?.family ?? 'semantic') && (declared || hasEdges)
     ? [check('MAIN_PATH_MISSING', 'warning', declared, [], declared, true)] : [];
   if (!declared) return missing;
   const cards = new Map(scene.elements.filter(element => {
@@ -392,15 +394,37 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
         strictSingleScreen,
       }));
     }
+    const { layout, areaDiagnostics } = inspectDrawSceneLayout(model, scene, {
+      ancestorPairs: containmentAncestorPairs(model),
+    });
+    const countCheck = (code, key) => {
+      const value = layout.counts[key];
+      const ids = layout.diagnostics.filter(row => row.kind === key).flatMap(row => row.ids);
+      checks.push(check(code, 'error', value === 0, ids, value, 0));
+    };
+    countCheck('CARD_OVERLAP', 'nodeOverlaps');
+    countCheck('LABEL_CARD_COLLISION', 'labelNodeOverlaps');
+    countCheck('LABEL_LABEL_COLLISION', 'labelLabelOverlaps');
+    countCheck('LABEL_EDGE_COLLISION', 'labelEdgeOverlaps');
+    countCheck('EDGE_CARD_CROSSING', 'edgeNodeIntersections');
+
+    const escaped = areaDiagnostics.filter(item => item.code === 'AREA_MEMBER_OUTSIDE');
+    const enclosed = areaDiagnostics.filter(item => item.code === 'AREA_NONMEMBER_INSIDE');
+    checks.push(check('AREA_MEMBER_OUTSIDE', 'error', escaped.length === 0, escaped.flatMap(item => item.ids ?? []), escaped.length, 0));
+    checks.push(check('AREA_NONMEMBER_INSIDE', 'warning', enclosed.length === 0, enclosed.flatMap(item => item.ids ?? []), enclosed.length, 0));
+
     const missingDetails = [
       ...model.nodes.filter(node => !String(node.body ?? '').trim()).map(node => node.id),
-      ...model.edges.filter(edge => !String(edge.body ?? '').trim()).map(edge => edge.id),
+      ...model.edges.filter(edge => edge.kind !== 'contains' && !String(edge.body ?? '').trim()).map(edge => edge.id),
     ].filter(id => !hasInspectorReadingMaterial(model, id));
-    const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
+    const missingSources = [
+      ...model.nodes,
+      ...model.edges.filter(edge => edge.kind !== 'contains'),
+    ].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
     checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
     checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }));
-    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null, fit };
+    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit };
   }
   const checks = [...mainPathChecks(model, scene, mainPath), ...renderChecks];
 
@@ -442,7 +466,10 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
       ...model.nodes.filter(node => node.technical?.external !== true && node.body === (node.technical?.responsibility ?? '')).map(node => node.id),
       ...model.edges.filter(edge => relationPresentation(model, edge.id).display && (edge.label || edge.technology) && edge.body === undefined).map(edge => edge.id),
     ].filter(id => !hasInspectorReadingMaterial(model, id));
-    const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
+    const missingSources = [
+      ...model.nodes,
+      ...model.edges.filter(edge => edge.kind !== 'contains'),
+    ].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     const hiddenConditions = model.edges.filter(edge => typeof edge.condition === 'string' && edge.condition.trim()
       && (!relationPresentation(model, edge.id).display || !conditionInLabel(edge))).map(edge => edge.id);
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
@@ -476,7 +503,12 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   }
 
   const endpoints = new Map(model.edges.map(edge => [edge.id, [edge.from, edge.to]]));
-  const layout = inspectDiagramLayout(scene, { ancestorPairs: containmentAncestorPairs(model), edgeEndpoints: endpoints });
+  const containsEdgeIds = new Set(model.edges.filter(edge => edge.kind === 'contains').map(edge => edge.id));
+  const layout = inspectDiagramLayout(scene, {
+    ancestorPairs: containmentAncestorPairs(model),
+    edgeEndpoints: endpoints,
+    containsEdgeIds,
+  });
   const countCheck = (code, key, ids = layout.diagnostics.filter(row => row.kind === key).flatMap(row => row.ids)) => {
     const value = layout.counts[key] ?? layout.readerCounts[key];
     checks.push(check(code, 'error', value === 0, ids, value, 0));
