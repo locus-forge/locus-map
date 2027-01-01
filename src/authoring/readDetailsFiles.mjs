@@ -320,7 +320,12 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
     } else {
       const compiled = await compileCanvasSourceFile({ filePath: resolve(root, name), bytes, sourceFormat });
       title = compiled.title;
-      pending.push({ name, canvasId, sourceFormat, source: compiled.source, model: compiled.model, chain: compiled.chain, ...(compiled.scene ? { scene: compiled.scene } : {}) });
+      pending.push({
+        name, canvasId, sourceFormat, source: compiled.source, model: compiled.model, chain: compiled.chain,
+        ...(compiled.scene ? { scene: compiled.scene } : {}),
+        ...(compiled.diagramType !== undefined ? { diagramType: compiled.diagramType } : {}),
+        ...(compiled.requestedProfile !== undefined ? { requestedProfile: compiled.requestedProfile } : {}),
+      });
     }
     files[id] = { kind: 'canvas', name, canvasId, format, title, sourceFormat };
   }

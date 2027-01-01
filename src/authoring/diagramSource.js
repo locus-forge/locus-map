@@ -10,7 +10,9 @@ import {
 import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
 import { C4_REFERENCE_PROFILE, RETIRED_RESEARCH_PROFILES, STRUCTURE_PROFILE } from '../contract/presentationProfile.js';
+import { isValidDiagramType } from '../contract/diagramType.js';
 import { DIAGRAM_CARD_PRESENTATION } from '../contract/diagramPresentation.js';
+import { LIMITS, deepFreeze, duplicateJsonKeys } from '../contract/safety.js';
 
 import { MapAuthoringError } from './mapAuthoring.js';
 
@@ -49,37 +51,84 @@ export function withMapSourceErrors(operation, SourceError = DrawSourceError) {
   }
 }
 
+function stripDiagramType(input) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input) || !Object.hasOwn(input, 'diagramType')) {
+    return { stripped: input, diagramType: undefined };
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(input, 'diagramType');
+  if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+    throw new MapAuthoringError([{
+      code: 'INVALID_DIAGRAM_TYPE',
+      path: '/diagramType',
+      message: 'Expected a plain enumerable diagramType property.',
+    }]);
+  }
+  const diagramType = descriptor.value;
+  if (diagramType !== undefined && !isValidDiagramType(diagramType)) {
+    throw new MapAuthoringError([{
+      code: 'INVALID_DIAGRAM_TYPE',
+      path: '/diagramType',
+      message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
+    }]);
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  delete descriptors.diagramType;
+  return {
+    stripped: Object.create(Object.getPrototypeOf(input), descriptors),
+    diagramType,
+  };
+}
+
 export function parseDiagramSourceText(text) {
+  let parseText = text;
+  let diagramType;
+  if (typeof text === 'string' && text.length <= LIMITS.inputCharacters && duplicateJsonKeys(text).length === 0) {
+    let raw;
+    try { raw = JSON.parse(text); } catch { raw = null; }
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'diagramType')) {
+      if (!isValidDiagramType(raw.diagramType)) {
+        throw new MapAuthoringError([{
+          code: 'INVALID_DIAGRAM_TYPE',
+          path: '/diagramType',
+          message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
+        }]);
+      }
+      diagramType = raw.diagramType;
+      const { diagramType: _removed, ...rest } = raw;
+      parseText = JSON.stringify(rest);
+    }
+  }
   let source;
   try {
-    source = withMapSourceErrors(() => parseSourceText(text));
+    source = withMapSourceErrors(() => parseSourceText(parseText));
   } catch (error) {
     if (
-      typeof text === 'string'
+      typeof parseText === 'string'
       && error instanceof MapAuthoringError
       && error.diagnostics?.some(item => item.code === 'PROFILE_KIND' && item.path === '/profile')
     ) {
       let raw;
-      try { raw = JSON.parse(text); } catch { raw = null; }
+      try { raw = JSON.parse(parseText); } catch { raw = null; }
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) requireAuthoringProfile(raw.profile);
     }
     throw error;
   }
   requireAuthoringProfile(source.profile);
-  return source;
+  return diagramType !== undefined ? deepFreeze({ ...source, diagramType }) : source;
 }
 
 export function validateDiagramSource(input) {
+  const { stripped, diagramType } = stripDiagramType(input);
   let source;
   try {
-    source = withMapSourceErrors(() => validateSource(input));
+    source = withMapSourceErrors(() => validateSource(stripped));
   } catch (error) {
     if (
-      input && typeof input === 'object' && !Array.isArray(input)
+      stripped && typeof stripped === 'object' && !Array.isArray(stripped)
       && error instanceof MapAuthoringError
       && error.diagnostics?.some(item => item.code === 'PROFILE_KIND' && item.path === '/profile')
     ) {
-      const descriptor = Object.getOwnPropertyDescriptor(input, 'profile');
+      const descriptor = Object.getOwnPropertyDescriptor(stripped, 'profile');
       if (descriptor && Object.hasOwn(descriptor, 'value') && !descriptor.get && !descriptor.set && RETIRED_RESEARCH_PROFILES.includes(descriptor.value)) {
         requireAuthoringProfile(descriptor.value);
       }
@@ -87,7 +136,7 @@ export function validateDiagramSource(input) {
     throw error;
   }
   requireAuthoringProfile(source.profile);
-  return source;
+  return diagramType !== undefined ? deepFreeze({ ...source, diagramType }) : source;
 }
 
 export function compileDiagramSource(
@@ -97,18 +146,19 @@ export function compileDiagramSource(
       REGISTERED_SOURCE_PRESENTATION_PROFILES[profile],
   } = {},
 ) {
-  requireAuthoringProfile(source.profile);
-  const presentationProfile = profileResolver(source.profile);
+  const { stripped, diagramType } = stripDiagramType(source);
+  requireAuthoringProfile(stripped.profile);
+  const presentationProfile = profileResolver(stripped.profile);
   requireAuthoringProfile(presentationProfile);
   if (typeof presentationProfile !== 'string')
     throw new MapAuthoringError([
       {
         code: 'PROFILE_COMPILER_UNAVAILABLE',
         path: '/profile',
-        message: `Profile ${source.profile} is admitted but unavailable in this compiler installation.`,
+        message: `Profile ${stripped.profile} is admitted but unavailable in this compiler installation.`,
       },
     ]);
-  const drawing = withMapSourceErrors(() => toDrawing(source));
+  const drawing = withMapSourceErrors(() => toDrawing(stripped));
   const authoredNodes = new Map(source.nodes.map((node) => [node.id, node]));
   const nodes = drawing.nodes.map((node) => {
     const authored = authoredNodes.get(node.id);
@@ -185,5 +235,12 @@ export function compileDiagramSource(
     },
     model,
   );
-  return { model, chain };
+  return {
+    model,
+    chain,
+    ...(diagramType !== undefined ? { diagramType } : {}),
+    ...(typeof stripped.profile === 'string' && stripped.profile !== presentationProfile
+      ? { requestedProfile: stripped.profile }
+      : {}),
+  };
 }

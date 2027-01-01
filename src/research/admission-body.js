@@ -624,7 +624,10 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
     // The compiler creates one model from all published nodes in the profile of the first view.
     const modelProfileCheck = checkProfileComponents(views[0]?.presentationProfile, packet.components, '/projection/components', owner);
     const viewsChecks = views.flatMap((view) => {
-        const fieldsCheck = checkFields(view, `/payload/views/${view.id ?? '?'}`, ['id', 'title', 'question', 'family', 'nodeIds', 'edgeIds', 'claimIds', 'readerTaskIds', 'maxNodes', 'level', 'readingOrder', 'placementIntent'], ['presentationProfile', 'routing', 'boundaryCorners', 'visualContract'], owner);
+        const fieldsCheck = checkFields(view, `/payload/views/${view.id ?? '?'}`, ['id', 'title', 'question', 'family', 'nodeIds', 'edgeIds', 'claimIds', 'readerTaskIds', 'maxNodes', 'level', 'readingOrder', 'placementIntent'], ['presentationProfile', 'routing', 'boundaryCorners', 'visualContract', 'diagramType'], owner);
+        const diagramTypeCheck = Object.hasOwn(view, 'diagramType') && !isValidDiagramType(view.diagramType)
+            ? [diagnostic('INVALID_DIAGRAM_TYPE', `/payload/views/${view.id ?? '?'}/diagramType`, 'Expected a valid diagramType identifier (1-64 ASCII characters).', owner)]
+            : [];
         const visualContractChecks = checkViewVisualContract(view, packet.request?.visualContract, contract, owner);
         const stableIdCheck = checkStableId(view.id, `/payload/views/${view.id ?? '?'}/id`, owner);
         const fieldChecks = ['title', 'question', 'family', 'level', 'readingOrder', 'placementIntent'].flatMap((field) => {
@@ -648,7 +651,7 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
         const viewNodeLimitCheck = !nodeIds.length || nodeIds.length > contract.limits.maxViewNodes ? [diagnostic('VIEW_NODE_LIMIT', `/payload/views/${view?.id}/nodeIds`, `Each view needs 1-${contract.limits.maxViewNodes} nodes.`, owner)] : [];
         const viewBudgetCheck = !Number.isInteger(view?.maxNodes) || view.maxNodes < nodeIds.length || view.maxNodes > contract.limits.maxViewNodes ? [diagnostic('VIEW_BUDGET', `/payload/views/${view?.id}/maxNodes`, `Each view declares a budget from its node count through ${contract.limits.maxViewNodes}.`, owner)] : [];
         const unknownViewReferenceCheck = !knownValues(view?.nodeIds, componentIds) || !knownValues(view?.edgeIds, relationIds) || !knownValues(view?.claimIds, claimIds) || !knownValues(view?.readerTaskIds, taskIds) ? [diagnostic('UNKNOWN_VIEW_REFERENCE', `/payload/views/${view?.id}`, 'View references must name accepted node, edge, claim, and task IDs.', owner)] : [];
-        return fieldsCheck.concat(visualContractChecks, notationCheck, stableIdCheck, fieldChecks, unsupportedAuthoringFamilyCheck, profileChecks, idsCheck2, idsCheck3, idsCheck4, idsCheck5, viewNodeLimitCheck, viewBudgetCheck, unknownViewReferenceCheck);
+        return fieldsCheck.concat(diagramTypeCheck, visualContractChecks, notationCheck, stableIdCheck, fieldChecks, unsupportedAuthoringFamilyCheck, profileChecks, idsCheck2, idsCheck3, idsCheck4, idsCheck5, viewNodeLimitCheck, viewBudgetCheck, unknownViewReferenceCheck);
     });
     const viewNodeCoverageCheck = !componentIds.every((id) => views.some((view) => Array.isArray(view?.nodeIds) && view.nodeIds.includes(id))) ? [diagnostic('VIEW_NODE_COVERAGE', '/payload/views', 'Every accepted component must appear in at least one view.', owner)] : [];
     const viewEdgeCoverageCheck = !relationIds.every((id) => views.some((view) => Array.isArray(view?.edgeIds) && view.edgeIds.includes(id))) ? [diagnostic('VIEW_EDGE_COVERAGE', '/payload/views', 'Every accepted relation must appear in at least one view.', owner)] : [];

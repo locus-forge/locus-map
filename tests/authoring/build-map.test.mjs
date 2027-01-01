@@ -61,7 +61,7 @@ test('author semantic and layout refusals precede browser discovery', async t =>
   }
 });
 
-async function browserDouble({ model, chain, viewport, staticDelivery = false }) {
+async function browserDouble({ model, chain, provenance, viewport, staticDelivery = false }) {
   const scenes = Object.fromEntries(chain.views.map(view => {
     const projected = projectView(model, chain, view.id);
     const scene = sceneFor(projected);
@@ -84,7 +84,7 @@ async function browserDouble({ model, chain, viewport, staticDelivery = false })
     return [view.id, png.toString('base64')];
   }));
   return {
-    ok: true, mode: 'build', staticDelivery, viewport, scenes, layoutDiagnostics: chain.views.map(view => ({ viewId: view.id, diagnostics: [] })), bundle: await saveChainBundle({ model, chain, scenes }),
+    ok: true, mode: 'build', staticDelivery, viewport, scenes, layoutDiagnostics: chain.views.map(view => ({ viewId: view.id, diagnostics: [] })), bundle: await saveChainBundle({ model, chain, scenes, ...(provenance && !staticDelivery ? { provenance } : {}) }),
     ...(staticDelivery ? { exportScenes } : {}),
     images,
     checks: chain.views.map(view => ({ viewId: view.id, testDouble: true })),
@@ -601,4 +601,48 @@ test('fresh selection exhaustion returns its bounded worker report and publishes
     return true;
   });
   await assert.rejects(stat(outputDir), error => error.code === 'ENOENT');
+});
+
+test('buildMap records per-view diagramType, explicit style, and matching provenance in build.json and bundle', { timeout: 30000 }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'map-build-provenance-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const basePacket = buildAcceptedPacket(contract, revision);
+  basePacket.projection.views[0].diagramType = 'dataflow';
+  let packet = createResearchPacket(contract);
+  for (const { id: stageId } of contract.stages) {
+    const payload = researchPayload(basePacket, stageId);
+    const admitted = admitResearchStage(contract, packet, {
+      schemaVersion: 2, contractVersion: 2, stageId, attempt: 1,
+      inputs: researchStageInputs(packet, stageId), status: 'accepted', payload, gaps: [],
+    });
+    assert.equal(admitted.accepted, true, JSON.stringify(admitted.diagnostics));
+    packet = admitted.packet;
+  }
+  const inputs = await fixtureInputs(directory, packet);
+  const outputDir = join(directory, 'output');
+  const built = await buildMap(
+    { authorPath, ...inputs, outputDir, style: 'handwritten', handwrittenCardFill: 'hachure' },
+    { browserBuilder: browserDouble },
+  );
+  const receipt = JSON.parse(await readFile(join(outputDir, 'build.json'), 'utf8'));
+  const loaded = await loadChainBundle(await readFile(built.bundlePath, 'utf8'));
+  assert.deepEqual(receipt.provenance, loaded.provenance);
+  assert.equal(receipt.provenance.route, 'research');
+  assert.deepEqual(receipt.provenance.tools, {
+    locusMap: receipt.runtimeIdentity.map.version,
+    locusDraw: receipt.runtimeIdentity.library.version,
+  });
+  assert.deepEqual(receipt.provenance.views, [
+    {
+      viewId: packet.projection.views[0].id,
+      diagramType: 'dataflow',
+      style: 'handwritten',
+      handwrittenCardFill: 'hachure',
+    },
+    {
+      viewId: packet.projection.views[1].id,
+      style: 'handwritten',
+      handwrittenCardFill: 'hachure',
+    },
+  ]);
 });

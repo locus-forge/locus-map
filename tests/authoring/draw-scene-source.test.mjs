@@ -20,7 +20,7 @@ import { drilldownAnchor } from '../../src/viewer/geometry.js';
 import { focusStrokes } from '../../src/viewer/highlight.js';
 import { indexModel } from '../../src/contract/index.js';
 import { runMjsDiagramSource, compileCanvasSourceFile } from '../../src/authoring/canvasSource.mjs';
-import { compileDrawSceneSource, prepareDrawSceneExport } from '../../src/authoring/drawSceneSource.js';
+import { compileDrawSceneSource, prepareDrawSceneExport, validateDrawSceneSource } from '../../src/authoring/drawSceneSource.js';
 import { extractInlineMaterials } from '../../src/authoring/readDetailsFiles.mjs';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { buildTopicModule } from '../../scripts/lib/topic-map-build.mjs';
@@ -786,4 +786,50 @@ test('native Draw arrows bind both ways, preserve author choices and keep one ed
   Object.assign(forward, previous);
   forward.startBinding.elementId = c.id;
   assert.throws(compile, error => error.diagnostics?.some(d => d.code === 'DRAW_SCENE_INVALID_BINDING'));
+});
+
+test('draw-scene-v1 validates optional diagramType, rejects invalid values/getters, and forwards it through compilation', () => {
+  const scene = new Scene({ style: 'default', seed: 3 });
+  const box = scene.rect(20, 20, 180, 80, { strokeColor: '#475569' });
+  const label = scene.text(40, 48, 'Gateway', { width: 140, size: 16, family: 2 });
+  scene.group([box, label]);
+  const base = {
+    profile: 'draw-scene-v1',
+    id: 'scene-dt',
+    title: 'Scene Diagram Type',
+    scene: scene.toSnapshot(),
+    nodes: [{ id: 'gateway', label: 'Gateway', elementIds: [box.id, label.id], anchorId: box.id }],
+    relations: [],
+  };
+
+  const validated = validateDrawSceneSource({ ...base, diagramType: 'dataflow' });
+  assert.equal(validated.diagramType, 'dataflow');
+  const compiled = compileDrawSceneSource(validated, null, { validated: true });
+  assert.equal(compiled.diagramType, 'dataflow');
+
+  const withUndefined = validateDrawSceneSource({ ...base, diagramType: undefined });
+  assert.equal(Object.hasOwn(withUndefined, 'diagramType'), false);
+
+  for (const bad of ['', ' dataflow', '__proto__', '<bad>', 'a'.repeat(65), null, 7]) {
+    assert.throws(
+      () => validateDrawSceneSource({ ...base, diagramType: bad }),
+      error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+      String(bad),
+    );
+  }
+
+  let getterRan = false;
+  const withGetter = { ...base };
+  Object.defineProperty(withGetter, 'diagramType', {
+    enumerable: true,
+    get() {
+      getterRan = true;
+      return 'dataflow';
+    },
+  });
+  assert.throws(
+    () => validateDrawSceneSource(withGetter),
+    error => error.diagnostics?.some(row => row.code === 'INVALID_DIAGRAM_TYPE' && row.path === '/diagramType'),
+  );
+  assert.equal(getterRan, false);
 });

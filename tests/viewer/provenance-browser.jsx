@@ -33,8 +33,8 @@ const SKETCH_DRAWING = {
   appState: { gridSize: 20 },
 };
 
-async function makeBundle({ id, title, nodeLabel = title, route = 'source', tools = null, canvases = null }) {
-  const { model: baseModel, chain } = compileDiagramSource({
+async function makeBundle({ id, title, nodeLabel = title, route = 'source', tools = null, provenanceOptions = undefined, canvases = null, extraView = null }) {
+  const { model: baseModel, chain: baseChain } = compileDiagramSource({
     schemaVersion: 1,
     id,
     title,
@@ -50,6 +50,20 @@ async function makeBundle({ id, title, nodeLabel = title, route = 'source', tool
     layout: { mode: 'grid', routing: 'orthogonal', cells: { svc: [0, 0], db: [0, 1] }, gap: [120, 96] },
     page: { legend: false },
   });
+  const chain = extraView
+    ? {
+      ...baseChain,
+      views: [
+        ...baseChain.views,
+        {
+          ...baseChain.views[0],
+          id: extraView.id,
+          title: extraView.title,
+        },
+      ],
+      links: [{ fromViewId: baseChain.rootViewId, trigger: 'svc', toViewId: extraView.id }],
+    }
+    : baseChain;
   const model = canvases
     ? {
       ...baseModel,
@@ -81,7 +95,7 @@ async function makeBundle({ id, title, nodeLabel = title, route = 'source', tool
       },
     }
     : baseModel;
-  const provenance = tools ? createBuildProvenance(route, tools, chain) : undefined;
+  const provenance = tools ? createBuildProvenance(route, tools, chain, provenanceOptions) : undefined;
   const installation = await generateInstallation(model, chain, {}, canvases ?? undefined, { provenance });
   const text = await saveChainBundle({
     model,
@@ -92,7 +106,12 @@ async function makeBundle({ id, title, nodeLabel = title, route = 'source', tool
     ...(provenance ? { provenance } : {}),
   });
   installation.dispose();
-  return { text, rootViewId: chain.rootViewId, modelId: model.id };
+  return {
+    text,
+    rootViewId: chain.rootViewId,
+    modelId: model.id,
+    views: chain.views.map((view, index) => ({ id: view.id, title: view.title, family: view.family, depth: index })),
+  };
 }
 
 const root = createRoot(document.getElementById('root'));
@@ -134,6 +153,23 @@ async function init() {
     route: 'research',
     tools: { locusMap: '0.7.8-dev.20261220.g1a2b3c4', locusDraw: '0.9.7' },
   });
+  const mapC = await makeBundle({
+    id: 'map-c',
+    title: 'Map Gamma',
+    route: 'source',
+    tools: { locusMap: '0.7.9', locusDraw: '0.13.0' },
+    extraView: { id: 'map-c-detail', title: 'Map Gamma Detail' },
+    provenanceOptions: {
+      views: {
+        'map-c': {
+          diagramType: 'c4-context',
+          requestedProfile: 'c4-alias-v1',
+          style: 'handwritten',
+          handwrittenCardFill: 'hachure',
+        },
+      },
+    },
+  });
   const mapLegacy = await makeBundle({
     id: 'map-legacy',
     title: 'Map Legacy',
@@ -153,11 +189,13 @@ async function init() {
   bundlesByMap = new Map([
     ['map-a/map-a.locus-map.json', mapA],
     ['map-b/map-b.locus-map.json', mapB],
+    ['map-c/map-c.locus-map.json', mapC],
     ['map-legacy/map-legacy.locus-map.json', mapLegacy],
   ]);
   revisionsByMap = new Map([
     ['map-a/map-a.locus-map.json', 1],
     ['map-b/map-b.locus-map.json', 1],
+    ['map-c/map-c.locus-map.json', 1],
     ['map-legacy/map-legacy.locus-map.json', 1],
   ]);
 
@@ -169,7 +207,7 @@ async function init() {
       modelId: entry.modelId,
       status: 'available',
       title,
-      views: [{ id: entry.rootViewId, title, family: 'semantic', depth: 0 }],
+      views: entry.views,
     };
   };
 
@@ -181,6 +219,7 @@ async function init() {
     documents: [
       docRow('map-a/map-a.locus-map.json', 'Map Alpha'),
       docRow('map-b/map-b.locus-map.json', 'Map Beta'),
+      docRow('map-c/map-c.locus-map.json', 'Map Gamma'),
       docRow('map-legacy/map-legacy.locus-map.json', 'Map Legacy'),
       {
         id: 'unbuilt/unbuilt.locus-map.json',
