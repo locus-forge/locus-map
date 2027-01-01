@@ -32,10 +32,27 @@ test('adrs.js exports expected bounds and validates coverage and ADRs across all
   assert.equal(validateNodeCoverage(Array.from({ length: 13 }, (_, i) => `item ${i}`), '/nodes/0/coverage')[0].code, 'OUT_OF_RANGE');
   assert.equal(validateNodeCoverage(['a'.repeat(257)], '/nodes/0/coverage')[0].code, 'OUT_OF_RANGE');
 
-  // Sparse arrays are rejected.
+  // Sparse arrays and arrays with balancing or extra properties are rejected.
   const sparse = [];
   sparse[1] = 'gap';
   assert.equal(validateNodeCoverage(sparse, '/nodes/0/coverage')[0].code, 'INVALID_TYPE');
+
+  const balancedSparse = [];
+  balancedSparse[1] = 'Scope';
+  balancedSparse.extra = 'sneaky';
+  assert.equal(validateNodeCoverage(balancedSparse, '/nodes/0/coverage')[0].code, 'INVALID_TYPE');
+
+  const balancedSparseAdrs = [];
+  balancedSparseAdrs[1] = { id: 'ADR-001', title: 'Decision', status: 'accepted' };
+  balancedSparseAdrs.extra = 'sneaky';
+  assert.equal(validateNodeAdrs(balancedSparseAdrs, '/nodes/0/adrs', { allowCompiledFileBinding: false })[0].code, 'INVALID_TYPE');
+
+  const extendedCovers = ['Scope A'];
+  extendedCovers.extra = 'sneaky';
+  assert.equal(
+    validateNodeAdrs([{ id: 'ADR-001', title: 'Decision', status: 'accepted', covers: extendedCovers }], '/nodes/0/adrs')[0].code,
+    'INVALID_TYPE',
+  );
 
   const validAdrs = ADR_STATUSES.map((status, i) => ({
     id: `ADR-00${i + 1}`,

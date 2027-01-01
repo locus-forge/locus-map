@@ -10,9 +10,12 @@ import { bindPlantumlScene } from '../../src/authoring/plantumlBindings.js';
 import { evaluateInspectorPolicy } from '../../src/authoring/inspectorPolicy.js';
 import { buildDiagram } from '../../src/authoring/buildDiagram.mjs';
 import { applyReadingMaterialsToModel, packageNodeAdrFiles } from '../../src/authoring/readDetailsFiles.mjs';
+import { validateAuthorNodeAdrs } from '../../src/authoring/nodeAdrs.js';
 import { parseLibraryManifest } from '../../scripts/lib/library-manifest.mjs';
+import { prepareBuildInputRecord } from '../../scripts/lib/project-map-inputs.mjs';
 import { originalMaterials } from '../../scripts/lib/original-materials.mjs';
 import { loadChainBundle, saveChainBundle } from '../../src/bundle/chain.js';
+import { isolateStateDir } from '../helpers/local-state.mjs';
 
 const pngFixture = new URL('../fixtures/contract/assets/request-flow.png', import.meta.url);
 
@@ -93,6 +96,27 @@ test('schema-v1 parse/validate/compile supports node coverage and ADRs while pre
   const forged = structuredClone(raw);
   forged.nodes[0].adrs[0].fileId = 'adr-1';
   assert.throws(() => validateDiagramSource(forged), err => err.diagnostics?.some(d => d.code === 'UNKNOWN_FIELD'));
+
+  // Named properties on nodes[] are rejected even when a node carries coverage or adrs.
+  const extendedNodes = structuredClone(raw);
+  extendedNodes.nodes.extra = 1;
+  assert.throws(
+    () => validateDiagramSource(extendedNodes),
+    err => err.diagnostics?.some(d => d.code === 'JSON_VALUE_REQUIRED' && d.path === '/nodes'),
+  );
+  assert.throws(
+    () => compileDiagramSource(extendedNodes),
+    err => err.diagnostics?.some(d => d.code === 'JSON_VALUE_REQUIRED' && d.path === '/nodes'),
+  );
+
+  // Direct validateAuthorNodeAdrs rejects sparse/extended arrays before mapping.
+  const extendedAdrs = [{ id: 'ADR-014', title: 'Decision', status: 'accepted' }];
+  extendedAdrs.extra = 1;
+  assert.equal(validateAuthorNodeAdrs(extendedAdrs, '/nodes/0/adrs')[0].code, 'INVALID_TYPE');
+  const balancedAdrs = [];
+  balancedAdrs[1] = { id: 'ADR-014', title: 'Decision', status: 'accepted' };
+  balancedAdrs.extra = 1;
+  assert.equal(validateAuthorNodeAdrs(balancedAdrs, '/nodes/0/adrs')[0].code, 'INVALID_TYPE');
 });
 
 test('draw-scene-v1 validates and compiles node coverage and ADRs with #fragment splitting', () => {
@@ -362,6 +386,141 @@ test('packageNodeAdrFiles deduplicates ADR Markdown + images, keeps reading.item
     explicitSourceRoot: false,
   });
   assert.equal(adhocPackaged, null);
+});
+
+test('recorded PlantUML builds only observe locus-map.toml when library [[adrs]] actually merge onto the map', async t => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'map-puml-record-adr-')));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  await isolateStateDir(t);
+
+  const fakeCli = join(repo, 'fake-puml-cli.mjs');
+  await writeFile(fakeCli, [
+    "import { mkdir, writeFile } from 'node:fs/promises';",
+    "import { basename, join } from 'node:path';",
+    'const args = process.argv.slice(2);',
+    "const source = args[args.indexOf('--source') + 1];",
+    "const outDir = args[args.indexOf('--out-dir') + 1];",
+    "const sceneName = basename(source, '.puml') + '.excalidraw';",
+    'await mkdir(outDir, { recursive: true });',
+    'const scene = {',
+    "  type: 'excalidraw', version: 2, source: 'test', appState: {}, files: {},",
+    '  elements: [',
+    "    { id: 'box1', type: 'rectangle', x: 40, y: 40, width: 200, height: 80, groupIds: ['g1'], isDeleted: false, customData: { plantuml: { kind: 'entity', name: 'api', part: 'shape' } } },",
+    "    { id: 'txt1', type: 'text', x: 60, y: 65, width: 160, height: 24, text: 'Order API', originalText: 'Order API', groupIds: ['g1'], isDeleted: false, customData: { plantuml: { kind: 'entity', name: 'api', part: 'label' } } },",
+    '  ],',
+    '};',
+    'await writeFile(join(outDir, sceneName), JSON.stringify(scene));',
+    "process.stdout.write(JSON.stringify({ mode: 'transfer', pages: [{ page: 1, scene: sceneName }], diagnostics: [] }));",
+  ].join('\n'));
+
+  const prevCli = process.env.LOCUS_PUML_CLI;
+  process.env.LOCUS_PUML_CLI = fakeCli;
+  t.after(() => {
+    if (prevCli === undefined) delete process.env.LOCUS_PUML_CLI;
+    else process.env.LOCUS_PUML_CLI = prevCli;
+  });
+
+  await mkdir(join(repo, '.locus-map/orders/source'), { recursive: true });
+  await mkdir(join(repo, '.locus-map/orders/artifacts'), { recursive: true });
+  await mkdir(join(repo, 'docs/adr'), { recursive: true });
+  await writeFile(join(repo, 'projects.toml'), '[[projects]]\nname = "Orders"\nfolder = ".locus-map"\nsource_root = "."\n');
+  await writeFile(join(repo, 'docs/adr/ADR-014.md'), '# ADR-014: Idempotency\n\nUse Postgres keys.\n');
+  await writeFile(join(repo, '.locus-map/orders/source/orders.puml'), [
+    '@startuml',
+    'Component(api, "Order API")',
+    '@enduml',
+  ].join('\n'));
+  const companionPath = join(repo, '.locus-map/orders/orders.notes.json');
+  await writeFile(companionPath, JSON.stringify({
+    id: 'orders',
+    title: 'Orders',
+    plantuml: 'source/orders.puml',
+    objects: {
+      api: { details: 'Accepts customer orders.' },
+    },
+  }));
+
+  const outDir = join(repo, '.locus-map/orders/artifacts/one');
+  const runRecordedCheck = async () => {
+    const recorder = await prepareBuildInputRecord({
+      cwd: repo,
+      document: 'orders/orders.locus-map.json',
+      options: { source: companionPath, 'source-root': repo, 'out-dir': outDir },
+      registryFile: join(repo, 'projects.toml'),
+    });
+    let checked = false;
+    await assert.rejects(
+      buildDiagram(
+        { sourcePath: companionPath, sourceRoot: repo, outputDir: outDir },
+        {
+          checkRecordedInputs: async (files, originals, root) => {
+            await recorder.checkInputs(files, originals, root);
+            checked = true;
+          },
+          validateView: () => { throw new Error('STOP_AFTER_INPUT_CHECK'); },
+        },
+      ),
+      /STOP_AFTER_INPUT_CHECK/,
+    );
+    assert.equal(checked, true);
+  };
+
+  // 1. Manifest without [[adrs]] does not require .locus-map/locus-map.toml in mapSources.inputs.
+  await writeFile(join(repo, '.locus-map/locus-map.toml'), [
+    'version = 1',
+    '[[mapSources]]',
+    'document = "orders/orders.locus-map.json"',
+    'inputs = [".locus-map/orders/orders.notes.json", ".locus-map/orders/source/orders.puml"]',
+  ].join('\n'));
+  await runRecordedCheck();
+
+  // 2. Manifest with [[adrs]] targeting only another topic also leaves orders unaffected.
+  await writeFile(join(repo, '.locus-map/locus-map.toml'), [
+    'version = 1',
+    '[[mapSources]]',
+    'document = "orders/orders.locus-map.json"',
+    'inputs = [".locus-map/orders/orders.notes.json", ".locus-map/orders/source/orders.puml"]',
+    '[[adrs]]',
+    'id = "ADR-014"',
+    'title = "Idempotency"',
+    'status = "accepted"',
+    'sourcePath = "docs/adr/ADR-014.md"',
+    'targets = [{ node = "api", topic = "other" }]',
+  ].join('\n'));
+  await runRecordedCheck();
+
+  // 3. Matching [[adrs]] observes both .locus-map/locus-map.toml and packaged ADR Markdown.
+  await writeFile(join(repo, '.locus-map/locus-map.toml'), [
+    'version = 1',
+    '[[mapSources]]',
+    'document = "orders/orders.locus-map.json"',
+    'inputs = [".locus-map/orders/orders.notes.json", ".locus-map/orders/source/orders.puml"]',
+    '[[adrs]]',
+    'id = "ADR-014"',
+    'title = "Idempotency"',
+    'status = "accepted"',
+    'sourcePath = "docs/adr/ADR-014.md"',
+    'targets = [{ node = "api", topic = "orders" }]',
+  ].join('\n'));
+  await assert.rejects(
+    runRecordedCheck(),
+    err => /Declare these PlantUML inputs in mapSources: .*\.locus-map\/locus-map\.toml/u.test(err.message)
+      && /docs\/adr\/ADR-014\.md/u.test(err.message),
+  );
+
+  await writeFile(join(repo, '.locus-map/locus-map.toml'), [
+    'version = 1',
+    '[[mapSources]]',
+    'document = "orders/orders.locus-map.json"',
+    'inputs = [".locus-map/orders/orders.notes.json", ".locus-map/orders/source/orders.puml", ".locus-map/locus-map.toml", "docs/adr/ADR-014.md"]',
+    '[[adrs]]',
+    'id = "ADR-014"',
+    'title = "Idempotency"',
+    'status = "accepted"',
+    'sourcePath = "docs/adr/ADR-014.md"',
+    'targets = [{ node = "api", topic = "orders" }]',
+  ].join('\n'));
+  await runRecordedCheck();
 });
 
 test('real Chromium buildDiagram merges locus-map.toml [[adrs]], overrides by inline ID, packages Markdown + images offline, and supports child .mjs canvas ADRs', {

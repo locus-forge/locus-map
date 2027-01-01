@@ -181,4 +181,30 @@ test('R6 projection components admit optional coverage and author-facing adrs an
   assert.ok(badResult.diagnostics.some(item => item.code === 'INVALID_TEXT' && item.path.endsWith('/coverage')));
   assert.ok(badResult.diagnostics.some(item => item.code === 'INVALID_VALUE' && item.path.endsWith('/adrs/0/status')));
   assert.ok(badResult.diagnostics.some(item => item.code === 'UNSAFE_PATH' && item.path.endsWith('/adrs/0/sourcePath')));
+
+  const sparseBalanced = graph(1, []);
+  const sparseCoverage = [];
+  sparseCoverage[1] = 'Balanced hole';
+  sparseCoverage.extra = 1;
+  sparseBalanced.projection.components[0].coverage = sparseCoverage;
+  const sparseAdrs = [];
+  sparseAdrs[1] = { id: 'ADR-007', title: 'Balanced hole', status: 'accepted' };
+  sparseAdrs.extra = 1;
+  sparseBalanced.projection.components[0].adrs = sparseAdrs;
+  const sparseResult = admit('R6', sparseBalanced);
+  assert.equal(sparseResult.accepted, false);
+  assert.ok(sparseResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/coverage')));
+  assert.ok(sparseResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/adrs')));
+
+  const denseExtended = graph(1, []);
+  const extendedCoverage = ['Valid item'];
+  extendedCoverage.extra = 1;
+  denseExtended.projection.components[0].coverage = extendedCoverage;
+  const extendedAdrs = [{ id: 'ADR-007', title: 'Extended', status: 'accepted' }];
+  extendedAdrs.extra = 1;
+  denseExtended.projection.components[0].adrs = extendedAdrs;
+  const extendedResult = admit('R6', denseExtended);
+  assert.equal(extendedResult.accepted, false);
+  assert.ok(extendedResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/coverage')));
+  assert.ok(extendedResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/adrs')));
 });

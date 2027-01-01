@@ -1,5 +1,6 @@
 import {
   ADR_MAX_PER_NODE,
+  isAdrDenseArray,
   isAdrPortablePath,
   validateNodeAdrs,
   validateNodeCoverage,
@@ -68,7 +69,7 @@ export function splitAuthorAdrSourcePath(value, path) {
  * enforcing `.md` extension on `sourcePath`, and validating optional `#fragment`).
  */
 export function validateAuthorNodeAdrs(value, path) {
-  if (!Array.isArray(value)) {
+  if (!isAdrDenseArray(value) || Reflect.ownKeys(value).length !== value.length + 1) {
     return [{ code: 'INVALID_TYPE', path, message: 'Expected a dense array of ADR entries.' }];
   }
   const sourcePathDiagnostics = [];
@@ -178,6 +179,15 @@ export function stripDiagramSourceNodeGovernance(input) {
     delete descriptors.coverage;
     delete descriptors.adrs;
     strippedNodes[index] = Object.create(Object.getPrototypeOf(rawNode), descriptors);
+  }
+
+  for (const key of Reflect.ownKeys(rawNodes)) {
+    if (key === 'length') continue;
+    if (typeof key === 'string') {
+      const num = Number(key);
+      if (Number.isInteger(num) && num >= 0 && num < rawNodes.length && String(num) === key) continue;
+    }
+    Object.defineProperty(strippedNodes, key, Object.getOwnPropertyDescriptor(rawNodes, key));
   }
 
   if (diagnostics.length) throw new MapAuthoringError(diagnostics);

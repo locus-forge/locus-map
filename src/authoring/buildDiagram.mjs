@@ -178,7 +178,7 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
     ?? (requestedSourcePath && requestedSourcePath !== sourceFile ? await inferLibraryContext(sourceFile) : null);
   if (!context?.libraryRoot) return { model, manifestAdrKeys: new Set() };
   const library = await captureDirectory(context.libraryRoot, false);
-  const { exists, manifest, error, filePath } = await readLibraryManifest(library);
+  const { exists, manifest, error, bytes } = await readLibraryManifest(library);
   if (!exists) return { model, manifestAdrKeys: new Set() };
   if (error) {
     throw new MapAuthoringError([{
@@ -186,10 +186,6 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
       path: '/locus-map.toml',
       message: error.message,
     }]);
-  }
-  if (inputs?.observe && filePath) {
-    const manifestBytes = await readFile(filePath).catch(() => null);
-    if (manifestBytes) inputs.observe(library.path, 'locus-map.toml', manifestBytes);
   }
   if (!manifest?.adrs?.length) return { model, manifestAdrKeys: new Set() };
 
@@ -247,8 +243,12 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
     return { ...node, adrs: [...inline, ...appended] };
   });
 
+  if (!manifestAdrKeys.size) return { model, manifestAdrKeys };
+
   try {
-    return { model: parseAndValidate({ ...model, nodes }), manifestAdrKeys };
+    const mergedModel = parseAndValidate({ ...model, nodes });
+    if (inputs?.observe && bytes) inputs.observe(library.path, 'locus-map.toml', bytes);
+    return { model: mergedModel, manifestAdrKeys };
   } catch (validationError) {
     if (validationError.diagnostics) throw new MapAuthoringError(validationError.diagnostics);
     throw validationError;
@@ -519,12 +519,13 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     const originals = Object.values(materials?.reading.files ?? {}).map(file => file.sourcePath).filter(Boolean);
     await checkRecordedInputs(inputs.paths(), originals, effectiveSourceRoot ?? sourceRoot);
   }
-  const originalMaterialDiagnostics = materials && effectiveSourceRoot
-    ? await checkOriginalMaterials(materials.reading, effectiveSourceRoot, model)
-    : [];
   const withReadingFiles = candidate => applyReadingMaterialsToModel(candidate, materials);
+  const packagedModel = withReadingFiles(model);
+  const originalMaterialDiagnostics = materials && effectiveSourceRoot
+    ? await checkOriginalMaterials(materials.reading, effectiveSourceRoot, packagedModel)
+    : [];
   const viewId = chain.rootViewId;
-  const viewModel = projectedModel(withReadingFiles(model), chain.views.find(view => view.id === viewId));
+  const viewModel = projectedModel(packagedModel, chain.views.find(view => view.id === viewId));
   validateView?.(viewModel);
   const out = await prepareOutput(outputDir, detailsFilesPath !== undefined ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
   const citationChecks = await checkCitationRanges([...(source.nodes ?? []), ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);

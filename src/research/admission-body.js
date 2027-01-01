@@ -382,13 +382,16 @@ function validateR1Payload(contract, packet, payload, owner) {
     return invalidPayloadFieldsCheck.concat(fieldChecks, rowsCheck, sourcesCheck);
 }
 
-function validateProjectedComponentsPayload(contract, packet, payload, owner) {
+function validateProjectedComponentsPayload(contract, packet, payload, owner, rawComponents) {
     const invalidPayloadFieldsCheck = !exactFields(payload, ['components']) ? [diagnostic('INVALID_PAYLOAD_FIELDS', '/payload', 'R2 returns components exactly.', owner)] : [];
     const rowsCheck = checkRows(payload.components, '/payload/components', contract, owner, contract.limits.maxComponents);
-    const components = arrayWithinLimit(payload.components, contract.limits.maxComponents).filter(record);
+    const boundedRows = arrayWithinLimit(payload.components, contract.limits.maxComponents);
+    const components = boundedRows.filter(record);
     const idsCheck = checkIds(idsOf(components), '/payload/components/ids', contract, owner, contract.limits.maxComponents);
     const sourceIds = idsOf(packet.sources);
-    const componentsChecks = components.flatMap((component) => {
+    const componentsChecks = boundedRows.flatMap((component, index) => {
+        if (!record(component)) return [];
+        const rawComponent = Array.isArray(rawComponents) && record(rawComponents[index]) ? rawComponents[index] : component;
         const fieldsCheck = checkFields(component, `/payload/components/${component.id ?? '?'}`, ['id', 'label', 'body', 'kind', 'status', 'sourceIds', 'technical'], ['notation', 'coverage', 'adrs'], owner);
         const invalidComponentLabelCheck = typeof component.label !== 'string' || !component.label.trim() || component.label.length > 256 ? [diagnostic('INVALID_COMPONENT_LABEL', `/payload/components/${component.id}/label`, 'Component label must be nonempty text of at most 256 characters.', owner)] : [];
         const fieldChecks = ['body', 'status'].flatMap((field) => {
@@ -408,8 +411,10 @@ function validateProjectedComponentsPayload(contract, packet, payload, owner) {
             return componentPresentationCheck;
         });
         const notationCheck = Object.hasOwn(component, 'notation') ? notationDiagnostics(component, 'node').map(error => diagnostic(error.code, `/payload/components/${component.id}${error.path}`, error.message, owner)) : [];
-        const coverageCheck = Object.hasOwn(component, 'coverage') ? validateNodeCoverage(component.coverage, `/payload/components/${component.id}/coverage`).map(error => diagnostic(error.code, error.path, error.message, owner)) : [];
-        const adrsCheck = Object.hasOwn(component, 'adrs') ? validateNodeAdrs(component.adrs, `/payload/components/${component.id}/adrs`, { allowCompiledFileBinding: false }).map(error => diagnostic(error.code, error.path, error.message, owner)) : [];
+        const coverageHolder = Object.hasOwn(rawComponent, 'coverage') ? rawComponent : component;
+        const adrsHolder = Object.hasOwn(rawComponent, 'adrs') ? rawComponent : component;
+        const coverageCheck = Object.hasOwn(coverageHolder, 'coverage') ? validateNodeCoverage(coverageHolder.coverage, `/payload/components/${component.id}/coverage`).map(error => diagnostic(error.code, error.path, error.message, owner)) : [];
+        const adrsCheck = Object.hasOwn(adrsHolder, 'adrs') ? validateNodeAdrs(adrsHolder.adrs, `/payload/components/${component.id}/adrs`, { allowCompiledFileBinding: false }).map(error => diagnostic(error.code, error.path, error.message, owner)) : [];
         return fieldsCheck.concat(notationCheck, coverageCheck, adrsCheck, invalidComponentLabelCheck, fieldChecks, stableIdCheck, evidenceIdsCheck, unknownSourceCheck, invalidClaimStatusCheck, fieldChecks2);
     });
     return invalidPayloadFieldsCheck.concat(rowsCheck, idsCheck, componentsChecks);
@@ -949,12 +954,12 @@ function validateDispositions(contract, packet, projection, owner) {
                     issue(row.decision !== expected, 'DISPOSITION_MISMATCH', `/projection/dispositions/${row.id}`, 'include requires the root canvas; disclose requires only an accessible drill-down/card; exclude requires absence from the projection.', owner));
         }));
 }
-function validateR6Payload(contract, packet, payload, owner) {
+function validateR6Payload(contract, packet, payload, owner, rawPayload) {
     const projection = payload.projection;
     if (!exactFields(payload, ['projection']) || !exactFields(projection, ['revision', 'components', 'relations', 'claims', 'views', 'links', 'readerTasks', 'answerKey', 'thresholds', 'coverage', 'dispositions'])) return [diagnostic('PROJECTION_REQUIRED', '/payload/projection', 'R6 returns one complete closed projection.', owner)];
     if (['components', 'relations', 'claims', 'views', 'links', 'readerTasks', 'answerKey', 'coverage', 'dispositions'].some(field => !Array.isArray(projection[field]))) return [diagnostic('PROJECTION_ARRAYS', '/payload/projection', 'Projection catalogs must be arrays.', owner)];
     const context = projectionContext(packet, projection);
-    const rowChecks = validateProjectedComponentsPayload(contract, context, { components: projection.components }, owner)
+    const rowChecks = validateProjectedComponentsPayload(contract, context, { components: projection.components }, owner, rawPayload?.projection?.components)
         .concat(validateRelationsPayload(contract, context, { relations: projection.relations, claims: projection.claims, answerKey: projection.answerKey }, owner),
             validateProjectedViewsPayload(contract, context, { views: projection.views, links: projection.links, readerTasks: projection.readerTasks, thresholds: projection.thresholds }, owner));
     if (rowChecks.length) return rowChecks;
@@ -1005,7 +1010,7 @@ function validateR7Payload(contract, packet, payload, owner) {
         issue(!knownValues(review.checkedSourceIds, idsOf(packet.sources)) || !knownValues(projectionSourceIds(packet), review.checkedSourceIds ?? []), 'REVIEW_SOURCE_COVERAGE', '/review/checkedSourceIds', 'The review must name all evidence of the accepted projection; actual reading is confirmed separately.', owner),
         validateFindings(contract, packet, review, owner));
 }
-function validateStagePayload(contract, packet, result) {
+function validateStagePayload(contract, packet, result, rawPayload) {
     const owner = contractStage(contract, result.stageId)?.owner ?? 'contract-owner', payload = result.payload;
     if (!record(payload)) return [diagnostic('INVALID_PAYLOAD', '/payload', 'The stage result must be an object.', owner)];
     if (result.stageId === 'R0') return validateR0Payload(contract, packet, payload, owner);
@@ -1014,7 +1019,7 @@ function validateStagePayload(contract, packet, result) {
     if (result.stageId === 'R3') return validateR3Payload(contract, packet, payload, owner);
     if (result.stageId === 'R4') return validateR4Payload(contract, packet, payload, owner);
     if (result.stageId === 'R5') return validateRelationsPayload(contract, packet, payload, owner);
-    if (result.stageId === 'R6') return validateR6Payload(contract, packet, payload, owner);
+    if (result.stageId === 'R6') return validateR6Payload(contract, packet, payload, owner, rawPayload);
     if (result.stageId === 'R7') return validateR7Payload(contract, packet, payload, owner);
     return [diagnostic('UNKNOWN_STAGE', '/stageId', 'Unknown research stage.', owner)];
 }
@@ -1067,7 +1072,7 @@ function admitResearchStage(contract, packetInput, resultInput) {
             issue(packet.attempts.length + 1 > contract.limits.maxResearchRounds, 'RESEARCH_ROUND_LIMIT', '/attempts', 'Stage limit exhausted.', 'coordinator'),
             issue(!sameValues(result.inputs, researchStageInputs(packet, result.stageId)), 'INPUT_CHANGED', '/inputs', 'The result belongs to different subject inputs.', owner), validateGaps(result.gaps, '/gaps', contract, owner));
     if (checks.length) return { accepted: false, packet, diagnostics: checks };
-    const diagnostics = result.status === 'accepted' ? validateStagePayload(contract, packet, result) : issue(!result.gaps.length, 'GAP_REQUIRED', '/gaps', 'A rejection must name the missing evidence.', owner);
+    const diagnostics = result.status === 'accepted' ? validateStagePayload(contract, packet, result, resultInput?.payload) : issue(!result.gaps.length, 'GAP_REQUIRED', '/gaps', 'A rejection must name the missing evidence.', owner);
     if (diagnostics.length) return { accepted: false, packet, diagnostics };
     const next = mergedPacket(packet, result);
     if (JSON.stringify(next).length > contract.limits.maxSerializedCharacters) return { accepted: false, packet, diagnostics: [diagnostic('PACKET_LIMIT', '/', 'The packet exceeded the limit; silent truncation is forbidden.', 'coordinator')] };

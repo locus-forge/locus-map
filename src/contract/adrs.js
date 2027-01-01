@@ -29,10 +29,11 @@ function isAdrRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isAdrDenseArray(value) {
-  return Array.isArray(value)
-    && Object.keys(value).length === value.length
-    && value.every((_, index) => Object.hasOwn(value, index));
+export function isAdrDenseArray(value) {
+  if (!Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === value.length
+    && keys.every((key, index) => key === String(index));
 }
 
 function isAdrControlChar(code) {

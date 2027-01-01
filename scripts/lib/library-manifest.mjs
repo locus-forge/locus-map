@@ -244,8 +244,8 @@ export async function readLibraryManifest(library) {
   const filePath = path.join(library.path, 'locus-map.toml');
   try {
     const file = await openStableDocumentFile({ filePath, projectRoot: library, maxBytes: MANIFEST_LIMITS.bytes });
-    const { text } = await file.read();
-    return { exists: true, manifest: parseLibraryManifest(text), filePath };
+    const { text, bytes } = await file.read();
+    return { exists: true, manifest: parseLibraryManifest(text), filePath, bytes };
   } catch (error) {
     if (error.code === 'ENOENT') return { exists: false, manifest: null };
     return { exists: true, manifest: null, error, filePath };
