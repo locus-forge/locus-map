@@ -62,37 +62,67 @@ export function withMapSourceErrors(operation, SourceError = DrawSourceError) {
   }
 }
 
-function stripDiagramType(input) {
-  if (input === null || typeof input !== 'object' || Array.isArray(input) || !Object.hasOwn(input, 'diagramType')) {
-    return { stripped: input, diagramType: undefined };
+function stripSourceRootMeta(input) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    return { stripped: input, diagramType: undefined, overview: undefined };
   }
-  const descriptor = Object.getOwnPropertyDescriptor(input, 'diagramType');
-  if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
-    throw new MapAuthoringError([{
-      code: 'INVALID_DIAGRAM_TYPE',
-      path: '/diagramType',
-      message: 'Expected a plain enumerable diagramType property.',
-    }]);
+  const hasDiagramType = Object.hasOwn(input, 'diagramType');
+  const hasOverview = Object.hasOwn(input, 'overview');
+  if (!hasDiagramType && !hasOverview) {
+    return { stripped: input, diagramType: undefined, overview: undefined };
   }
-  const diagramType = descriptor.value;
-  if (diagramType !== undefined && !isValidDiagramType(diagramType)) {
-    throw new MapAuthoringError([{
-      code: 'INVALID_DIAGRAM_TYPE',
-      path: '/diagramType',
-      message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
-    }]);
+  let diagramType;
+  if (hasDiagramType) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, 'diagramType');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new MapAuthoringError([{
+        code: 'INVALID_DIAGRAM_TYPE',
+        path: '/diagramType',
+        message: 'Expected a plain enumerable diagramType property.',
+      }]);
+    }
+    diagramType = descriptor.value;
+    if (diagramType !== undefined && !isValidDiagramType(diagramType)) {
+      throw new MapAuthoringError([{
+        code: 'INVALID_DIAGRAM_TYPE',
+        path: '/diagramType',
+        message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
+      }]);
+    }
+  }
+  let overview;
+  if (hasOverview) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, 'overview');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new MapAuthoringError([{
+        code: 'INVALID_OVERVIEW_MODE',
+        path: '/overview',
+        message: 'Expected a plain enumerable overview property.',
+      }]);
+    }
+    overview = descriptor.value;
+    if (overview !== undefined && typeof overview !== 'boolean') {
+      throw new MapAuthoringError([{
+        code: 'INVALID_OVERVIEW_MODE',
+        path: '/overview',
+        message: 'Expected overview to be a boolean when provided.',
+      }]);
+    }
   }
   const descriptors = Object.getOwnPropertyDescriptors(input);
   delete descriptors.diagramType;
+  delete descriptors.overview;
   return {
     stripped: Object.create(Object.getPrototypeOf(input), descriptors),
     diagramType,
+    overview,
   };
 }
 
 export function parseDiagramSourceText(text) {
   let parseText = text;
   let diagramType;
+  let overview;
   let nodeGovernance = null;
   let containment = null;
   if (typeof text === 'string' && text.length <= LIMITS.inputCharacters && duplicateJsonKeys(text).length === 0) {
@@ -111,6 +141,19 @@ export function parseDiagramSourceText(text) {
         }
         diagramType = cleaned.diagramType;
         const { diagramType: _removed, ...rest } = cleaned;
+        cleaned = rest;
+        mutated = true;
+      }
+      if (Object.hasOwn(cleaned, 'overview')) {
+        if (typeof cleaned.overview !== 'boolean') {
+          throw new MapAuthoringError([{
+            code: 'INVALID_OVERVIEW_MODE',
+            path: '/overview',
+            message: 'Expected overview to be a boolean when provided.',
+          }]);
+        }
+        overview = cleaned.overview;
+        const { overview: _removedOverview, ...rest } = cleaned;
         cleaned = rest;
         mutated = true;
       }
@@ -150,13 +193,19 @@ export function parseDiagramSourceText(text) {
     attachDiagramSourceNodeGovernance(source, nodeGovernance),
     containment,
   );
-  if (diagramType !== undefined) return deepFreeze({ ...withExtensions, diagramType });
+  if (diagramType !== undefined || overview !== undefined) {
+    return deepFreeze({
+      ...withExtensions,
+      ...(diagramType !== undefined ? { diagramType } : {}),
+      ...(overview !== undefined ? { overview } : {}),
+    });
+  }
   return (nodeGovernance || containment) ? deepFreeze(withExtensions) : source;
 }
 
 export function validateDiagramSource(input) {
-  const { stripped: withoutDiagramType, diagramType } = stripDiagramType(input);
-  const { stripped: withoutGovernance, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
+  const { stripped: withoutRootMeta, diagramType, overview } = stripSourceRootMeta(input);
+  const { stripped: withoutGovernance, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutRootMeta);
   const { stripped, containment } = stripDiagramSourceContainment(withoutGovernance);
   let source;
   try {
@@ -180,7 +229,13 @@ export function validateDiagramSource(input) {
     attachDiagramSourceNodeGovernance(source, nodeGovernance),
     containment,
   );
-  if (diagramType !== undefined) return deepFreeze({ ...withExtensions, diagramType });
+  if (diagramType !== undefined || overview !== undefined) {
+    return deepFreeze({
+      ...withExtensions,
+      ...(diagramType !== undefined ? { diagramType } : {}),
+      ...(overview !== undefined ? { overview } : {}),
+    });
+  }
   return (nodeGovernance || containment) ? deepFreeze(withExtensions) : source;
 }
 
@@ -191,8 +246,8 @@ export function compileDiagramSource(
       REGISTERED_SOURCE_PRESENTATION_PROFILES[profile],
   } = {},
 ) {
-  const { stripped: withoutDiagramType, diagramType } = stripDiagramType(source);
-  const { stripped: withoutGovernance, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
+  const { stripped: withoutRootMeta, diagramType } = stripSourceRootMeta(source);
+  const { stripped: withoutGovernance, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutRootMeta);
   const { stripped, containment } = stripDiagramSourceContainment(withoutGovernance);
   requireAuthoringProfile(stripped.profile);
   const presentationProfile = profileResolver(stripped.profile);

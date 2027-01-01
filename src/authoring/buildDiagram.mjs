@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { dirname, extname, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPortablePath, parseAndValidate } from '../contract/index.js';
 import {
@@ -26,7 +26,7 @@ import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } fr
 import { compileSequenceSource, isSequenceSource, validateSequenceSource } from './sequenceSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics, plantumlRouteDiagnostic } from './plantumlSyntax.js';
-import { DIAGRAM_READABILITY, diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
+import { DIAGRAM_READABILITY, diagramCheckReport, evaluateDiagramChecks, resolveReadingMode } from './diagramChecks.js';
 import { captureAuthoredNoteNodeIds, inspectorPolicyWarnings } from './inspectorPolicy.js';
 import { checkCitationRanges } from './citationChecks.mjs';
 import { legendStyleDiagnostics } from '../adapter/page.js';
@@ -150,6 +150,19 @@ export const presentationWarnings = checks => checks
     };
   });
 
+/** Surface borderline desktop Viewer Fit warnings on passing overview builds. */
+export const overviewFitWarnings = checks => checks
+  .filter(row => row.code === 'VIEWER_FIT_ZOOM_WARNING' && !row.passed)
+  .map(row => ({
+    code: row.code,
+    severity: 'warning',
+    path: '/check/VIEWER_FIT_ZOOM_WARNING',
+    ids: row.ids ?? [],
+    message: `Overview Fit zoom (${row.value ?? 'unknown'}) is below ${row.limit?.min ?? DIAGRAM_READABILITY.fit.warnBelow} `
+      + `in a 1280x800 desktop Viewer with Contents open (${DIAGRAM_READABILITY.desktopViewer.canvas.width}x${DIAGRAM_READABILITY.desktopViewer.canvas.height} canvas). `
+      + 'Consider decomposing growing subsystems into child views or maps before text drops below readable thresholds.',
+  }));
+
 const hasDiagnostic = (list, code, ids, path) => list.some(item =>
   item.code === code
   && (ids === undefined || isDeepStrictEqual(item.ids, ids))
@@ -177,10 +190,11 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
   const { readLibraryManifest } = await import('../../scripts/lib/library-manifest.mjs');
   const context = await inferLibraryContext(requestedSourcePath ?? sourceFile)
     ?? (requestedSourcePath && requestedSourcePath !== sourceFile ? await inferLibraryContext(sourceFile) : null);
-  if (!context?.libraryRoot) return { model, manifestAdrKeys: new Set() };
+  if (!context?.libraryRoot) return { model, manifestAdrKeys: new Set(), inferredOverview: false };
+  let inferredOverview = context.isReservedMain === true;
   const library = await captureDirectory(context.libraryRoot, false);
   const { exists, manifest, error, bytes } = await readLibraryManifest(library);
-  if (!exists) return { model, manifestAdrKeys: new Set() };
+  if (!exists) return { model, manifestAdrKeys: new Set(), inferredOverview };
   if (error) {
     throw new MapAuthoringError([{
       code: error.code ?? 'INVALID_PROJECT',
@@ -188,11 +202,39 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
       message: error.message,
     }]);
   }
-  if (!manifest?.adrs?.length) return { model, manifestAdrKeys: new Set() };
 
   const realTopicDir = await realpath(dirname(sourceFile)).catch(() => dirname(sourceFile));
   const topicRel = relative(library.path, realTopicDir).split(sep).join('/');
   const mapRel = topicRel ? `${topicRel}/${sourceId}.locus-map.json` : `${sourceId}.locus-map.json`;
+  const stem = basename(sourceFile, extname(sourceFile));
+  const isNamesakeTopic = extname(sourceFile).toLowerCase() === '.mjs'
+    && Boolean(stem)
+    && basename(realTopicDir) === stem
+    && isPortablePath(topicRel)
+    && !topicRel.split('/').includes('drafts');
+  const candidateMapRels = new Set([
+    mapRel,
+    ...(isNamesakeTopic ? [`${topicRel}/${stem}.locus-map.json`] : []),
+  ]);
+  let manifestOverviewMatched = false;
+  if (isNamesakeTopic && manifest) {
+    if (manifest.entry?.map && candidateMapRels.has(manifest.entry.map)) {
+      manifestOverviewMatched = true;
+    }
+    for (const [folder, section] of manifest.topics ?? []) {
+      if (section.entry?.map && candidateMapRels.has(posix.join(folder, section.entry.map))) {
+        manifestOverviewMatched = true;
+      }
+      if (section.parent === topicRel) {
+        manifestOverviewMatched = true;
+      }
+    }
+  }
+  if (manifestOverviewMatched) {
+    inferredOverview = true;
+    if (inputs?.observe && bytes) inputs.observe(library.path, 'locus-map.toml', bytes);
+  }
+  if (!manifest?.adrs?.length) return { model, manifestAdrKeys: new Set(), inferredOverview };
   const nodeIds = new Set(model.nodes.map(node => node.id));
   const matchedByNode = new Map();
   const manifestAdrKeys = new Set();
@@ -227,7 +269,7 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
     }
   }
 
-  if (!matchedByNode.size) return { model, manifestAdrKeys };
+  if (!matchedByNode.size) return { model, manifestAdrKeys, inferredOverview };
 
   const nodes = model.nodes.map(node => {
     const extras = matchedByNode.get(node.id);
@@ -244,12 +286,12 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
     return { ...node, adrs: [...inline, ...appended] };
   });
 
-  if (!manifestAdrKeys.size) return { model, manifestAdrKeys };
+  if (!manifestAdrKeys.size) return { model, manifestAdrKeys, inferredOverview };
 
   try {
     const mergedModel = parseAndValidate({ ...model, nodes });
     if (inputs?.observe && bytes) inputs.observe(library.path, 'locus-map.toml', bytes);
-    return { model: mergedModel, manifestAdrKeys };
+    return { model: mergedModel, manifestAdrKeys, inferredOverview };
   } catch (validationError) {
     if (validationError.diagnostics) throw new MapAuthoringError(validationError.diagnostics);
     throw validationError;
@@ -257,7 +299,7 @@ async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requested
 }
 
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
-export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, readingPng = false, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
+export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, overview, readingPng = false, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
   requestedSourcePath = sourcePath,
   browserBuilder = runBrowserBuild,
@@ -272,11 +314,11 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
 } = {}) {
   let strictSingleScreen;
   try {
-    strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
+    strictSingleScreen = resolveReadingMode({ singleScreen, multiScreen, overview }) === 'single-screen';
   } catch (error) {
     throw new MapAuthoringError([{
       code: 'INVALID_INVOCATION',
-      path: '/singleScreen',
+      path: overview !== undefined ? '/overview' : '/singleScreen',
       message: error.message,
     }]);
   }
@@ -430,6 +472,15 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   });
   model = mergedLibraryAdrs.model;
   const manifestAdrKeys = mergedLibraryAdrs.manifestAdrKeys;
+  const inferredOverview = mergedLibraryAdrs.inferredOverview === true;
+  const readingModeOptions = {
+    singleScreen,
+    multiScreen,
+    overview,
+    sourceOverview: source.overview,
+    inferredOverview,
+  };
+  resolveReadingMode(readingModeOptions);
   const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene: isDrawScene || isSequence });
   const authoredScene = compiled.scene ?? null;
   const tools = await resolveToolVersions(projectRoot);
@@ -555,7 +606,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
 
   const readingName = `${source.id}.reading.png`;
   const pngName = `${source.id}.png`, bundleName = `${source.id}.locus-map.json`;
-  let browser, imageBuffer, fit, published = false, publishing = false, checkRows = [];
+  let browser, imageBuffer, fit, viewerFit, published = false, publishing = false, checkRows = [];
 
   const publishFailure = async (error, existingChecks = []) => {
     if (published) return;
@@ -580,9 +631,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!checks.some(row => row.severity === 'error' && row.passed === false)) checks.push(failedCheck(diagnostics));
     if (imageBuffer) await writeFile(resolve(stage, pngName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
-      singleScreen: strictSingleScreen,
+      ...readingModeOptions,
       ...(imageBuffer && { png: browser.diagramMeasurements[viewId].png }),
       fit,
+      viewerFit,
       status: 'failed',
       render: browser ? 'failed' : 'unavailable',
       checks,
@@ -607,7 +659,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     const officialBrowser = delivery.reportedOfficial && browserBuilder === runBrowserBuild && browserRestorer === runBrowserRestore;
     const row = browser.layoutDiagnostics.find(item => item.viewId === viewId);
     const evaluation = evaluateDiagramChecks({
-      singleScreen: strictSingleScreen,
+      ...readingModeOptions,
       model: viewModel,
       mainPath: source.mainPath,
       scene: browser.scenes[viewId],
@@ -619,6 +671,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       topicSourcePrefix,
     });
     fit = evaluation.fit;
+    viewerFit = evaluation.viewerFit;
     const legendDiagnostics = legendStyleDiagnostics(viewModel);
     evaluation.checks.push(...legendDiagnostics.map(diagnosticCheck));
     evaluation.checks.push(...originalMaterialDiagnostics.map(diagnosticCheck));
@@ -644,6 +697,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       ...mainPathMissing(evaluation.checks),
       ...routeDetours(evaluation.checks),
       ...presentationWarnings(evaluation.checks),
+      ...overviewFitWarnings(evaluation.checks),
       ...inspectorPolicyWarnings(evaluation.checks),
       ...originalMaterialDiagnostics,
     ];
@@ -700,11 +754,12 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     await writeFile(resolve(stage, pngName), imageBuffer);
     if (readingPng) await writeFile(resolve(stage, readingName), imageBuffer);
     await writeFile(resolve(stage, 'check.json'), json({ ...diagramCheckReport({
-      singleScreen: strictSingleScreen,
+      ...readingModeOptions,
       png: browser.diagramMeasurements[viewId].png,
       status: 'draft',
       render: 'passed',
       fit,
+      viewerFit,
       checks: evaluation.checks,
       outputs: { bundle: bundleName, png: pngName, ...(readingPng && { readingPng: readingName }), ...(emitSource ? { source: 'source.map.json' } : {}) },
       diagnostics: sourceDiagnostics,
@@ -736,7 +791,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (!published && missing.length && Array.isArray(error?.diagnostics)
       && !hasDiagnostic(sourceDiagnostics, 'MAIN_PATH_MISSING')
       && !hasDiagnostic(error.diagnostics, 'MAIN_PATH_MISSING')) error.diagnostics.push(...missing);
-    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows), ...inspectorPolicyWarnings(checkRows), ...originalMaterialDiagnostics]) {
+    for (const warning of [...routeDetours(checkRows), ...presentationWarnings(checkRows), ...overviewFitWarnings(checkRows), ...inspectorPolicyWarnings(checkRows), ...originalMaterialDiagnostics]) {
       if (!published && Array.isArray(error?.diagnostics)
         && !hasDiagnostic(sourceDiagnostics, warning.code, warning.ids, warning.path)
         && !hasDiagnostic(error.diagnostics, warning.code, warning.ids, warning.path)) {

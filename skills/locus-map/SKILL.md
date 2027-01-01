@@ -66,9 +66,10 @@ Never invent facts or citations, execute untrusted `.mjs` code, or patch `.locus
    "$MAP_BIN" build --source .locus-map/checkout/checkout.mjs --out-dir "$tmp/build"
    ```
 
-   Map adds version credits. Fix all `passed: false` rows in `"$tmp/build/check.json"`, including warnings. Use Fit to orient. Read each region and fork at reading scale.
-   If `png.scale` is below 1, inspect at 100% in Viewer. Use `--single-screen` only for an explicit fixed slide.
-   On `publication: "candidate"` keep `"$tmp"` and manual edits. Show the PNGs and both `currentBundlePath` and `candidateBundlePath`. Await owner choice per `docs/LOCAL-DOCUMENT.md`.
+   Map adds version credits. Fix all `passed: false` rows in `"$tmp/build/check.json"`, including warnings. Use Fit to orient; read forks at reading scale.
+   Overviews (`--overview`, `main/main.mjs`, `entry`/`parent`) check `996×718` Fit (`--multi-screen` for `100%` maps); never use cropped HTML tabs.
+   If `png.scale` < 1, inspect at 100% in Viewer (`--single-screen` is for fixed slides).
+   On `publication: "candidate"` keep `"$tmp"` and edits; show PNGs, `currentBundlePath` and `candidateBundlePath`, and await choice (`docs/LOCAL-DOCUMENT.md`).
    - **Result** Restored draft, `claims: "unverified"`.
    - **Next** Fix in source and rebuild in a fresh directory. Stop for candidates. Go to 4 for published maps.
 

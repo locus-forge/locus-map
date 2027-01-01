@@ -340,7 +340,7 @@ function checkAndRemapMaterials(materials, resolvedObjects, remapSuffixes) {
 }
 
 export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
-  checkFields(declaration, ['plantuml', 'id', 'title', 'question', 'diagramType', 'objects', 'messages', 'relations', 'materials'], 'PlantUML');
+  checkFields(declaration, ['plantuml', 'id', 'title', 'question', 'diagramType', 'overview', 'objects', 'messages', 'relations', 'materials'], 'PlantUML');
   let diagramType;
   if (Object.hasOwn(declaration, 'diagramType')) {
     const descriptor = Object.getOwnPropertyDescriptor(declaration, 'diagramType');
@@ -357,6 +357,25 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
         code: 'INVALID_DIAGRAM_TYPE',
         path: '/diagramType',
         message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
+      }]);
+    }
+  }
+  let overview;
+  if (Object.hasOwn(declaration, 'overview')) {
+    const descriptor = Object.getOwnPropertyDescriptor(declaration, 'overview');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new MapAuthoringError([{
+        code: 'INVALID_OVERVIEW_MODE',
+        path: '/overview',
+        message: 'Expected a plain enumerable overview property.',
+      }]);
+    }
+    overview = descriptor.value;
+    if (overview !== undefined && typeof overview !== 'boolean') {
+      throw new MapAuthoringError([{
+        code: 'INVALID_OVERVIEW_MODE',
+        path: '/overview',
+        message: 'Expected overview to be a boolean when provided.',
       }]);
     }
   }
@@ -465,6 +484,7 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
     source: { profile: 'draw-scene-v1', id: effectiveId, title: effectiveTitle, scene, nodes, relations,
       ...(question !== undefined && { question }),
       ...(diagramType !== undefined && { diagramType }),
+      ...(overview !== undefined && { overview }),
       ...(effectiveMaterials !== undefined && { materials: effectiveMaterials }) },
     drawBindings: { plantuml },
   };
