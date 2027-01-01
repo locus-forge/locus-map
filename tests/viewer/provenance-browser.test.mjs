@@ -90,10 +90,16 @@ async function checkSettingsVersions(page, { runningVersion, expectedBuild, forb
   } else {
     assert.equal(state.buildLabel, 'Document build versions');
     assert.equal(state.buildVisible, true);
-    assert.deepEqual(state.buildEntries, [
-      ['Locus Map', expectedBuild.locusMap],
-      ['Locus Draw', expectedBuild.locusDraw],
-    ]);
+    const expectedEntries = Array.isArray(expectedBuild)
+      ? expectedBuild
+      : [
+        ['Locus Map', expectedBuild.locusMap],
+        ['Locus Draw', expectedBuild.locusDraw],
+      ];
+    assert.deepEqual(state.buildEntries, expectedEntries);
+    for (const stale of forbidden) {
+      assert.equal(state.dialogText.includes(stale), false, `settings panel must not leak "${stale}"`);
+    }
   }
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
@@ -415,7 +421,29 @@ test('viewer and build versions live only inside Viewer settings across desktop 
   await page.locator('.lm-project-active .lm-mode button', { hasText: 'View' }).click();
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  // Switch to Legacy map (no provenance) -> Document build versions disappears, never leaks Map Beta or substitutes current viewer version.
+  // Switch to Map Gamma: root view shows Diagram type, distinct Profile, and Style; switching to its detail view removes those optional rows cleanly.
+  await page.locator('.lm-project-active .lm-project-navigation button', { hasText: 'Map Gamma' }).first().click();
+  await page.waitForFunction(() => document.querySelector('.lm-project-active .lm-view-chain')?.dataset.mapId === 'map-c/map-c.locus-map.json'
+    && document.querySelector('.lm-project-active .lm-view-chain')?.dataset.viewId === 'map-c');
+  await checkSettingsVersions(page, {
+    runningVersion,
+    expectedBuild: [
+      ['Locus Map', '0.7.9'],
+      ['Locus Draw', '0.13.0'],
+      ['Diagram type', 'c4-context'],
+      ['Profile', 'c4-reference-v1 (requested c4-alias-v1)'],
+      ['Style', 'handwritten (hachure)'],
+    ],
+  });
+  await page.locator('.lm-project-active .lm-project-navigation button', { hasText: 'Map Gamma Detail' }).click();
+  await page.waitForFunction(() => document.querySelector('.lm-project-active .lm-view-chain')?.dataset.viewId === 'map-c-detail');
+  await checkSettingsVersions(page, {
+    runningVersion,
+    expectedBuild: { locusMap: '0.7.9', locusDraw: '0.13.0' },
+    forbidden: ['c4-context', 'c4-alias-v1', 'handwritten (hachure)'],
+  });
+
+  // Switch to Legacy map (no provenance) -> Document build versions disappears, never leaks Map Gamma or Map Beta or substitutes current viewer version.
   await page.locator('.lm-project-active .lm-project-navigation button', { hasText: 'Map Legacy' }).click();
   await page.waitForFunction(() => document.querySelector('.lm-project-active .lm-view-chain')?.dataset.mapId === 'map-legacy/map-legacy.locus-map.json');
   await checkSettingsVersions(page, {

@@ -186,8 +186,8 @@ The Viewer keeps unsaved changes in the tab. Treat labels, paths, links and meta
 
 ## `draw-scene-v1`, C4, and text/color guards
 
-- **Root keys:** `schemaVersion` (`1`), `profile` (`"draw-scene-v1"`), `id`, `title`, `question`, `scene`, `nodes`, `relations`, `bindings`, `readingTree`, and inline `materials`.
-  Put `detailsFormat: "commonmark-v1"` on items, never root (`UNKNOWN_FIELD`).
+- **Root keys:** `schemaVersion` (`1`), `profile` (`"draw-scene-v1"`), optional `diagramType` (1–64 ASCII identifier such as `"c4-component"`, `"sequence"`, `"dataflow"`, or `"decision-tree"` recorded in `manifest.provenance` and `check.json`), `id`, `title`, `question`, `scene`, `nodes`, `relations`, `bindings`, `readingTree`, and inline `materials`.
+  Put `detailsFormat: "commonmark-v1"` on items, never root (`UNKNOWN_FIELD`). Explicit `--style` / `--handwritten-card-fill` options are also recorded in bundle and `check.json` provenance and shown quietly in **Viewer settings**.
 - **Measured cards & type:** keep `title` in metadata. Draw a heading when needed for context or export. Size cards from measured text (`nodeCard`, `layout.node`, `fitCard`, or `textBox` with `metrics: "helvetica"` for `family: 2`).
   Use `{ cardText }` (`title: 21`, `body: 18`, `metadata: 14`, `caption: 16`), `labelSize: cardText.caption` on `connectRouted`, and `>= 9 px` at 100% (`TEXT_AT_100_PERCENT_MIN`). Skip uniform row heights and decorative phase boxes.
 - **Bindings & flows:** bind nodes via `block`, `elements`, `elementIds` + `anchorId`, or `block.withSemanticId({ kind: "node", id })`; bind transfers via `connectRouted(..., { bindings: true })` and `elements: [arrow, label]`.

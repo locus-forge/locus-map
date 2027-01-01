@@ -49,7 +49,7 @@ function runtimeCacheKey(credential) {
   return `${globalThis.location?.origin ?? ''}\0${credential ?? ''}`;
 }
 
-export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject, buildTools, staticOnly = false }) {
+export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelectProject, buildTools, buildProvenance, activeViewId, staticOnly = false }) {
   const previewLinks = useLinkedDiagramPreviews();
   const cacheKey = runtimeCacheKey(workspace?.credential);
   const { id: panelId, menu: container, trigger: triggerRef, open, close, toggle } = useHeaderMenu();
@@ -98,7 +98,10 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
     return () => controller?.abort();
   }, [open, loadRuntime, staticOnly]);
 
-  const caption = buildCaption(buildTools);
+  const tools = buildProvenance?.tools ?? buildTools;
+  const caption = buildCaption(tools);
+  const provenanceViews = Array.isArray(buildProvenance?.views) ? buildProvenance.views : null;
+  const activeView = provenanceViews?.find(item => item?.viewId === activeViewId) ?? provenanceViews?.[0] ?? null;
   const runningVersion = info?.appVersion || LOCUS_MAP_VERSION;
   if (!info && !error && !runningVersion && !caption) return null;
   const expired = info && initialPid.current !== info.pid;
@@ -209,9 +212,23 @@ export function ViewerSettings({ workspace, selectedProjectId, canWrite, onSelec
         <h4>Document build versions</h4>
         <dl className="lm-vs-grid">
           <dt>Locus Map</dt>
-          <dd><code>{buildTools.locusMap}</code></dd>
+          <dd><code>{tools.locusMap}</code></dd>
           <dt>Locus Draw</dt>
-          <dd><code>{buildTools.locusDraw}</code></dd>
+          <dd><code>{tools.locusDraw}</code></dd>
+          {activeView?.diagramType && <>
+            <dt>Diagram type</dt>
+            <dd><code>{activeView.diagramType}</code></dd>
+          </>}
+          {activeView?.requestedProfile && activeView.requestedProfile !== activeView.presentationProfile && <>
+            <dt>Profile</dt>
+            <dd>{activeView.presentationProfile
+              ? <><code>{activeView.presentationProfile}</code> <span className="lm-vs-muted">(requested <code>{activeView.requestedProfile}</code>)</span></>
+              : <code>{activeView.requestedProfile}</code>}</dd>
+          </>}
+          {activeView?.style && <>
+            <dt>Style</dt>
+            <dd><code>{activeView.style}{activeView.handwrittenCardFill ? ` (${activeView.handwrittenCardFill})` : ''}</code></dd>
+          </>}
         </dl>
       </section>}
       {info && <>

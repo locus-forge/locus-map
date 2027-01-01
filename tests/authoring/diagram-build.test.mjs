@@ -1292,3 +1292,108 @@ test('source CLI and API validate --single-screen exclusivity and map-build-invo
   assert.equal(rebuildCommand({ recipe: { author: 'a.mjs', research: 'r.json', 'source-bindings': 'b.json', 'single-screen': true }, inputs: ['a.mjs', 'r.json', 'b.json'], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), null);
   assert.equal(rebuildCommand({ recipe: { author: 'a.mjs', research: 'r.json', 'source-bindings': 'b.json', 'multi-screen': true }, inputs: ['a.mjs', 'r.json', 'b.json'], document: 'diagram.locus-map.json' }, repo, docPath, 'out', null, repo), null);
 });
+
+test('source build emits matching provenance in check.json on post-compile failure and in diagramCheckReport', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-build-provenance-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+
+  // diagramCheckReport omits provenance when absent and preserves it when provided.
+  const withoutProv = diagramCheckReport({ status: 'draft', render: 'passed', checks: [], outputs: {} });
+  assert.equal(Object.hasOwn(withoutProv, 'provenance'), false);
+  const sampleProv = {
+    schemaVersion: 1,
+    route: 'source',
+    tools: { locusMap: '0.7.41', locusDraw: '0.13.0' },
+    views: [{ viewId: 'v', presentationProfile: 'c4-reference-v1', diagramType: 'c4-component', style: 'handwritten', handwrittenCardFill: 'hachure' }],
+  };
+  const withProv = diagramCheckReport({ status: 'draft', render: 'passed', checks: [], outputs: {}, provenance: sampleProv });
+  assert.deepEqual(withProv.provenance, sampleProv);
+
+  const source = { ...JSON.parse(await readFile(sourcePath, 'utf8')), diagramType: 'c4-component' };
+  const inputPath = join(directory, 'with-type.map.json');
+  await writeFile(inputPath, JSON.stringify(source));
+  const outputDir = join(directory, 'out-fail');
+  let capturedProvenance = null;
+  const browserBuilder = async ({ chain, provenance }) => {
+    capturedProvenance = provenance;
+    const viewId = chain.rootViewId;
+    return {
+      ok: true, mode: 'build', viewport: DIAGRAM_READABILITY.viewport, staticDelivery: false,
+      scenes: { [viewId]: { elements: [shape('shape', 'entry')], appState: {}, files: {} } },
+      images: { [viewId]: Buffer.from('diagnostic-png').toString('base64') },
+      checks: [{ viewId, testDouble: true }],
+      layoutDiagnostics: [{ viewId, diagnostics: [] }],
+      diagramMeasurements: { [viewId]: passingMeasurement() },
+    };
+  };
+  await assert.rejects(
+    buildDiagram(
+      { sourcePath: inputPath, outputDir, style: 'handwritten', handwrittenCardFill: 'hachure', chromiumPath: '/unused' },
+      {
+        browserBuilder,
+        browserRestorer: async () => null,
+        profileResolver: () => 'editorial-v5',
+      },
+    ),
+  );
+  const check = JSON.parse(await readFile(join(outputDir, 'check.json'), 'utf8'));
+  assert.equal(check.status, 'failed');
+  assert.deepEqual(check.provenance, capturedProvenance);
+  assert.equal(check.provenance.route, 'source');
+  assert.deepEqual(check.provenance.views, [{
+    viewId: source.id,
+    presentationProfile: 'editorial-v5',
+    requestedProfile: 'c4-reference-v1',
+    diagramType: 'c4-component',
+    style: 'handwritten',
+    handwrittenCardFill: 'hachure',
+  }]);
+});
+
+test('source build writes identical provenance to check.json, source.map.json, and bundle in a real browser', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1.',
+  timeout: 120000,
+}, async t => {
+  const { loadChainBundle } = await import('../../src/bundle/chain.js');
+  const directory = await mkdtemp(join(tmpdir(), 'diagram-build-provenance-browser-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+
+  const mjsPath = join(directory, 'prov-topic.mjs');
+  await writeFile(mjsPath, `export default {
+  schemaVersion: 1,
+  id: 'prov-topic',
+  title: 'Provenance Topic',
+  question: 'How does intake reach storage?',
+  profile: 'c4-reference-v1',
+  diagramType: 'c4-component',
+  nodes: [
+    { id: 'api', label: 'API', technology: 'Node.js', body: 'Handles requests.', details: 'Validates incoming HTTP traffic.', sources: ['src/api.js:1-10'] },
+    { id: 'db', label: 'Store', technology: 'SQLite', body: 'Persists rows.', details: 'Stores validated records.', sources: ['src/db.js:1-10'] },
+  ],
+  relations: [
+    { id: 'r1', from: 'api', to: 'db', label: 'writes', details: 'Persists row.', sources: ['src/api.js:5-8'] },
+  ],
+  layout: { mode: 'auto', direction: 'LR' },
+};\n`);
+  const outputDir = join(directory, 'out-pass');
+  const result = await buildDiagram({
+    sourcePath: mjsPath,
+    outputDir,
+    style: 'handwritten',
+    handwrittenCardFill: 'hachure',
+  });
+  assert.equal(result.status, 'draft');
+  const check = JSON.parse(await readFile(result.checkPath, 'utf8'));
+  const savedSource = JSON.parse(await readFile(result.sourcePath, 'utf8'));
+  const loaded = await loadChainBundle(await readFile(result.bundlePath, 'utf8'));
+  assert.equal(savedSource.diagramType, 'c4-component');
+  assert.deepEqual(check.provenance, loaded.provenance);
+  assert.equal(check.provenance.route, 'source');
+  assert.deepEqual(check.provenance.views, [{
+    viewId: 'prov-topic',
+    presentationProfile: 'c4-reference-v1',
+    diagramType: 'c4-component',
+    style: 'handwritten',
+    handwrittenCardFill: 'hachure',
+  }]);
+});

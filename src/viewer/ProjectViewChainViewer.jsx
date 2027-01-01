@@ -1163,9 +1163,17 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     <button type="button" aria-pressed={!tasksOpen} onClick={() => showTasks(false)}>Maps</button>
     <button type="button" aria-pressed={tasksOpen} disabled={Boolean(prompt || pending)} onClick={() => showTasks(true)}>Tasks</button>
   </nav>}</>;
-  const renderSettings = buildTools => <ViewerSettings workspace={workspace} selectedProjectId={selectedId}
-    canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
-    onSelectProject={workspace ? selectProjectTab : undefined} buildTools={buildTools} />;
+  const renderSettings = settingsProps => {
+    const isContext = settingsProps && typeof settingsProps === 'object'
+      && ('buildProvenance' in settingsProps || 'buildTools' in settingsProps || 'activeViewId' in settingsProps);
+    const buildTools = isContext ? settingsProps.buildTools : settingsProps;
+    const buildProvenance = isContext ? settingsProps.buildProvenance : undefined;
+    const activeViewId = isContext ? settingsProps.activeViewId : undefined;
+    return <ViewerSettings workspace={workspace} selectedProjectId={selectedId}
+      canWrite={Boolean((workspace?.client(selectedId) ?? projectClient).canWrite)}
+      onSelectProject={workspace ? selectProjectTab : undefined}
+      buildTools={buildTools} buildProvenance={buildProvenance} activeViewId={activeViewId} />;
+  };
   const viewerSettings = renderSettings();
   const libraryWarnings = contents?.diagnostics.length
     ? <LibraryWarnings key={selectedId} diagnostics={contents.diagnostics} />

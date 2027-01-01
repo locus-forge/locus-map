@@ -256,13 +256,16 @@ records the producing tool versions separately from format versions
   "schemaVersion": 1,
   "route": "source",
   "tools": {
-    "locusMap": "0.7.7",
-    "locusDraw": "0.9.6"
+    "locusMap": "0.7.42",
+    "locusDraw": "0.13.0"
   },
   "views": [
     {
       "viewId": "overview",
-      "presentationProfile": "c4-reference-v1"
+      "presentationProfile": "c4-reference-v1",
+      "diagramType": "c4-component",
+      "style": "handwritten",
+      "handwrittenCardFill": "hachure"
     }
   ]
 }
@@ -274,8 +277,29 @@ records the producing tool versions separately from format versions
 - `views` lists every declared chain view once in chain order; each entry
   includes `presentationProfile` if and only if the matching chain view
   declares one, with the exact same value.
-- `src/contract/provenance.js` exports `createBuildProvenance(route, tools, chain)`
-  and `buildCaption(tools)` (formatting `Locus Map <locusMap> · Locus Draw <locusDraw>`).
+- Each `views[]` entry also accepts optional closed metadata keys:
+  - `requestedProfile`: 1–64 character plain text recorded only when an
+    authored source profile resolved to a different compiled
+    `presentationProfile`.
+  - `diagramType`: optional 1–64 character ASCII identifier (starting with an
+    alphanumeric character; letters, digits, `.`, `_`, `:`, `/`, `-`, and
+    spaces; excluding reserved keys) describing the chosen diagram form (for
+    example `c4-component`, `sequence`, `dataflow`, or `decision-tree`).
+  - `style`: `'default'` or `'handwritten'`, recorded when an explicit build
+    style option is supplied.
+  - `handwrittenCardFill`: `'solid'` or `'hachure'`, admitted and recorded
+    only when `style` is `'handwritten'`.
+- `src/contract/provenance.js` exports
+  `createBuildProvenance(route, tools, chain, options?)`,
+  `isValidDiagramType(value)`, `isValidRequestedProfile(value)`, and
+  `buildCaption(tools)` (formatting `Locus Map <locusMap> · Locus Draw <locusDraw>`).
+- Build receipts record the same `provenance` object in `check.json` (on both
+  passing `draft` and post-compile `failed` `--source` builds) and `build.json`
+  (on research builds, verified for parity against `manifest.provenance` by
+  `verifyMapOutput`).
+- In the Viewer, `Viewer settings` (`Document build versions`) displays `Locus Map`
+  and `Locus Draw`, plus `Diagram type`, distinct `Profile`, and `Style` rows
+  only when present on the active view's provenance entry.
 - Older bundles without `manifest.provenance` load, display, and save without
   synthesizing provenance. Existing outer and embedded-canvas provenance is
   preserved across Viewer layout saves and nested canvas repackaging. An

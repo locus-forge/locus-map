@@ -122,11 +122,18 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
       ({ source, drawBindings } = parseJsonDiagramOrDrawScene(text, filePath, undefined, { duplicateChecked: true }));
     } else throw new Error('Unsupported canvas source format.');
     if (isDrawSceneSource(source)) {
-      const { model, chain, scene } = compileDrawSceneSource(source, drawBindings, { validated: true });
-      return { sourceFormat, source, model, chain, scene, title: source.title || model.title };
+      const { model, chain, scene, diagramType } = compileDrawSceneSource(source, drawBindings, { validated: true });
+      return {
+        sourceFormat, source, model, chain, scene, title: source.title || model.title,
+        ...(diagramType !== undefined ? { diagramType } : {}),
+      };
     }
-    const { model, chain } = compileDiagramSource(source);
-    return { sourceFormat, source, model, chain, title: source.title || model.title };
+    const { model, chain, diagramType, requestedProfile } = compileDiagramSource(source);
+    return {
+      sourceFormat, source, model, chain, title: source.title || model.title,
+      ...(diagramType !== undefined ? { diagramType } : {}),
+      ...(requestedProfile !== undefined ? { requestedProfile } : {}),
+    };
   } catch (error) {
     if (imported && error.diagnostics) throw new MapAuthoringError(locatePlantumlDiagnostics(error.diagnostics, imported.locations, filePath));
     if (error instanceof MapAuthoringError) throw error;

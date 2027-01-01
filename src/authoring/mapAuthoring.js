@@ -83,7 +83,7 @@ function buildDiagramViewLayout(rawView, nodeIds, edgeList, requestContract) {
   };
 }
 function stripResearchViewFields(view) {
-  const { routing: _routing, boundaryCorners: _boundaryCorners, visualContract: _visualContract, ...chainView } = view;
+  const { routing: _routing, boundaryCorners: _boundaryCorners, visualContract: _visualContract, diagramType: _diagramType, ...chainView } = view;
   return chainView;
 }
 
@@ -224,7 +224,7 @@ function expectedEdge(relation) {
 }
 
 function comparableView(view) {
-  const { level, readingOrder, placementIntent, ...fields } = view;
+  const { level, readingOrder, placementIntent, diagramType: _diagramType, ...fields } = view;
   return fields;
 }
 

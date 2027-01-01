@@ -1,4 +1,5 @@
 import { copyJson } from '../bundle/safety.js';
+import { isValidDiagramType } from '../contract/diagramType.js';
 import { LIMITS, isReservedKey } from '../contract/safety.js';
 import { actorStrokes, objectGroup } from '../adapter/plantuml.js';
 import { MapAuthoringError } from './mapAuthoring.js';
@@ -339,8 +340,27 @@ function checkAndRemapMaterials(materials, resolvedObjects, remapSuffixes) {
 }
 
 export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
+  checkFields(declaration, ['plantuml', 'id', 'title', 'question', 'diagramType', 'objects', 'messages', 'relations', 'materials'], 'PlantUML');
+  let diagramType;
+  if (Object.hasOwn(declaration, 'diagramType')) {
+    const descriptor = Object.getOwnPropertyDescriptor(declaration, 'diagramType');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      throw new MapAuthoringError([{
+        code: 'INVALID_DIAGRAM_TYPE',
+        path: '/diagramType',
+        message: 'Expected a plain enumerable diagramType property.',
+      }]);
+    }
+    diagramType = descriptor.value;
+    if (diagramType !== undefined && !isValidDiagramType(diagramType)) {
+      throw new MapAuthoringError([{
+        code: 'INVALID_DIAGRAM_TYPE',
+        path: '/diagramType',
+        message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
+      }]);
+    }
+  }
   const { id, title, question, objects = {}, messages = [], relations: declaredRelations = [], materials } = declaration;
-  checkFields(declaration, ['plantuml', 'id', 'title', 'question', 'objects', 'messages', 'relations', 'materials'], 'PlantUML');
   if (!record(objects) || !Array.isArray(messages) || !Array.isArray(declaredRelations)
     || !(Object.keys(objects).length + messages.length + declaredRelations.length)) {
     fail('Provide named objects or messages for the Inspector.');
@@ -443,7 +463,9 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
   normalize();
   return {
     source: { profile: 'draw-scene-v1', id: effectiveId, title: effectiveTitle, scene, nodes, relations,
-      ...(question !== undefined && { question }), ...(effectiveMaterials !== undefined && { materials: effectiveMaterials }) },
+      ...(question !== undefined && { question }),
+      ...(diagramType !== undefined && { diagramType }),
+      ...(effectiveMaterials !== undefined && { materials: effectiveMaterials }) },
     drawBindings: { plantuml },
   };
 }

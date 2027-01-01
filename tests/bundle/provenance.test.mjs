@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Scene } from '@locus-forge/locus-draw';
 import {
+  DIAGRAM_TYPE_MAX_LENGTH,
+  PROVENANCE_HANDWRITTEN_FILLS,
   PROVENANCE_ROUTES,
   PROVENANCE_SCHEMA_VERSION,
+  PROVENANCE_STYLES,
   buildCaption,
   createBuildProvenance,
   isExactPackageVersion,
+  isValidDiagramType,
+  isValidRequestedProfile,
   validateBundleProvenanceAgainstChain,
   validateBundleProvenanceShape,
 } from '../../src/contract/provenance.js';
@@ -266,17 +271,24 @@ test('manifest.provenance enforces closed exactKeys, versions, chain consistency
   const loadedDrawScene = await loadChainBundle(await saveChainBundle({ ...drawScene, provenance: drawSceneProv }));
   assert.deepEqual(loadedDrawScene.provenance, drawSceneProv);
 
-  // Closed schema rejects missing fields, extra fields (including #157-only fields), bad routes/versions, and chain drift.
+  // Closed schema rejects missing fields, extra fields, bad routes/versions, invalid optional view fields, and chain drift.
   const mutations = [
     [b => { b.manifest.provenance = null; }, 'INVALID_JSON'],
     [b => { b.manifest.provenance.extra = true; }, 'INVALID_SHAPE'],
     [b => { delete b.manifest.provenance.route; }, 'INVALID_SHAPE'],
     [b => { b.manifest.provenance.tools.extra = '1.0.0'; }, 'INVALID_SHAPE'],
     [b => { b.manifest.provenance.views[0].extra = 'x'; }, 'INVALID_SHAPE'],
-    [b => { b.manifest.provenance.views[0].diagramType = 'c4-component'; }, 'INVALID_SHAPE'],
-    [b => { b.manifest.provenance.views[0].requestedProfile = 'c4-reference-v1'; }, 'INVALID_SHAPE'],
-    [b => { b.manifest.provenance.views[0].style = 'handwritten'; }, 'INVALID_SHAPE'],
-    [b => { b.manifest.provenance.views[0].handwrittenCardFill = 'hachure'; }, 'INVALID_SHAPE'],
+    [b => { b.manifest.provenance.views[0].diagramType = ''; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].diagramType = '__proto__'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].diagramType = ' c4-component'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].diagramType = 'a'.repeat(DIAGRAM_TYPE_MAX_LENGTH + 1); }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].requestedProfile = ''; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].requestedProfile = '<b>bad</b>'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].requestedProfile = 'constructor'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].style = 'sketch'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].handwrittenCardFill = 'hachure'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].style = 'default'; b.manifest.provenance.views[0].handwrittenCardFill = 'hachure'; }, 'INVALID_MANIFEST'],
+    [b => { b.manifest.provenance.views[0].style = 'handwritten'; b.manifest.provenance.views[0].handwrittenCardFill = 'cross-hatch'; }, 'INVALID_MANIFEST'],
     [b => { b.manifest.provenance.schemaVersion = 2; }, 'INVALID_MANIFEST'],
     [b => { b.manifest.provenance.schemaVersion = '1'; }, 'INVALID_MANIFEST'],
     [b => { b.manifest.provenance.route = 'dsl'; }, 'INVALID_MANIFEST'],
@@ -544,4 +556,115 @@ test('nested canvas repackaging, browser preparation, editor Save, and outer reb
   assert.equal(Object.hasOwn(loadedRebuilt.bundle.manifest, 'provenance'), false);
   assert.deepEqual(loadedRebuilt.canvases.get('child-prov').loaded.provenance, childProv);
   assert.equal(loadedRebuilt.canvases.get('child-legacy').loaded.provenance, undefined);
+});
+
+test('extended per-view provenance fields validate diagramType, requestedProfile, style, and handwrittenCardFill across 4-arg creation and bundle round-trips', async () => {
+  assert.deepEqual(PROVENANCE_STYLES, ['default', 'handwritten']);
+  assert.deepEqual(PROVENANCE_HANDWRITTEN_FILLS, ['solid', 'hachure']);
+  assert.equal(DIAGRAM_TYPE_MAX_LENGTH, 64);
+
+  for (const good of ['c4-component', 'sequence', 'dataflow', 'decision-tree', 'C4:v2/module_a.b 1', 'a'.repeat(64)]) {
+    assert.equal(isValidDiagramType(good), true, good);
+  }
+  for (const bad of [
+    '', ' ', ' c4', 'c4 ', '_c4', '-c4', '.c4', '__proto__', 'constructor', 'prototype',
+    'c4<script>', 'c4\nline', 'c4\ttab', 'диаграмма', 'a'.repeat(65), null, undefined, 42, {},
+  ]) {
+    assert.equal(isValidDiagramType(bad), false, String(bad));
+  }
+  for (const good of ['c4-reference-v1', 'custom-alias', 'p'.repeat(64)]) {
+    assert.equal(isValidRequestedProfile(good), true, good);
+  }
+  for (const bad of ['', ' c4', 'c4 ', '__proto__', 'constructor', 'prototype', '<b>x</b>', 'p\u0000x', 'p'.repeat(65), null]) {
+    assert.equal(isValidRequestedProfile(bad), false, String(bad));
+  }
+
+  const profiled = await chainFixture('semantic', { presentationProfile: 'c4-reference-v1' });
+  const rich = createBuildProvenance('source', TOOLS_A, profiled.chain, {
+    style: 'handwritten',
+    handwrittenCardFill: 'hachure',
+    views: {
+      [profiled.viewId]: {
+        diagramType: 'c4-component',
+        requestedProfile: 'c4-alias-v1',
+      },
+    },
+  });
+  assert.deepEqual(rich.views, [{
+    viewId: profiled.viewId,
+    presentationProfile: 'c4-reference-v1',
+    requestedProfile: 'c4-alias-v1',
+    diagramType: 'c4-component',
+    style: 'handwritten',
+    handwrittenCardFill: 'hachure',
+  }]);
+
+  // Bundle round-trip preserves extended provenance without changing canonical model/chain digests.
+  const withoutProv = await createChainBundle(profiled);
+  const withRich = await createChainBundle({ ...profiled, provenance: rich });
+  assert.deepEqual(withRich.manifest.model, withoutProv.manifest.model);
+  assert.deepEqual(withRich.manifest.chain, withoutProv.manifest.chain);
+  const loadedRich = await loadChainBundle(JSON.stringify(withRich));
+  assert.deepEqual(loadedRich.provenance, rich);
+
+  // requestedProfile is omitted when equal to compiled presentationProfile; array views form works too.
+  const multiChain = {
+    views: [
+      { id: 'overview', presentationProfile: 'c4-reference-v1' },
+      { id: 'detail', presentationProfile: 'draw-scene-v1' },
+    ],
+  };
+  const fromArray = createBuildProvenance('research', TOOLS_A, multiChain, {
+    style: 'handwritten',
+    handwrittenCardFill: 'solid',
+    views: [
+      { viewId: 'overview', diagramType: 'c4-context', requestedProfile: 'c4-reference-v1', style: 'default' },
+      { viewId: 'detail', diagramType: 'sequence' },
+    ],
+  });
+  assert.deepEqual(fromArray.views, [
+    { viewId: 'overview', presentationProfile: 'c4-reference-v1', diagramType: 'c4-context', style: 'default' },
+    { viewId: 'detail', presentationProfile: 'draw-scene-v1', diagramType: 'sequence', style: 'handwritten', handwrittenCardFill: 'solid' },
+  ]);
+
+  // Options validation rejects invalid combinations, unknown keys, unknown viewIds, and getters without executing them.
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, { extra: true }),
+    errorCode('INVALID_SHAPE'),
+  );
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, { handwrittenCardFill: 'hachure' }),
+    errorCode('INVALID_MANIFEST'),
+  );
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, { style: 'default', handwrittenCardFill: 'hachure' }),
+    errorCode('INVALID_MANIFEST'),
+  );
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, { views: { missing: { diagramType: 'sequence' } } }),
+    errorCode('INVALID_MANIFEST'),
+  );
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, { views: { [profiled.viewId]: { extra: 'x' } } }),
+    errorCode('INVALID_SHAPE'),
+  );
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, null),
+    errorCode('INVALID_JSON'),
+  );
+
+  let getterRan = false;
+  const getterView = {};
+  Object.defineProperty(getterView, 'diagramType', {
+    enumerable: true,
+    get() {
+      getterRan = true;
+      return 'sequence';
+    },
+  });
+  assert.throws(
+    () => createBuildProvenance('source', TOOLS_A, profiled.chain, { views: { [profiled.viewId]: getterView } }),
+    errorCode('INVALID_JSON'),
+  );
+  assert.equal(getterRan, false);
 });
