@@ -98,6 +98,7 @@ Read the actual image at delivery size with Inspector closed. Use the following 
   in a custom drawing. For example, “Dashed boundary = system. Cylinder = data store. Arrow = request.”
   Check the resulting image again.
 - **Series and interaction.** Check names, meanings, reading order, which parent each detail expands and the way back.
+  Verify overview pages remain readable at initial Fit in a `1280×800` desktop window with `Contents` open (`996×718` canvas, `--overview` / `viewerFit`), while scrollable process or sequence detail maps stay legible at `100%` without being crushed onto one screen. Never deliver multi-tab HTML wrappers that zoom or crop regions of a single oversized diagram image; decompose dense overviews into linked child views or topics instead.
   On interactive maps, reopen and select the participant, arrow and caption. Check the Inspector note and citation against that
   exact operation and outcome. Recheck message order and branch membership after edits, even when Save succeeds.
 

@@ -1,6 +1,8 @@
 ---
-updated: "2026-12-30T21:21:20Z"
-context: "workflow=locus-map-compact"
+updated: "2027-01-01T22:22:22Z"
+source_commit: "8424896b80e2"
+update_event: "user_request"
+context: "changes=L files=19 task=T-58"
 description: "Question coverage, form comparison and shared authoring boundaries"
 ---
 
@@ -32,8 +34,13 @@ In a custom `draw-scene-v1` map, draw any needed key in the scene. Check the act
 In the source route, gather facts directly from sources,
 author `<topic>.mjs` (`draw-scene-v1` or a card profile), build with `locus-map build --source`, inspect the result,
 and never report a draft as verified. Because `condition` stays in the Inspector, show any behaviour-changing guard on
-the canvas too (in the label or a page note). Propose any overview/detail split to the user instead of making it
-unilaterally.
+the canvas too (in the label or a page note). Keep overview and entry pages legible at initial Fit in a `1280×800`
+desktop Viewer with `Contents` open (`996×718` canvas, checked via `--overview`, `overview: true`, or library
+`main/main.mjs` and `locus-map.toml` `entry`/`parent` targets) while keeping genuine branching process and detail maps
+scrollable at `100%` scale ([ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md)).
+Never compensate for an oversized unreadable diagram by wrapping cropped regions of one giant image in multi-tab HTML
+reports or CSS zoom viewports; decompose dense subsystems into a readable overview plus linked child views or topics,
+proposing any overview/detail split to the user instead of making it unilaterally.
 
 The opt-in **research route** adds section 2's independent acceptance gate, section 6's reader check, and the
 R0–R7/S4–S9 order. Use it when the user explicitly requests a verified model or diagram, a canonical `component`,

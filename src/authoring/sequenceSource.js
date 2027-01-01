@@ -38,6 +38,7 @@ const ROOT_KEYS = new Set([
   'schemaVersion',
   'profile',
   'diagramType',
+  'overview',
   'id',
   'title',
   'question',
@@ -426,6 +427,17 @@ export function validateSequenceSource(input) {
       input = Object.create(Object.getPrototypeOf(input), descriptors);
     }
   }
+  if (Object.hasOwn(input, 'overview')) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, 'overview');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      fail('INVALID_OVERVIEW_MODE', '/overview', 'Expected a plain enumerable overview property.');
+    }
+    if (descriptor.value === undefined) {
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      delete descriptors.overview;
+      input = Object.create(Object.getPrototypeOf(input), descriptors);
+    }
+  }
   let copy;
   try {
     copy = copyBundleJson(input);
@@ -446,6 +458,9 @@ export function validateSequenceSource(input) {
   }
   if (Object.hasOwn(copy, 'diagramType') && !isValidDiagramType(copy.diagramType)) {
     report('INVALID_DIAGRAM_TYPE', '/diagramType', 'Expected a valid diagramType identifier (1-64 ASCII characters).');
+  }
+  if (Object.hasOwn(copy, 'overview') && typeof copy.overview !== 'boolean') {
+    report('INVALID_OVERVIEW_MODE', '/overview', 'Expected overview to be a boolean when provided.');
   }
   if (!validId(copy.id)) {
     report('INVALID_ID', '/id', 'Expected a stable identifier of 1–128 letters, digits, dots, underscores, colons or hyphens.');
