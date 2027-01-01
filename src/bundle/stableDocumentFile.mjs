@@ -89,7 +89,7 @@ export async function openStableDocumentFile({ filePath, io = fs, projectRoot, m
         expectedFile = uncertainReplacement;
         uncertainReplacement = undefined;
       }
-      return { text, identity: identity(after), stamp: stamp(after), mode: after.mode };
+      return { text, bytes, identity: identity(after), stamp: stamp(after), mode: after.mode };
     } finally { await handle.close(); }
   };
   const revalidate = async () => {

@@ -99,7 +99,7 @@ test('research-only generator works without unrelated route policy files', async
   const dir = await mkdtemp(resolve(tmpdir(), 'map-research-only-'));
   try {
     await installDrawSourceFixture(dir);
-    for (const name of ['package.json', 'src/contract/presentationProfile.js', 'src/contract/archimateNotation.js', 'src/contract/c4VisualContract.js', 'src/contract/diagramType.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/generate-pi-admission.mjs', 'scripts/lib/workflow/source-bodies.mjs', 'skills/locus-map-research/references/stages.json']) {
+    for (const name of ['package.json', 'src/contract/presentationProfile.js', 'src/contract/archimateNotation.js', 'src/contract/c4VisualContract.js', 'src/contract/diagramType.js', 'src/contract/adrs.js', 'src/contract/safety.js', 'src/contract/relationshipBody.js', 'src/research/admission-body.js', 'src/research/schemas.mjs', 'src/research/generate-pi-admission.mjs', 'scripts/lib/workflow/source-bodies.mjs', 'skills/locus-map-research/references/stages.json']) {
       await mkdir(resolve(dir, name, '..'), { recursive: true });
       await cp(new URL('../../' + name, import.meta.url), resolve(dir, name));
     }
@@ -139,4 +139,72 @@ test('R6 projection views admit optional valid diagramType and reject invalid di
       );
     }
   }
+});
+
+test('R6 projection components admit optional coverage and author-facing adrs and reject forged fileId or invalid fields', () => {
+  const validPayload = graph(1, []);
+  validPayload.projection.components[0].coverage = ['Auth token verification', 'Rate limiting'];
+  validPayload.projection.components[0].adrs = [
+    {
+      id: 'ADR-007',
+      title: 'Verify JWTs at gateway boundary',
+      status: 'accepted',
+      summary: 'Reject expired tokens before downstream fanout.',
+      covers: 'Edge request validation',
+      sourcePath: 'docs/adr/ADR-007.md',
+    },
+    {
+      id: 'ADR-003',
+      title: 'Legacy session cookies',
+      status: 'superseded',
+      supersededBy: 'ADR-007',
+    },
+  ];
+  const admitted = admit('R6', validPayload);
+  assert.equal(admitted.accepted, true, JSON.stringify(admitted.diagnostics));
+
+  const forgedFileId = graph(1, []);
+  forgedFileId.projection.components[0].adrs = [
+    { id: 'ADR-007', title: 'Forged binding', status: 'accepted', fileId: 'adr-1' },
+  ];
+  const forgedResult = admit('R6', forgedFileId);
+  assert.equal(forgedResult.accepted, false);
+  assert.ok(forgedResult.diagnostics.some(item => item.code === 'UNKNOWN_FIELD' && item.path.endsWith('/adrs/0/fileId')));
+
+  const invalidStatus = graph(1, []);
+  invalidStatus.projection.components[0].coverage = '<script>x</script>';
+  invalidStatus.projection.components[0].adrs = [
+    { id: 'ADR-007', title: 'Bad status', status: 'approved', sourcePath: '../secret.md' },
+  ];
+  const badResult = admit('R6', invalidStatus);
+  assert.equal(badResult.accepted, false);
+  assert.ok(badResult.diagnostics.some(item => item.code === 'INVALID_TEXT' && item.path.endsWith('/coverage')));
+  assert.ok(badResult.diagnostics.some(item => item.code === 'INVALID_VALUE' && item.path.endsWith('/adrs/0/status')));
+  assert.ok(badResult.diagnostics.some(item => item.code === 'UNSAFE_PATH' && item.path.endsWith('/adrs/0/sourcePath')));
+
+  const sparseBalanced = graph(1, []);
+  const sparseCoverage = [];
+  sparseCoverage[1] = 'Balanced hole';
+  sparseCoverage.extra = 1;
+  sparseBalanced.projection.components[0].coverage = sparseCoverage;
+  const sparseAdrs = [];
+  sparseAdrs[1] = { id: 'ADR-007', title: 'Balanced hole', status: 'accepted' };
+  sparseAdrs.extra = 1;
+  sparseBalanced.projection.components[0].adrs = sparseAdrs;
+  const sparseResult = admit('R6', sparseBalanced);
+  assert.equal(sparseResult.accepted, false);
+  assert.ok(sparseResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/coverage')));
+  assert.ok(sparseResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/adrs')));
+
+  const denseExtended = graph(1, []);
+  const extendedCoverage = ['Valid item'];
+  extendedCoverage.extra = 1;
+  denseExtended.projection.components[0].coverage = extendedCoverage;
+  const extendedAdrs = [{ id: 'ADR-007', title: 'Extended', status: 'accepted' }];
+  extendedAdrs.extra = 1;
+  denseExtended.projection.components[0].adrs = extendedAdrs;
+  const extendedResult = admit('R6', denseExtended);
+  assert.equal(extendedResult.accepted, false);
+  assert.ok(extendedResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/coverage')));
+  assert.ok(extendedResult.diagnostics.some(item => item.code === 'INVALID_TYPE' && item.path.endsWith('/adrs')));
 });

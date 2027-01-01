@@ -66,6 +66,13 @@ function declaredSourcePaths(snapshot, limit = 512) {
   };
   for (const node of model.nodes ?? []) {
     if (Array.isArray(node?.sources)) for (const source of node.sources) add(source);
+    if (Array.isArray(node?.adrs)) {
+      for (const adr of node.adrs) {
+        if (typeof adr?.sourcePath === 'string' && isPortablePath(adr.sourcePath) && paths.size < limit) {
+          paths.add(adr.sourcePath);
+        }
+      }
+    }
   }
   for (const edge of model.edges ?? []) {
     if (Array.isArray(edge?.sources)) for (const source of edge.sources) add(source);
@@ -84,6 +91,9 @@ function isDeclaredSourcePath(snapshot, expectedPath) {
   if (!model || !resolved) return false;
   for (const element of [...(model.nodes ?? []), ...(model.edges ?? [])]) {
     if (Array.isArray(element?.sources) && element.sources.some(source => citationFilePath(source) === resolved)) {
+      return true;
+    }
+    if (Array.isArray(element?.adrs) && element.adrs.some(adr => adr?.sourcePath === resolved)) {
       return true;
     }
   }

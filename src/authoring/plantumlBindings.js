@@ -373,7 +373,7 @@ export function bindPlantumlScene(declaration, rawScene, lines, options = {}) {
   const normalizedObjects = new Map();
   for (const [key, item] of Object.entries(objects)) {
     if (isReservedKey(key)) fail('Unsupported object key "' + key + '".', 'PLANTUML_BINDING');
-    checkFields(item, [...metadata, 'kind', 'links', 'technical'], key);
+    checkFields(item, [...metadata, 'kind', 'links', 'technical', 'coverage', 'adrs'], key);
     normalizedObjects.set(key, normalizeCompanionItem(item, key));
   }
   const seenMessageIds = new Set();
