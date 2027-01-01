@@ -2,9 +2,9 @@ import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, posix, relative, resolve, sep } from 'node:path';
 import { parse } from 'parse5';
 import { inferLibraryOriginalsRoot } from '../../scripts/lib/library-directory.mjs';
-import { markdownHeadingIds, parseReadingMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
+import { markdownHeadingIds, parseReadingMarkdown, parseStoredMarkdown, readingTokenLimit } from '../contract/readingMarkdown.js';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
-import { isPortablePath } from '../contract/index.js';
+import { isPortablePath, parseAndValidate } from '../contract/index.js';
 import { isLinkedMarkdown, isMarkdownPath, isReadingFragment, readingLimits, reportTags, validateReadingMaterials } from '../contract/readingMaterials.js';
 import { inspectImage } from '../bundle/assets.js';
 import { compileCanvasSourceFile } from './canvasSource.mjs';
@@ -13,6 +13,7 @@ import { loadSketch, sketchSettings } from '../bundle/sketch.js';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
 import { localFileVersion, localRoot, readLocalBytes } from '../freshness/local.js';
 import { MapAuthoringError } from './mapAuthoring.js';
+import { isAdrMarkdownPath } from './nodeAdrs.js';
 
 const PACKAGED_HTML_LIMIT = 4 * 1024 * 1024;
 const mimeTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
@@ -318,10 +319,11 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
       title = basename(name).slice(0, -extension.length).trim() || 'Drawing';
       canvases.set(canvasId, { format, drawing });
     } else {
-      const compiled = await compileCanvasSourceFile({ filePath: resolve(root, name), bytes, sourceFormat });
+      const filePath = resolve(root, name);
+      const compiled = await compileCanvasSourceFile({ filePath, bytes, sourceFormat });
       title = compiled.title;
       pending.push({
-        name, canvasId, sourceFormat, source: compiled.source, model: compiled.model, chain: compiled.chain,
+        name, filePath, canvasId, sourceFormat, source: compiled.source, model: compiled.model, chain: compiled.chain,
         ...(compiled.scene ? { scene: compiled.scene } : {}),
         ...(compiled.diagramType !== undefined ? { diagramType: compiled.diagramType } : {}),
         ...(compiled.requestedProfile !== undefined ? { requestedProfile: compiled.requestedProfile } : {}),
@@ -477,10 +479,279 @@ async function collectReadingMaterials({ root, indexLabel, itemsSpec, sourcePath
 }
 
 /**
+ * Apply packaged reading materials (including any ADR `fileId` bindings) to a
+ * compiled model and revalidate the canonical contract.
+ */
+export function applyReadingMaterialsToModel(model, materials) {
+  if (!materials) return model;
+  const bindings = materials.adrFileBindings;
+  const nodes = bindings?.size
+    ? model.nodes.map(node => {
+      if (!Array.isArray(node.adrs)) return node;
+      let changed = false;
+      const nextAdrs = node.adrs.map((adr, index) => {
+        const bound = bindings.get(`${node.id}\0${index}`);
+        if (!bound) return adr;
+        changed = true;
+        return {
+          ...adr,
+          sourcePath: bound.sourcePath,
+          fileId: bound.fileId,
+        };
+      });
+      return changed ? { ...node, adrs: nextAdrs } : node;
+    })
+    : model.nodes;
+  return parseAndValidate({
+    ...model,
+    nodes,
+    assets: { ...model.assets, ...materials.metadata },
+    reading: materials.reading,
+  });
+}
+
+function failAdr(path, message) {
+  throw new MapAuthoringError([{ code: 'INVALID_ADR_FILE', path, message }]);
+}
+
+/**
+ * Package referenced node ADR `.md` files into `model.reading.files` (separate
+ * from `reading.items`) while sharing bundle Markdown limits and image assets
+ * with existing reading materials.
+ */
+export async function packageNodeAdrFiles({
+  model,
+  baseDir,
+  sourceRoot,
+  explicitSourceRoot = false,
+  manifestAdrKeys = new Set(),
+  existingMaterials = null,
+  observe,
+}) {
+  const hasAnyAdrPath = (model?.nodes ?? []).some(node =>
+    Array.isArray(node.adrs) && node.adrs.some(adr => typeof adr?.sourcePath === 'string'));
+  if (!hasAnyAdrPath) return existingMaterials;
+
+  const safeSourceRoot = sourceRoot ? await localRoot(resolve(sourceRoot)).catch(() => null) : null;
+  if (explicitSourceRoot && !safeSourceRoot) {
+    failAdr(String(sourceRoot), 'The declared source root is unavailable.');
+  }
+  const canonicalSourceRoot = safeSourceRoot ? await realpath(safeSourceRoot).catch(() => safeSourceRoot) : null;
+  const safeBaseDir = baseDir ? await localRoot(resolve(baseDir)).catch(() => null) : null;
+
+  const files = { ...(existingMaterials?.reading?.files ?? {}) };
+  const items = { ...(existingMaterials?.reading?.items ?? {}) };
+  const fragments = existingMaterials?.reading?.fragments
+    ? structuredClone(existingMaterials.reading.fragments)
+    : undefined;
+  const metadata = { ...(existingMaterials?.metadata ?? {}) };
+  const assets = new Map(existingMaterials?.assets ?? []);
+  const reservedPaths = new Set([
+    ...Object.values(model.assets ?? {}).map(asset => asset.path),
+    ...Object.values(metadata).map(asset => asset.path),
+  ]);
+
+  let remaining = 32 * 1024 * 1024;
+  let assetBytes = 0;
+  let imagePixels = 0;
+  let textSize = 0;
+  let extendedMarkdownTokens = 0;
+  let nextImage = 1;
+  while (Object.hasOwn(model.assets ?? {}, `reading-image-${nextImage}`) || Object.hasOwn(metadata, `reading-image-${nextImage}`)) {
+    nextImage += 1;
+  }
+  for (const bytes of assets.values()) {
+    assetBytes += bytes.length;
+    remaining = Math.max(0, remaining - bytes.length);
+  }
+  for (const file of Object.values(files)) {
+    if (file?.kind === 'markdown') {
+      textSize += file.text.length;
+      if (file.text.length > 16_384) {
+        const parsed = parseStoredMarkdown(file);
+        if (parsed) extendedMarkdownTokens += parsed.count;
+      }
+    } else if (file?.kind === 'report') {
+      const count = n => {
+        if (typeof n === 'string') textSize += n.length;
+        else n?.children?.forEach(count);
+      };
+      file.content?.forEach(count);
+    }
+  }
+
+  let nextAdrId = 1;
+  const allocateAdrFileId = path => {
+    if (Object.keys(files).length >= readingLimits.files) {
+      failAdr(path, 'Too many reading files.');
+    }
+    let id;
+    do {
+      id = `adr-${nextAdrId++}`;
+    } while (Object.hasOwn(files, id));
+    return id;
+  };
+
+  const existingMarkdownBySourcePath = new Map();
+  for (const [id, file] of Object.entries(files)) {
+    if (file?.kind === 'markdown' && typeof file.sourcePath === 'string') {
+      existingMarkdownBySourcePath.set(file.sourcePath, id);
+    }
+  }
+
+  const packagedByLocation = new Map();
+  const imageIds = new Map();
+  const adrFileBindings = new Map(existingMaterials?.adrFileBindings ?? []);
+  let packagedAny = false;
+
+  const readAdrBytes = async (rootDir, relPath, limit) => {
+    const bytes = await readLocalBytes(rootDir, relPath, Math.min(remaining, limit), { singleLink: true })
+      .catch(error => failAdr(relPath, error.message));
+    if (bytes) {
+      observe?.(rootDir, relPath, bytes);
+      remaining = Math.max(0, remaining - bytes.length);
+    }
+    return bytes;
+  };
+
+  const packageAdrImage = async (rootDir, owner, src, alt) => {
+    const embedded = src.startsWith('data:');
+    const key = embedded ? src : `${rootDir}\0${localImagePath(owner, src)}`;
+    if (imageIds.has(key)) return imageIds.get(key);
+    if (Object.keys(metadata).length >= BUNDLE_LIMITS.assets) failAdr(owner, 'Too many reading images.');
+    let mime;
+    let bytes;
+    if (embedded) {
+      const data = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$/u.exec(src);
+      if (!data || data[2].length > BUNDLE_LIMITS.assetBytes * 1.5) failAdr(owner, 'Expected a bounded embedded PNG, JPEG or WebP.');
+      mime = data[1];
+      bytes = Buffer.from(data[2], 'base64');
+    } else {
+      const imageRel = localImagePath(owner, src);
+      mime = mimeTypes[extname(imageRel).toLowerCase()];
+      if (!mime) failAdr(imageRel, 'Expected a PNG, JPEG or WebP file.');
+      bytes = await readAdrBytes(rootDir, imageRel, BUNDLE_LIMITS.assetBytes);
+      if (!bytes) failAdr(imageRel, 'Referenced ADR image does not exist.');
+    }
+    const { width, height } = inspectImage(bytes, mime);
+    assetBytes += bytes.length;
+    imagePixels += width * height;
+    if (assetBytes > BUNDLE_LIMITS.totalAssetBytes || imagePixels > BUNDLE_LIMITS.totalImagePixels) {
+      failAdr(owner, 'Image collection exceeds bundle limits.');
+    }
+    let id;
+    let assetPath;
+    do {
+      id = `reading-image-${nextImage++}`;
+      assetPath = `assets/${id}.${mime.slice(6)}`;
+    } while (Object.hasOwn(model.assets ?? {}, id) || Object.hasOwn(metadata, id) || reservedPaths.has(assetPath));
+    metadata[id] = { path: assetPath, mimeType: mime, alt: alt.trim() || 'ADR image' };
+    reservedPaths.add(assetPath);
+    imageIds.set(key, id);
+    assets.set(id, bytes);
+    return id;
+  };
+
+  for (const node of model.nodes) {
+    if (!Array.isArray(node.adrs)) continue;
+    for (let index = 0; index < node.adrs.length; index += 1) {
+      const adr = node.adrs[index];
+      if (typeof adr?.sourcePath !== 'string') continue;
+      if (!isAdrMarkdownPath(adr.sourcePath)) {
+        failAdr(adr.sourcePath, 'ADR sourcePath must reference a .md file.');
+      }
+      const required = explicitSourceRoot || manifestAdrKeys.has(`${node.id}:${adr.id}`);
+
+      let resolvedRoot = null;
+      let canonicalRel = adr.sourcePath;
+      let storedSourcePath = adr.sourcePath;
+      let bytes = null;
+
+      if (safeSourceRoot) {
+        bytes = await readAdrBytes(safeSourceRoot, adr.sourcePath, readingLimits.text * 4);
+        if (bytes) {
+          resolvedRoot = safeSourceRoot;
+        } else if (safeBaseDir) {
+          bytes = await readAdrBytes(safeBaseDir, adr.sourcePath, readingLimits.text * 4);
+          if (bytes) {
+            resolvedRoot = safeBaseDir;
+            const abs = resolve(safeBaseDir, adr.sourcePath);
+            const rel = relative(canonicalSourceRoot, abs).split(sep).join('/');
+            if (isPortablePath(rel)) storedSourcePath = rel;
+          }
+        }
+      } else if (safeBaseDir) {
+        bytes = await readAdrBytes(safeBaseDir, adr.sourcePath, readingLimits.text * 4);
+        if (bytes) resolvedRoot = safeBaseDir;
+      }
+
+      if (!bytes) {
+        if (required) {
+          failAdr(adr.sourcePath, `ADR Markdown file "${adr.sourcePath}" was not found under the source root.`);
+        }
+        continue;
+      }
+
+      const locationKey = `${resolvedRoot}\0${canonicalRel}`;
+      let fileId = packagedByLocation.get(locationKey) ?? existingMarkdownBySourcePath.get(storedSourcePath);
+      if (!fileId) {
+        const text = decodeText(bytes, canonicalRel);
+        const parsed = parseReadingMarkdown(text);
+        if (!parsed || !text.trim()) failAdr(canonicalRel, 'Invalid or oversized Markdown document.');
+        if (text.length > 16_384) extendedMarkdownTokens += parsed.count;
+        if (extendedMarkdownTokens > readingTokenLimit) failAdr(canonicalRel, 'Markdown documents exceed the reading structure limit.');
+        if (textSize + text.length > readingLimits.text) failAdr(canonicalRel, 'Reading collection exceeds the content limit.');
+        const images = Object.create(null);
+        for (const imgNode of parsed.images) {
+          images[imgNode.destination] = await packageAdrImage(resolvedRoot, canonicalRel, imgNode.destination, imgNode.alt);
+        }
+        textSize += text.length;
+        fileId = allocateAdrFileId(canonicalRel);
+        const fileName = canonicalRel.length <= 256 ? canonicalRel : basename(canonicalRel);
+        files[fileId] = {
+          kind: 'markdown',
+          name: fileName,
+          text,
+          images,
+          sourcePath: storedSourcePath,
+        };
+        packagedByLocation.set(locationKey, fileId);
+        existingMarkdownBySourcePath.set(storedSourcePath, fileId);
+      }
+      adrFileBindings.set(`${node.id}\0${index}`, { fileId, sourcePath: storedSourcePath });
+      packagedAny = true;
+    }
+  }
+
+  if (!packagedAny && !existingMaterials) return null;
+  if (!packagedAny) return existingMaterials;
+
+  const reading = {
+    items,
+    files,
+    ...(fragments ? { fragments } : {}),
+  };
+  const merged = {
+    ...(existingMaterials ?? {
+      canvases: new Map(),
+      pendingCanvases: [],
+      buildPendingCanvases: async () => {},
+    }),
+    reading,
+    metadata,
+    assets,
+    adrFileBindings,
+  };
+  const validatedModel = applyReadingMaterialsToModel(model, merged);
+  validateReadingMaterials(reading, validatedModel, (_code, path, message) => failAdr(path, message));
+  return merged;
+}
+
+/**
  * Non-blocking build check for linked `{ sourcePath }` / `{ original }` files under `sourceRoot`.
  * Warns when a linked file is missing/unreadable or a linked Markdown `#heading-id` does not match.
  */
-export async function checkOriginalMaterials(reading, sourceRoot) {
+export async function checkOriginalMaterials(reading, sourceRoot, model = null) {
   if (!reading?.files || !sourceRoot) return [];
   const safeRoot = await localRoot(resolve(sourceRoot)).catch(() => null);
   if (!safeRoot) return [];
@@ -491,6 +762,15 @@ export async function checkOriginalMaterials(reading, sourceRoot) {
       const list = owners.get(fileId) ?? [];
       list.push(elementId);
       owners.set(fileId, list);
+    }
+  }
+  for (const node of model?.nodes ?? []) {
+    if (!Array.isArray(node?.adrs)) continue;
+    for (const adr of node.adrs) {
+      if (typeof adr?.fileId !== 'string') continue;
+      const list = owners.get(adr.fileId) ?? [];
+      if (!list.includes(node.id)) list.push(node.id);
+      owners.set(adr.fileId, list);
     }
   }
 

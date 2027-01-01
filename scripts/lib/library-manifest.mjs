@@ -3,6 +3,8 @@ import { parse as parseToml } from 'smol-toml';
 import { DocumentError, openStableDocumentFile } from '../../src/bundle/localDocument.mjs';
 import { exactKeys } from '../../src/bundle/safety.js';
 import { isPortablePath, isReservedKey } from '../../src/contract/safety.js';
+import { validateAdrCovers, validateNodeAdrs } from '../../src/contract/adrs.js';
+import { splitAuthorAdrSourcePath } from '../../src/authoring/nodeAdrs.js';
 import { isSketchPath } from '../../src/bundle/sketch.js';
 import { MAX_TOPIC_DEPTH } from '../../src/bundle/topicFolders.js';
 import { parseTaskSources } from './project-tasks.mjs';
@@ -13,6 +15,8 @@ export const MANIFEST_LIMITS = Object.freeze({
   documents: 128,
   topics: 128,
   links: 512,
+  adrs: 128,
+  adrTargets: 64,
   maxDepth: MAX_TOPIC_DEPTH,
 });
 
@@ -24,8 +28,10 @@ const isChildName = value => typeof value === 'string' && value.length > 0 && va
   && !value.includes('/') && !value.includes('\\') && !value.startsWith('.') && value !== '.' && value !== '..' && !isReservedKey(value);
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const allowedRootKeys = ['version', 'title', 'entry', 'order', 'models', 'topics', 'links', 'taskSources', 'mapSources'];
+const allowedRootKeys = ['version', 'title', 'entry', 'order', 'models', 'topics', 'links', 'taskSources', 'mapSources', 'adrs'];
 const allowedTopicKeys = ['title', 'entry', 'order', 'models', 'parent'];
+const allowedAdrKeys = ['id', 'title', 'status', 'supersededBy', 'summary', 'covers', 'sourcePath', 'targets'];
+const allowedAdrTargetKeys = ['node', 'topic', 'map', 'covers'];
 
 function requireManifest(condition, message) {
   if (!condition) throw new DocumentError('INVALID_PROJECT', message);
@@ -93,6 +99,75 @@ function parseTopicSection(folder, value) {
   return section;
 }
 
+function parseLibraryAdrs(rawAdrs) {
+  requireManifest(Array.isArray(rawAdrs) && rawAdrs.length <= MANIFEST_LIMITS.adrs,
+    `Expected at most ${MANIFEST_LIMITS.adrs} library ADR entries.`);
+  const seenIds = new Set();
+  return rawAdrs.map((entry, index) => {
+    const label = `Library ADR #${index + 1}`;
+    requireManifest(isPlainObject(entry), `${label} must be a table.`);
+    const unexpected = Object.keys(entry).filter(key => !allowedAdrKeys.includes(key));
+    requireManifest(!unexpected.length, `Unexpected setting in ${label}: ${unexpected.join(', ')}.`);
+
+    const { targets, sourcePath: rawSourcePath, ...rest } = entry;
+    let sourcePath;
+    let fragment;
+    if (Object.hasOwn(entry, 'sourcePath')) {
+      const split = splitAuthorAdrSourcePath(rawSourcePath, `/adrs/${index}/sourcePath`);
+      requireManifest(!split.diagnostics.length, `${label} sourcePath: ${split.diagnostics[0]?.message ?? 'Invalid sourcePath.'}`);
+      sourcePath = split.sourcePath;
+      fragment = split.fragment;
+    }
+
+    const core = {
+      ...rest,
+      ...(sourcePath !== undefined ? { sourcePath } : {}),
+    };
+    const coreDiagnostics = validateNodeAdrs([core], `/adrs/${index}`, { allowCompiledFileBinding: false });
+    requireManifest(!coreDiagnostics.length, `${label}: ${coreDiagnostics[0]?.message ?? 'Invalid ADR metadata.'}`);
+    requireManifest(!seenIds.has(entry.id), `Duplicate library ADR id "${entry.id}".`);
+    seenIds.add(entry.id);
+
+    requireManifest(Array.isArray(targets) && targets.length >= 1 && targets.length <= MANIFEST_LIMITS.adrTargets,
+      `${label} targets must contain 1–${MANIFEST_LIMITS.adrTargets} target tables.`);
+    const parsedTargets = targets.map((target, targetIndex) => {
+      const targetLabel = `${label} target #${targetIndex + 1}`;
+      requireManifest(isPlainObject(target), `${targetLabel} must be a table.`);
+      const unexpectedTargetKeys = Object.keys(target).filter(key => !allowedAdrTargetKeys.includes(key));
+      requireManifest(!unexpectedTargetKeys.length, `Unexpected setting in ${targetLabel}: ${unexpectedTargetKeys.join(', ')}.`);
+      requireManifest(validId(target.node), `${targetLabel} node must be a stable ID.`);
+      if (Object.hasOwn(target, 'topic')) {
+        checkTopicPath(target.topic, `${targetLabel} topic`);
+      }
+      if (Object.hasOwn(target, 'map')) {
+        requireManifest(isMapPath(target.map), `${targetLabel} map must be a portable .locus-map.json path.`);
+      }
+      if (Object.hasOwn(target, 'covers')) {
+        const coverDiagnostics = validateAdrCovers(target.covers, `/adrs/${index}/targets/${targetIndex}/covers`);
+        requireManifest(!coverDiagnostics.length, `${targetLabel} covers: ${coverDiagnostics[0]?.message ?? 'Invalid covers.'}`);
+      }
+      return {
+        node: target.node,
+        ...(Object.hasOwn(target, 'topic') ? { topic: target.topic } : {}),
+        ...(Object.hasOwn(target, 'map') ? { map: target.map } : {}),
+        ...(Object.hasOwn(target, 'covers') ? { covers: target.covers } : {}),
+      };
+    });
+
+    return {
+      id: entry.id,
+      title: entry.title,
+      status: entry.status,
+      ...(Object.hasOwn(entry, 'supersededBy') ? { supersededBy: entry.supersededBy } : {}),
+      ...(Object.hasOwn(entry, 'summary') ? { summary: entry.summary } : {}),
+      ...(Object.hasOwn(entry, 'covers') ? { covers: entry.covers } : {}),
+      ...(sourcePath !== undefined ? { sourcePath } : {}),
+      ...(fragment !== undefined ? { fragment } : {}),
+      targets: parsedTargets,
+    };
+  });
+}
+
 export function parseLibraryManifest(text) {
   let manifest;
   try { manifest = parseToml(text); }
@@ -140,9 +215,11 @@ export function parseLibraryManifest(text) {
 
   let taskSources = [];
   let mapSources = [];
+  let adrs = [];
   try {
     if (Object.hasOwn(manifest, 'taskSources')) taskSources = parseTaskSources(manifest.taskSources);
     if (Object.hasOwn(manifest, 'mapSources')) mapSources = parseMapSources(manifest.mapSources);
+    if (Object.hasOwn(manifest, 'adrs')) adrs = parseLibraryAdrs(manifest.adrs);
   } catch (error) {
     throw new DocumentError('INVALID_PROJECT', error.message);
   }
@@ -157,6 +234,7 @@ export function parseLibraryManifest(text) {
     links,
     taskSources,
     mapSources,
+    adrs,
   };
 }
 
@@ -166,8 +244,8 @@ export async function readLibraryManifest(library) {
   const filePath = path.join(library.path, 'locus-map.toml');
   try {
     const file = await openStableDocumentFile({ filePath, projectRoot: library, maxBytes: MANIFEST_LIMITS.bytes });
-    const { text } = await file.read();
-    return { exists: true, manifest: parseLibraryManifest(text), filePath };
+    const { text, bytes } = await file.read();
+    return { exists: true, manifest: parseLibraryManifest(text), filePath, bytes };
   } catch (error) {
     if (error.code === 'ENOENT') return { exists: false, manifest: null };
     return { exists: true, manifest: null, error, filePath };

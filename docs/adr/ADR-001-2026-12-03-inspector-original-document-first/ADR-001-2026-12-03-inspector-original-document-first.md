@@ -192,6 +192,30 @@ still visible. Widen a Markdown document card to `1,100 px`, then narrow it to
 same compact window and line breaks, and returning to the Markdown document
 restores its `1,100 px` or `360 px` width.
 
+## Component ADRs and architectural coverage (2027-01-01)
+
+Mixing ADR Markdown files into generic element `materials` left readers with no
+ADR status, supersession lineage, or architectural coverage summary and mingled
+governance decisions with ordinary guides in the header path picker. Components
+can now declare optional architectural `coverage` and typed governing `adrs`
+(`proposed`, `accepted`, `superseded`, `deprecated`, with optional
+`supersededBy`, `summary`, `covers`, `sourcePath`, and compiled Markdown
+`fileId` / `fragment`) either inline on nodes or at library level through
+`[[adrs]]` in `.locus-map/locus-map.toml`.
+
+Packaged ADR Markdown files live in `model.reading.files` without entering
+`model.reading.items`, keeping them separate from `MaterialPathPicker`,
+**Attached files · N**, and `settings.toml` `inspector.mode` warnings while
+sharing bundle Markdown limits, image assets, view projection, and local editor
+actions. Clicking a governed component opens the Inspector in document-width
+mode with a quiet `ADR · N` header badge (leaving C4 canvas faces unchanged) and
+an expanded collapsible **Decisions · N** section (**Architectural coverage**
+when only `coverage` is set) between the primary note/document and **Sources**.
+Each ADR row offers **Read ADR** / **Hide ADR** inline CommonMark viewing
+(offline-portable when packaged) alongside **Copy path**, **Reveal**, and editor
+actions. Ungoverned nodes and relationships render zero extra DOM nodes and keep
+their exact `440 px` standalone-note and auto-fit behavior.
+
 ## Reason
 
 The project owner accepted this interaction after a task preview required a second action to reach its body. Readers select a card to read its source. Reading the source directly also avoids maintaining a second account in the diagram. Revisit the rule with the owner if a new primary format requires a different reading interaction.

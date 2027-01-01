@@ -3,7 +3,15 @@ import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPortablePath, parseAndValidate } from '../contract/index.js';
-import { checkOriginalMaterials, extractInlineMaterials, inferSourceRootForFile, readDetailsFiles, readInlineMaterials } from './readDetailsFiles.mjs';
+import {
+  applyReadingMaterialsToModel,
+  checkOriginalMaterials,
+  extractInlineMaterials,
+  inferSourceRootForFile,
+  packageNodeAdrFiles,
+  readDetailsFiles,
+  readInlineMaterials,
+} from './readDetailsFiles.mjs';
 import { runMjsDiagramSource } from './canvasSource.mjs';
 import { loadChainBundle, saveChainBundle } from '../bundle/chain.js';
 import { BUNDLE_LIMITS } from '../bundle/safety.js';
@@ -158,6 +166,95 @@ async function relativeTopicPrefix(baseDir, sourceRootPath) {
   return isPortablePath(rel) ? rel : undefined;
 }
 
+function targetSpecificity(target) {
+  return (target.map !== undefined ? 2 : 0) + (target.topic !== undefined ? 1 : 0);
+}
+
+async function mergeLibraryManifestAdrs({ model, sourceId, sourceFile, requestedSourcePath, inputs }) {
+  const { inferLibraryContext } = await import('../../scripts/lib/project-catalog.mjs');
+  const { captureDirectory } = await import('../../scripts/lib/library-directory.mjs');
+  const { readLibraryManifest } = await import('../../scripts/lib/library-manifest.mjs');
+  const context = await inferLibraryContext(requestedSourcePath ?? sourceFile)
+    ?? (requestedSourcePath && requestedSourcePath !== sourceFile ? await inferLibraryContext(sourceFile) : null);
+  if (!context?.libraryRoot) return { model, manifestAdrKeys: new Set() };
+  const library = await captureDirectory(context.libraryRoot, false);
+  const { exists, manifest, error, bytes } = await readLibraryManifest(library);
+  if (!exists) return { model, manifestAdrKeys: new Set() };
+  if (error) {
+    throw new MapAuthoringError([{
+      code: error.code ?? 'INVALID_PROJECT',
+      path: '/locus-map.toml',
+      message: error.message,
+    }]);
+  }
+  if (!manifest?.adrs?.length) return { model, manifestAdrKeys: new Set() };
+
+  const realTopicDir = await realpath(dirname(sourceFile)).catch(() => dirname(sourceFile));
+  const topicRel = relative(library.path, realTopicDir).split(sep).join('/');
+  const mapRel = topicRel ? `${topicRel}/${sourceId}.locus-map.json` : `${sourceId}.locus-map.json`;
+  const nodeIds = new Set(model.nodes.map(node => node.id));
+  const matchedByNode = new Map();
+  const manifestAdrKeys = new Set();
+
+  for (const adr of manifest.adrs) {
+    const bestTargetByNode = new Map();
+    for (const target of adr.targets) {
+      if (!nodeIds.has(target.node)) continue;
+      if (target.topic !== undefined && target.topic !== topicRel) continue;
+      if (target.map !== undefined && target.map !== mapRel) continue;
+      const prev = bestTargetByNode.get(target.node);
+      if (!prev || targetSpecificity(target) > targetSpecificity(prev)) {
+        bestTargetByNode.set(target.node, target);
+      }
+    }
+    for (const [nodeId, target] of bestTargetByNode) {
+      const mergedEntry = {
+        id: adr.id,
+        title: adr.title,
+        status: adr.status,
+        ...(adr.supersededBy !== undefined ? { supersededBy: adr.supersededBy } : {}),
+        ...(adr.summary !== undefined ? { summary: adr.summary } : {}),
+        ...(target.covers !== undefined
+          ? { covers: target.covers }
+          : (adr.covers !== undefined ? { covers: adr.covers } : {})),
+        ...(adr.sourcePath !== undefined ? { sourcePath: adr.sourcePath } : {}),
+        ...(adr.fragment !== undefined ? { fragment: adr.fragment } : {}),
+      };
+      const list = matchedByNode.get(nodeId) ?? [];
+      list.push(mergedEntry);
+      matchedByNode.set(nodeId, list);
+    }
+  }
+
+  if (!matchedByNode.size) return { model, manifestAdrKeys };
+
+  const nodes = model.nodes.map(node => {
+    const extras = matchedByNode.get(node.id);
+    if (!extras?.length) return node;
+    const inline = Array.isArray(node.adrs) ? node.adrs : [];
+    const inlineIds = new Set(inline.map(entry => entry.id));
+    const appended = [];
+    for (const entry of extras) {
+      if (inlineIds.has(entry.id)) continue;
+      manifestAdrKeys.add(`${node.id}:${entry.id}`);
+      appended.push(entry);
+    }
+    if (!appended.length) return node;
+    return { ...node, adrs: [...inline, ...appended] };
+  });
+
+  if (!manifestAdrKeys.size) return { model, manifestAdrKeys };
+
+  try {
+    const mergedModel = parseAndValidate({ ...model, nodes });
+    if (inputs?.observe && bytes) inputs.observe(library.path, 'locus-map.toml', bytes);
+    return { model: mergedModel, manifestAdrKeys };
+  } catch (validationError) {
+    if (validationError.diagnostics) throw new MapAuthoringError(validationError.diagnostics);
+    throw validationError;
+  }
+}
+
 // A project generator can supply its emitted JSON in memory while sourcePath still identifies the input.
 export async function buildDiagram({ sourcePath, sourceText: emittedSource, outputDir, style, handwrittenCardFill, multiScreen, singleScreen, readingPng = false, citationBindings, detailsFilesPath, sourceRoot, project, inspectorPolicy, chromiumPath, chromiumSource = 'api', timeoutMs = 90_000 }, {
   admittedSource,
@@ -305,6 +402,15 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   }
   let { model, chain } = compiled;
   const { diagramType, requestedProfile } = compiled;
+  const mergedLibraryAdrs = await mergeLibraryManifestAdrs({
+    model,
+    sourceId: source.id,
+    sourceFile,
+    requestedSourcePath,
+    inputs,
+  });
+  model = mergedLibraryAdrs.model;
+  const manifestAdrKeys = mergedLibraryAdrs.manifestAdrKeys;
   const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene });
   const authoredScene = compiled.scene ?? null;
   const tools = await resolveToolVersions(projectRoot);
@@ -356,18 +462,38 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
         .filter(item => item.code !== 'LABEL_NO_SLOT' && item.severity !== 'warning')
         .map(item => ({ ...item, viewId: item.viewId ?? row.viewId, severity: item.severity ?? 'error' })));
       if (errors.length) throw new MapAuthoringError(errors);
-      return { bundle: child.bundle };
+      const childAdrMaterials = await packageNodeAdrFiles({
+        model: canvas.model,
+        baseDir: canvas.filePath ? dirname(canvas.filePath) : dirname(sourceFile),
+        sourceRoot: effectiveSourceRoot,
+        explicitSourceRoot: sourceRoot !== undefined,
+        existingMaterials: null,
+        observe: inputs?.observe,
+      });
+      if (!childAdrMaterials) return { bundle: child.bundle };
+      const originalChild = await loadChainBundle(child.bundle);
+      const childModel = applyReadingMaterialsToModel(originalChild.model, childAdrMaterials);
+      const bundle = await saveChainBundle({
+        model: childModel,
+        chain: originalChild.chain,
+        scenes: originalChild.scenes,
+        provenance: originalChild.provenance,
+        assets: new Map([...originalChild.assets, ...childAdrMaterials.assets]),
+      });
+      return { bundle };
     } catch (error) {
       throw attributeChildFailure(error, name);
     }
   };
+  const hasNodeAdrSourcePaths = model.nodes.some(node =>
+    Array.isArray(node.adrs) && node.adrs.some(adr => typeof adr?.sourcePath === 'string'));
   let effectiveSourceRoot;
-  if (inlineMaterials || detailsFilesPath !== undefined) {
+  if (inlineMaterials || detailsFilesPath !== undefined || hasNodeAdrSourcePaths) {
     effectiveSourceRoot = sourceRoot !== undefined
       ? resolve(sourceRoot)
       : await inferSourceRootForFile(requestedSourcePath);
   }
-  let materials;
+  let materials = null;
   if (inlineMaterials) {
     materials = await readInlineMaterials(inlineMaterials, {
       baseDir: dirname(sourceFile),
@@ -379,19 +505,27 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   } else if (detailsFilesPath !== undefined) {
     materials = await readDetailsFiles(detailsFilesPath, model, { deferCanvasBuilds: true });
   }
+  materials = await packageNodeAdrFiles({
+    model,
+    baseDir: dirname(sourceFile),
+    sourceRoot: effectiveSourceRoot,
+    explicitSourceRoot: sourceRoot !== undefined,
+    manifestAdrKeys,
+    existingMaterials: materials,
+    observe: inputs?.observe,
+  });
   const topicSourcePrefix = await relativeTopicPrefix(dirname(sourceFile), effectiveSourceRoot);
   if (inputs && checkRecordedInputs) {
     const originals = Object.values(materials?.reading.files ?? {}).map(file => file.sourcePath).filter(Boolean);
     await checkRecordedInputs(inputs.paths(), originals, effectiveSourceRoot ?? sourceRoot);
   }
+  const withReadingFiles = candidate => applyReadingMaterialsToModel(candidate, materials);
+  const packagedModel = withReadingFiles(model);
   const originalMaterialDiagnostics = materials && effectiveSourceRoot
-    ? await checkOriginalMaterials(materials.reading, effectiveSourceRoot)
+    ? await checkOriginalMaterials(materials.reading, effectiveSourceRoot, packagedModel)
     : [];
-  const withReadingFiles = candidate => materials ? parseAndValidate({
-    ...candidate, assets: { ...candidate.assets, ...materials.metadata }, reading: materials.reading,
-  }) : candidate;
   const viewId = chain.rootViewId;
-  const viewModel = projectedModel(withReadingFiles(model), chain.views.find(view => view.id === viewId));
+  const viewModel = projectedModel(packagedModel, chain.views.find(view => view.id === viewId));
   validateView?.(viewModel);
   const out = await prepareOutput(outputDir, detailsFilesPath !== undefined ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
   const citationChecks = await checkCitationRanges([...(source.nodes ?? []), ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);

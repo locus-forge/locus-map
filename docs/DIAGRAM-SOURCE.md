@@ -632,6 +632,60 @@ the existing research route when accepted source-backed claims are required.
 Open, Save and regeneration are documented in [local documents](LOCAL-DOCUMENT.md).
 
 
+## Component ADRs and architectural coverage
+
+Nodes in `schema-v1`, `draw-scene-v1`, and PlantUML companion `objects` accept
+optional `coverage` (a plain-text summary up to 1,024 characters or 1–12 scope
+items up to 256 characters each) and optional `adrs` (1–16 unique-by-`id`
+records with required `id`, `title`, and `status` of `proposed`, `accepted`,
+`superseded`, or `deprecated`, plus optional `supersededBy`, `summary`,
+`covers`, and a portable `.md` `sourcePath` with optional `#heading-id`).
+
+```js
+nodes: [
+  {
+    id: 'billing_api',
+    label: 'Billing API',
+    coverage: ['Idempotent charge intake', 'Webhook signature verification'],
+    adrs: [
+      {
+        id: 'ADR-014',
+        title: 'Store idempotency keys in PostgreSQL',
+        status: 'accepted',
+        summary: 'Reject conflicting retries within 24 hours without external cache state.',
+        covers: 'Charge submission and retry deduplication',
+        sourcePath: 'docs/adr/ADR-014.md#decision',
+      },
+    ],
+  },
+];
+```
+
+To bind one ADR across multiple components or maps without repeating metadata,
+declare `[[adrs]]` in `.locus-map/locus-map.toml` (up to 128 entries, each with
+1–64 `targets` tables `{ node, topic?, map?, covers? }`):
+
+```toml
+[[adrs]]
+id = "ADR-014"
+title = "Store idempotency keys in PostgreSQL"
+status = "accepted"
+summary = "Keep retry keys inside the transactional billing database."
+sourcePath = "docs/adr/ADR-014.md#decision"
+
+[[adrs.targets]]
+node = "billing_api"
+topic = "billing"
+covers = ["POST /charges idempotency", "24h key retention"]
+```
+
+During `locus-map build`, matched library `[[adrs]]` merge onto target nodes
+(an inline node ADR with the same `id` overrides the library entry). Referenced
+`.md` files are read from `--source-root` (or the inferred repository root, with
+topic-local fallback) and packaged into `model.reading.files` so built
+`.locus-map.json` documents render ADR Markdown offline without mixing ADRs into
+generic `materials` or triggering `settings.toml` `INSPECTOR_*` warnings.
+
 ## Fold an authored tree
 
 For a ready-made foldable hierarchy or mind map without manual styling, export

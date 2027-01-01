@@ -3,6 +3,7 @@ import { citationFilePath } from '../contract/index.js';
 import { hasHtmlOriginal, isLinkedMarkdown } from '../contract/readingMaterials.js';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SourceEvidence } from './details/SourceEvidence.jsx';
+import { AdrDecisions, hasNodeGovernance } from './details/AdrDecisions.jsx';
 import { htmlMetaFor, htmlUrlFor, MaterialProvenance, ReadingFiles } from './details/ReadingFiles.jsx';
 import { MaterialPathPicker } from './details/MaterialPathPicker.jsx';
 import { ControlIcon } from './ControlIcon.jsx';
@@ -119,7 +120,7 @@ function writeStorageFlag(storageKey, enabled) {
 }
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *, .lm-outline *, .lm-outline-toggle, .lm-material-menu, .lm-material-menu *, [data-heading-id], .lm-commonmark-body)');
+const navigationControls = card => card.querySelectorAll(':is(button, a[href], summary, [tabindex]):not([data-linked-markdown] *, [data-adr-reader] *, .lm-outline *, .lm-outline-toggle, .lm-material-menu, .lm-material-menu *, [data-heading-id], .lm-commonmark-body)');
 
 const SAVE_TEMPLATE_MESSAGES = {
   added: 'Card layout saved. Open Library in a new drawing to use it.',
@@ -163,7 +164,7 @@ function SaveCardTemplateButton({ onSave, saved }) {
 /** This is a nonmodal floating inspector. It never edits native selection or
  * semantic facts. Escape/X restore the caller's prior keyboard focus. */
 export function Inspector({ onSaveTemplate, model, diagramKey = model.id, originalBinding, indexes, focus, assetUrls, detailTarget, branchExpanded, onToggleBranch, historyLength = 0, restoreState, getPlacement, positions, captureStateRef, previewLinks, onBack, onClose, onOpenCanvas, onPreview, onPreviewHtml, initialMaterialId, showSources }) {
-  const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), closeRef = useRef(null);
+  const titleId = useId(), moveHelpId = useId(), materialPanelId = useId(), adrPanelId = useId(), closeRef = useRef(null);
   const cardRef = useRef(null);
   const reading = useInspectorReadingSettings();
   const changeReading = reading.change;
@@ -171,7 +172,9 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const item = focus.kind === 'node' ? indexes.nodesById.get(focus.id) : indexes.edgesById.get(focus.id);
   const taskPreview = originalBinding?.previews?.get(focus.id);
   const readingIds = item && !taskPreview ? itemMaterials(model.reading, item.id) : [];
-  const standaloneNote = Boolean(item && !taskPreview && !readingIds.length && textField(item.body));
+  const hasGovernance = !taskPreview && hasNodeGovernance(focus.kind, item);
+  const adrCount = hasGovernance && Array.isArray(item?.adrs) ? item.adrs.length : 0;
+  const standaloneNote = Boolean(item && !taskPreview && !readingIds.length && !hasGovernance && textField(item.body));
   const preferredSize = useMemo(
     () => (standaloneNote ? { ...reading.values, width: reading.noteWidth } : reading.values),
     [standaloneNote, reading.values, reading.noteWidth],
@@ -251,6 +254,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const [notesHidden, setNotesHidden] = useState(() => readStorageFlag(NOTES_HIDDEN_KEY));
   const [filesHidden, setFilesHidden] = useState(() => readStorageFlag(FILES_HIDDEN_KEY));
   const [materialSelection, setMaterialSelection] = useState(null);
+  const [decisionsSelection, setDecisionsSelection] = useState(null);
   const [saveFeedback, setSaveFeedback] = useState(null);
   const saveSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -346,6 +350,40 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
   const selectedMaterialId = userSelectedMaterialId ?? initialMaterialId ?? restoredMaterialId;
   const activeReadingId = (selectedMaterialId && readingIds.includes(selectedMaterialId)) ? selectedMaterialId : primaryId;
   const activeReadingFile = activeReadingId ? ownProp(model.reading?.files, activeReadingId) : undefined;
+  const currentDecisionsSelection = (decisionsSelection
+    && decisionsSelection.focusKey === focusKey
+    && decisionsSelection.restoreState === restoreState)
+    ? decisionsSelection
+    : null;
+  if (decisionsSelection && !currentDecisionsSelection) setDecisionsSelection(null);
+  const decisionsHidden = currentDecisionsSelection?.decisionsHidden ?? Boolean(restoreState?.decisionsHidden);
+  const restoredAdrId = restoreState?.expandedAdrId
+    && Array.isArray(item?.adrs)
+    && item.adrs.some(adr => adr.id === restoreState.expandedAdrId)
+    ? restoreState.expandedAdrId
+    : null;
+  const expandedAdrId = currentDecisionsSelection && Object.hasOwn(currentDecisionsSelection, 'expandedAdrId')
+    ? currentDecisionsSelection.expandedAdrId
+    : restoredAdrId;
+  const userToggledAdr = Boolean(currentDecisionsSelection && Object.hasOwn(currentDecisionsSelection, 'expandedAdrId'));
+  const toggleDecisions = () => {
+    setDecisionsSelection(previous => {
+      const base = (previous && previous.focusKey === focusKey && previous.restoreState === restoreState)
+        ? previous
+        : { focusKey, restoreState };
+      const currentHidden = base.decisionsHidden ?? Boolean(restoreState?.decisionsHidden);
+      return { ...base, decisionsHidden: !currentHidden };
+    });
+  };
+  const toggleAdr = adrId => {
+    setDecisionsSelection(previous => {
+      const base = (previous && previous.focusKey === focusKey && previous.restoreState === restoreState)
+        ? previous
+        : { focusKey, restoreState };
+      const currentExpanded = Object.hasOwn(base, 'expandedAdrId') ? base.expandedAdrId : restoredAdrId;
+      return { ...base, expandedAdrId: currentExpanded === adrId ? null : adrId };
+    });
+  };
   const materialEntries = readingIds
     .map(id => {
       const file = ownProp(model.reading?.files, id);
@@ -382,6 +420,7 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       outlineOpen: outline.open,
       outlineTarget: outline.active?.key,
       ...(activeReadingId ? { activeMaterialId: activeReadingId } : {}),
+      ...(hasGovernance ? { decisionsHidden, ...(expandedAdrId ? { expandedAdrId } : {}) } : {}),
       disclosures: [...card.querySelectorAll('details')].map(details => details.open),
       sourceExpanded: card.querySelector('.lm-source-toggle')?.getAttribute('aria-expanded') === 'true',
       focusIndex: targetControl && card.contains(targetControl) ? [...navigationControls(card)].indexOf(targetControl) : -1,
@@ -451,10 +490,15 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" /></svg>
         </button>
       </div>
-      <h2 id={titleId} className="lm-inspector-title" data-card-section="header" title={standaloneNote ? undefined : title}
-        aria-label={standaloneNote ? `Note — ${title}` : undefined}>
-        {standaloneNote ? <span className="lm-note-badge" title={title}>Note</span> : title}
-      </h2>
+      {adrCount > 0
+        ? <div className="lm-inspector-title-group">
+          <h2 id={titleId} className="lm-inspector-title" data-card-section="header" title={title}>{title}</h2>
+          <span className="lm-adr-badge" title={`${adrCount} governing ${adrCount === 1 ? 'ADR' : 'ADRs'}`}>ADR · {adrCount}</span>
+        </div>
+        : <h2 id={titleId} className="lm-inspector-title" data-card-section="header" title={standaloneNote ? undefined : title}
+          aria-label={standaloneNote ? `Note — ${title}` : undefined}>
+          {standaloneNote ? <span className="lm-note-badge" title={title}>Note</span> : title}
+        </h2>}
       {activeReadingFile && <MaterialPathPicker
         key={focusKey}
         entries={materialEntries}
@@ -501,7 +545,8 @@ export function Inspector({ onSaveTemplate, model, diagramKey = model.id, origin
       <InspectorContent outline={outline} key={focusKey} {...{ model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
         taskPreview, taskDocument, previewLinks, onOpenCanvas, onPreview, onPreviewHtml, notesHidden, onToggleNotes: toggleNotes,
         filesHidden, onToggleFiles: toggleFiles, materialEntries, onSelectMaterial: selectMaterial,
-        readingIds, primaryId, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null }} />
+        readingIds, primaryId, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial: userSelectedMaterialId !== null,
+        hasGovernance, decisionsHidden, onToggleDecisions: toggleDecisions, expandedAdrId, onToggleAdr: toggleAdr, adrPanelId, userToggledAdr }} />
     </div>
     </section>
     {!parked && saveMessage && <div className="lm-save-template-layer" data-docked={docked ? 'right' : undefined} style={docked ? dockStyle : handleGeometry}>
@@ -535,7 +580,8 @@ function attachedSourcesNote(count) {
 function InspectorContent({ outline, model, originalBinding, indexes, focus, item, assetUrls, detailTarget, restoreState,
   taskPreview, taskDocument, previewLinks, onOpenCanvas, onPreview, onPreviewHtml, notesHidden = false, onToggleNotes,
   filesHidden = false, onToggleFiles, materialEntries = [], onSelectMaterial,
-  readingIds, primaryId, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial }) {
+  readingIds, primaryId, activeReadingId, activeReadingFile, materialPanelId, userSelectedMaterial,
+  hasGovernance = false, decisionsHidden = false, onToggleDecisions, expandedAdrId = null, onToggleAdr, adrPanelId, userToggledAdr = false }) {
   const sourceRef = useRef(null);
   const noteBodyId = useId();
   const filesListId = useId();
@@ -666,6 +712,20 @@ function InspectorContent({ outline, model, originalBinding, indexes, focus, ite
         onPreview={onPreview} onPreviewHtml={onPreviewHtml}
       />}
     </MarkdownReader.Provider>
+    {hasGovernance && <AdrDecisions
+      item={item}
+      model={model}
+      assetUrls={assetUrls}
+      binding={originalBinding}
+      decisionsHidden={decisionsHidden}
+      onToggleDecisions={onToggleDecisions}
+      expandedAdrId={expandedAdrId}
+      onToggleAdr={onToggleAdr}
+      ownsOutline={!activeReadingFile && !taskPreview}
+      outline={outline}
+      adrPanelId={adrPanelId}
+      restore={!userToggledAdr ? restoreState : null}
+    />}
     {item.status === 'proposed' && <p className="lm-proposal-note">Proposed: a proposal whose implementation is not established by the cited sources. Its task and author are not recorded in this model. {sourceCount > 0 && <button type="button" className="lm-proposal-source" onClick={() => {
       const sources = sourceRef.current;
       if (sources) { sources.open = true; sources.querySelector('summary').focus(); }

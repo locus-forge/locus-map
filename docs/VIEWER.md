@@ -369,6 +369,21 @@ independently of **Attached files · N**.
 
 Expand **Sources** to see citations and evidence. The heading gives the total
 count. A citation alone does not establish that a claim has been verified.
+
+When a node declares architectural `coverage` or governing `adrs`, the Inspector
+opens in document-width mode with the component's title, a compact `ADR · N`
+badge beside the title when ADRs are present, and an expanded collapsible
+**Decisions · N** section (**Architectural coverage** when only `coverage` is
+set) positioned after the primary note or reading material and before
+**Sources**. Each ADR row displays its identifier, title, status badge
+(`Proposed`, `Accepted`, `Superseded`, or `Deprecated`), optional
+`Superseded by` lineage, summary, and covered scope, alongside **Copy path**,
+**Reveal**, and preferred-editor actions when a `sourcePath` is declared.
+Packaged or linked ADR Markdown files expand inline via **Read ADR** / **Hide
+ADR** using the shared CommonMark reader and outline without entering the
+material path picker or reflowing wrapped prose. Ungoverned nodes and
+relationships render no Decisions markup and preserve compact standalone note
+sizing.
 Bare file paths in `sources` that exactly match a material's
 `sourcePath` on the same element are omitted from the bottom **Sources**
 disclosure so readers do not see the same file twice; when no distinct cited
