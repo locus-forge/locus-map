@@ -1365,3 +1365,244 @@ test('readLaunch captures validated unmatched tab bookmarks safely and strips un
   assert.equal(replacedConflictingDoc.length, 1);
   assert.equal(new URL(replacedConflictingDoc[0]).hash, '');
 });
+
+test('projectReturnTarget prefers Contents hierarchy, library entry, and internal view chains ahead of unrelated sibling [[links]] (#154)', () => {
+  const single = (rel, title, view = rel.split('/').at(-2) || 'overview') => ({
+    id: rel,
+    relativePath: rel,
+    status: 'available',
+    title,
+    views: [{ id: view, title, family: 'semantic', depth: 0 }],
+  });
+
+  // 1. Issue #154 Reproduction #3:
+  //    Library declares entry = { map: "main/main.locus-map.json", view: "main" },
+  //    topic `engine` has an explicit [[links]] from sibling `connections` PLUS an inferred link from `main`.
+  const mainRoute = { map: 'main/main.locus-map.json', view: 'main' };
+  const engineRoute = { map: 'engine/engine.locus-map.json', view: 'engine' };
+  const connectionsRoute = { map: 'connections/connections.locus-map.json', view: 'connections' };
+  const reproCatalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: mainRoute,
+    sections: [
+      { folder: '', entry: mainRoute, order: ['main', 'connections', 'engine'] },
+    ],
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+      single('connections/connections.locus-map.json', 'Connections', 'connections'),
+      single('engine/engine.locus-map.json', 'Engine Architecture', 'engine'),
+    ],
+    links: [
+      {
+        from: { ...connectionsRoute, trigger: 'eng-handoff' },
+        to: engineRoute,
+        sourceNodeLabel: 'Engine Handoff',
+      },
+      {
+        from: { ...mainRoute, trigger: 'card-engine' },
+        to: engineRoute,
+        sourceNodeLabel: 'Engine Overview Card',
+        inferred: true,
+      },
+    ],
+  };
+  const reproContents = projectContents(reproCatalog);
+
+  // Direct open (no origin) resolves to main's inferred trigger card rather than sibling `connections`.
+  assert.deepEqual(projectReturnTarget(reproCatalog, engineRoute, null, reproContents), {
+    route: { ...mainRoute, node: 'card-engine' },
+    title: 'Engine Overview Card',
+  });
+
+  // Even when `main` has no link to `engine` at all, direct open resolves to declared root `main` ahead of sibling `connections`.
+  const noMainLinkCatalog = {
+    ...reproCatalog,
+    links: reproCatalog.links.filter(item => !item.inferred),
+  };
+  assert.deepEqual(projectReturnTarget(noMainLinkCatalog, engineRoute, null, projectContents(noMainLinkCatalog)), {
+    route: mainRoute,
+    title: 'System Atlas',
+  });
+
+  // Explicit navigation `origin` from `connections` still wins over `main`.
+  const fromConnectionsOrigin = { route: { ...connectionsRoute, node: 'eng-handoff' }, title: 'Engine Handoff' };
+  assert.deepEqual(
+    projectReturnTarget(reproCatalog, engineRoute, fromConnectionsOrigin, reproContents),
+    fromConnectionsOrigin,
+  );
+
+  // 2. Auto-discovered `main/main.mjs` without explicit `entry` in `locus-map.toml`:
+  //    - Topic with ONLY an inferred link from `main` stays `null` (flat Contents rule).
+  //    - Topic targeted by BOTH an explicit sibling [[links]] AND an inferred link from `main` prefers `main`.
+  //    - Direct open of `main` itself stays `null` even if a child topic has an explicit back-link to `main`.
+  const implicitMainCatalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: mainRoute,
+    sections: [{ folder: '', order: ['connections', 'engine', 'solo'] }],
+    documents: [
+      ...reproCatalog.documents,
+      single('solo/solo.locus-map.json', 'Solo Topic', 'solo'),
+    ],
+    links: [
+      ...reproCatalog.links,
+      {
+        from: { ...mainRoute, trigger: 'card-solo' },
+        to: { map: 'solo/solo.locus-map.json', view: 'solo' },
+        sourceNodeLabel: 'Solo Card',
+        inferred: true,
+      },
+      {
+        from: { ...engineRoute, trigger: 'back-home' },
+        to: mainRoute,
+        sourceNodeLabel: 'Back to Atlas',
+      },
+    ],
+  };
+  const implicitMainContents = projectContents(implicitMainCatalog);
+  assert.equal(
+    projectReturnTarget(implicitMainCatalog, { map: 'solo/solo.locus-map.json', view: 'solo' }, null, implicitMainContents),
+    null,
+  );
+  assert.deepEqual(
+    projectReturnTarget(implicitMainCatalog, engineRoute, null, implicitMainContents),
+    { route: { ...mainRoute, node: 'card-engine' }, title: 'Engine Overview Card' },
+  );
+  assert.equal(
+    projectReturnTarget(implicitMainCatalog, mainRoute, null, implicitMainContents),
+    null,
+  );
+
+  // 2b. Unscoped library WITHOUT `main/` and WITHOUT valid root `entry` (so `catalog.entry` is alphabetical `firstEntry` `alpha`):
+  //     `alpha` must NOT be treated as reserved `main` — explicit `[[links]]` targeting `alpha` still provide `Return to`,
+  //     and links from `alpha` do NOT hijack earlier or card-specific `[[links]]` on other topics (F-1 regression).
+  const alphaRoute = { map: 'alpha/alpha.locus-map.json', view: 'alpha' };
+  const detailRoute = { map: 'detail/detail.locus-map.json', view: 'detail' };
+  const overviewRoute = { map: 'overview/overview.locus-map.json', view: 'overview' };
+  for (const rootSection of [
+    { folder: '', order: ['overview', 'alpha', 'detail'] },
+    { folder: '', entry: { map: 'missing/missing.locus-map.json', view: 'missing' }, rootUnavailable: true, order: ['overview', 'alpha', 'detail'] },
+  ]) {
+    const firstEntryCatalog = {
+      library: { folder: '.locus-map', scoped: false },
+      entry: alphaRoute,
+      sections: [rootSection],
+      documents: [
+        single('alpha/alpha.locus-map.json', 'Alpha', 'alpha'),
+        single('detail/detail.locus-map.json', 'Detail', 'detail'),
+        single('overview/overview.locus-map.json', 'Overview', 'overview'),
+      ],
+      links: [
+        {
+          from: { ...overviewRoute, trigger: 'go-alpha' },
+          to: alphaRoute,
+          sourceNodeLabel: 'Open Alpha',
+        },
+        {
+          from: { ...overviewRoute, trigger: 'go-detail-card' },
+          to: { ...detailRoute, node: 'target-card' },
+          sourceNodeLabel: 'Open Detail Card',
+        },
+        {
+          from: { ...alphaRoute, trigger: 'see-detail' },
+          to: detailRoute,
+          sourceNodeLabel: 'See Detail from Alpha',
+        },
+      ],
+    };
+    const firstEntryContents = projectContents(firstEntryCatalog);
+    assert.deepEqual(projectReturnTarget(firstEntryCatalog, alphaRoute, null, firstEntryContents), {
+      route: { ...overviewRoute, node: 'go-alpha' },
+      title: 'Open Alpha',
+    });
+    assert.deepEqual(
+      projectReturnTarget(firstEntryCatalog, { ...detailRoute, node: 'target-card' }, null, firstEntryContents),
+      { route: { ...overviewRoute, node: 'go-detail-card' }, title: 'Open Detail Card' },
+    );
+  }
+
+  // 3. Physical Contents folder nesting (`checkout` -> `checkout/orders`) wins over both root `entry` (`main`)
+  //    and unrelated sibling `[[links]]` (`billing` -> `checkout/orders`).
+  const checkoutRoute = { map: 'checkout/checkout.locus-map.json', view: 'checkout' };
+  const ordersRoute = { map: 'checkout/orders/orders.locus-map.json', view: 'orders' };
+  const billingRoute = { map: 'billing/billing.locus-map.json', view: 'billing' };
+  const nestedCatalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: mainRoute,
+    sections: [{ folder: '', entry: mainRoute }],
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+      single('billing/billing.locus-map.json', 'Billing', 'billing'),
+      single('checkout/checkout.locus-map.json', 'Checkout', 'checkout'),
+      single('checkout/orders/orders.locus-map.json', 'Orders', 'orders'),
+    ],
+    links: [
+      {
+        from: { ...billingRoute, trigger: 'settle' },
+        to: ordersRoute,
+        sourceNodeLabel: 'Settle Order',
+      },
+    ],
+  };
+  const nestedContents = projectContents(nestedCatalog);
+  assert.deepEqual(sectionEntry(nestedCatalog, ordersRoute, nestedContents), checkoutRoute);
+  assert.deepEqual(projectReturnTarget(nestedCatalog, ordersRoute, null, nestedContents), {
+    route: checkoutRoute,
+    title: 'Checkout',
+  });
+  assert.deepEqual(projectReturnTarget(nestedCatalog, checkoutRoute, null, nestedContents), {
+    route: mainRoute,
+    title: 'System Atlas',
+  });
+
+  // 4. Multi-view chain child view returns to its internal parent view ahead of map-level declaredParent and sibling [[links]].
+  const multiViewDoc = {
+    id: 'engine/engine.locus-map.json',
+    relativePath: 'engine/engine.locus-map.json',
+    status: 'available',
+    title: 'Engine Architecture',
+    views: [
+      { id: 'overview', title: 'Engine Overview', family: 'semantic', depth: 0 },
+      { id: 'pipeline', title: 'Scoring Pipeline', family: 'semantic', depth: 1 },
+    ],
+  };
+  const chainCatalog = {
+    library: { folder: '.locus-map', scoped: false },
+    entry: mainRoute,
+    sections: [
+      { folder: '', entry: mainRoute },
+      { folder: 'engine', parent: 'connections' },
+    ],
+    documents: [
+      single('main/main.locus-map.json', 'System Atlas', 'main'),
+      single('connections/connections.locus-map.json', 'Connections', 'connections'),
+      multiViewDoc,
+    ],
+    links: [
+      {
+        from: { ...connectionsRoute, trigger: 'deep-pipe' },
+        to: { map: 'engine/engine.locus-map.json', view: 'pipeline' },
+        sourceNodeLabel: 'Direct Pipeline Link',
+      },
+    ],
+  };
+  const chainContents = projectContents(chainCatalog);
+  const installation = {
+    chain: {
+      rootViewId: 'overview',
+      views: [
+        { id: 'overview', title: 'Engine Overview' },
+        { id: 'pipeline', title: 'Scoring Pipeline' },
+      ],
+      links: [{ fromViewId: 'overview', trigger: 'scorer', toViewId: 'pipeline' }],
+    },
+    model: { nodes: [{ id: 'scorer', label: 'Scorer Subsystem' }] },
+  };
+  assert.deepEqual(
+    projectReturnTarget(chainCatalog, { map: 'engine/engine.locus-map.json', view: 'pipeline' }, null, chainContents, installation),
+    { route: { map: 'engine/engine.locus-map.json', view: 'overview', node: 'scorer' }, title: 'Scorer Subsystem' },
+  );
+  assert.deepEqual(
+    projectReturnTarget(chainCatalog, { map: 'engine/engine.locus-map.json', view: 'overview' }, null, chainContents, installation),
+    { route: connectionsRoute, title: 'Connections' },
+  );
+});
