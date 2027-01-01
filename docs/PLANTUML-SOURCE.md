@@ -15,7 +15,7 @@ legacy C4 adapter used when the input itself is a `.puml` file.
 Existing `.puml` sources and canvas attachments still build. Open a saved
 `.locus-map.json` directly to keep its manual edits. No library conversion is required.
 
-Map uses Draw 0.14.x for schema validation, layout and rendering. For PlantUML
+Map uses Draw 0.15.x for schema validation, layout and rendering. For PlantUML
 syntax, printing and source locations it installs the public Draw 0.9.12 package
 under the npm alias `@locus-forge/locus-draw-legacy`. The standalone Draw CLI
 does not select either dependency. A new map records the Draw version used
@@ -98,7 +98,7 @@ a refusal preserves existing files. Printed text includes `artifacts/locus-map.p
 copy the installed stub there before previewing legacy-compatible text with real PlantUML.
 Raw CommonMark containers require a separate preview for real PlantUML.
 From a folder containing a copy of the source, run the public compatibility
-CLI for this command only. Draw 0.14.x has no PlantUML preview command.
+CLI for this command only. Draw 0.15.x has no PlantUML preview command.
 
 ```sh
 npm exec --yes --package=@locus-forge/locus-draw@0.9.12 -- locus-draw preview --source diagram.puml --out-dir new-preview
