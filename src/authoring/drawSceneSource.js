@@ -752,7 +752,9 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
   for (const binding of drawBindings?.autoBindings ?? []) {
     if (binding.target.kind === 'area') {
       addPassive('area', binding.target.id, binding);
-      addPassive('node', binding.target.id, binding);
+      if (!declaredAreaIds.has(binding.target.id)) {
+        addPassive('node', binding.target.id, binding);
+      }
     } else {
       addPassive(binding.target.kind, binding.target.id, binding);
     }

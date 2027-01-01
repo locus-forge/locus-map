@@ -161,11 +161,26 @@ function isLifelineAnchor(shape, node, model) {
   return false;
 }
 
+function backgroundAlpha(rawColor) {
+  if (typeof rawColor !== 'string') return 0;
+  const bg = rawColor.trim().toLowerCase();
+  if (!bg || bg === 'transparent' || bg === 'none') return 0;
+  if (/^#[0-9a-f]{3}$/u.test(bg) || /^#[0-9a-f]{6}$/u.test(bg)) return 1;
+  if (/^#[0-9a-f]{4}$/u.test(bg)) return parseInt(bg[4] + bg[4], 16) / 255;
+  if (/^#[0-9a-f]{8}$/u.test(bg)) return parseInt(bg.slice(7, 9), 16) / 255;
+  const rgba = /^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/u.exec(bg);
+  if (rgba) {
+    if (!rgba[1]) return 1;
+    return rgba[1].endsWith('%') ? Number(rgba[1].slice(0, -1)) / 100 : Number(rgba[1]);
+  }
+  return 1;
+}
+
 function isOpaqueMaskShape(element) {
   if (!element || element.isDeleted || !['rectangle', 'ellipse', 'diamond'].includes(element.type)) return false;
   if (!finiteBox(element)) return false;
-  const bg = typeof element.backgroundColor === 'string' ? element.backgroundColor.trim().toLowerCase() : '';
-  if (!bg || bg === 'transparent' || bg === 'none') return false;
+  if ((element.fillStyle ?? 'solid') !== 'solid') return false;
+  if (backgroundAlpha(element.backgroundColor) < 0.95) return false;
   return (element.opacity ?? 100) >= 95;
 }
 
@@ -370,9 +385,11 @@ export function inspectDrawSceneLayout(model, scene, { ancestorPairs: baseAncest
 
     for (const [nodeId, shape] of nodeEntries) {
       if (isLifelineAnchor(shape, nodesById.get(nodeId), model)) continue;
-      const isEnclosingContainer = containerNodeIds.has(nodeId)
-        && ((edge && (ancestorPairs.has(pair(nodeId, edge.from)) || ancestorPairs.has(pair(nodeId, edge.to))))
-          || boxEncloses(shape, labelItem.box, 1));
+      const isEnclosingContainer = Boolean(
+        containerNodeIds.has(nodeId)
+        && edge
+        && (ancestorPairs.has(pair(nodeId, edge.from)) || ancestorPairs.has(pair(nodeId, edge.to))),
+      );
       if (isEnclosingContainer) {
         const intersectsHeaderText = (nodeTextParts.get(nodeId) ?? []).some(part => {
           const partBox = paintedTextBox(part);

@@ -194,24 +194,41 @@ test('REQ-1: draw-scene-v1 compiles nodes[].parent and areas into verifiable con
     error => error.diagnostics?.some(d => d.code === 'DRAW_SCENE_UNBOUND_AREA'),
   );
 
+  const badAreaAnchorFixture = {
+    profile: 'draw-scene-v1',
+    id: 'bad-area-anchor',
+    title: 'Line as area',
+    scene: scene.toSnapshot(),
+    areas: [{ id: 'zone', title: 'Zone', nodes: ['a'], elementIds: [flowArrow.id] }],
+    nodes: [{ id: 'a', label: 'A', elementIds: [hostCard.id] }],
+  };
   assert.throws(
-    () => validateDrawSceneSource({
-      profile: 'draw-scene-v1',
-      id: 'bad-area-anchor',
-      title: 'Line as area',
-      scene: scene.toSnapshot(),
-      areas: [{ id: 'zone', title: 'Zone', nodes: ['a'], elementIds: [flowArrow.id] }],
-      nodes: [{ id: 'a', label: 'A', elementIds: [hostCard.id] }],
-    }) && compileDrawSceneSource({
-      profile: 'draw-scene-v1',
-      id: 'bad-area-anchor',
-      title: 'Line as area',
-      scene: scene.toSnapshot(),
-      areas: [{ id: 'zone', title: 'Zone', nodes: ['a'], elementIds: [flowArrow.id] }],
-      nodes: [{ id: 'a', label: 'A', elementIds: [hostCard.id] }],
-    }),
+    () => compileDrawSceneSource(validateDrawSceneSource(badAreaAnchorFixture)),
     error => error.diagnostics?.some(d => d.code === 'DRAW_SCENE_INVALID_BINDING' && d.path === '/areas/0'),
   );
+
+  // Passive autoBindings for a declared area must not also infer a duplicate node when `nodes` is omitted.
+  const autoScene = new Scene({ style: 'default', seed: 102, now: SCENE_EPOCH, background: '#ffffff' });
+  const autoZoneRect = autoScene.rect(20, 20, 300, 200, { strokeColor: '#64748b', strokeStyle: 'dashed', roughness: 0 });
+  const autoNodeRect = autoScene.rect(40, 50, 180, 90, { strokeColor: '#2563eb', backgroundColor: '#ffffff', roughness: 0 });
+  const autoAreaCompiled = compileDrawSceneSource(
+    {
+      profile: 'draw-scene-v1',
+      id: 'auto-area-only',
+      title: 'Auto Area With Inferred Node',
+      scene: autoScene.toSnapshot(),
+      areas: [{ id: 'platform-zone', title: 'Core Platform Zone', nodes: ['auto-node'] }],
+    },
+    {
+      autoBindings: [
+        { target: { kind: 'area', id: 'platform-zone' }, elementIds: [autoZoneRect.id], anchorId: autoZoneRect.id },
+        { target: { kind: 'node', id: 'auto-node' }, title: 'Auto Node', elementIds: [autoNodeRect.id], anchorId: autoNodeRect.id },
+      ],
+      blockBindings: [],
+    },
+  );
+  assert.deepEqual(autoAreaCompiled.model.nodes.map(n => n.id), ['auto-node']);
+  assert.deepEqual(autoAreaCompiled.model.layout.areas.map(a => a.id), ['platform-zone']);
 });
 
 test('REQ-2: schema-v1 --source compiles canonical family: "component" via nodes[].parent and contains relations without invoking getters', async () => {
@@ -286,6 +303,104 @@ test('REQ-2: schema-v1 --source compiles canonical family: "component" via nodes
   assert.equal(editorialEval.checks.find(row => row.code === 'MAIN_PATH_MISSING'), undefined);
   assert.equal(editorialEval.checks.find(row => row.code === 'SOURCES_MISSING')?.passed, true);
 
+  // F-1: c4-modern-v2 component views pass semantic admission & reader checks while preserving foreign EDGE_CARD_CLEARANCE and CONTAINMENT_CHANGED.
+  const modernComp = compileDiagramSource({
+    ...sourceObject,
+    profile: 'c4-modern-v2',
+  });
+  const modernView = projectedModel(modernComp.model, modernComp.chain.views[0]);
+  const modernScene = sceneFor(modernView);
+  const modernAdmission = inspectSavedSemanticScene(modernView, modernScene);
+  assert.equal(modernAdmission.valid, true, JSON.stringify(modernAdmission.diagnostics));
+  const savedModern = await saveChainBundle({ model: modernComp.model, chain: modernComp.chain, scenes: { [modernComp.model.id]: modernScene } });
+  assert.equal((await loadChainBundle(savedModern)).model.presentationProfile, 'c4-modern-v2');
+
+  const modernForeignCross = structuredClone(modernScene);
+  const dbShape = modernForeignCross.elements.find(el => el.customData?.locusMap?.semanticId === 'db' && el.customData.locusMap.role === 'shape');
+  const writeArrow = modernForeignCross.elements.find(el => el.customData?.locusMap?.semanticId === 'write-entry' && el.customData.locusMap.role === 'arrow');
+  dbShape.x = writeArrow.x - 10;
+  dbShape.y = writeArrow.y - 10;
+  assert.equal(
+    inspectSavedSemanticScene(modernView, modernForeignCross).diagnostics.some(d => d.code === 'EDGE_CARD_CLEARANCE'),
+    true,
+    'Foreign non-ancestor card collision in c4-modern-v2 must still fail EDGE_CARD_CLEARANCE',
+  );
+
+  // F-2: explicit contains relation honors schema-v1 `displayLabel: true`, and omits `labelPosition` when defaulting to `display: false`.
+  const explicitContainsComp = compileDiagramSource(validateDiagramSource({
+    schemaVersion: 1,
+    profile: 'c4-reference-v1',
+    id: 'explicit-contains-display',
+    title: 'Explicit Contains DisplayLabel',
+    layout: { mode: 'auto' },
+    nodes: [
+      { id: 'box', label: 'Box', kind: 'container', body: 'Box' },
+      { id: 'a', label: 'A', kind: 'component', body: 'A' },
+      { id: 'b', label: 'B', kind: 'component', body: 'B' },
+    ],
+    relations: [
+      { id: 'own-a', from: 'box', to: 'a', label: 'owns A', kind: 'contains', displayLabel: true },
+      { id: 'own-b', from: 'box', to: 'b', kind: 'contains' },
+    ],
+  }));
+  assert.equal(explicitContainsComp.model.layout.presentation.relations['own-a'].display, true);
+  assert.equal(explicitContainsComp.model.layout.presentation.relations['own-a'].labelPosition, 'auto');
+  assert.equal(explicitContainsComp.model.layout.presentation.relations['own-b'].display, false);
+  assert.equal(Object.hasOwn(explicitContainsComp.model.layout.presentation.relations['own-b'], 'labelPosition'), false);
+
+  // F-5(a): edge label dragged onto its ancestor container's header text fails LABEL_CARD_COLLISION.
+  const headerCollisionScene = structuredClone(scene);
+  const billingHeader = headerCollisionScene.elements.find(el => el.customData?.locusMap?.kind === 'node' && el.customData.locusMap.semanticId === 'billing' && el.type === 'text');
+  const writeLabel = headerCollisionScene.elements.find(el => el.customData?.locusMap?.semanticId === 'write-entry' && el.customData.locusMap.role === 'label');
+  writeLabel.x = billingHeader.x;
+  writeLabel.y = billingHeader.y;
+  const headerCollisionEval = evaluateDiagramChecks({
+    model: viewModel,
+    scene: headerCollisionScene,
+    browserMeasurement: passingBrowserMeasurement({ text: { name: { minSceneUnits: 16, minRenderedPx: 14 }, body: { minSceneUnits: 13, minRenderedPx: 11 }, relation: { minSceneUnits: 12, minRenderedPx: 10 } } }),
+    officialBrowser: true,
+  });
+  assert.equal(headerCollisionEval.checks.find(row => row.code === 'LABEL_CARD_COLLISION')?.passed, false);
+
+  // F-5(b): >30 nested labeled edges inside a container do not desync counts past Draw's 100-row diagnostic cap.
+  const manyChildren = Array.from({ length: 16 }, (_, idx) => ({
+    id: `c${idx}`,
+    label: `Child ${idx}`,
+    kind: 'component',
+    parent: 'big',
+    body: 'Worker node.',
+    sources: ['src/w.js:1'],
+  }));
+  const manyRelations = [];
+  for (let idx = 0; idx < 15; idx += 1) {
+    manyRelations.push(
+      { id: `fwd-${idx}`, from: `c${idx}`, to: `c${idx + 1}`, label: `Step ${idx}`, kind: 'call', sources: ['src/w.js:2'] },
+      { id: `aux-${idx}`, from: `c${idx}`, to: `c${(idx + 2) % 16}`, label: `Notify ${idx}`, kind: 'flow', sources: ['src/w.js:3'] },
+    );
+  }
+  const bigComp = compileDiagramSource({
+    schemaVersion: 1,
+    profile: 'c4-reference-v1',
+    id: 'big-comp',
+    title: 'Thirty Nested Edges',
+    layout: { mode: 'auto', direction: 'TB' },
+    nodes: [
+      { id: 'big', label: 'Big Container', kind: 'container', body: 'Encloses 16 components and 30 edges.', sources: ['src/big.js:1'] },
+      ...manyChildren,
+    ],
+    relations: manyRelations,
+  });
+  const bigView = projectedModel(bigComp.model, bigComp.chain.views[0]);
+  const bigScene = sceneFor(bigView);
+  const bigEval = evaluateDiagramChecks({
+    model: bigView,
+    scene: bigScene,
+    browserMeasurement: passingBrowserMeasurement({ text: { name: { minSceneUnits: 16, minRenderedPx: 14 }, body: { minSceneUnits: 13, minRenderedPx: 11 }, relation: { minSceneUnits: 12, minRenderedPx: 10 } } }),
+    officialBrowser: true,
+  });
+  assert.equal(bigEval.layout.counts.edgeNodeIntersections, 0);
+  assert.equal(bigEval.layout.readerCounts.labelNodeOverlaps, 0);
+
   // Getter safety: accessors on parent, layout.family, or relation.kind are rejected without execution.
   let getterInvoked = false;
   const evilNode = { id: 'child', label: 'Child', kind: 'component', body: 'Child' };
@@ -323,6 +438,26 @@ test('REQ-2: schema-v1 --source compiles canonical family: "component" via nodes
         { id: 'b', label: 'B', kind: 'container', parent: 'a', body: 'B' },
       ],
       relations: [],
+    }, 'INVALID_CONTAINMENT'],
+    // F-3(a): paired ports / explicit route on component view fail validateDiagramSource with UNSUPPORTED_LAYOUT
+    [{
+      relations: [
+        {
+          ...sourceObject.relations[0],
+          ports: { from: { side: 'right', at: 0.5 }, to: { side: 'left', at: 0.5 } },
+        },
+      ],
+    }, 'UNSUPPORTED_LAYOUT'],
+    // F-3(b): duplicate explicit contains relations for the same child fail validateDiagramSource with INVALID_CONTAINMENT
+    [{
+      nodes: [
+        { id: 'p', label: 'P', kind: 'container', body: 'P' },
+        { id: 'c', label: 'C', kind: 'component', body: 'C' },
+      ],
+      relations: [
+        { id: 'c1', from: 'p', to: 'c', kind: 'contains' },
+        { id: 'c2', from: 'p', to: 'c', kind: 'contains' },
+      ],
     }, 'INVALID_CONTAINMENT'],
   ]) {
     assert.throws(
@@ -398,6 +533,47 @@ test('REQ-3 (#154 Repro #1): evaluateDiagramChecks populates draw-scene-v1 layou
   assert.equal(byCode('AREA_MEMBER_OUTSIDE')?.passed, false);
   assert.equal(byCode('AREA_NONMEMBER_INSIDE')?.passed, false);
   assert.equal(byCode('AREA_NONMEMBER_INSIDE')?.severity, 'warning');
+
+  // F-4 & non-blocking mask alpha/fillStyle: foreign edge label inside an unrelated container node fails LABEL_CARD_COLLISION,
+  // and a non-solid (hachure) or translucent mask does not excuse LABEL_EDGE_COLLISION.
+  const unrelatedScene = new Scene({ style: 'default', seed: 88, now: SCENE_EPOCH, background: '#ffffff' });
+  const unrelatedContainer = unrelatedScene.rect(220, 40, 260, 220, { strokeColor: '#475569', backgroundColor: '#f8fafc', roughness: 0 });
+  const unrelatedChild = unrelatedScene.rect(250, 120, 180, 90, { strokeColor: '#0f766e', backgroundColor: '#ffffff', roughness: 0 });
+  const extLeft = unrelatedScene.rect(20, 60, 150, 80, { strokeColor: '#1e293b', backgroundColor: '#ffffff', roughness: 0 });
+  const extRight = unrelatedScene.rect(540, 60, 150, 80, { strokeColor: '#1e293b', backgroundColor: '#ffffff', roughness: 0 });
+  // Route detours around unrelatedContainer (above it at y=20), but unbound label is placed inside unrelatedContainer!
+  const detourArrow = unrelatedScene.arrow([[95, 60], [95, 20], [615, 20], [615, 60]], { strokeColor: '#2563eb', roughness: 0 });
+  const misplacedForeignLabel = unrelatedScene.text(280, 75, 'Foreign label inside container', { size: 13, family: 2 });
+  // Translucent mask (#ffffff40) over an arrow still triggers LABEL_EDGE_COLLISION
+  const unmaskedArrow = unrelatedScene.arrow([[20, 310], [600, 310]], { strokeColor: '#334155', roughness: 0 });
+  unrelatedScene.rect(240, 296, 180, 28, { strokeColor: 'transparent', backgroundColor: '#ffffff40', roughness: 0 });
+  unrelatedScene.text(250, 302, 'Translucent mask text', { size: 13, family: 2 });
+
+  const unrelatedPrepared = prepareDrawSceneExport({
+    profile: 'draw-scene-v1',
+    id: 'f4-foreign-label-container',
+    title: 'Foreign Label Inside Unrelated Container',
+    scene: unrelatedScene,
+    nodes: [
+      { id: 'box', label: 'Unrelated Container', elements: [unrelatedContainer], details: 'Box', sources: ['a.js:1'] },
+      { id: 'inner', label: 'Inner Child', parent: 'box', elements: [unrelatedChild], details: 'Inner', sources: ['a.js:2'] },
+      { id: 'left', label: 'Left', elements: [extLeft], details: 'Left', sources: ['a.js:3'] },
+      { id: 'right', label: 'Right', elements: [extRight], details: 'Right', sources: ['a.js:4'] },
+    ],
+    relations: [
+      { id: 'ext-flow', from: 'left', to: 'right', label: 'Foreign label inside container', elements: [detourArrow, misplacedForeignLabel], details: 'Flow', sources: ['a.js:5'] },
+      { id: 'low-flow', from: 'left', to: 'right', label: 'Low', elements: [unmaskedArrow], details: 'Low', sources: ['a.js:6'] },
+    ],
+  });
+  const unrelatedCompiled = compileDrawSceneSource(unrelatedPrepared.source, unrelatedPrepared.drawBindings, { bindArrows: false });
+  const unrelatedEval = evaluateDiagramChecks({
+    model: projectedModel(unrelatedCompiled.model, unrelatedCompiled.chain.views[0]),
+    scene: unrelatedCompiled.scene,
+    browserMeasurement: passingBrowserMeasurement(),
+    officialBrowser: true,
+  });
+  assert.equal(unrelatedEval.checks.find(row => row.code === 'LABEL_CARD_COLLISION')?.passed, false);
+  assert.equal(unrelatedEval.checks.find(row => row.code === 'LABEL_EDGE_COLLISION')?.passed, false);
 });
 
 test('REQ-4: all 8 committed .locus-map/ bundles, c4-role-zoned.mjs, sequence-v1, and { mindMap } pass new geometric checks with zero false positives', async () => {
@@ -541,6 +717,22 @@ test('real Chromium buildDiagram builds c4-reference-v1 component nesting and re
   const compLoaded = await loadChainBundle(await readFile(join(compOutDir, 'c4-nested.locus-map.json'), 'utf8'));
   assert.equal(compLoaded.model.layout.family, 'component');
   assert.equal(compLoaded.chain.views[0].family, 'component');
+
+  // 1b. F-1: Valid c4-modern-v2 component nesting via --source .mjs builds, passes EDGE_CARD_CLEARANCE / EDGE_LABEL_CARD_COLLISION, and restores in Chromium
+  const modernSourcePath = join(dir, 'c4-modern-nested.mjs');
+  const compSourceText = await readFile(compSourcePath, 'utf8');
+  await writeFile(
+    modernSourcePath,
+    compSourceText
+      .replace("profile: 'c4-reference-v1'", "profile: 'c4-modern-v2'")
+      .replace("id: 'c4-nested'", "id: 'c4-modern-nested'"),
+  );
+  const modernOutDir = join(dir, 'out-modern-comp');
+  const modernBuilt = await buildDiagram({ sourcePath: modernSourcePath, outputDir: modernOutDir });
+  assert.equal(modernBuilt.status, 'draft');
+  const modernLoaded = await loadChainBundle(await readFile(join(modernOutDir, 'c4-modern-nested.locus-map.json'), 'utf8'));
+  assert.equal(modernLoaded.model.presentationProfile, 'c4-modern-v2');
+  assert.equal(modernLoaded.model.layout.family, 'component');
 
   // 2. Broken draw-scene-v1 (#154 Repro #1: overlapping cards + arrow through foreign card) fails reader checks in Chromium
   const badScenePath = join(dir, 'bad-draw-scene.mjs');

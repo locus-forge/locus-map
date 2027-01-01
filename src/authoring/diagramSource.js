@@ -244,9 +244,14 @@ export function compileDiagramSource(
     const containsMeta = entry ? containment?.containsRelations?.get(entry.index) : undefined;
     if (containsMeta) {
       explicitContainsTargets.add(`${edge.from}\u0000${edge.to}`);
+      const rawChoice = drawing.layout.presentation?.relations?.[edge.id] ?? { line: 'solid', colour: 'default' };
+      const { labelPosition, shape, ...restChoice } = rawChoice;
+      const display = containsMeta.explicitDisplay ?? false;
       relationPresentationOverrides[edge.id] = {
-        ...(drawing.layout.presentation?.relations?.[edge.id] ?? { line: 'solid', colour: 'default' }),
-        display: containsMeta.explicitDisplay ?? false,
+        ...restChoice,
+        ...(shape && !['straight', 'curved'].includes(shape) ? { shape } : {}),
+        display,
+        ...(display && labelPosition !== undefined ? { labelPosition } : {}),
       };
     }
     return {
@@ -311,50 +316,62 @@ export function compileDiagramSource(
       },
     },
   };
-  const model = parseAndValidate({
-    schemaVersion: 2,
-    presentationProfile,
-    id: source.id,
-    title: source.title,
-    ...(source.question === undefined ? {} : { description: source.question }),
-    nodes,
-    edges,
-    layout,
-    assets: {},
-    evidence: {},
-  });
+  let model;
+  try {
+    model = parseAndValidate({
+      schemaVersion: 2,
+      presentationProfile,
+      id: source.id,
+      title: source.title,
+      ...(source.question === undefined ? {} : { description: source.question }),
+      nodes,
+      edges,
+      layout,
+      assets: {},
+      evidence: {},
+    });
+  } catch (error) {
+    if (error.diagnostics) throw new MapAuthoringError(error.diagnostics);
+    throw error;
+  }
   // The view owns these semantic fields; projectedModel adds them to the page.
   const { title: _title, question: _question, ...page } = drawing.page;
-  const chain = parseAndValidateChain(
-    {
-      schemaVersion: 3,
-      ...(source.question === undefined ? {} : { question: source.question }),
-      rootViewId: source.id,
-      views: [
-        {
-          id: source.id,
-          title: source.title,
-          ...(source.question === undefined ? {} : { question: source.question }),
-          family: effectiveFamily,
-          presentationProfile,
-          maxNodes: nodes.length,
-          nodeIds: nodes.map((node) => node.id),
-          edgeIds: edges.map((edge) => edge.id),
-          ...(source.readingTree && { readingTree: source.readingTree }),
-          ...(Object.keys(layout).length > 1
-            ? {
-                layout: Object.fromEntries(
-                  Object.entries(layout).filter(([key]) => key !== 'family'),
-                ),
-              }
-            : {}),
-          ...(effectiveFamily === 'component' ? {} : { page: { version: 1, ...page } }),
-        },
-      ],
-      links: [],
-    },
-    model,
-  );
+  let chain;
+  try {
+    chain = parseAndValidateChain(
+      {
+        schemaVersion: 3,
+        ...(source.question === undefined ? {} : { question: source.question }),
+        rootViewId: source.id,
+        views: [
+          {
+            id: source.id,
+            title: source.title,
+            ...(source.question === undefined ? {} : { question: source.question }),
+            family: effectiveFamily,
+            presentationProfile,
+            maxNodes: nodes.length,
+            nodeIds: nodes.map((node) => node.id),
+            edgeIds: edges.map((edge) => edge.id),
+            ...(source.readingTree && { readingTree: source.readingTree }),
+            ...(Object.keys(layout).length > 1
+              ? {
+                  layout: Object.fromEntries(
+                    Object.entries(layout).filter(([key]) => key !== 'family'),
+                  ),
+                }
+              : {}),
+            ...(effectiveFamily === 'component' ? {} : { page: { version: 1, ...page } }),
+          },
+        ],
+        links: [],
+      },
+      model,
+    );
+  } catch (error) {
+    if (error.diagnostics) throw new MapAuthoringError(error.diagnostics);
+    throw error;
+  }
   return {
     model,
     chain,

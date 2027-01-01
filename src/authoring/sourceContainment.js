@@ -1,60 +1,16 @@
-import { copyJson, isReservedKey } from '../contract/safety.js';
+import { isReservedKey } from '../contract/safety.js';
 import { MapAuthoringError } from './mapAuthoring.js';
+import {
+  cloneArrayPreservingDescriptors,
+  copySafeField,
+  readPlainProperty,
+} from './nodeAdrs.js';
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const SUPPORTED_SOURCE_FAMILIES = new Set(['semantic', 'component']);
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validId = value => typeof value === 'string' && ID_PATTERN.test(value) && !isReservedKey(value);
-
-function readPlainProperty(container, key, path, diagnostics) {
-  const descriptor = Object.getOwnPropertyDescriptor(container, key);
-  if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
-    diagnostics.push({
-      code: 'JSON_VALUE_REQUIRED',
-      path,
-      message: `${key} must be a plain enumerable data property.`,
-    });
-    return { ok: false };
-  }
-  return { ok: true, value: descriptor.value };
-}
-
-function copySafeField(container, key, path, diagnostics) {
-  const prop = readPlainProperty(container, key, path, diagnostics);
-  if (!prop.ok) return prop;
-  const copyDiagnostics = [];
-  const copied = copyJson(prop.value, (code, subPath, message) => {
-    copyDiagnostics.push({ code, path: subPath ? `${path}${subPath}` : path, message });
-  });
-  if (copyDiagnostics.length) {
-    diagnostics.push(...copyDiagnostics);
-    return { ok: false };
-  }
-  return { ok: true, value: copied };
-}
-
-function cloneArrayPreservingDescriptors(rawArray, mapEntry) {
-  const out = new Array(rawArray.length);
-  for (let index = 0; index < rawArray.length; index += 1) {
-    if (!Object.hasOwn(rawArray, index)) continue;
-    const itemDesc = Object.getOwnPropertyDescriptor(rawArray, index);
-    if (!itemDesc || !itemDesc.enumerable || !Object.hasOwn(itemDesc, 'value')) {
-      Object.defineProperty(out, index, itemDesc);
-      continue;
-    }
-    out[index] = mapEntry(itemDesc.value, index);
-  }
-  for (const key of Reflect.ownKeys(rawArray)) {
-    if (key === 'length') continue;
-    if (typeof key === 'string') {
-      const num = Number(key);
-      if (Number.isInteger(num) && num >= 0 && num < rawArray.length && String(num) === key) continue;
-    }
-    Object.defineProperty(out, key, Object.getOwnPropertyDescriptor(rawArray, key));
-  }
-  return out;
-}
 
 /**
  * Strip Map-owned `schema-v1` component containment declarations
@@ -138,8 +94,8 @@ export function stripDiagramSourceContainment(input) {
         if (!kindProp.ok || kindProp.value !== 'contains') return rawRel;
 
         let explicitDisplay;
-        if (Object.hasOwn(rawRel, 'display')) {
-          const displayProp = readPlainProperty(rawRel, 'display', `/relations/${index}/display`, diagnostics);
+        if (Object.hasOwn(rawRel, 'displayLabel')) {
+          const displayProp = readPlainProperty(rawRel, 'displayLabel', `/relations/${index}/displayLabel`, diagnostics);
           if (displayProp.ok && typeof displayProp.value === 'boolean') {
             explicitDisplay = displayProp.value;
           }
@@ -236,6 +192,12 @@ export function validateDiagramSourceContainment(source, containment) {
       if (['straight', 'curved'].includes(rel?.shape)) {
         report('UNSUPPORTED_ROUTE_STYLE', `/relations/${index}/shape`, 'Component container relations support "orthogonal" or "rounded" shape.');
       }
+      if (rel?.ports !== undefined) {
+        report('UNSUPPORTED_LAYOUT', `/relations/${index}/ports`, 'Explicit relation ports are supported only on semantic views.');
+      }
+      if (rel?.route !== undefined) {
+        report('UNSUPPORTED_LAYOUT', `/relations/${index}/route`, 'Explicit relation routes and waypoints are supported only on semantic views.');
+      }
     }
   }
 
@@ -262,6 +224,7 @@ export function validateDiagramSourceContainment(source, containment) {
 
   if (containment.containsRelations?.size) {
     const relations = Array.isArray(source.relations) ? source.relations : [];
+    const explicitContainsChildren = new Set();
     for (const index of containment.containsRelations.keys()) {
       const rel = relations[index];
       if (!rel) continue;
@@ -270,6 +233,11 @@ export function validateDiagramSourceContainment(source, containment) {
         report('INVALID_CONTAINMENT', `${path}/to`, `Node "${rel.to}" cannot contain itself.`);
         continue;
       }
+      if (explicitContainsChildren.has(rel.to)) {
+        report('INVALID_CONTAINMENT', `${path}/to`, `Component "${rel.to}" can have only one declared contains relation.`);
+        continue;
+      }
+      explicitContainsChildren.add(rel.to);
       const existing = parentByChild.get(rel.to);
       if (existing && existing.parentId !== rel.from) {
         report('INVALID_CONTAINMENT', `${path}/to`, `Component "${rel.to}" already has declared parent "${existing.parentId}".`);
