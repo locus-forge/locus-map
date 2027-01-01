@@ -389,7 +389,7 @@ function validateProjectedComponentsPayload(contract, packet, payload, owner) {
     const idsCheck = checkIds(idsOf(components), '/payload/components/ids', contract, owner, contract.limits.maxComponents);
     const sourceIds = idsOf(packet.sources);
     const componentsChecks = components.flatMap((component) => {
-        const fieldsCheck = checkFields(component, `/payload/components/${component.id ?? '?'}`, ['id', 'label', 'body', 'kind', 'status', 'sourceIds', 'technical'], ['notation'], owner);
+        const fieldsCheck = checkFields(component, `/payload/components/${component.id ?? '?'}`, ['id', 'label', 'body', 'kind', 'status', 'sourceIds', 'technical'], ['notation', 'coverage', 'adrs'], owner);
         const invalidComponentLabelCheck = typeof component.label !== 'string' || !component.label.trim() || component.label.length > 256 ? [diagnostic('INVALID_COMPONENT_LABEL', `/payload/components/${component.id}/label`, 'Component label must be nonempty text of at most 256 characters.', owner)] : [];
         const fieldChecks = ['body', 'status'].flatMap((field) => {
             const textCheck = checkText(component?.[field], `/payload/components/${component?.id}/${field}`, contract, owner);
@@ -408,7 +408,9 @@ function validateProjectedComponentsPayload(contract, packet, payload, owner) {
             return componentPresentationCheck;
         });
         const notationCheck = Object.hasOwn(component, 'notation') ? notationDiagnostics(component, 'node').map(error => diagnostic(error.code, `/payload/components/${component.id}${error.path}`, error.message, owner)) : [];
-        return fieldsCheck.concat(notationCheck, invalidComponentLabelCheck, fieldChecks, stableIdCheck, evidenceIdsCheck, unknownSourceCheck, invalidClaimStatusCheck, fieldChecks2);
+        const coverageCheck = Object.hasOwn(component, 'coverage') ? validateNodeCoverage(component.coverage, `/payload/components/${component.id}/coverage`).map(error => diagnostic(error.code, error.path, error.message, owner)) : [];
+        const adrsCheck = Object.hasOwn(component, 'adrs') ? validateNodeAdrs(component.adrs, `/payload/components/${component.id}/adrs`, { allowCompiledFileBinding: false }).map(error => diagnostic(error.code, error.path, error.message, owner)) : [];
+        return fieldsCheck.concat(notationCheck, coverageCheck, adrsCheck, invalidComponentLabelCheck, fieldChecks, stableIdCheck, evidenceIdsCheck, unknownSourceCheck, invalidClaimStatusCheck, fieldChecks2);
     });
     return invalidPayloadFieldsCheck.concat(rowsCheck, idsCheck, componentsChecks);
 }

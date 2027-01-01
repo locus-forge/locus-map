@@ -36,6 +36,14 @@ export function validateReadingMaterials(reading, model, report) {
     }
     for (const ref of refs) used.add(ref);
   }
+  for (const node of Array.isArray(model.nodes) ? model.nodes : []) {
+    if (!Array.isArray(node?.adrs)) continue;
+    for (const adr of node.adrs) {
+      if (!object(adr) || !id(adr.fileId) || !own(reading.files, adr.fileId)) continue;
+      const file = reading.files[adr.fileId];
+      if (file?.kind === 'markdown' || isLinkedMarkdown(file)) used.add(adr.fileId);
+    }
+  }
   const fragments = object(reading.fragments) ? Object.entries(reading.fragments) : [];
   if (own(reading, 'fragments') && !fragments.length) {
     error('/fragments', 'Expected a nonempty map of element IDs to Markdown targets.');
@@ -122,25 +130,33 @@ export function projectReadingMaterials(reading, elements, assetIds) {
   if (!reading) return;
   const items = {}, files = {};
   const projected = { items, files };
-  for (const element of elements) {
-    if (!Object.hasOwn(reading.items, element.id)) continue;
-    items[element.id] = reading.items[element.id];
-    if (reading.fragments && own(reading.fragments, element.id)) {
-      (projected.fragments ??= {})[element.id] = reading.fragments[element.id];
+  const copyFile = fileId => {
+    if (Object.hasOwn(files, fileId) || !own(reading.files, fileId)) return;
+    const file = reading.files[fileId];
+    files[fileId] = file;
+    if (file.kind === 'markdown') {
+      for (const asset of Object.values(file.images)) assetIds.add(asset);
+    } else if (file.kind === 'report') {
+      const collect = n => {
+        if (n?.tag === 'img') assetIds.add(n.asset);
+        else if (n?.children) n.children.forEach(collect);
+      };
+      file.content.forEach(collect);
     }
-    for (const id of items[element.id]) {
-      if (Object.hasOwn(files,id)) continue;
-      const file = reading.files[id]; files[id] = file;
-      if (file.kind === 'markdown') {
-        for (const asset of Object.values(file.images)) assetIds.add(asset);
-      } else if (file.kind === 'report') {
-        const collect = n => {
-          if (n?.tag === 'img') assetIds.add(n.asset);
-          else if (n?.children) n.children.forEach(collect);
-        };
-        file.content.forEach(collect);
+  };
+  for (const element of elements) {
+    if (Object.hasOwn(reading.items, element.id)) {
+      items[element.id] = reading.items[element.id];
+      if (reading.fragments && own(reading.fragments, element.id)) {
+        (projected.fragments ??= {})[element.id] = reading.fragments[element.id];
+      }
+      for (const fileId of items[element.id]) copyFile(fileId);
+    }
+    if (Array.isArray(element.adrs)) {
+      for (const adr of element.adrs) {
+        if (object(adr) && typeof adr.fileId === 'string') copyFile(adr.fileId);
       }
     }
   }
-  return Object.keys(items).length ? projected : undefined;
+  return Object.keys(items).length || Object.keys(files).length ? projected : undefined;
 }

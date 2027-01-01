@@ -15,6 +15,11 @@ import { DIAGRAM_CARD_PRESENTATION } from '../contract/diagramPresentation.js';
 import { LIMITS, deepFreeze, duplicateJsonKeys } from '../contract/safety.js';
 
 import { MapAuthoringError } from './mapAuthoring.js';
+import {
+  attachDiagramSourceNodeGovernance,
+  compileAuthorNodeAdrs,
+  stripDiagramSourceNodeGovernance,
+} from './nodeAdrs.js';
 
 // Draw retains its specimen and Map can reopen saved documents with their original profile.
 const retiredEditorial = profile => isEditorialPresentationProfile(profile) && profile !== EDITORIAL_V5_PROFILE;
@@ -82,20 +87,33 @@ function stripDiagramType(input) {
 export function parseDiagramSourceText(text) {
   let parseText = text;
   let diagramType;
+  let nodeGovernance = null;
   if (typeof text === 'string' && text.length <= LIMITS.inputCharacters && duplicateJsonKeys(text).length === 0) {
     let raw;
     try { raw = JSON.parse(text); } catch { raw = null; }
-    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'diagramType')) {
-      if (!isValidDiagramType(raw.diagramType)) {
-        throw new MapAuthoringError([{
-          code: 'INVALID_DIAGRAM_TYPE',
-          path: '/diagramType',
-          message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
-        }]);
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      let cleaned = raw;
+      let mutated = false;
+      if (Object.hasOwn(cleaned, 'diagramType')) {
+        if (!isValidDiagramType(cleaned.diagramType)) {
+          throw new MapAuthoringError([{
+            code: 'INVALID_DIAGRAM_TYPE',
+            path: '/diagramType',
+            message: 'Expected a valid diagramType identifier (1-64 ASCII characters).',
+          }]);
+        }
+        diagramType = cleaned.diagramType;
+        const { diagramType: _removed, ...rest } = cleaned;
+        cleaned = rest;
+        mutated = true;
       }
-      diagramType = raw.diagramType;
-      const { diagramType: _removed, ...rest } = raw;
-      parseText = JSON.stringify(rest);
+      const strippedGovernance = stripDiagramSourceNodeGovernance(cleaned);
+      if (strippedGovernance.nodeGovernance) {
+        cleaned = strippedGovernance.stripped;
+        nodeGovernance = strippedGovernance.nodeGovernance;
+        mutated = true;
+      }
+      if (mutated) parseText = JSON.stringify(cleaned);
     }
   }
   let source;
@@ -114,11 +132,14 @@ export function parseDiagramSourceText(text) {
     throw error;
   }
   requireAuthoringProfile(source.profile);
-  return diagramType !== undefined ? deepFreeze({ ...source, diagramType }) : source;
+  const withGovernance = attachDiagramSourceNodeGovernance(source, nodeGovernance);
+  if (diagramType !== undefined) return deepFreeze({ ...withGovernance, diagramType });
+  return nodeGovernance ? deepFreeze(withGovernance) : source;
 }
 
 export function validateDiagramSource(input) {
-  const { stripped, diagramType } = stripDiagramType(input);
+  const { stripped: withoutDiagramType, diagramType } = stripDiagramType(input);
+  const { stripped, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
   let source;
   try {
     source = withMapSourceErrors(() => validateSource(stripped));
@@ -136,7 +157,9 @@ export function validateDiagramSource(input) {
     throw error;
   }
   requireAuthoringProfile(source.profile);
-  return diagramType !== undefined ? deepFreeze({ ...source, diagramType }) : source;
+  const withGovernance = attachDiagramSourceNodeGovernance(source, nodeGovernance);
+  if (diagramType !== undefined) return deepFreeze({ ...withGovernance, diagramType });
+  return nodeGovernance ? deepFreeze(withGovernance) : source;
 }
 
 export function compileDiagramSource(
@@ -146,7 +169,8 @@ export function compileDiagramSource(
       REGISTERED_SOURCE_PRESENTATION_PROFILES[profile],
   } = {},
 ) {
-  const { stripped, diagramType } = stripDiagramType(source);
+  const { stripped: withoutDiagramType, diagramType } = stripDiagramType(source);
+  const { stripped, nodeGovernance } = stripDiagramSourceNodeGovernance(withoutDiagramType);
   requireAuthoringProfile(stripped.profile);
   const presentationProfile = profileResolver(stripped.profile);
   requireAuthoringProfile(presentationProfile);
@@ -159,9 +183,13 @@ export function compileDiagramSource(
       },
     ]);
   const drawing = withMapSourceErrors(() => toDrawing(stripped));
-  const authoredNodes = new Map(source.nodes.map((node) => [node.id, node]));
-  const nodes = drawing.nodes.map((node) => {
-    const authored = authoredNodes.get(node.id);
+  const authoredNodes = new Map(
+    (source.nodes ?? []).map((node, index) => [node.id, { node, governance: nodeGovernance?.[index] }]),
+  );
+  const nodes = drawing.nodes.map((node, index) => {
+    const entry = authoredNodes.get(node.id);
+    const authored = entry?.node ?? {};
+    const governance = entry?.governance;
     return {
       id: node.id,
       label: node.label,
@@ -171,6 +199,10 @@ export function compileDiagramSource(
       status: node.status,
       evidence: [],
       ...(authored.sources ? { sources: authored.sources } : {}),
+      ...(governance && Object.hasOwn(governance, 'coverage') ? { coverage: governance.coverage } : {}),
+      ...(governance && Object.hasOwn(governance, 'adrs')
+        ? { adrs: compileAuthorNodeAdrs(governance.adrs, `/nodes/${index}/adrs`) }
+        : {}),
       technical: { presentation: DIAGRAM_CARD_PRESENTATION, ...node.technical },
     };
   });

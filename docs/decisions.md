@@ -114,6 +114,8 @@ plain text with a blank line between blocks.
 
 [Compact width for standalone card notes](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#compact-width-for-standalone-card-notes-2026-12-31) opens floating standalone notes at a `440 px` auto-height default with their own saved width and per-diagram placement separate from `760 px` document cards.
 
+[Component ADRs and architectural coverage](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#component-adrs-and-architectural-coverage-2027-01-01) adds first-class node `coverage` and typed `adrs` (inline or via `.locus-map/locus-map.toml` `[[adrs]]`) rendered in a conditional **Decisions** section in the Inspector without cluttering ungoverned cards or C4 canvas faces.
+
 [One text owner per element and unwrapped note cards](adr/ADR-001-2026-12-03-inspector-original-document-first/ADR-001-2026-12-03-inspector-original-document-first.md#one-text-owner-per-element-and-unwrapped-note-cards-2026-12-27) separates inline note cards from Markdown-backed document cards, renders note-only cards directly as unwrapped prose, scopes legacy `Note` callouts to the primary material, and pairs the sticky header `1/N` path picker with a collapsible **Attached files · N** list.
 
 [Source profile policy](DIAGRAM-SOURCE.md#retired-source-profiles) limits new Editorial builds to the current version. Saved documents keep their profile. [Composition and named styles](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md#composition-and-named-styles) puts the reader’s question first.
