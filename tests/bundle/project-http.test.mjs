@@ -2357,4 +2357,72 @@ test('library catalog and projectReturnTarget resolve direct topic open to main 
     title: 'Engine Peer Link',
   };
   assert.deepEqual(projectReturnTarget(catalog, engineRoute, peerOrigin, contents), peerOrigin);
+
+  // Unscoped library without `main/` and without valid root `entry` (where `catalog.entry` falls back to alphabetical `firstEntry` `alpha`)
+  // must preserve explicit `[[links]]` Return targets on `alpha` and card-specific `[[links]]` on `detail` (F-1 regression).
+  const noMainRepo = path.join(base, 'no-main-repo');
+  const noMainLib = path.join(noMainRepo, '.locus-map');
+  for (const dir of ['alpha', 'detail', 'overview']) {
+    await fs.mkdir(path.join(noMainLib, dir), { recursive: true });
+  }
+  await fs.writeFile(path.join(noMainLib, 'alpha', 'alpha.locus-map.json'), await buildNamedBundle({
+    id: 'alpha',
+    title: 'Alpha',
+    nodes: [{ id: 'see-detail', label: 'See Detail from Alpha', kind: 'component' }],
+  }));
+  await fs.writeFile(path.join(noMainLib, 'detail', 'detail.locus-map.json'), await buildNamedBundle({
+    id: 'detail',
+    title: 'Detail',
+    nodes: [{ id: 'target-card', label: 'Target Card', kind: 'component' }],
+  }));
+  await fs.writeFile(path.join(noMainLib, 'overview', 'overview.locus-map.json'), await buildNamedBundle({
+    id: 'overview',
+    title: 'Overview',
+    nodes: [
+      { id: 'go-alpha', label: 'Open Alpha', kind: 'component' },
+      { id: 'go-detail-card', label: 'Open Detail Card', kind: 'component' },
+    ],
+  }));
+  for (const extraManifest of [
+    {},
+    { entry: { map: 'missing/missing.locus-map.json', view: 'missing' } },
+  ]) {
+    await fs.writeFile(path.join(noMainLib, 'locus-map.toml'), serializeManifest({
+      version: 1,
+      ...extraManifest,
+      order: ['overview', 'alpha', 'detail'],
+      links: [
+        {
+          from: { map: 'overview/overview.locus-map.json', view: 'overview', trigger: 'go-alpha' },
+          to: { map: 'alpha/alpha.locus-map.json', view: 'alpha' },
+        },
+        {
+          from: { map: 'overview/overview.locus-map.json', view: 'overview', trigger: 'go-detail-card' },
+          to: { map: 'detail/detail.locus-map.json', view: 'detail', node: 'target-card' },
+        },
+        {
+          from: { map: 'alpha/alpha.locus-map.json', view: 'alpha', trigger: 'see-detail' },
+          to: { map: 'detail/detail.locus-map.json', view: 'detail' },
+        },
+      ],
+    }));
+    const noMainProject = await openProjectLibrary({ directory: noMainRepo });
+    t.after(() => noMainProject.close());
+    const noMainCatalog = { ...await noMainProject.catalog(), library: noMainProject.library };
+    assert.deepEqual(noMainCatalog.entry, { map: 'alpha/alpha.locus-map.json', view: 'alpha' });
+    const noMainContents = projectContents(noMainCatalog);
+    assert.deepEqual(
+      projectReturnTarget(noMainCatalog, { map: 'alpha/alpha.locus-map.json', view: 'alpha' }, null, noMainContents),
+      { route: { map: 'overview/overview.locus-map.json', view: 'overview', node: 'go-alpha' }, title: 'Open Alpha' },
+    );
+    assert.deepEqual(
+      projectReturnTarget(
+        noMainCatalog,
+        { map: 'detail/detail.locus-map.json', view: 'detail', node: 'target-card' },
+        null,
+        noMainContents,
+      ),
+      { route: { map: 'overview/overview.locus-map.json', view: 'overview', node: 'go-detail-card' }, title: 'Open Detail Card' },
+    );
+  }
 });

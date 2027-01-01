@@ -4,6 +4,7 @@ import { MIN_ZOOM, MAX_ZOOM } from './fit.js';
 import { isReservedKey } from '../contract/safety.js';
 
 const validId = id => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id) && !isReservedKey(id);
+const isReservedMainMap = map => map === 'main/main.locus-map.json' || map === 'main/main.excalidraw';
 export const unbuiltView = 'unbuilt';
 export const pageKey = ({ map, view }) => `${map}\0${view}`;
 
@@ -212,6 +213,14 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
   const pinRejected = new Set(
     (catalog.documents ?? []).filter(doc => doc?.pinUnavailable || doc?.pinConflict).map(doc => doc.id),
   );
+  const admittedDoc = target => {
+    if (!target || pinRejected.has(target.map)) return null;
+    const doc = catalog.documents?.find(member => member.id === target.map);
+    if (!doc) return null;
+    if (doc.status === 'available' && doc.views?.some(view => view.id === target.view)) return doc;
+    if (doc.status === 'unbuilt' && target.view === unbuiltView) return doc;
+    return null;
+  };
   const allIncoming = (catalog.links ?? []).filter(
     link => !link.diagnostic && !pinRejected.has(link.from?.map) && sameProjectRoute(link.to, route),
   );
@@ -239,33 +248,28 @@ export function projectReturnTarget(catalog, route, origin, contents, installati
   if (root) {
     const rootLink = matchFromSource(root);
     if (rootLink) return formatLink(rootLink);
-    const doc = catalog.documents?.find(member => member.id === root.map);
-    if (
-      (doc?.status === 'available' && doc.views?.some(view => view.id === root.view))
-      || (doc?.status === 'unbuilt' && root.view === unbuiltView)
-    ) {
-      return { route: root, title: doc.title };
-    }
+    const doc = admittedDoc(root);
+    if (doc) return { route: root, title: doc.title };
   }
 
-  if (!root && sameProjectRoute(catalog.entry, route)) return null;
+  const autoMainEntry = !root
+    && catalog.library
+    && !catalog.library.scoped
+    && isReservedMainMap(catalog.entry?.map)
+    && admittedDoc(catalog.entry)
+    ? catalog.entry
+    : null;
+  if (sameProjectRoute(autoMainEntry, route)) return null;
   const explicitIncoming = allIncoming.filter(link => !link.inferred);
   const matchedExplicit = (route.node !== undefined && explicitIncoming.find(item => item.to.node === route.node))
     || explicitIncoming.find(item => item.to.node === undefined)
     || null;
   if (matchedExplicit) {
-    const entryDoc = catalog.entry && !pinRejected.has(catalog.entry.map)
-      ? catalog.documents?.find(member => member.id === catalog.entry.map)
-      : null;
-    const entryValid = Boolean(
-      entryDoc
-      && (
-        (entryDoc.status === 'available' && (!entryDoc.views || entryDoc.views.some(view => view.id === catalog.entry.view)))
-        || (entryDoc.status === 'unbuilt' && catalog.entry.view === unbuiltView)
-      ),
-    );
-    const entryLink = entryValid ? matchFromSource(catalog.entry) : null;
-    return formatLink(entryLink ?? matchedExplicit);
+    const entryLink = autoMainEntry ? matchFromSource(autoMainEntry) : null;
+    const preferred = entryLink && (matchedExplicit.to.node === undefined || entryLink.to.node === matchedExplicit.to.node)
+      ? entryLink
+      : matchedExplicit;
+    return formatLink(preferred);
   }
   return null;
 }

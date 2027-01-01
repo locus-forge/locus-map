@@ -1472,6 +1472,54 @@ test('projectReturnTarget prefers Contents hierarchy, library entry, and interna
     null,
   );
 
+  // 2b. Unscoped library WITHOUT `main/` and WITHOUT valid root `entry` (so `catalog.entry` is alphabetical `firstEntry` `alpha`):
+  //     `alpha` must NOT be treated as reserved `main` — explicit `[[links]]` targeting `alpha` still provide `Return to`,
+  //     and links from `alpha` do NOT hijack earlier or card-specific `[[links]]` on other topics (F-1 regression).
+  const alphaRoute = { map: 'alpha/alpha.locus-map.json', view: 'alpha' };
+  const detailRoute = { map: 'detail/detail.locus-map.json', view: 'detail' };
+  const overviewRoute = { map: 'overview/overview.locus-map.json', view: 'overview' };
+  for (const rootSection of [
+    { folder: '', order: ['overview', 'alpha', 'detail'] },
+    { folder: '', entry: { map: 'missing/missing.locus-map.json', view: 'missing' }, rootUnavailable: true, order: ['overview', 'alpha', 'detail'] },
+  ]) {
+    const firstEntryCatalog = {
+      library: { folder: '.locus-map', scoped: false },
+      entry: alphaRoute,
+      sections: [rootSection],
+      documents: [
+        single('alpha/alpha.locus-map.json', 'Alpha', 'alpha'),
+        single('detail/detail.locus-map.json', 'Detail', 'detail'),
+        single('overview/overview.locus-map.json', 'Overview', 'overview'),
+      ],
+      links: [
+        {
+          from: { ...overviewRoute, trigger: 'go-alpha' },
+          to: alphaRoute,
+          sourceNodeLabel: 'Open Alpha',
+        },
+        {
+          from: { ...overviewRoute, trigger: 'go-detail-card' },
+          to: { ...detailRoute, node: 'target-card' },
+          sourceNodeLabel: 'Open Detail Card',
+        },
+        {
+          from: { ...alphaRoute, trigger: 'see-detail' },
+          to: detailRoute,
+          sourceNodeLabel: 'See Detail from Alpha',
+        },
+      ],
+    };
+    const firstEntryContents = projectContents(firstEntryCatalog);
+    assert.deepEqual(projectReturnTarget(firstEntryCatalog, alphaRoute, null, firstEntryContents), {
+      route: { ...overviewRoute, node: 'go-alpha' },
+      title: 'Open Alpha',
+    });
+    assert.deepEqual(
+      projectReturnTarget(firstEntryCatalog, { ...detailRoute, node: 'target-card' }, null, firstEntryContents),
+      { route: { ...overviewRoute, node: 'go-detail-card' }, title: 'Open Detail Card' },
+    );
+  }
+
   // 3. Physical Contents folder nesting (`checkout` -> `checkout/orders`) wins over both root `entry` (`main`)
   //    and unrelated sibling `[[links]]` (`billing` -> `checkout/orders`).
   const checkoutRoute = { map: 'checkout/checkout.locus-map.json', view: 'checkout' };
