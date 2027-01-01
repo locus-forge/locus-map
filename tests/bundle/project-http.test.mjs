@@ -2281,3 +2281,80 @@ test('standalone deep links preserve missing map addresses without leaking opera
   assert.equal(traversalLoc.searchParams.get('map'), null);
   assert.equal(traversalLoc.hash, '');
 });
+
+test('library catalog and projectReturnTarget resolve direct topic open to main entry card ahead of sibling [[links]] (#154)', async t => {
+  const { compileDiagramSource } = await import('../../src/authoring/diagramSource.js');
+  const buildNamedBundle = async ({ id, title, nodes }) => {
+    const { model, chain } = compileDiagramSource({
+      schemaVersion: 1,
+      id,
+      title,
+      profile: 'editorial-v5',
+      nodes,
+      relations: [],
+      layout: { mode: 'auto' },
+    });
+    const viewId = chain.rootViewId;
+    return saveChainBundle({ model, chain, scenes: { [viewId]: sceneFor(projectView(model, chain, viewId)) } });
+  };
+
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'locus-issue-154-return-')));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const repo = path.join(base, 'repo');
+  const lib = path.join(repo, '.locus-map');
+  const distDir = path.join(base, 'dist');
+  await fs.mkdir(distDir, { recursive: true });
+  await fs.writeFile(path.join(distDir, 'index.html'), '<!doctype html><title>Viewer</title>');
+
+  for (const dir of ['main', 'connections', 'engine']) {
+    await fs.mkdir(path.join(lib, dir), { recursive: true });
+  }
+  await fs.writeFile(path.join(lib, 'main', 'main.mjs'), 'export default () => ({});\n');
+  await fs.writeFile(path.join(lib, 'main', 'main.locus-map.json'), await buildNamedBundle({
+    id: 'main',
+    title: 'System Atlas',
+    nodes: [
+      { id: 'card-connections', label: 'Connections', kind: 'component', sources: ['.locus-map/connections/connections.locus-map.json'] },
+      { id: 'card-engine', label: 'Engine Overview', kind: 'component', sources: ['.locus-map/engine/engine.locus-map.json'] },
+    ],
+  }));
+  await fs.writeFile(path.join(lib, 'connections', 'connections.locus-map.json'), await buildNamedBundle({
+    id: 'connections',
+    title: 'Connections',
+    nodes: [{ id: 'eng-peer', label: 'Engine Peer Link', kind: 'component' }],
+  }));
+  await fs.writeFile(path.join(lib, 'engine', 'engine.locus-map.json'), await buildNamedBundle({
+    id: 'engine',
+    title: 'Engine',
+    nodes: [{ id: 'core', label: 'Engine Core', kind: 'component' }],
+  }));
+  await fs.writeFile(path.join(lib, 'locus-map.toml'), serializeManifest({
+    version: 1,
+    entry: { map: 'main/main.locus-map.json', view: 'main' },
+    links: [
+      {
+        from: { map: 'connections/connections.locus-map.json', view: 'connections', trigger: 'eng-peer' },
+        to: { map: 'engine/engine.locus-map.json', view: 'engine' },
+      },
+    ],
+  }));
+
+  const viewer = await startMapViewer({ libraryRoot: repo, distDir, readOnly: true });
+  t.after(() => viewer.close({ force: true }));
+  const catalog = await createProjectClient({ url: viewer.url }).readCatalog();
+  const contents = projectContents(catalog);
+  const engineRoute = { map: 'engine/engine.locus-map.json', view: 'engine' };
+
+  // Direct open without navigation history resolves Return to main's inferred card, not sibling `connections`.
+  assert.deepEqual(projectReturnTarget(catalog, engineRoute, null, contents), {
+    route: { map: 'main/main.locus-map.json', view: 'main', node: 'card-engine' },
+    title: 'Engine Overview',
+  });
+
+  // Explicit navigation origin from `connections` still wins when navigating from that card.
+  const peerOrigin = {
+    route: { map: 'connections/connections.locus-map.json', view: 'connections', node: 'eng-peer' },
+    title: 'Engine Peer Link',
+  };
+  assert.deepEqual(projectReturnTarget(catalog, engineRoute, peerOrigin, contents), peerOrigin);
+});
