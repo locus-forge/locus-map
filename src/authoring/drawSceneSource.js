@@ -51,6 +51,8 @@ const RELATION_KEYS = new Set([
   'label',
   'title',
   'kind',
+  'order',
+  'messageKind',
   'status',
   'condition',
   'technology',
@@ -555,7 +557,7 @@ function detectRussianText(source, nodes) {
  * model (v2), view chain (v3), and metadata-stamped Excalidraw scene ready for
  * official browser restore, PNG rendering, and `.locus-map.json` publication.
  */
-export function compileDrawSceneSource(input, drawBindings = null, { validated = false } = {}) {
+export function compileDrawSceneSource(input, drawBindings = null, { validated = false, bindArrows = true } = {}) {
   const source = validated ? input : validateDrawSceneSource(input, drawBindings);
   const diagnostics = [];
   const report = (code, path, message) => diagnostics.push({ code, path, message });
@@ -842,6 +844,8 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       to: rel.to,
       label,
       kind: rel.kind ?? 'flow',
+      ...(rel.order !== undefined ? { order: rel.order } : {}),
+      ...(rel.messageKind !== undefined ? { messageKind: rel.messageKind } : {}),
       status: rel.status ?? 'current',
       evidence: [],
       ...(rel.condition !== undefined ? { condition: rel.condition } : {}),
@@ -926,7 +930,7 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
 
   // Transferred captions sit above their arrows and share a native group with
   // the optional number. Binding a lone text would move it to the midpoint.
-  if (!drawBindings?.plantuml) bindDrawArrows(model.edges, resolvedBindings, elementsById);
+  if (bindArrows && !drawBindings?.plantuml) bindDrawArrows(model.edges, resolvedBindings, elementsById);
   const scene = {
     type: 'excalidraw',
     version: 2,

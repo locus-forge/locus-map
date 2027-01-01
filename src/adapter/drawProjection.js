@@ -1,10 +1,12 @@
 import { mappingVersionForView } from '../contract/documentVersions.js';
 import { pageGeometry } from '@locus-forge/locus-draw/geometry';
+import { isDiagramPresentationProfile } from '../contract/diagramPresentation.js';
 import { taskStatusColor } from './cards/taskStatus.js';
 import { modelCardTemplate } from './cards/template.js';
 import { diagramGuide } from './presentation.js';
 import { resolveEdgeDisplay, resolveEdgeAuthoredText } from './edgeCues.js';
 import { c4RoleConflict } from '../contract/c4Presentation.js';
+import { isCollinearHorizontalPoints, isSequenceMarkerRole } from './sequenceNotation.js';
 
 const nodeInput = (node, includeOutcome = false) => ({
   id: node.id,
@@ -40,6 +42,25 @@ const edgeInput = (edge) => ({
   ),
 });
 
+function normalizedVisualPresentation(model, visual) {
+  if (model?.layout?.family !== 'sequence' || !isDiagramPresentationProfile(model.presentationProfile) || !visual?.relations) {
+    return visual;
+  }
+  const returnIds = new Set(
+    (model.edges ?? [])
+      .filter((edge) => edge?.kind === 'sequence' && edge.messageKind === 'return')
+      .map((edge) => edge.id),
+  );
+  if (!returnIds.size) return visual;
+  const relations = Object.fromEntries(
+    Object.entries(visual.relations).map(([id, choice]) => [
+      id,
+      returnIds.has(id) && choice && typeof choice === 'object' ? { ...choice, line: 'dashed' } : choice,
+    ]),
+  );
+  return { ...visual, relations };
+}
+
 /** Project admitted semantic content; no document, evidence or cue authority crosses the seam. */
 export function toDrawInput(
   model,
@@ -51,7 +72,8 @@ export function toDrawInput(
   } = {},
 ) {
   const { edgeCues, presentation, ...layout } = model.layout;
-  const { version: presentationVersion, boundaryCorners: _boundaryCorners, ...visual } = presentation ?? {};
+  const { version: presentationVersion, boundaryCorners: _boundaryCorners, ...rawVisual } = presentation ?? {};
+  const visual = normalizedVisualPresentation(model, rawVisual);
   const { version: pageVersion, geometry, ...page } = model.page ?? {};
   const drawPage = model.page ? (includePageLegend ? page : { ...page, legend: false }) : undefined;
   return {
@@ -127,7 +149,8 @@ export function attachDrawMetadata(model, elements, geometry) {
 export function presentationInput(model, options = {}) {
   const template = options.template ?? modelCardTemplate(model);
   const { edgeCues, presentation, ...layout } = model.layout ?? {};
-  const { version, boundaryCorners: _boundaryCorners, ...visual } = presentation ?? {};
+  const { version, boundaryCorners: _boundaryCorners, ...rawVisual } = presentation ?? {};
+  const visual = normalizedVisualPresentation(model, rawVisual);
   const { version: pageVersion, geometry, ...page } = model.page ?? {};
   return {
     id: model.id,
@@ -172,10 +195,16 @@ export function decodeDrawSnapshot(
       .map(([id, part]) => [part.groupId, id]),
   );
   const mappingVersion = mappingVersionForView(model);
-  const stripped = elements.map(({ customData, ...element }) => {
+  const isSequenceModel = model?.layout?.family === 'sequence';
+  const normalizeSequenceArrows = isSequenceModel && isDiagramPresentationProfile(model.presentationProfile);
+  const stripped = [];
+  for (const { customData, ...element } of elements) {
     const mapping = customData?.locusMap,
       expected = expectedParts.get(element.id);
-    if (mapping?.kind === 'page' && element.isDeleted && !expectedParts.has(element.id)) return element;
+    if (mapping?.kind === 'page' && element.isDeleted && !expectedParts.has(element.id)) {
+      stripped.push(element);
+      continue;
+    }
     if (mapping) {
       const exact =
         typeof mapping === 'object' &&
@@ -184,6 +213,9 @@ export function decodeDrawSnapshot(
           'kind,modelId,role,semanticId,version' &&
         mapping.version === mappingVersion &&
         (!model || mapping.modelId === model.id);
+      if (isSequenceModel && exact && isSequenceMarkerRole(mapping.role)) {
+        continue;
+      }
       if (!exact)
         fail(
           'UNKNOWN_MAPPING',
@@ -232,8 +264,25 @@ export function decodeDrawSnapshot(
         groupGeometry[element.id] = box;
       }
     }
-    return element;
-  });
+    if (normalizeSequenceArrows
+      && !element.isDeleted
+      && element.type === 'arrow'
+      && mapping?.kind === 'edge'
+      && mapping.role === 'arrow'
+      && Array.isArray(element.points)
+      && element.points.length > 2
+      && isCollinearHorizontalPoints(element.points)) {
+      stripped.push({
+        ...element,
+        points: [
+          [element.points[0][0], element.points[0][1]],
+          [element.points.at(-1)[0], element.points.at(-1)[1]],
+        ],
+      });
+    } else {
+      stripped.push(element);
+    }
+  }
   return {
     snapshot: {
       elements: stripped,

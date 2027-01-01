@@ -23,7 +23,7 @@ for (const family of ['component', 'sequence']) {
     results.push({ family, presentation: marker ?? 'pre-E2', nodes: layout.boxes.size, edges: layout.edgeGeometry.size });
   }
   const skeleton = createSceneSkeleton(model);
-  assert.equal(skeleton.filter(element => element.customData?.locusMap?.kind === 'edge').length, model.edges.length);
+  assert.equal(skeleton.filter(element => element.customData?.locusMap?.kind === 'edge' && element.customData.locusMap.role === 'arrow').length, model.edges.length);
   assert.deepEqual(createSceneSkeleton(model), skeleton);
   assert.deepEqual(model, before);
 }

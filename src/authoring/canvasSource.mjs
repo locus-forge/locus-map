@@ -3,6 +3,7 @@ import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { execFileBounded } from './boundedProcess.mjs';
 import { compileDiagramSource, parseDiagramSourceText, validateDiagramSource } from './diagramSource.js';
 import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
+import { compileSequenceSource, isSequenceSource, validateSequenceSource } from './sequenceSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics } from './plantumlSyntax.js';
 import { MapAuthoringError } from './mapAuthoring.js';
@@ -31,6 +32,13 @@ function parseJsonDiagramOrDrawScene(text, filePath, extractMaterials, { duplica
   if (isDrawSceneSource(extracted.source)) {
     return {
       source: validateDrawSceneSource(extracted.source),
+      materials: extracted.materials,
+      drawBindings: null,
+    };
+  }
+  if (isSequenceSource(extracted.source)) {
+    return {
+      source: validateSequenceSource(extracted.source),
       materials: extracted.materials,
       drawBindings: null,
     };
@@ -77,6 +85,13 @@ export async function runMjsDiagramSource({ filePath, bytes, extractMaterials, p
         ...(transfer && { diagnostics: transfer.diagnostics, inputs: transfer.inputs }),
       };
     }
+    if (isSequenceSource(extracted.source)) {
+      return {
+        source: validateSequenceSource(extracted.source),
+        materials: extracted.materials,
+        drawBindings: null,
+      };
+    }
     return { source: validateDiagramSource(extracted.source), materials: extracted.materials, drawBindings: null };
   }
   throw new MapAuthoringError([{ code: 'INVALID_SOURCE', path: filePath, message: 'Invalid canvas source worker result.' }]);
@@ -105,7 +120,9 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
         drawBindings = result.drawBindings ?? null;
         source = isDrawSceneSource(result.source)
           ? validateDrawSceneSource(result.source, drawBindings)
-          : validateDiagramSource(result.source);
+          : isSequenceSource(result.source)
+            ? validateSequenceSource(result.source)
+            : validateDiagramSource(result.source);
       } else throw new Error('Invalid canvas source worker result.');
     } else if (sourceFormat === 'puml') {
       imported = parsePlantumlSource(text, { sourcePath: filePath });
@@ -126,6 +143,14 @@ export async function compileCanvasSourceFile({ filePath, bytes, sourceFormat })
       return {
         sourceFormat, source, model, chain, scene, title: source.title || model.title,
         ...(diagramType !== undefined ? { diagramType } : {}),
+      };
+    }
+    if (isSequenceSource(source)) {
+      const { model, chain, scene, diagramType, requestedProfile } = compileSequenceSource(source, { validated: true });
+      return {
+        sourceFormat, source, model, chain, scene, title: source.title || model.title,
+        ...(diagramType !== undefined ? { diagramType } : {}),
+        ...(requestedProfile !== undefined ? { requestedProfile } : {}),
       };
     }
     const { model, chain, diagramType, requestedProfile } = compileDiagramSource(source);

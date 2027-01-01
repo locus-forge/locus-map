@@ -15,6 +15,7 @@ import {
   routeOrthogonalBetweenBoxes,
 } from './orthogonalRoute.js';
 import { mapDiagnostic } from './autoLayout/shared.js';
+import { applyCanonicalSequenceNotation } from './sequenceNotation.js';
 export class SceneAdapterError extends Error {
   constructor(message, diagnostics) {
     super(message);
@@ -142,6 +143,9 @@ export function buildDrawScene(input, engines, options = {}) {
     }
     if (isDiagramPresentationProfile(model.presentationProfile) && !model.page && ['sequence', 'component'].includes(model.layout.family)) {
       addUnroutedDiagramEdges(model, build);
+    }
+    if (model.layout?.family === 'sequence') {
+      applyCanonicalSequenceNotation(model, build);
     }
     // Keep coverage and collision checks when the interactive scene omits the painted page legend.
     const legendDiagnostics = options.includePageLegend === false

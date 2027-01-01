@@ -23,6 +23,7 @@ import { MapAuthoringError } from './mapAuthoring.js';
 import { duplicateJsonKeys } from '@locus-forge/locus-draw/source';
 import { compileDiagramSource, parseDiagramSourceText } from './diagramSource.js';
 import { compileDrawSceneSource, isDrawSceneSource, validateDrawSceneSource } from './drawSceneSource.js';
+import { compileSequenceSource, isSequenceSource, validateSequenceSource } from './sequenceSource.js';
 import { parsePlantumlSource } from './plantumlSource.js';
 import { locatePlantumlDiagnostics, plantumlRouteDiagnostic } from './plantumlSyntax.js';
 import { DIAGRAM_READABILITY, diagramCheckReport, evaluateDiagramChecks, isSingleScreenMode } from './diagramChecks.js';
@@ -382,20 +383,38 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
           throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: sourceFile, message: 'Diagram source JSON contains duplicate keys.' }]);
         }
         source = validateDrawSceneSource(rawParsed);
+      } else if (isSequenceSource(rawParsed)) {
+        if (!isJsonSource && duplicateJsonKeys(sourceText).length) {
+          throw new MapAuthoringError([{ code: 'DUPLICATE_JSON_KEY', path: sourceFile, message: 'Diagram source JSON contains duplicate keys.' }]);
+        }
+        const extracted = extractInlineMaterials(rawParsed);
+        if (extracted.materials && detailsFilesPath !== undefined) {
+          throw new MapAuthoringError([{
+            code: 'INVALID_INVOCATION',
+            path: '/detailsFiles',
+            message: 'Sequence sources with inline materials cannot also use --details-files.',
+          }]);
+        }
+        inlineMaterials = extracted.materials;
+        source = validateSequenceSource(extracted.source);
       } else {
         source = parseDiagramSourceText(sourceText);
       }
     }
   }
   const isDrawScene = isDrawSceneSource(source);
-  const emitSource = !isDrawScene && (Boolean(imported) || isMjsSource || emittedSource !== undefined);
+  const isSequence = isSequenceSource(source);
+  const emitSource = !isDrawScene && !isSequence && (Boolean(imported) || isMjsSource || emittedSource !== undefined);
   const sourceDiagnostics = transferDiagnostics ?? imported?.diagnostics ?? [];
   for (const diagnostic of sourceDiagnostics) onDiagnostic(diagnostic);
+  const effectiveStyle = style ?? (isSequence ? source.style : undefined);
   let compiled;
   try {
     compiled = isDrawScene
       ? compileDrawSceneSource(source, drawBindings, { validated: true })
-      : compileDiagramSource(source, { profileResolver });
+      : isSequence
+        ? compileSequenceSource(source, { validated: true, style: effectiveStyle })
+        : compileDiagramSource(source, { profileResolver });
   } catch (error) {
     if (imported && error.diagnostics) throw new MapAuthoringError(locatePlantumlDiagnostics(error.diagnostics, imported.locations, sourceFile));
     throw error;
@@ -411,7 +430,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   });
   model = mergedLibraryAdrs.model;
   const manifestAdrKeys = mergedLibraryAdrs.manifestAdrKeys;
-  const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene });
+  const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene: isDrawScene || isSequence });
   const authoredScene = compiled.scene ?? null;
   const tools = await resolveToolVersions(projectRoot);
   const sourceProvenance = ({ chain: targetChain, diagramType: targetDiagramType, requestedProfile: targetRequestedProfile }) => {
@@ -421,8 +440,8 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     };
     const options = {
       ...(Object.keys(viewMeta).length ? { views: { [targetChain.rootViewId]: viewMeta } } : {}),
-      ...(style !== undefined ? { style } : {}),
-      ...(style === 'handwritten' && handwrittenCardFill !== undefined ? { handwrittenCardFill } : {}),
+      ...(effectiveStyle !== undefined ? { style: effectiveStyle } : {}),
+      ...(effectiveStyle === 'handwritten' && handwrittenCardFill !== undefined ? { handwrittenCardFill } : {}),
     };
     return createBuildProvenance('source', tools, targetChain, options);
   };
@@ -440,7 +459,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
         pngFrame: frame,
         projectRoot, model, chain,
         provenance: provenance ?? sourceProvenance({ chain, diagramType: targetDiagramType, requestedProfile: targetRequestedProfile }),
-        ...(scene ? { scenes: { [chain.rootViewId]: scene } } : {}), staticDelivery: false, style, handwrittenCardFill,
+        ...(scene ? { scenes: { [chain.rootViewId]: scene } } : {}), staticDelivery: false, style: effectiveStyle, handwrittenCardFill,
         browser: await ensureBrowser(), chromiumPath, viewport, timeoutMs,
       });
     } catch (error) {
@@ -528,7 +547,10 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   const viewModel = projectedModel(packagedModel, chain.views.find(view => view.id === viewId));
   validateView?.(viewModel);
   const out = await prepareOutput(outputDir, detailsFilesPath !== undefined ? [sourceFile, resolve(detailsFilesPath)] : [sourceFile]);
-  const citationChecks = await checkCitationRanges([...(source.nodes ?? []), ...(source.relations ?? [])].flatMap(item => item.sources ?? []), citationBindings);
+  const citationChecks = await checkCitationRanges(
+    [...(source.nodes ?? source.participants ?? []), ...(source.relations ?? source.messages ?? [])].flatMap(item => item.sources ?? []),
+    citationBindings,
+  );
   const stage = await createOutputStage(out);
 
   const readingName = `${source.id}.reading.png`;
