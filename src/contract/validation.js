@@ -27,6 +27,7 @@ import {
 export const STATUSES = Object.freeze(['current', 'proposed', 'unknown']);
 export const LAYOUT_FAMILIES = Object.freeze(['semantic', 'component', 'sequence', 'decision']);
 export const EDGE_KINDS = Object.freeze(['data', 'call', 'dependency', 'flow', 'sequence', 'contains', 'decision']);
+export const SEQUENCE_MESSAGE_KINDS = Object.freeze(['call', 'return', 'async']);
 export const FRESHNESS_STATUSES = Object.freeze(['unchanged', 'changed', 'unavailable', 'unknown']);
 const commitPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const hashPattern = /^(?:git-sha1:[a-f0-9]{40}|git-sha256:[a-f0-9]{64}|sha256:[a-f0-9]{64})$/;
@@ -193,7 +194,7 @@ export function checkModel(model, report) {
     });
   }
   function edge(value, path) {
-    if (!object(value, path, ['id', 'from', 'to', 'label', 'kind', 'status', 'evidence'], ['condition', 'order', 'body', 'bodyFormat', 'notation', 'technology', 'sources'])) return;
+    if (!object(value, path, ['id', 'from', 'to', 'label', 'kind', 'status', 'evidence'], ['condition', 'order', 'messageKind', 'body', 'bodyFormat', 'notation', 'technology', 'sources'])) return;
     for (const key of ['id', 'from', 'to']) id(value[key], at(path, key));
     text(value.label, at(path, 'label'), 256, isDiagramPresentationProfile(model.presentationProfile) || isDrawSceneProfile(model.presentationProfile));
     if (has(value, 'technology')) text(value.technology, at(path, 'technology'), 120, true);
@@ -210,8 +211,13 @@ export function checkModel(model, report) {
     references(value.evidence, at(path, 'evidence'));
     if (has(value, 'condition')) text(value.condition, at(path, 'condition'), 2_048);
     if (value.kind === 'decision' && !has(value, 'condition')) report('REQUIRED_FIELD', at(path, 'condition'), 'A decision edge needs an explicit guard or outcome condition.');
-    if (value.kind === 'sequence') integer(value.order, at(path, 'order'), 1, LIMITS.edges);
-    else if (has(value, 'order')) report('INVALID_SEQUENCE', at(path, 'order'), 'Only sequence messages can declare semantic order.');
+    if (value.kind === 'sequence') {
+      integer(value.order, at(path, 'order'), 1, LIMITS.edges);
+      if (has(value, 'messageKind')) oneOf(value.messageKind, at(path, 'messageKind'), SEQUENCE_MESSAGE_KINDS);
+    } else {
+      if (has(value, 'order')) report('INVALID_SEQUENCE', at(path, 'order'), 'Only sequence messages can declare semantic order.');
+      if (has(value, 'messageKind')) report('INVALID_SEQUENCE', at(path, 'messageKind'), 'Only sequence messages can declare messageKind.');
+    }
   }
   function bodyFormat(value, path) {
     if (!has(value, 'bodyFormat')) return;

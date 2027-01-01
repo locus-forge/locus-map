@@ -36,6 +36,14 @@ import {
   inspectPortableUnmappedElement,
   PORTABLE_ANNOTATION_TYPES,
 } from './annotationPolicy.js';
+import {
+  SEQUENCE_CONTACT_DOT_ROLES,
+  isActivitySpanRole,
+  isContactDotRole,
+  isSequenceMarkerRole,
+  isValidHorizontalSequencePoints,
+  isValidSelfSequencePoints,
+} from './sequenceNotation.js';
 
 export { SEMANTIC_MAPPING_VERSION } from '../contract/documentVersions.js';
 
@@ -673,15 +681,18 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
       continue;
     }
     const pagePart = mapping.kind === 'page' ? protectedParts.get(element.id) : null;
+    const sequenceActivitySpan = family === 'sequence' && mapping.kind === 'node' && isActivitySpanRole(mapping.role);
+    const sequenceContactDot = family === 'sequence' && mapping.kind === 'edge' && isContactDotRole(mapping.role);
     const allowedRoles = mapping.kind === 'node' ? NODE_ROLES : mapping.kind === 'edge' ? EDGE_ROLES
       : mapping.kind === 'page' && pagePart ? new Set([pagePart.role]) : null;
     const target = mapping.kind === 'node' ? nodes.get(mapping.semanticId) : mapping.kind === 'edge' ? edges.get(mapping.semanticId) : pagePart;
-    const expectedRole = mapping.kind === 'node' ? nodeParts.get(mapping.semanticId)?.has(mapping.role)
-      : mapping.kind === 'page' ? pagePart?.semanticId === mapping.semanticId && pagePart.role === mapping.role : allowedRoles?.has(mapping.role);
+    const expectedRole = sequenceActivitySpan || sequenceContactDot
+      || (mapping.kind === 'node' ? nodeParts.get(mapping.semanticId)?.has(mapping.role)
+        : mapping.kind === 'page' ? pagePart?.semanticId === mapping.semanticId && pagePart.role === mapping.role : allowedRoles?.has(mapping.role));
     const exact = mapping && typeof mapping === 'object' && !Array.isArray(mapping)
       && Object.keys(mapping).sort().join(',') === MAPPING_KEYS.join(',')
       && mapping.version === mappingVersion && mapping.modelId === model.id;
-    if (!exact || !target || !allowedRoles?.has(mapping.role) || !expectedRole) {
+    if (!exact || !target || (!allowedRoles?.has(mapping.role) && !sequenceActivitySpan && !sequenceContactDot) || !expectedRole) {
       report('UNKNOWN_MAPPING', element, 'The element has an unknown, incomplete, or cross-view semantic mapping. Evidence and semantic roles must come from the canonical model.');
       continue;
     }
@@ -865,7 +876,8 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   };
   if (isDiagramPresentationProfile(template.id)) {
     const opaqueCovers = elements.filter(element => active(element) && paintedOpaqueFill(element)
-      && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type));
+      && ['rectangle', 'diamond', 'ellipse', 'line', 'freedraw'].includes(element.type)
+      && !isSequenceMarkerRole(element.customData?.locusMap?.role));
     const hintedPageElements = new Set();
     for (const element of elements) {
       const owner = element?.customData?.locusMap;
@@ -1046,6 +1058,19 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
         report('NODE_BINDING_CHANGED', shape, 'A sequence participant shape must remain separate from its lifeline relation bindings.');
       }
     }
+    if (family === 'sequence') {
+      for (const element of elements) {
+        const mapping = element?.customData?.locusMap;
+        if (!active(element) || mapping?.kind !== 'node' || mapping.semanticId !== node.id || !isActivitySpanRole(mapping.role)) continue;
+        if (element.type !== 'rectangle') report('NODE_TYPE_CHANGED', element, 'A sequence activity span must remain an Excalidraw rectangle.');
+        if (element.containerId || element.startBinding || element.endBinding || element.boundElements?.length) {
+          report('NODE_BINDING_CHANGED', element, 'A sequence activity span must remain unbound.');
+        }
+        if (!validGeometry(element) || element.angle !== 0 || element.width <= 0 || element.height <= 0) {
+          report('INVALID_GEOMETRY', element, 'A sequence activity span must retain positive unrotated geometry.');
+        }
+      }
+    }
   }
 
   for (const edge of model.edges) {
@@ -1081,6 +1106,22 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     const expectedStyle = nativeEdgeStyle(edge, model);
     const expectedArrowhead = expectedStyle.endArrowhead;
     if (model.presentationProfile === ARCHIMATE_PROFILE && (arrow.strokeStyle !== expectedStyle.strokeStyle || arrow.opacity !== 100 || arrow.strokeWidth !== expectedStyle.strokeWidth || arrow.strokeColor !== expectedStyle.strokeColor)) report('RELATION_SYMBOL_CHANGED', arrow, 'The relationship stroke pattern differs from its explicit notation.');
+    if (family === 'sequence' && edge.messageKind === 'return' && arrow.strokeStyle !== 'dashed') {
+      report('RELATION_SYMBOL_CHANGED', arrow, 'A sequence return message must retain a dashed stroke.');
+    }
+    if (family === 'sequence') {
+      for (const dotRole of SEQUENCE_CONTACT_DOT_ROLES) {
+        const dot = mapped('edge', edge.id, dotRole);
+        if (!active(dot)) continue;
+        if (dot.type !== 'ellipse') report('EDGE_TYPE_CHANGED', dot, 'A sequence contact dot must remain an Excalidraw ellipse.');
+        if (dot.containerId || dot.startBinding || dot.endBinding || dot.boundElements?.length) {
+          report('EDGE_BINDING_CHANGED', dot, 'A sequence contact dot must remain unbound.');
+        }
+        if (!validGeometry(dot) || dot.angle !== 0 || dot.width <= 0 || dot.height <= 0) {
+          report('INVALID_GEOMETRY', dot, 'A sequence contact dot must retain positive unrotated geometry.');
+        }
+      }
+    }
     if (arrow.startArrowhead != null || arrow.endArrowhead !== expectedArrowhead) {
       report(arrow.startArrowhead == null && arrow.endArrowhead != null ? 'RELATION_SYMBOL_CHANGED' : 'EDGE_DIRECTION_CHANGED', arrow,
         `A relation must retain exactly one ${expectedArrowhead} arrowhead at its canonical target.`);
@@ -1102,7 +1143,10 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
             && Math.abs(arrow.x + x - (line.x + line.width / 2)) <= 1
             && arrow.y + y >= line.y && arrow.y + y <= line.y + line.height;
         };
-        if (arrow.points.length !== 2 || arrow.points[0][1] !== arrow.points[1][1]
+        const validSequenceRoute = edge.from === edge.to
+          ? isValidSelfSequencePoints(arrow.points)
+          : isValidHorizontalSequencePoints(arrow.points);
+        if (!validSequenceRoute
           || !onLifeline(edge.from, arrow.points[0]) || !onLifeline(edge.to, arrow.points.at(-1))) {
           report('EDGE_DIRECTION_CHANGED', arrow, 'The message must start and end on its declared participant lifelines.');
         }
@@ -1304,6 +1348,20 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
       if ([actualType, actualName, previousType, previousName].every(active)
         && Math.sign(actualName.fontSize - actualType.fontSize) !== Math.sign(previousName.fontSize - previousType.fontSize)) {
         report('NATIVE_ANATOMY_CHANGED', owner, 'Live edits must preserve the admitted native text-size hierarchy.');
+      }
+    }
+    if (family === 'sequence') {
+      for (const previous of baselineElements) {
+        const prevMapping = previous?.customData?.locusMap;
+        if (!active(previous) || !prevMapping || !isSequenceMarkerRole(prevMapping.role)) continue;
+        const actual = mapped(prevMapping.kind, prevMapping.semanticId, prevMapping.role);
+        if (!active(actual)) {
+          report(
+            prevMapping.kind === 'node' ? 'MISSING_NODE_PART' : 'MISSING_EDGE_PART',
+            actual ?? previous,
+            `Sequence marker ${prevMapping.kind}:${prevMapping.semanticId}:${prevMapping.role} cannot be deleted during edit/save.`,
+          );
+        }
       }
     }
   }

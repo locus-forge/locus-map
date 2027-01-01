@@ -64,7 +64,9 @@ function matchesDedicatedLocation(relativePath, markdownDir) {
  */
 export function captureAuthoredNoteNodeIds(source, { isDrawScene = false } = {}) {
   const ids = new Set();
-  const nodes = Array.isArray(source?.nodes) ? source.nodes : [];
+  const nodes = Array.isArray(source?.nodes)
+    ? source.nodes
+    : (Array.isArray(source?.participants) ? source.participants : []);
   for (const node of nodes) {
     if (!node || typeof node.id !== 'string') continue;
     const hasDetails = typeof node.details === 'string' && node.details.trim().length > 0;

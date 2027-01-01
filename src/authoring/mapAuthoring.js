@@ -60,7 +60,7 @@ function buildDiagramViewLayout(rawView, nodeIds, edgeList, requestContract) {
   const defaultNodeSizes = Object.fromEntries(nodeIds.map(id => [id, 'normal']));
   const defaultRelations = Object.fromEntries(edgeList.map(edge => [edge.id, {
     display: edge.kind === 'contains' ? false : Boolean(edge.label || edge.technology),
-    line: edge.status === 'proposed' ? 'dashed' : 'solid',
+    line: (edge.kind === 'sequence' && edge.messageKind === 'return') || edge.status === 'proposed' ? 'dashed' : 'solid',
     colour: 'default',
   }]));
   const nodeSizes = existingPres?.nodeSizes !== undefined && !isPlainObject(existingPres.nodeSizes)

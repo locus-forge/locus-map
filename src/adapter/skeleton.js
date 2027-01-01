@@ -15,6 +15,7 @@ import {
   routeOrthogonalBetweenBoxes,
 } from './orthogonalRoute.js';
 import { mapDiagnostic } from './autoLayout/shared.js';
+import { applyCanonicalSequenceNotation } from './sequenceNotation.js';
 export class SceneAdapterError extends Error {
   constructor(message, diagnostics) {
     super(message);
@@ -139,6 +140,9 @@ export function buildDrawScene(input, engines, options = {}) {
           ? { ...element, roundness: { type: 3, value: 8 } }
           : element
       ));
+    }
+    if (model.layout?.family === 'sequence') {
+      applyCanonicalSequenceNotation(model, build);
     }
     if (isDiagramPresentationProfile(model.presentationProfile) && !model.page && ['sequence', 'component'].includes(model.layout.family)) {
       addUnroutedDiagramEdges(model, build);

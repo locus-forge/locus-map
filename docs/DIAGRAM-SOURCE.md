@@ -221,6 +221,78 @@ its caption on the relation. Check that a click on each opens the expected
 Inspector entry. This is an authoring default for new scenes. Map preserves
 saved geometry and never infers a call and return from adjacent rows.
 
+## Declarative sequence diagrams (`sequence-v1`)
+
+For request flows with calls, returns, asynchronous sends, self-calls, shallow decision
+frames (`alt` / `else`, `opt`, `break`, `maxDepth <= 2`) and side notes, export a closed
+`profile: 'sequence-v1'` object from `<topic>/<topic>.mjs` or a `.json` source instead of
+hand-coding pixel coordinates:
+
+```js
+export default {
+  schemaVersion: 1,
+  profile: 'sequence-v1',
+  id: 'order-decision-flow',
+  title: 'Order decision flow',
+  question: 'When does a signal submit an order versus exit early?',
+  participants: [
+    { id: 'feed', label: 'Market Feed', technology: 'WebSocket', sources: ['src/feed.py:12-40'] },
+    { id: 'engine', label: 'Signal Engine', technology: 'Python', sources: ['src/engine.py:20-88'] },
+    { id: 'broker', label: 'Broker Gateway', technology: 'REST', sources: ['src/broker.py:10-65'] },
+  ],
+  messages: [
+    {
+      id: 'm1', from: 'feed', to: 'engine', label: 'Push bar snapshot', kind: 'async',
+      details: 'Delivers the closed 1m bar to the signal evaluator.',
+      sources: ['src/feed.py:28-36'],
+    },
+    {
+      id: 'm2', from: 'engine', to: 'engine', label: 'Validate warmup window', kind: 'call',
+      details: 'Checks bar continuity before running the model.',
+      sources: ['src/engine.py:32-44'],
+    },
+    {
+      id: 'm3', from: 'engine', to: 'broker', label: 'Submit limit order', kind: 'call',
+      condition: 'signal == READY',
+      details: 'Places a bounded limit order with client idempotency key.',
+      sources: ['src/engine.py:60-72'],
+    },
+    {
+      id: 'm4', from: 'broker', to: 'engine', label: 'Order accepted', kind: 'return',
+      details: 'Returns broker order ID and working status.',
+      sources: ['src/broker.py:42-55'],
+    },
+    {
+      id: 'm5', from: 'engine', to: 'feed', label: 'Emit early-exit metric', kind: 'return',
+      condition: 'warmup or gap',
+      details: 'Records GAP/WARMUP reason without contacting the broker.',
+      sources: ['src/engine.py:76-86'],
+    },
+  ],
+  frames: [
+    {
+      id: 'f-decision',
+      kind: 'alt',
+      branches: [
+        { guard: 'valid signal', messages: ['m3', 'm4'] },
+        {
+          guard: 'warmup or gap',
+          messages: ['m5'],
+          frames: [{ id: 'f-exit', kind: 'break', guard: 'abort submission', messages: ['m5'] }],
+        },
+      ],
+    },
+  ],
+  notes: [
+    { id: 'n-order', message: 'm3', side: 'right', text: 'Idempotency key prevents duplicate fills on retry.' },
+  ],
+};
+```
+
+- **Bounds and ordering:** `2–12` `participants`, `1–48` `messages` (`kind`: `'call'`, `'return'`, `'async'`; optional strictly increasing positive `order`), `0–16` top-level `frames` (`alt` with `1–6` contiguous `branches`, single-branch `opt` and `break`, `maxDepth <= 2`), and `0–16` `notes` (`side`: `'left'` or `'right'`). Inline `materials` are supported at root, per participant, and per message.
+- **Automatic layout and checks:** Compiles onto `@locus-forge/locus-draw` `Scene` and `draw-scene-v1` (`diagramType` defaults to `'sequence'`, `requestedProfile` records `'sequence-v1'`) with T-38 notation (`9px` contact dots, `6px` activity spans, dashed `return` arrows, compact `<= 32px` open arrowheads), opaque `#ffffff` masks behind message labels that cross intermediate lifelines, outer-margin notes clear of all lifelines, and clickable per-message Inspector `details`, `materials`, and `sources`.
+- **Canonical `family: "sequence"` views:** Research and chain `family: "sequence"` edges (`kind: "sequence"`) also accept optional `messageKind` (`"call"`, `"return"`, or `"async"`, defaulting to `"call"`) across `R5`/`R6` and canonical models, support `compact-b-scenario-candidate-v1` alongside `c4-reference-v1` and `c4-2b`, and render the same T-38 contact dots, activity spans, dashed returns, and compact open arrowheads through `restore()`, `Edit`/`Save`/`Reopen`, and static PNG export.
+
 ### Semantic binding options
 
 Attach clickable scene elements to semantic `nodes` and `relations` using any combination of:

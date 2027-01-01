@@ -31,9 +31,17 @@ styles, including hand-drawn work. A profile cannot establish ownership.
   distinguish sends in words. An open tip alone cannot establish asynchronous behavior.
 - Show each guard at its fork and where each branch ends. Separate alternatives from genuinely parallel work.
   Keep order within each branch. Never turn independent actions into a single timeline by numbering them.
-- For ordered calls and replies see `sequence.interaction` in Draw's `references/diagrams-js/type-sequence.md` beside `drawSkillPath`.
-  Check the installed template limits. Bind selectable parts explicitly. For unsupported groups or longer traces,
-  compose the lifelines and groups in a custom scene or agree on a split by outcome or phase.
+- For ordered calls and replies with shallow decision branches (`alt` / `else`, `opt`, `break`, `maxDepth <= 2`)
+  and outer-margin notes, prefer declarative `profile: 'sequence-v1'` in `<topic>/<topic>.mjs` (documented in
+  `docs/DIAGRAM-SOURCE.md`). It renders T-38 notation (`9px` contact dots, `6px` activity spans, dashed `return`
+  arrows, compact `<= 32px` open arrowheads), opaque white label masks across intermediate lifelines, outer-margin
+  notes clear of lifelines, and clickable per-message Inspector `details`, `materials`, and `sources`.
+- For linear sequences without frames, `sequence.interaction` in Draw's `references/diagrams-js/type-sequence.md`
+  beside `drawSkillPath` also remains available; check template limits and bind selectable parts explicitly.
+- On canonical `family: "sequence"` views (research and chain routes), set optional `messageKind` (`"call"`,
+  `"return"`, or `"async"`, defaulting to `"call"`) on `kind: "sequence"` relations to render T-38 contact dots,
+  activity spans, dashed returns, and compact open arrowheads across `compact-b-scenario-candidate-v1`,
+  `c4-reference-v1`, and `c4-2b`.
 
 ### Keep the PlantUML source
 

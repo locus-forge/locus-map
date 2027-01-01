@@ -188,7 +188,17 @@ for (const marker of [undefined, 'e2', 'c4-2b']) test(`Map retains sequence exec
     const skeleton = createSceneSkeleton(model);
     for (const edge of orderedEdges) {
       const arrow = skeleton.find(element => element.id === semanticElementId('edge', edge.id));
-      assert.deepEqual({ x: arrow.x, y: arrow.y, points: arrow.points }, shared.edgeGeometry.get(edge.id));
+      const expected = shared.edgeGeometry.get(edge.id);
+      assert.equal(arrow.x, expected.x);
+      assert.equal(arrow.y, expected.y);
+      assert.deepEqual(arrow.points[0], expected.points[0]);
+      assert.deepEqual(arrow.points.at(-1), expected.points.at(-1));
+      assert.ok(arrow.points.every(point => point[1] === 0));
+      const lastSeg = Math.hypot(
+        arrow.points.at(-1)[0] - arrow.points.at(-2)[0],
+        arrow.points.at(-1)[1] - arrow.points.at(-2)[1],
+      );
+      assert.ok(lastSeg <= 32, `compact open arrowhead inset <= 32 for ${edge.id}`);
       assert.equal(arrow.start.id, semanticElementId('node', edge.from, 'lifeline'));
       assert.equal(arrow.end.id, semanticElementId('node', edge.to, 'lifeline'));
     }
