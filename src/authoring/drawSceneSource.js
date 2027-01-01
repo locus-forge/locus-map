@@ -4,6 +4,7 @@ import { parseAndValidate } from '../contract/index.js';
 import { parseAndValidateChain } from '../chain/index.js';
 import { DRAW_SCENE_PROFILE } from '../contract/presentationProfile.js';
 import { SEMANTIC_MAPPING_VERSION } from '../contract/documentVersions.js';
+import { isValidDiagramType } from '../contract/diagramType.js';
 import { deepFreeze, isReservedKey } from '../contract/safety.js';
 import { copyJson as copyBundleJson } from '../bundle/safety.js';
 import { MapAuthoringError } from './mapAuthoring.js';
@@ -11,6 +12,7 @@ import { MapAuthoringError } from './mapAuthoring.js';
 const ROOT_KEYS = new Set([
   'schemaVersion',
   'profile',
+  'diagramType',
   'id',
   'title',
   'question',
@@ -317,6 +319,17 @@ function checkTextAliasConflicts(entry, path, report) {
 
 export function validateDrawSceneSource(input, drawBindings = null) {
   if (!isRecord(input)) fail('INVALID_TYPE', '/', 'Expected a Draw Scene source object.');
+  if (Object.hasOwn(input, 'diagramType')) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, 'diagramType');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      fail('INVALID_DIAGRAM_TYPE', '/diagramType', 'Expected a plain enumerable diagramType property.');
+    }
+    if (descriptor.value === undefined) {
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      delete descriptors.diagramType;
+      input = Object.create(Object.getPrototypeOf(input), descriptors);
+    }
+  }
   let copy;
   try {
     copy = copyBundleJson(input);
@@ -334,6 +347,9 @@ export function validateDrawSceneSource(input, drawBindings = null) {
   }
   if (Object.hasOwn(copy, 'profile') && copy.profile !== DRAW_SCENE_PROFILE) {
     report('INVALID_VALUE', '/profile', `Draw Scene sources use profile "${DRAW_SCENE_PROFILE}".`);
+  }
+  if (Object.hasOwn(copy, 'diagramType') && !isValidDiagramType(copy.diagramType)) {
+    report('INVALID_DIAGRAM_TYPE', '/diagramType', 'Expected a valid diagramType identifier (1-64 ASCII characters).');
   }
   if (!validId(copy.id)) {
     report('INVALID_ID', '/id', 'Expected a stable identifier of 1–128 letters, digits, dots, underscores, colons or hyphens.');
@@ -909,5 +925,10 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     files: {},
   };
 
-  return { model, chain, scene };
+  return {
+    model,
+    chain,
+    scene,
+    ...(source.diagramType !== undefined ? { diagramType: source.diagramType } : {}),
+  };
 }

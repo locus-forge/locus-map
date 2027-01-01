@@ -118,6 +118,7 @@ scene.group([card, title]);
 
 export default {
   profile: 'draw-scene-v1',
+  diagramType: 'comparison-cards', // optional 1-64 ASCII diagram type recorded in provenance
   id: 'experiment-families',
   title: 'Experiment Families',
   question: 'Which experiment family wins out-of-sample?',
@@ -376,6 +377,7 @@ layout assets from its local server only; its Content-Security-Policy refuses ev
 other host, so a missing local asset fails the build instead of reaching a CDN.
 
 `check.json.browser` records the selected source, product, version and portable location without a user path.
+`check.json.provenance` records the build's closed provenance (`route`, `tools`, and per-view `presentationProfile`, optional `diagramType`, distinct `requestedProfile`, and explicit `style` / `handwrittenCardFill`) on both passing `draft` and post-compile `failed` builds, matching `manifest.provenance` in the saved bundle. Optional root `diagramType` (1–64 ASCII characters) is accepted on `draw-scene-v1`, schema-v1, and PlantUML companion sources, and surfaces quietly under `Viewer settings` (`Document build versions`) alongside any explicit `style`.
 Missing browsers yield `BROWSER_REQUIRED` with searched places; launch failures name the selection and override.
 
 Source output is always `status: "draft"` and `claims: "unverified"`.

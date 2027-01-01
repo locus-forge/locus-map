@@ -56,13 +56,27 @@ for (const version of [3, 4, 5])
       receipt.runtimeIdentity = { map: { version: '0.7.7' }, library: { version: '0.9.6' } };
       await writeFile(state.build.buildPath, JSON.stringify(receipt));
       await assert.rejects(verifyMapOutput(input, state), { code: 'PROVENANCE_MISMATCH' });
-      bundle.manifest.provenance = createBuildProvenance('research', { locusMap: '0.7.7', locusDraw: '0.9.6' }, bundle.chain);
+      bundle.manifest.provenance = createBuildProvenance('research', { locusMap: '0.7.7', locusDraw: '0.9.6' }, bundle.chain, {
+        style: 'handwritten',
+        handwrittenCardFill: 'hachure',
+        views: { [bundle.chain.views[0].id]: { diagramType: 'dataflow' } },
+      });
       await writeFile(state.build.bundlePath, JSON.stringify(bundle));
+      // Historical receipt without receipt.provenance remains compatible.
       assert.ok(await verifyMapOutput(input, state));
+      // Receipt with matching provenance passes; receipt/bundle provenance drift fails.
+      receipt.provenance = structuredClone(bundle.manifest.provenance);
+      await writeFile(state.build.buildPath, JSON.stringify(receipt));
+      assert.ok(await verifyMapOutput(input, state));
+      receipt.provenance.views[0].diagramType = 'sequence';
+      await writeFile(state.build.buildPath, JSON.stringify(receipt));
+      await assert.rejects(verifyMapOutput(input, state), { code: 'PROVENANCE_MISMATCH' });
+      receipt.provenance = structuredClone(bundle.manifest.provenance);
       receipt.runtimeIdentity.library.version = '0.9.5';
       await writeFile(state.build.buildPath, JSON.stringify(receipt));
       await assert.rejects(verifyMapOutput(input, state), { code: 'PROVENANCE_MISMATCH' });
       receipt.runtimeIdentity.library.version = '0.9.6';
+      delete receipt.provenance;
     }
     receipt.regeneration = {
       schemaVersion: 1,

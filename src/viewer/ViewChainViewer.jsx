@@ -647,11 +647,18 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       after: snapshotEditScene(session.getCanvasDrawing(openCanvas.canvasId)),
     };
   };
-  const buildTools = (canvasOpen ? activeCanvas : installation)?.provenance?.tools;
-  const viewerSettings = project ? project.renderSettings?.(buildTools) : <ViewerSettings
-    staticOnly={!binding} buildTools={buildTools} canWrite={Boolean(binding?.writable)}
-    workspace={binding?.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
-  />;
+  const buildProvenance = (canvasOpen ? activeCanvas : installation)?.provenance;
+  const activeViewId = canvasOpen
+    ? (openCanvas?.viewId ?? activeCanvas?.chain?.rootViewId)
+    : viewId;
+  const buildTools = buildProvenance?.tools;
+  const viewerSettings = project
+    ? project.renderSettings?.({ buildTools, buildProvenance, activeViewId })
+    : <ViewerSettings
+      staticOnly={!binding} buildTools={buildTools} buildProvenance={buildProvenance} activeViewId={activeViewId}
+      canWrite={Boolean(binding?.writable)}
+      workspace={binding?.client?.workspaceCredential ? { credential: binding.client.workspaceCredential } : undefined}
+    />;
   const documentControls = <>
     <nav className="lm-chain-breadcrumb" aria-label={canvasOpen ? 'Canvas title' : savedDocument ? 'Document title' : 'View breadcrumb'}>
       {isDraft && <span className="lm-draft-pill">DRAFT</span>}

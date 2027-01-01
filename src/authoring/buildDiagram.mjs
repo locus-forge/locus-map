@@ -304,9 +304,23 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     throw error;
   }
   let { model, chain } = compiled;
+  const { diagramType, requestedProfile } = compiled;
   const authoredNoteNodeIds = captureAuthoredNoteNodeIds(source, { isDrawScene });
   const authoredScene = compiled.scene ?? null;
   const tools = await resolveToolVersions(projectRoot);
+  const sourceProvenance = ({ chain: targetChain, diagramType: targetDiagramType, requestedProfile: targetRequestedProfile }) => {
+    const viewMeta = {
+      ...(targetDiagramType !== undefined ? { diagramType: targetDiagramType } : {}),
+      ...(targetRequestedProfile !== undefined ? { requestedProfile: targetRequestedProfile } : {}),
+    };
+    const options = {
+      ...(Object.keys(viewMeta).length ? { views: { [targetChain.rootViewId]: viewMeta } } : {}),
+      ...(style !== undefined ? { style } : {}),
+      ...(style === 'handwritten' && handwrittenCardFill !== undefined ? { handwrittenCardFill } : {}),
+    };
+    return createBuildProvenance('source', tools, targetChain, options);
+  };
+  const rootProvenance = sourceProvenance({ chain, diagramType, requestedProfile });
   let browserResolution, selectedBrowser;
   const ensureBrowser = () => browserResolution ??= Promise.resolve().then(async () => {
     selectedBrowser = await browserResolver?.({ chromiumPath, source: chromiumSource });
@@ -314,11 +328,12 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
   });
   const pngFrame = strictSingleScreen ? 'slide' : readingPng ? 'exact' : 'scene';
   const viewport = DIAGRAM_READABILITY.viewport;
-  const buildInBrowser = async ({ model, chain, scene, sourceFormat }, frame = 'scene') => {
+  const buildInBrowser = async ({ model, chain, scene, sourceFormat, diagramType: targetDiagramType, requestedProfile: targetRequestedProfile, provenance }, frame = 'scene') => {
     try {
       return await browserBuilder({
         pngFrame: frame,
-        projectRoot, model, chain, provenance: createBuildProvenance('source', tools, chain),
+        projectRoot, model, chain,
+        provenance: provenance ?? sourceProvenance({ chain, diagramType: targetDiagramType, requestedProfile: targetRequestedProfile }),
         ...(scene ? { scenes: { [chain.rootViewId]: scene } } : {}), staticDelivery: false, style, handwrittenCardFill,
         browser: await ensureBrowser(), chromiumPath, viewport, timeoutMs,
       });
@@ -418,6 +433,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       outputs: imageBuffer ? { png: pngName } : {},
       diagnostics: [...sourceDiagnostics, ...diagnostics],
       citationChecks,
+      provenance: rootProvenance,
       ...(inspectorPolicy ? { inspectorPolicy } : {}),
     }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
     await publishOutput(stage, out, { last: 'check.json' });
@@ -428,7 +444,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     if (emitSource) await writeFile(resolve(stage, 'source.map.json'), json(source));
     if (materials?.pendingCanvases.length) await materials.buildPendingCanvases(buildCanvas);
     browser = structuredClone(await buildInBrowser({
-      model, chain, scene: authoredScene, sourceFormat: imported ? 'puml' : undefined,
+      model, chain, scene: authoredScene, sourceFormat: imported ? 'puml' : undefined, provenance: rootProvenance,
     }, pngFrame));
     const delivery = admitBuiltDelivery(browser, [viewId], { pngFrame });
     imageBuffer = delivery.imageBuffers[viewId];
@@ -492,7 +508,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
     await writeFile(stagedBundlePath, `${browser.bundle}\n`);
     const savedBundle = await readFile(stagedBundlePath, 'utf8');
     const loaded = await loadChainBundle(savedBundle);
-    if (officialBrowser && !isDeepStrictEqual(loaded.provenance, createBuildProvenance('source', tools, chain))) {
+    if (officialBrowser && !isDeepStrictEqual(loaded.provenance, rootProvenance)) {
       throw new MapAuthoringError([{ code: 'PROVENANCE_MISMATCH', path: '/manifest/provenance',
         message: 'The saved document must identify the same tools as the rendered build.' }]);
     }
@@ -537,6 +553,7 @@ export async function buildDiagram({ sourcePath, sourceText: emittedSource, outp
       outputs: { bundle: bundleName, png: pngName, ...(readingPng && { readingPng: readingName }), ...(emitSource ? { source: 'source.map.json' } : {}) },
       diagnostics: sourceDiagnostics,
       citationChecks,
+      provenance: rootProvenance,
       ...(inspectorPolicy ? { inspectorPolicy } : {}),
     }), ...(selectedBrowser ? { browser: browserEvidence(selectedBrowser) } : {}) }));
     await inputs?.verify();
