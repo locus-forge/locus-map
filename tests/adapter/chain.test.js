@@ -62,7 +62,7 @@ test('new sequence labels clear participant lifelines and adjacent messages with
   const model=projectView(acceptedModel,acceptedChain,'request-sequence');
   const skeleton=createSceneSkeleton(model,layoutEngines);
   const lifelines=skeleton.filter(e=>e.customData?.locusMap?.role==='lifeline');
-  const messages=skeleton.filter(e=>e.customData?.locusMap?.kind==='edge');
+  const messages=skeleton.filter(e=>e.customData?.locusMap?.kind==='edge' && e.customData.locusMap.role==='arrow');
   const boxes=[];
   for(const message of messages) {
     const edge=model.edges.find(e=>e.id===message.customData.locusMap.semanticId);
@@ -71,7 +71,10 @@ test('new sequence labels clear participant lifelines and adjacent messages with
     assert.equal(message.x,start.x+1);
     assert.equal(message.x+message.points.at(-1)[0],end.x+1);
     assert.ok(message.points.every(p=>p[1]===0),'message path stays straight');
-    const centerX=message.x+message.points[1][0];
+    const mid=message.points.length%2===1
+      ? message.points[Math.floor(message.points.length/2)][0]
+      : (message.points[message.points.length/2-1][0]+message.points[message.points.length/2][0])/2;
+    const centerX=message.x+mid;
     const lines=message.label.text.split('\n');
     const width=Math.max(...lines.map(line=>nativeTextWidth(line,message.label.fontSize)));
     const height=lines.length*message.label.fontSize*1.25;

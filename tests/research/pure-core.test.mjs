@@ -51,6 +51,19 @@ test('view reachability handles chains, cycles, diamonds, disconnected views and
 test('duplicate sequence order, link trigger and valid threshold exception remain refusals', () => {
   const relations = packet.relations.map(row => ({ ...row, kind: 'sequence', order: 1 }));
   assert.ok(admit('R5', { relations, claims: packet.claims, answerKey: packet.answerKey }).diagnostics.some(x => x.code === 'INVALID_SEQUENCE_ORDER' && x.message.includes('unique')));
+  const validSeqRelations = packet.relations.map((row, index) => ({
+    ...row,
+    kind: 'sequence',
+    order: index + 1,
+    messageKind: index === packet.relations.length - 1 ? 'return' : index === 0 ? 'call' : 'async',
+  }));
+  assert.equal(admit('R5', { relations: validSeqRelations, claims: packet.claims, answerKey: packet.answerKey }).accepted, true);
+  const badEnum = structuredClone(validSeqRelations);
+  badEnum[0].messageKind = 'signal';
+  assert.ok(admit('R5', { relations: badEnum, claims: packet.claims, answerKey: packet.answerKey }).diagnostics.some(x => x.code === 'INVALID_SEQUENCE_MESSAGE_KIND'));
+  const nonSeqWithKind = structuredClone(packet.relations);
+  nonSeqWithKind[0].messageKind = 'return';
+  assert.ok(admit('R5', { relations: nonSeqWithKind, claims: packet.claims, answerKey: packet.answerKey }).diagnostics.some(x => x.code === 'INVALID_SEQUENCE_MESSAGE_KIND'));
   const payload = graph(2, [[0, 1], [0, 1]]);
   assert.ok(admit('R6', payload).diagnostics.some(x => x.code === 'DUPLICATE_LINK_TRIGGER'));
   payload.projection.links.pop();

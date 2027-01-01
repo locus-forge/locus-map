@@ -185,3 +185,16 @@ test('packaged Draw 0.14.0 skill exposes recorded-workflow-routes.md beside draw
   assert.match(text, /# Show recorded workflow steps, decisions and retries/);
   assert.match(text, /WORKFLOW_GRAPH/);
 });
+
+test('packaged Draw 0.15.0 skill exposes grouped-sums-and-set-overlap.md beside drawSkillPath', async () => {
+  const drawSkillPath = new URL(import.meta.resolve('@locus-forge/locus-draw/skill'));
+  const groupedSumsGuide = new URL('references/diagrams-js/grouped-sums-and-set-overlap.md', drawSkillPath);
+  const resolvedPath = fileURLToPath(groupedSumsGuide).replaceAll('\\', '/');
+  assert.ok(
+    resolvedPath.endsWith('skills/locus-draw/references/diagrams-js/grouped-sums-and-set-overlap.md'),
+    `Expected grouped-sums-and-set-overlap.md under skills/locus-draw, got ${resolvedPath}`,
+  );
+  const text = await readFile(groupedSumsGuide, 'utf8');
+  assert.match(text, /# Trace grouped sums and compare overlapping sets/);
+  assert.match(text, /GROUP BY/);
+});

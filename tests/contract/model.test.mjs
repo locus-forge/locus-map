@@ -214,12 +214,21 @@ test('sequence order, containment and decision guards are semantic invariants, n
   const sequence = await fixture('sequence');
   assert.equal(sequence.edges[0].order, 4); // JSON array order is intentionally different.
   assert.equal(validateModel(sequence).valid, true);
+  for (const messageKind of ['call', 'return', 'async']) {
+    const withKind = structuredClone(sequence);
+    withKind.edges[0].messageKind = messageKind;
+    assert.equal(validateModel(withKind).valid, true, messageKind);
+  }
+  const badKind = structuredClone(sequence);
+  badKind.edges[0].messageKind = 'broadcast';
+  assert.ok(validateModel(badKind).diagnostics.some((d) => d.code === 'INVALID_VALUE' && d.path === '/edges/0/messageKind'));
   sequence.edges[0].order = 1;
   assert.ok(validateModel(sequence).diagnostics.some((d) => d.code === 'INVALID_SEQUENCE'));
   sequence.edges[0].order = 4;
   sequence.edges[0].kind = 'call';
   assert.ok(validateModel(sequence).diagnostics.some((d) => d.code === 'INVALID_SEQUENCE'));
   invalid((m) => { m.edges[0].order = 1; }, 'INVALID_SEQUENCE');
+  invalid((m) => { m.edges[0].messageKind = 'return'; }, 'INVALID_SEQUENCE', '/edges/0/messageKind');
   invalid((m) => { m.edges[2].kind = 'contains'; }, 'INVALID_CONTAINMENT');
   invalid((m) => { m.edges[2].kind = 'contains'; m.edges[2].from = 'api'; m.edges[2].to = 'service'; }, 'INVALID_CONTAINMENT');
   invalid((m) => { m.edges[0].from = m.edges[0].to; }, 'INVALID_CONTAINMENT');

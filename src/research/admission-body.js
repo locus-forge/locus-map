@@ -5,6 +5,7 @@ const STAGE_RESULT_FIELDS = ['schemaVersion', 'contractVersion', 'stageId', 'att
 const STATUSES = ['accepted', 'revise', 'blocked'];
 const DEPTH_DECISIONS = ['expand', 'keep', 'external', 'exclude'];
 const CLAIM_STATUSES = ['current', 'proposed', 'unknown'];
+const SEQUENCE_MESSAGE_KINDS = ['call', 'return', 'async'];
 // The profile dictionary is materialized by the generator from contract/presentationProfile.js.
 const C4_TYPES_BY_KIND = {
     actor: ['Person'], 'external-system': ['Software System'], system: ['Software System'], application: ['Container'],
@@ -480,7 +481,7 @@ function validateRelationsPayload(contract, packet, payload, owner) {
     const componentIds = idsOf(packet.components);
     const sourceIds = idsOf(packet.sources);
     const relationsChecks = relations.flatMap((relation) => {
-        const fieldsCheck = checkFields(relation, `/payload/relations/${relation.id ?? '?'}`, ['id', 'from', 'to', 'action', 'kind', 'status', 'sourceIds'], ['condition', 'order', 'body', 'alternative', 'owner', 'data', 'notation'], owner);
+        const fieldsCheck = checkFields(relation, `/payload/relations/${relation.id ?? '?'}`, ['id', 'from', 'to', 'action', 'kind', 'status', 'sourceIds'], ['condition', 'order', 'messageKind', 'body', 'alternative', 'owner', 'data', 'notation'], owner);
         const unsupported = ['alternative', 'owner', 'data'].filter((field) => Object.hasOwn(relation ?? {}, field));
         const notationCheck = Object.hasOwn(relation, 'notation') ? notationDiagnostics(relation, 'edge').map(error => diagnostic(error.code, `/payload/relations/${relation.id}${error.path}`, error.message, owner)) : [];
         const unsupportedRelationSemanticsCheck = unsupported.length ? [diagnostic('UNSUPPORTED_RELATION_SEMANTICS', `/payload/relations/${relation?.id}`, `The current persisted Map edge cannot preserve ${unsupported.join(', ')}. Express data in action, model an alternative as its own conditioned relation, and keep write ownership in component responsibility.`, owner)] : [];
@@ -500,10 +501,12 @@ function validateRelationsPayload(contract, packet, payload, owner) {
         const decisionConditionRequiredCheck = relation?.kind === 'decision' && (typeof relation.condition !== 'string' || !relation.condition.trim()) ? [diagnostic('DECISION_CONDITION_REQUIRED', `/payload/relations/${relation?.id}/condition`, 'A decision relation needs an explicit guard or outcome condition.', owner)] : [];
         const invalidSequenceOrderCheck = relation?.kind === 'sequence' && (!Number.isInteger(relation.order) || relation.order < 1 || relation.order > contract.limits.maxRelations) ? [diagnostic('INVALID_SEQUENCE_ORDER', `/payload/relations/${relation?.id}/order`, `Sequence order must be an integer from 1 to ${contract.limits.maxRelations}.`, owner)] : [];
         const invalidSequenceOrderCheck2 = relation?.kind !== 'sequence' && Object.hasOwn(relation ?? {}, 'order') ? [diagnostic('INVALID_SEQUENCE_ORDER', `/payload/relations/${relation?.id}/order`, 'Only sequence relations can declare order.', owner)] : [];
+        const invalidSequenceMessageKindCheck = relation?.kind === 'sequence' && Object.hasOwn(relation ?? {}, 'messageKind') && !SEQUENCE_MESSAGE_KINDS.includes(relation.messageKind) ? [diagnostic('INVALID_SEQUENCE_MESSAGE_KIND', `/payload/relations/${relation?.id}/messageKind`, `Expected one of: ${SEQUENCE_MESSAGE_KINDS.join(', ')}.`, owner)] : [];
+        const invalidSequenceMessageKindCheck2 = relation?.kind !== 'sequence' && Object.hasOwn(relation ?? {}, 'messageKind') ? [diagnostic('INVALID_SEQUENCE_MESSAGE_KIND', `/payload/relations/${relation?.id}/messageKind`, 'Only sequence relations can declare messageKind.', owner)] : [];
         const unknownRelationEndpointCheck = !componentIds.includes(relation?.from) || !componentIds.includes(relation?.to) ? [diagnostic('UNKNOWN_RELATION_ENDPOINT', `/payload/relations/${relation?.id}`, 'Both relation endpoints must be accepted component IDs.', owner)] : [];
         const unknownSourceCheck = !knownValues(relation?.sourceIds, sourceIds) ? [diagnostic('UNKNOWN_SOURCE', `/payload/relations/${relation?.id}/sourceIds`, 'Relation evidence must name accepted source IDs.', owner)] : [];
         const invalidClaimStatusCheck = !CLAIM_STATUSES.includes(relation?.status) ? [diagnostic('INVALID_CLAIM_STATUS', `/payload/relations/${relation?.id}/status`, 'Relation status must be current, proposed, or unknown.', owner)] : [];
-        return fieldsCheck.concat(notationCheck, unsupportedRelationSemanticsCheck, fieldChecks, invalidRelationActionCheck, bodyCheck, invalidRelationConditionCheck, textCheck2, textCheck3, textCheck4, evidenceIdsCheck, invalidRelationKindCheck, decisionConditionRequiredCheck, invalidSequenceOrderCheck, invalidSequenceOrderCheck2, unknownRelationEndpointCheck, unknownSourceCheck, invalidClaimStatusCheck);
+        return fieldsCheck.concat(notationCheck, unsupportedRelationSemanticsCheck, fieldChecks, invalidRelationActionCheck, bodyCheck, invalidRelationConditionCheck, textCheck2, textCheck3, textCheck4, evidenceIdsCheck, invalidRelationKindCheck, decisionConditionRequiredCheck, invalidSequenceOrderCheck, invalidSequenceOrderCheck2, invalidSequenceMessageKindCheck, invalidSequenceMessageKindCheck2, unknownRelationEndpointCheck, unknownSourceCheck, invalidClaimStatusCheck);
     });
     const sequenceRelations = relations.filter((item) => item.kind === 'sequence' && Number.isInteger(item.order));
     const sequenceRelationsChecks = sequenceRelations.flatMap((relation, index) => {
@@ -650,7 +653,7 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
         const idsCheck5 = checkIds(view?.readerTaskIds, `/payload/views/${view?.id}/readerTaskIds`, contract, owner, contract.limits.maxReaderTasks);
         const nodeIds = Array.isArray(view?.nodeIds) ? view.nodeIds : [];
         const scenario = view.presentationProfile === SCENARIO_PROFILE;
-        const profileChecks = (scenario && !['semantic', 'decision'].includes(view.family) ? [diagnostic('SCENARIO_FAMILY', `/payload/views/${view.id}/family`, 'The scenario profile supports semantic or decision.', owner)] : [])
+        const profileChecks = (scenario && !['semantic', 'decision', 'sequence'].includes(view.family) ? [diagnostic('SCENARIO_FAMILY', `/payload/views/${view.id}/family`, 'The scenario profile supports semantic, decision, or sequence.', owner)] : [])
             .concat(checkProfileComponents(view.presentationProfile, packet.components.filter(record).filter(component => nodeIds.includes(component.id)), `/payload/views/${view.id}/nodeIds`, owner));
         const edgeIds = Array.isArray(view?.edgeIds) ? view.edgeIds : [];
         const claimIdsInView = Array.isArray(view?.claimIds) ? view.claimIds : [];

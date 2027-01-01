@@ -29,7 +29,19 @@ try {
     for (const edge of model.edges) {
       const arrow = scene.elements.find(element => element.id === semanticElementId('edge', edge.id));
       const expected = layout.edgeGeometry.get(edge.id);
-      assert(canonicalJson({ x: arrow.x, y: arrow.y, points: arrow.points }) === canonicalJson(expected), `${family}: geometry changed in conversion`);
+      if (family === 'sequence') {
+        assert(arrow.x === expected.x && arrow.y === expected.y
+          && canonicalJson(arrow.points[0]) === canonicalJson(expected.points[0])
+          && canonicalJson(arrow.points.at(-1)) === canonicalJson(expected.points.at(-1)),
+          `${family}: endpoints changed in conversion`);
+        const lastSeg = Math.hypot(
+          arrow.points.at(-1)[0] - arrow.points.at(-2)[0],
+          arrow.points.at(-1)[1] - arrow.points.at(-2)[1],
+        );
+        assert(lastSeg <= 32, `${family}: expected compact T-38 arrowhead inset <= 32`);
+      } else {
+        assert(canonicalJson({ x: arrow.x, y: arrow.y, points: arrow.points }) === canonicalJson(expected), `${family}: geometry changed in conversion`);
+      }
       const role = family === 'sequence' ? 'lifeline' : 'shape';
       assert(arrow.startBinding.elementId === semanticElementId('node', edge.from, role), `${family}: source binding changed`);
       assert(arrow.endBinding.elementId === semanticElementId('node', edge.to, role), `${family}: target binding changed`);
