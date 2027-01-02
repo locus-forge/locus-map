@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
-import { createProjectHistory, destinationTitle, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
+import { createProjectHistory, destinationTitle, originModelMismatch, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
 import { createViewChainState } from './viewChainState.js';
 import { FileMessage, InstalledViewChain } from './ViewChainViewer.jsx';
 import { projectContents } from './projectContents.js';
@@ -232,7 +232,16 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     } else setError(failure);
   };
   const openLatest = replacement?.route?.map && !pending && !refreshing
-    ? () => transition(replacement, undefined, { refreshCatalog: true, forceReopen: true })
+    ? () => transition(
+      { project: replacement.project, route: replacement.route, returnTo: replacement.returnTo },
+      undefined,
+      {
+        refreshCatalog: true,
+        forceReopen: true,
+        ...(replacement.expectedModelId && { expectedModelId: replacement.expectedModelId }),
+        ...(replacement.fromReturn && { fromReturn: true }),
+      },
+    )
     : undefined;
   const dismissMessage = () => error ? dismissError() : setWorkspaceError(null);
 
@@ -270,7 +279,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     return () => { installation?.dispose(); };
   }, [active?.installation]);
 
-  async function transition(entry, position, { builtVersion, discardDraft, refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false } = {}) {
+  async function transition(entry, position, { builtVersion, discardDraft, refresh = false, retryWrite = false, refreshCatalog = false, forceReopen = false, replaceCurrent = false, allowMissing = false, fallbackToEntry = false, preserveViewIfUnchanged = false, expectedModelId = null, fromReturn = false } = {}) {
     refreshRef.current?.abort();
     refreshRef.current = null;
     setRefreshing(false);
@@ -364,8 +373,30 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
         if (!route && index?.library?.sketches && !index?.library?.standalone) entry = { ...entry, sketchDraft: true };
       }
       entry = { ...entry, project: projectId, route, empty: !route && !entry.file && !entry.sketchDraft };
+      const originMismatchError = () => Object.assign(
+        new Error('This file now contains a different model. Check that you opened the intended map, then reopen the project.'),
+        { code: 'MODEL_ID_MISMATCH' },
+      );
       const member = route && index?.documents.find(item => item.id === route.map);
-      const missingState = route && index ? resolveMissingRouteState(index, route) : null;
+      if (fromReturn && member && originModelMismatch(member, { modelId: expectedModelId })) {
+        throw originMismatchError();
+      }
+      let canonicalizedRoute = false;
+      let missingState = route && index ? resolveMissingRouteState(index, route) : null;
+      if (
+        fromReturn
+        && missingState?.reason === 'view-not-found'
+        && member?.status === 'available'
+        && member.views?.length
+      ) {
+        const fallbackRoute = { map: member.id, view: member.views[0].id };
+        if (!sameProjectRoute(fallbackRoute, source?.entry?.route)) {
+          route = fallbackRoute;
+          entry = { ...entry, route };
+          canonicalizedRoute = true;
+          missingState = null;
+        }
+      }
       const canShowMissingScreen = Boolean(allowMissing || !source || source.missing || position !== undefined);
       let missing = false;
       if (missingState) {
@@ -379,7 +410,6 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           throw new Error('The address must identify an unbuilt topic source.');
         }
       }
-      let canonicalizedRoute = false;
       let missingNode;
       if (!missing && route && member?.status === 'available' && member.views?.length) {
         if (!route.view) {
@@ -539,6 +569,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           signal.throwIfAborted();
           if (route) {
             if (member.modelId && installation.model.id !== member.modelId) throw new Error('The document model does not match the project catalog.');
+            if (expectedModelId && installation.model.id !== expectedModelId) throw originMismatchError();
             installation.binding = {
               client, revision: saved.revision, path: saved.path, documentPath: saved.documentPath,
               originals: saved.originals, originalReveals: saved.originalReveals,
@@ -558,7 +589,21 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
             };
           }
         }
-        const viewId = route?.view ?? discardDraft?.viewId ?? installation.chain.rootViewId;
+        let viewId = route?.view ?? discardDraft?.viewId ?? installation.chain.rootViewId;
+        if (
+          fromReturn
+          && route
+          && !installation.scenes.has(viewId)
+          && installation.scenes.has(installation.chain.rootViewId)
+        ) {
+          const fallbackRoute = { map: route.map, view: installation.chain.rootViewId };
+          if (!sameProjectRoute(fallbackRoute, source?.entry?.route)) {
+            viewId = installation.chain.rootViewId;
+            route = fallbackRoute;
+            entry = { ...entry, route };
+            canonicalizedRoute = true;
+          }
+        }
         if (!installation.scenes.has(viewId)) throw new Error('The document has no such diagram.');
         if (route?.node && !installation.projected.get(viewId)?.nodes?.some(node => node.id === route.node)) {
           missingNode = route.node;
@@ -714,8 +759,15 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           nextError.rebuildFile = entry.file;
         }
         if (nextError.code === 'DOCUMENT_CHANGED' && !failure?.nestedCanvas) {
-          if (!explicitPath && route?.map) nextError.retryEntry = { project: projectId, route, returnTo: entry.returnTo };
-          else if (filePath && filePath === sourceFilePath()) nextError.retryEntry = source.entry;
+          if (!explicitPath && route?.map) {
+            nextError.retryEntry = {
+              project: projectId,
+              route,
+              returnTo: entry.returnTo,
+              ...(expectedModelId && { expectedModelId }),
+              ...(fromReturn && { fromReturn: true }),
+            };
+          } else if (filePath && filePath === sourceFilePath()) nextError.retryEntry = source.entry;
         }
         setError(nextError);
       }
@@ -857,11 +909,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     });
   };
 
-  const navigate = async (route, origin) => {
+  const navigate = async (route, origin, options) => {
     const source = activeRef.current?.entry;
     const insideSubpage = sameProjectRoute(source?.route, route) && !sameProjectRoute(source.returnTo?.route, route) && !sameProjectRoute(sectionEntry(catalogRef.current, route, contents), route);
     const returnTo = origin ?? (insideSubpage ? source.returnTo : null);
-    const committed = await transition({ route, returnTo }, undefined, { refresh: true });
+    const committed = await transition({ route, returnTo }, undefined, { refresh: true, ...options });
     const current = activeRef.current;
     if (committed && railOpen && window.innerWidth <= 600 && sameProjectRoute(current?.entry.route, route)
       && current.entry.route.node === route.node) {
@@ -1080,8 +1132,11 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const target = targets.get(destination.from.trigger);
     if (!target || target.disabled || !sameProjectRoute(target.destination.to, destination.to) || target.destination.to.node !== destination.to.node) return;
     const node = slot.installation.model.nodes.find(item => item.id === destination.from.trigger);
-    navigate(target.destination.to, { route: { map: slot.entry.route.map, view: slot.entry.route.view, ...(node && { node: node.id }) },
-      title: node?.label || slot.installation.model.title });
+    navigate(target.destination.to, {
+      route: { map: slot.entry.route.map, view: slot.entry.route.view, ...(node && { node: node.id }) },
+      title: node?.label || slot.installation.model.title,
+      modelId: slot.installation.model.id,
+    });
   };
   const resolveDetailPreview = useCallback(async target => {
     const destination = target?.destination;
@@ -1185,12 +1240,20 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     const slotReturnTo = projectReturnTarget(slotCatalog, slot.entry.route, slot.entry.returnTo, slotContents, slot.installation);
     const destination = visible && railOpen && slotReturnTo && slotContents?.destination(slot.entry.route);
     const parent = destination && slotContents.rowByKey.get(destination.ancestors.at(-1));
-    const returnInTree = Boolean(parent && !slotReturnTo.route.node && sameProjectRoute(parent, slotReturnTo.route)
+    const returnInTree = Boolean(parent && !slotReturnTo.route.node && !slotReturnTo.modelMismatch
+      && sameProjectRoute(parent, slotReturnTo.route)
       && !destination.ancestors.some(key => collapsedGroups.has(key)));
     const sketchReturn = slotReturnTo ? {
       inTree: returnInTree,
-      title: destinationTitle(slotCatalog?.documents?.find(doc => doc.id === slotReturnTo.route.map), slotReturnTo.route.view, slotReturnTo.title),
-      onReturn: () => navigate(slotReturnTo.route),
+      title: destinationTitle(
+        slotReturnTo.modelMismatch ? undefined : slotCatalog?.documents?.find(doc => doc.id === slotReturnTo.route.map),
+        slotReturnTo.route.view,
+        slotReturnTo.title,
+      ),
+      onReturn: () => navigate(slotReturnTo.route, undefined, {
+        fromReturn: true,
+        ...(slotReturnTo.modelId && { expectedModelId: slotReturnTo.modelId }),
+      }),
     } : null;
     const sketchMapId = slot.entry.route?.map;
     const sketchFolder = sketchMapId && slotContents?.locations?.get(sketchMapId);

@@ -316,8 +316,8 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
     view: viewById.get(viewId), depth,
   })), [controller, viewById]);
   const detailTargets = useMemo(() => project?.route
-    ? qualifiedDetailTargets(project.catalog, project.route, installation, project.returnTo?.route)
-    : chainDetailTargets(installation.chain, viewId), [installation, viewId, project?.catalog, project?.route, project?.returnTo?.route]);
+    ? qualifiedDetailTargets(project.catalog, project.route, installation, project.returnTo?.modelMismatch ? undefined : project.returnTo?.route)
+    : chainDetailTargets(installation.chain, viewId), [installation, viewId, project?.catalog, project?.route, project?.returnTo?.modelMismatch, project?.returnTo?.route]);
   const currentCamera = useCallback(() => cameraFromAppState(api.current?.getAppState()), []);
   const activeCanvas = openCanvas ? installation.canvases?.get?.(openCanvas.canvasId) ?? null : null;
   const canvasOpen = Boolean(openCanvas && activeCanvas);
@@ -602,8 +602,11 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
   const locatedNode = project?.route?.node && installation.model.nodes.find(node => node.id === project.route.node);
   const sharedCard = inspectedNode === undefined ? locatedNode : installation.model.nodes.find(node => node.id === inspectedNode);
   const returnTarget = project?.returnTo;
-  const returnTitle = returnTarget && destinationTitle(project.catalog.documents.find(doc => doc.id === returnTarget.route.map),
-    returnTarget.route.view, returnTarget.title);
+  const returnTitle = returnTarget && destinationTitle(
+    returnTarget.modelMismatch ? undefined : project.catalog.documents.find(doc => doc.id === returnTarget.route.map),
+    returnTarget.route.view,
+    returnTarget.title,
+  );
   const folder = project?.route && project.contents?.locations.get(project.route.map);
   const isDraft = Boolean(project?.route && project.contents?.isDraft?.has(project.route.map));
   const previous = controller.previousViewId ? viewById.get(controller.previousViewId) : null;
@@ -621,7 +624,14 @@ export function InstalledViewChain({ installation, busy, fileError, rebuildAvail
       ? { title: childPreviousView.title, onReturn: backInOpenCanvas }
       : { title: openCanvas.returnTo.title, onReturn: closeOpenCanvas })
     : returnTarget
-      ? { title: returnTitle, inTree: returnTarget.inTree, onReturn: () => project.navigate(returnTarget.route) }
+      ? {
+        title: returnTitle,
+        inTree: returnTarget.inTree,
+        onReturn: () => project.navigate(returnTarget.route, undefined, {
+          fromReturn: true,
+          ...(returnTarget.modelId && { expectedModelId: returnTarget.modelId }),
+        }),
+      }
       : null;
   const downloadLabel = 'Download a copy';
 
