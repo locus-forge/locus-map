@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
-import { createProjectHistory, destinationTitle, originModelMismatch, qualifiedDetailTargets, projectReturnTarget, refreshedSlotEntry, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
+import { activeTabEntry, createProjectHistory, destinationTitle, originModelMismatch, qualifiedDetailTargets, projectReturnTarget, refreshedSlotEntry, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
 import { createViewChainState } from './viewChainState.js';
 import { FileMessage, InstalledViewChain } from './ViewChainViewer.jsx';
 import { projectContents } from './projectContents.js';
@@ -347,6 +347,25 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     try {
       if (position === undefined) await runAttributed(() => wait(history.restore()), null);
       if (!entry) throw tagFailure(new Error('This history entry is no longer available.'), null);
+      if (
+        source
+        && entry === source.entry
+        && !switching
+        && position === undefined
+        && !forceReopen
+        && !refresh
+        && !retryWrite
+        && !refreshCatalog
+        && !discardDraft
+      ) {
+        flushSync(() => {
+          setStaged(null);
+          setPending(null);
+          setPrompt(null);
+          dismissError();
+        });
+        return true;
+      }
       let unavailable;
       if (switching || refreshCatalog || (!index && entry.project)) {
         const shouldRefreshInitial = Boolean(refreshCatalog || route?.view === unbuiltView);
@@ -1183,7 +1202,9 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
     if (id !== selected.current || pending) {
       const switchingTab = id !== selected.current;
       transition(
-        { project: id, route: switchingTab ? lastVisit.current.get(id) ?? readerPreferences(id).route : activeRef.current?.entry.route },
+        switchingTab
+          ? { project: id, route: lastVisit.current.get(id) ?? readerPreferences(id).route }
+          : activeTabEntry(activeRef.current?.entry, id),
         undefined,
         { fallbackToEntry: switchingTab },
       );
