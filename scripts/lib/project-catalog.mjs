@@ -1034,8 +1034,7 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
     return member;
   }
   let discovered;
-  let lastValidSections = null;
-  let lastValidModelIds = new Map();
+  let lastValidManifest = null;
   const retainedManifestNotice = 'Keeping the last valid locus-map.toml settings until the file is fixed and refreshed.';
   async function admit(next, { revalidate = false } = {}) {
     const registered = new Map();
@@ -1066,20 +1065,16 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
     }
     members = registered;
     unbuiltSources = nextUnbuiltSources;
-    if (next.manifestState === 'unavailable' && lastValidSections?.length) {
+    if (next.manifestState === 'unavailable' && lastValidManifest) {
       const retainedDiagnostics = next.diagnostics.map(item => {
         if (item.code !== 'FOLDER_CATALOG_UNAVAILABLE' || item.folder !== '') return item;
         const baseMessage = item.message.trimEnd();
         return { ...item, message: `${baseMessage}${baseMessage.includes('\n') ? '\n' : ' '}${retainedManifestNotice}` };
       });
-      discovered = { ...next, sections: lastValidSections, diagnostics: retainedDiagnostics, retainedManifest: true };
+      discovered = { ...next, sections: lastValidManifest.sections, diagnostics: retainedDiagnostics, retainedManifest: true };
     } else {
-      if (next.manifestState === 'valid') {
-        lastValidSections = next.sections?.length ? next.sections : null;
-        if (!lastValidSections) lastValidModelIds = new Map();
-      } else if (next.manifestState === 'absent') {
-        lastValidSections = null;
-        lastValidModelIds = new Map();
+      if (next.manifestState === 'absent' || (next.manifestState === 'valid' && !next.sections?.length)) {
+        lastValidManifest = null;
       }
       discovered = { ...next, retainedManifest: false };
     }
@@ -1265,8 +1260,8 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
         reportReference(folder, map, row, { modelId });
       }
     }
-    if (discovered.retainedManifest) {
-      for (const [map, previousModelId] of lastValidModelIds) {
+    if (discovered.retainedManifest && lastValidManifest) {
+      for (const [map, previousModelId] of lastValidManifest.modelIds) {
         if (allPinnedIdentities.has(map)) continue;
         const row = summaries.get(map)?.row;
         if (!row || row.status !== 'available' || row.modelId === previousModelId) continue;
@@ -1278,14 +1273,18 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
           message: `"${map}" now contains model "${row.modelId}" instead of "${previousModelId}". Fix locus-map.toml and refresh before using retained manifest settings for this path.`,
         });
       }
-    } else if (lastValidSections) {
-      const observed = new Map();
-      for (const [id, summary] of summaries) {
-        if (summary.row.status === 'available' && summary.row.modelId) {
-          observed.set(id, summary.row.modelId);
+    } else if (discovered.manifestState === 'valid') {
+      if (discovered.sections?.length) {
+        const modelIds = new Map();
+        for (const [id, summary] of summaries) {
+          if (summary.row.status === 'available' && summary.row.modelId) {
+            modelIds.set(id, summary.row.modelId);
+          }
         }
+        lastValidManifest = { sections: discovered.sections, modelIds };
+      } else {
+        lastValidManifest = null;
       }
-      lastValidModelIds = observed;
     }
 
     const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
@@ -1368,24 +1367,28 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
         && !globalUnavailable.has(RESERVED_MAIN_DOC_ID)
         && !conflictingPins.has(RESERVED_MAIN_DOC_ID)
       ) {
-        const currentTopics = buildProjectTopicsTree({
-          documents: discovered.documents,
-          sections,
-          summaries,
-          globalUnavailable,
-          libraryFolder: library.folder,
-        });
-        if (initialMainTopics === null) initialMainTopics = currentTopics;
-        mainFreshness = await inspectMainCatalogFreshness({
-          library: projectRoot,
-          repository: freshnessRepo,
-          extraBoundaries: freshnessExtraBoundaries,
-          document: RESERVED_MAIN_DOC_ID,
-          sourcePath: RESERVED_MAIN_SOURCE_PATH,
-          currentTopics,
-          openBaseline: initialMainTopics,
-          displayBase,
-        });
+        if (discovered.manifestState === 'unavailable') {
+          mainFreshness = { status: 'unknown' };
+        } else {
+          const currentTopics = buildProjectTopicsTree({
+            documents: discovered.documents,
+            sections,
+            summaries,
+            globalUnavailable,
+            libraryFolder: library.folder,
+          });
+          if (initialMainTopics === null) initialMainTopics = currentTopics;
+          mainFreshness = await inspectMainCatalogFreshness({
+            library: projectRoot,
+            repository: freshnessRepo,
+            extraBoundaries: freshnessExtraBoundaries,
+            document: RESERVED_MAIN_DOC_ID,
+            sourcePath: RESERVED_MAIN_SOURCE_PATH,
+            currentTopics,
+            openBaseline: initialMainTopics,
+            displayBase,
+          });
+        }
       }
     }
     return {
@@ -1429,6 +1432,9 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
       if (!pendingFreshness) {
         pendingFreshness = (async () => {
           if (check) await check();
+          if (discovered?.manifestState === 'unavailable') return { status: 'unknown' };
+          const manifestResult = await readLibraryManifest(projectRoot);
+          if (manifestResult.exists && manifestResult.error) return { status: 'unknown' };
           const snapshot = await buildProjectCatalogSnapshot(projectRoot.path, {
             name: library.name,
             folder: library.folder,
