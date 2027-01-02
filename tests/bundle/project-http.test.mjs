@@ -2590,6 +2590,114 @@ test('refresh retains last valid manifest settings on transient TOML corruption 
     title: 'Payments',
   });
 
+  // 1b. A non-refresh read from another tab during file removal/replacement must not erase
+  //     retained model identities, resurrect removed files, or block restoring the same model.
+  const payMapId = 'payments/gateway/gateway.locus-map.json';
+  const ordMapId = 'orders/gateway/gateway.locus-map.json';
+  for (const ordinaryRead of [false, true]) {
+    const other = path.join(base, ordinaryRead ? 'with-reader' : 'no-reader');
+    await fs.cp(repo, other, { recursive: true });
+    const otherLib = path.join(other, '.locus-map');
+    const service = await startMapViewer({ libraryRoot: other, distDir, readOnly: true });
+    try {
+      const reader = createProjectClient({ url: service.url });
+      const secondTab = createProjectClient({ url: service.url });
+      const before = await reader.readCatalog();
+      assert.equal(before.documents.find(row => row.id === payMapId)?.modelId, 'payments-gateway');
+      await fs.writeFile(path.join(otherLib, 'locus-map.toml'), 'version = [\n');
+      await fs.rm(path.join(otherLib, payMapId));
+      await fs.rm(path.join(otherLib, ordMapId));
+      if (ordinaryRead) {
+        const partial = await secondTab.readCatalog();
+        assert.equal(partial.documents.find(row => row.id === payMapId)?.status, 'unavailable');
+      }
+      const removed = await reader.readCatalog({ refresh: true });
+      assert.ok(removed.diagnostics.some(d => d.message.includes('Keeping the last valid')));
+      assert.equal(removed.documents.some(row => row.id === payMapId || row.id === ordMapId), false);
+      await atomicReplace(path.join(otherLib, payMapId), impostorPayGwJson);
+      await atomicReplace(path.join(otherLib, ordMapId), impostorOrdGwJson);
+      const suspect = await reader.readCatalog({ refresh: true });
+      assert.equal(suspect.documents.find(d => d.id === ordMapId)?.pinUnavailable, true);
+      assert.equal(
+        suspect.documents.find(d => d.id === payMapId)?.pinUnavailable,
+        true,
+        `unrelated model received a retained route after ordinaryRead=${ordinaryRead}`,
+      );
+      assert.ok(suspect.diagnostics.some(d => d.code === 'MODEL_ID_MISMATCH' && d.folder === 'payments/gateway'));
+      assert.equal(suspect.links.some(link => [payMapId, ordMapId].includes(link.to.map)), false);
+      assert.notEqual(projectReturnTarget(suspect, auditRoute, null, projectContents(suspect))?.route?.map, payMapId);
+
+      // Restoring the original models while locus-map.toml stays broken recovers cleanly.
+      if (ordinaryRead) {
+        await fs.rm(path.join(otherLib, payMapId));
+        await fs.rm(path.join(otherLib, ordMapId));
+        await reader.readCatalog({ refresh: true });
+        await atomicReplace(path.join(otherLib, payMapId), payGwJson);
+        await atomicReplace(path.join(otherLib, ordMapId), ordGwJson);
+        const restored = await reader.readCatalog({ refresh: true });
+        assert.equal(restored.documents.find(d => d.id === payMapId)?.status, 'available');
+        assert.equal(restored.documents.find(d => d.id === payMapId)?.pinUnavailable, undefined);
+        assert.equal(restored.diagnostics.some(d => d.code === 'MODEL_ID_MISMATCH'), false);
+        assert.deepEqual(projectReturnTarget(restored, auditRoute, null, projectContents(restored)), {
+          route: { map: payMapId, view: 'overview' },
+          title: 'Payments Gateway',
+        });
+      }
+    } finally {
+      await service.close({ force: true });
+    }
+  }
+
+  // 1c. A transient read failure during a valid refresh must keep the admitted model identity
+  //     for that path so recovering the same model works while a later broken-manifest foreign
+  //     replacement is still rejected.
+  {
+    const transientDir = path.join(base, 'transient-read-failure');
+    await fs.cp(repo, transientDir, { recursive: true });
+    const transientLib = path.join(transientDir, '.locus-map');
+    const service = await startMapViewer({ libraryRoot: transientDir, distDir, readOnly: true });
+    try {
+      const reader = createProjectClient({ url: service.url });
+      await reader.readCatalog();
+      await atomicReplace(path.join(transientLib, payMapId), '{"truncated"');
+      const failedRead = await reader.readCatalog({ refresh: true });
+      assert.equal(failedRead.documents.find(d => d.id === payMapId)?.status, 'unavailable');
+      await fs.writeFile(path.join(transientLib, 'locus-map.toml'), 'version = [\n');
+      const stillUnavailable = await reader.readCatalog({ refresh: true });
+      assert.ok(stillUnavailable.diagnostics.some(d => d.message.includes('Keeping the last valid')));
+      assert.equal(stillUnavailable.documents.find(d => d.id === payMapId)?.status, 'unavailable');
+      assert.equal(stillUnavailable.diagnostics.some(d => d.code === 'MODEL_ID_MISMATCH'), false);
+      await atomicReplace(path.join(transientLib, payMapId), payGwJson);
+      const sameModelRecovered = await reader.readCatalog({ refresh: true });
+      assert.equal(sameModelRecovered.documents.find(d => d.id === payMapId)?.status, 'available');
+      assert.equal(sameModelRecovered.documents.find(d => d.id === payMapId)?.pinUnavailable, undefined);
+      assert.deepEqual(projectReturnTarget(sameModelRecovered, auditRoute, null, projectContents(sameModelRecovered)), {
+        route: { map: payMapId, view: 'overview' },
+        title: 'Payments Gateway',
+      });
+      await fs.rm(path.join(transientLib, payMapId));
+      const absent = await reader.readCatalog({ refresh: true });
+      assert.equal(absent.documents.some(d => d.id === payMapId), false);
+      await atomicReplace(path.join(transientLib, payMapId), impostorPayGwJson);
+      const foreign = await reader.readCatalog({ refresh: true });
+      assert.equal(foreign.documents.find(d => d.id === payMapId)?.pinUnavailable, true);
+      assert.ok(foreign.diagnostics.some(d => d.code === 'MODEL_ID_MISMATCH' && d.folder === 'payments/gateway'));
+      assert.notEqual(projectReturnTarget(foreign, auditRoute, null, projectContents(foreign))?.route?.map, payMapId);
+      await fs.rm(path.join(transientLib, payMapId));
+      await reader.readCatalog({ refresh: true });
+      await atomicReplace(path.join(transientLib, payMapId), payGwJson);
+      const recovered = await reader.readCatalog({ refresh: true });
+      assert.equal(recovered.documents.find(d => d.id === payMapId)?.status, 'available');
+      assert.equal(recovered.documents.find(d => d.id === payMapId)?.pinUnavailable, undefined);
+      assert.deepEqual(projectReturnTarget(recovered, auditRoute, null, projectContents(recovered)), {
+        route: { map: payMapId, view: 'overview' },
+        title: 'Payments Gateway',
+      });
+    } finally {
+      await service.close({ force: true });
+    }
+  }
+
   // 2. Truncated TOML during refresh retains THIS library's last valid settings with an explicit warning.
   await fs.writeFile(tomlPath, manifestFor('payments/gateway').replace('parent = "payments/gateway"', 'parent = "orders/gate'));
   const cat2 = await client.readCatalog({ refresh: true });
@@ -2802,7 +2910,8 @@ test('refresh retains last valid manifest settings on transient TOML corruption 
   );
 
   // 8d. Startup window (F1): if locus-map.toml breaks and an unpinned map is replaced with a foreign model
-  //     BEFORE the first catalog() call, unverified startup sections must NOT be retained.
+  //     BEFORE the first catalog() call, unverified startup sections/paths must never grant retained routes
+  //     on either direct catalog(true) or the real viewer catalog(false) -> catalog(true) sequence.
   await atomicReplace(tomlPath, manifestFor('payments/gateway'));
   const startupProj = await openProjectLibrary({ directory: repo });
   t.after(() => startupProj.close());
@@ -2814,10 +2923,37 @@ test('refresh retains last valid manifest settings on transient TOML corruption 
     startupCat.diagnostics.find(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE')?.message ?? '',
     /Keeping the last valid/u,
   );
-  assert.equal(startupCat.links.some(link => !link.inferred && link.to.map === 'payments/gateway/gateway.locus-map.json'), false);
+  assert.equal(startupCat.links.some(link => !link.inferred && link.to.map === payMapId), false);
+
+  for (const sameInode of [false, true]) {
+    await atomicReplace(payGwPath, payGwJson);
+    await atomicReplace(tomlPath, manifestFor('payments/gateway'));
+    const startupViewer = await startMapViewer({ libraryRoot: repo, distDir, readOnly: true });
+    try {
+      const startupClient = createProjectClient({ url: startupViewer.url });
+      await fs.writeFile(tomlPath, 'parent = "unterminated\n');
+      if (sameInode) await fs.writeFile(payGwPath, impostorPayGwJson);
+      else await atomicReplace(payGwPath, impostorPayGwJson);
+      await startupClient.readCatalog();
+      const startupRefreshed = await startupClient.readCatalog({ refresh: true });
+      assert.deepEqual(startupRefreshed.sections, [], `startup sameInode=${sameInode} must stay cold-broken`);
+      assert.doesNotMatch(
+        startupRefreshed.diagnostics.find(item => item.code === 'FOLDER_CATALOG_UNAVAILABLE')?.message ?? '',
+        /Keeping the last valid/u,
+      );
+      assert.equal(startupRefreshed.links.some(link => !link.inferred && link.to.map === payMapId), false);
+      assert.notEqual(
+        projectReturnTarget(startupRefreshed, auditRoute, null, projectContents(startupRefreshed))?.route?.map,
+        payMapId,
+      );
+    } finally {
+      await startupViewer.close({ force: true });
+    }
+  }
 
   // 8e. Post-create() window (F1): project.create() calling admit() on a newly added manifest v2 + brand-new map
-  //     must NOT promote unverified v2 sections before index() observes the new map's modelId.
+  //     must NOT promote unverified v2 sections before catalog(true), even if another tab calls catalog(false)
+  //     with either an atomic replacement or a same-inode overwrite.
   await atomicReplace(payGwPath, payGwJson);
   await atomicReplace(tomlPath, manifestFor('payments/gateway'));
   const createProj = await openProjectLibrary({ directory: repo });
@@ -2845,13 +2981,71 @@ test('refresh retains last valid manifest settings on transient TOML corruption 
     await atomicReplace(tomlPath, settlementLinkManifest);
     const minimalSketch = JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements: [], appState: {}, files: {} });
     await createProj.create('notes/draft-sketch', minimalSketch);
-    // Break TOML and replace newly added settlement map with a foreign model before catalog(true):
-    // retained manifest stays at verified v1 (not unverified v2), so settlement impostor never inherits v2's link.
+    // Break TOML and replace newly added settlement map (same-inode overwrite AND non-refresh catalog(false)):
+    // retained manifest must remain at verified v1 (not unverified v2).
     await fs.writeFile(tomlPath, 'parent = "unterminated\n');
-    await atomicReplace(settlementPath, settlementImpostorJson);
+    await fs.writeFile(settlementPath, settlementImpostorJson);
+    await createProj.catalog();
     const postCreateCat = await createProj.catalog(true);
     assert.equal(postCreateCat.links.some(link => !link.inferred && link.to.map === 'settlement/settlement.locus-map.json'), false);
+    assert.equal(postCreateCat.links.some(link => !link.inferred && link.to.map === payMapId), true);
   } finally {
     await createProj.close();
+  }
+
+  // 8f. Unverified manifest-referenced paths on a valid refresh (never-read truncated JSON, unbuilt .mjs,
+  //     or absent/deleted file) must NOT inherit retained links or parent Return targets if a foreign model
+  //     appears at that path after locus-map.toml breaks, and must recover once locus-map.toml is fixed.
+  for (const mode of ['truncated', 'unbuilt', 'deleted']) {
+    const unverifiedDir = path.join(base, `unverified-${mode}`);
+    await fs.cp(repo, unverifiedDir, { recursive: true });
+    const unverifiedLib = path.join(unverifiedDir, '.locus-map');
+    const targetPath = path.join(unverifiedLib, payMapId);
+    const targetSourcePath = path.join(unverifiedLib, 'payments/gateway/gateway.mjs');
+    await atomicReplace(path.join(unverifiedLib, 'locus-map.toml'), manifestFor('payments/gateway'));
+    await atomicReplace(targetPath, payGwJson);
+    if (mode === 'truncated') {
+      await fs.writeFile(targetPath, '{"truncated"');
+    } else if (mode === 'unbuilt') {
+      await fs.rm(targetPath);
+      await fs.writeFile(targetSourcePath, 'export default {};\n');
+    }
+    const proj = await openProjectLibrary({ directory: unverifiedDir });
+    try {
+      await proj.catalog();
+      if (mode === 'deleted') {
+        await fs.rm(targetPath);
+        const deletedOnValid = await proj.catalog(true);
+        assert.equal(deletedOnValid.documents.some(doc => doc.id === payMapId), false);
+      }
+      await fs.writeFile(path.join(unverifiedLib, 'locus-map.toml'), 'version = [\n');
+      if (mode === 'unbuilt') await fs.rm(targetSourcePath);
+      if (mode === 'truncated') {
+        // Also exercise same-inode overwrite + second-tab non-refresh catalog(false) (F1a).
+        await fs.writeFile(targetPath, impostorPayGwJson);
+        await proj.catalog();
+      } else {
+        await atomicReplace(targetPath, impostorPayGwJson);
+      }
+      const retainedCat = { ...await proj.catalog(true), library: proj.library };
+      assert.equal(
+        retainedCat.documents.find(doc => doc.id === payMapId)?.pinUnavailable,
+        true,
+        `unverified ${mode} path must not inherit retained manifest settings`,
+      );
+      assert.ok(retainedCat.diagnostics.some(d => d.code === 'MODEL_ID_MISMATCH' && d.folder === 'payments/gateway'));
+      assert.equal(retainedCat.links.some(link => !link.inferred && link.to.map === payMapId), false);
+      assert.notEqual(
+        projectReturnTarget(retainedCat, auditRoute, null, projectContents(retainedCat))?.route?.map,
+        payMapId,
+      );
+      // Fixing locus-map.toml and refreshing admits the current file cleanly.
+      await atomicReplace(path.join(unverifiedLib, 'locus-map.toml'), manifestFor('payments/gateway'));
+      const fixedCat = { ...await proj.catalog(true), library: proj.library };
+      assert.equal(fixedCat.documents.find(doc => doc.id === payMapId)?.pinUnavailable, undefined);
+      assert.equal(fixedCat.diagnostics.some(d => d.code === 'MODEL_ID_MISMATCH'), false);
+    } finally {
+      await proj.close();
+    }
   }
 });
