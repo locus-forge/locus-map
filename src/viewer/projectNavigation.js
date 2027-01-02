@@ -187,9 +187,36 @@ export function sectionEntry(catalog, route, contents) {
   return null;
 }
 
+export function originModelMismatch(doc, origin) {
+  if (!doc || !origin) return false;
+  if (doc.pinUnavailable || doc.pinConflict) return true;
+  return Boolean(origin.modelId && doc.modelId && doc.modelId !== origin.modelId);
+}
+
 export function projectReturnTarget(catalog, route, origin, contents, installation) {
   if (!route || !catalog) return null;
-  if (origin && !sameProjectRoute(origin.route, route)) return origin;
+  if (origin && !sameProjectRoute(origin.route, route)) {
+    const originDoc = catalog.documents?.find(member => member.id === origin.route.map);
+    if (originModelMismatch(originDoc, origin)) {
+      return { ...origin, modelMismatch: true };
+    }
+    const missingOriginView = Boolean(
+      originDoc?.status === 'available'
+      && Array.isArray(originDoc.views)
+      && originDoc.views.length > 0
+      && origin.route.view
+      && !originDoc.views.some(view => view.id === origin.route.view),
+    );
+    if (!missingOriginView) return origin;
+    const fallbackRoute = { map: originDoc.id, view: originDoc.views[0].id };
+    if (!sameProjectRoute(fallbackRoute, route)) {
+      return {
+        route: fallbackRoute,
+        title: originDoc.title || fallbackRoute.view,
+        ...(origin.modelId && { modelId: origin.modelId }),
+      };
+    }
+  }
 
   const chain = installation?.chain;
   if (chain && route.view !== chain.rootViewId && chain.views?.some(view => view.id === route.view)) {

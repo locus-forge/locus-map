@@ -4,6 +4,7 @@ import { readLaunch } from '../../src/viewer/launch.js';
 import { pageKey, projectContents, unbuiltView } from '../../src/viewer/projectContents.js';
 import {
   createProjectHistory,
+  originModelMismatch,
   qualifiedDetailTargets,
   projectReturnTarget,
   readProjectRoute,
@@ -1604,5 +1605,180 @@ test('projectReturnTarget prefers Contents hierarchy, library entry, and interna
   assert.deepEqual(
     projectReturnTarget(chainCatalog, { map: 'engine/engine.locus-map.json', view: 'overview' }, null, chainContents, installation),
     { route: connectionsRoute, title: 'Connections' },
+  );
+});
+
+test('projectReturnTarget adapts click origin on same-model view changes and flags foreign models without falling through to direct-entry parents', () => {
+  const payGw = 'payments/gateway/gateway.locus-map.json';
+  const ordGw = 'orders/gateway/gateway.locus-map.json';
+  const audit = 'payments/gateway/audit/audit.locus-map.json';
+  const pay = 'payments/payments.locus-map.json';
+  const main = 'main/main.locus-map.json';
+  const auditRoute = { map: audit, view: 'audit' };
+  const payOrigin = {
+    route: { map: payGw, view: 'overview', node: 'payment-ledger' },
+    title: 'Payment Ledger',
+    modelId: 'payments-gateway',
+  };
+  const ordOrigin = {
+    route: { map: ordGw, view: 'orders-gateway', node: 'payment-ledger' },
+    title: 'Orders Same-ID',
+    modelId: 'orders-gateway',
+  };
+
+  const makeCatalog = (
+    payDoc,
+    ordDoc = {
+      id: ordGw,
+      modelId: 'orders-gateway',
+      title: 'Orders Gateway',
+      status: 'available',
+      views: [{ id: 'orders-gateway', title: 'Orders Gateway' }],
+    },
+  ) => ({
+    library: { folder: '.locus-map', scoped: false },
+    entry: { map: main, view: 'main' },
+    sections: [
+      { folder: '', entry: { map: main, view: 'main' } },
+      { folder: 'payments', title: 'Payments' },
+      { folder: 'payments/gateway', parent: 'payments' },
+      { folder: 'payments/gateway/audit', parent: 'payments/gateway' },
+    ],
+    documents: [
+      { id: main, modelId: 'atlas-main', title: 'Atlas Main', status: 'available', views: [{ id: 'main', title: 'Main' }] },
+      { id: pay, modelId: 'payments', title: 'Payments', status: 'available', views: [{ id: 'payments', title: 'Payments' }] },
+      ...(payDoc ? [payDoc] : []),
+      { id: audit, modelId: 'payments-audit', title: 'Audit', status: 'available', views: [{ id: 'audit', title: 'Audit' }] },
+      ...(ordDoc ? [ordDoc] : []),
+    ],
+    links: [],
+  });
+
+  // Same view & modelId (card removed on disk triggers missing-card notice on transition): preserve exact origin.
+  const sameViewCat = makeCatalog({
+    id: payGw,
+    modelId: 'payments-gateway',
+    title: 'Payments Gateway',
+    status: 'available',
+    views: [{ id: 'overview', title: 'Overview' }],
+  });
+  assert.deepEqual(projectReturnTarget(sameViewCat, auditRoute, payOrigin, projectContents(sameViewCat)), payOrigin);
+
+  // Renamed view on same modelId: adapt to current root view of the SAME source map and preserve modelId.
+  const renamedViewCat = makeCatalog({
+    id: payGw,
+    modelId: 'payments-gateway',
+    title: 'Payments Gateway',
+    status: 'available',
+    views: [{ id: 'overview-v2', title: 'Overview v2' }],
+  });
+  assert.deepEqual(projectReturnTarget(renamedViewCat, auditRoute, payOrigin, projectContents(renamedViewCat)), {
+    route: { map: payGw, view: 'overview-v2' },
+    title: 'Payments Gateway',
+    modelId: 'payments-gateway',
+  });
+
+  // Multi-view source removes origin view leaving 'summary' (same modelId): stays on same source map.
+  const removedViewCat = makeCatalog({
+    id: payGw,
+    modelId: 'payments-gateway',
+    title: 'Payments Gateway',
+    status: 'available',
+    views: [{ id: 'summary', title: 'Summary' }],
+  });
+  assert.deepEqual(projectReturnTarget(removedViewCat, auditRoute, payOrigin, projectContents(removedViewCat)), {
+    route: { map: payGw, view: 'summary' },
+    title: 'Payments Gateway',
+    modelId: 'payments-gateway',
+  });
+
+  // Non-parent sibling origin with renamed view stays on sibling map (never jumps to declared parent).
+  const siblingRenamedCat = makeCatalog(
+    {
+      id: payGw,
+      modelId: 'payments-gateway',
+      title: 'Payments Gateway',
+      status: 'available',
+      views: [{ id: 'overview', title: 'Overview' }],
+    },
+    {
+      id: ordGw,
+      modelId: 'orders-gateway',
+      title: 'Orders Gateway',
+      status: 'available',
+      views: [{ id: 'orders-gateway-v2', title: 'Orders Gateway v2' }],
+    },
+  );
+  assert.deepEqual(projectReturnTarget(siblingRenamedCat, auditRoute, ordOrigin, projectContents(siblingRenamedCat)), {
+    route: { map: ordGw, view: 'orders-gateway-v2' },
+    title: 'Orders Gateway',
+    modelId: 'orders-gateway',
+  });
+
+  // Deleted or unavailable source map keeps origin so transition reports explicit unavailability without redirect.
+  const deletedCat = makeCatalog(null);
+  assert.deepEqual(projectReturnTarget(deletedCat, auditRoute, payOrigin, projectContents(deletedCat)), payOrigin);
+  const unavailableCat = makeCatalog({
+    id: payGw,
+    modelId: 'payments-gateway',
+    title: 'Payments Gateway',
+    status: 'unavailable',
+    views: [],
+  });
+  assert.deepEqual(projectReturnTarget(unavailableCat, auditRoute, payOrigin, projectContents(unavailableCat)), payOrigin);
+
+  // Valid manifest where path was recreated with a DIFFERENT modelId (reusing parent, view, and card ID):
+  // click origin stays bound and flagged modelMismatch (never falls through to declaredParent impostor or redirects),
+  // while direct entry (origin = null) still follows the valid recreated parent unchanged.
+  const recreatedForeignDoc = {
+    id: payGw,
+    modelId: 'impostor-pay-gw',
+    title: 'Impostor Gateway',
+    status: 'available',
+    views: [{ id: 'overview', title: 'Overview' }],
+  };
+  const recreatedForeignCat = makeCatalog(recreatedForeignDoc);
+  const recreatedContents = projectContents(recreatedForeignCat);
+  assert.equal(originModelMismatch(recreatedForeignDoc, payOrigin), true);
+  assert.deepEqual(projectReturnTarget(recreatedForeignCat, auditRoute, payOrigin, recreatedContents), {
+    ...payOrigin,
+    modelMismatch: true,
+  });
+  assert.deepEqual(projectReturnTarget(recreatedForeignCat, auditRoute, null, recreatedContents), {
+    route: { map: payGw, view: 'overview' },
+    title: 'Impostor Gateway',
+  });
+
+  // Broken TOML pinUnavailable foreign modelId: click origin flags modelMismatch (no silent redirect to payments),
+  // while direct entry skips pinUnavailable impostor and uses surviving ancestor payments.
+  const pinnedImpostorDoc = { ...recreatedForeignDoc, pinUnavailable: true };
+  const pinnedImpostorCat = makeCatalog(pinnedImpostorDoc);
+  const pinnedImpostorContents = projectContents(pinnedImpostorCat);
+  assert.equal(originModelMismatch(pinnedImpostorDoc, payOrigin), true);
+  assert.deepEqual(projectReturnTarget(pinnedImpostorCat, auditRoute, payOrigin, pinnedImpostorContents), {
+    ...payOrigin,
+    modelMismatch: true,
+  });
+  assert.deepEqual(projectReturnTarget(pinnedImpostorCat, auditRoute, null, pinnedImpostorContents), {
+    route: { map: pay, view: 'payments' },
+    title: 'Payments',
+  });
+
+  // Same-map multi-view click where renamed view collapses to current route does not self-loop.
+  const sameMapOrigin = {
+    route: { map: payGw, view: 'old-overview', node: 'payment-ledger' },
+    title: 'Payment Ledger',
+    modelId: 'payments-gateway',
+  };
+  const collapsedCat = makeCatalog({
+    id: payGw,
+    modelId: 'payments-gateway',
+    title: 'Payments Gateway',
+    status: 'available',
+    views: [{ id: 'detail', title: 'Detail' }],
+  });
+  assert.deepEqual(
+    projectReturnTarget(collapsedCat, { map: payGw, view: 'detail' }, sameMapOrigin, projectContents(collapsedCat)),
+    { route: { map: pay, view: 'payments' }, title: 'Payments' },
   );
 });
