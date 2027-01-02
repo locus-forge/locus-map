@@ -75,7 +75,7 @@
       "limits": [
         "Author declarations must preserve accepted identities, directions, guards, claims, coverage and budgets. Fixing meaning requires research and independent acceptance again.",
         "semantic/decision require deferred synchronous arrange; component/sequence omit arrange and retain their family-owned placement. Profile/family combinations remain subject to Map admission.",
-        "--single-diagram requires exactly one view with empty links. The low-level build without that flag retains explicitly requested multi-view integration.",
+        "--single-diagram requires exactly one view with empty links. Omitting --single-diagram (and locus-map-compact with instructions.schemaVersion 5 when delivery permits navigation or static-images) builds verified 1–32-view acyclic reachable overview-to-child view chains over one canonical model via map.fromPacket({diagram, arrange, layout, views}) or explicit declarations.",
         "A full build requires a real browser. The separate Pi workflow still requires its explicit chromiumPath. Packet validation or deterministic author-worker execution does not prove a native model run, actual source reading or reader acceptance."
       ],
       "docs": [

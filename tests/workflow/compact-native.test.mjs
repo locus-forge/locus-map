@@ -413,7 +413,7 @@ test('a call still running when finish starts is named as unfinished work', asyn
   });
 });
 
-test('recorded instructions1 uses its original exact typed schema; a fresh run requires instructions4', async (t) => {
+test('recorded instructions1 uses its original exact typed schema; a fresh run requires instructions5', async (t) => {
   const { readCompactNative } = await import('../../scripts/lib/workflow/compact-native-evidence.mjs');
   const { mapInputSchema } = await import('../../scripts/lib/workflow/schemas.mjs');
   const { contract } = await import('./fixtures.mjs');
@@ -422,14 +422,14 @@ test('recorded instructions1 uses its original exact typed schema; a fresh run r
   const native = await readCompactNative({ projectRoot: f.projectRoot, runId: f.runId, terminalRequired: true }, contract);
   assert.equal(native.input.instructions.schemaVersion, 1);
   assert.deepEqual(f.binding.typedInput.schema.properties.instructions.properties.schemaVersion.enum, [1]);
-  assert.deepEqual(mapInputSchema(contract, {compact:true}).properties.instructions.properties.schemaVersion.enum, [4]);
+  assert.deepEqual(mapInputSchema(contract, {compact:true}).properties.instructions.properties.schemaVersion.enum, [5]);
   const context={projectRoot:f.projectRoot,inputRef:native.inputRef,label:'',unitId:''};
   const old=await loadCompactPrefix(context,{terminalRequired:true,historical:true});
   assert.equal(old.state.packet.projection.views.length,2);
   await assert.rejects(loadCompactPrefix(context,{terminalRequired:true}),error=>error.code==='METHOD_CHANGED');
 });
 
-test('actual compact finish CLI preserves SINGLE_DIAGRAM_REQUIRED before publishing a physical response', async (t) => {
+test('actual compact finish CLI admits multi-level overview-to-child under instructions5 and refuses unreachable child views before publishing', async (t) => {
   const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
   const { fileURLToPath } = await import('node:url');
@@ -437,17 +437,31 @@ test('actual compact finish CLI preserves SINGLE_DIAGRAM_REQUIRED before publish
   const { researchResponse } = await import('./compact-fixtures.mjs');
   const { startCompactAdmission } = await import('../../scripts/lib/workflow/compact-admission.mjs');
   const { contract } = await import('./fixtures.mjs');
-  const f = await compactNativeFixture({version:5,activeResearch:true});
-  t.after(f.dispose);
   const cli = fileURLToPath(new URL('../../scripts/lib/workflow/compact-native.mjs',import.meta.url));
-  const context=JSON.stringify({projectRoot:f.projectRoot,inputRef:f.inputRef,label:'p1-research',unitId:''});
   const run=promisify(execFile);
-  const prepared=JSON.parse((await run(process.execPath,[cli,'--context',context,'--action','prepare'])).stdout);
-  const assignment=JSON.parse(await readFile(prepared.assignmentPath,'utf8'));
-  const historical=structuredClone(f.input); historical.instructions.schemaVersion=1;
-  const multi=researchResponse(historical,startCompactAdmission(contract));
-  await writeFile(assignment.proposalPath,JSON.stringify(multi));
-  await assert.rejects(run(process.execPath,[cli,'--context',context,'--action','finish','--proposal',assignment.proposalPath]),
-    error=>error.code===2 && error.stderr.includes('compact-native: SINGLE_DIAGRAM_REQUIRED:'));
-  await assert.rejects(access(resolve(assignment.proposalPath,'../final-response.json')),error=>error.code==='ENOENT');
+
+  const badFixture = await compactNativeFixture({version:5,activeResearch:true});
+  t.after(badFixture.dispose);
+  const badContext=JSON.stringify({projectRoot:badFixture.projectRoot,inputRef:badFixture.inputRef,label:'p1-research',unitId:''});
+  const badPrepared=JSON.parse((await run(process.execPath,[cli,'--context',badContext,'--action','prepare'])).stdout);
+  const badAssignment=JSON.parse(await readFile(badPrepared.assignmentPath,'utf8'));
+  const multiTemplate=researchResponse({ ...badFixture.input, multiViewFixture: true },startCompactAdmission(contract));
+  const unreachable=structuredClone(multiTemplate);
+  unreachable.payload.stages.at(-1).payload.projection.links = [];
+  await writeFile(badAssignment.proposalPath,JSON.stringify(unreachable));
+  await assert.rejects(run(process.execPath,[cli,'--context',badContext,'--action','finish','--proposal',badAssignment.proposalPath]),
+    error=>error.code===2 && error.stderr.includes('UNREACHABLE_VIEW'));
+  await assert.rejects(access(resolve(badAssignment.proposalPath,'../final-response.json')),error=>error.code==='ENOENT');
+
+  const okFixture = await compactNativeFixture({version:5,activeResearch:true});
+  t.after(okFixture.dispose);
+  const okContext=JSON.stringify({projectRoot:okFixture.projectRoot,inputRef:okFixture.inputRef,label:'p1-research',unitId:''});
+  const okPrepared=JSON.parse((await run(process.execPath,[cli,'--context',okContext,'--action','prepare'])).stdout);
+  const okAssignment=JSON.parse(await readFile(okPrepared.assignmentPath,'utf8'));
+  const validMulti=researchResponse({ ...okFixture.input, multiViewFixture: true },startCompactAdmission(contract));
+  await writeFile(okAssignment.proposalPath,JSON.stringify(validMulti));
+  const receipt=JSON.parse((await run(process.execPath,[cli,'--context',okContext,'--action','finish','--proposal',okAssignment.proposalPath])).stdout);
+  assert.equal(receipt.status,'accepted');
+  const saved=JSON.parse(await readFile(resolve(okAssignment.proposalPath,'../final-response.json'),'utf8'));
+  assert.equal(saved.proposal.payload.stages.at(-1).payload.projection.views.length,2);
 });
