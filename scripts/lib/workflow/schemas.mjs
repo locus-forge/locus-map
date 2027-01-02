@@ -115,11 +115,11 @@ function preparedMapFields(contract, instructionVersion, reuseKept) {
 }
 export function mapInputSchema(
   contract,
-  { compact = false, version = compact ? 5 : 3, instructionVersion = 4, reuseKept = true, unitRole = true } = {},
+  { compact = false, version = compact ? 5 : 3, instructionVersion = 5, reuseKept = true, unitRole = true } = {},
 ) {
   if (compact ? ![4, 5].includes(version) : version !== 3)
     throw new Error('Unsupported launch schema version.');
-  if (version === 5 && ![1, 2, 3, 4].includes(instructionVersion))
+  if (version === 5 && ![1, 2, 3, 4, 5].includes(instructionVersion))
     throw new Error('Unsupported instruction schema version.');
   const frame = researchFrameSchema(contract).properties;
   return closed({

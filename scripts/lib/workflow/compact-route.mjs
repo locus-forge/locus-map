@@ -132,7 +132,7 @@ export function checkCompactProposal(input, state, duty, response) {
     ]) || response.schemaVersion !== 1 || response.payload === null ||
     typeof response.payload !== 'object' || Array.isArray(response.payload)
   ) compactFail('COMPACT_RESPONSE', 'Expected the assigned closed proposal v1.');
-  const compileUnits = input.schemaVersion === 5 && input.instructions.schemaVersion === 4;
+  const compileUnits = input.schemaVersion === 5 && input.instructions.schemaVersion >= 4;
   return checkCompactControl(input, state, duty, response, compileUnits);
 }
 export function checkCompactControl(input, state, duty, response, compileUnits = false) {
@@ -302,7 +302,7 @@ export function compactCallResult(proposal, decision = { reason: '', gaps: [] })
 /** The saved launch contract, never the returned object's version, selects the wire format. */
 export function compactReceiptVersion(input) {
   if (input.schemaVersion === 4) return 2;
-  if (input.schemaVersion === 5 && [1, 2, 3, 4].includes(input.instructions.schemaVersion))
+  if (input.schemaVersion === 5 && [1, 2, 3, 4, 5].includes(input.instructions.schemaVersion))
     return input.instructions.schemaVersion >= 3 ? 3 : 2;
   compactFail('COMPACT_CALL_ENVELOPE', 'Unknown saved receipt contract.');
 }

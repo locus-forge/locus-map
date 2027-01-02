@@ -232,7 +232,7 @@ function checkMapPreparedInput(input, contract) {
     const duties = ['research', 'units', 'synthesis', 'sourceReviewer', 'authorBuild', 'reader', 'assessor'];
     const promptFields = ['setup', 'start', 'scope', 'reader', 'source', 'methods', 'failure', 'finish'];
     if (!['fresh', 'verified-reuse'].includes(input.executionMode)) return mapRouteError('EXECUTION_MODE', 'Choose fresh or verified-reuse.');
-    if (!mapClosedRecord(input.instructions, ['schemaVersion', 'prompt', 'roles']) || ![1, 2, 3, 4].includes(input.instructions.schemaVersion)
+    if (!mapClosedRecord(input.instructions, ['schemaVersion', 'prompt', 'roles']) || ![1, 2, 3, 4, 5].includes(input.instructions.schemaVersion)
         || !mapClosedRecord(input.instructions.prompt, promptFields) || !mapClosedRecord(input.instructions.roles, duties)
         || !Object.values(input.instructions.prompt).concat(Object.values(input.instructions.roles)).every(value => mapText(value, 8192)))
         return mapRouteError('INSTRUCTION_INPUT', 'Closed values of the current instructions of each role are required.');

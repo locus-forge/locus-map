@@ -10,17 +10,20 @@ import { validateNodeCoverage } from '../contract/adrs.js';
 import { copyJson as copyBundleJson } from '../bundle/safety.js';
 import { MapAuthoringError } from './mapAuthoring.js';
 import { compileAuthorNodeAdrs, validateAuthorNodeAdrs } from './nodeAdrs.js';
+import { allocateContainsEdgeId } from './sourceContainment.js';
 
 const ROOT_KEYS = new Set([
   'schemaVersion',
   'profile',
   'diagramType',
+  'overview',
   'id',
   'title',
   'question',
   'scene',
   'nodes',
   'relations',
+  'areas',
   'bindings',
   'readingTree',
 ]);
@@ -29,6 +32,7 @@ const NODE_KEYS = new Set([
   'id',
   'label',
   'title',
+  'parent',
   'details',
   'body',
   'detailsFormat',
@@ -40,6 +44,21 @@ const NODE_KEYS = new Set([
   'technical',
   'coverage',
   'adrs',
+  'elementIds',
+  'anchorId',
+]);
+
+const AREA_KEYS = new Set([
+  'id',
+  'title',
+  'label',
+  'subtitle',
+  'notes',
+  'nodes',
+  'nodeIds',
+  'parent',
+  'parentId',
+  'style',
   'elementIds',
   'anchorId',
 ]);
@@ -277,6 +296,7 @@ export function prepareDrawSceneExport(rawSource, { blockMetaOf, blocksForElemen
     scene: sceneObject,
     ...(rawSource.nodes !== undefined ? { nodes: normalizeLiveItemBindings(rawSource.nodes, '/nodes') } : {}),
     ...(rawSource.relations !== undefined ? { relations: normalizeLiveItemBindings(rawSource.relations, '/relations') } : {}),
+    ...(rawSource.areas !== undefined ? { areas: normalizeLiveItemBindings(rawSource.areas, '/areas') } : {}),
     ...(Array.isArray(rawSource.bindings)
       ? { bindings: rawSource.bindings.map((binding, index) => serializeSceneBinding(binding, `/bindings/${index}`, { strict: true })) }
       : {}),
@@ -336,6 +356,17 @@ export function validateDrawSceneSource(input, drawBindings = null) {
       input = Object.create(Object.getPrototypeOf(input), descriptors);
     }
   }
+  if (Object.hasOwn(input, 'overview')) {
+    const descriptor = Object.getOwnPropertyDescriptor(input, 'overview');
+    if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
+      fail('INVALID_OVERVIEW_MODE', '/overview', 'Expected a plain enumerable overview property.');
+    }
+    if (descriptor.value === undefined) {
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      delete descriptors.overview;
+      input = Object.create(Object.getPrototypeOf(input), descriptors);
+    }
+  }
   let copy;
   try {
     copy = copyBundleJson(input);
@@ -356,6 +387,9 @@ export function validateDrawSceneSource(input, drawBindings = null) {
   }
   if (Object.hasOwn(copy, 'diagramType') && !isValidDiagramType(copy.diagramType)) {
     report('INVALID_DIAGRAM_TYPE', '/diagramType', 'Expected a valid diagramType identifier (1-64 ASCII characters).');
+  }
+  if (Object.hasOwn(copy, 'overview') && typeof copy.overview !== 'boolean') {
+    report('INVALID_OVERVIEW_MODE', '/overview', 'Expected overview to be a boolean when provided.');
   }
   if (!validId(copy.id)) {
     report('INVALID_ID', '/id', 'Expected a stable identifier of 1–128 letters, digits, dots, underscores, colons or hyphens.');
@@ -379,6 +413,9 @@ export function validateDrawSceneSource(input, drawBindings = null) {
           if (!NODE_KEYS.has(key)) report('UNKNOWN_FIELD', `${path}/${key}`, `Unknown node field "${key}".`);
         }
         if (!validId(node.id)) report('INVALID_ID', `${path}/id`, 'Expected a valid semantic node ID.');
+        if (Object.hasOwn(node, 'parent') && !validId(node.parent)) {
+          report('INVALID_ID', `${path}/parent`, 'Expected a valid parent node or area ID.');
+        }
         checkTextAliasConflicts(node, path, report);
         if (Object.hasOwn(node, 'elementIds')) {
           if (!Array.isArray(node.elementIds) || !node.elementIds.length || node.elementIds.some(id => typeof id !== 'string' || !id)) {
@@ -420,6 +457,49 @@ export function validateDrawSceneSource(input, drawBindings = null) {
           }
         }
         if (Object.hasOwn(rel, 'anchorId') && (typeof rel.anchorId !== 'string' || !rel.anchorId)) {
+          report('DRAW_SCENE_INVALID_BINDING', `${path}/anchorId`, 'anchorId must be a non-empty scene element ID.');
+        }
+      }
+    }
+  }
+  if (Object.hasOwn(copy, 'areas')) {
+    if (!Array.isArray(copy.areas) || copy.areas.length < 1 || copy.areas.length > 64) {
+      report('INVALID_AREAS', '/areas', 'Declare 1–64 container areas.');
+    } else {
+      for (const [index, area] of copy.areas.entries()) {
+        const path = `/areas/${index}`;
+        if (!isRecord(area)) { report('INVALID_TYPE', path, 'Expected an area declaration object.'); continue; }
+        for (const key of Object.keys(area)) {
+          if (!AREA_KEYS.has(key)) report('UNKNOWN_FIELD', `${path}/${key}`, `Unknown area field "${key}".`);
+        }
+        if (!validId(area.id)) report('INVALID_ID', `${path}/id`, 'Expected a valid area ID.');
+        checkTextAliasConflicts(area, path, report);
+        if (Object.hasOwn(area, 'parent') && Object.hasOwn(area, 'parentId') && area.parent !== area.parentId) {
+          report('CONFLICTING_FIELDS', path, 'Provide either parent or parentId, not two different values.');
+        }
+        const parentRef = Object.hasOwn(area, 'parent') ? area.parent : area.parentId;
+        if (parentRef !== undefined && !validId(parentRef)) {
+          report('INVALID_ID', `${path}/${Object.hasOwn(area, 'parent') ? 'parent' : 'parentId'}`, 'Expected a valid parent area ID.');
+        }
+        if (Object.hasOwn(area, 'nodes') && Object.hasOwn(area, 'nodeIds')) {
+          const same = Array.isArray(area.nodes) && Array.isArray(area.nodeIds)
+            && area.nodes.length === area.nodeIds.length
+            && area.nodes.every((id, idx) => id === area.nodeIds[idx]);
+          if (!same) report('CONFLICTING_FIELDS', path, 'Provide either nodes or nodeIds, not two different lists.');
+        }
+        const members = Object.hasOwn(area, 'nodes') ? area.nodes : area.nodeIds;
+        const membersField = Object.hasOwn(area, 'nodes') ? 'nodes' : 'nodeIds';
+        if (members !== undefined) {
+          if (!Array.isArray(members) || members.some(id => !validId(id))) {
+            report('INVALID_AREA_MEMBERS', `${path}/${membersField}`, 'Area members must be an array of valid node IDs.');
+          }
+        }
+        if (Object.hasOwn(area, 'elementIds')) {
+          if (!Array.isArray(area.elementIds) || !area.elementIds.length || area.elementIds.some(id => typeof id !== 'string' || !id)) {
+            report('DRAW_SCENE_INVALID_BINDING', `${path}/elementIds`, 'elementIds must be a non-empty array of scene element IDs.');
+          }
+        }
+        if (Object.hasOwn(area, 'anchorId') && (typeof area.anchorId !== 'string' || !area.anchorId)) {
           report('DRAW_SCENE_INVALID_BINDING', `${path}/anchorId`, 'anchorId must be a non-empty scene element ID.');
         }
       }
@@ -475,12 +555,14 @@ function chooseEdgeLabelId(elementIds, anchorId, elementsById) {
 function bindDrawArrows(edges, bindings, elementsById) {
   const nodes = new Map(), relations = new Map();
   for (const binding of bindings) {
-    (binding.kind === 'node' ? nodes : relations).set(binding.id, binding);
+    if (binding.kind === 'node') nodes.set(binding.id, binding);
+    else if (binding.kind === 'edge') relations.set(binding.id, binding);
   }
   for (const [index, edge] of edges.entries()) {
     const binding = relations.get(edge.id);
+    if (!binding) continue;
     const arrow = elementsById.get(binding.anchorId);
-    if (arrow.type !== 'arrow') continue;
+    if (!arrow || arrow.type !== 'arrow') continue;
     const reject = message => fail('DRAW_SCENE_INVALID_BINDING', `/relations/${index}`, message);
     const start = elementsById.get(nodes.get(edge.from).anchorId);
     const end = elementsById.get(nodes.get(edge.to).anchorId);
@@ -533,8 +615,8 @@ function parseElementSemanticTag(rawTag, elementPath, report) {
     return null;
   }
   const kind = rawTag.kind ?? 'node';
-  if (!['node', 'edge'].includes(kind) || !validId(rawTag.id)) {
-    report('DRAW_SCENE_INVALID_BINDING', elementPath, 'customData.locusSemanticId requires kind ("node" | "edge") and a valid ID.');
+  if (!['node', 'edge', 'area'].includes(kind) || !validId(rawTag.id)) {
+    report('DRAW_SCENE_INVALID_BINDING', elementPath, 'customData.locusSemanticId requires kind ("node" | "edge" | "area") and a valid ID.');
     return null;
   }
   return {
@@ -626,11 +708,14 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
   if (diagnostics.length) throw new MapAuthoringError(diagnostics);
 
   const hasExplicitNodes = Object.hasOwn(source, 'nodes');
+  const hasExplicitAreas = Object.hasOwn(source, 'areas');
   const declaredNodesRaw = hasExplicitNodes ? source.nodes : null;
   const declaredRelationsRaw = source.relations ?? [];
+  const declaredAreasRaw = hasExplicitAreas ? source.areas : [];
+  const declaredAreaIds = new Set(declaredAreasRaw.map(area => area.id));
 
-  // Passive bindings (from Draw helpers & area bindings) never trigger unknown-binding
-  // errors when unused; explicit node/edge bindings are strictly checked for typos.
+  // Passive bindings (from Draw helpers & undeclared area bindings) never trigger unknown-binding
+  // errors when unused; explicit bindings are strictly checked against declared inventories.
   const passiveMap = new Map();
   const explicitMap = new Map();
 
@@ -658,9 +743,9 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       report('DRAW_SCENE_STALE_BINDING', location, `Binding "${binding.target.kind}:${binding.target.id}" references missing or deleted scene elements.`);
       return;
     }
-    if (binding.target.kind === 'area') {
-      // Visual area bindings (e.g. from bindingsFromC4 or calloutRail) stay passive so
-      // they can optionally satisfy a declared node ID without failing when undeclared.
+    if (binding.target.kind === 'area' && !hasExplicitAreas) {
+      // Visual area bindings (e.g. from bindingsFromC4 or calloutRail) stay passive when
+      // no areas[] list is declared so they can satisfy a declared node ID without failing.
       addPassive('node', binding.target.id, binding);
       return;
     }
@@ -680,8 +765,14 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
   };
 
   for (const binding of drawBindings?.autoBindings ?? []) {
-    const kind = binding.target.kind === 'area' ? 'node' : binding.target.kind;
-    addPassive(kind, binding.target.id, binding);
+    if (binding.target.kind === 'area') {
+      addPassive('area', binding.target.id, binding);
+      if (!declaredAreaIds.has(binding.target.id)) {
+        addPassive('node', binding.target.id, binding);
+      }
+    } else {
+      addPassive(binding.target.kind, binding.target.id, binding);
+    }
   }
   for (const [index, binding] of (drawBindings?.blockBindings ?? []).entries()) {
     recordExplicit(binding, `/scene/blockBindings/${index}`);
@@ -729,6 +820,9 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     if (binding.target.kind === 'edge' && !declaredRelationIds.has(binding.target.id)) {
       report('DRAW_SCENE_UNKNOWN_BINDING', '/bindings', `Explicit scene binding "${key}" does not match any declared relation.`);
     }
+    if (binding.target.kind === 'area' && !declaredAreaIds.has(binding.target.id)) {
+      report('DRAW_SCENE_UNKNOWN_BINDING', '/bindings', `Explicit scene binding "${key}" does not match any declared area.`);
+    }
   }
 
   const resolvedBindings = [];
@@ -762,10 +856,16 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     } else {
       const matched = explicit ?? passive;
       if (!matched) {
+        const unboundCode = kind === 'node'
+          ? 'DRAW_SCENE_UNBOUND_NODE'
+          : kind === 'area'
+            ? 'DRAW_SCENE_UNBOUND_AREA'
+            : 'DRAW_SCENE_UNBOUND_RELATION';
+        const noun = kind === 'node' ? 'Node' : kind === 'area' ? 'Area' : 'Relation';
         report(
-          kind === 'node' ? 'DRAW_SCENE_UNBOUND_NODE' : 'DRAW_SCENE_UNBOUND_RELATION',
+          unboundCode,
           itemPath,
-          `${kind === 'node' ? 'Node' : 'Relation'} "${item.id}" is not bound to any scene element. Bind it with PlacedBlock.withSemanticId, customData.locusSemanticId, bindings, or block/elements/elementIds.`,
+          `${noun} "${item.id}" is not bound to any scene element. Bind it with PlacedBlock.withSemanticId, customData.locusSemanticId, bindings, or block/elements/elementIds.`,
         );
         return null;
       }
@@ -790,6 +890,10 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       }
     }
     const chosenAnchor = chooseAnchorId(kind, elementIds, anchorId, elementsById);
+    if (kind === 'area' && !CONTAINER_SHAPES.has(elementsById.get(chosenAnchor)?.type)) {
+      report('DRAW_SCENE_INVALID_BINDING', itemPath, `Area "${item.id}" requires a container shape (rectangle, diamond, or ellipse) as its boundary anchor.`);
+      return null;
+    }
     const labelId = kind !== 'edge' ? null : drawBindings?.plantuml
       ? elementIds.find(id => id.endsWith('/caption'))
       : chooseEdgeLabelId(elementIds, chosenAnchor, elementsById);
@@ -823,6 +927,60 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     };
   });
 
+  const parentAddedAreaMembers = new Map();
+  const nodeParentEdges = [];
+  declaredNodes.forEach((node, index) => {
+    if (!Object.hasOwn(node, 'parent')) return;
+    const path = `/nodes/${index}/parent`;
+    if (declaredAreaIds.has(node.parent)) {
+      const list = parentAddedAreaMembers.get(node.parent) ?? [];
+      list.push(node.id);
+      parentAddedAreaMembers.set(node.parent, list);
+      return;
+    }
+    if (declaredNodeIds.has(node.parent)) {
+      if (node.parent === node.id) {
+        report('INVALID_CONTAINMENT', path, `Node "${node.id}" cannot contain itself.`);
+        return;
+      }
+      nodeParentEdges.push({
+        childId: node.id,
+        parentId: node.parent,
+        status: node.status ?? 'current',
+      });
+      return;
+    }
+    report('BROKEN_REFERENCE', path, `Parent "${node.parent}" must reference a declared node or area.`);
+  });
+
+  const compiledAreas = declaredAreasRaw.map((area, index) => {
+    const path = `/areas/${index}`;
+    if (area.id === source.id || declaredNodeIds.has(area.id) || declaredRelationIds.has(area.id)) {
+      report('DUPLICATE_ID', `${path}/id`, `Area ID "${area.id}" collides with the diagram, a node, or a relation ID.`);
+    }
+    const binding = resolveItemBinding('area', area, path);
+    const title = area.title ?? area.label ?? binding?.title;
+    if (typeof title !== 'string' || !title.trim()) {
+      report('REQUIRED_FIELD', `${path}/title`, `Area "${area.id}" requires a non-empty title or label.`);
+    }
+    const declaredMembers = Object.hasOwn(area, 'nodes') ? area.nodes : (area.nodeIds ?? []);
+    const extraMembers = parentAddedAreaMembers.get(area.id) ?? [];
+    const mergedMembers = [...declaredMembers];
+    for (const memberId of extraMembers) {
+      if (!mergedMembers.includes(memberId)) mergedMembers.push(memberId);
+    }
+    const parentId = Object.hasOwn(area, 'parent') ? area.parent : area.parentId;
+    return {
+      id: area.id,
+      title: typeof title === 'string' ? title : area.id,
+      ...(area.subtitle !== undefined ? { subtitle: area.subtitle } : {}),
+      ...(area.notes !== undefined ? { notes: area.notes } : {}),
+      nodeIds: mergedMembers,
+      ...(parentId !== undefined ? { parentId } : {}),
+      ...(area.style !== undefined ? { style: area.style } : {}),
+    };
+  });
+
   const isRussian = detectRussianText(source, rawModelNodes);
   const modelNodes = isRussian
     ? rawModelNodes.map(node => (
@@ -832,10 +990,22 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     ))
     : rawModelNodes;
 
+  const explicitContainsPairs = new Set();
   const modelEdges = declaredRelationsRaw.map((rel, index) => {
     const path = `/relations/${index}`;
-    const binding = resolveItemBinding('edge', rel, path);
-    const label = rel.label ?? rel.title ?? binding?.title ?? `${rel.from} → ${rel.to}`;
+    const hasRelationBinding = (Array.isArray(rel.elementIds) && rel.elementIds.length > 0)
+      || explicitMap.has(`edge:${rel.id}`)
+      || passiveMap.has(`edge:${rel.id}`);
+    const binding = (rel.kind === 'contains' && !hasRelationBinding)
+      ? null
+      : resolveItemBinding('edge', rel, path);
+    if (rel.kind === 'contains') {
+      if (rel.from === rel.to) {
+        report('INVALID_CONTAINMENT', `${path}/to`, `Node "${rel.to}" cannot contain itself.`);
+      }
+      explicitContainsPairs.add(`${rel.from}\u0000${rel.to}`);
+    }
+    const label = rel.label ?? rel.title ?? binding?.title ?? (rel.kind === 'contains' ? 'contains' : `${rel.from} → ${rel.to}`);
     const body = rel.details ?? rel.body;
     const bodyFormat = rel.detailsFormat ?? rel.bodyFormat;
     return {
@@ -856,23 +1026,48 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
     };
   });
 
+  if (nodeParentEdges.length) {
+    const usedIds = new Set([
+      source.id,
+      ...modelNodes.map(node => node.id),
+      ...modelEdges.map(edge => edge.id),
+      ...compiledAreas.map(area => area.id),
+    ]);
+    for (const item of nodeParentEdges) {
+      if (explicitContainsPairs.has(`${item.parentId}\u0000${item.childId}`)) continue;
+      const edgeId = allocateContainsEdgeId(item.parentId, item.childId, usedIds);
+      modelEdges.push({
+        id: edgeId,
+        from: item.parentId,
+        to: item.childId,
+        label: 'contains',
+        kind: 'contains',
+        status: item.status,
+        evidence: [],
+      });
+    }
+  }
+
   if (diagnostics.length) throw new MapAuthoringError(diagnostics);
 
   // Stamp canonical customData.locusMap on every bound element.
   for (const binding of resolvedBindings) {
-    const anchorRole = binding.kind === 'edge' ? 'arrow' : 'shape';
+    const isArea = binding.kind === 'area';
+    const anchorRole = binding.kind === 'edge' ? 'arrow' : isArea ? 'area-shape' : 'shape';
     for (const elementId of binding.elementIds) {
       const element = elementsById.get(elementId);
       const role = elementId === binding.anchorId
         ? anchorRole
-        : (binding.labelId && elementId === binding.labelId ? 'label' : 'part');
+        : isArea
+          ? 'area-part'
+          : (binding.labelId && elementId === binding.labelId ? 'label' : 'part');
       element.customData = {
         ...(isRecord(element.customData) ? element.customData : {}),
         locusMap: {
           version: SEMANTIC_MAPPING_VERSION,
           modelId: source.id,
-          kind: binding.kind,
-          semanticId: binding.id,
+          kind: isArea ? 'page' : binding.kind,
+          semanticId: isArea ? `area:${binding.id}` : binding.id,
           role,
         },
       };
@@ -890,7 +1085,10 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
       nodes: modelNodes,
       edges: modelEdges,
       ...(drawBindings?.plantuml && { plantuml: drawBindings.plantuml }),
-      layout: { family: 'semantic' },
+      layout: {
+        family: 'semantic',
+        ...(compiledAreas.length ? { areas: compiledAreas } : {}),
+      },
       assets: {},
       evidence: {},
     });
@@ -917,6 +1115,7 @@ export function compileDrawSceneSource(input, drawBindings = null, { validated =
             nodeIds: modelNodes.map(node => node.id),
             edgeIds: modelEdges.map(edge => edge.id),
             ...(source.readingTree !== undefined ? { readingTree: source.readingTree } : {}),
+            ...(compiledAreas.length ? { layout: { areas: compiledAreas } } : {}),
           },
         ],
         links: [],

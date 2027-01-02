@@ -319,6 +319,8 @@ export function mindMap(spec) {
     id: spec.id.trim(),
     title: spec.title.trim(),
     ...(typeof spec.question === 'string' && spec.question.trim() ? { question: spec.question.trim() } : {}),
+    ...(spec.diagramType !== undefined ? { diagramType: spec.diagramType } : {}),
+    ...(spec.overview !== undefined ? { overview: spec.overview } : {}),
     scene,
     nodes,
     relations,

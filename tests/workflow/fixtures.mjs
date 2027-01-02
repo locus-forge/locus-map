@@ -15,7 +15,7 @@ export function inputFixture() {
 export function budgetFixture() { return { concurrency: 1, totalAgents: 31, runtimeMs: 3600000, timeoutMs: 120000, toolCalls: 200, turns: 200 }; }
 export function payloadFixture(stage, input, state) {
   const p = structuredClone(accepted);
-  if ([2, 3, 4].includes(input.instructions?.schemaVersion)) {
+  if ([2, 3, 4, 5].includes(input.instructions?.schemaVersion) && !input.multiViewFixture) {
     p.projection.views = p.projection.views.slice(0, 1);
     p.projection.links = [];
     delete p.projection.thresholds.views['admission-detail'];

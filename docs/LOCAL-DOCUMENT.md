@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-28T15:01:01Z"
-source_commit: "31ddff9c21c3"
+updated: "2027-01-01T10:24:30Z"
+source_commit: "a17bfad76da1"
 update_event: "user_request"
-context: "changes=L files=10"
+context: "changes=M files=5"
 ---
 
 # Viewing and saving the result file
@@ -172,7 +172,7 @@ transfer [local build state](#source-route-updates).
 
 ### Address a named card through a link
 
-A `[[links]]` entry targeting a `.locus-map.json` view may also specify `node` in its `to` address (`{ map = "...", view = "...", node = "..." }`); an address containing only `map` and `view` opens the whole diagram (or `.excalidraw` sketch when `view = "sketch"`). Opening a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. Press **Backspace** in View to return. If the tree does not already show the parent as the destination, the return arrow in the header names the target on hover. Opening a topic directly uses its [declared parent](#group-pages-without-moving-files) when present. Otherwise, a direct link uses the authored link to that card or view, preferring its enclosing topic entry as the source. If no source link is described, it offers the topic entry itself. Reload and browser Back restore the destination. Unavailable contents destinations appear disabled. Each nested folder path can contain up to eight levels.
+A `[[links]]` entry targeting a `.locus-map.json` view may also specify `node` in its `to` address (`{ map = "...", view = "...", node = "..." }`); an address containing only `map` and `view` opens the whole diagram (or `.excalidraw` sketch when `view = "sketch"`). Opening a card highlights its position and shows its name. Use **Inspect card** to open details. First visits fit the whole graph. Later visits restore the last camera for the same project, map and view. The viewer pans only when the requested card is outside the visible area. A document link names its destination. Press **Backspace** in View to return. If the tree does not already show the parent as the destination, the return arrow in the header names the target on hover. Opening a nested view in a multi-view document directly returns to its parent view in that document's view chain. Opening a topic directly uses its [declared parent](#group-pages-without-moving-files) when present, and otherwise its enclosing **Contents** parent or declared section/library `entry` (using an explicit or automatic `main` card link from that entry when one targets the page) ahead of unrelated sibling `[[links]]`. When no enclosing parent or declared `entry` applies, a direct visit uses an explicit incoming `[[links]]` source, preferring an automatic `main` entry link over a sibling link when both target the page. Following a link in the viewer always keeps the originating card as the return destination. Reload and browser Back restore the destination. Unavailable contents destinations appear disabled. Each nested folder path can contain up to eight levels.
 
 Selecting the active page in the sidebar checks its current revision. A changed
 page uses the normal unsaved-changes choice; an unchanged page keeps the

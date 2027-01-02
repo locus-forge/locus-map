@@ -19,8 +19,8 @@ before any layout or build. A canonical model cannot bypass R7.
    - **Read** Before R0 → [stage contract](references/stages.json) → Check family, inputs, outputs and limits once, using the assigned `contractPath` in Pi.
    - **Read** Outside Pi → [private workspace](references/build-and-reading.md) → Keep inputs, journals, builds and S9 records outside `.locus-map/`.
 
-   Check active profiles in `docs/MODEL-CONTRACT.md`. For example, the view's `presentationProfile: "c4-2b"`
-   pairs with the node's `technical.presentation: "explained-v4"`.
+   Check active profiles in `docs/MODEL-CONTRACT.md` (e.g. `presentationProfile: "c4-2b"` pairs with
+   `technical.presentation: "explained-v4"`).
 
    Keep the full question and `request.verbatim` within the 1000000-character packet limit. Preserve stable IDs,
    required fields, sources, conditions, gaps, distinctions, the full R6 projection and draft/unverified status.
@@ -35,19 +35,19 @@ before any layout or build. A canonical model cannot bypass R7.
    `validateDispositions`, R7 `validateR7Payload`/`validateFindings`/`projectionSourceIds`. Use the contract for shape checks.
    Read definitions with `read` by offset. Pi refuses a handoff that used search or listing commands such as `rg`, `grep`, `find` or `ls`.
 
-   Outside Pi, initialize once. Apply each stage result to its input packet using a fresh output path. Validate after R7.
+   Outside Pi, initialize once, apply each stage result to a fresh output path, and validate after R7:
 
    ```sh
    node "$MAP_ROOT/src/research/cli.mjs" --init PACKET.json
-   # Repeat for each completed stage, using the previous output as the next input.
+   # Apply each stage result to a fresh output path:
    node "$MAP_ROOT/src/research/cli.mjs" --packet PACKET.json --result STAGE-RESULT.json --out NEXT-PACKET.json
-   # Use the accepted R7 packet here.
+   # Validate the accepted R7 packet:
    node "$MAP_ROOT/src/research/cli.mjs" --validate NEXT-PACKET.json
    ```
 
-   Exit 0 indicates structural success, 1 a subject rejection with an owner, 2 an invocation error. Rejection blocks advancement.
-   To revise, use `--packet PACKET.json --restart R6 --out REVISED.json`. R6 withdraws projection and review.
-   R4 retains accumulated facts. R3 or earlier withdraws the R4 catalog, including new sources, facts, gaps and unit results.
+   Exit 0 means structural success, 1 subject rejection with an owner, 2 invocation error. Rejection blocks advancement.
+   To revise, run `--packet PACKET.json --restart R6 --out REVISED.json`. R6 withdraws projection and review;
+   R4 keeps accumulated facts; R3 or earlier withdraws the R4 catalog (added sources, facts, gaps, unit results).
    - **Result** Admitted route and working location, or a conflict identifying the lost guarantee.
    - **Next** Return unsupported notation, source-only profiles or scope conflicts to the coordinator or user. Otherwise start R0 or resume the assigned stage.
 
@@ -72,14 +72,14 @@ before any layout or build. A canonical model cannot bypass R7.
    - **Result** Sourced facts, gaps, relations, claims and sealed R5 answer key.
    - **Next** Return contradictions to their owner before R6.
 
-### R6 — confirm the form and project one view
+### R6 — confirm the form and project views
 
 4. **Choose the form by comparison.** Begin `placementIntent` with layout and reason. Record notation, role shapes, card slots and applicable geometry in `visualContract`.
    - **Read** For C4 or sequences → [notation](references/explanation-design.md#review-c4-and-sequence-views) → Choose scope, participant identities and marks.
    - **Read** Before projection → [coverage](references/explanation-design.md#projection-coverage-and-independent-review) → Preserve each required distinction.
 
    Standard C4 uses `c4-reference-v1`. Reject `compact-b-structure-v1` with `PROFILE_RETIRED`. Label any `--source` mockup an unverified preview.
-   - **Result** One view with empty links. Only explicit integrations outside Pi can use multiple views.
+   - **Result** One readable view (`links: []`) by default, or an acyclic reachable `overview → child` chain (1–32 views) when density exceeds overview readability and delivery permits navigation or static-images.
    - **Next** Resolve route conflicts before sending the complete projection to R7.
 
 ### R7 — independent decision
@@ -93,7 +93,7 @@ before any layout or build. A canonical model cannot bypass R7.
 
 ### S4–S9 — build and assess
 
-6. **Build the accepted projection.** Compile only `packet.projection` via `--author`. Use `--single-diagram` for one view. Check semantics before geometry.
+6. **Build the accepted projection.** Compile only `packet.projection` via `--author` (`map.fromPacket({diagram, arrange, layout, views})`). Pass `--single-diagram` for one view; omit it for a multi-view chain. Check semantics before geometry.
    - **Read** Outside Pi or for `authorBuild` → [build and reading](references/build-and-reading.md) → In Pi inspect assigned reports and PNGs only. Leave opening to the reader.
    - **Gate** Keep `evidence.sourceReview`, `evidence.reader` and `evidence.assessment` absent until earned.
    - **Result** Separate static checks, [fixtures outside Pi](assets/examples/README.md), live runs, cold reading and human acceptance.

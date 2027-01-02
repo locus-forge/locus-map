@@ -1,4 +1,5 @@
 import { ControlIcon, RailToggle } from './ControlIcon.jsx';
+import { DEFAULT_CONTENTS_RAIL_WIDTH } from './fit.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
@@ -200,7 +201,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
   const [groupPreference, setCollapsedGroups] = useState(null);
   const contents = useMemo(() => catalog && projectContents(catalog), [catalog]);
   const collapsedGroups = groupPreference ?? contents?.initiallyCollapsed;
-  const [width, onResize] = useState(284);
+  const [width, onResize] = useState(DEFAULT_CONTENTS_RAIL_WIDTH);
   const [railOpen, setRailOpen] = useState(() => window.innerWidth > 1024);
   const railScroll = useMemo(() => ({ current: readerPreferences(selectedId).scroll }), [selectedId]);
   const input = useRef(null);
