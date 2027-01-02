@@ -1,8 +1,8 @@
 ---
-updated: "2027-01-01T10:24:30Z"
-source_commit: "a17bfad76da1"
+updated: "2027-01-02T07:25:35Z"
+source_commit: "5dd18c3e58bd"
 update_event: "user_request"
-context: "changes=M files=5"
+context: "changes=S files=1"
 ---
 
 # Viewing and saving the result file
@@ -136,10 +136,12 @@ Every `map` path at root in `locus-map.toml` is a portable relative path below `
 Machine-local build-input receipts (`~/.locus-map/build-inputs/`) and generated map baselines (`~/.locus-map/generated/`) live outside user folders (see [Source-route updates](#source-route-updates)); keep legacy or local sidecars (`.*.build-inputs.json`, `.*.generated`, `.*.locus-map-revisions/`, `*.lock`) outside Git (`.gitignore`).
 
 ```sh
-# From the project root: open a topic folder (.locus-map/billing/) or the library manifest
+# From the project root: open a topic folder (.locus-map/billing/) or the library manifest (omit --read-only to save edits)
 locus-map view billing
-locus-map view .locus-map/locus-map.toml
+locus-map view --read-only .locus-map/locus-map.toml
 ```
+
+Passing an explicit target already starts an isolated launch and cannot be combined with `--local` (omit the target when running `locus-map view --local`; see [isolated launches](VIEWER-LAUNCH.md#open-one-topic-or-document-isolated-launch)).
 
 Open the printed address (or open the registered tab on `127.0.0.1:8181`). Every row in **Contents** opens its own real page; its arrow shows or hides nested subviews, subtopics, or drafts. Drag the sidebar border or focus it and use the arrow keys to adjust its width. The sidebar icon restores the chosen width. Use **Expand all** to expose hidden descendants, then select a page by name. The header shows the saved document title, and breadcrumbs reflect only real ancestor pages. The rail identifies the active page or its collapsed branch. Following a deep link opens the necessary real ancestors and reveals the selected row, including for cards reached through a link. The tab remembers manual expansion choices on reload using stable page-address keys so adding or building pages never collapses unrelated branches. Hover over a page or focus it with the keyboard for its location. Click a mapped node or relation to open its floating Inspector. Activate the named diagram action to open its target in this tab. Browser Back and Forward return to visited canvases and unbuilt topic screens. Links inside a single file continue to come from its own view chain.
 
@@ -160,6 +162,23 @@ parent = "gates"
 Choose **Refresh library**. Open Deployment directly and press **Backspace** in View to return to Gates. Following a card link preserves the originating card as the return destination. Changing `parent` preserves document addresses, source paths, model pins and cross-map links.
 
 Both folders must have a page of their own outside `main/` and `drafts/`. A missing or unavailable endpoint leaves that assignment inactive. A cycle or a hierarchy deeper than eight levels disables the parent assignments as a group. **Library warnings** explains the problem. The available pages stay in **Contents**.
+
+For a three-level nested library where a direct visit to a detail page should step up one level at a time (`payments/gateway/audit` → `payments/gateway` → `payments` → `main`), keep the root `entry` on `main/main.locus-map.json`, omit redundant `[topics."..."].entry` on intermediate sections, and declare `parent` on eligible nested folders:
+
+```toml
+entry = { map = "main/main.locus-map.json", view = "main" }
+
+[topics."payments"]
+title = "Payments"
+
+[topics."payments/gateway"]
+parent = "payments"
+
+[topics."payments/gateway/audit"]
+parent = "payments/gateway"
+```
+
+Top-level sections cannot set `parent = "main"` because `main/` is reserved; without a section `entry` of their own, they return to `main` via the root `entry` (a declared section `entry` treats that section as its own root and stops automatic upward return on a direct visit). A direct visit resolved through `parent` returns to the parent view as a whole without selecting a specific card; following an actual card link in the viewer takes priority and returns to the originating card. When the parent page is already visible directly above the current page in an open **Contents** tree (without a card target), the duplicate return button in the header stays hidden while **Backspace** in View still returns upward (hiding **Contents** reveals the button).
 
 ### Nest pages in Contents
 
