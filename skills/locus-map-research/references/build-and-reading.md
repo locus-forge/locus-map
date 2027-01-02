@@ -13,13 +13,13 @@ preparation, execution, and post-run verification (leave Pi's contracts and dire
 
 ## Five phases, local artifacts, and revisions
 
-One formal run builds one diagram (`--single-diagram`: one view and empty links). Phase codes match admission logs and return targets.
+One formal run builds one portable map from one canonical model: pass `--single-diagram` when enforcing one view with empty links, or omit `--single-diagram` for an accepted acyclic reachable `overview → child` view chain. Phase codes match admission logs and return targets.
 
 | Phase | Result | Return target |
 | --- | --- | --- |
 | 1. Question — `R0` | Verbatim request, scope, audience, delivery surface, and reader tasks | Clarify material unknowns before research |
 | 2. Mechanism — `R1–R5` | Verified source catalog, components, dossiers, relations, claims, and answer key | Owning `R1–R5` stage for missing or conflicting facts |
-| 3. Design — `R6–R7` | Single-view `projection`, tasks, thresholds, and independent `R7` acceptance | Earlier `R` stage named by `R7` findings |
+| 3. Design — `R6–R7` | Single-view or `overview → child` `projection`, tasks, thresholds, and independent `R7` acceptance | Earlier `R` stage named by `R7` findings |
 | 4. Build — `S4–S8` (`authorBuild`) | `.mjs`, scenes, PNGs, bundle v3, metrics, and cold disk restore | `R2–R7` for meaning/budget; `S4–S5` `.mjs` for code/geometry |
 | 5. Comprehension — `S9` (`reader`, `assessor`) | Immutable cold answers, separate key assessment, and owner gate | `R2–R7` for facts; `R6` for scope/text; `S5` for obscured paths |
 
@@ -33,7 +33,7 @@ module at `.locus-map/DIAGRAM_ID/DIAGRAM_ID.mjs` or pass it off as an ordinary `
 
 - `RESEARCH_DIR/inputs/`: accepted `ResearchPacket` revisions (`packet.json` and prior revisions), `source-bindings.json`,
   frozen external document snapshots, and the formal `--author` `.mjs` module.
-- `RESEARCH_DIR/builds/RUN_ID/`: each new `--out-dir` produced by `--single-diagram --author ... --research ... --source-bindings ... --out-dir ...`,
+- `RESEARCH_DIR/builds/RUN_ID/`: each new `--out-dir` produced by `--author ... --research ... --source-bindings ... --out-dir ...` (adding `--single-diagram` for single-view projections),
   preserving required journals (`handoff.jsonl`), locked `reader-tasks.json` and `thresholds.json`, optional
   `placements.json`, `build.json`, `model.json`, `chain.json`, `metrics.json`, `layout-diagnostics.json`,
   `saved-vs-built.json`, `scenes/`, `restored-scenes/`, `images/`, `private/`, and the built `.locus-map.json`
@@ -59,12 +59,12 @@ module at `.locus-map/DIAGRAM_ID/DIAGRAM_ID.mjs` or pass it off as an ordinary `
 ## Steps S4–S8: semantic build, placement, and restore
 
 - **S4 (author semantics).** Author one formal `--author` `.mjs` module in `RESEARCH_DIR` matching `packet.projection`
-  (`docs/DSL-AUTHORING.md`) and build it outside Pi only via
-  `"$MAP_BIN" build --single-diagram --author ... --research ... --source-bindings ... --out-dir ...`
-  (or `node "$MAP_ROOT/scripts/build-map.mjs" ...`; inside Pi use the assigned build command; never `--source`). The
-  semantic worker compiles `model.json` and `chain.json` without calling `arrange`, rejecting
-  multi-view projections under `--single-diagram` and verifying that every `trace` is a connected directed path. Never
-  patch generated JSON.
+  (for example via `map.fromPacket({diagram, arrange, layout, views})`; see `docs/DSL-AUTHORING.md`) and build it outside
+  Pi via `"$MAP_BIN" build --author ... --research ... --source-bindings ... --out-dir ...` (adding `--single-diagram` when
+  enforcing a single view; or `node "$MAP_ROOT/scripts/build-map.mjs" ...`; inside Pi use the assigned build command; never
+  `--source`). The semantic worker compiles `model.json` and `chain.json` without calling `arrange`, rejecting multi-view
+  projections when `--single-diagram` is passed and verifying that every `trace` is a connected directed path. Never patch
+  generated JSON.
 - **S5 (placement).** For a single-flow view, map `R6` reading roles (`placementIntent` and `readingOrder`) to regions:
   `entry` first in reading direction, `core` centered, `path` in story order, `result` ending the main path, and `record`
   beside the step it supports. Preserve independent series or requested axes without inventing a shared spine.

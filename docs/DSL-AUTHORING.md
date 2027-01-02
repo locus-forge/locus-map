@@ -24,9 +24,10 @@ trusted `.mjs` module first; there is no implicit TypeScript loader.
 
 ## Required inputs
 
-The ordinary skill creates one diagram: use `--single-diagram` (API `singleDiagram: true`).
-This mode checks exactly one view and empty links before author/geometry execution.
-A low-level call without the flag keeps the multi-view capability for explicit integrations; earlier files remain readable.
+Use `--single-diagram` (API `singleDiagram: true`) when the build must enforce a single view with empty `links` before
+author/geometry execution. Omit `--single-diagram` when building an accepted multi-level `overview → child` view chain
+(`1–32` views, `0–64` acyclic reachable transitions over one canonical model), including `locus-map-compact` runs prepared
+with `instructions.schemaVersion: 5`; earlier files remain readable.
 
 
 Inside the `locus-map-compact` workflow, authoring and building are one physical call. The author receives the immutable projection,
@@ -95,10 +96,13 @@ Source bindings use exact identities:
 
 ## Author module
 
-The builder also supplies the accepted packet privately to `map.fromPacket({diagram, arrange})`.
+The builder also supplies the accepted packet privately to `map.fromPacket({diagram, arrange, layout, views})`.
 `diagram` contains only `id`, `title` and optional `description`; the root view, nodes, relation bodies and guards,
-claims, membership and evidence IDs come from `packet.projection` in its admitted order. Omit `arrange` for
-component/sequence; semantic/decision use the existing deferred Draw composition callback.
+claims, view membership, links and evidence IDs come from `packet.projection` in its admitted order. For a single view,
+pass top-level `arrange` (`semantic`/`decision`) or optional `layout` (`component`/`sequence`, omitting `arrange`). For an
+`overview → child` view chain (including mixed families such as a `semantic` overview linked to `component` or `sequence`
+child drill-down views), pass `views: { [viewId]: { arrange?, layout? } }` keyed by accepted `projection.views` IDs (do
+not combine `views` with top-level `arrange` or `layout`).
 Do not mix packet projection with manual declarations or override semantic fields. Declaration APIs close
 when collection ends, and semantic mutation during placement fails the snapshot check.
 

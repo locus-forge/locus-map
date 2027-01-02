@@ -176,21 +176,58 @@ export function collectMapAuthoring(author, { packet, contract } = {}) {
       const accepted = dataRecord(packet, '/research');
       const admission = validateAcceptedResearchPacket(contract, accepted);
       if (!admission.valid) throw new MapAuthoringError(admission.diagnostics);
-      if (!value || Object.getPrototypeOf(value) !== Object.prototype) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/', 'Pass diagram metadata and deferred arrange only.')]);
-      const { arrange: property, ...properties } = Object.getOwnPropertyDescriptors(value);
+      if (!value || Object.getPrototypeOf(value) !== Object.prototype) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/', 'Pass diagram metadata and optional deferred placement only.')]);
+      const { arrange: property, views: viewsProperty, ...properties } = Object.getOwnPropertyDescriptors(value);
       if (property && (!Object.hasOwn(property, 'value') || !property.enumerable)) throw new MapAuthoringError([diagnostic('NON_JSON_DECLARATION', '/arrange', 'arrange must be an enumerable data property.')]);
+      if (viewsProperty && (!Object.hasOwn(viewsProperty, 'value') || !viewsProperty.enumerable)) throw new MapAuthoringError([diagnostic('NON_JSON_DECLARATION', '/views', 'views must be an enumerable data property.')]);
       const options = dataRecord(Object.create(Object.getPrototypeOf(value), properties), '/');
+      const hasTopLayout = Object.hasOwn(options, 'layout');
       const metadata = options.diagram;
-      if (Object.keys(options).length !== 1 || !metadata || typeof metadata !== 'object' || Array.isArray(metadata)
+      if (Object.keys(options).some(field => !['diagram', 'layout'].includes(field)) || !metadata || typeof metadata !== 'object' || Array.isArray(metadata)
           || !['id', 'title'].every(field => typeof metadata[field] === 'string' && metadata[field].trim())
-          || Object.keys(metadata).some(field => !['id', 'title', 'description'].includes(field))) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/', 'Pass only diagram {id,title,description?} and deferred arrange; packet semantics cannot be overridden.')]);
+          || Object.keys(metadata).some(field => !['id', 'title', 'description'].includes(field))) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/', 'Pass only diagram {id,title,description?} and deferred placement (arrange/layout or views); packet semantics cannot be overridden.')]);
       const projection = accepted.projection;
+      let perView = null;
+      if (viewsProperty !== undefined) {
+        if (property !== undefined || hasTopLayout) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/views', 'Use either top-level arrange/layout or per-view entries in views, not both.')]);
+        const rawViews = viewsProperty.value;
+        if (!rawViews || Object.getPrototypeOf(rawViews) !== Object.prototype) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/views', 'views must map accepted projection view IDs to {arrange?, layout?}.')]);
+        const acceptedViewIds = new Set(projection.views.map(item => item.id));
+        perView = new Map();
+        for (const [viewId, entryDescriptor] of Object.entries(Object.getOwnPropertyDescriptors(rawViews))) {
+          const viewPath = `/views/${viewId}`;
+          if (!Object.hasOwn(entryDescriptor, 'value') || !entryDescriptor.enumerable) throw new MapAuthoringError([diagnostic('NON_JSON_DECLARATION', viewPath, 'Each view placement entry must be an enumerable data property.')]);
+          if (!acceptedViewIds.has(viewId)) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', viewPath, 'Per-view placement must target an accepted projection view ID.')]);
+          const entry = entryDescriptor.value;
+          if (!entry || Object.getPrototypeOf(entry) !== Object.prototype) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', viewPath, 'Each view placement entry must be a plain object with optional arrange and layout.')]);
+          const { arrange: entryArrange, ...entryProperties } = Object.getOwnPropertyDescriptors(entry);
+          if (entryArrange && (!Object.hasOwn(entryArrange, 'value') || !entryArrange.enumerable)) throw new MapAuthoringError([diagnostic('NON_JSON_DECLARATION', `${viewPath}/arrange`, 'arrange must be an enumerable data property.')]);
+          const entryData = dataRecord(Object.create(Object.getPrototypeOf(entry), entryProperties), viewPath);
+          if (Object.keys(entryData).some(field => field !== 'layout')) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', viewPath, 'Per-view packet options accept only arrange and layout; packet semantics cannot be overridden.')]);
+          if (Object.hasOwn(entryData, 'layout') && !isPlainObject(entryData.layout)) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', `${viewPath}/layout`, 'layout must be a plain JSON object.')]);
+          perView.set(viewId, { hasArrange: Boolean(entryArrange), arrange: entryArrange?.value, hasLayout: Object.hasOwn(entryData, 'layout'), layout: entryData.layout });
+        }
+      } else if (hasTopLayout) {
+        if (!isPlainObject(options.layout)) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/layout', 'layout must be a plain JSON object.')]);
+        if (projection.views.length > 1) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/layout', 'Pass per-view layout under views.<viewId>.layout when projecting multiple views.')]);
+      }
       mode = 'packet';
       once('diagram', { ...metadata, rootViewId: projection.views[0].id });
       for (const node of projection.components.map(expectedNode)) add('nodes', node, '/nodes');
       for (const edge of projection.relations.map(expectedEdge)) add('edges', edge, '/edges');
       for (const claim of projection.claims) add('claims', claim, '/claims');
-      for (const declaration of projection.views) view({ ...comparableView(declaration), ...(property ? { arrange: property.value } : {}) });
+      for (const declaration of projection.views) {
+        const placement = perView?.get(declaration.id);
+        const hasArrange = perView ? Boolean(placement?.hasArrange) : Boolean(property);
+        const arrangeValue = perView ? placement?.arrange : property?.value;
+        const hasLayout = perView ? Boolean(placement?.hasLayout) : hasTopLayout;
+        const layoutValue = perView ? placement?.layout : options.layout;
+        view({
+          ...comparableView(declaration),
+          ...(hasLayout ? { layout: layoutValue } : {}),
+          ...(hasArrange ? { arrange: arrangeValue } : {}),
+        });
+      }
       state.links = dataRecord(projection.links, '/links');
     },
   });
@@ -305,8 +342,15 @@ export function compileMapSemantics(definition, packet, contract, evidence) {
       return tag ? { ...node, technical: { ...node.technical, tag } } : node;
     })
     : definition.nodes;
+  const rootModelView = definition.views.length > 1
+    ? {
+        routing: definition.views[0].routing,
+        boundaryCorners: definition.views[0].boundaryCorners,
+        visualContract: definition.views[0].visualContract,
+      }
+    : definition.views[0];
   const rootDiagramLayout = rootIsDiagramCard
-    ? buildDiagramViewLayout(definition.views[0], modelNodes.map(node => node.id), definition.edges, requestContract)
+    ? buildDiagramViewLayout(rootModelView, modelNodes.map(node => node.id), definition.edges, requestContract)
     : null;
   const modelLayout = rootIsDiagramCard
     ? (isPlainObject(rootDiagramLayout) ? { family: projection.views[0].family, ...rootDiagramLayout } : rootDiagramLayout)

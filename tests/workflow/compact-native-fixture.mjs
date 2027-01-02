@@ -47,7 +47,7 @@ export async function compactNativeFixture({
   noProgress = false,
   forgedNoProgress = false,
   version = 4,
-  instructionVersion = 4,
+  instructionVersion = 5,
   // false records a root prepared before kept R4 groups: no prefix field and its original schema.
   reuseKept = true,
   reuse = null,

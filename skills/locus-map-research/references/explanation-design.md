@@ -318,7 +318,7 @@ mockup explicitly as an unverified preview outside verified research output.
 
 R6 returns a single `projection` with `coverage` and `dispositions`, as the contract lists.
 Each researched object gets a decision with a reason: `include` shows it on the root view's canvas;
-`disclose` hides it from the root canvas and reveals it in an available card of the single view;
+`disclose` hides it from the root canvas and reveals it in an available card or reachable child drill-down view;
 `exclude` leaves it in the research without publication. A card does not cover a static image.
 A fact needs its atomic text on the specified surface: the whole label/responsibility of a node on the canvas,
 a separate actually shown card paragraph, or the whole action/condition of a relation. After whitespace normalization
@@ -328,13 +328,14 @@ visual element for a claim, so the selected claim must be text on its node/edge 
 A body paragraph equal to the responsibility is hidden by the card when other paragraphs exist and does not count as coverage.
 R6 chooses names and explanations; rephrasing a material fact requires a return to research and a new R7.
 A selected relation is preserved in full, including `action` and `sourceIds`. All published nodes match
-the profile of the single view; do not mix incompatible scenario/C4 nodes.
-The ordinary path has exactly one `projection.views` entry with empty `links`; check this before the independent R7.
-The packet format also allows several views for explicit integrations.
-Do not split a poorly readable projection: fix the abstraction, text/composition; a material narrowing requires a user decision.
-`docs/VIEW-CHAIN.md` (Sufficient set of views) owns the technical limits and the rules of the scenario profile
-`compact-b-scenario-candidate-v1`. Respect a smaller `maxNodes`. Technical size admission does not prove readability
-and does not permit additional views.
+the canonical profile of the root view; do not mix incompatible scenario/C4/ArchiMate profiles.
+Default to one `projection.views` entry with empty `links` when one readable view answers the question.
+When a dense subsystem would exceed overview readability and `delivery` permits multi-view access (`delivery.navigation: true`
+or `static-images`), decompose one canonical model into an acyclic reachable `overview → child` view chain (`1–32` views,
+`links: [{fromViewId, trigger, toViewId}]`) instead of packing everything onto one unreadable canvas. Do not invent extra
+views merely per reader question or phase, and do not silently narrow the question: a material narrowing still requires a
+user decision. `docs/VIEW-CHAIN.md` (Sufficient set of views) owns the technical limits and the rules of the scenario
+profile `compact-b-scenario-candidate-v1`. Respect a smaller `maxNodes`; technical size admission does not prove readability.
 Thresholds and the closed exception list are fixed before placement. Unrepresentable meaning becomes an explicit gap.
 
 ### R7 review

@@ -208,9 +208,10 @@ export function measureGeometry(nodes, edges, { shortestPaths = true, ancestorPa
     const source = nodes.get(route.from).box, target = nodes.get(route.to).box;
     const nativeCurve = route.measured.kind === 'native-curve';
     const length = nativeCurve ? route.measured.length : polylineLength(route.points);
-    const shortest = shortestPaths && !nativeCurve && route.from !== route.to
+    const rawShortest = shortestPaths && !nativeCurve && route.from !== route.to
       ? cardToCardShortest(source, target, [...nodes].filter(([id]) => id !== route.from && id !== route.to).map(([, node]) => node.box))
       : null;
+    const shortest = rawShortest !== null && Number.isFinite(rawShortest) ? rawShortest : null;
     const bends = nativeCurve ? null : route.points.length - 2;
     const reversals = reversalsOf(route.points);
     return {
@@ -317,7 +318,7 @@ export function measureLabels(nodes, edges, labels) {
 
 /** Output form of a per-edge record: lengths to 0.1, ratios to 0.001 (aggregates use raw values). */
 export function roundedEdge(edge) {
-  return { ...edge, length: round(edge.length, 1), shortest: edge.shortest === null ? null : round(edge.shortest, 1),
+  return { ...edge, length: round(edge.length, 1), shortest: edge.shortest === null || !Number.isFinite(edge.shortest) ? null : round(edge.shortest, 1),
     excessPath: edge.excessPath === null ? null : round(edge.excessPath, 1), detourCard: edge.detourCard === null ? null : round(edge.detourCard, 3) };
 }
 

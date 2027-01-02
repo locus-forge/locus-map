@@ -399,7 +399,7 @@ export async function auditCompactHandoff(native, state, call, context, contract
     fail('COMPACT_HANDOFF', 'Current proposal or materialized response differs from the returned value.');
   // Derive only from the observed original proposal and its admitted predecessor.
   let admitted = written;
-  if (native.input.schemaVersion === 5 && native.input.instructions.schemaVersion === 4 &&
+  if (native.input.schemaVersion === 5 && native.input.instructions.schemaVersion >= 4 &&
     state.route.stage === 'research' && native.input.researchMode === 'parallel' &&
     written.status === 'accepted') {
     const next = admitCompactResponse(contract, native.input, state, 'research', written);
