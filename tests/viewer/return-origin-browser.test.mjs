@@ -91,6 +91,7 @@ test('Return button and Backspace preserve origin identity across missing cards,
   const auditId = 'payments/gateway/audit/audit.locus-map.json';
   const ordGwId = 'orders/gateway/gateway.locus-map.json';
   const payGwPath = path.join(lib, payGwId);
+  const auditPath = path.join(lib, auditId);
   const ordGwPath = path.join(lib, ordGwId);
   const tomlPath = path.join(lib, 'locus-map.toml');
 
@@ -207,7 +208,7 @@ test('Return button and Backspace preserve origin identity across missing cards,
   await fs.writeFile(path.join(lib, mainId), mainJson);
   await fs.writeFile(path.join(lib, paymentsId), paymentsJson);
   await fs.writeFile(payGwPath, payGwOriginalJson);
-  await fs.writeFile(path.join(lib, auditId), auditJson);
+  await fs.writeFile(auditPath, auditJson);
   await fs.writeFile(ordGwPath, ordGwOriginalJson);
   await fs.writeFile(tomlPath, validToml);
   await fs.writeFile(
@@ -221,18 +222,23 @@ test('Return button and Backspace preserve origin identity across missing cards,
   });
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
   page.setDefaultTimeout(15000);
-  page.on('pageerror', error => t.diagnostic(error.stack));
+  const pageErrors = [];
+  page.on('pageerror', error => {
+    pageErrors.push(error.stack || String(error));
+    t.diagnostic(error.stack);
+  });
 
   workspace = await launchWorkspace({ cwd: demoRepo, home: homeDir, args: ['--port', '0', '--read-only'] });
   const activeStage = page.locator('.lm-project-active > .lm-project-active');
   const rail = activeStage.locator('nav[aria-label="Contents"]');
   const returnButton = activeStage.locator('.lm-return-source');
   const fileMessage = activeStage.locator('.lm-chain-file-message');
+  const missingScreen = activeStage.locator('.lm-missing-screen');
 
   const clickRefreshAndWait = async () => {
-    const refreshBtn = activeStage.locator('button[aria-label="Refresh library"]');
+    const refreshBtn = activeStage.locator('button[aria-label="Refresh library"]').first();
     await refreshBtn.click();
-    await activeStage.locator('button[aria-label="Refresh library"]:not([disabled])').waitFor();
+    await activeStage.locator('button[aria-label="Refresh library"]:not([disabled])').first().waitFor();
     await page.locator('.lm-project-pending').waitFor({ state: 'detached' });
   };
   const waitCurrentPage = async (mapId, viewId) => {
@@ -457,4 +463,85 @@ test('Return button and Backspace preserve origin identity across missing cards,
   await returnButton.click();
   await waitCurrentPage(payGwId, 'overview');
   await activeStage.locator('.lm-located-node[data-node-id="payment-ledger"]').waitFor();
+
+  // 10. Transient MissingMapScreen recovery on Refresh preserves click-origin node & modelId on both paths:
+  //     (a) Browser Forward onto MissingMapScreen while audit is missing, then Refresh after audit returns;
+  //     (b) Active audit disappears on Refresh without history traversal, then Refresh after audit returns.
+  const verifyMissingRecoveryPreservesOrigin = async viaForward => {
+    await clickCardToAudit(payGwId);
+    if (viaForward) {
+      await page.goBack();
+      await waitCurrentPage(payGwId, 'overview');
+      await fs.rm(auditPath);
+      await clickRefreshAndWait();
+      await page.goForward();
+    } else {
+      await fs.rm(auditPath);
+      await clickRefreshAndWait();
+    }
+    await missingScreen.waitFor();
+    await atomicWrite(auditPath, auditJson);
+    await clickRefreshAndWait();
+    await waitCurrentPage(auditId, 'audit');
+    await returnButton.waitFor();
+    assert.match(await returnButton.getAttribute('aria-label'), /Payment Ledger/);
+
+    // Replace origin with foreign impostor under valid manifest -> Backspace MUST refuse (never open Impostor Gateway).
+    await fs.rm(payGwPath);
+    await clickRefreshAndWait();
+    await atomicWrite(payGwPath, payGwImpostorJson);
+    await clickRefreshAndWait();
+    await pressBackspaceInView();
+    await fileMessage.filter({ hasText: 'This file now contains a different model.' }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('map'), auditId);
+
+    // Restoring original payments-gateway -> Backspace opens exact originating card payment-ledger.
+    await fs.rm(payGwPath);
+    await clickRefreshAndWait();
+    await atomicWrite(payGwPath, payGwOriginalJson);
+    await clickRefreshAndWait();
+    await pressBackspaceInView();
+    await waitCurrentPage(payGwId, 'overview');
+    await activeStage.locator('.lm-located-node[data-node-id="payment-ledger"]').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('node'), 'payment-ledger');
+  };
+
+  await verifyMissingRecoveryPreservesOrigin(true);
+  await verifyMissingRecoveryPreservesOrigin(false);
+
+  // Cross-map isolation: navigating to another map after recovery never carries stale click origin.
+  await clickCardToAudit(payGwId);
+  await fs.rm(auditPath);
+  await clickRefreshAndWait();
+  await missingScreen.waitFor();
+  await atomicWrite(auditPath, auditJson);
+  await clickRefreshAndWait();
+  await waitCurrentPage(auditId, 'audit');
+  await rail.locator(`[data-target-map-id="${ordGwId}"]`).first().click();
+  await waitCurrentPage(ordGwId, 'orders-gateway');
+  for (const label of await returnButton.evaluateAll(nodes => nodes.map(el => el.getAttribute('aria-label') || ''))) {
+    assert.doesNotMatch(label, /Payment Ledger|Payments Gateway/);
+  }
+  await pressBackspaceInView();
+  await waitCurrentPage(mainId, 'main');
+
+  // Direct-link control: direct URL open of audit keeps direct-entry semantics across MissingMapScreen recovery.
+  await page.goto(`${workspace.url.origin}/?tab=Atlas&map=${encodeURIComponent(auditId)}&view=audit`);
+  await waitCurrentPage(auditId, 'audit');
+  await fs.rm(auditPath);
+  await clickRefreshAndWait();
+  await missingScreen.waitFor();
+  await atomicWrite(auditPath, auditJson);
+  await clickRefreshAndWait();
+  await waitCurrentPage(auditId, 'audit');
+  assert.equal(await returnButton.count(), 0);
+  await fs.rm(payGwPath);
+  await clickRefreshAndWait();
+  await atomicWrite(payGwPath, payGwImpostorJson);
+  await clickRefreshAndWait();
+  await pressBackspaceInView();
+  await waitCurrentPage(payGwId, 'overview');
+  assert.equal(new URL(page.url()).searchParams.get('node'), null);
+  assert.equal((await activeStage.locator('.lm-chain-breadcrumb').textContent())?.trim(), 'Impostor Gateway');
+  assert.deepEqual(pageErrors, []);
 });

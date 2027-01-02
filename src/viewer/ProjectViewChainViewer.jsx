@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { loadChainBundleForRebuild } from '../bundle/chain.js';
 import { createChainEditorSession } from './chainEditorSession.js';
 import { generateInstallation, openChainBundle } from './chainInstallation.js';
-import { createProjectHistory, destinationTitle, originModelMismatch, qualifiedDetailTargets, projectReturnTarget, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
+import { createProjectHistory, destinationTitle, originModelMismatch, qualifiedDetailTargets, projectReturnTarget, refreshedSlotEntry, sectionEntry, readProjectRoute, sameProjectRoute, unbuiltView } from './projectNavigation.js';
 import { createViewChainState } from './viewChainState.js';
 import { FileMessage, InstalledViewChain } from './ViewChainViewer.jsx';
 import { projectContents } from './projectContents.js';
@@ -1011,7 +1011,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       }
       if (current?.missing && current.entry?.route?.map) {
         if (!resolveMissingRouteState(refreshed, current.entry.route)) {
-          await transition({ project: id, route: current.entry.route }, undefined, { replaceCurrent: true });
+          await transition(refreshedSlotEntry(current.entry, id, current.entry.route), undefined, { replaceCurrent: true });
         } else {
           dismissError();
         }
@@ -1026,7 +1026,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
       if (isCleanActiveSlot(current)) {
         if (!member || member.status === 'unavailable' || member.status === 'unbuilt') {
           await transition(
-            { project: id, route },
+            refreshedSlotEntry(current.entry, id, route),
             undefined,
             { allowMissing: true, replaceCurrent: true },
           );
@@ -1037,7 +1037,7 @@ export function ProjectViewChainViewer({ projectClient, workspace, initialUrl, o
           ? route
           : { map: route.map, view: member.views[0].id };
         await transition(
-          { ...current.entry, project: id, route: nextRoute },
+          refreshedSlotEntry(current.entry, id, nextRoute),
           undefined,
           { refresh: true, forceReopen: !hasView, replaceCurrent: true, preserveViewIfUnchanged: true },
         );
