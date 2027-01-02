@@ -84,11 +84,11 @@ If an explicit notation or required distinction would be lost, return the confli
 
 At R6 confirm the family and profile against the stage contract, `docs/MODEL-CONTRACT.md` and `docs/VIEW-CHAIN.md`. Make the
 Narrative Decision required by `docs/DIAGRAM-COMMUNICATION.md`: a disposable outline of the
-answer, its main path, guards, outcomes, single-view projection, canonical IDs and evidence. Use the packet's existing
+answer, its main path, guards, outcomes, view projection (one view by default, or an acyclic reachable `overview → child` chain when density exceeds overview readability and delivery permits multi-view access), canonical IDs and evidence. Use the packet's existing
 view plan and review evidence; do not create another semantic source or admission gate.
 
 Start with the whole answer: initiator, input, main actions, result, and the conditions that rule out a wrong reading.
-One run creates one diagram: exactly one view and empty links. Do not add detail views automatically.
+Default to one view with empty links when one readable view answers the question; when a dense subsystem would exceed overview readability and delivery permits multi-view access (`delivery.navigation: true` or `static-images`), project an acyclic reachable `overview → child` view chain (1–32 views) instead of packing everything onto one canvas. Do not invent extra views merely per reader question or phase.
 Confirm applicability and choose composition within the admitted family, preserving the requested type and content.
 An incompatible family, source-only profile, or unsupported formal notation returns to the coordinator or user with the concrete conflict; compare as the next section
 describes when useful. Style does not change the question or relations.
@@ -262,7 +262,7 @@ not prove that the method is universally better.
 ## Provenance, not an execution dependency
 
 This is a local adaptation, extended from the accepted Locus Map overview procedure: preserve the whole
-question, establish the mechanism, accept its narrative, project it into one view, correct measured
+question, establish the mechanism, accept its narrative, project it into one view or a linked `overview → child` chain, correct measured
 presentation, then check independent reconstruction. It does not copy the external corpus or require it.
 
 Original framework: Anatoly Levenchuk, Explanation Design Principles Framework in the FPF Library,

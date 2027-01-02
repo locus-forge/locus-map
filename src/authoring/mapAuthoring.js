@@ -194,8 +194,11 @@ export function collectMapAuthoring(author, { packet, contract } = {}) {
         if (!rawViews || Object.getPrototypeOf(rawViews) !== Object.prototype) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', '/views', 'views must map accepted projection view IDs to {arrange?, layout?}.')]);
         const acceptedViewIds = new Set(projection.views.map(item => item.id));
         perView = new Map();
-        for (const [viewId, entryDescriptor] of Object.entries(Object.getOwnPropertyDescriptors(rawViews))) {
-          const viewPath = `/views/${viewId}`;
+        for (const key of Reflect.ownKeys(rawViews)) {
+          const viewPath = `/views/${typeof key === 'symbol' ? String(key) : key}`;
+          if (typeof key === 'symbol') throw new MapAuthoringError([diagnostic('NON_JSON_DECLARATION', viewPath, 'JSON declarations cannot contain Symbol keys.')]);
+          const viewId = key;
+          const entryDescriptor = Object.getOwnPropertyDescriptor(rawViews, viewId);
           if (!Object.hasOwn(entryDescriptor, 'value') || !entryDescriptor.enumerable) throw new MapAuthoringError([diagnostic('NON_JSON_DECLARATION', viewPath, 'Each view placement entry must be an enumerable data property.')]);
           if (!acceptedViewIds.has(viewId)) throw new MapAuthoringError([diagnostic('PACKET_AUTHOR_FIELDS', viewPath, 'Per-view placement must target an accepted projection view ID.')]);
           const entry = entryDescriptor.value;

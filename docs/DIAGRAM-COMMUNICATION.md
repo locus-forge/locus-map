@@ -74,7 +74,7 @@ Keep these distinct:
 For Locus Map, useful separate questions are: “What makes up the Locus Map browser editor?”,
 “How does model.json become a validated bundle?” and “When is an authored diagram accepted or returned for correction?”.
 These are examples of the domain, not evidence of a native Pi run. A general dependency graph does not replace the concrete scenario
-of the second question. An ordinary run selects one question and one diagram; do not create these examples as a set.
+of the second question. An ordinary run answers one question (using one view by default, or a linked `overview → child` chain when needed for overview readability); do not create these separate examples as an unrequested set.
 
 ## 2. Accept a Narrative Decision before graph generation
 
@@ -92,7 +92,7 @@ For a repository-backed diagram, the sole architecture author first writes a dis
 Decision**. It is the reviewable answer to the reader's question before coordinates or renderer constraints can
 distort it. It records:
 
-- the question, audience, single view and arrow convention;
+- the question, audience, view plan (one view by default, or an `overview → child` chain when decomposed) and arrow convention;
 - the chosen form and composition with the reason, and each real alternative rejected with what it would hide;
 - one system boundary, what stays outside it, confirmed initiators and explicitly labelled role assumptions;
 - the structural overview's primary path, alternatives, material guards, persisted handoffs and outcomes;
@@ -101,8 +101,10 @@ distort it. It records:
 
 An independent source reviewer reopens the pinned sources and chooses `accept`, `revise` or `blocked`. One
 correction returns to the same author. No model, layout, scene or image generation may begin before acceptance.
-After acceptance, the graph author keeps the projection and changes only geometry. The ordinary output is exactly one diagram:
-one view and empty links, without automatic detail views. Choose an abstraction and a form that answer the whole question.
+After acceptance, the graph author keeps the projection and changes only geometry. Default to one readable view with
+empty links; when a dense subsystem would exceed overview readability and delivery permits navigation or static-images,
+decompose one canonical model into an acyclic reachable `overview → child` view chain (1–32 views) rather than adding
+unmotivated detail views. Choose an abstraction and a form that answer the whole question.
 When more than one supported form or composition could answer it, compare them by which requested items each shows,
 hides or loses; keep an explicitly requested type and compare compositions within it. No number of alternatives is
 required and none is rendered for the comparison. A substantial narrowing requires the user's decision.
@@ -218,7 +220,7 @@ Actual title, question/scope, convention and key must survive export.
 ## 6. Independent reader-question check and acceptance
 
 An independent reviewer reads the actual diagram, representative cards and exports without relying on the
-author's narrated tour. First verify that the graph implements the accepted Narrative Decision and single-view projection.
+author's narrated tour. First verify that the graph implements the accepted Narrative Decision and accepted projection.
 In addition to source review, record answers and defects for these checks:
 1. What single question is answered, for whom, and what is deliberately outside the view? Is its type clear?
 2. Can a new reader explain what each main component owns, delegates and cannot do? Do cards add supported

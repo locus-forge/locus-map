@@ -116,6 +116,7 @@ test('packet metadata and arrange accessors fail before executing user getters',
     { diagram: options(row).diagram, views: { get 'authoring-path'() { reads++; return { arrange: row }; } } },
     { diagram: options(row).diagram, views: { 'authoring-path': { get arrange() { reads++; return row; } } } },
     { diagram: options(row).diagram, views: { 'authoring-path': { arrange: row, layout: { get direction() { reads++; return 'LR'; } } } } },
+    { diagram: options(row).diagram, views: { [Symbol('foreign')]: { get arrange() { reads++; return row; } } } },
     { diagram: { get id() { reads++; return 'foreign'; }, title: 'Metadata' }, arrange: row },
   ]) assert.throws(() => collectMapAuthoring(map => map.fromPacket(value), { packet, contract }), code('NON_JSON_DECLARATION'));
   assert.equal(reads, 0);

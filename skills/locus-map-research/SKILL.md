@@ -72,7 +72,7 @@ before any layout or build. A canonical model cannot bypass R7.
    - **Result** Sourced facts, gaps, relations, claims and sealed R5 answer key.
    - **Next** Return contradictions to their owner before R6.
 
-### R6 — confirm the form and project one view
+### R6 — confirm the form and project views
 
 4. **Choose the form by comparison.** Begin `placementIntent` with layout and reason. Record notation, role shapes, card slots and applicable geometry in `visualContract`.
    - **Read** For C4 or sequences → [notation](references/explanation-design.md#review-c4-and-sequence-views) → Choose scope, participant identities and marks.

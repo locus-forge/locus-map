@@ -22,6 +22,7 @@ import {
 import { buildCompactNativeMap } from '../../scripts/lib/workflow/build-native-map.mjs';
 import { prepareCompactCall, publicCompactHandoff } from '../../scripts/lib/workflow/compact-handoff.mjs';
 import { currentCompactInstructions } from '../../scripts/lib/workflow/compact-instructions.mjs';
+import { captureCompactMethods } from '../../scripts/lib/workflow/compact-methods.mjs';
 import { MAP_COMPACT_ROLE_KEYS } from '../../scripts/lib/workflow/route.mjs';
 import { assessmentResponse, physical, preparedCompactInput } from './compact-fixtures.mjs';
 
@@ -661,6 +662,22 @@ test('R5 and R6 enforce early chain-parity diagnostics before R7 or authorBuild 
   });
   assert.equal(linkCycle.accepted, false);
   assert.ok(linkCycle.diagnostics.some(d => d.code === 'LINK_CYCLE'));
+});
+
+test('runtime-bundled product methods in prepareMapRun / captureCompactMethods stay free of stale single-diagram mandates (REQ-5 / F-1)', async () => {
+  const captured = await captureCompactMethods({ productRoot });
+  assert.equal(captured.instructions.schemaVersion, 5);
+  const staleMandate = /One run creates one diagram|The ordinary output is exactly one diagram|outcomes,\s*single-view projection|Narrative Decision and single-view projection/iu;
+  for (const method of captured.methods) {
+    assert.doesNotMatch(method.text, staleMandate, `${method.id} still carries a stale single-diagram mandate`);
+  }
+  const explanation = captured.methods.find(m => m.id.endsWith('explanation-design.md'));
+  const communication = captured.methods.find(m => m.id.endsWith('DIAGRAM-COMMUNICATION.md'));
+  const researchSkill = captured.methods.find(m => m.id.endsWith('skills:locus-map-research:SKILL.md'));
+  assert.ok(explanation && communication && researchSkill);
+  assert.match(explanation.text, /overview\s*→\s*child/u);
+  assert.match(communication.text, /overview\s*→\s*child/u);
+  assert.match(researchSkill.text, /### R6 — confirm the form and project views/u);
 });
 
 test(
