@@ -193,6 +193,22 @@ export function originModelMismatch(doc, origin) {
   return Boolean(origin.modelId && doc.modelId && doc.modelId !== origin.modelId);
 }
 
+/** Retain click-origin metadata only across in-place refreshes of the same project and map. */
+export function refreshedSlotEntry(entry, project, route) {
+  const retainReturn = Boolean(
+    entry?.returnTo
+    && (entry.project == null || entry.project === project)
+    && entry.route?.map
+    && route?.map
+    && entry.route.map === route.map,
+  );
+  return {
+    project,
+    route,
+    ...(retainReturn && { returnTo: entry.returnTo }),
+  };
+}
+
 export function projectReturnTarget(catalog, route, origin, contents, installation) {
   if (!route || !catalog) return null;
   if (origin && !sameProjectRoute(origin.route, route)) {

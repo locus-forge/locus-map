@@ -8,6 +8,7 @@ import {
   qualifiedDetailTargets,
   projectReturnTarget,
   readProjectRoute,
+  refreshedSlotEntry,
   sectionEntry,
   unbuiltBuildCommand,
   unbuiltSourceDisplayPath,
@@ -1780,5 +1781,50 @@ test('projectReturnTarget adapts click origin on same-model view changes and fla
   assert.deepEqual(
     projectReturnTarget(collapsedCat, { map: payGw, view: 'detail' }, sameMapOrigin, projectContents(collapsedCat)),
     { route: { map: pay, view: 'payments' }, title: 'Payments' },
+  );
+});
+
+test('refreshedSlotEntry retains returnTo only for the same project and map without leaking stale entry fields', () => {
+  const origin = {
+    route: { map: 'payments/gateway/gateway.locus-map.json', view: 'overview', node: 'payment-ledger' },
+    title: 'Payment Ledger',
+    modelId: 'payments-gateway',
+  };
+  const auditRoute = { map: 'payments/gateway/audit/audit.locus-map.json', view: 'audit' };
+  const renamedAuditRoute = { map: 'payments/gateway/audit/audit.locus-map.json', view: 'audit-v2' };
+
+  assert.deepEqual(
+    refreshedSlotEntry(
+      {
+        project: 'atlas',
+        route: auditRoute,
+        returnTo: origin,
+        empty: true,
+        sketchDraft: true,
+        rebuild: true,
+        file: { name: 'stale.json' },
+        unavailableRoute: { map: 'stale/map.locus-map.json', view: 'stale' },
+      },
+      'atlas',
+      renamedAuditRoute,
+    ),
+    { project: 'atlas', route: renamedAuditRoute, returnTo: origin },
+  );
+
+  assert.deepEqual(
+    refreshedSlotEntry({ project: 'atlas', route: auditRoute, returnTo: origin }, 'other-project', auditRoute),
+    { project: 'other-project', route: auditRoute },
+  );
+  assert.deepEqual(
+    refreshedSlotEntry(
+      { project: 'atlas', route: auditRoute, returnTo: origin },
+      'atlas',
+      { map: 'orders/gateway/gateway.locus-map.json', view: 'orders-gateway' },
+    ),
+    { project: 'atlas', route: { map: 'orders/gateway/gateway.locus-map.json', view: 'orders-gateway' } },
+  );
+  assert.deepEqual(
+    refreshedSlotEntry({ project: 'atlas', route: auditRoute }, 'atlas', auditRoute),
+    { project: 'atlas', route: auditRoute },
   );
 });
