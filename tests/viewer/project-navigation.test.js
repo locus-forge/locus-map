@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readLaunch } from '../../src/viewer/launch.js';
 import { pageKey, projectContents, unbuiltView } from '../../src/viewer/projectContents.js';
 import {
+  activeTabEntry,
   createProjectHistory,
   originModelMismatch,
   qualifiedDetailTargets,
@@ -1827,4 +1828,33 @@ test('refreshedSlotEntry retains returnTo only for the same project and map with
     refreshedSlotEntry({ project: 'atlas', route: auditRoute }, 'atlas', auditRoute),
     { project: 'atlas', route: auditRoute },
   );
+});
+
+test('activeTabEntry preserves all active entry fields for the selected project and drops foreign project entries', () => {
+  const origin = {
+    route: { map: 'payments/gateway/gateway.locus-map.json', view: 'overview', node: 'payment-ledger' },
+    title: 'Alpha Payment Ledger',
+    modelId: 'alpha-payments-gateway',
+  };
+  const routedEntry = {
+    project: 'alpha',
+    route: { map: 'payments/gateway/audit/audit.locus-map.json', view: 'audit', node: 'reconciler' },
+    returnTo: origin,
+    empty: false,
+  };
+  assert.strictEqual(activeTabEntry(routedEntry, 'alpha'), routedEntry);
+
+  const sketchEntry = { project: 'alpha', route: null, sketchDraft: true, empty: false };
+  assert.strictEqual(activeTabEntry(sketchEntry, 'alpha'), sketchEntry);
+
+  const importedFile = { name: 'detached.locus-map.json' };
+  const fileEntry = { project: 'alpha', route: undefined, file: importedFile, rebuild: true, empty: false };
+  assert.strictEqual(activeTabEntry(fileEntry, 'alpha'), fileEntry);
+
+  assert.deepEqual(
+    activeTabEntry({ route: routedEntry.route, returnTo: origin }, 'alpha'),
+    { project: 'alpha', route: routedEntry.route, returnTo: origin },
+  );
+  assert.deepEqual(activeTabEntry(routedEntry, 'beta'), { project: 'beta', route: undefined });
+  assert.deepEqual(activeTabEntry(null, 'alpha'), { project: 'alpha', route: undefined });
 });

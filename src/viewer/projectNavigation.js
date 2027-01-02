@@ -209,6 +209,14 @@ export function refreshedSlotEntry(entry, project, route) {
   };
 }
 
+/** Preserve all active entry fields when re-selecting the already-active project tab. */
+export function activeTabEntry(entry, project) {
+  if (entry && (entry.project == null || entry.project === project)) {
+    return entry.project === project ? entry : { ...entry, project };
+  }
+  return { project, route: undefined };
+}
+
 export function projectReturnTarget(catalog, route, origin, contents, installation) {
   if (!route || !catalog) return null;
   if (origin && !sameProjectRoute(origin.route, route)) {

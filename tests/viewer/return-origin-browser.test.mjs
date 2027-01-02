@@ -545,3 +545,266 @@ test('Return button and Backspace preserve origin identity across missing cards,
   assert.equal((await activeStage.locator('.lm-chain-breadcrumb').textContent())?.trim(), 'Impostor Gateway');
   assert.deepEqual(pageErrors, []);
 });
+
+test('Cancelling a pending project tab switch via the active tab preserves returnTo, node, and modelId without affecting normal tab switching or history', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
+  timeout: 180_000,
+}, async t => {
+  const base = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'map-pending-tab-cancel-e2e-')));
+  const homeDir = path.join(base, 'home');
+  const alphaRepo = path.join(base, 'alpha');
+  const betaRepo = path.join(base, 'beta');
+  const alphaLib = path.join(alphaRepo, '.locus-map');
+  const betaLib = path.join(betaRepo, '.locus-map');
+  const pageErrors = [];
+  let workspace, browser;
+  t.after(async () => {
+    await browser?.close();
+    await workspace?.close();
+    await fs.rm(base, { recursive: true, force: true });
+  });
+
+  const mainId = 'main/main.locus-map.json';
+  const paymentsId = 'payments/payments.locus-map.json';
+  const payGwId = 'payments/gateway/gateway.locus-map.json';
+  const auditId = 'payments/gateway/audit/audit.locus-map.json';
+
+  const writeLibrary = async (libDir, prefix, label) => {
+    for (const dir of ['main', 'payments', 'payments/gateway', 'payments/gateway/audit']) {
+      await fs.mkdir(path.join(libDir, dir), { recursive: true });
+    }
+    const payGwJson = await buildBundle({
+      id: `${prefix}-payments-gateway`,
+      title: `${label} Payments Gateway`,
+      views: [{
+        id: 'overview',
+        title: 'Overview',
+        nodes: [
+          { id: 'payment-ledger', label: `${label} Payment Ledger` },
+          { id: 'pay-router', label: `${label} Router` },
+        ],
+      }],
+    });
+    const payGwImpostorJson = await buildBundle({
+      id: `impostor-${prefix}-gw`,
+      title: `Impostor ${label} Gateway`,
+      views: [{
+        id: 'overview',
+        title: 'Overview',
+        nodes: [{ id: 'payment-ledger', label: `Fake ${label} Payment Ledger` }],
+      }],
+    });
+    await fs.writeFile(path.join(libDir, mainId), await buildBundle({
+      id: `${prefix}-main`,
+      title: `${label} Main`,
+      views: [{ id: 'main', title: 'Main', nodes: [{ id: 'payments', label: `${label} Payments` }] }],
+    }));
+    await fs.writeFile(path.join(libDir, paymentsId), await buildBundle({
+      id: `${prefix}-payments`,
+      title: `${label} Payments`,
+      views: [{ id: 'payments', title: 'Payments', nodes: [{ id: 'pay-gw', label: `${label} Payments Gateway` }] }],
+    }));
+    await fs.writeFile(path.join(libDir, payGwId), payGwJson);
+    await fs.writeFile(path.join(libDir, auditId), await buildBundle({
+      id: `${prefix}-payments-audit`,
+      title: `${label} Payments Audit`,
+      views: [{ id: 'audit', title: 'Audit', nodes: [{ id: 'reconciler', label: `${label} Reconciler` }] }],
+    }));
+    await fs.writeFile(path.join(libDir, 'locus-map.toml'), [
+      'version = 1',
+      `entry = { map = "${mainId}", view = "main" }`,
+      '',
+      '[topics."payments"]',
+      `title = "${label} Payments"`,
+      '',
+      '[topics."payments/gateway"]',
+      'parent = "payments"',
+      '',
+      '[topics."payments/gateway/audit"]',
+      'parent = "payments/gateway"',
+      '',
+      '[[links]]',
+      `from = { map = "${payGwId}", view = "overview", trigger = "payment-ledger" }`,
+      `to = { map = "${auditId}", view = "audit" }`,
+      '',
+    ].join('\n'));
+    return { payGwPath: path.join(libDir, payGwId), payGwJson, payGwImpostorJson };
+  };
+
+  await fs.mkdir(path.join(homeDir, '.locus-map'), { recursive: true });
+  const alpha = await writeLibrary(alphaLib, 'alpha', 'Alpha');
+  await writeLibrary(betaLib, 'beta', 'Beta');
+  await fs.writeFile(
+    path.join(homeDir, '.locus-map', 'projects.toml'),
+    [
+      '[[projects]]',
+      'name = "Alpha"',
+      `folder = ${JSON.stringify(alphaLib)}`,
+      `source_root = ${JSON.stringify(alphaRepo)}`,
+      '',
+      '[[projects]]',
+      'name = "Beta"',
+      `folder = ${JSON.stringify(betaLib)}`,
+      `source_root = ${JSON.stringify(betaRepo)}`,
+      '',
+    ].join('\n'),
+  );
+
+  browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', error => {
+    pageErrors.push(error.stack || String(error));
+    t.diagnostic(error.stack);
+  });
+
+  workspace = await launchWorkspace({ cwd: alphaRepo, home: homeDir, args: ['--port', '0', '--read-only'] });
+  const activeStage = page.locator('.lm-project-active > .lm-project-active');
+  const rail = activeStage.locator('nav[aria-label="Contents"]');
+  const projectStrip = activeStage.locator('.lm-project-strip');
+  const returnButton = activeStage.locator('.lm-return-source');
+  const fileMessage = activeStage.locator('.lm-chain-file-message');
+
+  const waitProjectAndPage = async (projectName, mapId, viewId) => {
+    await projectStrip.locator('[aria-current]', { hasText: projectName }).waitFor();
+    await rail.locator(`[data-target-map-id="${mapId}"][aria-current="page"]`).waitFor();
+    if (viewId) {
+      await page.waitForFunction(expected => new URL(window.location.href).searchParams.get('view') === expected, viewId);
+    }
+    await page.locator('.lm-project-pending').waitFor({ state: 'detached' });
+  };
+  const clickRefreshAndWait = async () => {
+    const refreshBtn = activeStage.locator('button[aria-label="Refresh library"]').first();
+    await refreshBtn.click();
+    await activeStage.locator('button[aria-label="Refresh library"]:not([disabled])').first().waitFor();
+    await page.locator('.lm-project-pending').waitFor({ state: 'detached' });
+  };
+  const pressBackspaceInView = async () => {
+    await page.locator('body').focus();
+    await page.keyboard.press('Backspace');
+  };
+  const clickAlphaCardToAudit = async () => {
+    const drilldown = activeStage.locator('.lm-drilldown button[aria-label*="Alpha Payments Audit"]');
+    await drilldown.waitFor();
+    await drilldown.click();
+    await waitProjectAndPage('Alpha', auditId, 'audit');
+  };
+
+  // Start on Alpha's payments/gateway and enter Alpha's audit from card payment-ledger.
+  await page.goto(`${workspace.url.origin}/?tab=Alpha&map=${encodeURIComponent(payGwId)}&view=overview`);
+  await waitProjectAndPage('Alpha', payGwId, 'overview');
+  const alphaProjectId = new URL(page.url()).searchParams.get('project');
+  await clickAlphaCardToAudit();
+  await returnButton.waitFor();
+  assert.match(await returnButton.getAttribute('aria-label'), /Alpha Payments Gateway › Alpha Payment Ledger/);
+
+  // Hold Beta's catalog request deterministically without timers; always unblock on exit/failure.
+  const betaCatalogMatcher = url => url.pathname === '/api/project' && url.searchParams.get('project') !== alphaProjectId;
+  const cancelPendingBetaSwitch = async (expectedMapId, expectedViewId) => {
+    const heldBeta = Promise.withResolvers();
+    const releaseBeta = Promise.withResolvers();
+    const betaRouteSettled = Promise.withResolvers();
+    t.after(() => releaseBeta.resolve());
+    await page.route(betaCatalogMatcher, async route => {
+      try {
+        const response = await route.fetch();
+        heldBeta.resolve(route.request());
+        await releaseBeta.promise;
+        await route.fulfill({ response }).catch(() => {});
+      } catch {
+        heldBeta.resolve(route.request());
+        await route.abort().catch(() => {});
+      } finally {
+        betaRouteSettled.resolve();
+      }
+    }, { times: 1 });
+
+    try {
+      await projectStrip.getByRole('button', { name: 'Beta', exact: true }).click();
+      await heldBeta.promise;
+      await page.locator('.lm-project-pending').waitFor();
+
+      // Cancel pending switch by clicking the already-active Alpha tab.
+      await projectStrip.getByRole('button', { name: 'Alpha', exact: true }).click();
+      await waitProjectAndPage('Alpha', expectedMapId, expectedViewId);
+
+      // Release the late Beta response and confirm it cannot switch away from Alpha.
+      releaseBeta.resolve();
+      await betaRouteSettled.promise;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    } finally {
+      releaseBeta.resolve();
+      await page.unroute(betaCatalogMatcher).catch(() => {});
+    }
+  };
+
+  await cancelPendingBetaSwitch(auditId, 'audit');
+
+  await waitProjectAndPage('Alpha', auditId, 'audit');
+  assert.equal(new URL(page.url()).searchParams.get('project'), alphaProjectId);
+  assert.equal((await activeStage.locator('.lm-chain-breadcrumb').textContent())?.trim(), 'Alpha Payments Audit');
+  assert.equal(await returnButton.count(), 1);
+  assert.match(await returnButton.getAttribute('aria-label'), /Alpha Payments Gateway › Alpha Payment Ledger/);
+
+  // Replace Alpha's origin with foreign impostor under valid manifest -> Backspace MUST refuse MODEL_ID_MISMATCH.
+  await fs.rm(alpha.payGwPath);
+  await clickRefreshAndWait();
+  await atomicWrite(alpha.payGwPath, alpha.payGwImpostorJson);
+  await clickRefreshAndWait();
+  await pressBackspaceInView();
+  await fileMessage.filter({ hasText: 'This file now contains a different model.' }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('map'), auditId);
+  assert.equal(new URL(page.url()).searchParams.get('project'), alphaProjectId);
+
+  // Restore original Alpha Payments Gateway -> Backspace returns to exact card payment-ledger.
+  await fs.rm(alpha.payGwPath);
+  await clickRefreshAndWait();
+  await atomicWrite(alpha.payGwPath, alpha.payGwJson);
+  await clickRefreshAndWait();
+  await pressBackspaceInView();
+  await waitProjectAndPage('Alpha', payGwId, 'overview');
+  await activeStage.locator('.lm-located-node[data-node-id="payment-ledger"]').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('node'), 'payment-ledger');
+
+  // Verify route.node on the active entry also survives cancelling a pending switch via the active tab.
+  await cancelPendingBetaSwitch(payGwId, 'overview');
+  await activeStage.locator('.lm-located-node[data-node-id="payment-ledger"]').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('node'), 'payment-ledger');
+
+  // Controls: normal project switching (lastVisit) and normal Browser Back history remain unchanged.
+  await clickAlphaCardToAudit();
+  await projectStrip.getByRole('button', { name: 'Beta', exact: true }).click();
+  await waitProjectAndPage('Beta', mainId, 'main');
+  const expandBeta = activeStage.getByRole('button', { name: 'Expand all' });
+  if (await expandBeta.count()) await expandBeta.click();
+  await rail.locator(`[data-target-map-id="${auditId}"]`).first().click();
+  await waitProjectAndPage('Beta', auditId, 'audit');
+
+  // Normal Browser Back returns to Alpha's audit with returnTo intact -> Backspace restores payment-ledger.
+  await page.goBack();
+  await waitProjectAndPage('Beta', mainId, 'main');
+  await page.goBack();
+  await waitProjectAndPage('Alpha', auditId, 'audit');
+  await returnButton.waitFor();
+  await pressBackspaceInView();
+  await waitProjectAndPage('Alpha', payGwId, 'overview');
+  await activeStage.locator('.lm-located-node[data-node-id="payment-ledger"]').waitFor();
+
+  // Normal project tab switch (Alpha audit -> Beta tab -> Alpha tab) still uses lastVisit route without returnTo.
+  await clickAlphaCardToAudit();
+  await projectStrip.getByRole('button', { name: 'Beta', exact: true }).click();
+  await waitProjectAndPage('Beta', mainId, 'main');
+  if (await expandBeta.count()) await expandBeta.click();
+  await rail.locator(`[data-target-map-id="${auditId}"]`).first().click();
+  await waitProjectAndPage('Beta', auditId, 'audit');
+  await projectStrip.getByRole('button', { name: 'Alpha', exact: true }).click();
+  await waitProjectAndPage('Alpha', auditId, 'audit');
+  assert.equal(await returnButton.count(), 0);
+  await pressBackspaceInView();
+  await waitProjectAndPage('Alpha', payGwId, 'overview');
+  assert.equal(new URL(page.url()).searchParams.get('node'), null);
+  assert.deepEqual(pageErrors, []);
+});
