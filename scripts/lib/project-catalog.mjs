@@ -462,15 +462,18 @@ export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthor
   if (identity !== null) await discover();
 
   const sections = [];
+  let manifestState = 'absent';
   if (identity !== null) {
     const manifestResult = await readLibraryManifest(projectRoot);
     if (manifestResult.exists && manifestResult.error) {
+      manifestState = 'unavailable';
       diagnostics.push({
         code: 'FOLDER_CATALOG_UNAVAILABLE',
         message: manifestResult.error.message || 'Could not use locus-map.toml.',
         folder: '',
       });
     } else if (manifestResult.manifest) {
+      manifestState = 'valid';
       const manifest = manifestResult.manifest;
       if ((manifest.taskSources.length || manifest.mapSources.length) && !hasAuthorizedSourceRoot) {
         diagnostics.push({
@@ -520,7 +523,7 @@ export async function discoverLibrary(projectRoot, { sketches, scoped, hasAuthor
     }
   }
 
-  return { documents, sections, diagnostics };
+  return { documents, sections, diagnostics, manifestState };
 }
 
 const isDraftRelativePath = rel => /(?:^|\/)drafts\//i.test(rel ?? '');
@@ -1031,6 +1034,9 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
     return member;
   }
   let discovered;
+  let lastValidSections = null;
+  let lastValidModelIds = new Map();
+  const retainedManifestNotice = 'Keeping the last valid locus-map.toml settings until the file is fixed and refreshed.';
   async function admit(next, { revalidate = false } = {}) {
     const registered = new Map();
     const nextUnbuiltSources = new Map();
@@ -1060,7 +1066,23 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
     }
     members = registered;
     unbuiltSources = nextUnbuiltSources;
-    discovered = next;
+    if (next.manifestState === 'unavailable' && lastValidSections?.length) {
+      const retainedDiagnostics = next.diagnostics.map(item => {
+        if (item.code !== 'FOLDER_CATALOG_UNAVAILABLE' || item.folder !== '') return item;
+        const baseMessage = item.message.trimEnd();
+        return { ...item, message: `${baseMessage}${baseMessage.includes('\n') ? '\n' : ' '}${retainedManifestNotice}` };
+      });
+      discovered = { ...next, sections: lastValidSections, diagnostics: retainedDiagnostics, retainedManifest: true };
+    } else {
+      if (next.manifestState === 'valid') {
+        lastValidSections = next.sections?.length ? next.sections : null;
+        if (!lastValidSections) lastValidModelIds = new Map();
+      } else if (next.manifestState === 'absent') {
+        lastValidSections = null;
+        lastValidModelIds = new Map();
+      }
+      discovered = { ...next, retainedManifest: false };
+    }
     for (const [, member] of retired) {
       try { await closeWriter(member); }
       catch (error) {
@@ -1242,6 +1264,28 @@ async function openProject({ projectRoot, allowOriginalsInference, authorizedSou
         globalUnavailable.add(map);
         reportReference(folder, map, row, { modelId });
       }
+    }
+    if (discovered.retainedManifest) {
+      for (const [map, previousModelId] of lastValidModelIds) {
+        if (allPinnedIdentities.has(map)) continue;
+        const row = summaries.get(map)?.row;
+        if (!row || row.status !== 'available' || row.modelId === previousModelId) continue;
+        globalUnavailable.add(map);
+        const dir = path.posix.dirname(map);
+        sectionDiagnostics.push({
+          code: 'MODEL_ID_MISMATCH',
+          folder: dir === '.' ? '' : dir,
+          message: `"${map}" now contains model "${row.modelId}" instead of "${previousModelId}". Fix locus-map.toml and refresh before using retained manifest settings for this path.`,
+        });
+      }
+    } else if (lastValidSections) {
+      const observed = new Map();
+      for (const [id, summary] of summaries) {
+        if (summary.row.status === 'available' && summary.row.modelId) {
+          observed.set(id, summary.row.modelId);
+        }
+      }
+      lastValidModelIds = observed;
     }
 
     const isEligibleDefault = row => row.status === 'available' && !globalUnavailable.has(row.id) && !conflictingPins.has(row.id);
