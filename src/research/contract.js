@@ -1253,6 +1253,12 @@ function validateRelationsPayload(contract, packet, payload, owner) {
         const invalidSequenceOrderCheck3 = sequenceRelations.slice(0, index).some((item) => item.order === relation.order) ? [diagnostic('INVALID_SEQUENCE_ORDER', `/payload/relations/${relation.id}/order`, 'Sequence relations must have unique order values.', owner)] : [];
         return invalidSequenceOrderCheck3;
     });
+    const relationComponentCollisionChecks = relations.flatMap((relation) => componentIds.includes(relation?.id) ? [diagnostic('ID_COLLISION', `/payload/relations/${relation.id}`, 'Relation ID collides with an accepted component ID.', owner)] : []);
+    const containsRelations = relations.filter((item) => item?.kind === 'contains');
+    const duplicateParentChecks = containsRelations.flatMap((relation, index) => containsRelations.slice(0, index).some((prior) => prior.to === relation.to) ? [diagnostic('INVALID_CONTAINMENT', `/payload/relations/${relation.id}/to`, 'A component can have only one declared parent.', owner)] : []);
+    const containsNodes = containsRelations.map((item) => item.from).concat(containsRelations.map((item) => item.to)).filter((id, index, ids) => typeof id === 'string' && ids.indexOf(id) === index);
+    const containsCycleRemaining = containsNodes.reduce((nodes) => nodes.filter((id) => containsRelations.some((edge) => edge.to === id && nodes.includes(edge.from))), containsNodes);
+    const containsCycleChecks = containsCycleRemaining.length > 0 ? [diagnostic('INVALID_CONTAINMENT', '/payload/relations', 'Component containment must be acyclic.', owner)] : [];
     const claimsChecks = claims.flatMap((claim) => {
         const fieldsCheck2 = checkFields(claim, `/payload/claims/${claim.id ?? '?'}`, ['id', 'subjectId', 'predicate', 'statement', 'status', 'sourceIds'], [], owner);
         const fieldChecks2 = ['subjectId', 'predicate', 'statement', 'status'].flatMap((field) => {
@@ -1281,7 +1287,7 @@ function validateRelationsPayload(contract, packet, payload, owner) {
         const dangersCheck = checkArray(answer.dangerousInferences, `/payload/answerKey/${answer.taskId}/dangerousInferences`, contract, owner).concat(arrayWithinLimit(answer.dangerousInferences, contract.limits.maxArrayItems).flatMap(value => checkText(value, '/answerKey/dangerousInferences', contract, owner)));
         return invalidAnswerCheck.concat(textCheck6, evidenceIdsCheck3, unknownSourceCheck3, dependenciesCheck, meaningCheck, dangersCheck);
     });
-    return invalidPayloadFieldsCheck.concat(rowsCheck, rowsCheck2, idsCheck, idsCheck2, relationsChecks, sequenceRelationsChecks, claimsChecks, rowsCheck3, answerKeyCoverageCheck, answerKeyChecks);
+    return invalidPayloadFieldsCheck.concat(rowsCheck, rowsCheck2, idsCheck, idsCheck2, relationsChecks, sequenceRelationsChecks, relationComponentCollisionChecks, duplicateParentChecks, containsCycleChecks, claimsChecks, rowsCheck3, answerKeyCoverageCheck, answerKeyChecks);
 }
 
 function expectedComponentMarker(profile) {
@@ -1401,8 +1407,30 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
         const viewNodeLimitCheck = !nodeIds.length || nodeIds.length > contract.limits.maxViewNodes ? [diagnostic('VIEW_NODE_LIMIT', `/payload/views/${view?.id}/nodeIds`, `Each view needs 1-${contract.limits.maxViewNodes} nodes.`, owner)] : [];
         const viewBudgetCheck = !Number.isInteger(view?.maxNodes) || view.maxNodes < nodeIds.length || view.maxNodes > contract.limits.maxViewNodes ? [diagnostic('VIEW_BUDGET', `/payload/views/${view?.id}/maxNodes`, `Each view declares a budget from its node count through ${contract.limits.maxViewNodes}.`, owner)] : [];
         const unknownViewReferenceCheck = !knownValues(view?.nodeIds, componentIds) || !knownValues(view?.edgeIds, relationIds) || !knownValues(view?.claimIds, claimIds) || !knownValues(view?.readerTaskIds, taskIds) ? [diagnostic('UNKNOWN_VIEW_REFERENCE', `/payload/views/${view?.id}`, 'View references must name accepted node, edge, claim, and task IDs.', owner)] : [];
-        return fieldsCheck.concat(diagramTypeCheck, visualContractChecks, notationCheck, stableIdCheck, fieldChecks, unsupportedAuthoringFamilyCheck, profileChecks, idsCheck2, idsCheck3, idsCheck4, idsCheck5, viewNodeLimitCheck, viewBudgetCheck, unknownViewReferenceCheck);
+        const viewIdCollisionCheck = componentIds.concat(relationIds).includes(view?.id) ? [diagnostic('ID_COLLISION', `/payload/views/${view?.id}/id`, 'View ID collides with an accepted component or relation ID.', owner)] : [];
+        const edgeOutsideViewChecks = edgeIds.flatMap((edgeId) => {
+            const relation = packet.relations.find((item) => item?.id === edgeId);
+            return relation && (!nodeIds.includes(relation.from) || !nodeIds.includes(relation.to))
+                ? [diagnostic('EDGE_OUTSIDE_VIEW', `/payload/views/${view?.id}/edgeIds/${edgeId}`, `Edge ${edgeId} has an endpoint outside view ${view?.id}.`, owner)]
+                : [];
+        });
+        const sequenceViewEdgeChecks = view?.family === 'sequence'
+            ? edgeIds.flatMap((edgeId) => {
+                const relation = packet.relations.find((item) => item?.id === edgeId);
+                return relation && relation.kind !== 'sequence'
+                    ? [diagnostic('INVALID_SEQUENCE', `/payload/views/${view?.id}/edgeIds/${edgeId}`, 'A sequence view supports only explicitly ordered sequence relations.', owner)]
+                    : [];
+            })
+            : [];
+        const archimateChainCheck = (views[0]?.presentationProfile === ARCHIMATE_PROFILE || view.presentationProfile === ARCHIMATE_PROFILE)
+            && (view.presentationProfile !== views[0]?.presentationProfile || view.family !== 'semantic')
+            ? [diagnostic('ARCHIMATE_PROFILE', `/payload/views/${view?.id}`, 'ArchiMate views must retain the canonical profile and semantic layout.', owner)]
+            : [];
+        return fieldsCheck.concat(diagramTypeCheck, visualContractChecks, notationCheck, archimateChainCheck, stableIdCheck, fieldChecks, unsupportedAuthoringFamilyCheck, profileChecks, idsCheck2, idsCheck3, idsCheck4, idsCheck5, viewNodeLimitCheck, viewBudgetCheck, unknownViewReferenceCheck, viewIdCollisionCheck, edgeOutsideViewChecks, sequenceViewEdgeChecks);
     });
+    const rootSequenceModelCheck = views[0]?.family === 'sequence' && packet.relations.some((relation) => record(relation) && relation.kind !== 'sequence')
+        ? [diagnostic('INVALID_SEQUENCE', '/payload/views/0/family', 'When the root view uses the sequence family, every canonical relation in the projection must be kind sequence.', owner)]
+        : [];
     const viewNodeCoverageCheck = !componentIds.every((id) => views.some((view) => Array.isArray(view?.nodeIds) && view.nodeIds.includes(id))) ? [diagnostic('VIEW_NODE_COVERAGE', '/payload/views', 'Every accepted component must appear in at least one view.', owner)] : [];
     const viewEdgeCoverageCheck = !relationIds.every((id) => views.some((view) => Array.isArray(view?.edgeIds) && view.edgeIds.includes(id))) ? [diagnostic('VIEW_EDGE_COVERAGE', '/payload/views', 'Every accepted relation must appear in at least one view.', owner)] : [];
     const viewClaimCoverageCheck = !claimIds.every((id) => views.some((view) => Array.isArray(view?.claimIds) && view.claimIds.includes(id))) ? [diagnostic('VIEW_CLAIM_COVERAGE', '/payload/views', 'Every accepted claim must appear in at least one view.', owner)] : [];
@@ -1482,7 +1510,7 @@ function validateProjectedViewsPayload(contract, packet, payload, owner) {
         });
         return thresholdViewCoverageCheck.concat(rowChecks, exceptionChecks);
     });
-    return invalidPayloadFieldsCheck.concat(rowsCheck, viewCountCheck, idsCheck, profilesCheck, modelProfileCheck, viewsChecks, viewNodeCoverageCheck, viewEdgeCoverageCheck, viewClaimCoverageCheck, viewTaskCoverageCheck, readerTasksCheck, readerTaskIdDriftCheck, taskChecks, rowsCheck2, linksChecks, fieldChecks4, fieldChecks5);
+    return invalidPayloadFieldsCheck.concat(rowsCheck, viewCountCheck, idsCheck, profilesCheck, modelProfileCheck, viewsChecks, rootSequenceModelCheck, viewNodeCoverageCheck, viewEdgeCoverageCheck, viewClaimCoverageCheck, viewTaskCoverageCheck, readerTasksCheck, readerTaskIdDriftCheck, taskChecks, rowsCheck2, linksChecks, fieldChecks4, fieldChecks5);
 }
 
 function stableIdCharacters(value) {

@@ -727,3 +727,100 @@ test('reloading ?project=...&map=...&view=unbuilt against a running server refre
   workspaceViewer = await launchWorkspace({ cwd: workspaceProject, home: homeDir });
   await verifyReloadOnRunningServer(workspaceProject, workspaceViewer.url.href);
 });
+
+test('direct topic open resolves Return to main entry ahead of sibling [[links]], while card-link navigation preserves origin (#154)', {
+  skip: process.env.LOCUS_MAP_BROWSER_TESTS !== '1' && 'Set LOCUS_MAP_BROWSER_TESTS=1 after npm run build.',
+  timeout: 90000,
+}, async t => {
+  const { compileDiagramSource } = await import('../../src/authoring/diagramSource.js');
+  const { projectView } = await import('../../src/adapter/chain.js');
+  const { saveChainBundle } = await import('../../src/bundle/chain.js');
+  const { sceneFor } = await import('../adapter/helpers.js');
+
+  const buildNamedBundle = async ({ id, title, nodes }) => {
+    const { model, chain } = compileDiagramSource({
+      schemaVersion: 1,
+      id,
+      title,
+      profile: 'editorial-v5',
+      nodes,
+      relations: [],
+      layout: { mode: 'auto' },
+    });
+    const viewId = chain.rootViewId;
+    return saveChainBundle({ model, chain, scenes: { [viewId]: sceneFor(projectView(model, chain, viewId)) } });
+  };
+
+  const temporary = await realpath(await mkdtemp(join(tmpdir(), 'map-issue-154-return-browser-')));
+  let viewer, browser;
+  t.after(async () => {
+    await browser?.close();
+    await viewer?.close({ force: true });
+    await rm(temporary, { recursive: true, force: true });
+  });
+
+  const lib = join(temporary, '.locus-map');
+  for (const dir of ['main', 'connections', 'engine']) {
+    await mkdir(join(lib, dir), { recursive: true });
+  }
+  await writeFile(join(lib, 'main', 'main.mjs'), 'export default () => ({});\n');
+  await writeFile(join(lib, 'main', 'main.locus-map.json'), await buildNamedBundle({
+    id: 'main',
+    title: 'System Atlas',
+    nodes: [
+      { id: 'card-connections', label: 'Connections', kind: 'component', sources: ['.locus-map/connections/connections.locus-map.json'] },
+      { id: 'card-engine', label: 'Engine Overview', kind: 'component', sources: ['.locus-map/engine/engine.locus-map.json'] },
+    ],
+  }));
+  await writeFile(join(lib, 'connections', 'connections.locus-map.json'), await buildNamedBundle({
+    id: 'connections',
+    title: 'Connections',
+    nodes: [{ id: 'eng-peer', label: 'Engine Peer Link', kind: 'component' }],
+  }));
+  await writeFile(join(lib, 'engine', 'engine.locus-map.json'), await buildNamedBundle({
+    id: 'engine',
+    title: 'Engine',
+    nodes: [{ id: 'core', label: 'Engine Core', kind: 'component' }],
+  }));
+  await writeFile(join(lib, 'locus-map.toml'), [
+    'version = 1',
+    'entry = { map = "main/main.locus-map.json", view = "main" }',
+    '',
+    '[[links]]',
+    'from = { map = "connections/connections.locus-map.json", view = "connections", trigger = "eng-peer" }',
+    'to = { map = "engine/engine.locus-map.json", view = "engine" }',
+    '',
+  ].join('\n'));
+
+  viewer = await startMapViewer({ libraryRoot: temporary, port: 0, readOnly: true });
+  browser = await drawRequire('playwright-core').chromium.launch({
+    executablePath: (await resolveBrowserExecutable()).path,
+    args: ['--disable-gpu', '--use-mock-keychain'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', error => t.diagnostic(error.stack));
+
+  const origin = new URL(viewer.url).origin;
+  // 1. Open `engine` directly with no navigation history: Return to points to `main` (not `connections`).
+  await page.goto(`${origin}/?map=${encodeURIComponent('engine/engine.locus-map.json')}&view=engine`);
+  const rail = page.locator('.lm-project-active nav[aria-label="Contents"]');
+  await rail.locator('[data-target-map-id="engine/engine.locus-map.json"][aria-current="page"]').waitFor();
+
+  const returnBtn = page.locator('.lm-project-active .lm-return-source');
+  await returnBtn.waitFor();
+  assert.match(await returnBtn.getAttribute('aria-label'), /Return to System Atlas › Engine Overview/);
+  await returnBtn.click();
+  await rail.locator('[data-target-map-id="main/main.locus-map.json"][aria-current="page"]').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('node'), 'card-engine');
+
+  // 2. Navigate to `connections` via Contents, then follow its card link corner to `engine`:
+  //    explicit navigation `origin` wins and Return to points back to `connections`.
+  await rail.locator('[data-target-map-id="connections/connections.locus-map.json"]').click();
+  await rail.locator('[data-target-map-id="connections/connections.locus-map.json"][aria-current="page"]').waitFor();
+  const openEngineCorner = page.locator('.lm-project-active').getByRole('button', { name: /Open diagram: Engine/ });
+  await openEngineCorner.waitFor();
+  await openEngineCorner.click();
+  await rail.locator('[data-target-map-id="engine/engine.locus-map.json"][aria-current="page"]').waitFor();
+  assert.match(await returnBtn.getAttribute('aria-label'), /Return to Connections › Engine Peer Link/);
+});

@@ -54,11 +54,14 @@ cold-reader rules live in `skills/locus-map-research/references/build-and-readin
 
 ## One result
 
-An ordinary launch answers with one diagram: exactly one view and empty links. The prepared input contains
-`instructions.schemaVersion: 4` (historical inputs with versions 2 and 3 keep the same one-diagram rule); Views, Independent
-acceptance, and the guarded build check this before author code and layout. The number of phases, executors, or check questions does not set the number of diagrams. Do not split the scene
-automatically to meet a threshold; first fix the generalization, text, or composition. A material narrowing of the question
-requires the user's choice.
+An ordinary launch defaults to one diagram (`links: []`) when one readable view answers the question. New prepared inputs
+capture `instructions.schemaVersion: 5` (retaining historical inputs with versions 2, 3, and 4 under the earlier
+one-diagram rule). When a dense subsystem would exceed overview readability and `delivery` permits multi-view access
+(`delivery.navigation: true` or `static-images`), Views (`R6`) may project one canonical model into an acyclic reachable
+`overview → child` view chain (`1–32` views, `links: [{fromViewId, trigger, toViewId}]`, with `disclose` dispositions for
+child-only objects), independently verified at Independent acceptance (`R7`) and authored via
+`map.fromPacket({diagram, arrange, layout, views})`. The number of phases, executors, or check questions alone does not
+set the number of views. Never silently narrow the question; return any remaining compromise to the coordinator.
 
 Build does not open the viewer: in native execution, the reader separately calls `reader-start` before reading its surface.
 A successful build receipt confirms construction; opening requires its own observation. The coordinator keeps one
@@ -369,8 +372,9 @@ paths in its full proposal. Reader first answers remain a single write and reach
 
 ### Historical receipts
 
-New preparation remains launch v5 and captures `instructions.schemaVersion:4` (retaining the v3 receipt wire contract),
-including the existing single-diagram, material-reading and edit rules. Launch v4 and saved v5 inputs with instructions 1/2 expect the historical full Map v2
+New preparation remains launch v5 and captures `instructions.schemaVersion:5` (retaining the v3 receipt wire contract,
+material-reading and edit rules, and admitting acyclic reachable `overview → child` view chains; saved v5 inputs with
+instructions 2–4 retain the earlier single-diagram rule). Launch v4 and saved v5 inputs with instructions 1/2 expect the historical full Map v2
 response, old finish output and a complete observed response read before returning. The saved launch contract selects the
 expected receipt schema; inspecting the returned version alone is insufficient. Unknown versions and mixing v2/v3 in one
 root are rejected. Final history verification explicitly uses saved methods and instructions; it does not authorize

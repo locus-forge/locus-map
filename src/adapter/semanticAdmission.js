@@ -223,6 +223,7 @@ function edgeTextDiagnostic(edge, element) {
 
 const DRAW_SCENE_NODE_ROLES = new Set(['shape', 'part']);
 const DRAW_SCENE_EDGE_ROLES = new Set(['arrow', 'label', 'part']);
+const DRAW_SCENE_PAGE_ROLES = new Set(['area-shape', 'area-part']);
 const DRAW_SCENE_ALLOWED_TYPES = new Set(['rectangle', 'diamond', 'ellipse', 'arrow', 'text', 'line', 'freedraw']);
 const DRAW_SCENE_FORBIDDEN_CUSTOM_KEYS = ['locusMapPresentation', 'locusMapAutoRoute', 'locusMapLabelAnchor', 'locusMapGroupGeometry'];
 
@@ -242,6 +243,7 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
   const mappingVersion = mappingVersionForView(model);
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
   const edges = new Map(model.edges.map(edge => [edge.id, edge]));
+  const areas = new Map((model.layout?.areas ?? []).map(area => [`area:${area.id}`, area]));
   const byId = new Map();
   const anchors = new Map();
   const edgeLabels = new Map();
@@ -287,9 +289,11 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       && Object.keys(mapping).sort().join(',') === MAPPING_KEYS.join(',')
       && mapping.version === mappingVersion && mapping.modelId === model.id;
     const allowedRoles = mapping.kind === 'node' ? DRAW_SCENE_NODE_ROLES
-      : mapping.kind === 'edge' ? DRAW_SCENE_EDGE_ROLES : null;
+      : mapping.kind === 'edge' ? DRAW_SCENE_EDGE_ROLES
+        : mapping.kind === 'page' ? DRAW_SCENE_PAGE_ROLES : null;
     const target = mapping.kind === 'node' ? nodes.get(mapping.semanticId)
-      : mapping.kind === 'edge' ? edges.get(mapping.semanticId) : null;
+      : mapping.kind === 'edge' ? edges.get(mapping.semanticId)
+        : mapping.kind === 'page' ? areas.get(mapping.semanticId) : null;
     if (!exact || !target || !allowedRoles?.has(mapping.role)) {
       report('UNKNOWN_MAPPING', element, 'The element has an unknown, incomplete, or cross-view semantic mapping.');
       continue;
@@ -299,8 +303,12 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       continue;
     }
     const isAnchor = (mapping.kind === 'node' && mapping.role === 'shape')
-      || (mapping.kind === 'edge' && mapping.role === 'arrow');
+      || (mapping.kind === 'edge' && mapping.role === 'arrow')
+      || (mapping.kind === 'page' && mapping.role === 'area-shape');
     if (isAnchor) {
+      if (mapping.kind === 'page' && !['rectangle', 'diamond', 'ellipse'].includes(element.type)) {
+        report('AREA_TYPE_CHANGED', element, 'Area boundaries require a container shape (rectangle, diamond, or ellipse).');
+      }
       const anchorKey = `${mapping.kind}\u0000${mapping.semanticId}`;
       if (anchors.has(anchorKey)) {
         report('DUPLICATE_MAPPING', element, `Semantic anchor ${mapping.kind}:${mapping.semanticId} occurs more than once.`);
@@ -321,10 +329,38 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       report('MISSING_NODE_OCCURRENCE', null, `Node ${node.id} needs one active canonical anchor mapping.`);
     }
   }
+  for (const area of model.layout?.areas ?? []) {
+    const areaShape = anchors.get(`page\u0000area:${area.id}`);
+    if (!areaShape) {
+      report('MISSING_AREA_OCCURRENCE', null, `Area ${area.id} needs one active canonical boundary anchor mapping.`);
+      continue;
+    }
+    for (const memberId of area.nodeIds ?? []) {
+      const child = anchors.get(`node\u0000${memberId}`);
+      if (active(areaShape) && active(child) && !containsBox(areaShape, child)) {
+        report('CONTAINMENT_CHANGED', child, `Node ${memberId} is outside its declared area boundary ${area.id}.`);
+      }
+    }
+    if (area.parentId) {
+      const parentAreaShape = anchors.get(`page\u0000area:${area.parentId}`);
+      if (active(parentAreaShape) && active(areaShape) && !containsBox(parentAreaShape, areaShape)) {
+        report('CONTAINMENT_CHANGED', areaShape, `Area ${area.id} is outside its declared parent area boundary ${area.parentId}.`);
+      }
+    }
+  }
   for (const edge of model.edges) {
+    if (edge.kind === 'contains') {
+      const parent = anchors.get(`node\u0000${edge.from}`);
+      const child = anchors.get(`node\u0000${edge.to}`);
+      if (active(parent) && active(child) && !containsBox(parent, child)) {
+        report('CONTAINMENT_CHANGED', child, 'The component is outside its model-defined owner boundary.');
+      }
+    }
     const arrow = anchors.get(`edge\u0000${edge.id}`);
     if (!arrow) {
-      report('MISSING_EDGE_OCCURRENCE', null, `Edge ${edge.id} needs one active canonical anchor mapping.`);
+      if (edge.kind !== 'contains') {
+        report('MISSING_EDGE_OCCURRENCE', null, `Edge ${edge.id} needs one active canonical anchor mapping.`);
+      }
       continue;
     }
     if (arrow.type !== 'arrow') continue;
@@ -405,7 +441,11 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       }
       if (actual.type !== previous.type) {
         report(
-          prevMapping.kind === 'edge' ? 'EDGE_TYPE_CHANGED' : 'NODE_TYPE_CHANGED',
+          prevMapping.kind === 'edge'
+            ? 'EDGE_TYPE_CHANGED'
+            : prevMapping.kind === 'page'
+              ? 'AREA_TYPE_CHANGED'
+              : 'NODE_TYPE_CHANGED',
           actual,
           'Live edits cannot change the primitive type of a mapped semantic element.',
         );
@@ -413,7 +453,11 @@ function inspectDrawScene(model, elements, { baselineScene } = {}) {
       if (previous.type === 'text' && actual.type === 'text'
         && (actual.originalText !== previous.originalText || compact(actual.text) !== compact(previous.text))) {
         report(
-          prevMapping.kind === 'edge' ? 'EDGE_LABEL_CHANGED' : 'NODE_LABEL_CHANGED',
+          prevMapping.kind === 'edge'
+            ? 'EDGE_LABEL_CHANGED'
+            : prevMapping.kind === 'page'
+              ? 'PAGE_TEXT_CHANGED'
+              : 'NODE_LABEL_CHANGED',
           actual,
           'Live edits cannot change text on a mapped semantic element; reconcile the authoring source instead.',
         );
@@ -582,8 +626,95 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
     ? new Set(model.edges.filter(edge => edge.kind === 'contains').map(edge => edge.id))
     : null;
   const componentContainsPaths = componentContains && componentContains.size > 0
-    ? new Set([...componentContains].map(id => `$.elements[${JSON.stringify(semanticElementId('edge', id))}]`))
+    ? new Set([
+      ...[...componentContains].map(id => `$.elements[${JSON.stringify(semanticElementId('edge', id))}]`),
+      ...[...componentContains].map(id => `$.elements[${JSON.stringify(semanticElementId('edge', id, 'label'))}]`),
+    ])
     : null;
+  const componentAncestors = (() => {
+    if (!componentDiagramCards) return null;
+    const children = new Map(model.nodes.map(node => [node.id, []]));
+    for (const edge of model.edges) {
+      if (edge.kind === 'contains') children.get(edge.from)?.push(edge.to);
+    }
+    const pairs = new Set();
+    for (const parent of children.keys()) {
+      const stack = [...(children.get(parent) ?? [])];
+      const seen = new Set();
+      while (stack.length) {
+        const child = stack.pop();
+        if (seen.has(child)) continue;
+        seen.add(child);
+        pairs.add(`${parent}\u0000${child}`);
+        stack.push(...(children.get(child) ?? []));
+      }
+    }
+    return pairs;
+  })();
+  const componentEdgeByArrowPath = componentDiagramCards
+    ? new Map(model.edges.map(edge => [`$.elements[${JSON.stringify(semanticElementId('edge', edge.id))}]`, edge]))
+    : null;
+  const componentEdgeByLabelPath = componentDiagramCards
+    ? new Map(model.edges.map(edge => [`$.elements[${JSON.stringify(semanticElementId('edge', edge.id, 'label'))}]`, edge]))
+    : null;
+  const componentTextsByNode = (() => {
+    if (!componentDiagramCards) return null;
+    const map = new Map();
+    for (const el of elements) {
+      if (!active(el) || el.type !== 'text' || el.customData?.locusMap?.kind !== 'node') continue;
+      const list = map.get(el.customData.locusMap.semanticId) ?? [];
+      list.push(el);
+      map.set(el.customData.locusMap.semanticId, list);
+    }
+    return map;
+  })();
+  const componentMaskByEdge = componentDiagramCards
+    ? new Map(
+      elements
+        .filter(el => active(el) && el.customData?.locusMap?.kind === 'edge' && el.customData.locusMap.role === 'label-mask')
+        .map(el => [el.customData.locusMap.semanticId, el]),
+    )
+    : null;
+  const componentArrowByEdge = componentDiagramCards
+    ? new Map(
+      elements
+        .filter(el => active(el) && el.customData?.locusMap?.kind === 'edge' && el.customData.locusMap.role === 'arrow')
+        .map(el => [el.customData.locusMap.semanticId, el]),
+    )
+    : null;
+  const parseQuotedCardTarget = (message, prefix) => {
+    if (typeof message !== 'string' || !message.startsWith(prefix) || !message.endsWith('.')) return null;
+    try {
+      const parsed = JSON.parse(message.slice(prefix.length, -1));
+      return typeof parsed === 'string' ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const boxesIntersect = (left, right) =>
+    left.x < right.x + right.width && right.x < left.x + left.width
+    && left.y < right.y + right.height && right.y < left.y + left.height;
+  const arrowCrossesBox = (arrow, box) => {
+    if (!arrow || !Array.isArray(arrow.points) || arrow.points.length < 2) return false;
+    const pts = arrow.points.map(([px, py]) => [arrow.x + px, arrow.y + py]);
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      let t0 = 0, t1 = 1;
+      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+      const dx = x2 - x1, dy = y2 - y1;
+      let hit = true;
+      for (const [p, q] of [[-dx, x1 - box.x], [dx, box.x + box.width - x1], [-dy, y1 - box.y], [dy, box.y + box.height - y1]]) {
+        if (p === 0) {
+          if (q < 0) { hit = false; break; }
+        } else {
+          const r = q / p;
+          if (p < 0) { if (r > t1) { hit = false; break; } if (r > t0) t0 = r; }
+          else { if (r < t0) { hit = false; break; } if (r < t1) t1 = r; }
+        }
+      }
+      if (hit && t0 <= t1) return true;
+    }
+    return false;
+  };
   const nestedComponentEdges = componentDiagramCards
     ? new Set(model.edges.filter(edge => {
       if (edge.kind === 'contains') return false;
@@ -604,8 +735,31 @@ export function inspectSavedSemanticScene(model, sceneOrElements, {
   diagnostics.push(...decoded.diagnostics);
   for (const issue of geometryInspection.diagnostics) {
     if (messagePaths && issue.code === 'EDGE_DIRECTION_CHANGED' && messagePaths.has(issue.path)) continue;
-    if (componentContainsPaths && ['EDGE_DIRECTION_CHANGED', 'ENDPOINT_CARD_CROSSING'].includes(issue.code) && componentContainsPaths.has(issue.path)) continue;
+    if (componentContainsPaths && ['EDGE_DIRECTION_CHANGED', 'ENDPOINT_CARD_CROSSING', 'EDGE_CARD_CLEARANCE', 'EDGE_LABEL_CARD_COLLISION'].includes(issue.code) && componentContainsPaths.has(issue.path)) continue;
     if (nestedComponentPaths && issue.code === 'ENDPOINT_CARD_CROSSING' && nestedComponentPaths.has(issue.path)) continue;
+    if (componentDiagramCards && issue.code === 'EDGE_CARD_CLEARANCE') {
+      const edge = componentEdgeByArrowPath.get(issue.path);
+      const cardId = parseQuotedCardTarget(issue.message, 'The painted relation must clear card ');
+      if (edge && cardId && (componentAncestors.has(`${cardId}\u0000${edge.from}`) || componentAncestors.has(`${cardId}\u0000${edge.to}`))) {
+        const arrow = componentArrowByEdge.get(edge.id);
+        const crossesHeader = (componentTextsByNode.get(cardId) ?? []).some(textEl => validGeometry(textEl) && arrowCrossesBox(arrow, textEl));
+        if (!crossesHeader) continue;
+      }
+    }
+    if (componentDiagramCards && issue.code === 'EDGE_LABEL_CARD_COLLISION') {
+      const edge = componentEdgeByLabelPath.get(issue.path);
+      const cardId = parseQuotedCardTarget(issue.message, 'The label mask must clear card ');
+      const enclosesEndpoint = edge && cardId && (
+        componentAncestors.has(`${cardId}\u0000${edge.from}`)
+        || componentAncestors.has(`${cardId}\u0000${edge.to}`)
+      );
+      if (enclosesEndpoint) {
+        const mask = componentMaskByEdge.get(edge.id);
+        const hitsHeader = mask && validGeometry(mask)
+          && (componentTextsByNode.get(cardId) ?? []).some(textEl => validGeometry(textEl) && boxesIntersect(mask, textEl));
+        if (!hitsHeader) continue;
+      }
+    }
     diagnostics.push(issue);
   }
   if (baselineScene) {

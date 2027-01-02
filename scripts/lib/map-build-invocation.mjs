@@ -3,9 +3,9 @@ import path from 'node:path';
 import { isPortablePath } from '../../src/contract/safety.js';
 
 const fileKeys = ['source', 'author', 'research', 'source-bindings', 'citation-bindings', 'details-files', 'previous-document'];
-const switches = ['single-diagram', 'multi-screen', 'single-screen', 'reading-png'];
+const switches = ['single-diagram', 'overview', 'multi-screen', 'single-screen', 'reading-png'];
 const scalarKeys = ['style', 'handwritten-card-fill', 'timeout-ms'];
-const sourceOnlyKeys = ['single-screen', 'multi-screen', 'reading-png', 'citation-bindings', 'details-files', 'source-root'];
+const sourceOnlyKeys = ['overview', 'single-screen', 'multi-screen', 'reading-png', 'citation-bindings', 'details-files', 'source-root'];
 const authorOnlyKeys = ['research', 'source-bindings', 'previous-document', 'single-diagram'];
 const keys = new Set([...fileKeys, ...switches, ...scalarKeys, 'source-root']);
 
@@ -13,6 +13,7 @@ function isConsistentRecipe(recipe) {
   if (Boolean(recipe.source) === Boolean(recipe.author)) return false;
   if (recipe.author && !(recipe.research && recipe['source-bindings'])) return false;
   if (recipe['single-screen'] && (recipe['multi-screen'] || recipe['reading-png'])) return false;
+  if (recipe.overview && (recipe['single-screen'] || recipe['multi-screen'])) return false;
   if (recipe.source && authorOnlyKeys.some(key => Object.hasOwn(recipe, key))) return false;
   if (recipe.author && sourceOnlyKeys.some(key => Object.hasOwn(recipe, key))) return false;
   return true;

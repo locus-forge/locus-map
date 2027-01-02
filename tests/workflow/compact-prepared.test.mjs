@@ -213,23 +213,31 @@ test('child limits are inferred only for absent fields and invalid values are re
   await assert.rejects(prepareMapRun(request,{checkPaths:false}),/BUDGET_MISMATCH/u);
 });
 
-test('current prepared instructions admit one diagram and reject automatic detail before R7; v1 remains history', async () => {
+test('current prepared instructions5 admit single and overview-to-child chains while v4 preserves SINGLE_DIAGRAM_REQUIRED and v1 remains history', async () => {
   const { startCompactAdmission, admitCompactResponse } = await import('../../scripts/lib/workflow/compact-admission.mjs');
+  const { currentCompactInstructions } = await import('../../scripts/lib/workflow/compact-instructions.mjs');
   const { researchResponse, reviewResponse } = await import('./compact-fixtures.mjs');
   const current = preparedCompactInput(), initial = startCompactAdmission(contract);
-  assert.equal(current.instructions.schemaVersion, 4);
+  assert.equal(current.instructions.schemaVersion, 5);
   const one = admitCompactResponse(contract, current, initial, 'research', researchResponse(current, initial));
   assert.equal(one.packet.projection.views.length, 1);
   assert.deepEqual(one.packet.projection.links, []);
-  const accepted = admitCompactResponse(contract, current, one, 'sourceReviewer', reviewResponse(current, one));
-  assert.equal(accepted.route.stage, 'authorBuild');
-  const historical = structuredClone(current); historical.instructions.schemaVersion = 1;
+  const acceptedOne = admitCompactResponse(contract, current, one, 'sourceReviewer', reviewResponse(current, one));
+  assert.equal(acceptedOne.route.stage, 'authorBuild');
+  const historical = structuredClone(current); historical.instructions = currentCompactInstructions(1);
   checkMapInput(historical, contract);
-  const oldResponse = researchResponse(historical, initial);
-  const old = admitCompactResponse(contract, historical, initial, 'research', oldResponse);
+  const multiResponse = researchResponse(historical, initial);
+  const old = admitCompactResponse(contract, historical, initial, 'research', multiResponse);
   assert.equal(old.packet.projection.views.length, 2);
+  const linked = admitCompactResponse(contract, current, initial, 'research', multiResponse);
+  assert.equal(linked.packet.projection.views.length, 2);
+  assert.deepEqual(linked.packet.projection.links, [{ fromViewId: 'authoring-path', trigger: 'research', toViewId: 'admission-detail' }]);
+  const acceptedLinked = admitCompactResponse(contract, current, linked, 'sourceReviewer', reviewResponse(current, linked));
+  assert.equal(acceptedLinked.route.stage, 'authorBuild');
+  const historicalV4 = structuredClone(current); historicalV4.instructions = currentCompactInstructions(4);
+  checkMapInput(historicalV4, contract);
   const singleRefusal = error => error.code === 'SINGLE_DIAGRAM_REQUIRED' && error.diagnostics?.some(row => row.code === 'SINGLE_DIAGRAM_REQUIRED');
-  assert.throws(() => admitCompactResponse(contract, current, initial, 'research', oldResponse), singleRefusal);
-  // A reused R6 cannot bypass the policy at the source-review boundary.
-  assert.throws(() => admitCompactResponse(contract, current, old, 'sourceReviewer', reviewResponse(current, old)), singleRefusal);
+  assert.throws(() => admitCompactResponse(contract, historicalV4, initial, 'research', multiResponse), singleRefusal);
+  // A reused R6 cannot bypass historical v4 single-diagram policy at the source-review boundary.
+  assert.throws(() => admitCompactResponse(contract, historicalV4, old, 'sourceReviewer', reviewResponse(historicalV4, old)), singleRefusal);
 });

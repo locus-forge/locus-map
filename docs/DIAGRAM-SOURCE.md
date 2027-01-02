@@ -1,8 +1,8 @@
 ---
-updated: "2026-12-30T23:14:19Z"
-source_commit: "21a0fe41024d"
+updated: "2027-01-01T22:22:22Z"
+source_commit: "8424896b80e2"
 update_event: "user_request"
-context: "changes=L files=28"
+context: "changes=L files=19 task=T-58"
 ---
 
 # Draw sources as Locus Map documents
@@ -39,14 +39,17 @@ on the same facts. Keep the chosen Draw scene, bind its selectable elements and 
 For an explicit notation or style, see [scene and profiles](../skills/locus-map/references/scene-and-profiles.md)
 and [ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md).
 
-Source C4 Component notation selects card vocabulary and appearance, not Map's
-`component` layout family. `src/authoring/diagramSource.js` compiles source input
-into one `semantic` view with `diagram-card-v1` nodes; source boundaries are
-reading areas, not canonical `contains` relations. For physical component nesting
-and checked ownership, use the existing canonical model / `.mjs` component route
-with explicit `contains` edges; see [family authoring](DSL-AUTHORING.md#author-module).
-Do not substitute a source C4 view for an explicitly requested component hierarchy
-without resolving that requirement with the user.
+Source C4 Component notation selects card vocabulary and appearance. By default,
+`src/authoring/diagramSource.js` compiles source input into one `semantic` view
+with `diagram-card-v1` nodes where `areas` represent reading boundaries rather
+than canonical `contains` relations. For physical component nesting and checked
+containment ownership on `--source` (`c4-reference-v1`, `c4-modern-v2`, or
+`editorial-v5`), declare `nodes[].parent` naming an enclosing container node ID
+(or `relations` with `kind: "contains"` and optional `layout.family: "component"`):
+Map compiles a canonical `family: "component"` view with `contains` edges, routes
+cross-component relations with labels, and enforces `CONTAINMENT_CHANGED` across
+Save and Reopen. The multi-view canonical model / `--author` route also remains
+available; see [family authoring](DSL-AUTHORING.md#author-module).
 
 ```sh
 # From the project root: build a namesake .mjs topic and keep PNG/check.json in a private temp dir
@@ -293,14 +296,19 @@ export default {
 - **Automatic layout and checks:** Compiles onto `@locus-forge/locus-draw` `Scene` and `draw-scene-v1` (`diagramType` defaults to `'sequence'`, `requestedProfile` records `'sequence-v1'`) with T-38 notation (`9px` contact dots, `6px` activity spans, dashed `return` arrows, compact `<= 32px` open arrowheads), opaque `#ffffff` masks behind message labels that cross intermediate lifelines, outer-margin notes clear of all lifelines, and clickable per-message Inspector `details`, `materials`, and `sources`.
 - **Canonical `family: "sequence"` views:** Research and chain `family: "sequence"` edges (`kind: "sequence"`) also accept optional `messageKind` (`"call"`, `"return"`, or `"async"`, defaulting to `"call"`) across `R5`/`R6` and canonical models, support `compact-b-scenario-candidate-v1` alongside `c4-reference-v1` and `c4-2b`, and render the same T-38 contact dots, activity spans, dashed returns, and compact open arrowheads through `restore()`, `Edit`/`Save`/`Reopen`, and static PNG export.
 
-### Semantic binding options
+### Semantic binding options and container boundaries
 
-Attach clickable scene elements to semantic `nodes` and `relations` using any combination of:
+Attach clickable scene elements to semantic `nodes`, `relations`, and container `areas` using any combination of:
 
-1. **Inline on `nodes` / `relations`** (highest precedence per target): `block` (a `PlacedBlock` or array of `PlacedBlock`s), `elements` (element object/ID or array), `elementIds`, and optional `anchorId`.
-2. **Top-level `bindings`**: an array of `{ target: { kind, id }, elementIds, anchorId? }` records.
-3. **Draw `PlacedBlock.withSemanticId(id)` / `scene.getBindings()`**: bindings emitted by `PlacedBlock.withSemanticId(...)` or Draw layout helpers are captured automatically.
-4. **Element metadata**: `customData: { locusSemanticId: id }` for a node or `customData: { locusSemanticId: { kind: "edge", id, anchor: true } }` for the arrow.
+1. **Inline on `nodes` / `relations` / `areas`** (highest precedence per target): `block` (a `PlacedBlock` or array of `PlacedBlock`s), `elements` (element object/ID or array), `elementIds`, and optional `anchorId`.
+2. **Top-level `bindings`**: an array of `{ target: { kind, id }, elementIds, anchorId? }` records (`kind`: `"node"`, `"edge"`, or `"area"`).
+3. **Draw `PlacedBlock.withSemanticId({ kind, id })` / `scene.getBindings()`**: bindings emitted by `PlacedBlock.withSemanticId(...)` or Draw layout helpers are captured automatically.
+4. **Element metadata**: `customData: { locusSemanticId: id }` for a node, `customData: { locusSemanticId: { kind: "edge", id, anchor: true } }` for an arrow, or `customData: { locusSemanticId: { kind: "area", id, anchor: true } }` for an area boundary shape.
+
+Express verifiable container hierarchy in `draw-scene-v1` in either of two ways (instead of unmapped decorative boundary rectangles):
+
+- **Container nodes (`nodes[].parent` → `contains`):** when `node.parent` names another declared `node.id` (or `relations` declares `kind: "contains"` without needing a drawn arrow), Map emits a canonical `contains` edge, exempts the ancestor-descendant pair from `CARD_OVERLAP`, checks enclosure during build (`AREA_MEMBER_OUTSIDE`, `AREA_NONMEMBER_INSIDE`), and refuses Save/Reopen edits that move a child outside its parent container (`CONTAINMENT_CHANGED`).
+- **Boundary `areas`:** declare top-level `areas: [{ id, title, nodes: [...], parent?, subtitle?, style?, elements: [boundaryRect] }]` (or reference an `area.id` from `nodes[].parent`). Each area binds to a container shape (`rectangle`, `diamond`, or `ellipse`), populates `layout.areas`, and enforces member and nested-area enclosure across build (`AREA_MEMBER_OUTSIDE` error, `AREA_NONMEMBER_INSIDE` warning) and Save/Reopen (`CONTAINMENT_CHANGED`).
 
 Wrap multi-element visual units (rectangles, overlaid text, badges, icons) in `scene.group([...])` or include all their element IDs in the binding so clicking any child or overlaid text opens that node's Inspector. Unbound decorative elements remain freely editable on the canvas without hijacking clicks.
 
@@ -435,7 +443,7 @@ locus-map build --source .locus-map/review/review.mjs --out-dir "$out/build" --r
 Both files include the Map and Draw versions. Existing scripts can keep using that filename.
 `check.json.outputs.readingPng` names the extra file. The CLI returns `readingPngPath` relative
 to the working directory. Without the flag both fields are absent. An explicit `--out-dir` retains
-the file even for a namesake module. The flag accepts `--multi-screen` and excludes
+the file even for a namesake module. The flag accepts `--multi-screen` and `--overview` and excludes
 `--single-screen`, `--tasks-dir` and `--author`.
 
 With the flag, if the full image exceeds Draw's raster limits, the build fails with `RASTER_LIMIT` and publishes no document or
@@ -603,29 +611,44 @@ refused.
 
 ## Checks and Inspector warnings
 
-Choose a reading mode for `build --source`. A reference camera measures Fit without constraining scene layout.
-The mode changes the acceptance checks. It does not set the viewer's opening zoom.
+Choose a reading mode for `build --source`. Both the `1600×1000` reference slide camera (`fit`) and the realistic
+`1280×800` desktop Viewer with the `284 px` `Contents` rail open (`996×718` canvas, `viewerFit`) are measured on every
+build without constraining scene layout. The mode selects which readability thresholds gate acceptance; it does not
+set the viewer's opening zoom.
 
 | Output | Invocation | Required reading size |
 | --- | --- | --- |
-| Interactive map | Default, or `--multi-screen` for compatibility | Inspect regions at 100%. `readingMode` is `interactive` and `readingZoom` is 1. |
-| Fixed preview | `--single-screen` | The PNG uses the 1600×1000 reference frame. Everything must be readable at Fit. `readingMode` is `single-screen`. Inspect the actual slide or print size separately. |
+| Interactive detail / process map | Default for non-overview maps, `--multi-screen`, or `overview: false` in source | Inspect regions at 100% ([ADR-008](adr/ADR-008-2026-12-10-draw-scene-interactive-maps/ADR-008-2026-12-10-draw-scene-interactive-maps.md)). `readingMode` is `interactive` and `readingZoom` is 1. |
+| Interactive overview map | `--overview`, `overview: true` in source, or library overview pages (`main/main.mjs` and `locus-map.toml` `entry` / `parent` targets) | Keeps the 1:1 interactive document and scene PNG while requiring Fit readability in a `1280×800` desktop Viewer with `Contents` open (`996×718` canvas) plus `100%` text minimums. `readingMode` is `overview`. |
+| Fixed preview | `--single-screen` | The PNG uses the `1600×1000` reference frame. Everything must be readable at `1600×1000` Fit. `readingMode` is `single-screen`. Inspect the actual slide or print size separately. |
 
-The flags are mutually exclusive and apply only to `--source`. In the JavaScript API, `singleScreen: true` or legacy `multiScreen: false`
-selects fixed output. If both are provided they must describe the same mode. To keep a formerly implicit fixed-size check, opt in explicitly.
+`--overview`, `--single-screen` and `--multi-screen` are mutually exclusive in a single invocation and apply only to `--source`.
+In the JavaScript API, `overview: true` selects `overview`, `singleScreen: true` (or legacy `multiScreen: false`) selects `single-screen`,
+and `multiScreen: true` (or `overview: false`) selects `interactive`. Source modules and JSON inputs (`draw-scene-v1`, `schema-v1`,
+`sequence-v1`, `{ mindMap }`, and PlantUML companions) also accept optional boolean `overview: true | false`; explicit CLI/API flags
+override source and library-manifest defaults.
 
-In interactive mode, `TEXT_AT_100_PERCENT_MIN` checks the reading size. The report keeps
-`fit.zoom` and `fit.minTextPxByRole` for orientation and omits all three Fit threshold checks.
-Inspect every region at 100%, including exits and the final step. Use the viewer or the
-[reading PNG](#output-and-failure-behavior). A small overview alone gives no reason to compress a process.
+In `interactive` mode, `TEXT_AT_100_PERCENT_MIN` checks the reading size at `100%`. The report keeps `fit` (`1600×1000`) and
+`viewerFit` (`996×718`) for orientation and omits Fit failure rows so authors never compress a branching process or multi-step
+sequence onto one screen. Inspect every region at `100%`, including exits and the final step, using the viewer or the
+[reading PNG](#output-and-failure-behavior).
 
-Only `--single-screen` applies the three Fit thresholds. `FIT_ZOOM_WARNING` warns below 0.70,
-`FIT_ZOOM_MIN` fails below 0.55 and `RENDERED_TEXT_MIN` fails when text is too small at Fit.
+In `overview` mode, the build enforces `TEXT_AT_100_PERCENT_MIN` alongside three `Contents`-open desktop Viewer checks against
+`DIAGRAM_READABILITY.desktopViewer` (`1280×800` window, `996×718` canvas): `VIEWER_FIT_ZOOM_WARNING` warns below `0.70`,
+`VIEWER_FIT_ZOOM_MIN` fails below `0.55`, and `VIEWER_RENDERED_TEXT_MIN` fails when any present card role or custom scene text
+renders below its pixel minimum at `996×718` Fit zoom. When an overview fails these checks, decompose dense detail into a compact
+overview plus linked child views or topics (`locus-map.toml` `[[links]]` / `parent`, or multi-view `chain.links`), or pass
+`--multi-screen` (or `overview: false` in the source) only when the page is intentionally a scrollable `100%`-scale index or detail
+board. Never compensate for an unreadable oversized overview by generating multi-tab HTML reports or CSS-zoomed cropped wrappers
+around one giant image.
+
+Only `--single-screen` frames a `1600×1000` slide PNG and applies the `1600×1000` slide thresholds (`FIT_ZOOM_WARNING` below `0.70`,
+`FIT_ZOOM_MIN` below `0.55`, and `RENDERED_TEXT_MIN`).
 
 For cards, names require 13 px, body, technology and visible relation labels 10 px, tags, notes, legend and footer 9 px, and page titles 22 px.
 Empty tiers and hidden labels are excluded. Custom `draw-scene-v1` scenes have no card slots.
 The smallest nonblank, non-deleted text in the scene must reach 9 px at the chosen reading scale.
-This check uses scene font sizes without assigning card roles. Inspect edges, text and boundary crossings manually.
+This text check uses scene font sizes without assigning card roles, while `evaluateDiagramChecks` also populates `layout` and checks `CARD_OVERLAP`, `LABEL_CARD_COLLISION`, `LABEL_LABEL_COLLISION`, `LABEL_EDGE_COLLISION`, `EDGE_CARD_CROSSING`, `AREA_MEMBER_OUTSIDE` (`error`), and `AREA_NONMEMBER_INSIDE` (`warning`) across straight and curved polylines, declared container nodes, bound `areas`, and thin sequence lifelines.
 
 Pass `--style handwritten` for Excalifont. To add diagonal card fills, also pass `--handwritten-card-fill hachure`. The default handwritten card face retains its profile fill. With hatching, ordinary white editorial cards use a pale gray hatch, while the accent keeps its own color. Card text and relation lines retain their independent paint. ArchiMate retains the prescribed notation fills.
 

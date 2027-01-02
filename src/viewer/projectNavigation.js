@@ -4,6 +4,7 @@ import { MIN_ZOOM, MAX_ZOOM } from './fit.js';
 import { isReservedKey } from '../contract/safety.js';
 
 const validId = id => /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(id) && !isReservedKey(id);
+const isReservedMainMap = map => map === 'main/main.locus-map.json' || map === 'main/main.excalidraw';
 export const unbuiltView = 'unbuilt';
 export const pageKey = ({ map, view }) => `${map}\0${view}`;
 
@@ -150,63 +151,125 @@ export function sectionEntry(catalog, route, contents) {
         .filter(section => section.folder && !section.rootUnavailable && isAdmissible(section.entry))
         .map(section => [section.folder, section.entry]),
     );
+    let declaredFolder = null;
+    let declaredEntry = null;
     const parts = route.map.split('/').slice(0, -1);
     for (let i = parts.length; i > 0; i--) {
       const folder = parts.slice(0, i).join('/');
-      if (sectionsByFolder.has(folder)) return sectionsByFolder.get(folder);
+      if (sectionsByFolder.has(folder)) {
+        declaredFolder = folder;
+        declaredEntry = sectionsByFolder.get(folder);
+        break;
+      }
     }
+    let ancestorFolder = null;
+    let ancestorEntry = null;
+    const dest = contents?.destination?.(route);
+    if (dest?.ancestors?.length) {
+      for (const ancestorKey of dest.ancestors) {
+        const ancestor = contents.rowByKey?.get(ancestorKey);
+        const folder = ancestor?.map?.includes('/') ? ancestor.map.slice(0, ancestor.map.lastIndexOf('/')) : '';
+        if (ancestor?.available && ancestor.map && ancestor.view && !unavailableFolders.has(folder) && !pinRejected.has(ancestor.map)) {
+          ancestorFolder = folder;
+          ancestorEntry = { map: ancestor.map, view: ancestor.view };
+          break;
+        }
+      }
+    }
+    if (declaredEntry && ancestorEntry) {
+      return declaredFolder.length >= ancestorFolder.length ? declaredEntry : ancestorEntry;
+    }
+    if (declaredEntry || ancestorEntry) return declaredEntry ?? ancestorEntry;
   }
   const rootSection = catalog?.sections?.find(section => section.folder === '' && !section.rootUnavailable && isAdmissible(section.entry));
   if (rootSection) return rootSection.entry;
   if (!catalog?.library || catalog.library.scoped) return isAdmissible(catalog?.entry) ? catalog.entry : null;
-  if (!route?.map?.includes('/')) return null;
-  const dest = contents?.destination?.(route);
-  if (dest?.ancestors?.length) {
-    for (const ancestorKey of dest.ancestors) {
-      const ancestor = contents.rowByKey?.get(ancestorKey);
-      const ancestorFolder = ancestor?.map?.includes('/') ? ancestor.map.slice(0, ancestor.map.lastIndexOf('/')) : '';
-      if (ancestor?.available && ancestor.map && ancestor.view && !unavailableFolders.has(ancestorFolder) && !pinRejected.has(ancestor.map)) {
-        return { map: ancestor.map, view: ancestor.view };
-      }
-    }
-  }
   return null;
 }
 
 export function projectReturnTarget(catalog, route, origin, contents, installation) {
   if (!route || !catalog) return null;
   if (origin && !sameProjectRoute(origin.route, route)) return origin;
+
+  const chain = installation?.chain;
+  if (chain && route.view !== chain.rootViewId && chain.views?.some(view => view.id === route.view)) {
+    const parent = createViewChainState(chain, route.view).breadcrumbViewIds.at(-2);
+    const from = chain.links.find(item => item.fromViewId === parent && item.toViewId === route.view);
+    if (from) {
+      const node = installation.model?.nodes?.find(item => item.id === from.trigger);
+      return {
+        route: { map: route.map, view: parent, ...(node && { node: node.id }) },
+        title: node?.label || chain.views.find(view => view.id === parent)?.title || parent,
+      };
+    }
+  }
+
   const destination = contents?.destination?.(route);
   if (destination?.item.declaredParent) {
     const parent = contents.pagesByFolder.get(destination.item.declaredParent);
     if (parent) return { route: { map: parent.map, view: parent.view }, title: parent.title };
   }
+
+  const pinRejected = new Set(
+    (catalog.documents ?? []).filter(doc => doc?.pinUnavailable || doc?.pinConflict).map(doc => doc.id),
+  );
+  const admittedDoc = target => {
+    if (!target || pinRejected.has(target.map)) return null;
+    const doc = catalog.documents?.find(member => member.id === target.map);
+    if (!doc) return null;
+    if (doc.status === 'available' && doc.views?.some(view => view.id === target.view)) return doc;
+    if (doc.status === 'unbuilt' && target.view === unbuiltView) return doc;
+    return null;
+  };
+  const allIncoming = (catalog.links ?? []).filter(
+    link => !link.diagnostic && !pinRejected.has(link.from?.map) && sameProjectRoute(link.to, route),
+  );
+  const formatLink = link => {
+    const { map, view, trigger } = link.from;
+    return link.sourceNodeLabel
+      ? { route: { map, view, node: trigger }, title: link.sourceNodeLabel }
+      : { route: { map, view }, title: catalog.documents?.find(member => member.id === map)?.title || view };
+  };
+  const matchFromSource = sourceRoute => {
+    if (!sourceRoute || sameProjectRoute(sourceRoute, route)) return null;
+    const candidates = allIncoming.filter(link => sameProjectRoute(link.from, sourceRoute));
+    if (!candidates.length) return null;
+    const pick = (node, inferred) => candidates.find(link => link.to.node === node && Boolean(link.inferred) === inferred);
+    return (
+      (route.node !== undefined && (pick(route.node, false) || pick(route.node, true)))
+      || pick(undefined, false)
+      || pick(undefined, true)
+      || null
+    );
+  };
+
   const root = sectionEntry(catalog, route, contents);
   if (sameProjectRoute(root, route)) return null;
-  const doc = catalog.documents.find(member => member.id === root?.map);
-  const incoming = catalog.links.filter(link => !link.diagnostic && !link.inferred && sameProjectRoute(link.to, route));
-  const matching = (node, fromRoot) => incoming.find(link => link.to.node === node && (!fromRoot || sameProjectRoute(link.from, root)));
-  const link = matching(route.node, true) || matching(route.node, false) || matching(undefined, true) || matching(undefined, false);
-  if (link) {
-    const { map, view, trigger } = link.from;
-    return link.sourceNodeLabel ? { route: { map, view, node: trigger }, title: link.sourceNodeLabel }
-      : { route: { map, view }, title: catalog.documents.find(member => member.id === map)?.title || view };
+  if (root) {
+    const rootLink = matchFromSource(root);
+    if (rootLink) return formatLink(rootLink);
+    const doc = admittedDoc(root);
+    if (doc) return { route: root, title: doc.title };
   }
-  const chain = installation?.chain;
-  if (chain && route.view !== chain.rootViewId) {
-    const parent = createViewChainState(chain, route.view).breadcrumbViewIds.at(-2);
-    const from = chain.links.find(item => item.fromViewId === parent && item.toViewId === route.view);
-    if (from) {
-      const node = installation.model.nodes.find(item => item.id === from.trigger);
-      return { route: { map: route.map, view: parent, ...(node && { node: node.id }) },
-        title: node?.label || chain.views.find(view => view.id === parent).title };
-    }
-  }
-  if (doc?.status === 'available' && doc.views?.some(view => view.id === root.view)) {
-    return { route: root, title: doc.title };
-  }
-  if (doc?.status === 'unbuilt' && root.view === unbuiltView) {
-    return { route: root, title: doc.title };
+
+  const autoMainEntry = !root
+    && catalog.library
+    && !catalog.library.scoped
+    && isReservedMainMap(catalog.entry?.map)
+    && admittedDoc(catalog.entry)
+    ? catalog.entry
+    : null;
+  if (sameProjectRoute(autoMainEntry, route)) return null;
+  const explicitIncoming = allIncoming.filter(link => !link.inferred);
+  const matchedExplicit = (route.node !== undefined && explicitIncoming.find(item => item.to.node === route.node))
+    || explicitIncoming.find(item => item.to.node === undefined)
+    || null;
+  if (matchedExplicit) {
+    const entryLink = autoMainEntry ? matchFromSource(autoMainEntry) : null;
+    const preferred = entryLink && (matchedExplicit.to.node === undefined || entryLink.to.node === matchedExplicit.to.node)
+      ? entryLink
+      : matchedExplicit;
+    return formatLink(preferred);
   }
   return null;
 }

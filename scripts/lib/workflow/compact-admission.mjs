@@ -48,7 +48,7 @@ export function admitCompactStage(contract, input, packet, stage, payload, statu
     compactFail('COMPACT_DOMAIN_REFUSED', result.diagnostics);
   if (status !== 'accepted') return packet;
   const next = result.packet;
-  // Instruction v1 is retained history. New preparation captures v4, retaining the v2 subject rules.
+  // Instruction v1–v4 are retained history (v2–v4 enforce one diagram); v5 admits acyclic reachable overview-to-child view chains.
   if (['R6', 'R7'].includes(stage) && input.schemaVersion === 5 && [2, 3, 4].includes(input.instructions.schemaVersion))
     assertSingleDiagram(next.projection);
   if (
@@ -254,7 +254,7 @@ export function admitCompactResponse(contract, input, state, duty, response, { o
       admitStage(contract, input, packet, response.at, {}, response.status, response.gaps);
     if (response.status === 'accepted' && input.researchMode === 'parallel' && duty === 'research') {
       const units = mapResearchUnits(contract, input, packet);
-      if (input.schemaVersion === 5 && input.instructions.schemaVersion === 4 && !response.units.length) {
+      if (input.schemaVersion === 5 && input.instructions.schemaVersion >= 4 && !response.units.length) {
         if (!units.length) compactFail('COMPACT_UNITS', 'Expected a nonempty admitted parallel assignment set.');
         response = { ...response, units };
       }

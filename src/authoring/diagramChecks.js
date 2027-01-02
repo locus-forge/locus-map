@@ -1,11 +1,22 @@
 import { presentation as drawPresentation } from '@locus-forge/locus-draw/scene';
 import { inspectDiagramLayout } from './diagramLayoutChecks.js';
+import { inspectDrawSceneLayout } from './drawSceneLayoutChecks.js';
 import { ADJACENT_DETOUR_WARN_RATIO, inspectAreaLayout, ROUTE_DETOUR_WARN_RATIO } from '../adapter/areas.js';
 import { inspectPageLayout } from '../adapter/page.js';
+import { isGuideElement } from '../adapter/presentation.js';
 import { savedCardTemplate, supportedCardPresentation } from '../adapter/cards/template.js';
 import { TASK_CARD_PROFILE, isDiagramPresentationProfile, isEditorialPresentationProfile, relationPresentation } from '../contract/diagramPresentation.js';
 import { isDrawSceneProfile } from '../contract/presentationProfile.js';
 import { isLinkedMarkdown } from '../contract/readingMaterials.js';
+import { sceneBounds } from '../viewer/camera.js';
+import { filterCanvasLegendElements } from '../viewer/canvasLegend.js';
+import {
+  DEFAULT_CONTENTS_RAIL_WIDTH,
+  DESKTOP_VIEWER_CANVAS,
+  DESKTOP_VIEWER_CHROME_HEIGHT,
+  DESKTOP_VIEWER_WINDOW,
+  fitZoomForBounds,
+} from '../viewer/fit.js';
 import { evaluateInspectorPolicy } from './inspectorPolicy.js';
 
 const hasInspectorReadingMaterial = (model, id) => {
@@ -34,6 +45,13 @@ const TEXT_PX = Object.freeze({
 export const DIAGRAM_READABILITY = Object.freeze({
   // Reference camera for Fit statistics. Only explicit single-screen output uses its dimensions.
   viewport: Object.freeze({ width: 1600, height: 1000 }),
+  // Realistic 1280x800 desktop Viewer window with the 284 px Contents rail open (996x718 visible canvas).
+  desktopViewer: Object.freeze({
+    window: DESKTOP_VIEWER_WINDOW,
+    contentsRailWidth: DEFAULT_CONTENTS_RAIL_WIDTH,
+    chromeHeight: DESKTOP_VIEWER_CHROME_HEIGHT,
+    canvas: DESKTOP_VIEWER_CANVAS,
+  }),
   fit: Object.freeze({ warnBelow: 0.70, failBelow: 0.55 }),
   textPx: TEXT_PX,
   sceneTextMinPx: Math.min(...Object.values(TEXT_PX)),
@@ -59,28 +77,59 @@ export function containmentAncestorPairs(model) {
 
 const check = (code, severity, passed, ids, value, limit) => ({ code, severity, passed, ids, value, limit });
 
-/** Only Editorial asks for a missing path. Every explicitly declared card path is checked below. */
-export const expectsMainPath = profile => isEditorialPresentationProfile(profile);
+/** Only Editorial semantic views ask for a missing path. Every explicitly declared card path is checked below. */
+export const expectsMainPath = (profile, family = 'semantic') =>
+  isEditorialPresentationProfile(profile) && family === 'semantic';
 
-/** Interactive source maps default to zoomable/pannable readiness; opt into fixed single-screen framing explicitly. */
-export function isSingleScreenMode({ singleScreen, multiScreen } = {}) {
+/** Resolve reading scale and Fit check mode across interactive (100% ADR-008), Contents-aware overview, and fixed single-screen delivery. */
+export function resolveReadingMode({
+  singleScreen,
+  multiScreen,
+  overview,
+  sourceOverview,
+  inferredOverview = false,
+} = {}) {
   if (singleScreen !== undefined && typeof singleScreen !== 'boolean') {
     throw new RangeError('singleScreen must be a boolean when provided.');
   }
   if (multiScreen !== undefined && typeof multiScreen !== 'boolean') {
     throw new RangeError('multiScreen must be a boolean when provided.');
   }
+  if (overview !== undefined && typeof overview !== 'boolean') {
+    throw new RangeError('overview must be a boolean when provided.');
+  }
+  if (sourceOverview !== undefined && typeof sourceOverview !== 'boolean') {
+    throw new RangeError('sourceOverview must be a boolean when provided.');
+  }
   if (typeof singleScreen === 'boolean' && typeof multiScreen === 'boolean' && singleScreen === multiScreen) {
     throw new RangeError('singleScreen and multiScreen contradict each other when both are set to the same boolean.');
   }
-  return singleScreen === true || multiScreen === false;
+  const strictSingle = singleScreen === true || multiScreen === false;
+  if (overview === true && strictSingle) {
+    throw new RangeError('overview and singleScreen select incompatible reading modes.');
+  }
+  if (overview === true && multiScreen === true) {
+    throw new RangeError('overview and multiScreen select incompatible reading modes.');
+  }
+  if (strictSingle) return 'single-screen';
+  if (overview === true) return 'overview';
+  if (overview === false || multiScreen === true) return 'interactive';
+  if (sourceOverview === true) return 'overview';
+  if (sourceOverview === false) return 'interactive';
+  if (inferredOverview === true) return 'overview';
+  return 'interactive';
+}
+
+/** Interactive source maps default to zoomable/pannable readiness; opt into fixed single-screen framing explicitly. */
+export function isSingleScreenMode(options = {}) {
+  return resolveReadingMode(options) === 'single-screen';
 }
 
 // Authoring-only path: geometry comes from the final card shapes, never source cells.
 function mainPathChecks(model, scene, mainPath) {
   const declared = Array.isArray(mainPath) && mainPath.length > 0;
   const hasEdges = Array.isArray(model?.edges) && model.edges.length > 0;
-  const missing = expectsMainPath(model.presentationProfile) && (declared || hasEdges)
+  const missing = expectsMainPath(model.presentationProfile, model.layout?.family ?? 'semantic') && (declared || hasEdges)
     ? [check('MAIN_PATH_MISSING', 'warning', declared, [], declared, true)] : [];
   if (!declared) return missing;
   const cards = new Map(scene.elements.filter(element => {
@@ -325,7 +374,33 @@ export function inspectCardSlotOverload(model) {
 
 const positiveFinite = value => (Number.isFinite(value) && value > 0 ? value : null);
 
-function viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingleScreen }) {
+const OVERVIEW_REMEDIATION_HINT =
+  'Decompose dense detail into a compact overview plus linked child views or maps (locus-map.toml [[links]] / parent, or multi-view chain.links), '
+  + 'or pass --multi-screen (or overview: false in the source) to explicitly acknowledge a scrollable 100%-scale detail map.';
+
+function measureDesktopViewerFit(model, scene, browserMeasurement) {
+  const { window: viewerWindow, canvas } = DIAGRAM_READABILITY.desktopViewer;
+  const referenceZoom = positiveFinite(browserMeasurement?.fitZoom);
+  const elements = Array.isArray(scene?.elements) ? scene.elements : [];
+  const visible = referenceZoom !== null
+    ? filterCanvasLegendElements(model, elements).filter(element => element && !element.isDeleted && !isGuideElement(model, element))
+    : [];
+  const bounds = visible.length ? sceneBounds(visible) : null;
+  const zoom = bounds
+    ? positiveFinite(Number(fitZoomForBounds(bounds, canvas, 0).toFixed(6)))
+    : null;
+  return {
+    window: viewerWindow,
+    canvas,
+    zoom,
+    minTextPx: null,
+    minTextPxByRole: {},
+  };
+}
+
+function viewportAndFitChecks({ browserMeasurement, officialBrowser, readingMode, viewerFit }) {
+  const strictSingleScreen = readingMode === 'single-screen';
+  const strictOverview = readingMode === 'overview';
   const viewport = browserMeasurement?.viewport, png = browserMeasurement?.png;
   const zoom = positiveFinite(browserMeasurement?.fitZoom);
   const rows = [
@@ -346,6 +421,21 @@ function viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingl
       check('FIT_ZOOM_WARNING', 'warning', zoom !== null && zoom >= DIAGRAM_READABILITY.fit.warnBelow,
         [], zoom, { min: DIAGRAM_READABILITY.fit.warnBelow }),
     );
+  } else if (strictOverview) {
+    const viewerZoom = viewerFit.zoom;
+    const { canvas } = DIAGRAM_READABILITY.desktopViewer;
+    const minPassed = viewerZoom !== null && viewerZoom >= DIAGRAM_READABILITY.fit.failBelow;
+    rows.push(
+      {
+        ...check('VIEWER_FIT_ZOOM_MIN', 'error', minPassed, [], viewerZoom, { min: DIAGRAM_READABILITY.fit.failBelow, canvas }),
+        ...(!minPassed ? {
+          message: `Overview Fit zoom (${viewerZoom ?? 'unavailable'}) is below ${DIAGRAM_READABILITY.fit.failBelow} `
+            + `in a 1280x800 desktop Viewer with Contents open (${canvas.width}x${canvas.height} canvas). ${OVERVIEW_REMEDIATION_HINT}`,
+        } : {}),
+      },
+      check('VIEWER_FIT_ZOOM_WARNING', 'warning', viewerZoom !== null && viewerZoom >= DIAGRAM_READABILITY.fit.warnBelow,
+        [], viewerZoom, { min: DIAGRAM_READABILITY.fit.warnBelow, canvas }),
+    );
   }
   return rows;
 }
@@ -354,6 +444,20 @@ function textReadabilityCheck({ ids, minRenderedPx, minSceneUnits, minimum, stri
   const value = positiveFinite(strictSingleScreen ? minRenderedPx : minSceneUnits);
   return check(strictSingleScreen ? 'RENDERED_TEXT_MIN' : 'TEXT_AT_100_PERCENT_MIN', 'error',
     value !== null && value >= minimum, ids, value, { min: minimum });
+}
+
+function viewerRenderedTextCheck({ ids, minRenderedPx, minimum }) {
+  const value = positiveFinite(minRenderedPx);
+  const passed = value !== null && value >= minimum;
+  const { canvas } = DIAGRAM_READABILITY.desktopViewer;
+  const roleLabel = ids.length ? ` (${ids.join(', ')})` : '';
+  return {
+    ...check('VIEWER_RENDERED_TEXT_MIN', 'error', passed, ids, value, { min: minimum, canvas }),
+    ...(!passed ? {
+      message: `Overview text${roleLabel} renders at ${value ?? 'unavailable'} px (minimum ${minimum} px) `
+        + `at Fit zoom in a 1280x800 desktop Viewer with Contents open (${canvas.width}x${canvas.height} canvas). ${OVERVIEW_REMEDIATION_HINT}`,
+    } : {}),
+  };
 }
 
 /** Measure used (non-deleted, non-blank) text on a custom draw-scene-v1 scene without inventing card roles. */
@@ -376,14 +480,34 @@ function inspectDrawSceneText(scene, zoom) {
 }
 
 /** Fixed reader-facing checks over the official restored scene and browser measurements. */
-export function evaluateDiagramChecks({ model, scene, browserMeasurement, layoutDiagnostics = [], officialBrowser, mainPath, multiScreen, singleScreen, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }) {
-  const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
-  // The overview is measured in both modes, independently of which thresholds apply.
+export function evaluateDiagramChecks({
+  model,
+  scene,
+  browserMeasurement,
+  layoutDiagnostics = [],
+  officialBrowser,
+  mainPath,
+  multiScreen,
+  singleScreen,
+  overview,
+  sourceOverview,
+  inferredOverview = false,
+  authoredNoteNodeIds,
+  inspectorPolicy,
+  topicSourcePrefix,
+}) {
+  const readingMode = resolveReadingMode({ singleScreen, multiScreen, overview, sourceOverview, inferredOverview });
+  const strictSingleScreen = readingMode === 'single-screen';
+  const strictOverview = readingMode === 'overview';
+  // Both the 1600x1000 reference camera and the realistic 996x718 Contents-open desktop Viewer are measured across all modes.
   const fit = { zoom: positiveFinite(browserMeasurement?.fitZoom), minTextPxByRole: {} };
-  const renderChecks = viewportAndFitChecks({ browserMeasurement, officialBrowser, strictSingleScreen });
+  const viewerFit = measureDesktopViewerFit(model, scene, browserMeasurement);
+  const renderChecks = viewportAndFitChecks({ browserMeasurement, officialBrowser, readingMode, viewerFit });
   if (isDrawSceneProfile(model.presentationProfile)) {
     const checks = renderChecks;
     const sceneText = inspectDrawSceneText(scene, browserMeasurement?.fitZoom);
+    const viewerSceneText = inspectDrawSceneText(scene, viewerFit.zoom);
+    viewerFit.minTextPx = viewerSceneText ? viewerSceneText.minRenderedPx : null;
     if (sceneText) {
       checks.push(textReadabilityCheck({
         ids: [],
@@ -391,16 +515,45 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
         minimum: DIAGRAM_READABILITY.sceneTextMinPx,
         strictSingleScreen,
       }));
+      if (strictOverview) {
+        checks.push(viewerRenderedTextCheck({
+          ids: [],
+          minRenderedPx: viewerFit.minTextPx,
+          minimum: DIAGRAM_READABILITY.sceneTextMinPx,
+        }));
+      }
     }
+    const { layout, areaDiagnostics } = inspectDrawSceneLayout(model, scene, {
+      ancestorPairs: containmentAncestorPairs(model),
+    });
+    const countCheck = (code, key) => {
+      const value = layout.counts[key];
+      const ids = layout.diagnostics.filter(row => row.kind === key).flatMap(row => row.ids);
+      checks.push(check(code, 'error', value === 0, ids, value, 0));
+    };
+    countCheck('CARD_OVERLAP', 'nodeOverlaps');
+    countCheck('LABEL_CARD_COLLISION', 'labelNodeOverlaps');
+    countCheck('LABEL_LABEL_COLLISION', 'labelLabelOverlaps');
+    countCheck('LABEL_EDGE_COLLISION', 'labelEdgeOverlaps');
+    countCheck('EDGE_CARD_CROSSING', 'edgeNodeIntersections');
+
+    const escaped = areaDiagnostics.filter(item => item.code === 'AREA_MEMBER_OUTSIDE');
+    const enclosed = areaDiagnostics.filter(item => item.code === 'AREA_NONMEMBER_INSIDE');
+    checks.push(check('AREA_MEMBER_OUTSIDE', 'error', escaped.length === 0, escaped.flatMap(item => item.ids ?? []), escaped.length, 0));
+    checks.push(check('AREA_NONMEMBER_INSIDE', 'warning', enclosed.length === 0, enclosed.flatMap(item => item.ids ?? []), enclosed.length, 0));
+
     const missingDetails = [
       ...model.nodes.filter(node => !String(node.body ?? '').trim()).map(node => node.id),
-      ...model.edges.filter(edge => !String(edge.body ?? '').trim()).map(edge => edge.id),
+      ...model.edges.filter(edge => edge.kind !== 'contains' && !String(edge.body ?? '').trim()).map(edge => edge.id),
     ].filter(id => !hasInspectorReadingMaterial(model, id));
-    const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
+    const missingSources = [
+      ...model.nodes,
+      ...model.edges.filter(edge => edge.kind !== 'contains'),
+    ].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
     checks.push(check('SOURCES_MISSING', 'warning', missingSources.length === 0, missingSources, missingSources.length, 0));
     checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }));
-    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout: null, fit };
+    return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit, viewerFit };
   }
   const checks = [...mainPathChecks(model, scene, mainPath), ...renderChecks];
 
@@ -408,6 +561,11 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     const metric = browserMeasurement?.text?.[role];
     if (!metric) continue; // Empty tiers are excluded.
     fit.minTextPxByRole[role] = positiveFinite(metric.minRenderedPx);
+    const minSceneUnits = positiveFinite(metric.minSceneUnits);
+    const viewerRenderedPx = viewerFit.zoom !== null && minSceneUnits !== null
+      ? positiveFinite(Number((minSceneUnits * viewerFit.zoom).toFixed(3)))
+      : null;
+    viewerFit.minTextPxByRole[role] = viewerRenderedPx;
     checks.push(textReadabilityCheck({
       ids: [role],
       minRenderedPx: metric.minRenderedPx,
@@ -415,7 +573,18 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
       minimum,
       strictSingleScreen,
     }));
+    if (strictOverview) {
+      checks.push(viewerRenderedTextCheck({
+        ids: [role],
+        minRenderedPx: viewerRenderedPx,
+        minimum,
+      }));
+    }
   }
+  const roleValues = Object.values(viewerFit.minTextPxByRole);
+  viewerFit.minTextPx = roleValues.length && roleValues.every(value => value !== null)
+    ? Math.min(...roleValues)
+    : null;
   checks.push(check('FONT_MEASUREMENT', 'error', browserMeasurement?.fontsAvailable === true, [], browserMeasurement?.fontsAvailable ?? null, true));
   const overflows = browserMeasurement?.overflows ?? [];
   checks.push(check('CARD_TEXT_OVERFLOW', 'error', overflows.length === 0, overflows.map(row => row.id), overflows.length, 0));
@@ -442,7 +611,10 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
       ...model.nodes.filter(node => node.technical?.external !== true && node.body === (node.technical?.responsibility ?? '')).map(node => node.id),
       ...model.edges.filter(edge => relationPresentation(model, edge.id).display && (edge.label || edge.technology) && edge.body === undefined).map(edge => edge.id),
     ].filter(id => !hasInspectorReadingMaterial(model, id));
-    const missingSources = [...model.nodes, ...model.edges].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
+    const missingSources = [
+      ...model.nodes,
+      ...model.edges.filter(edge => edge.kind !== 'contains'),
+    ].filter(item => !Array.isArray(item.sources) || item.sources.length === 0).map(item => item.id);
     const hiddenConditions = model.edges.filter(edge => typeof edge.condition === 'string' && edge.condition.trim()
       && (!relationPresentation(model, edge.id).display || !conditionInLabel(edge))).map(edge => edge.id);
     checks.push(check('DETAILS_MISSING', 'warning', missingDetails.length === 0, missingDetails, missingDetails.length, 0));
@@ -476,7 +648,12 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
   }
 
   const endpoints = new Map(model.edges.map(edge => [edge.id, [edge.from, edge.to]]));
-  const layout = inspectDiagramLayout(scene, { ancestorPairs: containmentAncestorPairs(model), edgeEndpoints: endpoints });
+  const containsEdgeIds = new Set(model.edges.filter(edge => edge.kind === 'contains').map(edge => edge.id));
+  const layout = inspectDiagramLayout(scene, {
+    ancestorPairs: containmentAncestorPairs(model),
+    edgeEndpoints: endpoints,
+    containsEdgeIds,
+  });
   const countCheck = (code, key, ids = layout.diagnostics.filter(row => row.kind === key).flatMap(row => row.ids)) => {
     const value = layout.counts[key] ?? layout.readerCounts[key];
     checks.push(check(code, 'error', value === 0, ids, value, 0));
@@ -537,11 +714,28 @@ export function evaluateDiagramChecks({ model, scene, browserMeasurement, layout
     { complete: layout.complete && supplementaryComplete, limited: layout.limited || !supplementaryComplete, unsupported: layout.unsupported.length },
     { complete: true, limited: false, unsupported: 0 }));
   checks.push(...evaluateInspectorPolicy({ model, authoredNoteNodeIds, inspectorPolicy, topicSourcePrefix }));
-  return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit };
+  return { checks, passed: checks.filter(row => row.severity === 'error').every(row => row.passed), layout, fit, viewerFit };
 }
 
-export function diagramCheckReport({ multiScreen, singleScreen, status, render, checks, fit, png, outputs, diagnostics = [], citationChecks = [], inspectorPolicy, provenance }) {
-  const strictSingleScreen = isSingleScreenMode({ singleScreen, multiScreen });
+export function diagramCheckReport({
+  multiScreen,
+  singleScreen,
+  overview,
+  sourceOverview,
+  inferredOverview = false,
+  status,
+  render,
+  checks,
+  fit,
+  viewerFit,
+  png,
+  outputs,
+  diagnostics = [],
+  citationChecks = [],
+  inspectorPolicy,
+  provenance,
+}) {
+  const readingMode = resolveReadingMode({ singleScreen, multiScreen, overview, sourceOverview, inferredOverview });
   const retained = diagnostics.slice(0, 100);
   return {
     schemaVersion: 1,
@@ -553,9 +747,10 @@ export function diagramCheckReport({ multiScreen, singleScreen, status, render, 
     render,
     viewport: DIAGRAM_READABILITY.viewport,
     ...(png && { png }),
-    readingMode: strictSingleScreen ? 'single-screen' : 'interactive',
-    ...(strictSingleScreen ? {} : { readingZoom: 1 }),
+    readingMode,
+    ...(readingMode === 'interactive' ? { readingZoom: 1 } : {}),
     fit: fit ?? { zoom: null, minTextPxByRole: {} },
+    ...(viewerFit ? { viewerFit } : {}),
     checks,
     outputs,
     diagnostics: retained,
